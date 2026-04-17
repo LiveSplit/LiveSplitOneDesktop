@@ -1,0 +1,11 @@
+pub const WIDTH: u32 = 960;
+pub const HEIGHT: u32 = 640;
+pub const FIELD_GAP: f32 = 22.0;
+pub const FIELD_PADDING_X: f32 = 18.0;
+pub const FIELD_PADDING_Y: f32 = 16.0;
+pub const TEXT_INPUT_RADIUS: f32 = 18.0;
+pub const HEADER_FONT_SIZE: f32 = 28.0;
+pub const SUBTITLE_FONT_SIZE: f32 = 16.0;
+pub const LABEL_FONT_SIZE: f32 = 14.0;
+pub const TITLE_FONT_SIZE: f32 = 26.0;
+pub const BODY_FONT_SIZE: f32 = 18.0;

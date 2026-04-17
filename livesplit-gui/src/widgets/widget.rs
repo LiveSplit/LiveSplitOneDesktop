@@ -1,0 +1,172 @@
+use std::time::Instant;
+
+use accesskit::{ActionRequest, NodeId};
+use skia_safe::{Canvas, FontMgr, Point, Rect};
+use winit::{
+    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
+    keyboard::ModifiersState,
+    window::{CursorIcon, Window},
+};
+
+use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea};
+
+use super::WidgetMeasure;
+
+#[derive(Clone)]
+pub enum WidgetEvent<'a> {
+    Focused(bool),
+    ModifiersChanged(ModifiersState),
+    CursorMoved {
+        position: Point,
+        window: &'a Window,
+    },
+    CursorLeft,
+    Frame {
+        now: Instant,
+        window: &'a Window,
+    },
+    MouseInput {
+        state: ElementState,
+        button: MouseButton,
+        window: &'a Window,
+    },
+    MouseWheel(&'a MouseScrollDelta),
+    KeyboardInput(&'a KeyEvent),
+    Ime(Ime),
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WidgetUpdate<Message> {
+    pub needs_redraw: bool,
+    pub message: Option<Message>,
+}
+
+impl<Message> WidgetUpdate<Message> {
+    pub const fn none() -> Self {
+        Self {
+            needs_redraw: false,
+            message: None,
+        }
+    }
+
+    pub const fn redraw() -> Self {
+        Self {
+            needs_redraw: true,
+            message: None,
+        }
+    }
+
+    pub const fn with_message(message: Message) -> Self {
+        Self {
+            needs_redraw: false,
+            message: Some(message),
+        }
+    }
+
+    pub const fn redraw_with(message: Message) -> Self {
+        Self {
+            needs_redraw: true,
+            message: Some(message),
+        }
+    }
+
+    pub fn redraw_if(changed: bool) -> Self {
+        if changed {
+            Self::redraw()
+        } else {
+            Self::none()
+        }
+    }
+
+    pub fn map_message<Next>(self, map: impl FnOnce(Message) -> Next) -> WidgetUpdate<Next> {
+        WidgetUpdate {
+            needs_redraw: self.needs_redraw,
+            message: self.message.map(map),
+        }
+    }
+}
+
+pub trait Widget<Message = ()> {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message>;
+
+    fn append_accessibility(
+        &self,
+        _builder: &mut AccessibilityBuilder,
+        _path: &mut Vec<usize>,
+        _nodes: &mut Vec<NodeId>,
+    ) {
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        _path: &[usize],
+        _request: &ActionRequest,
+    ) -> WidgetUpdate<Message> {
+        WidgetUpdate::none()
+    }
+
+    fn has_focus(&self) -> bool {
+        false
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        false
+    }
+
+    fn focus_first(&mut self) -> bool {
+        false
+    }
+
+    fn focus_last(&mut self) -> bool {
+        self.focus_first()
+    }
+
+    fn next_frame_at(&self) -> Option<Instant> {
+        None
+    }
+
+    fn measure(
+        &mut self,
+        _font_manager: &FontMgr,
+        _available_width: f32,
+    ) -> GuiResult<WidgetMeasure> {
+        Ok(WidgetMeasure::default())
+    }
+
+    fn layout(&mut self, _font_manager: &FontMgr, _rect: Rect) -> GuiResult<()> {
+        Ok(())
+    }
+
+    fn draw(
+        &mut self,
+        _canvas: &Canvas,
+        _font_manager: &FontMgr,
+        _caret_visible: bool,
+    ) -> GuiResult<()> {
+        Ok(())
+    }
+
+    fn render(
+        &mut self,
+        canvas: &Canvas,
+        font_manager: &FontMgr,
+        width: f32,
+        height: f32,
+        caret_visible: bool,
+    ) -> GuiResult<()> {
+        self.layout(font_manager, Rect::from_xywh(0.0, 0.0, width, height))?;
+        self.draw(canvas, font_manager, caret_visible)
+    }
+
+    fn ime_allowed(&self) -> bool {
+        false
+    }
+
+    fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
+        None
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        CursorIcon::Default
+    }
+}

@@ -1,0 +1,17 @@
+[workspace]
+members = ["livesplit-gui"]
+resolver = "3"
+
+[package]
+name = "LiveSplitOne"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+arboard = "3.6.1"
+livesplit-gui = { path = "livesplit-gui" }
+
+[profile.release]
+lto = true
+panic = "abort"
+codegen-units = 1

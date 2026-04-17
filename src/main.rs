@@ -1,0 +1,9 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod constants;
+mod windows;
+
+fn main() -> livesplit_gui::GuiResult<()> {
+    app::run()
+}
