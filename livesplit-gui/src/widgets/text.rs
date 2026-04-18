@@ -1,7 +1,9 @@
 use skia_safe::{
     Color, FontMgr,
-    textlayout::{FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
+    textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
 };
+
+use crate::text_layout::shared_font_collection;
 
 use super::WidgetMeasure;
 
@@ -18,11 +20,7 @@ pub(crate) fn build_paragraph(
     let text_style = make_text_style(font_size, font_families, color);
     paragraph_style.set_text_style(&text_style);
 
-    let mut font_collection = FontCollection::new();
-    font_collection.set_default_font_manager(font_manager.clone(), None);
-    font_collection.enable_font_fallback();
-
-    let mut builder = ParagraphBuilder::new(&paragraph_style, font_collection);
+    let mut builder = ParagraphBuilder::new(&paragraph_style, shared_font_collection(font_manager));
     let mut style = text_style.clone();
     if italic_hint {
         style.set_font_style(skia_safe::FontStyle::italic());

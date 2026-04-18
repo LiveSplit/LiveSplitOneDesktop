@@ -2,6 +2,7 @@ pub mod accessibility;
 mod application;
 mod popup_runtime;
 pub mod text_input;
+mod text_layout;
 pub mod widgets;
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
