@@ -3,7 +3,6 @@ use std::{sync::OnceLock, time::Instant};
 #[cfg(not(target_os = "windows"))]
 use image::ImageFormat;
 
-mod info_window;
 mod layout_editor_window;
 mod main_window;
 
@@ -18,12 +17,10 @@ use livesplit_gui::{
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
 
-pub use info_window::InfoWindow;
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
-pub const INFO_WINDOW_KEY: WindowKey = WindowKey::new(2);
 pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
