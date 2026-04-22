@@ -48,27 +48,7 @@ pub struct PanelStyle {
 
 impl Default for PanelStyle {
     fn default() -> Self {
-        Self {
-            background: Color::from_rgb(14, 18, 30),
-            fill: Color::from_rgb(24, 32, 48),
-            shadow: Color::from_argb(40, 0, 0, 0),
-            viewport_padding: 54.0,
-            content_padding: Insets {
-                left: 38.0,
-                right: 38.0,
-                top: 52.0,
-                bottom: 40.0,
-            },
-            border_radius: 28.0,
-            shadow_offset: Point::new(10.0, 12.0),
-            scrollbar_track: Color::from_argb(90, 48, 61, 84),
-            scrollbar_thumb: Color::from_argb(210, 137, 167, 210),
-            scrollbar_width: 9.0,
-            scrollbar_margin: 14.0,
-            scrollbar_radius: 999.0,
-            scrollbar_min_thumb_height: 44.0,
-            scrollbar_gutter: 20.0,
-        }
+        crate::theme::panel_style()
     }
 }
 

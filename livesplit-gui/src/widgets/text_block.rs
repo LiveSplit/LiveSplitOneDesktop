@@ -23,12 +23,10 @@ pub struct TextBlockStyle {
 
 impl Default for TextBlockStyle {
     fn default() -> Self {
-        Self {
+        TextBlockStyle {
             font_size: 16.0,
-            font_families: &["Segoe UI", "Arial", "sans-serif"],
-            color: Color::WHITE,
-            italic_hint: false,
             wrap: true,
+            ..crate::theme::body_text_style()
         }
     }
 }

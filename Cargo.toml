@@ -3,13 +3,23 @@ members = ["livesplit-gui"]
 resolver = "3"
 
 [package]
+build = "build/main.rs"
 name = "LiveSplitOne"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
 arboard = "3.6.1"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core" }
 livesplit-gui = { path = "livesplit-gui" }
+
+[build-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png", "ico"] }
+winres = "0.1.12"
+# Render the canonical vector icon during the build. The artwork uses paths,
+# gradients and filters, and requires neither fonts nor embedded raster images.
+resvg = { version = "0.50.0", default-features = false }
 
 [profile.release]
 lto = true

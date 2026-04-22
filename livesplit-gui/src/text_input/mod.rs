@@ -5,7 +5,10 @@ mod render;
 mod text;
 
 pub use controller::{TextInputContextMenuAction, TextInputContextMenuState, TextInputController};
-pub use field::{TextInput, TextInputColors, TextInputField, TextInputProps, TextInputStyle};
+pub use field::{
+    TextInput, TextInputColors, TextInputField, TextInputProps, TextInputSingleLineAlign,
+    TextInputStyle,
+};
 pub use layout::{TextInputHit, TextInputLayout};
 pub use render::{draw_text_input, measure_text_input_height};
 pub use text::normalize_paste_text;

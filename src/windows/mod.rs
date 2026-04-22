@@ -1,6 +1,10 @@
-use std::time::Instant;
+use std::{sync::OnceLock, time::Instant};
+
+#[cfg(not(target_os = "windows"))]
+use image::ImageFormat;
 
 mod info_window;
+mod layout_editor_window;
 mod main_window;
 
 use livesplit_gui::{
@@ -8,18 +12,24 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     skia_safe::{Canvas, FontMgr},
     widgets::{WidgetEvent, WidgetUpdate},
-    winit::window::CursorIcon,
+    winit::window::{CursorIcon, Icon, WindowAttributes},
 };
 
+#[cfg(target_os = "windows")]
+use livesplit_gui::winit::platform::windows::IconExtWindows;
+
 pub use info_window::InfoWindow;
+pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
 pub const INFO_WINDOW_KEY: WindowKey = WindowKey::new(2);
+pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AppCommand {
     OpenWindow(WindowKey),
+    CloseWindow(WindowKey),
 }
 
 pub trait WindowWidget {
@@ -65,4 +75,51 @@ pub trait WindowWidget {
         path: &[usize],
         request: &ActionRequest,
     ) -> WidgetUpdate<AppCommand>;
+}
+
+#[cfg(not(target_os = "windows"))]
+fn main_window_icon_rgba() -> Option<&'static (Vec<u8>, u32, u32)> {
+    static WINDOW_ICON: OnceLock<Option<(Vec<u8>, u32, u32)>> = OnceLock::new();
+
+    WINDOW_ICON
+        .get_or_init(|| {
+            let image = image::load_from_memory_with_format(
+                include_bytes!(concat!(env!("OUT_DIR"), "/app-icon.png")),
+                ImageFormat::Png,
+            )
+            .ok()?;
+            let rgba = image.into_rgba8();
+            let (width, height) = rgba.dimensions();
+            Some((rgba.into_raw(), width, height))
+        })
+        .as_ref()
+}
+
+#[cfg(target_os = "windows")]
+fn main_window_icon() -> Option<&'static Icon> {
+    static WINDOW_ICON: OnceLock<Option<Icon>> = OnceLock::new();
+
+    WINDOW_ICON
+        .get_or_init(|| Icon::from_resource(1, None).ok())
+        .as_ref()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn main_window_icon() -> Option<Icon> {
+    let (rgba, width, height) = main_window_icon_rgba()?;
+    Icon::from_rgba(rgba.clone(), *width, *height).ok()
+}
+
+pub fn with_main_window_icon(attributes: WindowAttributes) -> WindowAttributes {
+    #[cfg(target_os = "windows")]
+    let Some(icon) = main_window_icon().cloned() else {
+        return attributes;
+    };
+
+    #[cfg(not(target_os = "windows"))]
+    let Some(icon) = main_window_icon() else {
+        return attributes;
+    };
+
+    attributes.with_window_icon(Some(icon))
 }

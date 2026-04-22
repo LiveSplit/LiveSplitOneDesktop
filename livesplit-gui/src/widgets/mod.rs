@@ -7,6 +7,9 @@ mod icon_widget;
 mod image_widget;
 mod layout;
 mod panel;
+mod popup_menu;
+mod segmented_control;
+mod selectable_list;
 mod text;
 mod text_block;
 mod text_input_widget;
@@ -26,12 +29,12 @@ pub use button::{
 };
 pub(crate) use color_picker::ColorPickerPopupRequest;
 pub use color_picker::{
-    ColorPickerHandle, ColorPickerStyle, ColorPickerWidget, ColorValue, PREDEFINED_COLORS,
-    format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
+    ColorPickerColors, ColorPickerHandle, ColorPickerStyle, ColorPickerWidget, ColorValue,
+    PREDEFINED_COLORS, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
 };
 pub use containers::{
-    Align, Card, CardStyle, Column, HorizontalAlign, Padding, Row, ScrollPanel, Spacer,
-    VerticalAlign, Wrap,
+    Align, Card, CardStyle, Column, Flexible, HorizontalAlign, Padding, Row, ScrollPanel, Spacer,
+    Table, TableStyle, VerticalAlign, Wrap,
 };
 pub(crate) use dropdown::DropdownPopupRequest;
 pub use dropdown::{DropdownColors, DropdownHandle, DropdownStyle, DropdownWidget};
@@ -47,12 +50,21 @@ pub use panel::{
     Insets, PanelStyle, ScrollablePanelLayout, compute_scrollable_panel_layout,
     compute_scrollable_panel_layout_in_rect, draw_panel,
 };
+pub(crate) use popup_menu::PopupMenuPopupRequest;
+pub use popup_menu::{PopupMenuEntry, PopupMenuHandle, open_popup_menu};
+pub use segmented_control::{
+    SegmentedControlColors, SegmentedControlHandle, SegmentedControlStyle, SegmentedControlWidget,
+};
+pub use selectable_list::{
+    SelectableListColors, SelectableListHandle, SelectableListItem, SelectableListStyle,
+    SelectableListWidget,
+};
 pub use text_block::{TextBlockStyle, TextBlockWidget, draw_text_block, measure_text_block};
 pub use text_input_widget::{TextInputChrome, TextInputHandle, TextInputWidget};
 pub(crate) use text_input_widget::{
     TextInputContextMenuActionSink, TextInputContextMenuPopupRequest,
 };
-pub use toggle::{ToggleHandle, ToggleStyle, ToggleWidget};
+pub use toggle::{ToggleColors, ToggleHandle, ToggleStyle, ToggleWidget};
 pub(crate) use tooltip::TooltipPopupRequest;
 pub use tooltip::{TooltipStyle, TooltipWidget};
-pub use widget::{Widget, WidgetEvent, WidgetUpdate};
+pub use widget::{FlexProperties, Widget, WidgetEvent, WidgetUpdate};

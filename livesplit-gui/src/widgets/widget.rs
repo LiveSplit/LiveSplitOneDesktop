@@ -41,6 +41,14 @@ pub struct WidgetUpdate<Message> {
     pub message: Option<Message>,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FlexProperties {
+    pub grow: Option<f32>,
+    pub shrink: Option<f32>,
+    pub min_width: Option<f32>,
+    pub min_height: Option<f32>,
+}
+
 impl<Message> WidgetUpdate<Message> {
     pub const fn none() -> Self {
         Self {
@@ -88,6 +96,10 @@ impl<Message> WidgetUpdate<Message> {
 
 pub trait Widget<Message = ()> {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message>;
+
+    fn flex_properties(&self) -> FlexProperties {
+        FlexProperties::default()
+    }
 
     fn append_accessibility(
         &self,
