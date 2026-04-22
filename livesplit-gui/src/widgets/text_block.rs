@@ -23,11 +23,7 @@ pub struct TextBlockStyle {
 
 impl Default for TextBlockStyle {
     fn default() -> Self {
-        TextBlockStyle {
-            font_size: 16.0,
-            wrap: true,
-            ..crate::theme::body_text_style()
-        }
+        crate::theme::body_text_style()
     }
 }
 

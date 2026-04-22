@@ -3,8 +3,10 @@ use std::{sync::OnceLock, time::Instant};
 #[cfg(not(target_os = "windows"))]
 use image::ImageFormat;
 
+mod editor_common;
 mod layout_editor_window;
 mod main_window;
+mod splits_editor_window;
 
 use livesplit_gui::{
     AccessibilityTreeState, GuiResult, ImeCursorArea, WindowDefinition, WindowKey,
@@ -19,8 +21,10 @@ use livesplit_gui::winit::platform::windows::IconExtWindows;
 
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
+pub use splits_editor_window::SplitsEditorWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
+pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
 pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
