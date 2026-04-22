@@ -16,6 +16,7 @@ mod text_input_widget;
 mod toggle;
 mod tooltip;
 mod widget;
+mod widget_slot;
 
 #[derive(Clone, Copy, Default)]
 pub struct WidgetMeasure {
@@ -24,8 +25,8 @@ pub struct WidgetMeasure {
 }
 
 pub use button::{
-    ButtonColors, ButtonData, ButtonLayout, ButtonProps, ButtonResponse, ButtonStyle,
-    ButtonVisualState, ButtonWidget, draw_button, measure_button,
+    ButtonColors, ButtonData, ButtonEnabledHandle, ButtonLayout, ButtonProps, ButtonResponse,
+    ButtonStyle, ButtonVisualState, ButtonWidget, draw_button, measure_button,
 };
 pub(crate) use color_picker::ColorPickerPopupRequest;
 pub use color_picker::{
@@ -68,3 +69,4 @@ pub use toggle::{ToggleColors, ToggleHandle, ToggleStyle, ToggleWidget};
 pub(crate) use tooltip::TooltipPopupRequest;
 pub use tooltip::{TooltipStyle, TooltipWidget};
 pub use widget::{FlexProperties, Widget, WidgetEvent, WidgetUpdate};
+pub use widget_slot::{WidgetSlot, WidgetSlotHandle};
