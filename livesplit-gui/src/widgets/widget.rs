@@ -133,6 +133,13 @@ pub trait Widget<Message = ()> {
         self.focus_first()
     }
 
+    fn advance_focus_within(&mut self, _backwards: bool) -> bool {
+        if self.has_focus() {
+            self.clear_focus();
+        }
+        false
+    }
+
     fn next_frame_at(&self) -> Option<Instant> {
         None
     }
