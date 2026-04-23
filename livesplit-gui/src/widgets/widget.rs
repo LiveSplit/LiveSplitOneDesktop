@@ -28,6 +28,7 @@ pub enum WidgetEvent<'a> {
     MouseInput {
         state: ElementState,
         button: MouseButton,
+        position: Option<Point>,
         window: &'a Window,
     },
     MouseWheel(&'a MouseScrollDelta),
@@ -183,6 +184,11 @@ pub trait Widget<Message = ()> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         None
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.ime_cursor_area()
+            .map(|area| Rect::from_xywh(area.position.x, area.position.y, area.size.0, area.size.1))
     }
 
     fn cursor_icon(&self) -> CursorIcon {
