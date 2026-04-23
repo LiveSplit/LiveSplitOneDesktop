@@ -10,8 +10,8 @@ edition = "2024"
 
 [dependencies]
 arboard = "3.6.1"
-image = { version = "0.25.10", default-features = false, features = ["png"] }
-livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core" }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "hdr", "ico", "jpeg", "png", "pnm", "tga", "tiff", "webp"] }
+livesplit-core = { path = "C:/Projekte/LiveSplitOne/livesplit-core", features = ["font-loading"] }
 livesplit-gui = { path = "livesplit-gui" }
 rfd = "0.17.2"
 

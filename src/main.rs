@@ -2,6 +2,7 @@
 
 mod app;
 mod constants;
+mod skia_renderer;
 mod windows;
 
 fn main() -> livesplit_gui::GuiResult<()> {
