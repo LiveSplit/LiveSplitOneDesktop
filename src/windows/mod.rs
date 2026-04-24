@@ -13,7 +13,10 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     skia_safe::{Canvas, FontMgr},
     widgets::{WidgetEvent, WidgetUpdate},
-    winit::window::{CursorIcon, Icon, WindowAttributes},
+    winit::{
+        dpi::LogicalSize,
+        window::{CursorIcon, Icon, WindowAttributes},
+    },
 };
 
 #[cfg(target_os = "windows")]
@@ -49,7 +52,7 @@ pub trait WindowWidget {
         width: f32,
         height: f32,
         caret_visible: bool,
-    ) -> GuiResult<()>;
+    ) -> GuiResult<Option<LogicalSize<f64>>>;
 
     fn ime_allowed(&self) -> bool {
         false
