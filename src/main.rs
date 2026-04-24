@@ -2,6 +2,7 @@
 
 mod app;
 mod constants;
+mod shared_layout;
 mod skia_renderer;
 mod windows;
 
