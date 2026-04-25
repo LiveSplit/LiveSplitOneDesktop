@@ -7,6 +7,7 @@ mod editor_common;
 mod layout_editor_window;
 mod main_window;
 mod settings_table;
+mod settings_window;
 mod splits_editor_window;
 
 use livesplit_gui::{
@@ -20,21 +21,26 @@ use livesplit_gui::{
     },
 };
 
+use livesplit_core::HotkeyConfig;
+
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
 
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
+pub use settings_window::SettingsWindow;
 pub use splits_editor_window::SplitsEditorWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
 pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
 pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
+pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AppCommand {
     OpenWindow(WindowKey),
     CloseWindow(WindowKey),
+    ApplyHotkeyConfig(HotkeyConfig),
 }
 
 pub trait WindowWidget {
@@ -65,6 +71,10 @@ pub trait WindowWidget {
 
     fn cursor_icon(&self) -> CursorIcon {
         CursorIcon::Default
+    }
+
+    fn apply_hotkey_config(&mut self, _config: HotkeyConfig) -> Result<(), String> {
+        Ok(())
     }
 
     fn accessibility_tree(

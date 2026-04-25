@@ -123,6 +123,15 @@ impl Config {
             .expect("configured hotkeys should initialize")
     }
 
+    pub const fn hotkeys(&self) -> HotkeyConfig {
+        self.hotkeys
+    }
+
+    pub fn set_hotkeys(&mut self, hotkeys: HotkeyConfig) {
+        self.hotkeys = hotkeys;
+        self.save_config();
+    }
+
     pub fn new_splits(&mut self, timer: &mut Timer) {
         timer
             .set_run(default_run())
