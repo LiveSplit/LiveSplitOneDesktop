@@ -6,6 +6,7 @@ use image::ImageFormat;
 mod editor_common;
 mod layout_editor_window;
 mod main_window;
+mod settings_table;
 mod splits_editor_window;
 
 use livesplit_gui::{
