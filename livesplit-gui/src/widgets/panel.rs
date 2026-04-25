@@ -166,7 +166,13 @@ pub fn compute_scrollable_panel_layout_in_rect(
             .max(0.0),
         (panel_rect.height() - style.content_padding.top - style.content_padding.bottom).max(0.0),
     );
-    let scrollbar = compute_scrollbar_layout(style, panel_rect, content_rect.height(), content_height, scroll_y);
+    let scrollbar = compute_scrollbar_layout(
+        style,
+        panel_rect,
+        content_rect.height(),
+        content_height,
+        scroll_y,
+    );
 
     ScrollablePanelLayout {
         panel_rect,

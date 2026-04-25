@@ -1,0 +1,332 @@
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    fs::{self, create_dir_all},
+    io::Cursor,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
+
+use directories::ProjectDirs;
+use livesplit_core::{
+    HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod, event,
+    layout::{self, LayoutSettings},
+    run::{
+        LinkedLayout,
+        parser::{TimerKind, composite},
+        saver::livesplit::save_timer,
+    },
+};
+use serde::{Deserialize, Serialize};
+
+pub type SharedConfig = Rc<RefCell<Config>>;
+type ConfigResult<T> = Result<T, Box<dyn Error>>;
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Config {
+    #[serde(default)]
+    splits: Splits,
+    #[serde(default)]
+    general: General,
+    #[serde(default)]
+    hotkeys: HotkeyConfig,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+struct Splits {
+    current: Option<PathBuf>,
+    #[serde(skip)]
+    can_save: bool,
+    #[serde(default)]
+    history: BTreeMap<String, BTreeMap<String, BTreeSet<PathBuf>>>,
+}
+
+impl Splits {
+    fn add_to_history(&mut self, run: &Run) {
+        if let Some(current) = &self.current {
+            self.history
+                .entry(run.game_name().to_owned())
+                .or_default()
+                .entry(run.extended_category_name(false, false, true).to_string())
+                .or_default()
+                .insert(current.clone());
+        }
+    }
+
+    fn remove_from_history(&mut self) {
+        let Some(current) = &self.current else {
+            return;
+        };
+
+        for categories in self.history.values_mut() {
+            for paths in categories.values_mut() {
+                paths.remove(current);
+            }
+            categories.retain(|_, paths| !paths.is_empty());
+        }
+        self.history.retain(|_, categories| !categories.is_empty());
+    }
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+struct General {
+    layout: Option<PathBuf>,
+    #[serde(skip)]
+    can_save_layout: bool,
+    timing_method: Option<TimingMethod>,
+    comparison: Option<String>,
+}
+
+impl Config {
+    pub fn load() -> Self {
+        let cfg = Self::parse().unwrap_or_default();
+        cfg.save_config();
+        cfg
+    }
+
+    pub fn parse_run_or_default(&mut self) -> Run {
+        match self.parse_run() {
+            Some((run, can_save)) => {
+                self.splits.can_save = can_save;
+                run
+            }
+            None => {
+                self.splits.can_save = false;
+                default_run()
+            }
+        }
+    }
+
+    pub fn parse_layout_or_default(&mut self, timer: &Timer) -> Layout {
+        self.parse_layout(timer)
+            .unwrap_or_else(|| Layout::default_layout(Lang::English))
+    }
+
+    pub fn configure_timer(&self, timer: &mut Timer) {
+        if self.general.timing_method == Some(TimingMethod::GameTime) {
+            let _ = timer.set_current_timing_method(TimingMethod::GameTime);
+        }
+        if let Some(comparison) = &self.general.comparison {
+            let _ = timer.set_current_comparison(comparison.as_str());
+        }
+    }
+
+    pub fn configure_hotkeys<E>(&self, command_sink: E) -> HotkeySystem<E>
+    where
+        E: event::CommandSink + Clone + Send + 'static,
+    {
+        HotkeySystem::with_config(command_sink, self.hotkeys)
+            .expect("configured hotkeys should initialize")
+    }
+
+    pub fn new_splits(&mut self, timer: &mut Timer) {
+        timer
+            .set_run(default_run())
+            .expect("default run should be valid for timing");
+        self.splits.can_save = false;
+        self.splits.current = None;
+        self.save_config();
+    }
+
+    pub fn new_layout(&mut self, timer: Option<&mut Timer>) -> Layout {
+        self.general.can_save_layout = false;
+        self.general.layout = None;
+
+        if let Some(timer) = timer {
+            timer.layout_path_changed(None::<&str>);
+        }
+
+        self.save_config();
+        Layout::default_layout(Lang::English)
+    }
+
+    pub fn open_splits(
+        &mut self,
+        timer: &mut Timer,
+        path: PathBuf,
+    ) -> ConfigResult<Option<Layout>> {
+        let file = fs::read(&path)?;
+        let run = composite::parse(&file, Some(&path))?;
+        timer
+            .set_run(run.run)
+            .map_err(|_| std::io::Error::other("the splits don't contain a single segment"))?;
+
+        self.splits.can_save = run.kind == TimerKind::LiveSplit;
+        self.splits.current = Some(path);
+        self.splits.add_to_history(timer.run());
+        self.save_config();
+
+        let layout = if let Some(linked_layout) = timer.run().linked_layout() {
+            match linked_layout {
+                LinkedLayout::Default => Some(self.new_layout(None)),
+                LinkedLayout::Path(path) => self.open_layout(None, Path::new(path)).ok(),
+            }
+        } else {
+            None
+        };
+
+        Ok(layout)
+    }
+
+    pub fn open_layout(&mut self, timer: Option<&mut Timer>, path: &Path) -> ConfigResult<Layout> {
+        let (layout, can_save) = Self::parse_layout_with_path(path)?;
+        self.general.can_save_layout = can_save;
+        self.general.layout = Some(path.into());
+
+        if let Some(timer) = timer {
+            timer.layout_path_changed(path.to_str());
+        }
+
+        self.save_config();
+        Ok(layout)
+    }
+
+    pub fn can_directly_save_splits(&self) -> bool {
+        self.splits.current.is_some() && self.splits.can_save
+    }
+
+    pub fn save_splits(&mut self, timer: &mut Timer) -> ConfigResult<()> {
+        if let Some(path) = &self.splits.current {
+            let mut buffer = String::new();
+            save_timer(timer, &mut buffer)?;
+            fs::write(path, buffer)?;
+            timer.mark_as_unmodified();
+            self.splits.remove_from_history();
+            self.splits.add_to_history(timer.run());
+            self.save_config();
+        }
+
+        Ok(())
+    }
+
+    pub fn save_splits_as(&mut self, timer: &mut Timer, path: PathBuf) -> ConfigResult<()> {
+        let mut buffer = String::new();
+        save_timer(timer, &mut buffer)?;
+        fs::write(&path, buffer)?;
+        timer.mark_as_unmodified();
+
+        if !self.splits.can_save {
+            self.splits.remove_from_history();
+        }
+
+        self.splits.can_save = true;
+        self.splits.current = Some(path);
+        self.splits.add_to_history(timer.run());
+        self.save_config();
+        Ok(())
+    }
+
+    pub fn can_directly_save_layout(&self) -> bool {
+        self.general.layout.is_some() && self.general.can_save_layout
+    }
+
+    pub fn save_layout(&self, settings: LayoutSettings) -> ConfigResult<()> {
+        if let Some(path) = &self.general.layout {
+            let mut buffer = Vec::new();
+            settings.write_json(&mut buffer)?;
+            fs::write(path, buffer)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn save_layout_as(
+        &mut self,
+        timer: &mut Timer,
+        settings: LayoutSettings,
+        path: PathBuf,
+    ) -> ConfigResult<()> {
+        let mut buffer = Vec::new();
+        settings.write_json(&mut buffer)?;
+        fs::write(&path, buffer)?;
+        timer.layout_path_changed(path.to_str());
+
+        self.general.can_save_layout = true;
+        self.general.layout = Some(path);
+        self.save_config();
+        Ok(())
+    }
+
+    pub fn set_comparison(&mut self, comparison: String) {
+        self.general.comparison = Some(comparison);
+        self.save_config();
+    }
+
+    pub fn set_timing_method(&mut self, timing_method: TimingMethod) {
+        self.general.timing_method = Some(timing_method);
+        self.save_config();
+    }
+
+    fn parse() -> Option<Self> {
+        let buf = fs::read(config_path()).ok()?;
+        serde_yaml::from_slice(&buf).ok()
+    }
+
+    fn save_config(&self) -> Option<()> {
+        create_dir_all(config_path().parent()?).ok()?;
+        let buf = serde_yaml::to_string(self).ok()?;
+        fs::write(config_path(), buf).ok()
+    }
+
+    fn parse_run(&self) -> Option<(Run, bool)> {
+        Self::parse_run_from_path(self.splits.current.as_deref()?)
+    }
+
+    fn parse_run_from_path(path: &Path) -> Option<(Run, bool)> {
+        let file = fs::read(path).ok()?;
+        let parsed_run = composite::parse(&file, Some(path)).ok()?;
+        Some((parsed_run.run, parsed_run.kind == TimerKind::LiveSplit))
+    }
+
+    fn parse_layout(&mut self, timer: &Timer) -> Option<Layout> {
+        if let Some(linked_layout) = timer.run().linked_layout() {
+            match linked_layout {
+                LinkedLayout::Default => {
+                    self.general.can_save_layout = false;
+                    self.general.layout = None;
+                    self.save_config();
+                    return None;
+                }
+                LinkedLayout::Path(path) => {
+                    if let Ok((layout, can_save)) = Self::parse_layout_with_path(Path::new(path)) {
+                        self.general.can_save_layout = can_save;
+                        self.general.layout = Some(path.into());
+                        self.save_config();
+                        return Some(layout);
+                    }
+                }
+            }
+        }
+
+        let (layout, can_save) =
+            Self::parse_layout_with_path(self.general.layout.as_deref()?).ok()?;
+        self.general.can_save_layout = can_save;
+        Some(layout)
+    }
+
+    fn parse_layout_with_path(path: &Path) -> ConfigResult<(Layout, bool)> {
+        let file = fs::read_to_string(path)?;
+        if let Ok(settings) = LayoutSettings::from_json(Cursor::new(&file)) {
+            return Ok((Layout::from_settings(settings), true));
+        }
+        layout::parser::parse(&file)
+            .map(|layout| (layout, false))
+            .map_err(Into::into)
+    }
+}
+
+fn config_path() -> PathBuf {
+    ProjectDirs::from("org", "LiveSplit", "LiveSplit One")
+        .map(|dirs| dirs.data_local_dir().join("config.yml"))
+        .unwrap_or_else(|| PathBuf::from("config.yml"))
+}
+
+pub fn default_run() -> Run {
+    let mut run = Run::new();
+    run.push_segment(Segment::new("Time"));
+    run
+}

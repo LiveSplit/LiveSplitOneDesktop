@@ -28,7 +28,8 @@ pub struct WrapLayoutStyle {
 }
 
 pub fn measure_stack(items: &[StackItem]) -> f32 {
-    items.iter()
+    items
+        .iter()
         .fold(0.0, |height, item| height + item.height + item.gap_after)
         - items.last().map_or(0.0, |item| item.gap_after)
 }
@@ -47,10 +48,7 @@ pub fn layout_stack(origin: Point, width: f32, items: &[StackItem]) -> Vec<Rect>
 
 pub fn measure_wrap(width: f32, items: &[WidgetMeasure], style: WrapLayoutStyle) -> WidgetMeasure {
     let (_, height) = wrap_rows(Point::new(0.0, 0.0), width, items, style, false);
-    WidgetMeasure {
-        width,
-        height,
-    }
+    WidgetMeasure { width, height }
 }
 
 pub fn layout_wrap(
@@ -87,7 +85,8 @@ fn wrap_rows(
 
     for item in items {
         let next_width = item.width.min(max_width);
-        let wraps = placed_any && cursor_x > origin.x && cursor_x + next_width > origin.x + max_width;
+        let wraps =
+            placed_any && cursor_x > origin.x && cursor_x + next_width > origin.x + max_width;
         if wraps {
             cursor_x = origin.x;
             cursor_y += row_height + style.row_gap;

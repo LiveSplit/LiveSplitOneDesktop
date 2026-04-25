@@ -2,7 +2,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use livesplit_core::{
     Lang, Layout, LayoutEditor,
-    layout::LayoutState,
+    layout::{LayoutSettings, LayoutState},
     settings::ImageCache,
     timing::Snapshot,
 };
@@ -37,6 +37,26 @@ impl SharedLayout {
         let mut state = self.0.borrow_mut();
         if let Some(editor) = state.editor.take() {
             state.layout = editor.close();
+        }
+    }
+
+    pub fn replace(&self, layout: Layout) {
+        let mut state = self.0.borrow_mut();
+        state.layout = layout;
+        if state.editor.is_some() {
+            state.editor = Some(
+                LayoutEditor::new(state.layout.clone())
+                    .expect("shared layout should always create a non-empty editor"),
+            );
+        }
+    }
+
+    pub fn settings(&self) -> LayoutSettings {
+        let state = self.0.borrow();
+        if let Some(editor) = &state.editor {
+            editor.settings()
+        } else {
+            state.layout.settings()
         }
     }
 
