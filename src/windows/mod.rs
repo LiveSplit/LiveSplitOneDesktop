@@ -26,6 +26,8 @@ use livesplit_core::HotkeyConfig;
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
 
+use crate::hotkey::HotkeyDisplayResolver;
+
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
 pub use settings_window::SettingsWindow;
@@ -75,6 +77,10 @@ pub trait WindowWidget {
 
     fn apply_hotkey_config(&mut self, _config: HotkeyConfig) -> Result<(), String> {
         Ok(())
+    }
+
+    fn hotkey_display_resolver(&self) -> Option<HotkeyDisplayResolver> {
+        None
     }
 
     fn accessibility_tree(
