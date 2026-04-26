@@ -1,0 +1,103 @@
+use crate::widgets::{IconDefinition, IconElement};
+
+pub const PLUS_ICON: IconDefinition =
+    IconDefinition::new(&[IconElement::path("M12 5v14"), IconElement::path("M5 12h14")]);
+
+pub const COPY_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::round_rect(8.0, 8.0, 14.0, 14.0, 2.0),
+    IconElement::path("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"),
+]);
+
+pub const ARROW_UP_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("m5 12 7-7 7 7"),
+    IconElement::path("M12 19V5"),
+]);
+
+pub const ARROW_DOWN_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M12 5v14"),
+    IconElement::path("m19 12-7 7-7-7"),
+]);
+
+pub const X_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M18 6 6 18"),
+    IconElement::path("m6 6 12 12"),
+]);
+
+pub const LIST_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M3 5h.01"),
+    IconElement::path("M3 12h.01"),
+    IconElement::path("M3 19h.01"),
+    IconElement::path("M8 5h13"),
+    IconElement::path("M8 12h13"),
+    IconElement::path("M8 19h13"),
+]);
+
+pub const LAYERS_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path(
+        "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z",
+    ),
+    IconElement::path("M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"),
+    IconElement::path("M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"),
+]);
+
+pub const SETTINGS_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path(
+        "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915",
+    ),
+    IconElement::circle(12.0, 12.0, 3.0),
+]);
+
+pub const HAND_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"),
+    IconElement::path("M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"),
+    IconElement::path("M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"),
+    IconElement::path(
+        "M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15",
+    ),
+]);
+
+pub const LOG_OUT_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("m16 17 5-5-5-5"),
+    IconElement::path("M21 12H9"),
+    IconElement::path("M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"),
+]);
+
+pub const SEARCH_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("m21 21-4.34-4.34"),
+    IconElement::circle(11.0, 11.0, 8.0),
+]);
+
+pub const FILLED_PLAY_ICON: IconDefinition = IconDefinition::new(&[IconElement::filled_path(
+    "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z",
+)]);
+
+pub const FILLED_PAUSE_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::filled_round_rect(14.0, 3.0, 5.0, 18.0, 1.0),
+    IconElement::filled_round_rect(5.0, 3.0, 5.0, 18.0, 1.0),
+]);
+
+pub const UNDO_ALL_PAUSES_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::filled_round_rect(4.0, 6.0, 4.0, 12.0, 1.0),
+    IconElement::filled_round_rect(10.0, 6.0, 4.0, 12.0, 1.0),
+    IconElement::path("M15.5 7.5l5 5"),
+    IconElement::path("m20.5 7.5-5 5"),
+]);
+
+pub const SQUARE_PEN_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"),
+    IconElement::path(
+        "M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z",
+    ),
+]);
+
+pub const FOLDER_OPEN_ICON: IconDefinition = IconDefinition::new(&[IconElement::path(
+    "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
+)]);
+
+pub const SAVE_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path(
+        "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+    ),
+    IconElement::path("M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"),
+    IconElement::path("M7 3v4a1 1 0 0 0 1 1h7"),
+]);

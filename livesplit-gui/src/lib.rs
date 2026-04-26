@@ -1,6 +1,7 @@
 pub mod accessibility;
 mod application;
 mod drawing;
+pub mod icons;
 mod popup_runtime;
 pub mod text_input;
 mod text_layout;
