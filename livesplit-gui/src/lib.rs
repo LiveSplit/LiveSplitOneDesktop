@@ -14,4 +14,5 @@ pub use application::{
 };
 pub use popup_runtime::PopupSourceId;
 pub use skia_safe;
+pub use text_layout::shared_font_collection;
 pub use winit;

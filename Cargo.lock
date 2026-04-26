@@ -1529,6 +1529,7 @@ dependencies = [
  "accesskit",
  "accesskit_winit",
  "arboard",
+ "livesplit-core",
  "skia-safe",
  "softbuffer",
  "svgtypes",
