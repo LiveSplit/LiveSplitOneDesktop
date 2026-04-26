@@ -1,0 +1,145 @@
+use super::*;
+
+pub(super) enum TooltipLabel<Message> {
+    Plain(Align<Message>),
+    WithTooltip(TooltipWidget<Message>),
+}
+
+impl<Message> Widget<Message> for TooltipLabel<Message> {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+        match self {
+            Self::Plain(widget) => widget.handle_event(event),
+            Self::WithTooltip(widget) => widget.handle_event(event),
+        }
+    }
+
+    fn flex_properties(&self) -> livesplit_gui::widgets::FlexProperties {
+        match self {
+            Self::Plain(widget) => widget.flex_properties(),
+            Self::WithTooltip(widget) => widget.flex_properties(),
+        }
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+    ) {
+        match self {
+            Self::Plain(widget) => widget.append_accessibility(builder, path, nodes),
+            Self::WithTooltip(widget) => widget.append_accessibility(builder, path, nodes),
+        }
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<Message> {
+        match self {
+            Self::Plain(widget) => widget.handle_accessibility_action(path, request),
+            Self::WithTooltip(widget) => widget.handle_accessibility_action(path, request),
+        }
+    }
+
+    fn has_focus(&self) -> bool {
+        match self {
+            Self::Plain(widget) => widget.has_focus(),
+            Self::WithTooltip(widget) => widget.has_focus(),
+        }
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        match self {
+            Self::Plain(widget) => widget.clear_focus(),
+            Self::WithTooltip(widget) => widget.clear_focus(),
+        }
+    }
+
+    fn focus_first(&mut self) -> bool {
+        match self {
+            Self::Plain(widget) => widget.focus_first(),
+            Self::WithTooltip(widget) => widget.focus_first(),
+        }
+    }
+
+    fn focus_last(&mut self) -> bool {
+        match self {
+            Self::Plain(widget) => widget.focus_last(),
+            Self::WithTooltip(widget) => widget.focus_last(),
+        }
+    }
+
+    fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        match self {
+            Self::Plain(widget) => widget.advance_focus_within(backwards),
+            Self::WithTooltip(widget) => widget.advance_focus_within(backwards),
+        }
+    }
+
+    fn next_frame_at(&self) -> Option<std::time::Instant> {
+        match self {
+            Self::Plain(widget) => widget.next_frame_at(),
+            Self::WithTooltip(widget) => widget.next_frame_at(),
+        }
+    }
+
+    fn measure(
+        &mut self,
+        font_manager: &FontMgr,
+        available_width: f32,
+    ) -> GuiResult<livesplit_gui::widgets::WidgetMeasure> {
+        match self {
+            Self::Plain(widget) => widget.measure(font_manager, available_width),
+            Self::WithTooltip(widget) => widget.measure(font_manager, available_width),
+        }
+    }
+
+    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+        match self {
+            Self::Plain(widget) => widget.layout(font_manager, rect),
+            Self::WithTooltip(widget) => widget.layout(font_manager, rect),
+        }
+    }
+
+    fn draw(
+        &mut self,
+        canvas: &Canvas,
+        font_manager: &FontMgr,
+        caret_visible: bool,
+    ) -> GuiResult<()> {
+        match self {
+            Self::Plain(widget) => widget.draw(canvas, font_manager, caret_visible),
+            Self::WithTooltip(widget) => widget.draw(canvas, font_manager, caret_visible),
+        }
+    }
+
+    fn ime_allowed(&self) -> bool {
+        match self {
+            Self::Plain(widget) => widget.ime_allowed(),
+            Self::WithTooltip(widget) => widget.ime_allowed(),
+        }
+    }
+
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        match self {
+            Self::Plain(widget) => widget.ime_cursor_area(),
+            Self::WithTooltip(widget) => widget.ime_cursor_area(),
+        }
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        match self {
+            Self::Plain(widget) => widget.focused_rect(),
+            Self::WithTooltip(widget) => widget.focused_rect(),
+        }
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        match self {
+            Self::Plain(widget) => widget.cursor_icon(),
+            Self::WithTooltip(widget) => widget.cursor_icon(),
+        }
+    }
+}
