@@ -17,7 +17,7 @@ use livesplit_gui::{
     widgets::{WidgetEvent, WidgetUpdate},
     winit::{
         dpi::LogicalSize,
-        window::{CursorIcon, Icon, WindowAttributes},
+        window::{CursorIcon, Icon, Theme, WindowAttributes},
     },
 };
 
@@ -151,4 +151,11 @@ pub fn with_main_window_icon(attributes: WindowAttributes) -> WindowAttributes {
     };
 
     attributes.with_window_icon(Some(icon))
+}
+
+pub fn current_window_theme() -> Theme {
+    match livesplit_gui::theme::current_appearance() {
+        livesplit_gui::theme::Appearance::Dark => Theme::Dark,
+        livesplit_gui::theme::Appearance::Light => Theme::Light,
+    }
 }
