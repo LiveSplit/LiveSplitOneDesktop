@@ -32,3 +32,8 @@ resvg = { version = "0.50.0", default-features = false }
 lto = true
 panic = "abort"
 codegen-units = 1
+
+[package.metadata.winres]
+ProductName = "LiveSplit One"
+OriginalFilename = "LiveSplit One.exe"
+FileDescription = "LiveSplit One is a multiplatform version of LiveSplit, the sleek, highly-customizable timer for speedrunners."

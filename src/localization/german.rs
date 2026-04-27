@@ -7,6 +7,12 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::Settings => "Einstellungen",
         Label::Language => "Sprache",
         Label::LanguageDescription => "Legt die in der Anwendung verwendete Sprache fest.",
+        Label::Theme => "Design",
+        Label::ThemeDescription => {
+            "Legt fest, ob die Anwendung das helle oder dunkle Design verwendet."
+        }
+        Label::ThemeLightMode => "Heller Modus",
+        Label::ThemeDarkMode => "Dunkler Modus",
         Label::GeneralHeading => "Allgemein",
         Label::HotkeysHeading => "Tastenkürzel",
         Label::InvalidHotkeyTitle => "Ungültiger Hotkey",

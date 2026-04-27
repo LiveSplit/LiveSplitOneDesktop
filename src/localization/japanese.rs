@@ -7,6 +7,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Settings => "設定",
         Label::Language => "言語",
         Label::LanguageDescription => "アプリケーションで使用される言語を設定します。",
+        Label::Theme => "テーマ",
+        Label::ThemeDescription => {
+            "アプリケーションでライトテーマまたはダークテーマのどちらを使用するかを設定します。"
+        }
+        Label::ThemeLightMode => "ライトモード",
+        Label::ThemeDarkMode => "ダークモード",
         Label::GeneralHeading => "一般",
         Label::HotkeysHeading => "ホットキー",
         Label::InvalidHotkeyTitle => "無効なホットキー",

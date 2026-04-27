@@ -7,6 +7,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Settings => "Instellingen",
         Label::Language => "Taal",
         Label::LanguageDescription => "Stelt de taal in die in de applicatie wordt gebruikt.",
+        Label::Theme => "Thema",
+        Label::ThemeDescription => {
+            "Stelt in of de applicatie het lichte of donkere thema gebruikt."
+        }
+        Label::ThemeLightMode => "Lichte modus",
+        Label::ThemeDarkMode => "Donkere modus",
         Label::GeneralHeading => "Algemeen",
         Label::HotkeysHeading => "Sneltoetsen",
         Label::InvalidHotkeyTitle => "Ongeldige sneltoets",

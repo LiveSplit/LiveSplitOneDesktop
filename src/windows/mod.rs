@@ -26,6 +26,7 @@ use livesplit_core::{HotkeyConfig, Lang};
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
 
+use crate::appearance::ThemePreference;
 use crate::hotkey::HotkeyDisplayResolver;
 
 pub use layout_editor_window::LayoutEditorWindow;
@@ -42,9 +43,11 @@ pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
 pub enum AppCommand {
     OpenWindow(WindowKey),
     CloseWindow(WindowKey),
+    PreviewAppearance(ThemePreference),
     ApplySettings {
         hotkeys: HotkeyConfig,
         lang: Option<Lang>,
+        theme: ThemePreference,
     },
 }
 
@@ -85,6 +88,8 @@ pub trait WindowWidget {
     fn hotkey_display_resolver(&self) -> Option<HotkeyDisplayResolver> {
         None
     }
+
+    fn theme_changed(&mut self) {}
 
     fn accessibility_tree(
         &mut self,

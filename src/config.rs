@@ -20,6 +20,7 @@ use livesplit_core::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::appearance::ThemePreference;
 use crate::localization;
 
 pub type SharedConfig = Rc<RefCell<Config>>;
@@ -82,6 +83,7 @@ struct General {
     timing_method: Option<TimingMethod>,
     comparison: Option<String>,
     lang: Option<String>,
+    theme: Option<ThemePreference>,
 }
 
 impl Config {
@@ -111,6 +113,10 @@ impl Config {
 
     pub fn selected_language(&self) -> Option<Lang> {
         localization::from_locale_opt(self.general.lang.as_deref())
+    }
+
+    pub fn effective_theme(&self) -> ThemePreference {
+        self.general.theme.unwrap_or_default()
     }
 
     #[allow(dead_code)]
@@ -146,6 +152,11 @@ impl Config {
 
     pub fn set_selected_language(&mut self, lang: Option<Lang>) {
         self.general.lang = localization::get_locale_opt(lang).map(str::to_owned);
+        self.save_config();
+    }
+
+    pub fn set_theme(&mut self, theme: ThemePreference) {
+        self.general.theme = Some(theme);
         self.save_config();
     }
 
