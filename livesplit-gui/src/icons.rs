@@ -76,6 +76,9 @@ pub const FILLED_PAUSE_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::filled_round_rect(5.0, 3.0, 5.0, 18.0, 1.0),
 ]);
 
+pub const SPLIT_ICON: IconDefinition =
+    IconDefinition::new(&[IconElement::filled_circle(12.0, 12.0, 7.0)]);
+
 pub const UNDO_ALL_PAUSES_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::filled_round_rect(4.0, 6.0, 4.0, 12.0, 1.0),
     IconElement::filled_round_rect(10.0, 6.0, 4.0, 12.0, 1.0),
