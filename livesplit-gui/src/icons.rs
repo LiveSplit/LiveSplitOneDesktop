@@ -80,13 +80,10 @@ pub const SPLIT_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::filled_circle(12.0, 12.0, 7.0)]);
 
 pub const UNDO_ALL_PAUSES_ICON: IconDefinition = IconDefinition::new(&[
-    IconElement::filled_path(
-        "M6 5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v15.46H9.47L6 17v-12zm0 14 4-4v1.54l-3.46 3.46H7a1 1 0 0 1-1-1z",
-    ),
-    IconElement::filled_path(
-        "M14 5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2.46L14 11.46V5zm0 9 4-4v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-6z",
-    ),
-    IconElement::path("M4 20 20 4"),
+    IconElement::path("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"),
+    IconElement::path("M3 3v5h5"),
+    IconElement::path("M10 8.5v7"),
+    IconElement::path("M14 8.5v7"),
 ]);
 
 pub const SQUARE_PEN_ICON: IconDefinition = IconDefinition::new(&[
