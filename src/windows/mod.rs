@@ -21,7 +21,7 @@ use livesplit_gui::{
     },
 };
 
-use livesplit_core::HotkeyConfig;
+use livesplit_core::{HotkeyConfig, Lang};
 
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
@@ -38,11 +38,14 @@ pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
 pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy)]
 pub enum AppCommand {
     OpenWindow(WindowKey),
     CloseWindow(WindowKey),
-    ApplyHotkeyConfig(HotkeyConfig),
+    ApplySettings {
+        hotkeys: HotkeyConfig,
+        lang: Option<Lang>,
+    },
 }
 
 pub trait WindowWidget {

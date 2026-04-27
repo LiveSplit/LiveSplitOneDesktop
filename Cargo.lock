@@ -15,6 +15,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_yaml",
+ "windows-sys 0.61.2",
  "winres",
 ]
 

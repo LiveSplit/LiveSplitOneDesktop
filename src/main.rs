@@ -4,6 +4,7 @@ mod app;
 mod config;
 mod constants;
 mod hotkey;
+mod localization;
 mod shared_layout;
 mod skia_renderer;
 mod windows;

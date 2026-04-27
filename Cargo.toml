@@ -18,6 +18,9 @@ rfd = "0.17.2"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_yaml = "0.9.34"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Globalization"] }
+
 [build-dependencies]
 image = { version = "0.25.10", default-features = false, features = ["png", "ico"] }
 winres = "0.1.12"

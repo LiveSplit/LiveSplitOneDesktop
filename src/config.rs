@@ -20,6 +20,8 @@ use livesplit_core::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::localization;
+
 pub type SharedConfig = Rc<RefCell<Config>>;
 type ConfigResult<T> = Result<T, Box<dyn Error>>;
 
@@ -79,6 +81,7 @@ struct General {
     can_save_layout: bool,
     timing_method: Option<TimingMethod>,
     comparison: Option<String>,
+    lang: Option<String>,
 }
 
 impl Config {
@@ -103,7 +106,16 @@ impl Config {
 
     pub fn parse_layout_or_default(&mut self, timer: &Timer) -> Layout {
         self.parse_layout(timer)
-            .unwrap_or_else(|| Layout::default_layout(Lang::English))
+            .unwrap_or_else(|| Layout::default_layout(self.effective_language()))
+    }
+
+    pub fn selected_language(&self) -> Option<Lang> {
+        localization::from_locale_opt(self.general.lang.as_deref())
+    }
+
+    #[allow(dead_code)]
+    pub fn effective_language(&self) -> Lang {
+        localization::or_auto_lang(self.selected_language())
     }
 
     pub fn configure_timer(&self, timer: &mut Timer) {
@@ -132,6 +144,11 @@ impl Config {
         self.save_config();
     }
 
+    pub fn set_selected_language(&mut self, lang: Option<Lang>) {
+        self.general.lang = localization::get_locale_opt(lang).map(str::to_owned);
+        self.save_config();
+    }
+
     pub fn new_splits(&mut self, timer: &mut Timer) {
         timer
             .set_run(default_run())
@@ -150,7 +167,7 @@ impl Config {
         }
 
         self.save_config();
-        Layout::default_layout(Lang::English)
+        Layout::default_layout(self.effective_language())
     }
 
     pub fn open_splits(

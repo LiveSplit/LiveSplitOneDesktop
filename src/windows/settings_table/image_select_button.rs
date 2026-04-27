@@ -1,4 +1,5 @@
 use super::*;
+use crate::localization::{Label, resolve_current};
 
 #[derive(Clone)]
 pub(in crate::windows) struct ImageSelectButtonHandle(
@@ -71,9 +72,9 @@ impl ImageSelectButtonWidget {
 
     fn label(&self) -> &'static str {
         if self.handle.image_id().is_empty() {
-            "Choose Image..."
+            resolve_current(Label::ChooseImage)
         } else {
-            "Change Image..."
+            resolve_current(Label::ChangeImage)
         }
     }
 
@@ -113,7 +114,7 @@ impl<Message> Widget<Message> for ImageSelectButtonWidget {
                     Ok(None) => WidgetUpdate::none(),
                     Err(error) => {
                         let _ = rfd::MessageDialog::new()
-                            .set_title("Failed to Open Image")
+                            .set_title(resolve_current(Label::FailedToOpenImageTitle))
                             .set_description(&error)
                             .set_level(rfd::MessageLevel::Error)
                             .show();
@@ -177,9 +178,9 @@ impl<Message> Widget<Message> for ImageSelectButtonWidget {
 
 fn choose_background_image() -> Result<Option<SettingsImage>, String> {
     let Some(path) = rfd::FileDialog::new()
-        .set_title("Choose Background Image")
+        .set_title(resolve_current(Label::ChooseBackgroundImageTitle))
         .add_filter(
-            "Image",
+            resolve_current(Label::Image),
             &["png", "jpg", "jpeg", "bmp", "gif", "webp", "ico"],
         )
         .pick_file()
