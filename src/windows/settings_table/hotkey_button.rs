@@ -52,15 +52,11 @@ struct HotkeyButtonState {
 pub(super) struct HotkeyButtonWidget {
     handle: HotkeyButtonHandle,
     rect: Rect,
-    button_rect: Rect,
-    clear_rect: Rect,
     cursor_position: Point,
     modifiers: ModifiersState,
 }
 
 impl HotkeyButtonWidget {
-    const CLEAR_WIDTH: f32 = 20.0;
-    const CLEAR_GAP: f32 = 10.0;
     const RECORDING_DOT_DIAMETER: f32 = 14.0;
     const RECORDING_COLOR: Color = Color::from_rgb(255, 0, 0);
 
@@ -68,8 +64,6 @@ impl HotkeyButtonWidget {
         Self {
             handle,
             rect: Rect::new_empty(),
-            button_rect: Rect::new_empty(),
-            clear_rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
             modifiers: ModifiersState::default(),
         }
@@ -93,16 +87,8 @@ impl HotkeyButtonWidget {
         state.value.is_none() && state.recording
     }
 
-    fn has_clear_button(&self) -> bool {
-        self.handle.value().is_some()
-    }
-
-    fn button_contains(&self, point: Point) -> bool {
-        rect_contains(self.button_rect, point)
-    }
-
-    fn clear_contains(&self, point: Point) -> bool {
-        self.has_clear_button() && rect_contains(self.clear_rect, point)
+    fn contains(&self, point: Point) -> bool {
+        rect_contains(self.rect, point)
     }
 
     fn button_style(&self) -> livesplit_gui::widgets::ButtonStyle {
@@ -146,20 +132,13 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
                     self.cursor_position = position;
                 }
 
-                if self.clear_contains(self.cursor_position) {
-                    let cleared = self.handle.set_value(None);
-                    let stopped_recording = self.handle.set_recording(false);
-                    return WidgetUpdate::redraw_if(cleared || stopped_recording);
-                }
-
                 if self.handle.recording() {
                     return WidgetUpdate::redraw_if(
-                        !self.button_contains(self.cursor_position)
-                            && self.handle.set_recording(false),
+                        !self.contains(self.cursor_position) && self.handle.set_recording(false),
                     );
                 }
 
-                if self.button_contains(self.cursor_position) {
+                if self.contains(self.cursor_position) {
                     return WidgetUpdate::redraw_if(self.handle.set_recording(true));
                 }
 
@@ -202,37 +181,14 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
         let style = self.button_style();
         let label = self.button_label();
         let button = measure_button(font_manager, &style, &label);
-        let extra_width = if self.has_clear_button() {
-            Self::CLEAR_GAP + Self::CLEAR_WIDTH
-        } else {
-            0.0
-        };
         Ok(WidgetMeasure {
-            width: (button.width + extra_width)
-                .min(available_width.max(button.width + extra_width)),
-            height: button.height.max(Self::CLEAR_WIDTH),
+            width: button.width.min(available_width.max(button.width)),
+            height: button.height,
         })
     }
 
     fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
-        if self.has_clear_button() {
-            self.clear_rect = Rect::from_xywh(
-                rect.right - Self::CLEAR_WIDTH,
-                rect.top + ((rect.height() - Self::CLEAR_WIDTH) * 0.5).max(0.0),
-                Self::CLEAR_WIDTH,
-                Self::CLEAR_WIDTH,
-            );
-            self.button_rect = Rect::from_xywh(
-                rect.left,
-                rect.top,
-                (self.clear_rect.left - Self::CLEAR_GAP - rect.left).max(0.0),
-                rect.height(),
-            );
-        } else {
-            self.button_rect = rect;
-            self.clear_rect = Rect::new_empty();
-        }
         Ok(())
     }
 
@@ -244,7 +200,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
     ) -> GuiResult<()> {
         let style = self.button_style();
         let button_state = ButtonVisualState {
-            hovered: self.button_contains(self.cursor_position),
+            hovered: self.contains(self.cursor_position),
             pressed: false,
         };
         let label = self.button_label();
@@ -254,7 +210,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
             &style,
             ButtonProps {
                 label: &label,
-                rect: self.button_rect,
+                rect: self.rect,
                 state: button_state,
                 enabled: true,
                 focused: false,
@@ -262,23 +218,118 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
         );
 
         if self.shows_recording_dot() {
-            draw_recording_dot(canvas, self.button_rect);
-        }
-
-        if self.has_clear_button() {
-            draw_hotkey_clear_icon(
-                canvas,
-                font_manager,
-                self.clear_rect,
-                self.clear_contains(self.cursor_position),
-            );
+            draw_recording_dot(canvas, self.rect);
         }
 
         Ok(())
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        if self.button_contains(self.cursor_position) || self.clear_contains(self.cursor_position) {
+        if self.contains(self.cursor_position) {
+            CursorIcon::Pointer
+        } else {
+            CursorIcon::Default
+        }
+    }
+}
+
+pub(super) struct HotkeyClearWidget {
+    handle: HotkeyButtonHandle,
+    rect: Rect,
+    cursor_position: Point,
+}
+
+impl HotkeyClearWidget {
+    const CLEAR_WIDTH: f32 = 20.0;
+
+    pub(super) fn new(handle: HotkeyButtonHandle) -> Self {
+        Self {
+            handle,
+            rect: Rect::new_empty(),
+            cursor_position: Point::new(-1.0, -1.0),
+        }
+    }
+
+    fn visible(&self) -> bool {
+        self.handle.value().is_some()
+    }
+
+    fn contains(&self, point: Point) -> bool {
+        self.visible() && rect_contains(self.rect, point)
+    }
+}
+
+impl<Message> Widget<Message> for HotkeyClearWidget {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+        match event {
+            WidgetEvent::CursorMoved { position, .. } => {
+                self.cursor_position = position;
+                WidgetUpdate::redraw_if(self.visible())
+            }
+            WidgetEvent::CursorLeft => {
+                let changed = self.visible() && self.contains(self.cursor_position);
+                self.cursor_position = Point::new(-1.0, -1.0);
+                WidgetUpdate::redraw_if(changed)
+            }
+            WidgetEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                position,
+                ..
+            } => {
+                if let Some(position) = position {
+                    self.cursor_position = position;
+                }
+                if !self.contains(self.cursor_position) {
+                    return WidgetUpdate::none();
+                }
+                let cleared = self.handle.set_value(None);
+                let stopped_recording = self.handle.set_recording(false);
+                WidgetUpdate::redraw_if(cleared || stopped_recording)
+            }
+            _ => WidgetUpdate::none(),
+        }
+    }
+
+    fn measure(
+        &mut self,
+        _font_manager: &FontMgr,
+        _available_width: f32,
+    ) -> GuiResult<WidgetMeasure> {
+        if self.visible() {
+            Ok(WidgetMeasure {
+                width: Self::CLEAR_WIDTH,
+                height: Self::CLEAR_WIDTH,
+            })
+        } else {
+            Ok(WidgetMeasure::default())
+        }
+    }
+
+    fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+        self.rect = rect;
+        Ok(())
+    }
+
+    fn draw(
+        &mut self,
+        canvas: &Canvas,
+        font_manager: &FontMgr,
+        _caret_visible: bool,
+    ) -> GuiResult<()> {
+        if self.visible() {
+            draw_hotkey_clear_icon(
+                canvas,
+                font_manager,
+                self.rect,
+                self.contains(self.cursor_position),
+            );
+        }
+        Ok(())
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        if self.contains(self.cursor_position) {
             CursorIcon::Pointer
         } else {
             CursorIcon::Default

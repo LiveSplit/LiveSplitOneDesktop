@@ -1,0 +1,196 @@
+use super::*;
+
+#[derive(Clone)]
+pub(in crate::windows) struct ImageSelectButtonHandle(
+    std::rc::Rc<std::cell::RefCell<ImageSelectButtonState>>,
+);
+
+impl ImageSelectButtonHandle {
+    pub(super) fn new(image_id: ImageId) -> Self {
+        Self(std::rc::Rc::new(std::cell::RefCell::new(
+            ImageSelectButtonState {
+                image_id,
+                selected_image: None,
+            },
+        )))
+    }
+
+    pub(super) fn image_id(&self) -> ImageId {
+        let state = self.0.borrow();
+        state
+            .selected_image
+            .as_ref()
+            .map(|image| *image.id())
+            .unwrap_or(state.image_id)
+    }
+
+    pub(super) fn selected_image(&self) -> Option<SettingsImage> {
+        self.0.borrow().selected_image.clone()
+    }
+
+    fn set_selected_image(&self, image: SettingsImage) -> bool {
+        let mut state = self.0.borrow_mut();
+        let next_id = *image.id();
+        if state.image_id == next_id && state.selected_image.is_none() {
+            return false;
+        }
+        state.image_id = next_id;
+        state.selected_image = Some(image);
+        true
+    }
+}
+
+struct ImageSelectButtonState {
+    image_id: ImageId,
+    selected_image: Option<SettingsImage>,
+}
+
+pub(super) struct ImageSelectButtonWidget {
+    handle: ImageSelectButtonHandle,
+    rect: Rect,
+    cursor_position: Point,
+}
+
+impl ImageSelectButtonWidget {
+    pub(super) fn new(handle: ImageSelectButtonHandle) -> Self {
+        Self {
+            handle,
+            rect: Rect::new_empty(),
+            cursor_position: Point::new(-1.0, -1.0),
+        }
+    }
+
+    fn style(&self) -> livesplit_gui::widgets::ButtonStyle {
+        let mut style = compact_editor_footer_button_style();
+        style.min_width = 150.0;
+        style.min_height = 22.0;
+        style.font_size = 16.0;
+        style.padding_y = 0.0;
+        style
+    }
+
+    fn label(&self) -> &'static str {
+        if self.handle.image_id().is_empty() {
+            "Choose Image..."
+        } else {
+            "Change Image..."
+        }
+    }
+
+    fn contains_cursor(&self) -> bool {
+        rect_contains(self.rect, self.cursor_position)
+    }
+}
+
+impl<Message> Widget<Message> for ImageSelectButtonWidget {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+        match event {
+            WidgetEvent::CursorMoved { position, .. } => {
+                self.cursor_position = position;
+                WidgetUpdate::redraw()
+            }
+            WidgetEvent::CursorLeft => {
+                self.cursor_position = Point::new(-1.0, -1.0);
+                WidgetUpdate::redraw()
+            }
+            WidgetEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                position,
+                ..
+            } => {
+                if let Some(position) = position {
+                    self.cursor_position = position;
+                }
+                if !self.contains_cursor() {
+                    return WidgetUpdate::none();
+                }
+
+                match choose_background_image() {
+                    Ok(Some(image)) => {
+                        WidgetUpdate::redraw_if(self.handle.set_selected_image(image))
+                    }
+                    Ok(None) => WidgetUpdate::none(),
+                    Err(error) => {
+                        let _ = rfd::MessageDialog::new()
+                            .set_title("Failed to Open Image")
+                            .set_description(&error)
+                            .set_level(rfd::MessageLevel::Error)
+                            .show();
+                        WidgetUpdate::none()
+                    }
+                }
+            }
+            _ => WidgetUpdate::none(),
+        }
+    }
+
+    fn measure(
+        &mut self,
+        font_manager: &FontMgr,
+        available_width: f32,
+    ) -> GuiResult<WidgetMeasure> {
+        let measure = measure_button(font_manager, &self.style(), self.label());
+        Ok(WidgetMeasure {
+            width: measure.width.min(available_width.max(measure.width)),
+            height: measure.height,
+        })
+    }
+
+    fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+        self.rect = rect;
+        Ok(())
+    }
+
+    fn draw(
+        &mut self,
+        canvas: &Canvas,
+        font_manager: &FontMgr,
+        _caret_visible: bool,
+    ) -> GuiResult<()> {
+        draw_button(
+            canvas,
+            font_manager,
+            &self.style(),
+            ButtonProps {
+                label: self.label(),
+                rect: self.rect,
+                state: ButtonVisualState {
+                    hovered: self.contains_cursor(),
+                    pressed: false,
+                },
+                enabled: true,
+                focused: false,
+            },
+        );
+        Ok(())
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        if self.contains_cursor() {
+            CursorIcon::Pointer
+        } else {
+            CursorIcon::Default
+        }
+    }
+}
+
+fn choose_background_image() -> Result<Option<SettingsImage>, String> {
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Choose Background Image")
+        .add_filter(
+            "Image",
+            &["png", "jpg", "jpeg", "bmp", "gif", "webp", "ico"],
+        )
+        .pick_file()
+    else {
+        return Ok(None);
+    };
+
+    let bytes = std::fs::read(&path).map_err(|error| format!("{}: {}", path.display(), error))?;
+    Ok(Some(SettingsImage::new(bytes.into(), SettingsImage::LARGE)))
+}
+
+fn rect_contains(rect: Rect, point: Point) -> bool {
+    point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
+}
