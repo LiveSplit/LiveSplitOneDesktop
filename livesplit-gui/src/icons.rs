@@ -23,6 +23,9 @@ pub const X_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("m6 6 12 12"),
 ]);
 
+pub const FILLED_SQUARE_ICON: IconDefinition =
+    IconDefinition::new(&[IconElement::filled_rect(5.0, 5.0, 14.0, 14.0)]);
+
 pub const LIST_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M3 5h.01"),
     IconElement::path("M3 12h.01"),
