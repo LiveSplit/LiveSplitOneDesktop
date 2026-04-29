@@ -296,14 +296,10 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
         _font_manager: &FontMgr,
         _available_width: f32,
     ) -> GuiResult<WidgetMeasure> {
-        if self.visible() {
-            Ok(WidgetMeasure {
-                width: Self::CLEAR_WIDTH,
-                height: Self::CLEAR_WIDTH,
-            })
-        } else {
-            Ok(WidgetMeasure::default())
-        }
+        Ok(WidgetMeasure {
+            width: Self::CLEAR_WIDTH,
+            height: Self::CLEAR_WIDTH,
+        })
     }
 
     fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
