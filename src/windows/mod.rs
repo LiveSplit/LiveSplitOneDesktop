@@ -26,7 +26,7 @@ use livesplit_core::{HotkeyConfig, Lang};
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
 
-use crate::appearance::ThemePreference;
+use crate::appearance::{ThemePreference, current_theme_preference};
 use crate::hotkey::HotkeyDisplayResolver;
 
 pub use layout_editor_window::LayoutEditorWindow;
@@ -154,9 +154,6 @@ pub fn with_main_window_icon(attributes: WindowAttributes) -> WindowAttributes {
     attributes.with_window_icon(Some(icon))
 }
 
-pub fn current_window_theme() -> Theme {
-    match livesplit_gui::theme::current_appearance() {
-        livesplit_gui::theme::Appearance::Dark => Theme::Dark,
-        livesplit_gui::theme::Appearance::Light => Theme::Light,
-    }
+pub fn current_window_theme() -> Option<Theme> {
+    current_theme_preference().to_window_theme()
 }

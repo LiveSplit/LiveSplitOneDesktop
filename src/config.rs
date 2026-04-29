@@ -117,8 +117,15 @@ impl Config {
         localization::from_locale_opt(self.general.lang.as_deref())
     }
 
-    pub fn effective_theme(&self) -> ThemePreference {
+    pub fn selected_theme(&self) -> ThemePreference {
         self.general.theme.unwrap_or_default()
+    }
+
+    pub fn effective_theme(
+        &self,
+        system_theme: Option<livesplit_gui::winit::window::Theme>,
+    ) -> livesplit_gui::theme::Appearance {
+        self.selected_theme().resolve(system_theme)
     }
 
     pub const fn always_on_top(&self) -> bool {
@@ -162,7 +169,7 @@ impl Config {
     }
 
     pub fn set_theme(&mut self, theme: ThemePreference) {
-        self.general.theme = Some(theme);
+        self.general.theme = (theme != ThemePreference::Automatic).then_some(theme);
         self.save_config();
     }
 
