@@ -84,6 +84,8 @@ struct General {
     comparison: Option<String>,
     lang: Option<String>,
     theme: Option<ThemePreference>,
+    #[serde(default)]
+    always_on_top: bool,
 }
 
 impl Config {
@@ -117,6 +119,10 @@ impl Config {
 
     pub fn effective_theme(&self) -> ThemePreference {
         self.general.theme.unwrap_or_default()
+    }
+
+    pub const fn always_on_top(&self) -> bool {
+        self.general.always_on_top
     }
 
     #[allow(dead_code)]
@@ -157,6 +163,11 @@ impl Config {
 
     pub fn set_theme(&mut self, theme: ThemePreference) {
         self.general.theme = Some(theme);
+        self.save_config();
+    }
+
+    pub fn set_always_on_top(&mut self, always_on_top: bool) {
+        self.general.always_on_top = always_on_top;
         self.save_config();
     }
 

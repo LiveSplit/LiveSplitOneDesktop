@@ -11,6 +11,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDescription => "Sets whether the application uses the light or dark theme.",
         Label::ThemeLightMode => "Light Mode",
         Label::ThemeDarkMode => "Dark Mode",
+        Label::AlwaysOnTop => "Always On Top",
+        Label::AlwaysOnTopDescription => "Keeps the window always on top of other windows.",
         Label::GeneralHeading => "General",
         Label::HotkeysHeading => "Hotkeys",
         Label::InvalidHotkeyTitle => "Invalid Hotkey",

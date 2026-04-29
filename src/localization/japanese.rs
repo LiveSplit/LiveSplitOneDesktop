@@ -13,6 +13,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         }
         Label::ThemeLightMode => "ライトモード",
         Label::ThemeDarkMode => "ダークモード",
+        Label::AlwaysOnTop => "常に最前面",
+        Label::AlwaysOnTopDescription => "ウィンドウを常に他のウィンドウの前面に表示します。",
         Label::GeneralHeading => "一般",
         Label::HotkeysHeading => "ホットキー",
         Label::InvalidHotkeyTitle => "無効なホットキー",

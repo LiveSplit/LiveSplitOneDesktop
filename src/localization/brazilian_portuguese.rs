@@ -11,6 +11,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDescription => "Define se o aplicativo usa o tema claro ou escuro.",
         Label::ThemeLightMode => "Modo Claro",
         Label::ThemeDarkMode => "Modo Escuro",
+        Label::AlwaysOnTop => "Sempre no topo",
+        Label::AlwaysOnTopDescription => "Mantém a janela sempre acima das outras janelas.",
         Label::GeneralHeading => "Geral",
         Label::HotkeysHeading => "Teclas de atalho",
         Label::InvalidHotkeyTitle => "Atalho inválido",

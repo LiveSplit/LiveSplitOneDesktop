@@ -13,6 +13,8 @@ pub(super) fn resolve(label: Label) -> &'static str {
         }
         Label::ThemeLightMode => "Heller Modus",
         Label::ThemeDarkMode => "Dunkler Modus",
+        Label::AlwaysOnTop => "Immer im Vordergrund",
+        Label::AlwaysOnTopDescription => "Hält das Fenster immer über anderen Fenstern.",
         Label::GeneralHeading => "Allgemein",
         Label::HotkeysHeading => "Tastenkürzel",
         Label::InvalidHotkeyTitle => "Ungültiger Hotkey",

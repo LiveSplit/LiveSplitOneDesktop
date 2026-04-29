@@ -11,6 +11,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDescription => "애플리케이션에서 라이트 또는 다크 테마를 사용할지 설정합니다.",
         Label::ThemeLightMode => "라이트 모드",
         Label::ThemeDarkMode => "다크 모드",
+        Label::AlwaysOnTop => "항상 위",
+        Label::AlwaysOnTopDescription => "창을 항상 다른 창 위에 표시합니다.",
         Label::GeneralHeading => "일반",
         Label::HotkeysHeading => "단축키",
         Label::InvalidHotkeyTitle => "잘못된 단축키",

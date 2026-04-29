@@ -48,6 +48,7 @@ pub enum AppCommand {
         hotkeys: HotkeyConfig,
         lang: Option<Lang>,
         theme: ThemePreference,
+        always_on_top: bool,
     },
 }
 

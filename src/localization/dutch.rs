@@ -13,6 +13,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         }
         Label::ThemeLightMode => "Lichte modus",
         Label::ThemeDarkMode => "Donkere modus",
+        Label::AlwaysOnTop => "Altijd bovenaan",
+        Label::AlwaysOnTopDescription => "Houdt het venster altijd boven andere vensters.",
         Label::GeneralHeading => "Algemeen",
         Label::HotkeysHeading => "Sneltoetsen",
         Label::InvalidHotkeyTitle => "Ongeldige sneltoets",

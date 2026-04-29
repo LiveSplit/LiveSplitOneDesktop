@@ -11,6 +11,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDescription => "Ustawia, czy aplikacja używa jasnego czy ciemnego motywu.",
         Label::ThemeLightMode => "Tryb jasny",
         Label::ThemeDarkMode => "Tryb ciemny",
+        Label::AlwaysOnTop => "Zawsze na wierzchu",
+        Label::AlwaysOnTopDescription => "Utrzymuje okno zawsze na wierzchu innych okien.",
         Label::GeneralHeading => "Ogólne",
         Label::HotkeysHeading => "Skróty klawiszowe",
         Label::InvalidHotkeyTitle => "Nieprawidłowy skrót",
