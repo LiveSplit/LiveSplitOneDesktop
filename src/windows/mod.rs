@@ -39,12 +39,15 @@ pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
 pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum AppCommand {
     OpenWindow(WindowKey),
     CloseWindow(WindowKey),
     CloseLayoutEditor {
         apply: bool,
+    },
+    CloseSplitsEditor {
+        run: Option<Box<Run>>,
     },
     PreviewAppearance(ThemePreference),
     ApplySettings {
@@ -95,6 +98,10 @@ pub trait WindowWidget {
 
     fn current_run(&self) -> Option<Run> {
         None
+    }
+
+    fn replace_run(&mut self, _run: Run) -> Result<(), String> {
+        Ok(())
     }
 
     fn theme_changed(&mut self) {}

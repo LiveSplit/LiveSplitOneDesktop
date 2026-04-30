@@ -185,6 +185,16 @@ impl Config {
         self.save_config();
     }
 
+    pub fn replace_run(&mut self, timer: &mut Timer, run: Run) -> ConfigResult<()> {
+        self.splits.remove_from_history();
+        timer
+            .set_run(run)
+            .map_err(|_| std::io::Error::other("the splits don't contain a single segment"))?;
+        self.splits.add_to_history(timer.run());
+        self.save_config();
+        Ok(())
+    }
+
     pub fn new_layout(&mut self, timer: Option<&mut Timer>) -> Layout {
         self.general.can_save_layout = false;
         self.general.layout = None;
