@@ -12,6 +12,7 @@ impl ImageSelectButtonHandle {
             ImageSelectButtonState {
                 image_id,
                 selected_image: None,
+                pending_error: None,
             },
         )))
     }
@@ -39,11 +40,20 @@ impl ImageSelectButtonHandle {
         state.selected_image = Some(image);
         true
     }
+
+    fn set_pending_error(&self, error: String) {
+        self.0.borrow_mut().pending_error = Some(error);
+    }
+
+    pub(super) fn take_pending_error(&self) -> Option<String> {
+        self.0.borrow_mut().pending_error.take()
+    }
 }
 
 struct ImageSelectButtonState {
     image_id: ImageId,
     selected_image: Option<SettingsImage>,
+    pending_error: Option<String>,
 }
 
 pub(super) struct ImageSelectButtonWidget {
@@ -113,12 +123,8 @@ impl<Message> Widget<Message> for ImageSelectButtonWidget {
                     }
                     Ok(None) => WidgetUpdate::none(),
                     Err(error) => {
-                        let _ = rfd::MessageDialog::new()
-                            .set_title(resolve_current(Label::FailedToOpenImageTitle))
-                            .set_description(&error)
-                            .set_level(rfd::MessageLevel::Error)
-                            .show();
-                        WidgetUpdate::none()
+                        self.handle.set_pending_error(error);
+                        WidgetUpdate::redraw()
                     }
                 }
             }

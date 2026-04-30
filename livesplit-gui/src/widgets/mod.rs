@@ -1,6 +1,7 @@
 mod button;
 mod color_picker;
 mod containers;
+mod dialog_scaffold;
 mod dropdown;
 mod form_widget;
 mod icon_widget;
@@ -37,6 +38,7 @@ pub use containers::{
     Align, Card, CardStyle, Column, Flexible, HorizontalAlign, Padding, Row, ScrollPanel, Spacer,
     Table, TableStyle, VerticalAlign, Wrap,
 };
+pub use dialog_scaffold::{DialogScaffold, dialog_footer};
 pub(crate) use dropdown::DropdownPopupRequest;
 pub use dropdown::{DropdownColors, DropdownHandle, DropdownStyle, DropdownWidget};
 pub use form_widget::ScrollState;

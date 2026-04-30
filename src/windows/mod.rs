@@ -6,6 +6,8 @@ use image::ImageFormat;
 mod editor_common;
 mod layout_editor_window;
 mod main_window;
+mod message_dialog_window;
+mod rename_comparison_dialog_window;
 mod settings_table;
 mod settings_window;
 mod splits_editor_window;
@@ -31,6 +33,8 @@ use crate::hotkey::HotkeyDisplayResolver;
 
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
+pub use message_dialog_window::MessageDialogWindow;
+pub use rename_comparison_dialog_window::RenameComparisonDialogWindow;
 pub use settings_window::SettingsWindow;
 pub use splits_editor_window::SplitsEditorWindow;
 
@@ -38,11 +42,32 @@ pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
 pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
 pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
+pub const RENAME_COMPARISON_DIALOG_WINDOW_KEY: WindowKey = WindowKey::new(5);
+pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MessageDialogKind {
+    Info,
+    Error,
+}
 
 #[derive(Clone)]
 pub enum AppCommand {
     OpenWindow(WindowKey),
     CloseWindow(WindowKey),
+    OpenMessageDialog {
+        owner: WindowKey,
+        title: String,
+        description: String,
+        kind: MessageDialogKind,
+    },
+    OpenRenameComparisonDialog {
+        comparison_name: String,
+    },
+    SubmitRenameComparison {
+        old_name: String,
+        new_name: String,
+    },
     CloseLayoutEditor {
         apply: bool,
     },
@@ -102,6 +127,14 @@ pub trait WindowWidget {
 
     fn replace_run(&mut self, _run: Run) -> Result<(), String> {
         Ok(())
+    }
+
+    fn rename_comparison(&mut self, _old_name: String, _new_name: String) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn owner_window_key(&self) -> Option<WindowKey> {
+        None
     }
 
     fn theme_changed(&mut self) {}
