@@ -22,6 +22,9 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SettingsWindowTitle => "Configuración",
         Label::LayoutEditorTitle => "Editor de diseño",
         Label::SplitsEditorTitle => "Editor de splits",
+        Label::EditWhileRunningError => {
+            "No puedes editar los splits mientras el temporizador está en marcha."
+        }
         Label::StartTimer => "Iniciar temporizador",
         Label::Split => "Split",
         Label::Pause => "Pausa",

@@ -22,6 +22,7 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SettingsWindowTitle => "设置",
         Label::LayoutEditorTitle => "布局编辑器",
         Label::SplitsEditorTitle => "分段编辑器",
+        Label::EditWhileRunningError => "计时器运行时无法编辑分段。",
         Label::StartTimer => "开始计时器",
         Label::Split => "分段",
         Label::Pause => "暂停",

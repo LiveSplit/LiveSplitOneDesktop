@@ -13,6 +13,7 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::AlwaysOnTopDescription => "使視窗始終位於其他視窗之上。",
         Label::GeneralHeading => "一般",
         Label::HotkeysHeading => "快捷鍵",
+        Label::EditWhileRunningError => "計時器運行時無法編輯分段。",
         Label::StartTimer => "開始計時器",
         Label::Split => "分段",
         Label::Pause => "暫停",

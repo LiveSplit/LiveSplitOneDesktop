@@ -24,6 +24,7 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SettingsWindowTitle => "Настройки",
         Label::LayoutEditorTitle => "Редактор макета",
         Label::SplitsEditorTitle => "Редактор сплитов",
+        Label::EditWhileRunningError => "Нельзя редактировать сплиты, пока таймер запущен.",
         Label::StartTimer => "Запустить таймер",
         Label::Split => "Сплит",
         Label::Pause => "Пауза",
