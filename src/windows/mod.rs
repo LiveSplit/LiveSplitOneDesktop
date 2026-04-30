@@ -43,6 +43,9 @@ pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
 pub enum AppCommand {
     OpenWindow(WindowKey),
     CloseWindow(WindowKey),
+    CloseLayoutEditor {
+        apply: bool,
+    },
     PreviewAppearance(ThemePreference),
     ApplySettings {
         hotkeys: HotkeyConfig,

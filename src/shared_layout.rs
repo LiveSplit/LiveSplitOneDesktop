@@ -33,11 +33,15 @@ impl SharedLayout {
         }
     }
 
-    pub fn close_editor(&self) {
+    pub fn close_editor_and_commit(&self) {
         let mut state = self.0.borrow_mut();
         if let Some(editor) = state.editor.take() {
             state.layout = editor.close();
         }
+    }
+
+    pub fn close_editor_and_discard(&self) {
+        self.0.borrow_mut().editor = None;
     }
 
     pub fn replace(&self, layout: Layout) {
