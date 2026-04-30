@@ -6,6 +6,7 @@ use livesplit_core::{
     settings::ImageCache,
     timing::Snapshot,
 };
+use livesplit_gui::winit::dpi::LogicalSize;
 
 #[derive(Clone)]
 pub struct SharedLayout(Rc<RefCell<SharedLayoutState>>);
@@ -15,15 +16,19 @@ struct SharedLayoutState {
     editor: Option<LayoutEditor>,
     is_modified: bool,
     editor_modified: bool,
+    window_size: LogicalSize<f64>,
+    saved_window_size: LogicalSize<f64>,
 }
 
 impl SharedLayout {
-    pub fn new(layout: Layout) -> Self {
+    pub fn new(layout: Layout, window_size: LogicalSize<f64>) -> Self {
         Self(Rc::new(RefCell::new(SharedLayoutState {
             layout,
             editor: None,
             is_modified: false,
             editor_modified: false,
+            window_size,
+            saved_window_size: window_size,
         })))
     }
 
@@ -55,7 +60,7 @@ impl SharedLayout {
         state.editor_modified = false;
     }
 
-    pub fn replace(&self, layout: Layout) {
+    pub fn replace(&self, layout: Layout, window_size: LogicalSize<f64>) {
         let mut state = self.0.borrow_mut();
         state.layout = layout;
         if state.editor.is_some() {
@@ -66,6 +71,8 @@ impl SharedLayout {
         }
         state.is_modified = false;
         state.editor_modified = false;
+        state.window_size = window_size;
+        state.saved_window_size = window_size;
     }
 
     pub fn settings(&self) -> LayoutSettings {
@@ -97,8 +104,35 @@ impl SharedLayout {
         self.0.borrow().is_modified
     }
 
+    pub fn window_size(&self) -> LogicalSize<f64> {
+        self.0.borrow().window_size
+    }
+
+    pub fn set_window_size(&self, window_size: LogicalSize<f64>, scale_factor: f64) -> bool {
+        let mut state = self.0.borrow_mut();
+        if window_sizes_equivalent(state.window_size, window_size, scale_factor) {
+            state.window_size = window_size;
+            return false;
+        }
+        state.window_size = window_size;
+        state.is_modified = state.editor_modified
+            || !window_sizes_equivalent(state.window_size, state.saved_window_size, scale_factor);
+        true
+    }
+
+    pub fn sync_window_size(&self, window_size: LogicalSize<f64>) -> bool {
+        let mut state = self.0.borrow_mut();
+        if state.window_size == window_size {
+            return false;
+        }
+        state.window_size = window_size;
+        true
+    }
+
     pub fn mark_as_saved(&self) {
-        self.0.borrow_mut().is_modified = false;
+        let mut state = self.0.borrow_mut();
+        state.saved_window_size = state.window_size;
+        state.is_modified = false;
     }
 
     pub fn update_state(
@@ -133,4 +167,18 @@ impl SharedLayout {
             shared.layout.scroll_down();
         }
     }
+}
+
+fn window_sizes_equivalent(
+    left: LogicalSize<f64>,
+    right: LogicalSize<f64>,
+    scale_factor: f64,
+) -> bool {
+    let tolerance = if scale_factor.is_finite() && scale_factor > 0.0 {
+        1.0 / scale_factor
+    } else {
+        0.0
+    };
+
+    (left.width - right.width).abs() <= tolerance && (left.height - right.height).abs() <= tolerance
 }

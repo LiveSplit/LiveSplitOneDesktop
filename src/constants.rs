@@ -1,2 +1,2 @@
-pub const WIDTH: u32 = 960;
-pub const HEIGHT: u32 = 640;
+pub const WIDTH: u32 = 300;
+pub const HEIGHT: u32 = 500;

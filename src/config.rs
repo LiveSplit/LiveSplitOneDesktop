@@ -18,9 +18,10 @@ use livesplit_core::{
         saver::livesplit::save_timer,
     },
 };
+use livesplit_gui::winit::dpi::LogicalSize;
 use serde::{Deserialize, Serialize};
 
-use crate::{appearance::ThemePreference, localization};
+use crate::{appearance::ThemePreference, constants, localization};
 
 pub type SharedConfig = Rc<RefCell<Config>>;
 type ConfigResult<T> = Result<T, Box<dyn Error>>;
@@ -85,6 +86,28 @@ struct General {
     theme: Option<ThemePreference>,
     #[serde(default)]
     always_on_top: bool,
+    window_size: Option<WindowSize>,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+struct WindowSize {
+    width: f64,
+    height: f64,
+}
+
+impl WindowSize {
+    const fn new(width: f64, height: f64) -> Self {
+        Self { width, height }
+    }
+
+    fn logical_size(self) -> LogicalSize<f64> {
+        LogicalSize::new(self.width, self.height)
+    }
+}
+
+fn default_main_window_size() -> LogicalSize<f64> {
+    LogicalSize::new(constants::WIDTH as f64, constants::HEIGHT as f64)
 }
 
 impl Config {
@@ -110,6 +133,18 @@ impl Config {
     pub fn parse_layout_or_default(&mut self, timer: &Timer) -> Layout {
         self.parse_layout(timer)
             .unwrap_or_else(|| Layout::default_layout(self.effective_language()))
+    }
+
+    pub fn main_window_size(&self) -> LogicalSize<f64> {
+        self.general
+            .window_size
+            .map(WindowSize::logical_size)
+            .unwrap_or_else(default_main_window_size)
+    }
+
+    pub fn set_main_window_size(&mut self, size: LogicalSize<f64>) {
+        self.general.window_size = Some(WindowSize::new(size.width, size.height));
+        self.save_config();
     }
 
     pub fn selected_language(&self) -> Option<Lang> {
@@ -287,12 +322,18 @@ impl Config {
         self.general.layout.is_some() && self.general.can_save_layout
     }
 
-    pub fn save_layout(&self, settings: LayoutSettings) -> ConfigResult<()> {
+    pub fn save_layout(
+        &mut self,
+        settings: LayoutSettings,
+        window_size: LogicalSize<f64>,
+    ) -> ConfigResult<()> {
         if let Some(path) = &self.general.layout {
             let mut buffer = Vec::new();
             settings.write_json(&mut buffer)?;
             fs::write(path, buffer)?;
         }
+        self.general.window_size = Some(WindowSize::new(window_size.width, window_size.height));
+        self.save_config();
 
         Ok(())
     }
@@ -301,6 +342,7 @@ impl Config {
         &mut self,
         timer: &mut Timer,
         settings: LayoutSettings,
+        window_size: LogicalSize<f64>,
         path: PathBuf,
     ) -> ConfigResult<()> {
         let mut buffer = Vec::new();
@@ -310,6 +352,7 @@ impl Config {
 
         self.general.can_save_layout = true;
         self.general.layout = Some(path);
+        self.general.window_size = Some(WindowSize::new(window_size.width, window_size.height));
         self.save_config();
         Ok(())
     }
