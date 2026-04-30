@@ -1,7 +1,9 @@
-use super::{Label, english};
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Yes => "Ja",
+        Label::No => "Nee",
         Label::Ok => "OK",
         Label::Cancel => "Annuleren",
         Label::Settings => "Instellingen",
@@ -51,6 +53,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "Lay‑out openen mislukt",
         Label::SaveSplitsFailedTitle => "Splits opslaan mislukt",
         Label::SaveLayoutFailedTitle => "Lay‑out opslaan mislukt",
+        Label::UpdateTimesQuestionTitle => "Tijden bijwerken?",
+        Label::UpdateTimesQuestionDescription => {
+            "Je hebt enkele van je beste tijden verbeterd. Wil je ze bijwerken?"
+        }
+        Label::SaveSplitsQuestionTitle => "Splits opslaan?",
+        Label::SaveSplitsQuestionDescription => {
+            "Je splits zijn bijgewerkt, maar nog niet opgeslagen. Wil je ze nu opslaan?"
+        }
+        Label::SaveLayoutQuestionTitle => "Lay-out opslaan?",
+        Label::SaveLayoutQuestionDescription => {
+            "Je lay-out is bijgewerkt, maar nog niet opgeslagen. Wil je deze nu opslaan?"
+        }
         Label::LiveSplitSplits => "LiveSplit Splits",
         Label::LiveSplitLayouts => "LiveSplit Lay‑out",
         Label::LiveSplitOneLayouts => "LiveSplit One Lay‑out",
@@ -150,7 +164,52 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::BestSegment => "Beste segment",
         Label::SegmentName => "Segmentnaam",
         Label::Icon => "Pictogram",
+        Label::HotkeyAlreadyInUseDescription => {
+            "Die sneltoets is al aan een andere actie toegewezen."
+        }
+        Label::MoveComponent => "Onderdeel verplaatsen",
+        Label::ApplySettingsControls => "Instellingsbediening toepassen",
+        Label::Primary => "Primair",
+        Label::Timers => "Timers",
+        Label::TimeAnalysis => "Tijdanalyse",
+        Label::LayoutStructure => "Lay-outstructuur",
+        Label::RemoveComparison => "Vergelijking verwijderen",
+        Label::HotkeyButtonTooltip => {
+            "Klik om een sneltoets op te nemen. Globale sneltoetsen worden ondersteund. Het opnemen van gamepadknoppen is nog niet geïmplementeerd."
+        }
+        Label::Oblique => "Schuin",
+        Label::Thin => "Dun",
+        Label::ExtraLight => "Extra licht",
+        Label::Light => "Licht",
+        Label::SemiLight => "Halflicht",
+        Label::Medium => "Middel",
+        Label::SemiBold => "Halfvet",
+        Label::Bold => "Vet",
+        Label::ExtraBold => "Extra vet",
+        Label::Black => "Zwart",
+        Label::ExtraBlack => "Extra zwart",
+        Label::UltraCondensed => "Ultra gecondenseerd",
+        Label::ExtraCondensed => "Extra gecondenseerd",
+        Label::Condensed => "Gecondenseerd",
+        Label::SemiCondensed => "Half gecondenseerd",
+        Label::SemiExpanded => "Half uitgebreid",
+        Label::Expanded => "Uitgebreid",
+        Label::ExtraExpanded => "Extra uitgebreid",
+        Label::UltraExpanded => "Ultra uitgebreid",
+        Label::DeltaOrSplitTime => "Delta of splittijd",
+        Label::SegmentDelta => "Segmentdelta",
+        Label::SegmentDeltaOrSegmentTime => "Segmentdelta of segmenttijd",
+        Label::GradientColor => "Verloopkleur",
+        Label::GradientSecondaryColor => "Secundaire verloopkleur",
+        Label::ListGradientPrimaryColor => "Primaire lijstverloopkleur",
+        Label::ListGradientSecondaryColor => "Secundaire lijstverloopkleur",
+        Label::DeltaGradientPrimaryColor => "Primaire deltaverloopkleur",
+        Label::DeltaGradientSecondaryColor => "Secundaire deltaverloopkleur",
+        Label::BackgroundPrimaryColor => "Primaire achtergrondkleur",
+        Label::BackgroundSecondaryColor => "Secundaire achtergrondkleur",
+        Label::DeltaPlain => "Effen delta",
+        Label::DeltaVertical => "Verticale delta",
+        Label::DeltaHorizontal => "Horizontale delta",
         Label::CopySuffix => "Kopie",
-        _ => english::resolve(label),
     }
 }

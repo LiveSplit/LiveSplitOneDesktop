@@ -1,7 +1,9 @@
-use super::{Label, english};
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Yes => "Sì",
+        Label::No => "No",
         Label::Ok => "OK",
         Label::Cancel => "Annulla",
         Label::Settings => "Impostazioni",
@@ -53,6 +55,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "Impossibile aprire Layout",
         Label::SaveSplitsFailedTitle => "Impossibile salvare Splits",
         Label::SaveLayoutFailedTitle => "Impossibile salvare Layout",
+        Label::UpdateTimesQuestionTitle => "Aggiornare i tempi?",
+        Label::UpdateTimesQuestionDescription => {
+            "Hai battuto alcuni dei tuoi tempi migliori. Vuoi aggiornarli?"
+        }
+        Label::SaveSplitsQuestionTitle => "Salvare gli split?",
+        Label::SaveSplitsQuestionDescription => {
+            "I tuoi split sono stati aggiornati, ma non sono ancora stati salvati. Vuoi salvarli adesso?"
+        }
+        Label::SaveLayoutQuestionTitle => "Salvare il layout?",
+        Label::SaveLayoutQuestionDescription => {
+            "Il tuo layout è stato aggiornato, ma non è ancora stato salvato. Vuoi salvarlo adesso?"
+        }
         Label::LiveSplitSplits => "LiveSplit Splits",
         Label::LiveSplitLayouts => "LiveSplit Layout",
         Label::LiveSplitOneLayouts => "LiveSplit One Layout",
@@ -150,7 +164,52 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::BestSegment => "Miglior segmento",
         Label::SegmentName => "Nome segmento",
         Label::Icon => "Icona",
+        Label::HotkeyAlreadyInUseDescription => {
+            "Quel tasto di scelta rapida è già assegnato a un'altra azione."
+        }
+        Label::MoveComponent => "Sposta componente",
+        Label::ApplySettingsControls => "Applica controlli delle impostazioni",
+        Label::Primary => "Principale",
+        Label::Timers => "Timer",
+        Label::TimeAnalysis => "Analisi del tempo",
+        Label::LayoutStructure => "Struttura del layout",
+        Label::RemoveComparison => "Rimuovi confronto",
+        Label::HotkeyButtonTooltip => {
+            "Fai clic per registrare un tasto di scelta rapida. I tasti di scelta rapida globali sono supportati. La registrazione dei pulsanti del gamepad non è ancora implementata."
+        }
+        Label::Oblique => "Obliquo",
+        Label::Thin => "Sottile",
+        Label::ExtraLight => "Extra leggero",
+        Label::Light => "Leggero",
+        Label::SemiLight => "Semi leggero",
+        Label::Medium => "Medio",
+        Label::SemiBold => "Semi grassetto",
+        Label::Bold => "Grassetto",
+        Label::ExtraBold => "Extra grassetto",
+        Label::Black => "Nero",
+        Label::ExtraBlack => "Extra nero",
+        Label::UltraCondensed => "Ultra condensato",
+        Label::ExtraCondensed => "Extra condensato",
+        Label::Condensed => "Condensato",
+        Label::SemiCondensed => "Semi condensato",
+        Label::SemiExpanded => "Semi espanso",
+        Label::Expanded => "Espanso",
+        Label::ExtraExpanded => "Extra espanso",
+        Label::UltraExpanded => "Ultra espanso",
+        Label::DeltaOrSplitTime => "Delta o tempo dello split",
+        Label::SegmentDelta => "Delta del segmento",
+        Label::SegmentDeltaOrSegmentTime => "Delta del segmento o tempo del segmento",
+        Label::GradientColor => "Colore del gradiente",
+        Label::GradientSecondaryColor => "Colore secondario del gradiente",
+        Label::ListGradientPrimaryColor => "Colore primario del gradiente elenco",
+        Label::ListGradientSecondaryColor => "Colore secondario del gradiente elenco",
+        Label::DeltaGradientPrimaryColor => "Colore primario del gradiente delta",
+        Label::DeltaGradientSecondaryColor => "Colore secondario del gradiente delta",
+        Label::BackgroundPrimaryColor => "Colore primario dello sfondo",
+        Label::BackgroundSecondaryColor => "Colore secondario dello sfondo",
+        Label::DeltaPlain => "Delta uniforme",
+        Label::DeltaVertical => "Delta verticale",
+        Label::DeltaHorizontal => "Delta orizzontale",
         Label::CopySuffix => "Copia",
-        _ => english::resolve(label),
     }
 }

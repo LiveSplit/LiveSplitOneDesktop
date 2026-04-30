@@ -1,7 +1,9 @@
-use super::{Label, english};
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Yes => "はい",
+        Label::No => "いいえ",
         Label::Ok => "OK",
         Label::Cancel => "取消",
         Label::Settings => "設定",
@@ -51,6 +53,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "レイアウトを開けませんでした",
         Label::SaveSplitsFailedTitle => "スプリットを保存できませんでした",
         Label::SaveLayoutFailedTitle => "レイアウトを保存できませんでした",
+        Label::UpdateTimesQuestionTitle => "タイムを更新しますか？",
+        Label::UpdateTimesQuestionDescription => {
+            "ベストタイムのいくつかを更新しました。これらを更新しますか？"
+        }
+        Label::SaveSplitsQuestionTitle => "スプリットを保存しますか？",
+        Label::SaveSplitsQuestionDescription => {
+            "スプリットは更新されていますが、まだ保存されていません。今すぐ保存しますか？"
+        }
+        Label::SaveLayoutQuestionTitle => "レイアウトを保存しますか？",
+        Label::SaveLayoutQuestionDescription => {
+            "レイアウトは更新されていますが、まだ保存されていません。今すぐ保存しますか？"
+        }
         Label::LiveSplitSplits => "LiveSplit スプリット",
         Label::LiveSplitLayouts => "LiveSplit レイアウト",
         Label::LiveSplitOneLayouts => "LiveSplit One レイアウト",
@@ -149,6 +163,51 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SegmentName => "区間名",
         Label::Icon => "アイコン",
         Label::CopySuffix => "コピー",
-        _ => english::resolve(label),
+        Label::HotkeyAlreadyInUseDescription => {
+            "そのホットキーはすでに別の操作に割り当てられています。"
+        }
+        Label::MoveComponent => "コンポーネントを移動",
+        Label::ApplySettingsControls => "設定コントロールを適用",
+        Label::Primary => "主要",
+        Label::Timers => "タイマー",
+        Label::TimeAnalysis => "時間分析",
+        Label::LayoutStructure => "レイアウト構造",
+        Label::RemoveComparison => "比較対象を削除",
+        Label::HotkeyButtonTooltip => {
+            "クリックしてホットキーを記録します。グローバルホットキーに対応しています。ゲームパッドボタンの記録はまだ実装されていません。"
+        }
+        Label::Oblique => "斜体",
+        Label::Thin => "細字",
+        Label::ExtraLight => "極細",
+        Label::Light => "細字",
+        Label::SemiLight => "やや細字",
+        Label::Medium => "標準",
+        Label::SemiBold => "やや太字",
+        Label::Bold => "太字",
+        Label::ExtraBold => "極太",
+        Label::Black => "黒",
+        Label::ExtraBlack => "超極太",
+        Label::UltraCondensed => "超狭幅",
+        Label::ExtraCondensed => "極狭幅",
+        Label::Condensed => "狭幅",
+        Label::SemiCondensed => "やや狭幅",
+        Label::SemiExpanded => "やや拡張",
+        Label::Expanded => "拡張",
+        Label::ExtraExpanded => "極拡張",
+        Label::UltraExpanded => "超拡張",
+        Label::DeltaOrSplitTime => "差分またはスプリットタイム",
+        Label::SegmentDelta => "区間差分",
+        Label::SegmentDeltaOrSegmentTime => "区間差分または区間タイム",
+        Label::GradientColor => "グラデーション色",
+        Label::GradientSecondaryColor => "グラデーション第2色",
+        Label::ListGradientPrimaryColor => "リストグラデーション主色",
+        Label::ListGradientSecondaryColor => "リストグラデーション第2色",
+        Label::DeltaGradientPrimaryColor => "差分グラデーション主色",
+        Label::DeltaGradientSecondaryColor => "差分グラデーション第2色",
+        Label::BackgroundPrimaryColor => "背景主色",
+        Label::BackgroundSecondaryColor => "背景第2色",
+        Label::DeltaPlain => "単色差分",
+        Label::DeltaVertical => "縦方向差分",
+        Label::DeltaHorizontal => "横方向差分",
     }
 }

@@ -1,9 +1,9 @@
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, GuiResult, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
-    icons::CIRCLE_X_ICON,
+    icons::{CIRCLE_QUESTION_MARK_ICON, CIRCLE_X_ICON},
     skia_safe::{Canvas, FontMgr, Rect},
-    theme::{body_text_style, dialog_button_style},
+    theme::{body_text_style, dialog_button_style, text_color},
     widgets::{
         Align, ButtonData, ButtonWidget, Column, DialogScaffold, Flexible, HorizontalAlign,
         IconStyle, IconWidget, Row, Spacer, TextBlockStyle, TextBlockWidget, VerticalAlign, Widget,
@@ -17,35 +17,89 @@ use livesplit_gui::{
     },
 };
 
-use crate::localization::{Label, resolve_current};
-
 use super::{
-    AppCommand, MessageDialogKind, WindowWidget, current_window_theme, with_main_window_icon,
+    AppCommand, DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
+    WindowWidget, current_window_theme, with_main_window_icon,
 };
 
 pub struct MessageDialogWindow {
     key: WindowKey,
     owner: WindowKey,
     title: String,
-    root: DialogScaffold<MessageDialogAction>,
+    buttons: Vec<DialogButtonConfig>,
+    default_button: usize,
+    cancel_button: Option<usize>,
+    root: DialogScaffold<DialogButtonAction>,
     initial_focus_applied: bool,
 }
 
+struct DialogWindowConfig {
+    title: String,
+    description: String,
+    kind: MessageDialogKind,
+    buttons: Vec<DialogButtonConfig>,
+    default_button: usize,
+    cancel_button: Option<usize>,
+}
+
 impl MessageDialogWindow {
-    pub fn new(
+    pub fn message(
         key: WindowKey,
         owner: WindowKey,
         title: String,
         description: String,
         kind: MessageDialogKind,
     ) -> Self {
+        Self::new(
+            key,
+            owner,
+            DialogWindowConfig {
+                title,
+                description,
+                kind,
+                buttons: vec![DialogButtonConfig::new(DialogButtonLabel::Ok, None)],
+                default_button: 0,
+                cancel_button: Some(0),
+            },
+        )
+    }
+
+    pub fn question(key: WindowKey, owner: WindowKey, config: QuestionDialogConfig) -> Self {
+        Self::new(
+            key,
+            owner,
+            DialogWindowConfig {
+                title: config.title,
+                description: config.description,
+                kind: MessageDialogKind::Question,
+                buttons: config.buttons,
+                default_button: config.default_button,
+                cancel_button: config.cancel_button,
+            },
+        )
+    }
+
+    fn new(key: WindowKey, owner: WindowKey, config: DialogWindowConfig) -> Self {
         Self {
             key,
             owner,
-            title: title.clone(),
-            root: message_dialog_root(description, kind),
+            title: config.title.clone(),
+            buttons: config.buttons.clone(),
+            default_button: config.default_button,
+            cancel_button: config.cancel_button,
+            root: message_dialog_root(config.description, config.kind, &config.buttons),
             initial_focus_applied: false,
         }
+    }
+
+    fn activate_button(&self, index: usize) -> WidgetUpdate<AppCommand> {
+        WidgetUpdate::redraw_with(AppCommand::DialogButtonPressed {
+            dialog: self.key,
+            next: self
+                .buttons
+                .get(index)
+                .and_then(|button| button.command.clone()),
+        })
     }
 }
 
@@ -71,23 +125,27 @@ impl WindowWidget for MessageDialogWindow {
                 self.initial_focus_applied = true;
                 return WidgetUpdate::redraw_if(self.root.focus_first());
             }
-            WidgetEvent::KeyboardInput(key_event)
-                if key_event.state == ElementState::Pressed
-                    && matches!(
-                        key_event.logical_key,
-                        Key::Named(NamedKey::Enter | NamedKey::Escape)
-                    ) =>
-            {
-                return WidgetUpdate::redraw_with(AppCommand::CloseWindow(self.key));
+            WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+                match key_event.logical_key {
+                    Key::Named(NamedKey::Enter) => {
+                        return self.activate_button(self.default_button);
+                    }
+                    Key::Named(NamedKey::Escape) => {
+                        if let Some(index) = self.cancel_button {
+                            return self.activate_button(index);
+                        }
+                    }
+                    _ => {}
+                }
             }
             _ => {}
         }
 
         let update = self.root.handle_event(event);
-        if update.message.is_some() {
-            return WidgetUpdate::redraw_with(AppCommand::CloseWindow(self.key));
+        if let Some(action) = update.message {
+            return self.activate_button(action.index);
         }
-        update.map_message(|_| AppCommand::CloseWindow(self.key))
+        update.map_message(|_| unreachable!("dialog buttons are handled above"))
     }
 
     fn next_frame_at(&self) -> Option<std::time::Instant> {
@@ -139,28 +197,44 @@ impl WindowWidget for MessageDialogWindow {
         request: &ActionRequest,
     ) -> WidgetUpdate<AppCommand> {
         let update = self.root.handle_accessibility_action(path, request);
-        if update.message.is_some() {
-            return WidgetUpdate::redraw_with(AppCommand::CloseWindow(self.key));
+        if let Some(action) = update.message {
+            return self.activate_button(action.index);
         }
-        update.map_message(|_| AppCommand::CloseWindow(self.key))
+        update.map_message(|_| unreachable!("dialog buttons are handled above"))
     }
 }
 
 #[derive(Clone, Copy)]
-enum MessageDialogAction {
-    Close,
+struct DialogButtonAction {
+    index: usize,
+    label: DialogButtonLabel,
 }
 
-impl ButtonData for MessageDialogAction {
+impl ButtonData for DialogButtonAction {
     fn label(&self) -> &str {
-        resolve_current(Label::Ok)
+        self.label.resolve()
     }
 }
 
 fn message_dialog_root(
     description: String,
     kind: MessageDialogKind,
-) -> DialogScaffold<MessageDialogAction> {
+    buttons: &[DialogButtonConfig],
+) -> DialogScaffold<DialogButtonAction> {
+    let footer =
+        buttons
+            .iter()
+            .enumerate()
+            .fold(Row::new().spacing(12.0), |row, (index, button)| {
+                row.push(ButtonWidget::with_style(
+                    DialogButtonAction {
+                        index,
+                        label: button.label,
+                    },
+                    dialog_button_style(),
+                ))
+            });
+
     DialogScaffold::new(
         Column::new().push(
             Flexible::new(message_dialog_body(description, kind))
@@ -168,19 +242,16 @@ fn message_dialog_root(
                 .shrink(1.0)
                 .min_height(0.0),
         ),
-        Align::new(Row::new().spacing(12.0).push(ButtonWidget::with_style(
-            MessageDialogAction::Close,
-            dialog_button_style(),
-        )))
-        .horizontal(HorizontalAlign::End)
-        .vertical(VerticalAlign::Center),
+        Align::new(footer)
+            .horizontal(HorizontalAlign::End)
+            .vertical(VerticalAlign::Center),
     )
 }
 
 fn message_dialog_body(
     description: String,
     kind: MessageDialogKind,
-) -> impl Widget<MessageDialogAction> {
+) -> impl Widget<DialogButtonAction> {
     let content = TextBlockWidget::new(
         description,
         TextBlockStyle {
@@ -194,6 +265,12 @@ fn message_dialog_body(
             .spacing(14.0)
             .vertical_align(VerticalAlign::Start)
             .push(error_icon())
+            .push(Flexible::new(content).grow(1.0).shrink(1.0).min_width(0.0))
+    } else if kind == MessageDialogKind::Question {
+        Row::new()
+            .spacing(14.0)
+            .vertical_align(VerticalAlign::Start)
+            .push(question_icon())
             .push(Flexible::new(content).grow(1.0).shrink(1.0).min_width(0.0))
     } else {
         Row::new().push(Flexible::new(content).grow(1.0).shrink(1.0).min_width(0.0))
@@ -211,6 +288,17 @@ fn error_icon() -> IconWidget {
         .with_style(IconStyle {
             size: 28.0,
             color: livesplit_gui::skia_safe::Color::from_rgb(255, 0, 0),
+            stroke_width: 2.0,
+            absolute_stroke_width: true,
+        })
+}
+
+fn question_icon() -> IconWidget {
+    IconWidget::from_definition(&CIRCLE_QUESTION_MARK_ICON)
+        .expect("question dialog icon definition should be valid")
+        .with_style(IconStyle {
+            size: 28.0,
+            color: text_color(),
             stroke_width: 2.0,
             absolute_stroke_width: true,
         })

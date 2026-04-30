@@ -4,6 +4,8 @@ pub(super) fn resolve(label: Label) -> &'static str {
     match label {
         Label::Ok => "OK",
         Label::Cancel => "Abbrechen",
+        Label::Yes => "Ja",
+        Label::No => "Nein",
         Label::Settings => "Einstellungen",
         Label::Language => "Sprache",
         Label::LanguageDescription => "Legt die in der Anwendung verwendete Sprache fest.",
@@ -56,6 +58,18 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "Layout konnte nicht geöffnet werden",
         Label::SaveSplitsFailedTitle => "Splits konnten nicht gespeichert werden",
         Label::SaveLayoutFailedTitle => "Layout konnte nicht gespeichert werden",
+        Label::UpdateTimesQuestionTitle => "Zeiten aktualisieren?",
+        Label::UpdateTimesQuestionDescription => {
+            "Du hast einige deiner besten Zeiten geschlagen. Moechtest du sie aktualisieren?"
+        }
+        Label::SaveSplitsQuestionTitle => "Splits speichern?",
+        Label::SaveSplitsQuestionDescription => {
+            "Deine Splits wurden aktualisiert, aber noch nicht gespeichert. Moechtest du deine Splits jetzt speichern?"
+        }
+        Label::SaveLayoutQuestionTitle => "Layout speichern?",
+        Label::SaveLayoutQuestionDescription => {
+            "Dein Layout wurde aktualisiert, aber noch nicht gespeichert. Moechtest du dein Layout jetzt speichern?"
+        }
         Label::LiveSplitSplits => "LiveSplit-Splits",
         Label::LiveSplitLayouts => "LiveSplit-Layouts",
         Label::LiveSplitOneLayouts => "LiveSplit-One-Layouts",

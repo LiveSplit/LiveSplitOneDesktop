@@ -1,7 +1,9 @@
-use super::{Label, english};
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Yes => "Oui",
+        Label::No => "Non",
         Label::Ok => "OK",
         Label::Cancel => "Annuler",
         Label::Settings => "Paramètres",
@@ -51,6 +53,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "Impossible d’ouvrir Disposition",
         Label::SaveSplitsFailedTitle => "Impossible d’enregistrer Splits",
         Label::SaveLayoutFailedTitle => "Impossible d’enregistrer Disposition",
+        Label::UpdateTimesQuestionTitle => "Mettre à jour les temps ?",
+        Label::UpdateTimesQuestionDescription => {
+            "Vous avez battu certains de vos meilleurs temps. Voulez-vous les mettre à jour ?"
+        }
+        Label::SaveSplitsQuestionTitle => "Enregistrer les splits ?",
+        Label::SaveSplitsQuestionDescription => {
+            "Vos splits ont été mis à jour, mais ne sont pas encore enregistrés. Voulez-vous les enregistrer maintenant ?"
+        }
+        Label::SaveLayoutQuestionTitle => "Enregistrer la disposition ?",
+        Label::SaveLayoutQuestionDescription => {
+            "Votre disposition a été mise à jour, mais n’est pas encore enregistrée. Voulez-vous l’enregistrer maintenant ?"
+        }
         Label::LiveSplitSplits => "LiveSplit Splits",
         Label::LiveSplitLayouts => "LiveSplit Disposition",
         Label::LiveSplitOneLayouts => "LiveSplit One Disposition",
@@ -150,7 +164,52 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::BestSegment => "Meilleur segment",
         Label::SegmentName => "Nom du segment",
         Label::Icon => "Icône",
+        Label::HotkeyAlreadyInUseDescription => {
+            "Ce raccourci est déjà attribué à une autre action."
+        }
+        Label::MoveComponent => "Déplacer le composant",
+        Label::ApplySettingsControls => "Appliquer les commandes de paramètres",
+        Label::Primary => "Principal",
+        Label::Timers => "Timers",
+        Label::TimeAnalysis => "Analyse du temps",
+        Label::LayoutStructure => "Structure de la disposition",
+        Label::RemoveComparison => "Supprimer la comparaison",
+        Label::HotkeyButtonTooltip => {
+            "Cliquez pour enregistrer un raccourci. Les raccourcis globaux sont pris en charge. L'enregistrement des boutons de manette n'est pas encore implémenté."
+        }
+        Label::Oblique => "Oblique",
+        Label::Thin => "Fin",
+        Label::ExtraLight => "Extra léger",
+        Label::Light => "Léger",
+        Label::SemiLight => "Semi-léger",
+        Label::Medium => "Moyen",
+        Label::SemiBold => "Semi-gras",
+        Label::Bold => "Gras",
+        Label::ExtraBold => "Extra-gras",
+        Label::Black => "Noir",
+        Label::ExtraBlack => "Extra-noir",
+        Label::UltraCondensed => "Ultra condensé",
+        Label::ExtraCondensed => "Extra condensé",
+        Label::Condensed => "Condensé",
+        Label::SemiCondensed => "Semi condensé",
+        Label::SemiExpanded => "Semi étendu",
+        Label::Expanded => "Étendu",
+        Label::ExtraExpanded => "Extra étendu",
+        Label::UltraExpanded => "Ultra étendu",
+        Label::DeltaOrSplitTime => "Delta ou temps du split",
+        Label::SegmentDelta => "Delta du segment",
+        Label::SegmentDeltaOrSegmentTime => "Delta du segment ou temps du segment",
+        Label::GradientColor => "Couleur du dégradé",
+        Label::GradientSecondaryColor => "Couleur secondaire du dégradé",
+        Label::ListGradientPrimaryColor => "Couleur principale du dégradé de liste",
+        Label::ListGradientSecondaryColor => "Couleur secondaire du dégradé de liste",
+        Label::DeltaGradientPrimaryColor => "Couleur principale du dégradé delta",
+        Label::DeltaGradientSecondaryColor => "Couleur secondaire du dégradé delta",
+        Label::BackgroundPrimaryColor => "Couleur principale de l'arrière-plan",
+        Label::BackgroundSecondaryColor => "Couleur secondaire de l'arrière-plan",
+        Label::DeltaPlain => "Delta uni",
+        Label::DeltaVertical => "Delta vertical",
+        Label::DeltaHorizontal => "Delta horizontal",
         Label::CopySuffix => "Copie",
-        _ => english::resolve(label),
     }
 }

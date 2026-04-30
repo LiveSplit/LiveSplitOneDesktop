@@ -13,6 +13,8 @@ pub struct SharedLayout(Rc<RefCell<SharedLayoutState>>);
 struct SharedLayoutState {
     layout: Layout,
     editor: Option<LayoutEditor>,
+    is_modified: bool,
+    editor_modified: bool,
 }
 
 impl SharedLayout {
@@ -20,6 +22,8 @@ impl SharedLayout {
         Self(Rc::new(RefCell::new(SharedLayoutState {
             layout,
             editor: None,
+            is_modified: false,
+            editor_modified: false,
         })))
     }
 
@@ -30,6 +34,7 @@ impl SharedLayout {
                 LayoutEditor::new(state.layout.clone())
                     .expect("shared layout should always create a non-empty editor"),
             );
+            state.editor_modified = false;
         }
     }
 
@@ -37,11 +42,17 @@ impl SharedLayout {
         let mut state = self.0.borrow_mut();
         if let Some(editor) = state.editor.take() {
             state.layout = editor.close();
+            if state.editor_modified {
+                state.is_modified = true;
+            }
         }
+        state.editor_modified = false;
     }
 
     pub fn close_editor_and_discard(&self) {
-        self.0.borrow_mut().editor = None;
+        let mut state = self.0.borrow_mut();
+        state.editor = None;
+        state.editor_modified = false;
     }
 
     pub fn replace(&self, layout: Layout) {
@@ -53,6 +64,8 @@ impl SharedLayout {
                     .expect("shared layout should always create a non-empty editor"),
             );
         }
+        state.is_modified = false;
+        state.editor_modified = false;
     }
 
     pub fn settings(&self) -> LayoutSettings {
@@ -71,6 +84,21 @@ impl SharedLayout {
             .as_mut()
             .expect("layout editor should be open when accessed");
         f(editor)
+    }
+
+    pub fn mark_editor_modified(&self) {
+        let mut state = self.0.borrow_mut();
+        if state.editor.is_some() {
+            state.editor_modified = true;
+        }
+    }
+
+    pub fn is_modified(&self) -> bool {
+        self.0.borrow().is_modified
+    }
+
+    pub fn mark_as_saved(&self) {
+        self.0.borrow_mut().is_modified = false;
     }
 
     pub fn update_state(

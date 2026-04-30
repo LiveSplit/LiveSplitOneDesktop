@@ -4,6 +4,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
         Label::Ok => "OK",
         Label::Cancel => "Cancel",
+        Label::Yes => "Yes",
+        Label::No => "No",
         Label::Settings => "Settings",
         Label::Language => "Language",
         Label::LanguageDescription => "Sets the language used in the application.",
@@ -52,6 +54,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "Open Layout Failed",
         Label::SaveSplitsFailedTitle => "Save Splits Failed",
         Label::SaveLayoutFailedTitle => "Save Layout Failed",
+        Label::UpdateTimesQuestionTitle => "Update Times?",
+        Label::UpdateTimesQuestionDescription => {
+            "You have beaten some of your best times. Do you want to update them?"
+        }
+        Label::SaveSplitsQuestionTitle => "Save Splits?",
+        Label::SaveSplitsQuestionDescription => {
+            "Your splits have been updated but not yet saved. Do you want to save your splits now?"
+        }
+        Label::SaveLayoutQuestionTitle => "Save Layout?",
+        Label::SaveLayoutQuestionDescription => {
+            "Your layout has been updated but not yet saved. Do you want to save your layout now?"
+        }
         Label::LiveSplitSplits => "LiveSplit Splits",
         Label::LiveSplitLayouts => "LiveSplit Layouts",
         Label::LiveSplitOneLayouts => "LiveSplit One Layouts",

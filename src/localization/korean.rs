@@ -1,7 +1,9 @@
-use super::{Label, english};
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Yes => "예",
+        Label::No => "아니요",
         Label::Ok => "확인",
         Label::Cancel => "취소",
         Label::Settings => "설정",
@@ -49,6 +51,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "레이아웃을(를) 열 수 없습니다",
         Label::SaveSplitsFailedTitle => "스플릿을(를) 저장할 수 없습니다",
         Label::SaveLayoutFailedTitle => "레이아웃을(를) 저장할 수 없습니다",
+        Label::UpdateTimesQuestionTitle => "기록을 업데이트할까요?",
+        Label::UpdateTimesQuestionDescription => {
+            "최고 기록 중 일부를 갱신했습니다. 지금 업데이트할까요?"
+        }
+        Label::SaveSplitsQuestionTitle => "스플릿을 저장할까요?",
+        Label::SaveSplitsQuestionDescription => {
+            "스플릿이 업데이트되었지만 아직 저장되지 않았습니다. 지금 저장할까요?"
+        }
+        Label::SaveLayoutQuestionTitle => "레이아웃을 저장할까요?",
+        Label::SaveLayoutQuestionDescription => {
+            "레이아웃이 업데이트되었지만 아직 저장되지 않았습니다. 지금 저장할까요?"
+        }
         Label::LiveSplitSplits => "LiveSplit 스플릿",
         Label::LiveSplitLayouts => "LiveSplit 레이아웃",
         Label::LiveSplitOneLayouts => "LiveSplit One 레이아웃",
@@ -147,6 +161,49 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SegmentName => "세그먼트 이름",
         Label::Icon => "아이콘",
         Label::CopySuffix => "복사본",
-        _ => english::resolve(label),
+        Label::HotkeyAlreadyInUseDescription => "해당 단축키는 이미 다른 동작에 할당되어 있습니다.",
+        Label::MoveComponent => "구성 요소 이동",
+        Label::ApplySettingsControls => "설정 컨트롤 적용",
+        Label::Primary => "기본",
+        Label::Timers => "타이머",
+        Label::TimeAnalysis => "시간 분석",
+        Label::LayoutStructure => "레이아웃 구조",
+        Label::RemoveComparison => "비교 제거",
+        Label::HotkeyButtonTooltip => {
+            "클릭하여 단축키를 기록합니다. 전역 단축키가 지원됩니다. 게임패드 버튼 기록은 아직 구현되지 않았습니다."
+        }
+        Label::Oblique => "기울임",
+        Label::Thin => "얇게",
+        Label::ExtraLight => "매우 가늘게",
+        Label::Light => "가늘게",
+        Label::SemiLight => "약간 가늘게",
+        Label::Medium => "보통",
+        Label::SemiBold => "약간 굵게",
+        Label::Bold => "굵게",
+        Label::ExtraBold => "매우 굵게",
+        Label::Black => "검정",
+        Label::ExtraBlack => "매우 진하게",
+        Label::UltraCondensed => "매우 좁게",
+        Label::ExtraCondensed => "더 좁게",
+        Label::Condensed => "좁게",
+        Label::SemiCondensed => "약간 좁게",
+        Label::SemiExpanded => "약간 넓게",
+        Label::Expanded => "넓게",
+        Label::ExtraExpanded => "더 넓게",
+        Label::UltraExpanded => "매우 넓게",
+        Label::DeltaOrSplitTime => "델타 또는 스플릿 시간",
+        Label::SegmentDelta => "구간 델타",
+        Label::SegmentDeltaOrSegmentTime => "구간 델타 또는 구간 시간",
+        Label::GradientColor => "그라데이션 색상",
+        Label::GradientSecondaryColor => "보조 그라데이션 색상",
+        Label::ListGradientPrimaryColor => "목록 그라데이션 기본 색상",
+        Label::ListGradientSecondaryColor => "목록 그라데이션 보조 색상",
+        Label::DeltaGradientPrimaryColor => "델타 그라데이션 기본 색상",
+        Label::DeltaGradientSecondaryColor => "델타 그라데이션 보조 색상",
+        Label::BackgroundPrimaryColor => "배경 기본 색상",
+        Label::BackgroundSecondaryColor => "배경 보조 색상",
+        Label::DeltaPlain => "단색 델타",
+        Label::DeltaVertical => "세로 델타",
+        Label::DeltaHorizontal => "가로 델타",
     }
 }

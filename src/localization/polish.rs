@@ -1,7 +1,9 @@
-use super::{Label, english};
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Yes => "Tak",
+        Label::No => "Nie",
         Label::Ok => "OK",
         Label::Cancel => "Anuluj",
         Label::Settings => "Ustawienia",
@@ -49,6 +51,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "Nie udało się otworzyć Układ",
         Label::SaveSplitsFailedTitle => "Nie udało się zapisać Splity",
         Label::SaveLayoutFailedTitle => "Nie udało się zapisać Układ",
+        Label::UpdateTimesQuestionTitle => "Zaktualizować czasy?",
+        Label::UpdateTimesQuestionDescription => {
+            "Pobiłeś niektóre ze swoich najlepszych czasów. Czy chcesz je zaktualizować?"
+        }
+        Label::SaveSplitsQuestionTitle => "Zapisać splity?",
+        Label::SaveSplitsQuestionDescription => {
+            "Twoje splity zostały zaktualizowane, ale nie zostały jeszcze zapisane. Czy chcesz je teraz zapisać?"
+        }
+        Label::SaveLayoutQuestionTitle => "Zapisać układ?",
+        Label::SaveLayoutQuestionDescription => {
+            "Twój układ został zaktualizowany, ale nie został jeszcze zapisany. Czy chcesz go teraz zapisać?"
+        }
         Label::LiveSplitSplits => "LiveSplit Splity",
         Label::LiveSplitLayouts => "LiveSplit Układ",
         Label::LiveSplitOneLayouts => "LiveSplit One Układ",
@@ -149,6 +163,51 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SegmentName => "Nazwa segmentu",
         Label::Icon => "Ikona",
         Label::CopySuffix => "Kopia",
-        _ => english::resolve(label),
+        Label::HotkeyAlreadyInUseDescription => {
+            "Ten skrót klawiszowy jest już przypisany do innej akcji."
+        }
+        Label::MoveComponent => "Przenieś komponent",
+        Label::ApplySettingsControls => "Zastosuj elementy sterujące ustawień",
+        Label::Primary => "Główny",
+        Label::Timers => "Timery",
+        Label::TimeAnalysis => "Analiza czasu",
+        Label::LayoutStructure => "Struktura układu",
+        Label::RemoveComparison => "Usuń porównanie",
+        Label::HotkeyButtonTooltip => {
+            "Kliknij, aby nagrać skrót klawiszowy. Globalne skróty klawiszowe są obsługiwane. Nagrywanie przycisków gamepada nie jest jeszcze zaimplementowane."
+        }
+        Label::Oblique => "Pochyły",
+        Label::Thin => "Cienki",
+        Label::ExtraLight => "Bardzo lekki",
+        Label::Light => "Lekki",
+        Label::SemiLight => "Półlekki",
+        Label::Medium => "Średni",
+        Label::SemiBold => "Półgruby",
+        Label::Bold => "Pogrubiony",
+        Label::ExtraBold => "Bardzo pogrubiony",
+        Label::Black => "Czarny",
+        Label::ExtraBlack => "Bardzo czarny",
+        Label::UltraCondensed => "Bardzo skondensowany",
+        Label::ExtraCondensed => "Ekstra skondensowany",
+        Label::Condensed => "Skondensowany",
+        Label::SemiCondensed => "Półskondensowany",
+        Label::SemiExpanded => "Półrozszerzony",
+        Label::Expanded => "Rozszerzony",
+        Label::ExtraExpanded => "Bardzo rozszerzony",
+        Label::UltraExpanded => "Ultra rozszerzony",
+        Label::DeltaOrSplitTime => "Delta lub czas splitu",
+        Label::SegmentDelta => "Delta segmentu",
+        Label::SegmentDeltaOrSegmentTime => "Delta segmentu lub czas segmentu",
+        Label::GradientColor => "Kolor gradientu",
+        Label::GradientSecondaryColor => "Drugi kolor gradientu",
+        Label::ListGradientPrimaryColor => "Główny kolor gradientu listy",
+        Label::ListGradientSecondaryColor => "Drugi kolor gradientu listy",
+        Label::DeltaGradientPrimaryColor => "Główny kolor gradientu delty",
+        Label::DeltaGradientSecondaryColor => "Drugi kolor gradientu delty",
+        Label::BackgroundPrimaryColor => "Główny kolor tła",
+        Label::BackgroundSecondaryColor => "Drugi kolor tła",
+        Label::DeltaPlain => "Jednolita delta",
+        Label::DeltaVertical => "Pionowa delta",
+        Label::DeltaHorizontal => "Pozioma delta",
     }
 }

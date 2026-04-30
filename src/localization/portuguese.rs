@@ -1,7 +1,9 @@
-use super::{Label, english};
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Yes => "Sim",
+        Label::No => "Não",
         Label::Ok => "OK",
         Label::Cancel => "Cancelar",
         Label::Settings => "Configurações",
@@ -51,6 +53,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "Falha ao abrir Layout",
         Label::SaveSplitsFailedTitle => "Falha ao guardar Splits",
         Label::SaveLayoutFailedTitle => "Falha ao guardar Layout",
+        Label::UpdateTimesQuestionTitle => "Atualizar tempos?",
+        Label::UpdateTimesQuestionDescription => {
+            "Bateste alguns dos teus melhores tempos. Queres atualizá-los?"
+        }
+        Label::SaveSplitsQuestionTitle => "Guardar splits?",
+        Label::SaveSplitsQuestionDescription => {
+            "Os teus splits foram atualizados, mas ainda não foram guardados. Queres guardá-los agora?"
+        }
+        Label::SaveLayoutQuestionTitle => "Guardar layout?",
+        Label::SaveLayoutQuestionDescription => {
+            "O teu layout foi atualizado, mas ainda não foi guardado. Queres guardá-lo agora?"
+        }
         Label::LiveSplitSplits => "LiveSplit Splits",
         Label::LiveSplitLayouts => "LiveSplit Layout",
         Label::LiveSplitOneLayouts => "LiveSplit One Layout",
@@ -149,6 +163,51 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SegmentName => "Nome do segmento",
         Label::Icon => "Ícone",
         Label::CopySuffix => "Cópia",
-        _ => english::resolve(label),
+        Label::HotkeyAlreadyInUseDescription => {
+            "Essa tecla de atalho já está atribuída a outra ação."
+        }
+        Label::MoveComponent => "Mover componente",
+        Label::ApplySettingsControls => "Aplicar controlos das definições",
+        Label::Primary => "Principal",
+        Label::Timers => "Temporizadores",
+        Label::TimeAnalysis => "Análise do tempo",
+        Label::LayoutStructure => "Estrutura do layout",
+        Label::RemoveComparison => "Remover comparação",
+        Label::HotkeyButtonTooltip => {
+            "Clique para gravar uma tecla de atalho. As teclas de atalho globais são suportadas. A gravação de botões do comando ainda não está implementada."
+        }
+        Label::Oblique => "Oblíquo",
+        Label::Thin => "Fino",
+        Label::ExtraLight => "Extra leve",
+        Label::Light => "Leve",
+        Label::SemiLight => "Semileve",
+        Label::Medium => "Médio",
+        Label::SemiBold => "Seminegrito",
+        Label::Bold => "Negrito",
+        Label::ExtraBold => "Extra negrito",
+        Label::Black => "Preto",
+        Label::ExtraBlack => "Extra preto",
+        Label::UltraCondensed => "Ultra condensado",
+        Label::ExtraCondensed => "Extra condensado",
+        Label::Condensed => "Condensado",
+        Label::SemiCondensed => "Semicondensado",
+        Label::SemiExpanded => "Semiexpandido",
+        Label::Expanded => "Expandido",
+        Label::ExtraExpanded => "Extra expandido",
+        Label::UltraExpanded => "Ultra expandido",
+        Label::DeltaOrSplitTime => "Delta ou tempo do split",
+        Label::SegmentDelta => "Delta do segmento",
+        Label::SegmentDeltaOrSegmentTime => "Delta do segmento ou tempo do segmento",
+        Label::GradientColor => "Cor do gradiente",
+        Label::GradientSecondaryColor => "Cor secundária do gradiente",
+        Label::ListGradientPrimaryColor => "Cor primária do gradiente da lista",
+        Label::ListGradientSecondaryColor => "Cor secundária do gradiente da lista",
+        Label::DeltaGradientPrimaryColor => "Cor primária do gradiente delta",
+        Label::DeltaGradientSecondaryColor => "Cor secundária do gradiente delta",
+        Label::BackgroundPrimaryColor => "Cor primária do fundo",
+        Label::BackgroundSecondaryColor => "Cor secundária do fundo",
+        Label::DeltaPlain => "Delta simples",
+        Label::DeltaVertical => "Delta vertical",
+        Label::DeltaHorizontal => "Delta horizontal",
     }
 }

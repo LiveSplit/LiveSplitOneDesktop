@@ -1,7 +1,9 @@
-use super::{Label, english};
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Yes => "Sim",
+        Label::No => "Não",
         Label::Ok => "OK",
         Label::Cancel => "Cancelar",
         Label::Settings => "Configurações",
@@ -23,16 +25,16 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::LayoutEditorTitle => "Editor de layout",
         Label::SplitsEditorTitle => "Editor de splits",
         Label::EditWhileRunningError => {
-            "Não é possível editar os splits enquanto o timer estiver em execução."
+            "Não é possível editar os splits enquanto o temporizador estiver a correr."
         }
-        Label::StartTimer => "Iniciar timer",
+        Label::StartTimer => "Iniciar temporizador",
         Label::Split => "Split",
         Label::Pause => "Pausar",
         Label::Resume => "Retomar",
         Label::UndoSplit => "Desfazer split",
-        Label::Reset => "Resetar",
+        Label::Reset => "Reiniciar",
         Label::UndoAllPauses => "Desfazer todas as pausas",
-        Label::SkipSplit => "Pular split",
+        Label::SkipSplit => "Ignorar split",
         Label::CompareAgainst => "Comparar com",
         Label::RealTime => "Tempo real",
         Label::GameTime => "Tempo de jogo",
@@ -41,20 +43,32 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Edit => "Editar...",
         Label::New => "Novo",
         Label::Open => "Abrir...",
-        Label::Save => "Salvar",
-        Label::SaveAs => "Salvar como...",
+        Label::Save => "Guardar",
+        Label::SaveAs => "Guardar como...",
         Label::OpenSplitsTitle => "Abrir splits",
         Label::OpenLayoutTitle => "Abrir Layout",
-        Label::SaveSplitsTitle => "Salvar Splits",
-        Label::SaveLayoutTitle => "Salvar Layout",
+        Label::SaveSplitsTitle => "Guardar Splits",
+        Label::SaveLayoutTitle => "Guardar Layout",
         Label::OpenSplitsFailedTitle => "Falha ao abrir Splits",
         Label::OpenLayoutFailedTitle => "Falha ao abrir Layout",
-        Label::SaveSplitsFailedTitle => "Falha ao salvar Splits",
-        Label::SaveLayoutFailedTitle => "Falha ao salvar Layout",
+        Label::SaveSplitsFailedTitle => "Falha ao guardar Splits",
+        Label::SaveLayoutFailedTitle => "Falha ao guardar Layout",
+        Label::UpdateTimesQuestionTitle => "Atualizar tempos?",
+        Label::UpdateTimesQuestionDescription => {
+            "Bateste alguns dos teus melhores tempos. Queres atualizá-los?"
+        }
+        Label::SaveSplitsQuestionTitle => "Guardar splits?",
+        Label::SaveSplitsQuestionDescription => {
+            "Os teus splits foram atualizados, mas ainda não foram guardados. Queres guardá-los agora?"
+        }
+        Label::SaveLayoutQuestionTitle => "Guardar layout?",
+        Label::SaveLayoutQuestionDescription => {
+            "O teu layout foi atualizado, mas ainda não foi guardado. Queres guardá-lo agora?"
+        }
         Label::LiveSplitSplits => "LiveSplit Splits",
         Label::LiveSplitLayouts => "LiveSplit Layout",
         Label::LiveSplitOneLayouts => "LiveSplit One Layout",
-        Label::AllFiles => "Todos os arquivos",
+        Label::AllFiles => "Todos os ficheiros",
         Label::Exit => "Sair",
         Label::AddComponent => "Adicionar componente",
         Label::RemoveComponent => "Remover componente",
@@ -66,14 +80,14 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Graph => "Gráfico",
         Label::CurrentComparison => "Comparação atual",
         Label::Text => "Texto",
-        Label::Timer => "Timer",
-        Label::DetailedTimer => "Timer detalhado",
+        Label::Timer => "Temporizador",
+        Label::DetailedTimer => "Temporizador detalhado",
         Label::SegmentTime => "Tempo do segmento",
         Label::TotalPlaytime => "Tempo total de jogo",
         Label::CurrentPace => "Ritmo atual",
         Label::Delta => "Diferença",
-        Label::PbChance => "Chance de PB",
-        Label::PossibleTimeSave => "Tempo possível de economizar",
+        Label::PbChance => "Probabilidade de PB",
+        Label::PossibleTimeSave => "Poupança de tempo possível",
         Label::PreviousSegment => "Segmento anterior",
         Label::SumOfBest => "Soma dos melhores",
         Label::Row => "Linha",
@@ -103,11 +117,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::GameName => "Nome do jogo",
         Label::Category => "Categoria",
         Label::CategoryName => "Nome da categoria",
-        Label::StartTimerAt => "Iniciar timer em",
+        Label::StartTimerAt => "Iniciar temporizador em",
         Label::Attempts => "Tentativas",
         Label::NewName => "Novo nome",
         Label::ComparisonName => "Nome da comparação",
-        Label::NoSettingsAvailable => "Não há configurações disponíveis para a seleção atual.",
+        Label::NoSettingsAvailable => "Não há definições disponíveis para a seleção atual.",
         Label::Automatic => "Automático",
         Label::Auto => "Auto",
         Label::Left => "Esquerda",
@@ -149,6 +163,51 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SegmentName => "Nome do segmento",
         Label::Icon => "Ícone",
         Label::CopySuffix => "Cópia",
-        _ => english::resolve(label),
+        Label::HotkeyAlreadyInUseDescription => {
+            "Essa tecla de atalho já está atribuída a outra ação."
+        }
+        Label::MoveComponent => "Mover componente",
+        Label::ApplySettingsControls => "Aplicar controlos das definições",
+        Label::Primary => "Principal",
+        Label::Timers => "Temporizadores",
+        Label::TimeAnalysis => "Análise do tempo",
+        Label::LayoutStructure => "Estrutura do layout",
+        Label::RemoveComparison => "Remover comparação",
+        Label::HotkeyButtonTooltip => {
+            "Clique para gravar uma tecla de atalho. As teclas de atalho globais são suportadas. A gravação de botões do comando ainda não está implementada."
+        }
+        Label::Oblique => "Oblíquo",
+        Label::Thin => "Fino",
+        Label::ExtraLight => "Extra leve",
+        Label::Light => "Leve",
+        Label::SemiLight => "Semileve",
+        Label::Medium => "Médio",
+        Label::SemiBold => "Seminegrito",
+        Label::Bold => "Negrito",
+        Label::ExtraBold => "Extra negrito",
+        Label::Black => "Preto",
+        Label::ExtraBlack => "Extra preto",
+        Label::UltraCondensed => "Ultra condensado",
+        Label::ExtraCondensed => "Extra condensado",
+        Label::Condensed => "Condensado",
+        Label::SemiCondensed => "Semicondensado",
+        Label::SemiExpanded => "Semiexpandido",
+        Label::Expanded => "Expandido",
+        Label::ExtraExpanded => "Extra expandido",
+        Label::UltraExpanded => "Ultra expandido",
+        Label::DeltaOrSplitTime => "Delta ou tempo do split",
+        Label::SegmentDelta => "Delta do segmento",
+        Label::SegmentDeltaOrSegmentTime => "Delta do segmento ou tempo do segmento",
+        Label::GradientColor => "Cor do gradiente",
+        Label::GradientSecondaryColor => "Cor secundária do gradiente",
+        Label::ListGradientPrimaryColor => "Cor primária do gradiente da lista",
+        Label::ListGradientSecondaryColor => "Cor secundária do gradiente da lista",
+        Label::DeltaGradientPrimaryColor => "Cor primária do gradiente delta",
+        Label::DeltaGradientSecondaryColor => "Cor secundária do gradiente delta",
+        Label::BackgroundPrimaryColor => "Cor primária do fundo",
+        Label::BackgroundSecondaryColor => "Cor secundária do fundo",
+        Label::DeltaPlain => "Delta simples",
+        Label::DeltaVertical => "Delta vertical",
+        Label::DeltaHorizontal => "Delta horizontal",
     }
 }

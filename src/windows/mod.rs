@@ -46,20 +46,123 @@ pub const RENAME_COMPARISON_DIALOG_WINDOW_KEY: WindowKey = WindowKey::new(5);
 pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MainWindowAction {
+    Reset { update_times: bool },
+    NewSplits,
+    OpenSplits,
+    SaveSplits,
+    NewLayout,
+    OpenLayout,
+    SaveLayout,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MainWindowWorkflow {
+    Reset,
+    NewSplits,
+    OpenSplits,
+    NewLayout,
+    OpenLayout,
+    Exit,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct MainWindowDialogState {
+    pub current_attempt_has_new_best_times: bool,
+    pub splits_modified: bool,
+    pub layout_modified: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct MainWindowWorkflowState {
+    pub workflow: MainWindowWorkflow,
+    pub update_times: bool,
+    pub reset_performed: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MessageDialogKind {
     Info,
     Error,
+    Question,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DialogButtonLabel {
+    Ok,
+    Yes,
+    No,
+    Cancel,
+}
+
+impl DialogButtonLabel {
+    pub fn resolve(self) -> &'static str {
+        match self {
+            Self::Ok => crate::localization::resolve_current(crate::localization::Label::Ok),
+            Self::Yes => crate::localization::resolve_current(crate::localization::Label::Yes),
+            Self::No => crate::localization::resolve_current(crate::localization::Label::No),
+            Self::Cancel => {
+                crate::localization::resolve_current(crate::localization::Label::Cancel)
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct DialogButtonConfig {
+    pub label: DialogButtonLabel,
+    pub command: Option<Box<AppCommand>>,
+}
+
+impl DialogButtonConfig {
+    pub fn new(label: DialogButtonLabel, command: Option<AppCommand>) -> Self {
+        Self {
+            label,
+            command: command.map(Box::new),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct QuestionDialogConfig {
+    pub title: String,
+    pub description: String,
+    pub buttons: Vec<DialogButtonConfig>,
+    pub default_button: usize,
+    pub cancel_button: Option<usize>,
 }
 
 #[derive(Clone)]
 pub enum AppCommand {
     OpenWindow(WindowKey),
     CloseWindow(WindowKey),
+    DialogButtonPressed {
+        dialog: WindowKey,
+        next: Option<Box<AppCommand>>,
+    },
+    BeginMainWindowWorkflow(MainWindowWorkflow),
+    ConfirmMainWindowReset(MainWindowWorkflowState),
+    ConfirmMainWindowSaveSplits {
+        state: MainWindowWorkflowState,
+        save: bool,
+    },
+    ConfirmMainWindowSaveLayout {
+        state: MainWindowWorkflowState,
+        save: bool,
+    },
     OpenMessageDialog {
         owner: WindowKey,
         title: String,
         description: String,
         kind: MessageDialogKind,
+    },
+    OpenQuestionDialog {
+        owner: WindowKey,
+        title: String,
+        description: String,
+        buttons: Vec<DialogButtonConfig>,
+        default_button: usize,
+        cancel_button: Option<usize>,
     },
     OpenRenameComparisonDialog {
         comparison_name: String,
@@ -123,6 +226,14 @@ pub trait WindowWidget {
 
     fn current_run(&self) -> Option<Run> {
         None
+    }
+
+    fn main_window_dialog_state(&self) -> Option<MainWindowDialogState> {
+        None
+    }
+
+    fn perform_main_window_action(&mut self, _action: MainWindowAction) -> bool {
+        false
     }
 
     fn replace_run(&mut self, _run: Run) -> Result<(), String> {

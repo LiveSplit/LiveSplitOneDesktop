@@ -1,7 +1,9 @@
-use super::{Label, english};
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Yes => "Да",
+        Label::No => "Нет",
         Label::Ok => "ОК",
         Label::Cancel => "Отмена",
         Label::Settings => "Настройки",
@@ -51,6 +53,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::OpenLayoutFailedTitle => "Не удалось открыть Макет",
         Label::SaveSplitsFailedTitle => "Не удалось сохранить Сплиты",
         Label::SaveLayoutFailedTitle => "Не удалось сохранить Макет",
+        Label::UpdateTimesQuestionTitle => "Обновить времена?",
+        Label::UpdateTimesQuestionDescription => {
+            "Вы побили некоторые из своих лучших времён. Хотите обновить их?"
+        }
+        Label::SaveSplitsQuestionTitle => "Сохранить сплиты?",
+        Label::SaveSplitsQuestionDescription => {
+            "Ваши сплиты были обновлены, но ещё не сохранены. Хотите сохранить их сейчас?"
+        }
+        Label::SaveLayoutQuestionTitle => "Сохранить раскладку?",
+        Label::SaveLayoutQuestionDescription => {
+            "Ваша раскладка была обновлена, но ещё не сохранена. Хотите сохранить её сейчас?"
+        }
         Label::LiveSplitSplits => "LiveSplit Сплиты",
         Label::LiveSplitLayouts => "LiveSplit Макет",
         Label::LiveSplitOneLayouts => "LiveSplit One Макет",
@@ -151,6 +165,51 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SegmentName => "Название сегмента",
         Label::Icon => "Иконка",
         Label::CopySuffix => "Копия",
-        _ => english::resolve(label),
+        Label::HotkeyAlreadyInUseDescription => {
+            "Это сочетание клавиш уже назначено другому действию."
+        }
+        Label::MoveComponent => "Переместить компонент",
+        Label::ApplySettingsControls => "Применить элементы управления настройками",
+        Label::Primary => "Основной",
+        Label::Timers => "Таймеры",
+        Label::TimeAnalysis => "Анализ времени",
+        Label::LayoutStructure => "Структура раскладки",
+        Label::RemoveComparison => "Удалить сравнение",
+        Label::HotkeyButtonTooltip => {
+            "Нажмите, чтобы записать сочетание клавиш. Глобальные сочетания клавиш поддерживаются. Запись кнопок геймпада пока не реализована."
+        }
+        Label::Oblique => "Наклонный",
+        Label::Thin => "Тонкий",
+        Label::ExtraLight => "Очень лёгкий",
+        Label::Light => "Лёгкий",
+        Label::SemiLight => "Полулёгкий",
+        Label::Medium => "Средний",
+        Label::SemiBold => "Полужирный",
+        Label::Bold => "Жирный",
+        Label::ExtraBold => "Очень жирный",
+        Label::Black => "Чёрный",
+        Label::ExtraBlack => "Сверхчёрный",
+        Label::UltraCondensed => "Ультраузкий",
+        Label::ExtraCondensed => "Очень узкий",
+        Label::Condensed => "Узкий",
+        Label::SemiCondensed => "Полуузкий",
+        Label::SemiExpanded => "Полурасширенный",
+        Label::Expanded => "Расширенный",
+        Label::ExtraExpanded => "Очень расширенный",
+        Label::UltraExpanded => "Ультрарасширенный",
+        Label::DeltaOrSplitTime => "Дельта или время сплита",
+        Label::SegmentDelta => "Дельта сегмента",
+        Label::SegmentDeltaOrSegmentTime => "Дельта сегмента или время сегмента",
+        Label::GradientColor => "Цвет градиента",
+        Label::GradientSecondaryColor => "Вторичный цвет градиента",
+        Label::ListGradientPrimaryColor => "Основной цвет градиента списка",
+        Label::ListGradientSecondaryColor => "Вторичный цвет градиента списка",
+        Label::DeltaGradientPrimaryColor => "Основной цвет градиента дельты",
+        Label::DeltaGradientSecondaryColor => "Вторичный цвет градиента дельты",
+        Label::BackgroundPrimaryColor => "Основной цвет фона",
+        Label::BackgroundSecondaryColor => "Вторичный цвет фона",
+        Label::DeltaPlain => "Однотонная дельта",
+        Label::DeltaVertical => "Вертикальная дельта",
+        Label::DeltaHorizontal => "Горизонтальная дельта",
     }
 }
