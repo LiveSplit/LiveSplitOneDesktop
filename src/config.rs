@@ -20,8 +20,7 @@ use livesplit_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::appearance::ThemePreference;
-use crate::localization;
+use crate::{appearance::ThemePreference, localization};
 
 pub type SharedConfig = Rc<RefCell<Config>>;
 type ConfigResult<T> = Result<T, Box<dyn Error>>;
@@ -132,7 +131,6 @@ impl Config {
         self.general.always_on_top
     }
 
-    #[allow(dead_code)]
     pub fn effective_language(&self) -> Lang {
         localization::or_auto_lang(self.selected_language())
     }

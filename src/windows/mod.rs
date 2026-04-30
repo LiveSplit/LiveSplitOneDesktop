@@ -21,7 +21,7 @@ use livesplit_gui::{
     },
 };
 
-use livesplit_core::{HotkeyConfig, Lang};
+use livesplit_core::{HotkeyConfig, Lang, Run};
 
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
@@ -90,6 +90,10 @@ pub trait WindowWidget {
     }
 
     fn hotkey_display_resolver(&self) -> Option<HotkeyDisplayResolver> {
+        None
+    }
+
+    fn current_run(&self) -> Option<Run> {
         None
     }
 
