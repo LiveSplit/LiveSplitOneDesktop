@@ -82,7 +82,6 @@ pub struct MainWindowWorkflowState {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MessageDialogKind {
-    Info,
     Error,
     Question,
 }
@@ -155,14 +154,6 @@ pub enum AppCommand {
         title: String,
         description: String,
         kind: MessageDialogKind,
-    },
-    OpenQuestionDialog {
-        owner: WindowKey,
-        title: String,
-        description: String,
-        buttons: Vec<DialogButtonConfig>,
-        default_button: usize,
-        cancel_button: Option<usize>,
     },
     OpenRenameComparisonDialog {
         comparison_name: String,
