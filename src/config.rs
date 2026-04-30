@@ -139,7 +139,7 @@ impl Config {
 
     pub fn configure_timer(&self, timer: &mut Timer) {
         if self.general.timing_method == Some(TimingMethod::GameTime) {
-            let _ = timer.set_current_timing_method(TimingMethod::GameTime);
+            timer.set_current_timing_method(TimingMethod::GameTime);
         }
         if let Some(comparison) = &self.general.comparison {
             let _ = timer.set_current_comparison(comparison.as_str());
