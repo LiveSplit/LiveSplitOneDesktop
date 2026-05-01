@@ -2,15 +2,21 @@ use std::time::Instant;
 
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, FontMgr, Rect};
-use winit::window::CursorIcon;
+use winit::{
+    event::ElementState,
+    keyboard::{Key, NamedKey},
+    window::CursorIcon,
+};
 
 use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea, theme};
 
 use super::{
-    Card, Column, Flexible, ScrollPanel, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+    Card, Column, Flexible, ScrollPanel, Widget, WidgetEvent, WidgetMeasure, WidgetSlot,
+    WidgetSlotHandle, WidgetUpdate,
 };
 
 pub struct DialogScaffold<Message> {
+    footer: WidgetSlotHandle<Message>,
     root: Column<Message>,
 }
 
@@ -19,7 +25,9 @@ impl<Message: 'static> DialogScaffold<Message> {
         content: impl Widget<Message> + 'static,
         footer: impl Widget<Message> + 'static,
     ) -> Self {
+        let footer = WidgetSlotHandle::new(footer);
         Self {
+            footer: footer.clone(),
             root: Column::new()
                 .push(
                     Flexible::new(ScrollPanel::new(theme::dialog_scroll_style(), content))
@@ -27,8 +35,12 @@ impl<Message: 'static> DialogScaffold<Message> {
                         .shrink(1.0)
                         .min_height(0.0),
                 )
-                .push(dialog_footer(footer)),
+                .push(dialog_footer(WidgetSlot::new(footer))),
         }
+    }
+
+    pub fn footer_has_focus(&self) -> bool {
+        self.footer.has_focus()
     }
 }
 
@@ -38,6 +50,30 @@ pub fn dialog_footer<Message>(content: impl Widget<Message> + 'static) -> Card<M
 
 impl<Message> Widget<Message> for DialogScaffold<Message> {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+        if let WidgetEvent::KeyboardInput(key_event) = &event
+            && key_event.state == ElementState::Pressed
+            && self.footer.has_focus()
+        {
+            let handled = match key_event.logical_key.as_ref() {
+                Key::Named(NamedKey::ArrowLeft) => {
+                    self.footer.advance_focus_within(true) || self.footer.focus_last()
+                }
+                Key::Named(NamedKey::ArrowRight) => {
+                    self.footer.advance_focus_within(false) || self.footer.focus_first()
+                }
+                _ => false,
+            };
+            if handled {
+                return WidgetUpdate::redraw();
+            }
+            if matches!(
+                key_event.logical_key.as_ref(),
+                Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight)
+            ) {
+                return WidgetUpdate::none();
+            }
+        }
+
         self.root.handle_event(event)
     }
 

@@ -127,7 +127,7 @@ impl WindowWidget for MessageDialogWindow {
             }
             WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
                 match key_event.logical_key {
-                    Key::Named(NamedKey::Enter) => {
+                    Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
                         return self.activate_button(self.default_button);
                     }
                     Key::Named(NamedKey::Escape) => {
