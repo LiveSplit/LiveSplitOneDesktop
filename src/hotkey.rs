@@ -1,5 +1,6 @@
 use livesplit_core::{
-    HotkeySystem, SharedTimer,
+    HotkeySystem,
+    event::CommandSink,
     hotkey::{Hotkey, KeyCode as HotkeyKeyCode, Modifiers as HotkeyModifiers},
 };
 use livesplit_gui::winit::{
@@ -42,26 +43,30 @@ pub fn hotkey_from_key_event(event: &KeyEvent, modifiers: ModifiersState) -> Opt
 }
 
 #[derive(Clone)]
-pub struct HotkeyDisplayResolver(Arc<Mutex<HotkeySystem<SharedTimer>>>);
+pub struct HotkeyDisplayResolver(Arc<dyn Fn(Hotkey) -> String + Send + Sync>);
 
 impl HotkeyDisplayResolver {
-    pub fn new(system: Arc<Mutex<HotkeySystem<SharedTimer>>>) -> Self {
-        Self(system)
+    pub fn new<S>(system: Arc<Mutex<HotkeySystem<S>>>) -> Self
+    where
+        S: CommandSink + Clone + Send + 'static,
+    {
+        Self(Arc::new(move |hotkey| {
+            let resolved_key = system
+                .lock()
+                .ok()
+                .map(|system| system.resolve(hotkey.key_code).into_owned())
+                .unwrap_or_else(|| hotkey.key_code.name().to_owned());
+
+            if hotkey.modifiers.is_empty() {
+                resolved_key
+            } else {
+                format!("{} + {resolved_key}", hotkey.modifiers)
+            }
+        }))
     }
 
     pub fn resolve(&self, hotkey: Hotkey) -> String {
-        let resolved_key = self
-            .0
-            .lock()
-            .ok()
-            .map(|system| system.resolve(hotkey.key_code).into_owned())
-            .unwrap_or_else(|| hotkey.key_code.name().to_owned());
-
-        if hotkey.modifiers.is_empty() {
-            resolved_key
-        } else {
-            format!("{} + {resolved_key}", hotkey.modifiers)
-        }
+        (self.0)(hotkey)
     }
 }
 

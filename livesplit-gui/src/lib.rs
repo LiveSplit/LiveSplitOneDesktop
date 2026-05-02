@@ -11,8 +11,8 @@ pub mod widgets;
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
 pub use application::{
-    Application, GuiResult, ImeCursorArea, WindowDefinition, WindowKey, run_application,
-    shared_font_manager,
+    Application, GuiResult, ImeCursorArea, WindowDefinition, WindowKey, request_runtime_wake,
+    run_application, shared_font_manager,
 };
 pub use popup_runtime::PopupSourceId;
 pub use skia_safe;

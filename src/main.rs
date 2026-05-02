@@ -8,6 +8,7 @@ mod hotkey;
 mod localization;
 mod shared_layout;
 mod skia_renderer;
+mod timer_command_sink;
 mod windows;
 
 fn main() -> livesplit_gui::GuiResult<()> {

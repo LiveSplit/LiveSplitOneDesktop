@@ -23,7 +23,7 @@ use livesplit_gui::{
     },
 };
 
-use livesplit_core::{HotkeyConfig, Lang, Run};
+use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
 
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
@@ -45,7 +45,7 @@ pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
 pub const RENAME_COMPARISON_DIALOG_WINDOW_KEY: WindowKey = WindowKey::new(5);
 pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum MainWindowAction {
     Reset { update_times: bool },
     NewSplits,
@@ -54,6 +54,11 @@ pub enum MainWindowAction {
     NewLayout,
     OpenLayout,
     SaveLayout,
+    PreviousComparison,
+    NextComparison,
+    SetComparison(String),
+    ToggleTimingMethod,
+    SetTimingMethod(TimingMethod),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
