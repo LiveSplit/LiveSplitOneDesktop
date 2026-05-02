@@ -114,7 +114,6 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ComparisonNameInvalidOrExists => {
             "El nombre de la comparación no es válido o ya existe."
         }
-        Label::ComparisonCouldNotBeCopied => "No se pudo copiar la comparación.",
         Label::Game => "Juego",
         Label::GameName => "Nombre del juego",
         Label::Category => "Categoría",
@@ -211,5 +210,46 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaPlain => "Delta uniforme",
         Label::DeltaVertical => "Delta vertical",
         Label::DeltaHorizontal => "Delta horizontal",
+        Label::ComparisonsMenu => "Comparaciones...",
+        Label::AddComparison => "Agregar comparación",
+        Label::AddComparisonDescription => {
+            "Agrega una comparación personalizada donde puedes guardar tiempos."
+        }
+        Label::ImportComparison => "Importar comparación",
+        Label::ImportComparisonDescription => {
+            "Importa el Personal Best de un archivo de splits como comparación."
+        }
+        Label::GenerateGoalComparison => "Generar comparación de objetivo",
+        Label::GenerateGoalComparisonDescription => {
+            "Genera una comparación de objetivo basada en un tiempo objetivo."
+        }
+        Label::CopyComparisonDescription => {
+            "Copia una comparación existente como nueva comparación personalizada."
+        }
+        Label::AddComparisonPrompt => {
+            "Especifica el nombre de la comparación que quieres agregar:"
+        }
+        Label::ComparisonAddError => {
+            "No se pudo agregar la comparación. Puede estar duplicada o ser un nombre reservado."
+        }
+        Label::ImportComparisonPrompt => {
+            "Especifica el nombre de la comparación que quieres importar:"
+        }
+        Label::GenerateGoalComparisonPrompt => {
+            "Especifica el tiempo que quieres alcanzar:"
+        }
+        Label::GenerateGoalComparisonError => {
+            "Error al generar la comparación de objetivo. Asegúrate de indicar un tiempo válido."
+        }
+        Label::CopyComparisonPrompt => {
+            "Especifica el nombre de la comparación que quieres copiar:"
+        }
+        Label::CopyComparisonError => {
+            "Error al copiar la comparación. La comparación puede no existir."
+        }
+        Label::Add => "Agregar",
+        Label::Import => "Importar",
+        Label::Generate => "Generar",
+        Label::CopyAction => "Copiar",
     }
 }

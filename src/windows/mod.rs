@@ -7,10 +7,10 @@ mod editor_common;
 mod layout_editor_window;
 mod main_window;
 mod message_dialog_window;
-mod rename_comparison_dialog_window;
 mod settings_table;
 mod settings_window;
 mod splits_editor_window;
+mod text_prompt_dialog_window;
 
 use livesplit_gui::{
     AccessibilityTreeState, GuiResult, ImeCursorArea, WindowDefinition, WindowKey,
@@ -28,21 +28,22 @@ use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
 
-use crate::appearance::{ThemePreference, current_theme_preference};
-use crate::hotkey::HotkeyDisplayResolver;
+use crate::{
+    appearance::{ThemePreference, current_theme_preference},
+    hotkey::HotkeyDisplayResolver,
+};
 
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
 pub use message_dialog_window::MessageDialogWindow;
-pub use rename_comparison_dialog_window::RenameComparisonDialogWindow;
 pub use settings_window::SettingsWindow;
 pub use splits_editor_window::SplitsEditorWindow;
+pub use text_prompt_dialog_window::TextPromptDialogWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
 pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
 pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
-pub const RENAME_COMPARISON_DIALOG_WINDOW_KEY: WindowKey = WindowKey::new(5);
 pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -137,6 +138,26 @@ pub struct QuestionDialogConfig {
 }
 
 #[derive(Clone)]
+pub enum TextPromptSubmit {
+    Add,
+    Import { run: Box<Run> },
+    GenerateGoal,
+    Copy,
+    RenameComparison { old_name: String },
+}
+
+#[derive(Clone)]
+pub struct TextPromptDialogConfig {
+    pub title: String,
+    pub description: String,
+    pub label: String,
+    pub placeholder: String,
+    pub default_value: String,
+    pub confirm_label: String,
+    pub submit: TextPromptSubmit,
+}
+
+#[derive(Clone)]
 pub enum AppCommand {
     OpenWindow(WindowKey),
     CloseWindow(WindowKey),
@@ -160,12 +181,14 @@ pub enum AppCommand {
         description: String,
         kind: MessageDialogKind,
     },
-    OpenRenameComparisonDialog {
-        comparison_name: String,
+    OpenTextPromptDialog {
+        owner: WindowKey,
+        config: TextPromptDialogConfig,
     },
-    SubmitRenameComparison {
-        old_name: String,
-        new_name: String,
+    SubmitTextPrompt {
+        dialog: WindowKey,
+        submit: TextPromptSubmit,
+        text: String,
     },
     CloseLayoutEditor {
         apply: bool,
@@ -237,6 +260,22 @@ pub trait WindowWidget {
     }
 
     fn rename_comparison(&mut self, _old_name: String, _new_name: String) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn add_comparison(&mut self, _name: String) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn import_comparison(&mut self, _run: Run, _name: String) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn generate_goal_comparison(&mut self, _time: String) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn copy_comparison(&mut self, _name: String) -> Result<(), String> {
         Ok(())
     }
 

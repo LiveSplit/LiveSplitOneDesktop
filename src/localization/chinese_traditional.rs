@@ -104,7 +104,6 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::NoGameIcon => "该游戏没有图标。",
         Label::Current => "当前：",
         Label::ComparisonNameInvalidOrExists => "比较名称无效或已存在。",
-        Label::ComparisonCouldNotBeCopied => "无法复制比较。",
         Label::Game => "游戏",
         Label::GameName => "游戏名称",
         Label::Category => "类别",
@@ -197,5 +196,38 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaPlain => "纯色差值",
         Label::DeltaVertical => "垂直差值",
         Label::DeltaHorizontal => "水平差值",
+        Label::ComparisonsMenu => "比較...",
+        Label::AddComparison => "添加比較",
+        Label::AddComparisonDescription => {
+            "添加新的自訂比較，可存放任意時間。"
+        }
+        Label::ImportComparison => "導入比較",
+        Label::ImportComparisonDescription => {
+            "將分段檔案的個人最佳作為比較導入。"
+        }
+        Label::GenerateGoalComparison => "生成目標比較",
+        Label::GenerateGoalComparisonDescription => {
+            "根據目標時間生成自訂比較。"
+        }
+        Label::CopyComparisonDescription => {
+            "將現有比較複製為新的自訂比較。"
+        }
+        Label::AddComparisonPrompt => "請輸入要添加的比較名稱：",
+        Label::ComparisonAddError => {
+            "無法添加比較，可能重複或為保留名稱。"
+        }
+        Label::ImportComparisonPrompt => "請輸入要導入的比較名稱：",
+        Label::GenerateGoalComparisonPrompt => "請輸入要達到的時間：",
+        Label::GenerateGoalComparisonError => {
+            "生成目標比較失敗，請確保時間有效。"
+        }
+        Label::CopyComparisonPrompt => "請輸入要複製的比較名稱：",
+        Label::CopyComparisonError => {
+            "複製比較失敗，比較可能不存在。"
+        }
+        Label::Add => "添加",
+        Label::Import => "導入",
+        Label::Generate => "生成",
+        Label::CopyAction => "複製",
     }
 }

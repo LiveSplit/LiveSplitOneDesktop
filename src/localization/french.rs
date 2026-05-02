@@ -114,7 +114,6 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ComparisonNameInvalidOrExists => {
             "Le nom de la comparaison est invalide ou existe déjà."
         }
-        Label::ComparisonCouldNotBeCopied => "La comparaison n’a pas pu être copiée.",
         Label::Game => "Jeu",
         Label::GameName => "Nom du jeu",
         Label::Category => "Catégorie",
@@ -211,5 +210,40 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaVertical => "Delta vertical",
         Label::DeltaHorizontal => "Delta horizontal",
         Label::CopySuffix => "Copie",
+        Label::ComparisonsMenu => "Comparaisons...",
+        Label::AddComparison => "Ajouter une comparaison",
+        Label::AddComparisonDescription => {
+            "Ajoute une comparaison personnalisée où vous pouvez stocker des temps."
+        }
+        Label::ImportComparison => "Importer une comparaison",
+        Label::ImportComparisonDescription => {
+            "Importe le Personal Best d’un fichier de splits comme comparaison."
+        }
+        Label::GenerateGoalComparison => "Générer une comparaison d’objectif",
+        Label::GenerateGoalComparisonDescription => {
+            "Génère une comparaison d’objectif basée sur un temps cible."
+        }
+        Label::CopyComparisonDescription => {
+            "Copie une comparaison existante en nouvelle comparaison personnalisée."
+        }
+        Label::AddComparisonPrompt => "Indiquez le nom de la comparaison à ajouter :",
+        Label::ComparisonAddError => {
+            "La comparaison n’a pas pu être ajoutée. Elle est peut-être en double ou réservée."
+        }
+        Label::ImportComparisonPrompt => {
+            "Indiquez le nom de la comparaison à importer :"
+        }
+        Label::GenerateGoalComparisonPrompt => "Indiquez le temps à atteindre :",
+        Label::GenerateGoalComparisonError => {
+            "Échec de génération de la comparaison d’objectif. Vérifiez que le temps est valide."
+        }
+        Label::CopyComparisonPrompt => "Indiquez le nom de la comparaison à copier :",
+        Label::CopyComparisonError => {
+            "Échec de copie de la comparaison. Elle n’existe peut-être pas."
+        }
+        Label::Add => "Ajouter",
+        Label::Import => "Importer",
+        Label::Generate => "Générer",
+        Label::CopyAction => "Copier",
     }
 }

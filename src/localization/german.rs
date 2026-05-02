@@ -60,15 +60,15 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutFailedTitle => "Layout konnte nicht gespeichert werden",
         Label::UpdateTimesQuestionTitle => "Zeiten aktualisieren?",
         Label::UpdateTimesQuestionDescription => {
-            "Du hast einige deiner besten Zeiten geschlagen. Moechtest du sie aktualisieren?"
+            "Du hast einige deiner besten Zeiten geschlagen. Möchtest du sie aktualisieren?"
         }
         Label::SaveSplitsQuestionTitle => "Splits speichern?",
         Label::SaveSplitsQuestionDescription => {
-            "Deine Splits wurden aktualisiert, aber noch nicht gespeichert. Moechtest du deine Splits jetzt speichern?"
+            "Deine Splits wurden aktualisiert, aber noch nicht gespeichert. Möchtest du deine Splits jetzt speichern?"
         }
         Label::SaveLayoutQuestionTitle => "Layout speichern?",
         Label::SaveLayoutQuestionDescription => {
-            "Dein Layout wurde aktualisiert, aber noch nicht gespeichert. Moechtest du dein Layout jetzt speichern?"
+            "Dein Layout wurde aktualisiert, aber noch nicht gespeichert. Möchtest du dein Layout jetzt speichern?"
         }
         Label::LiveSplitSplits => "LiveSplit-Splits",
         Label::LiveSplitLayouts => "LiveSplit-Layouts",
@@ -126,7 +126,6 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::ComparisonNameInvalidOrExists => {
             "Der Vergleichsname ist ungültig oder existiert bereits."
         }
-        Label::ComparisonCouldNotBeCopied => "Der Vergleich konnte nicht kopiert werden.",
         Label::Game => "Spiel",
         Label::GameName => "Spielname",
         Label::Category => "Kategorie",
@@ -215,5 +214,42 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::SegmentName => "Segmentname",
         Label::Icon => "Symbol",
         Label::CopySuffix => " Kopie",
+        Label::ComparisonsMenu => "Vergleiche...",
+        Label::AddComparison => "Vergleich hinzufügen",
+        Label::AddComparisonDescription => {
+            "Fügt einen benutzerdefinierten Vergleich hinzu, in dem du Zeiten speichern kannst."
+        }
+        Label::ImportComparison => "Vergleich importieren",
+        Label::ImportComparisonDescription => {
+            "Importiert die Personal Best aus einer Splits-Datei als Vergleich."
+        }
+        Label::GenerateGoalComparison => "Zielvergleich erzeugen",
+        Label::GenerateGoalComparisonDescription => {
+            "Erzeugt einen Zielvergleich basierend auf einer Zielzeit."
+        }
+        Label::CopyComparisonDescription => {
+            "Kopiert einen vorhandenen Vergleich als neuen benutzerdefinierten Vergleich."
+        }
+        Label::AddComparisonPrompt => {
+            "Gib den Namen des Vergleichs an, den du hinzufügen möchtest:"
+        }
+        Label::ComparisonAddError => {
+            "Der Vergleich konnte nicht hinzugefügt werden. Möglicherweise Duplikat oder reservierter Name."
+        }
+        Label::ImportComparisonPrompt => {
+            "Gib den Namen des Vergleichs an, den du importieren möchtest:"
+        }
+        Label::GenerateGoalComparisonPrompt => "Gib die Zeit an, die du erreichen möchtest:",
+        Label::GenerateGoalComparisonError => {
+            "Zielvergleich konnte nicht erzeugt werden. Bitte eine gültige Zeit angeben."
+        }
+        Label::CopyComparisonPrompt => "Gib den Namen des Vergleichs an, den du kopieren möchtest:",
+        Label::CopyComparisonError => {
+            "Vergleich konnte nicht kopiert werden. Er existiert möglicherweise nicht."
+        }
+        Label::Add => "Hinzufügen",
+        Label::Import => "Importieren",
+        Label::Generate => "Erzeugen",
+        Label::CopyAction => "Kopieren",
     }
 }

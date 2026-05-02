@@ -111,16 +111,50 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::RemoveSegment => "Remove Segment",
         Label::MoveUp => "Move Up",
         Label::MoveDown => "Move Down",
+        Label::ComparisonsMenu => "Comparisons...",
+        Label::AddComparison => "Add Comparison",
+        Label::AddComparisonDescription => {
+            "Adds a new custom comparison where you can store any times that you would like."
+        }
+        Label::ImportComparison => "Import Comparison",
+        Label::ImportComparisonDescription => {
+            "Imports the Personal Best of a splits file you provide as a comparison."
+        }
+        Label::GenerateGoalComparison => "Generate Goal Comparison",
+        Label::GenerateGoalComparisonDescription => {
+            "Generates a custom goal comparison based on a goal time that you can specify. The comparison's times are automatically balanced based on the segment history such that it roughly represents what the split times for the goal time would look like. Since it is populated by the segment history, the goal times are capped to a range between the sum of the best segments and the sum of the worst segments. The comparison is only populated for the selected timing method. The other timing method's comparison times are not modified by this, so you can generate it again with the other timing method to generate the comparison times for both timing methods."
+        }
+        Label::CopyComparisonDescription => {
+            "Copies any existing comparison, including the Personal Best or even any other automatically provided comparison as a new custom comparison. You could for example use this to keep the Latest Run around as a comparison that exists for as long as you want it to."
+        }
         Label::SetSegmentIcon => "Set Segment Icon",
         Label::RemoveSegmentIcon => "Remove Segment Icon",
         Label::SetIcon => "Set Icon",
         Label::RemoveIcon => "Remove Icon",
+        Label::AddComparisonPrompt => "Specify the name of the comparison you want to add:",
+        Label::ComparisonAddError => {
+            "The comparison could not be added. It may be a duplicate or a reserved name."
+        }
+        Label::ImportComparisonPrompt => {
+            "Specify the name of the comparison you want to import:"
+        }
+        Label::GenerateGoalComparisonPrompt => "Specify the time you want to achieve:",
+        Label::GenerateGoalComparisonError => {
+            "Failed generating the goal comparison. Make sure to specify a valid time."
+        }
+        Label::CopyComparisonPrompt => "Specify the name of the comparison you want to copy:",
+        Label::CopyComparisonError => {
+            "Failed copying the comparison. The comparison may not exist."
+        }
+        Label::Add => "Add",
+        Label::Import => "Import",
+        Label::Generate => "Generate",
+        Label::CopyAction => "Copy",
         Label::ChooseGameIconTitle => "Choose Game Icon",
         Label::ChooseSegmentIconTitle => "Choose Segment Icon",
         Label::NoGameIcon => "No Game Icon",
         Label::Current => "Current:",
         Label::ComparisonNameInvalidOrExists => "The comparison name is invalid or already exists.",
-        Label::ComparisonCouldNotBeCopied => "The comparison couldn't be copied.",
         Label::Game => "Game",
         Label::GameName => "Game name",
         Label::Category => "Category",

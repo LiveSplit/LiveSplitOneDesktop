@@ -114,7 +114,6 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ComparisonNameInvalidOrExists => {
             "Название сравнения недопустимо или уже существует."
         }
-        Label::ComparisonCouldNotBeCopied => "Не удалось скопировать сравнение.",
         Label::Game => "Игра",
         Label::GameName => "Название игры",
         Label::Category => "Категория",
@@ -211,5 +210,46 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaPlain => "Однотонная дельта",
         Label::DeltaVertical => "Вертикальная дельта",
         Label::DeltaHorizontal => "Горизонтальная дельта",
+        Label::ComparisonsMenu => "Сравнения...",
+        Label::AddComparison => "Добавить сравнение",
+        Label::AddComparisonDescription => {
+            "Добавляет пользовательское сравнение для хранения времен."
+        }
+        Label::ImportComparison => "Импортировать сравнение",
+        Label::ImportComparisonDescription => {
+            "Импортирует Personal Best из файла сплитов как сравнение."
+        }
+        Label::GenerateGoalComparison => "Сгенерировать сравнение цели",
+        Label::GenerateGoalComparisonDescription => {
+            "Создает сравнение на основе целевого времени."
+        }
+        Label::CopyComparisonDescription => {
+            "Копирует существующее сравнение в новое пользовательское сравнение."
+        }
+        Label::AddComparisonPrompt => {
+            "Укажите имя сравнения, которое хотите добавить:"
+        }
+        Label::ComparisonAddError => {
+            "Не удалось добавить сравнение. Возможно, имя дублируется или зарезервировано."
+        }
+        Label::ImportComparisonPrompt => {
+            "Укажите имя сравнения, которое хотите импортировать:"
+        }
+        Label::GenerateGoalComparisonPrompt => {
+            "Укажите время, которого хотите достичь:"
+        }
+        Label::GenerateGoalComparisonError => {
+            "Не удалось сгенерировать сравнение цели. Убедитесь, что время указано корректно."
+        }
+        Label::CopyComparisonPrompt => {
+            "Укажите имя сравнения, которое хотите скопировать:"
+        }
+        Label::CopyComparisonError => {
+            "Не удалось скопировать сравнение. Возможно, его не существует."
+        }
+        Label::Add => "Добавить",
+        Label::Import => "Импортировать",
+        Label::Generate => "Сгенерировать",
+        Label::CopyAction => "Копировать",
     }
 }

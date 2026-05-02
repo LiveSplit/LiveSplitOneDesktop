@@ -114,7 +114,6 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ComparisonNameInvalidOrExists => {
             "De naam van de vergelijking is ongeldig of bestaat al."
         }
-        Label::ComparisonCouldNotBeCopied => "De vergelijking kon niet worden gekopieerd.",
         Label::Game => "Game",
         Label::GameName => "Spelnaam",
         Label::Category => "Categorie",
@@ -211,5 +210,42 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaVertical => "Verticale delta",
         Label::DeltaHorizontal => "Horizontale delta",
         Label::CopySuffix => "Kopie",
+        Label::ComparisonsMenu => "Vergelijkingen...",
+        Label::AddComparison => "Vergelijking toevoegen",
+        Label::AddComparisonDescription => {
+            "Voegt een nieuwe aangepaste vergelijking toe waarin je tijden kunt opslaan."
+        }
+        Label::ImportComparison => "Vergelijking importeren",
+        Label::ImportComparisonDescription => {
+            "Importeert de Personal Best van een splits-bestand als vergelijking."
+        }
+        Label::GenerateGoalComparison => "Doelvergelijking genereren",
+        Label::GenerateGoalComparisonDescription => {
+            "Genereert een aangepaste doelvergelijking op basis van een doel-tijd die je opgeeft."
+        }
+        Label::CopyComparisonDescription => "Maakt een kopie van een bestaande vergelijking.",
+        Label::AddComparisonPrompt => {
+            "Geef de naam van de vergelijking op die je wilt toevoegen:"
+        }
+        Label::ComparisonAddError => {
+            "De vergelijking kon niet worden toegevoegd. Mogelijk is de naam duplicaat of gereserveerd."
+        }
+        Label::ImportComparisonPrompt => {
+            "Geef de naam van de vergelijking op die je wilt importeren:"
+        }
+        Label::GenerateGoalComparisonPrompt => "Geef de tijd op die je wilt behalen:",
+        Label::GenerateGoalComparisonError => {
+            "Doelvergelijking genereren mislukt. Controleer of de tijd geldig is."
+        }
+        Label::CopyComparisonPrompt => {
+            "Geef de naam van de vergelijking op die je wilt kopiëren:"
+        }
+        Label::CopyComparisonError => {
+            "Kopiëren van de vergelijking mislukt. Mogelijk bestaat de vergelijking niet."
+        }
+        Label::Add => "Toevoegen",
+        Label::Import => "Importeren",
+        Label::Generate => "Genereren",
+        Label::CopyAction => "Kopiëren",
     }
 }

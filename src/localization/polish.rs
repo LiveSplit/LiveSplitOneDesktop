@@ -112,7 +112,6 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ComparisonNameInvalidOrExists => {
             "Nazwa porównania jest nieprawidłowa lub już istnieje."
         }
-        Label::ComparisonCouldNotBeCopied => "Nie udało się skopiować porównania.",
         Label::Game => "Gra",
         Label::GameName => "Nazwa gry",
         Label::Category => "Kategoria",
@@ -209,5 +208,44 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaPlain => "Jednolita delta",
         Label::DeltaVertical => "Pionowa delta",
         Label::DeltaHorizontal => "Pozioma delta",
+        Label::ComparisonsMenu => "Porównania...",
+        Label::AddComparison => "Dodaj porównanie",
+        Label::AddComparisonDescription => {
+            "Dodaje nowe niestandardowe porównanie, w którym możesz przechowywać dowolne czasy."
+        }
+        Label::ImportComparison => "Importuj porównanie",
+        Label::ImportComparisonDescription => {
+            "Importuje rekord osobisty z podanego pliku splitów jako porównanie."
+        }
+        Label::GenerateGoalComparison => "Wygeneruj porównanie celu",
+        Label::GenerateGoalComparisonDescription => {
+            "Generuje niestandardowe porównanie celu na podstawie docelowego czasu, który możesz podać."
+        }
+        Label::CopyComparisonDescription => {
+            "Kopiuje dowolne istniejące porównanie jako nowe niestandardowe porównanie."
+        }
+        Label::AddComparisonPrompt => {
+            "Podaj nazwę porównania, które chcesz dodać:"
+        }
+        Label::ComparisonAddError => {
+            "Nie udało się dodać porównania. Może to być duplikat lub nazwa zastrzeżona."
+        }
+        Label::ImportComparisonPrompt => {
+            "Podaj nazwę porównania, które chcesz zaimportować:"
+        }
+        Label::GenerateGoalComparisonPrompt => "Podaj czas, który chcesz osiągnąć:",
+        Label::GenerateGoalComparisonError => {
+            "Nie udało się wygenerować porównania celu. Upewnij się, że podano prawidłowy czas."
+        }
+        Label::CopyComparisonPrompt => {
+            "Podaj nazwę porównania, które chcesz skopiować:"
+        }
+        Label::CopyComparisonError => {
+            "Nie udało się skopiować porównania. Porównanie może nie istnieć."
+        }
+        Label::Add => "Dodaj",
+        Label::Import => "Importuj",
+        Label::Generate => "Generuj",
+        Label::CopyAction => "Kopiuj",
     }
 }

@@ -112,7 +112,6 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::NoGameIcon => "このゲームにはアイコンがありません。",
         Label::Current => "現在:",
         Label::ComparisonNameInvalidOrExists => "比較名が無効であるか、既に存在します。",
-        Label::ComparisonCouldNotBeCopied => "比較をコピーできませんでした。",
         Label::Game => "ゲーム",
         Label::GameName => "ゲーム名",
         Label::Category => "カテゴリー",
@@ -209,5 +208,42 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaPlain => "単色差分",
         Label::DeltaVertical => "縦方向差分",
         Label::DeltaHorizontal => "横方向差分",
+        Label::ComparisonsMenu => "比較対象...",
+        Label::AddComparison => "比較対象を追加",
+        Label::AddComparisonDescription => {
+            "任意のタイムを保存できる新しいカスタム比較対象を追加します。"
+        }
+        Label::ImportComparison => "比較対象をインポート",
+        Label::ImportComparisonDescription => {
+            "スプリットファイルの自己ベストを比較対象としてインポートします。"
+        }
+        Label::GenerateGoalComparison => "目標比較対象を生成",
+        Label::GenerateGoalComparisonDescription => {
+            "目標タイムに基づく比較対象を生成します。"
+        }
+        Label::CopyComparisonDescription => {
+            "既存の比較対象を新しいカスタム比較対象としてコピーします。"
+        }
+        Label::AddComparisonPrompt => "追加する比較対象の名前を入力してください：",
+        Label::ComparisonAddError => {
+            "比較対象を追加できませんでした。重複または予約名の可能性があります。"
+        }
+        Label::ImportComparisonPrompt => {
+            "インポートする比較対象の名前を入力してください："
+        }
+        Label::GenerateGoalComparisonPrompt => "目標タイムを入力してください：",
+        Label::GenerateGoalComparisonError => {
+            "目標比較対象の生成に失敗しました。タイムが正しいか確認してください。"
+        }
+        Label::CopyComparisonPrompt => {
+            "コピーする比較対象の名前を入力してください："
+        }
+        Label::CopyComparisonError => {
+            "比較対象のコピーに失敗しました。比較対象が存在しない可能性があります。"
+        }
+        Label::Add => "追加",
+        Label::Import => "インポート",
+        Label::Generate => "生成",
+        Label::CopyAction => "コピー",
     }
 }
