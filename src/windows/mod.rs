@@ -248,6 +248,10 @@ pub trait WindowWidget {
         false
     }
 
+    fn scale_factor_changed(&mut self, _size: LogicalSize<f64>, _scale_factor: f64) -> bool {
+        false
+    }
+
     fn theme_changed(&mut self) {}
 
     fn accessibility_tree(
