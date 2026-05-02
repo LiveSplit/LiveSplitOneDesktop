@@ -8,6 +8,9 @@ use livesplit_core::{
 };
 use livesplit_gui::winit::dpi::LogicalSize;
 
+// FIXME: This wraps layout/editor lifecycle in Rc<RefCell<_>>, so correctness
+// depends on runtime borrowing and caller discipline instead of a stronger
+// ownership/state model for "editor open vs closed".
 #[derive(Clone)]
 pub struct SharedLayout(Rc<RefCell<SharedLayoutState>>);
 
@@ -85,6 +88,9 @@ impl SharedLayout {
     }
 
     pub fn with_editor_mut<R>(&self, f: impl FnOnce(&mut LayoutEditor) -> R) -> R {
+        // FIXME: This encodes an important state invariant as an expect at the
+        // call site boundary. Prefer an API that makes access impossible unless
+        // the editor is actually open.
         let mut state = self.0.borrow_mut();
         let editor = state
             .editor

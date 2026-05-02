@@ -222,6 +222,9 @@ fn text_prompt_dialog_root(
             Row::new()
                 .spacing(12.0)
                 .push(ButtonWidget::with_style(
+                    // FIXME: Leaking the confirm label to manufacture a
+                    // 'static lifetime avoids the real API problem. The button
+                    // action model should own its label instead.
                     TextPromptDialogAction::Confirm(Box::leak(confirm_label.into_boxed_str())),
                     dialog_button_style(),
                 ))

@@ -23,6 +23,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{appearance::ThemePreference, constants, localization};
 
+// FIXME: Sharing config as Rc<RefCell<_>> makes mutation discipline entirely a
+// runtime concern. The app should own config updates centrally so windows don't
+// depend on interior mutability and borrow timing.
 pub type SharedConfig = Rc<RefCell<Config>>;
 type ConfigResult<T> = Result<T, Box<dyn Error>>;
 
@@ -196,6 +199,9 @@ impl Config {
         self.save_config();
     }
 
+    // FIXME: These setters persist immediately, which turns one logical settings
+    // update into multiple filesystem writes and allows partially-applied state
+    // if a higher-level workflow mutates several fields in sequence.
     pub fn set_selected_language(&mut self, lang: Option<Lang>) {
         self.general.lang = localization::get_locale_opt(lang).map(str::to_owned);
         self.save_config();
@@ -373,6 +379,9 @@ impl Config {
     }
 
     fn save_config(&self) -> Option<()> {
+        // FIXME: Persisting inside low-level mutation helpers makes batching and
+        // transactional updates difficult. Saving should happen at workflow
+        // boundaries after a coherent state transition has been prepared.
         create_dir_all(config_path().parent()?).ok()?;
         let buf = serde_yaml::to_string(self).ok()?;
         fs::write(config_path(), buf).ok()

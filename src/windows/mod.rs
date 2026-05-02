@@ -206,6 +206,10 @@ pub enum AppCommand {
 }
 
 pub trait WindowWidget {
+    // FIXME: This trait mixes framework-level window behavior with app-specific
+    // capabilities such as hotkey application, run replacement, and comparison
+    // editing. The many default no-op methods hide missing implementations and
+    // force the app to dispatch by WindowKey at runtime.
     fn definition(&self) -> WindowDefinition;
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand>;
