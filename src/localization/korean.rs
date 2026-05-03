@@ -26,6 +26,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => "하나 이상의 단축키를 해석할 수 없습니다.",
         Label::ApplyHotkeysFailedTitle => "단축키 적용 실패",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "정보",
+        Label::AboutVersionPrefix => "버전:",
+        Label::AboutDescription => {
+            "LiveSplit One은 LiveSplit의 멀티플랫폼 버전으로, 스피드러너를 위한 세련되고 높은 사용자 지정이 가능한 타이머입니다."
+        }
+        Label::AboutViewSource => "GitHub에서 소스 코드 보기",
         Label::SettingsWindowTitle => "설정",
         Label::LayoutEditorTitle => "레이아웃 편집기",
         Label::SplitsEditorTitle => "스플릿 편집기",

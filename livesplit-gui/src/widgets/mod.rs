@@ -7,6 +7,7 @@ mod form_widget;
 mod icon_widget;
 mod image_widget;
 mod layout;
+mod link;
 mod panel;
 mod popup_menu;
 mod segmented_control;
@@ -49,6 +50,7 @@ pub use image_widget::{ImageFit, ImageStyle, ImageWidget};
 pub use layout::{
     StackItem, WrapLayoutStyle, layout_stack, layout_wrap, measure_stack, measure_wrap,
 };
+pub use link::{LinkColors, LinkStyle, LinkWidget};
 pub use panel::{
     Insets, PanelStyle, ScrollablePanelLayout, compute_scrollable_panel_layout,
     compute_scrollable_panel_layout_in_rect, draw_panel,

@@ -31,6 +31,12 @@ pub(super) fn resolve(label: Label) -> &'static str {
         }
         Label::ApplyHotkeysFailedTitle => "Hotkeys konnten nicht angewendet werden",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "Über",
+        Label::AboutVersionPrefix => "Version:",
+        Label::AboutDescription => {
+            "LiveSplit One ist eine plattformübergreifende Version von LiveSplit, dem schlanken und hochgradig anpassbaren Timer für Speedrunner."
+        }
+        Label::AboutViewSource => "Quellcode auf GitHub ansehen",
         Label::SettingsWindowTitle => "Einstellungen",
         Label::LayoutEditorTitle => "Layout-Editor",
         Label::SplitsEditorTitle => "Splits-Editor",

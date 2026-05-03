@@ -7,6 +7,10 @@ use crate::text_layout::shared_font_collection;
 
 use super::WidgetMeasure;
 
+// Paragraph building requires several orthogonal parameters (font, color, size,
+// layout width, font style hints). Grouping them into a struct would add boilerplate
+// at every call site without improving clarity, so we suppress the lint here.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_paragraph(
     font_manager: &FontMgr,
     text: &str,
@@ -15,6 +19,7 @@ pub(crate) fn build_paragraph(
     color: Color,
     width: f32,
     italic_hint: bool,
+    bold_hint: bool,
 ) -> Paragraph {
     let mut paragraph_style = ParagraphStyle::new();
     let text_style = make_text_style(font_size, font_families, color);
@@ -22,9 +27,15 @@ pub(crate) fn build_paragraph(
 
     let mut builder = ParagraphBuilder::new(&paragraph_style, shared_font_collection(font_manager));
     let mut style = text_style.clone();
-    if italic_hint {
-        style.set_font_style(skia_safe::FontStyle::italic());
-    }
+    // FontStyle encodes weight and slant together; setting them separately would
+    // overwrite each other, so we must combine them in a single call.
+    let font_style = match (italic_hint, bold_hint) {
+        (true, true) => skia_safe::FontStyle::bold_italic(),
+        (true, false) => skia_safe::FontStyle::italic(),
+        (false, true) => skia_safe::FontStyle::bold(),
+        (false, false) => skia_safe::FontStyle::normal(),
+    };
+    style.set_font_style(font_style);
     builder.push_style(&style);
     builder.add_text(text);
     builder.pop();
@@ -41,6 +52,7 @@ pub(crate) fn measure_text(
     font_families: &[&str],
     max_width: f32,
     italic_hint: bool,
+    bold_hint: bool,
 ) -> WidgetMeasure {
     if text.is_empty() {
         return WidgetMeasure::default();
@@ -58,6 +70,7 @@ pub(crate) fn measure_text(
         Color::WHITE,
         100_000.0,
         italic_hint,
+        bold_hint,
     );
 
     let paragraph = build_paragraph(
@@ -68,6 +81,7 @@ pub(crate) fn measure_text(
         Color::WHITE,
         effective_width,
         italic_hint,
+        bold_hint,
     );
 
     let intrinsic_width = intrinsic.longest_line().ceil() + 1.0;

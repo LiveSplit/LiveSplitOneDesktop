@@ -26,6 +26,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => "一个或多个热键无法解析。",
         Label::ApplyHotkeysFailedTitle => "应用热键失败",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "关于",
+        Label::AboutVersionPrefix => "版本：",
+        Label::AboutDescription => {
+            "LiveSplit One 是 LiveSplit 的跨平台版本，是为速通玩家打造的简洁且高度可定制的计时器。"
+        }
+        Label::AboutViewSource => "在 GitHub 上查看源代码",
         Label::SettingsWindowTitle => "设置",
         Label::LayoutEditorTitle => "布局编辑器",
         Label::SplitsEditorTitle => "分段编辑器",

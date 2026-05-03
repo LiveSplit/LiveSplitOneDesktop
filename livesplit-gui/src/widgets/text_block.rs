@@ -18,6 +18,7 @@ pub struct TextBlockStyle {
     pub font_families: &'static [&'static str],
     pub color: Color,
     pub italic_hint: bool,
+    pub bold_hint: bool,
     pub wrap: bool,
 }
 
@@ -120,6 +121,7 @@ pub fn measure_text_block(
             style.font_families,
             max_width,
             style.italic_hint,
+            style.bold_hint,
         )
     } else {
         let paragraph = build_paragraph(
@@ -130,6 +132,7 @@ pub fn measure_text_block(
             Color::WHITE,
             100_000.0,
             style.italic_hint,
+            style.bold_hint,
         );
         WidgetMeasure {
             width: paragraph.longest_line().ceil() + 1.0,
@@ -157,6 +160,7 @@ pub fn draw_text_block(
         style.color,
         if style.wrap { rect.width() } else { 100_000.0 },
         style.italic_hint,
+        style.bold_hint,
     );
     paragraph.paint(canvas, Point::new(rect.left, rect.top));
 }

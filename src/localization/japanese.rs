@@ -28,6 +28,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => "1 つ以上のホットキーを解析できませんでした。",
         Label::ApplyHotkeysFailedTitle => "ホットキーの適用に失敗しました",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "このアプリについて",
+        Label::AboutVersionPrefix => "バージョン：",
+        Label::AboutDescription => {
+            "LiveSplit One は LiveSplit のマルチプラットフォーム版で、スピードランナー向けの洗練された高いカスタマイズ性を持つタイマーです。"
+        }
+        Label::AboutViewSource => "GitHub でソースコードを見る",
         Label::SettingsWindowTitle => "設定",
         Label::LayoutEditorTitle => "レイアウト編集",
         Label::SplitsEditorTitle => "スプリット編集",

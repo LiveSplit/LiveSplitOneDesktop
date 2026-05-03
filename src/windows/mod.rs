@@ -1,8 +1,6 @@
 use std::{sync::OnceLock, time::Instant};
 
-#[cfg(not(target_os = "windows"))]
-use image::ImageFormat;
-
+mod about_window;
 mod editor_common;
 mod layout_editor_window;
 mod main_window;
@@ -31,8 +29,12 @@ use livesplit_core::{
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
 
+#[cfg(not(target_os = "windows"))]
+use crate::app_icon;
+
 use crate::appearance::{ThemePreference, current_theme_preference};
 
+pub use about_window::AboutWindow;
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
 pub use message_dialog_window::MessageDialogWindow;
@@ -44,6 +46,7 @@ pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
 pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
 pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
+pub const ABOUT_WINDOW_KEY: WindowKey = WindowKey::new(5);
 pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -279,20 +282,7 @@ pub trait WindowWidget {
 
 #[cfg(not(target_os = "windows"))]
 fn main_window_icon_rgba() -> Option<&'static (Vec<u8>, u32, u32)> {
-    static WINDOW_ICON: OnceLock<Option<(Vec<u8>, u32, u32)>> = OnceLock::new();
-
-    WINDOW_ICON
-        .get_or_init(|| {
-            let image = image::load_from_memory_with_format(
-                include_bytes!(concat!(env!("OUT_DIR"), "/app-icon.png")),
-                ImageFormat::Png,
-            )
-            .ok()?;
-            let rgba = image.into_rgba8();
-            let (width, height) = rgba.dimensions();
-            Some((rgba.into_raw(), width, height))
-        })
-        .as_ref()
+    app_icon::decoded_rgba()
 }
 
 #[cfg(target_os = "windows")]

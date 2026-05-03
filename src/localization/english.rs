@@ -29,6 +29,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         }
         Label::ApplyHotkeysFailedTitle => "Apply Hotkeys Failed",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "About",
+        Label::AboutVersionPrefix => "Version:",
+        Label::AboutDescription => {
+            "LiveSplit One is a multiplatform version of LiveSplit, the sleek, highly-customizable timer for speedrunners."
+        }
+        Label::AboutViewSource => "View Source Code on GitHub",
         Label::SettingsWindowTitle => "Settings",
         Label::LayoutEditorTitle => "Layout Editor",
         Label::SplitsEditorTitle => "Splits Editor",

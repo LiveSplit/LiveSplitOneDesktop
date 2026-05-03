@@ -28,6 +28,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         }
         Label::ApplyHotkeysFailedTitle => "Не удалось применить горячие клавиши",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "О программе",
+        Label::AboutVersionPrefix => "Версия:",
+        Label::AboutDescription => {
+            "LiveSplit One — это мультиплатформенная версия LiveSplit, элегантного и высоко настраиваемого таймера для спидраннеров."
+        }
+        Label::AboutViewSource => "Посмотреть исходный код на GitHub",
         Label::SettingsWindowTitle => "Настройки",
         Label::LayoutEditorTitle => "Редактор макета",
         Label::SplitsEditorTitle => "Редактор сплитов",

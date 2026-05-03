@@ -28,6 +28,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => "Een of meer sneltoetsen konden niet worden verwerkt.",
         Label::ApplyHotkeysFailedTitle => "Toepassen van sneltoetsen mislukt",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "Over",
+        Label::AboutVersionPrefix => "Versie:",
+        Label::AboutDescription => {
+            "LiveSplit One is een multiplatform-versie van LiveSplit, de strakke en zeer aanpasbare timer voor speedrunners."
+        }
+        Label::AboutViewSource => "Bekijk de broncode op GitHub",
         Label::SettingsWindowTitle => "Instellingen",
         Label::LayoutEditorTitle => "Lay‑outeditor",
         Label::SplitsEditorTitle => "Splits‑editor",

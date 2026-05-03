@@ -26,6 +26,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => "Não foi possível analisar um ou mais atalhos.",
         Label::ApplyHotkeysFailedTitle => "Falha ao aplicar atalhos",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "Sobre",
+        Label::AboutVersionPrefix => "Versão:",
+        Label::AboutDescription => {
+            "LiveSplit One é uma versão multiplataforma do LiveSplit, o timer elegante e altamente personalizável para speedrunners."
+        }
+        Label::AboutViewSource => "Ver código-fonte no GitHub",
         Label::SettingsWindowTitle => "Configurações",
         Label::LayoutEditorTitle => "Editor de layout",
         Label::SplitsEditorTitle => "Editor de splits",

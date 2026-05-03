@@ -28,6 +28,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         }
         Label::ApplyHotkeysFailedTitle => "Applicazione dei tasti rapidi non riuscita",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "Informazioni",
+        Label::AboutVersionPrefix => "Versione:",
+        Label::AboutDescription => {
+            "LiveSplit One è una versione multipiattaforma di LiveSplit, il timer elegante e altamente personalizzabile per speedrunner."
+        }
+        Label::AboutViewSource => "Visualizza il codice sorgente su GitHub",
         Label::SettingsWindowTitle => "Impostazioni",
         Label::LayoutEditorTitle => "Editor layout",
         Label::SplitsEditorTitle => "Editor degli split",

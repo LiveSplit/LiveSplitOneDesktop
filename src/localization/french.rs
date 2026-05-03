@@ -26,6 +26,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => "Un ou plusieurs raccourcis n’ont pas pu être analysés.",
         Label::ApplyHotkeysFailedTitle => "Échec de l’application des raccourcis",
         Label::MainWindowTitle => "LiveSplit One",
+        Label::About => "À propos",
+        Label::AboutVersionPrefix => "Version :",
+        Label::AboutDescription => {
+            "LiveSplit One est une version multiplateforme de LiveSplit, le minuteur élégant et hautement personnalisable pour les speedrunners."
+        }
+        Label::AboutViewSource => "Voir le code source sur GitHub",
         Label::SettingsWindowTitle => "Paramètres",
         Label::LayoutEditorTitle => "Éditeur de layout",
         Label::SplitsEditorTitle => "Éditeur de splits",

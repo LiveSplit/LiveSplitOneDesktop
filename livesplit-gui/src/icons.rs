@@ -35,6 +35,12 @@ pub const CIRCLE_QUESTION_MARK_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M12 17h.01"),
 ]);
 
+pub const INFO_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::circle(12.0, 12.0, 10.0),
+    IconElement::path("M12 16v-4"),
+    IconElement::path("M12 8h.01"),
+]);
+
 pub const FILLED_SQUARE_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::filled_rect(5.0, 5.0, 14.0, 14.0)]);
 
