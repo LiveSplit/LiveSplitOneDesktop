@@ -180,13 +180,6 @@ impl Config {
         self.general.theme.unwrap_or_default()
     }
 
-    pub fn effective_theme(
-        &self,
-        system_theme: Option<livesplit_gui::winit::window::Theme>,
-    ) -> livesplit_gui::theme::Appearance {
-        self.selected_theme().resolve(system_theme)
-    }
-
     pub const fn always_on_top(&self) -> bool {
         self.general.always_on_top
     }
