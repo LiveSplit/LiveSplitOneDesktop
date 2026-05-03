@@ -216,7 +216,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaHorizontal => "Delta horizontal",
         Label::CopySuffix => "Copie",
         Label::ComparisonsMenu => "Comparaisons...",
-        Label::AddComparison => "Ajouter une comparaison",
+        Label::CleaningMenu => "Nettoyage…",
+        Label::ClearOnlyHistory => "Effacer uniquement l’historique",
+        Label::ClearOnlyHistoryDescription => {
+            "Les splits stockent tout l’historique des runs, y compris chaque segment. Cette action efface l’historique sans affecter le PB, les meilleurs segments ni les comparaisons."
+        }
+        Label::ClearAllTimes => "Effacer tous les temps",
+        Label::ClearAllTimesDescription => {
+            "Supprime tous les temps et l’historique pour réinitialiser complètement les splits."
+        }
+        Label::CleanSumOfBest => "Nettoyer la somme des meilleurs",
+        Label::CleanSumOfBestDescription => {
+            "Permet de supprimer des anomalies dans l’historique des segments qui rendent la somme des meilleurs segments inexacte."
+        }        Label::AddComparison => "Ajouter une comparaison",
         Label::AddComparisonDescription => {
             "Ajoute une comparaison personnalisée où vous pouvez stocker des temps."
         }
@@ -246,7 +258,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "Échec de copie de la comparaison. Elle n’existe peut-être pas."
         }
-        Label::Add => "Ajouter",
+        Label::NothingToCleanUp => "Il n’y a rien à nettoyer.",
+        Label::CleanPrompt => "Nettoyer ?",        Label::Add => "Ajouter",
         Label::Import => "Importer",
         Label::Generate => "Générer",
         Label::CopyAction => "Copier",

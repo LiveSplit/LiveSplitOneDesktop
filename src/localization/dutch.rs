@@ -216,7 +216,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaHorizontal => "Horizontale delta",
         Label::CopySuffix => "Kopie",
         Label::ComparisonsMenu => "Vergelijkingen...",
-        Label::AddComparison => "Vergelijking toevoegen",
+        Label::CleaningMenu => "Opschonen…",
+        Label::ClearOnlyHistory => "Alleen geschiedenis wissen",
+        Label::ClearOnlyHistoryDescription => {
+            "Splits bewaren de volledige geschiedenis van alle runs, inclusief elke segmenttijd. Je kunt hiermee de geschiedenis wissen. Personal best, beste segmenttijden en vergelijkingen blijven intact."
+        }
+        Label::ClearAllTimes => "Alle tijden wissen",
+        Label::ClearAllTimesDescription => {
+            "Verwijdert alle tijden uit de splits, inclusief de geschiedenis, zodat de splits volledig leeg zijn."
+        }
+        Label::CleanSumOfBest => "Som van beste opschonen",
+        Label::CleanSumOfBestDescription => {
+            "Laat je interactief problemen in de segmentgeschiedenis verwijderen die tot een onjuiste som van beste segmenten leiden."
+        }        Label::AddComparison => "Vergelijking toevoegen",
         Label::AddComparisonDescription => {
             "Voegt een nieuwe aangepaste vergelijking toe waarin je tijden kunt opslaan."
         }
@@ -248,7 +260,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "Kopiëren van de vergelijking mislukt. Mogelijk bestaat de vergelijking niet."
         }
-        Label::Add => "Toevoegen",
+        Label::NothingToCleanUp => "Er is niets op te schonen.",
+        Label::CleanPrompt => "Opschonen?",        Label::Add => "Toevoegen",
         Label::Import => "Importeren",
         Label::Generate => "Genereren",
         Label::CopyAction => "Kopiëren",

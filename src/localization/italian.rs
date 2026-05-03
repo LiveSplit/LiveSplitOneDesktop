@@ -216,7 +216,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaHorizontal => "Delta orizzontale",
         Label::CopySuffix => "Copia",
         Label::ComparisonsMenu => "Confronti...",
-        Label::AddComparison => "Aggiungi confronto",
+        Label::CleaningMenu => "Pulizia…",
+        Label::ClearOnlyHistory => "Cancella solo cronologia",
+        Label::ClearOnlyHistoryDescription => {
+            "Gli split salvano tutta la cronologia delle run. Questa azione cancella la cronologia senza influire su PB, migliori segmenti o confronti."
+        }
+        Label::ClearAllTimes => "Cancella tutti i tempi",
+        Label::ClearAllTimesDescription => {
+            "Rimuove tutti i tempi e la cronologia, rendendo gli split vuoti."
+        }
+        Label::CleanSumOfBest => "Pulisci la somma dei migliori",
+        Label::CleanSumOfBestDescription => {
+            "Permette di rimuovere interattivamente problemi nella cronologia dei segmenti che rendono la somma dei migliori segmenti imprecisa."
+        }        Label::AddComparison => "Aggiungi confronto",
         Label::AddComparisonDescription => {
             "Aggiunge un confronto personalizzato dove puoi salvare i tempi."
         }
@@ -246,7 +258,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "Impossibile copiare il confronto. Il confronto potrebbe non esistere."
         }
-        Label::Add => "Aggiungi",
+        Label::NothingToCleanUp => "Non c'è nulla da pulire.",
+        Label::CleanPrompt => "Pulire?",        Label::Add => "Aggiungi",
         Label::Import => "Importa",
         Label::Generate => "Genera",
         Label::CopyAction => "Copia",

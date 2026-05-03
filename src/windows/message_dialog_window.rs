@@ -269,6 +269,10 @@ fn message_dialog_body(
             .push(question_icon())
             .push(Flexible::new(content).grow(1.0).shrink(1.0).min_width(0.0))
     } else {
+        // Informational dialogs intentionally stay visually lightweight. Errors
+        // and questions benefit from an icon because the dialog needs to draw
+        // attention to a specific severity or decision, while pure
+        // informational messages would just repeat what the text already says.
         Row::new().push(Flexible::new(content).grow(1.0).shrink(1.0).min_width(0.0))
     };
 

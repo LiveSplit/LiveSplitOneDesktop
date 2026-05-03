@@ -1,4 +1,4 @@
-﻿use super::Label;
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
@@ -202,7 +202,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaVertical => "垂直差值",
         Label::DeltaHorizontal => "水平差值",
         Label::ComparisonsMenu => "比较...",
-        Label::AddComparison => "添加比较",
+        Label::CleaningMenu => "清理…",
+        Label::ClearOnlyHistory => "仅清理历史",
+        Label::ClearOnlyHistoryDescription => {
+            "分段保存所有跑图历史（含每段时间）。此操作只清理历史，不影响个人最佳、最佳分段和比较。"
+        }
+        Label::ClearAllTimes => "清除所有时间",
+        Label::ClearAllTimesDescription => {
+            "移除所有时间和历史，使分段如同刚创建。"
+        }
+        Label::CleanSumOfBest => "清理最优总和",
+        Label::CleanSumOfBestDescription => {
+            "允许交互式移除导致最佳分段总和不准确的分段历史问题。"
+        }        Label::AddComparison => "添加比较",
         Label::AddComparisonDescription => {
             "添加新的自定义比较，可存放任意时间。"
         }
@@ -230,7 +242,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "复制比较失败，比较可能不存在。"
         }
-        Label::Add => "添加",
+        Label::NothingToCleanUp => "没有需要清理的内容。",
+        Label::CleanPrompt => "清理？",        Label::Add => "添加",
         Label::Import => "导入",
         Label::Generate => "生成",
         Label::CopyAction => "复制",

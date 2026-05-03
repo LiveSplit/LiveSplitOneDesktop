@@ -1,4 +1,4 @@
-﻿use super::Label;
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
@@ -216,7 +216,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaVertical => "Вертикальная дельта",
         Label::DeltaHorizontal => "Горизонтальная дельта",
         Label::ComparisonsMenu => "Сравнения...",
-        Label::AddComparison => "Добавить сравнение",
+        Label::CleaningMenu => "Очистка…",
+        Label::ClearOnlyHistory => "Очистить только историю",
+        Label::ClearOnlyHistoryDescription => {
+            "Сплиты хранят всю историю забегов. Эта операция очищает историю, не затрагивая PB, лучшие сегменты и сравнения."
+        }
+        Label::ClearAllTimes => "Очистить все времена",
+        Label::ClearAllTimesDescription => {
+            "Удаляет все времена и историю, делая сплиты пустыми."
+        }
+        Label::CleanSumOfBest => "Очистить сумму лучших",
+        Label::CleanSumOfBestDescription => {
+            "Позволяет интерактивно удалять проблемы в истории сегментов, влияющие на точность суммы лучших сегментов."
+        }        Label::AddComparison => "Добавить сравнение",
         Label::AddComparisonDescription => {
             "Добавляет пользовательское сравнение для хранения времен."
         }
@@ -252,7 +264,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "Не удалось скопировать сравнение. Возможно, его не существует."
         }
-        Label::Add => "Добавить",
+        Label::NothingToCleanUp => "Нечего очищать.",
+        Label::CleanPrompt => "Очистить?",        Label::Add => "Добавить",
         Label::Import => "Импортировать",
         Label::Generate => "Сгенерировать",
         Label::CopyAction => "Копировать",

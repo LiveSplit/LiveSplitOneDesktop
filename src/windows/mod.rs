@@ -23,7 +23,10 @@ use livesplit_gui::{
     },
 };
 
-use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
+use livesplit_core::{
+    HotkeyConfig, Lang, Run, TimingMethod,
+    run::editor::{CleanUp as SumOfBestCleanUp, OwnedPotentialCleanUp},
+};
 
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
@@ -85,8 +88,23 @@ pub struct MainWindowWorkflowState {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MessageDialogKind {
+    Info,
     Error,
     Question,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SumOfBestCleaningDecision {
+    Apply,
+    Skip,
+    Cancel,
+}
+
+#[derive(Default)]
+pub struct SumOfBestCleaningState {
+    pub skipped: Vec<SumOfBestCleanUp>,
+    pub current: Option<OwnedPotentialCleanUp>,
+    pub saw_any_potential_clean_up: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -182,6 +200,8 @@ pub enum AppCommand {
         owner: WindowKey,
         config: TextPromptDialogConfig,
     },
+    BeginSumOfBestCleaning,
+    RespondSumOfBestCleaning(SumOfBestCleaningDecision),
     SubmitTextPrompt {
         dialog: WindowKey,
         submit: TextPromptSubmit,

@@ -220,7 +220,19 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::Icon => "Symbol",
         Label::CopySuffix => " Kopie",
         Label::ComparisonsMenu => "Vergleiche...",
-        Label::AddComparison => "Vergleich hinzufügen",
+        Label::CleaningMenu => "Bereinigen…",
+        Label::ClearOnlyHistory => "Nur Verlauf löschen",
+        Label::ClearOnlyHistoryDescription => {
+            "Splits speichern den gesamten Verlauf aller Runs. Damit kannst du den Verlauf löschen, ohne PB, beste Segmente oder Vergleiche zu beeinflussen."
+        }
+        Label::ClearAllTimes => "Alle Zeiten löschen",
+        Label::ClearAllTimesDescription => {
+            "Entfernt alle Zeiten inklusive Verlauf, sodass die Splits komplett leer sind."
+        }
+        Label::CleanSumOfBest => "Summe der Besten bereinigen",
+        Label::CleanSumOfBestDescription => {
+            "Ermöglicht das interaktive Entfernen von Problemen in der Segmenthistorie, die eine ungenaue Summe der besten Segmente verursachen."
+        }        Label::AddComparison => "Vergleich hinzufügen",
         Label::AddComparisonDescription => {
             "Fügt einen benutzerdefinierten Vergleich hinzu, in dem du Zeiten speichern kannst."
         }
@@ -252,7 +264,8 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "Vergleich konnte nicht kopiert werden. Er existiert möglicherweise nicht."
         }
-        Label::Add => "Hinzufügen",
+        Label::NothingToCleanUp => "Es gibt nichts zu bereinigen.",
+        Label::CleanPrompt => "Bereinigen?",        Label::Add => "Hinzufügen",
         Label::Import => "Importieren",
         Label::Generate => "Erzeugen",
         Label::CopyAction => "Kopieren",

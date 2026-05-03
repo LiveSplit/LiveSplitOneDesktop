@@ -214,7 +214,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaVertical => "Pionowa delta",
         Label::DeltaHorizontal => "Pozioma delta",
         Label::ComparisonsMenu => "Porównania...",
-        Label::AddComparison => "Dodaj porównanie",
+        Label::CleaningMenu => "Czyszczenie…",
+        Label::ClearOnlyHistory => "Wyczyść tylko historię",
+        Label::ClearOnlyHistoryDescription => {
+            "Splity przechowują pełną historię wszystkich biegów, w tym każdy czas segmentu. Te informacje są używane przez różne komponenty. Możesz je wyczyścić. Rekord osobisty, najlepsze czasy segmentów i porównania nie zostaną zmienione."
+        }
+        Label::ClearAllTimes => "Wyczyść wszystkie czasy",
+        Label::ClearAllTimesDescription => {
+            "Usuwa wszystkie czasy ze splitów, w tym całą historię, tak że splity są całkowicie puste, jakby zostały dopiero utworzone."
+        }
+        Label::CleanSumOfBest => "Wyczyść sumę najlepszych",
+        Label::CleanSumOfBestDescription => {
+            "Pozwala interaktywnie usunąć potencjalne problemy w historii segmentów, które prowadzą do nieprawidłowej sumy najlepszych segmentów. Jeśli pominiesz split, przy następnym splicie łączny czas segmentu może być szybszy niż suma najlepszych czasów poszczególnych segmentów. To wskaże wszystkie takie przypadki i pozwoli je usuwać pojedynczo, jeśli któreś z nich wydaje się błędne."
+        }        Label::AddComparison => "Dodaj porównanie",
         Label::AddComparisonDescription => {
             "Dodaje nowe niestandardowe porównanie, w którym możesz przechowywać dowolne czasy."
         }
@@ -248,7 +260,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "Nie udało się skopiować porównania. Porównanie może nie istnieć."
         }
-        Label::Add => "Dodaj",
+        Label::NothingToCleanUp => "Nie ma nic do wyczyszczenia.",
+        Label::CleanPrompt => "Wyczyścić?",        Label::Add => "Dodaj",
         Label::Import => "Importuj",
         Label::Generate => "Generuj",
         Label::CopyAction => "Kopiuj",

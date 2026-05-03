@@ -1,4 +1,4 @@
-﻿use super::Label;
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
@@ -214,7 +214,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaVertical => "縦方向差分",
         Label::DeltaHorizontal => "横方向差分",
         Label::ComparisonsMenu => "比較対象...",
-        Label::AddComparison => "比較対象を追加",
+        Label::CleaningMenu => "クリーンアップ…",
+        Label::ClearOnlyHistory => "履歴のみ削除",
+        Label::ClearOnlyHistoryDescription => {
+            "すべての履歴（各区間タイム）を削除します。自己ベスト、区間ベスト、比較対象には影響しません。"
+        }
+        Label::ClearAllTimes => "全てのタイムを削除",
+        Label::ClearAllTimesDescription => {
+            "履歴を含むすべてのタイムを削除し、スプリットを初期状態に戻します。"
+        }
+        Label::CleanSumOfBest => "区間ベストの合計をクリーニング",
+        Label::CleanSumOfBestDescription => {
+            "区間の履歴の問題を対話的に修正し、区間ベストの合計が不正確になるのを解消します。（スプリットをスキップした場合に、次に行うスプリットでは複数区間のタイムが結合されて記録され、区間ベストの合計が正しい合計よりも速くなってしまう可能性があります）"
+        }        Label::AddComparison => "比較対象を追加",
         Label::AddComparisonDescription => {
             "任意のタイムを保存できる新しいカスタム比較対象を追加します。"
         }
@@ -246,7 +258,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "比較対象のコピーに失敗しました。比較対象が存在しない可能性があります。"
         }
-        Label::Add => "追加",
+        Label::NothingToCleanUp => "クリーンアップするものはありません。",
+        Label::CleanPrompt => "クリーンアップしますか？",        Label::Add => "追加",
         Label::Import => "インポート",
         Label::Generate => "生成",
         Label::CopyAction => "コピー",

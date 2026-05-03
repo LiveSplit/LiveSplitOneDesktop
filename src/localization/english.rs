@@ -117,7 +117,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::MoveUp => "Move Up",
         Label::MoveDown => "Move Down",
         Label::ComparisonsMenu => "Comparisons...",
-        Label::AddComparison => "Add Comparison",
+        Label::CleaningMenu => "Cleaning…",
+        Label::ClearOnlyHistory => "Clear Only History",
+        Label::ClearOnlyHistoryDescription => {
+            "Splits store the entire history of all runs, including every segment time. This information is used by various components. You can clear the history with this. The personal best, the best segment times, and the comparisons will not be affected."
+        }
+        Label::ClearAllTimes => "Clear All Times",
+        Label::ClearAllTimesDescription => {
+            "This removes all the times from the splits, including all the history, such that the splits are completely empty, as if they were just created."
+        }
+        Label::CleanSumOfBest => "Clean Sum of Best",
+        Label::CleanSumOfBestDescription => {
+            "Allows you to interactively remove potential issues in the segment history that lead to an inaccurate Sum of Best Segments. If you skip a split, whenever you will do the next split, the combined segment time might be faster than the sum of the individual best segments. This will point out all such occurrences and allow you to delete them individually if any of them seem wrong."
+        }        Label::AddComparison => "Add Comparison",
         Label::AddComparisonDescription => {
             "Adds a new custom comparison where you can store any times that you would like."
         }
@@ -151,7 +163,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "Failed copying the comparison. The comparison may not exist."
         }
-        Label::Add => "Add",
+        Label::NothingToCleanUp => "There is nothing to clean up.",
+        Label::CleanPrompt => "Clean?",        Label::Add => "Add",
         Label::Import => "Import",
         Label::Generate => "Generate",
         Label::CopyAction => "Copy",

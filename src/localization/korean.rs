@@ -1,4 +1,4 @@
-﻿use super::Label;
+use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
@@ -210,7 +210,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaVertical => "세로 델타",
         Label::DeltaHorizontal => "가로 델타",
         Label::ComparisonsMenu => "비교...",
-        Label::AddComparison => "비교 추가",
+        Label::CleaningMenu => "정리…",
+        Label::ClearOnlyHistory => "기록만 지우기",
+        Label::ClearOnlyHistoryDescription => {
+            "모든 런의 기록을 지웁니다. PB, 최고 세그먼트, 비교에는 영향이 없습니다."
+        }
+        Label::ClearAllTimes => "모든 시간 지우기",
+        Label::ClearAllTimesDescription => {
+            "모든 시간과 기록을 제거하여 스플릿을 초기 상태로 만듭니다."
+        }
+        Label::CleanSumOfBest => "베스트 합계 정리",
+        Label::CleanSumOfBestDescription => {
+            "세그먼트 기록의 문제를 제거해 베스트 세그먼트 합계의 정확성을 개선합니다."
+        }        Label::AddComparison => "비교 추가",
         Label::AddComparisonDescription => {
             "임의의 시간을 저장할 수 있는 새 사용자 지정 비교를 추가합니다."
         }
@@ -238,7 +250,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "비교 복사에 실패했습니다. 비교가 없을 수 있습니다."
         }
-        Label::Add => "추가",
+        Label::NothingToCleanUp => "정리할 항목이 없습니다.",
+        Label::CleanPrompt => "정리할까요?",        Label::Add => "추가",
         Label::Import => "가져오기",
         Label::Generate => "생성",
         Label::CopyAction => "복사",

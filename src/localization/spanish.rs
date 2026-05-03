@@ -216,7 +216,19 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::DeltaVertical => "Delta vertical",
         Label::DeltaHorizontal => "Delta horizontal",
         Label::ComparisonsMenu => "Comparaciones...",
-        Label::AddComparison => "Agregar comparación",
+        Label::CleaningMenu => "Limpieza…",
+        Label::ClearOnlyHistory => "Borrar solo historial",
+        Label::ClearOnlyHistoryDescription => {
+            "Los splits guardan todo el historial de runs. Esto borra el historial sin afectar PB, mejores segmentos ni comparaciones."
+        }
+        Label::ClearAllTimes => "Borrar todos los tiempos",
+        Label::ClearAllTimesDescription => {
+            "Elimina todos los tiempos y el historial, dejando los splits vacíos."
+        }
+        Label::CleanSumOfBest => "Limpiar suma de mejores",
+        Label::CleanSumOfBestDescription => {
+            "Permite eliminar problemas en el historial de segmentos que hacen que la suma de mejores segmentos sea inexacta."
+        }        Label::AddComparison => "Agregar comparación",
         Label::AddComparisonDescription => {
             "Agrega una comparación personalizada donde puedes guardar tiempos."
         }
@@ -252,7 +264,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonError => {
             "Error al copiar la comparación. La comparación puede no existir."
         }
-        Label::Add => "Agregar",
+        Label::NothingToCleanUp => "No hay nada que limpiar.",
+        Label::CleanPrompt => "¿Limpiar?",        Label::Add => "Agregar",
         Label::Import => "Importar",
         Label::Generate => "Generar",
         Label::CopyAction => "Copiar",
