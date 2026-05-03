@@ -1,4 +1,4 @@
-use super::Label;
+﻿use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
@@ -6,6 +6,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::No => "否",
         Label::Ok => "确定",
         Label::Cancel => "取消",
+        Label::Cut => "剪下",
+        Label::Copy => "複製",
+        Label::Paste => "貼上",
+        Label::Delete => "刪除",
+        Label::SelectAll => "全選",
         Label::Settings => "设置",
         Label::Language => "语言",
         Label::LanguageDescription => "设置应用程序使用的语言。",

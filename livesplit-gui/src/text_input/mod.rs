@@ -4,7 +4,10 @@ mod layout;
 mod render;
 mod text;
 
-pub use controller::{TextInputContextMenuAction, TextInputContextMenuState, TextInputController};
+pub use controller::{
+    TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
+    TextInputController, set_text_input_context_menu_labels, text_input_context_menu_labels,
+};
 pub use field::{
     TextInput, TextInputColors, TextInputField, TextInputProps, TextInputSingleLineAlign,
     TextInputSpinButtons, TextInputSpinDirection, TextInputStyle,
