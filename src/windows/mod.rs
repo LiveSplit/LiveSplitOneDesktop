@@ -28,10 +28,7 @@ use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
 #[cfg(target_os = "windows")]
 use livesplit_gui::winit::platform::windows::IconExtWindows;
 
-use crate::{
-    appearance::{ThemePreference, current_theme_preference},
-    hotkey::HotkeyDisplayResolver,
-};
+use crate::appearance::{ThemePreference, current_theme_preference};
 
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
@@ -206,10 +203,6 @@ pub enum AppCommand {
 }
 
 pub trait WindowWidget {
-    // FIXME: This trait mixes framework-level window behavior with app-specific
-    // capabilities such as hotkey application, run replacement, and comparison
-    // editing. The many default no-op methods hide missing implementations and
-    // force the app to dispatch by WindowKey at runtime.
     fn definition(&self) -> WindowDefinition;
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand>;
@@ -237,54 +230,6 @@ pub trait WindowWidget {
 
     fn cursor_icon(&self) -> CursorIcon {
         CursorIcon::Default
-    }
-
-    fn apply_hotkey_config(&mut self, _config: HotkeyConfig) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn hotkey_display_resolver(&self) -> Option<HotkeyDisplayResolver> {
-        None
-    }
-
-    fn current_run(&self) -> Option<Run> {
-        None
-    }
-
-    fn main_window_dialog_state(&self) -> Option<MainWindowDialogState> {
-        None
-    }
-
-    fn perform_main_window_action(&mut self, _action: MainWindowAction) -> bool {
-        false
-    }
-
-    fn replace_run(&mut self, _run: Run) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn rename_comparison(&mut self, _old_name: String, _new_name: String) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn add_comparison(&mut self, _name: String) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn import_comparison(&mut self, _run: Run, _name: String) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn generate_goal_comparison(&mut self, _time: String) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn copy_comparison(&mut self, _name: String) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn owner_window_key(&self) -> Option<WindowKey> {
-        None
     }
 
     fn resized(&mut self, _size: LogicalSize<f64>, _scale_factor: f64) -> bool {

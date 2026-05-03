@@ -92,7 +92,7 @@ struct General {
     window_size: Option<WindowSize>,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 struct WindowSize {
     width: f64,
@@ -145,9 +145,14 @@ impl Config {
             .unwrap_or_else(default_main_window_size)
     }
 
-    pub fn set_main_window_size(&mut self, size: LogicalSize<f64>) {
-        self.general.window_size = Some(WindowSize::new(size.width, size.height));
-        self.save_config();
+    pub fn set_main_window_size(&mut self, size: LogicalSize<f64>) -> bool {
+        let next_size = WindowSize::new(size.width, size.height);
+        if self.general.window_size == Some(next_size) {
+            return false;
+        }
+
+        self.general.window_size = Some(next_size);
+        true
     }
 
     pub fn selected_language(&self) -> Option<Lang> {
@@ -194,25 +199,16 @@ impl Config {
         self.hotkeys
     }
 
-    pub fn set_hotkeys(&mut self, hotkeys: HotkeyConfig) {
+    pub fn apply_settings(
+        &mut self,
+        hotkeys: HotkeyConfig,
+        lang: Option<Lang>,
+        theme: ThemePreference,
+        always_on_top: bool,
+    ) {
         self.hotkeys = hotkeys;
-        self.save_config();
-    }
-
-    // FIXME: These setters persist immediately, which turns one logical settings
-    // update into multiple filesystem writes and allows partially-applied state
-    // if a higher-level workflow mutates several fields in sequence.
-    pub fn set_selected_language(&mut self, lang: Option<Lang>) {
         self.general.lang = localization::get_locale_opt(lang).map(str::to_owned);
-        self.save_config();
-    }
-
-    pub fn set_theme(&mut self, theme: ThemePreference) {
         self.general.theme = (theme != ThemePreference::Automatic).then_some(theme);
-        self.save_config();
-    }
-
-    pub fn set_always_on_top(&mut self, always_on_top: bool) {
         self.general.always_on_top = always_on_top;
         self.save_config();
     }
@@ -363,13 +359,25 @@ impl Config {
         Ok(())
     }
 
-    pub fn set_comparison(&mut self, comparison: String) {
+    pub fn set_comparison(&mut self, comparison: String) -> bool {
+        if self.general.comparison.as_deref() == Some(comparison.as_str()) {
+            return false;
+        }
+
         self.general.comparison = Some(comparison);
-        self.save_config();
+        true
     }
 
-    pub fn set_timing_method(&mut self, timing_method: TimingMethod) {
+    pub fn set_timing_method(&mut self, timing_method: TimingMethod) -> bool {
+        if self.general.timing_method == Some(timing_method) {
+            return false;
+        }
+
         self.general.timing_method = Some(timing_method);
+        true
+    }
+
+    pub fn persist(&self) {
         self.save_config();
     }
 
@@ -379,9 +387,6 @@ impl Config {
     }
 
     fn save_config(&self) -> Option<()> {
-        // FIXME: Persisting inside low-level mutation helpers makes batching and
-        // transactional updates difficult. Saving should happen at workflow
-        // boundaries after a coherent state transition has been prepared.
         create_dir_all(config_path().parent()?).ok()?;
         let buf = serde_yaml::to_string(self).ok()?;
         fs::write(config_path(), buf).ok()

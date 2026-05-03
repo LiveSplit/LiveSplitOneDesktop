@@ -87,16 +87,9 @@ impl SharedLayout {
         }
     }
 
-    pub fn with_editor_mut<R>(&self, f: impl FnOnce(&mut LayoutEditor) -> R) -> R {
-        // FIXME: This encodes an important state invariant as an expect at the
-        // call site boundary. Prefer an API that makes access impossible unless
-        // the editor is actually open.
+    pub fn try_with_editor_mut<R>(&self, f: impl FnOnce(&mut LayoutEditor) -> R) -> Option<R> {
         let mut state = self.0.borrow_mut();
-        let editor = state
-            .editor
-            .as_mut()
-            .expect("layout editor should be open when accessed");
-        f(editor)
+        state.editor.as_mut().map(f)
     }
 
     pub fn mark_editor_modified(&self) {

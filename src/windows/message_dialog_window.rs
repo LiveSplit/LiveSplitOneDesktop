@@ -169,10 +169,6 @@ impl WindowWidget for MessageDialogWindow {
         self.root.cursor_icon()
     }
 
-    fn owner_window_key(&self) -> Option<WindowKey> {
-        Some(self.owner)
-    }
-
     fn accessibility_tree(
         &mut self,
         window_title: &str,

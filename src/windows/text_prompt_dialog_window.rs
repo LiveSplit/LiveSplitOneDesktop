@@ -133,10 +133,6 @@ impl WindowWidget for TextPromptDialogWindow {
         self.root.cursor_icon()
     }
 
-    fn owner_window_key(&self) -> Option<WindowKey> {
-        Some(self.owner)
-    }
-
     fn accessibility_tree(
         &mut self,
         window_title: &str,
@@ -192,16 +188,16 @@ impl TextInputChrome for TextPromptFieldChrome {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum TextPromptDialogAction {
-    Confirm(&'static str),
+    Confirm(String),
     Cancel,
 }
 
 impl ButtonData for TextPromptDialogAction {
     fn label(&self) -> &str {
         match self {
-            Self::Confirm(label) => label,
+            Self::Confirm(label) => label.as_str(),
             Self::Cancel => resolve_current(Label::Cancel),
         }
     }
@@ -222,10 +218,7 @@ fn text_prompt_dialog_root(
             Row::new()
                 .spacing(12.0)
                 .push(ButtonWidget::with_style(
-                    // FIXME: Leaking the confirm label to manufacture a
-                    // 'static lifetime avoids the real API problem. The button
-                    // action model should own its label instead.
-                    TextPromptDialogAction::Confirm(Box::leak(confirm_label.into_boxed_str())),
+                    TextPromptDialogAction::Confirm(confirm_label),
                     dialog_button_style(),
                 ))
                 .push(ButtonWidget::with_style(
