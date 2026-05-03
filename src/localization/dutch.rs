@@ -228,7 +228,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CleanSumOfBest => "Som van beste opschonen",
         Label::CleanSumOfBestDescription => {
             "Laat je interactief problemen in de segmentgeschiedenis verwijderen die tot een onjuiste som van beste segmenten leiden."
-        }        Label::AddComparison => "Vergelijking toevoegen",
+        }
+        Label::AddComparison => "Vergelijking toevoegen",
         Label::AddComparisonDescription => {
             "Voegt een nieuwe aangepaste vergelijking toe waarin je tijden kunt opslaan."
         }
@@ -241,9 +242,7 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "Genereert een aangepaste doelvergelijking op basis van een doel-tijd die je opgeeft."
         }
         Label::CopyComparisonDescription => "Maakt een kopie van een bestaande vergelijking.",
-        Label::AddComparisonPrompt => {
-            "Geef de naam van de vergelijking op die je wilt toevoegen:"
-        }
+        Label::AddComparisonPrompt => "Geef de naam van de vergelijking op die je wilt toevoegen:",
         Label::ComparisonAddError => {
             "De vergelijking kon niet worden toegevoegd. Mogelijk is de naam duplicaat of gereserveerd."
         }
@@ -254,14 +253,13 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::GenerateGoalComparisonError => {
             "Doelvergelijking genereren mislukt. Controleer of de tijd geldig is."
         }
-        Label::CopyComparisonPrompt => {
-            "Geef de naam van de vergelijking op die je wilt kopiëren:"
-        }
+        Label::CopyComparisonPrompt => "Geef de naam van de vergelijking op die je wilt kopiëren:",
         Label::CopyComparisonError => {
             "Kopiëren van de vergelijking mislukt. Mogelijk bestaat de vergelijking niet."
         }
         Label::NothingToCleanUp => "Er is niets op te schonen.",
-        Label::CleanPrompt => "Opschonen?",        Label::Add => "Toevoegen",
+        Label::CleanPrompt => "Opschonen?",
+        Label::Add => "Toevoegen",
         Label::Import => "Importeren",
         Label::Generate => "Genereren",
         Label::CopyAction => "Kopiëren",

@@ -232,7 +232,8 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::CleanSumOfBest => "Summe der Besten bereinigen",
         Label::CleanSumOfBestDescription => {
             "Ermöglicht das interaktive Entfernen von Problemen in der Segmenthistorie, die eine ungenaue Summe der besten Segmente verursachen."
-        }        Label::AddComparison => "Vergleich hinzufügen",
+        }
+        Label::AddComparison => "Vergleich hinzufügen",
         Label::AddComparisonDescription => {
             "Fügt einen benutzerdefinierten Vergleich hinzu, in dem du Zeiten speichern kannst."
         }
@@ -265,7 +266,8 @@ pub(super) fn resolve(label: Label) -> &'static str {
             "Vergleich konnte nicht kopiert werden. Er existiert möglicherweise nicht."
         }
         Label::NothingToCleanUp => "Es gibt nichts zu bereinigen.",
-        Label::CleanPrompt => "Bereinigen?",        Label::Add => "Hinzufügen",
+        Label::CleanPrompt => "Bereinigen?",
+        Label::Add => "Hinzufügen",
         Label::Import => "Importieren",
         Label::Generate => "Erzeugen",
         Label::CopyAction => "Kopieren",

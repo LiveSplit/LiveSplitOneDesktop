@@ -208,42 +208,26 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "分段保存所有跑图历史（含每段时间）。此操作只清理历史，不影响个人最佳、最佳分段和比较。"
         }
         Label::ClearAllTimes => "清除所有时间",
-        Label::ClearAllTimesDescription => {
-            "移除所有时间和历史，使分段如同刚创建。"
-        }
+        Label::ClearAllTimesDescription => "移除所有时间和历史，使分段如同刚创建。",
         Label::CleanSumOfBest => "清理最优总和",
-        Label::CleanSumOfBestDescription => {
-            "允许交互式移除导致最佳分段总和不准确的分段历史问题。"
-        }        Label::AddComparison => "添加比较",
-        Label::AddComparisonDescription => {
-            "添加新的自定义比较，可存放任意时间。"
-        }
+        Label::CleanSumOfBestDescription => "允许交互式移除导致最佳分段总和不准确的分段历史问题。",
+        Label::AddComparison => "添加比较",
+        Label::AddComparisonDescription => "添加新的自定义比较，可存放任意时间。",
         Label::ImportComparison => "导入比较",
-        Label::ImportComparisonDescription => {
-            "将分段文件的个人最佳作为比较导入。"
-        }
+        Label::ImportComparisonDescription => "将分段文件的个人最佳作为比较导入。",
         Label::GenerateGoalComparison => "生成目标比较",
-        Label::GenerateGoalComparisonDescription => {
-            "根据目标时间生成自定义比较。"
-        }
-        Label::CopyComparisonDescription => {
-            "将现有比较复制为新的自定义比较。"
-        }
+        Label::GenerateGoalComparisonDescription => "根据目标时间生成自定义比较。",
+        Label::CopyComparisonDescription => "将现有比较复制为新的自定义比较。",
         Label::AddComparisonPrompt => "请输入要添加的比较名称：",
-        Label::ComparisonAddError => {
-            "无法添加比较，可能重复或为保留名称。"
-        }
+        Label::ComparisonAddError => "无法添加比较，可能重复或为保留名称。",
         Label::ImportComparisonPrompt => "请输入要导入的比较名称：",
         Label::GenerateGoalComparisonPrompt => "请输入要达到的时间：",
-        Label::GenerateGoalComparisonError => {
-            "生成目标比较失败，请确保时间有效。"
-        }
+        Label::GenerateGoalComparisonError => "生成目标比较失败，请确保时间有效。",
         Label::CopyComparisonPrompt => "请输入要复制的比较名称：",
-        Label::CopyComparisonError => {
-            "复制比较失败，比较可能不存在。"
-        }
+        Label::CopyComparisonError => "复制比较失败，比较可能不存在。",
         Label::NothingToCleanUp => "没有需要清理的内容。",
-        Label::CleanPrompt => "清理？",        Label::Add => "添加",
+        Label::CleanPrompt => "清理？",
+        Label::Add => "添加",
         Label::Import => "导入",
         Label::Generate => "生成",
         Label::CopyAction => "复制",

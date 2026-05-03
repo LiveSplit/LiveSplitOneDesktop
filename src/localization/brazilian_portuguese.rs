@@ -226,7 +226,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CleanSumOfBest => "Limpar soma dos melhores",
         Label::CleanSumOfBestDescription => {
             "Permite remover problemas no histórico dos segmentos que deixam a soma dos melhores segmentos imprecisa."
-        }        Label::AddComparison => "Adicionar comparação",
+        }
+        Label::AddComparison => "Adicionar comparação",
         Label::AddComparisonDescription => {
             "Adiciona uma comparação personalizada para armazenar tempos."
         }
@@ -241,29 +242,22 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonDescription => {
             "Copia uma comparação existente como nova comparação personalizada."
         }
-        Label::AddComparisonPrompt => {
-            "Especifique o nome da comparação que deseja adicionar:"
-        }
+        Label::AddComparisonPrompt => "Especifique o nome da comparação que deseja adicionar:",
         Label::ComparisonAddError => {
             "Não foi possível adicionar a comparação. Pode ser duplicada ou reservada."
         }
-        Label::ImportComparisonPrompt => {
-            "Especifique o nome da comparação que deseja importar:"
-        }
-        Label::GenerateGoalComparisonPrompt => {
-            "Especifique o tempo que deseja alcançar:"
-        }
+        Label::ImportComparisonPrompt => "Especifique o nome da comparação que deseja importar:",
+        Label::GenerateGoalComparisonPrompt => "Especifique o tempo que deseja alcançar:",
         Label::GenerateGoalComparisonError => {
             "Falha ao gerar a comparação de meta. Verifique se o tempo é válido."
         }
-        Label::CopyComparisonPrompt => {
-            "Especifique o nome da comparação que deseja copiar:"
-        }
+        Label::CopyComparisonPrompt => "Especifique o nome da comparação que deseja copiar:",
         Label::CopyComparisonError => {
             "Falha ao copiar a comparação. A comparação pode não existir."
         }
         Label::NothingToCleanUp => "Não há nada para limpar.",
-        Label::CleanPrompt => "Limpar?",        Label::Add => "Adicionar",
+        Label::CleanPrompt => "Limpar?",
+        Label::Add => "Adicionar",
         Label::Import => "Importar",
         Label::Generate => "Gerar",
         Label::CopyAction => "Copiar",

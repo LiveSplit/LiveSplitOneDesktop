@@ -226,7 +226,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CleanSumOfBest => "Wyczyść sumę najlepszych",
         Label::CleanSumOfBestDescription => {
             "Pozwala interaktywnie usunąć potencjalne problemy w historii segmentów, które prowadzą do nieprawidłowej sumy najlepszych segmentów. Jeśli pominiesz split, przy następnym splicie łączny czas segmentu może być szybszy niż suma najlepszych czasów poszczególnych segmentów. To wskaże wszystkie takie przypadki i pozwoli je usuwać pojedynczo, jeśli któreś z nich wydaje się błędne."
-        }        Label::AddComparison => "Dodaj porównanie",
+        }
+        Label::AddComparison => "Dodaj porównanie",
         Label::AddComparisonDescription => {
             "Dodaje nowe niestandardowe porównanie, w którym możesz przechowywać dowolne czasy."
         }
@@ -241,27 +242,22 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CopyComparisonDescription => {
             "Kopiuje dowolne istniejące porównanie jako nowe niestandardowe porównanie."
         }
-        Label::AddComparisonPrompt => {
-            "Podaj nazwę porównania, które chcesz dodać:"
-        }
+        Label::AddComparisonPrompt => "Podaj nazwę porównania, które chcesz dodać:",
         Label::ComparisonAddError => {
             "Nie udało się dodać porównania. Może to być duplikat lub nazwa zastrzeżona."
         }
-        Label::ImportComparisonPrompt => {
-            "Podaj nazwę porównania, które chcesz zaimportować:"
-        }
+        Label::ImportComparisonPrompt => "Podaj nazwę porównania, które chcesz zaimportować:",
         Label::GenerateGoalComparisonPrompt => "Podaj czas, który chcesz osiągnąć:",
         Label::GenerateGoalComparisonError => {
             "Nie udało się wygenerować porównania celu. Upewnij się, że podano prawidłowy czas."
         }
-        Label::CopyComparisonPrompt => {
-            "Podaj nazwę porównania, które chcesz skopiować:"
-        }
+        Label::CopyComparisonPrompt => "Podaj nazwę porównania, które chcesz skopiować:",
         Label::CopyComparisonError => {
             "Nie udało się skopiować porównania. Porównanie może nie istnieć."
         }
         Label::NothingToCleanUp => "Nie ma nic do wyczyszczenia.",
-        Label::CleanPrompt => "Wyczyścić?",        Label::Add => "Dodaj",
+        Label::CleanPrompt => "Wyczyścić?",
+        Label::Add => "Dodaj",
         Label::Import => "Importuj",
         Label::Generate => "Generuj",
         Label::CopyAction => "Kopiuj",

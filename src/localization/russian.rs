@@ -222,13 +222,12 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "Сплиты хранят всю историю забегов. Эта операция очищает историю, не затрагивая PB, лучшие сегменты и сравнения."
         }
         Label::ClearAllTimes => "Очистить все времена",
-        Label::ClearAllTimesDescription => {
-            "Удаляет все времена и историю, делая сплиты пустыми."
-        }
+        Label::ClearAllTimesDescription => "Удаляет все времена и историю, делая сплиты пустыми.",
         Label::CleanSumOfBest => "Очистить сумму лучших",
         Label::CleanSumOfBestDescription => {
             "Позволяет интерактивно удалять проблемы в истории сегментов, влияющие на точность суммы лучших сегментов."
-        }        Label::AddComparison => "Добавить сравнение",
+        }
+        Label::AddComparison => "Добавить сравнение",
         Label::AddComparisonDescription => {
             "Добавляет пользовательское сравнение для хранения времен."
         }
@@ -237,35 +236,26 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "Импортирует Personal Best из файла сплитов как сравнение."
         }
         Label::GenerateGoalComparison => "Сгенерировать сравнение цели",
-        Label::GenerateGoalComparisonDescription => {
-            "Создает сравнение на основе целевого времени."
-        }
+        Label::GenerateGoalComparisonDescription => "Создает сравнение на основе целевого времени.",
         Label::CopyComparisonDescription => {
             "Копирует существующее сравнение в новое пользовательское сравнение."
         }
-        Label::AddComparisonPrompt => {
-            "Укажите имя сравнения, которое хотите добавить:"
-        }
+        Label::AddComparisonPrompt => "Укажите имя сравнения, которое хотите добавить:",
         Label::ComparisonAddError => {
             "Не удалось добавить сравнение. Возможно, имя дублируется или зарезервировано."
         }
-        Label::ImportComparisonPrompt => {
-            "Укажите имя сравнения, которое хотите импортировать:"
-        }
-        Label::GenerateGoalComparisonPrompt => {
-            "Укажите время, которого хотите достичь:"
-        }
+        Label::ImportComparisonPrompt => "Укажите имя сравнения, которое хотите импортировать:",
+        Label::GenerateGoalComparisonPrompt => "Укажите время, которого хотите достичь:",
         Label::GenerateGoalComparisonError => {
             "Не удалось сгенерировать сравнение цели. Убедитесь, что время указано корректно."
         }
-        Label::CopyComparisonPrompt => {
-            "Укажите имя сравнения, которое хотите скопировать:"
-        }
+        Label::CopyComparisonPrompt => "Укажите имя сравнения, которое хотите скопировать:",
         Label::CopyComparisonError => {
             "Не удалось скопировать сравнение. Возможно, его не существует."
         }
         Label::NothingToCleanUp => "Нечего очищать.",
-        Label::CleanPrompt => "Очистить?",        Label::Add => "Добавить",
+        Label::CleanPrompt => "Очистить?",
+        Label::Add => "Добавить",
         Label::Import => "Импортировать",
         Label::Generate => "Сгенерировать",
         Label::CopyAction => "Копировать",

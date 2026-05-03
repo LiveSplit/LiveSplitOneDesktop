@@ -226,7 +226,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CleanSumOfBest => "区間ベストの合計をクリーニング",
         Label::CleanSumOfBestDescription => {
             "区間の履歴の問題を対話的に修正し、区間ベストの合計が不正確になるのを解消します。（スプリットをスキップした場合に、次に行うスプリットでは複数区間のタイムが結合されて記録され、区間ベストの合計が正しい合計よりも速くなってしまう可能性があります）"
-        }        Label::AddComparison => "比較対象を追加",
+        }
+        Label::AddComparison => "比較対象を追加",
         Label::AddComparisonDescription => {
             "任意のタイムを保存できる新しいカスタム比較対象を追加します。"
         }
@@ -235,9 +236,7 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "スプリットファイルの自己ベストを比較対象としてインポートします。"
         }
         Label::GenerateGoalComparison => "目標比較対象を生成",
-        Label::GenerateGoalComparisonDescription => {
-            "目標タイムに基づく比較対象を生成します。"
-        }
+        Label::GenerateGoalComparisonDescription => "目標タイムに基づく比較対象を生成します。",
         Label::CopyComparisonDescription => {
             "既存の比較対象を新しいカスタム比較対象としてコピーします。"
         }
@@ -245,21 +244,18 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ComparisonAddError => {
             "比較対象を追加できませんでした。重複または予約名の可能性があります。"
         }
-        Label::ImportComparisonPrompt => {
-            "インポートする比較対象の名前を入力してください："
-        }
+        Label::ImportComparisonPrompt => "インポートする比較対象の名前を入力してください：",
         Label::GenerateGoalComparisonPrompt => "目標タイムを入力してください：",
         Label::GenerateGoalComparisonError => {
             "目標比較対象の生成に失敗しました。タイムが正しいか確認してください。"
         }
-        Label::CopyComparisonPrompt => {
-            "コピーする比較対象の名前を入力してください："
-        }
+        Label::CopyComparisonPrompt => "コピーする比較対象の名前を入力してください：",
         Label::CopyComparisonError => {
             "比較対象のコピーに失敗しました。比較対象が存在しない可能性があります。"
         }
         Label::NothingToCleanUp => "クリーンアップするものはありません。",
-        Label::CleanPrompt => "クリーンアップしますか？",        Label::Add => "追加",
+        Label::CleanPrompt => "クリーンアップしますか？",
+        Label::Add => "追加",
         Label::Import => "インポート",
         Label::Generate => "生成",
         Label::CopyAction => "コピー",

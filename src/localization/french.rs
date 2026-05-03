@@ -228,7 +228,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CleanSumOfBest => "Nettoyer la somme des meilleurs",
         Label::CleanSumOfBestDescription => {
             "Permet de supprimer des anomalies dans l’historique des segments qui rendent la somme des meilleurs segments inexacte."
-        }        Label::AddComparison => "Ajouter une comparaison",
+        }
+        Label::AddComparison => "Ajouter une comparaison",
         Label::AddComparisonDescription => {
             "Ajoute une comparaison personnalisée où vous pouvez stocker des temps."
         }
@@ -247,9 +248,7 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ComparisonAddError => {
             "La comparaison n’a pas pu être ajoutée. Elle est peut-être en double ou réservée."
         }
-        Label::ImportComparisonPrompt => {
-            "Indiquez le nom de la comparaison à importer :"
-        }
+        Label::ImportComparisonPrompt => "Indiquez le nom de la comparaison à importer :",
         Label::GenerateGoalComparisonPrompt => "Indiquez le temps à atteindre :",
         Label::GenerateGoalComparisonError => {
             "Échec de génération de la comparaison d’objectif. Vérifiez que le temps est valide."
@@ -259,7 +258,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "Échec de copie de la comparaison. Elle n’existe peut-être pas."
         }
         Label::NothingToCleanUp => "Il n’y a rien à nettoyer.",
-        Label::CleanPrompt => "Nettoyer ?",        Label::Add => "Ajouter",
+        Label::CleanPrompt => "Nettoyer ?",
+        Label::Add => "Ajouter",
         Label::Import => "Importer",
         Label::Generate => "Générer",
         Label::CopyAction => "Copier",

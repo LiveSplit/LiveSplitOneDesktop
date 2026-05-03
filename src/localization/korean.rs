@@ -222,21 +222,16 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CleanSumOfBest => "베스트 합계 정리",
         Label::CleanSumOfBestDescription => {
             "세그먼트 기록의 문제를 제거해 베스트 세그먼트 합계의 정확성을 개선합니다."
-        }        Label::AddComparison => "비교 추가",
+        }
+        Label::AddComparison => "비교 추가",
         Label::AddComparisonDescription => {
             "임의의 시간을 저장할 수 있는 새 사용자 지정 비교를 추가합니다."
         }
         Label::ImportComparison => "비교 가져오기",
-        Label::ImportComparisonDescription => {
-            "스플릿 파일의 개인 최고 기록을 비교로 가져옵니다."
-        }
+        Label::ImportComparisonDescription => "스플릿 파일의 개인 최고 기록을 비교로 가져옵니다.",
         Label::GenerateGoalComparison => "목표 비교 생성",
-        Label::GenerateGoalComparisonDescription => {
-            "목표 시간에 기반한 비교를 생성합니다."
-        }
-        Label::CopyComparisonDescription => {
-            "기존 비교를 새 사용자 지정 비교로 복사합니다."
-        }
+        Label::GenerateGoalComparisonDescription => "목표 시간에 기반한 비교를 생성합니다.",
+        Label::CopyComparisonDescription => "기존 비교를 새 사용자 지정 비교로 복사합니다.",
         Label::AddComparisonPrompt => "추가할 비교의 이름을 입력하세요:",
         Label::ComparisonAddError => {
             "비교를 추가할 수 없습니다. 중복이거나 예약된 이름일 수 있습니다."
@@ -247,11 +242,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "목표 비교 생성에 실패했습니다. 유효한 시간을 입력하세요."
         }
         Label::CopyComparisonPrompt => "복사할 비교의 이름을 입력하세요:",
-        Label::CopyComparisonError => {
-            "비교 복사에 실패했습니다. 비교가 없을 수 있습니다."
-        }
+        Label::CopyComparisonError => "비교 복사에 실패했습니다. 비교가 없을 수 있습니다.",
         Label::NothingToCleanUp => "정리할 항목이 없습니다.",
-        Label::CleanPrompt => "정리할까요?",        Label::Add => "추가",
+        Label::CleanPrompt => "정리할까요?",
+        Label::Add => "추가",
         Label::Import => "가져오기",
         Label::Generate => "생성",
         Label::CopyAction => "복사",

@@ -129,7 +129,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CleanSumOfBest => "Clean Sum of Best",
         Label::CleanSumOfBestDescription => {
             "Allows you to interactively remove potential issues in the segment history that lead to an inaccurate Sum of Best Segments. If you skip a split, whenever you will do the next split, the combined segment time might be faster than the sum of the individual best segments. This will point out all such occurrences and allow you to delete them individually if any of them seem wrong."
-        }        Label::AddComparison => "Add Comparison",
+        }
+        Label::AddComparison => "Add Comparison",
         Label::AddComparisonDescription => {
             "Adds a new custom comparison where you can store any times that you would like."
         }
@@ -152,9 +153,7 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ComparisonAddError => {
             "The comparison could not be added. It may be a duplicate or a reserved name."
         }
-        Label::ImportComparisonPrompt => {
-            "Specify the name of the comparison you want to import:"
-        }
+        Label::ImportComparisonPrompt => "Specify the name of the comparison you want to import:",
         Label::GenerateGoalComparisonPrompt => "Specify the time you want to achieve:",
         Label::GenerateGoalComparisonError => {
             "Failed generating the goal comparison. Make sure to specify a valid time."
@@ -164,7 +163,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "Failed copying the comparison. The comparison may not exist."
         }
         Label::NothingToCleanUp => "There is nothing to clean up.",
-        Label::CleanPrompt => "Clean?",        Label::Add => "Add",
+        Label::CleanPrompt => "Clean?",
+        Label::Add => "Add",
         Label::Import => "Import",
         Label::Generate => "Generate",
         Label::CopyAction => "Copy",

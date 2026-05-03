@@ -228,7 +228,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CleanSumOfBest => "Pulisci la somma dei migliori",
         Label::CleanSumOfBestDescription => {
             "Permette di rimuovere interattivamente problemi nella cronologia dei segmenti che rendono la somma dei migliori segmenti imprecisa."
-        }        Label::AddComparison => "Aggiungi confronto",
+        }
+        Label::AddComparison => "Aggiungi confronto",
         Label::AddComparisonDescription => {
             "Aggiunge un confronto personalizzato dove puoi salvare i tempi."
         }
@@ -248,9 +249,7 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "Impossibile aggiungere il confronto. Potrebbe essere duplicato o riservato."
         }
         Label::ImportComparisonPrompt => "Specifica il nome del confronto da importare:",
-        Label::GenerateGoalComparisonPrompt => {
-            "Specifica il tempo che vuoi raggiungere:"
-        }
+        Label::GenerateGoalComparisonPrompt => "Specifica il tempo che vuoi raggiungere:",
         Label::GenerateGoalComparisonError => {
             "Impossibile generare il confronto obiettivo. Specifica un tempo valido."
         }
@@ -259,7 +258,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
             "Impossibile copiare il confronto. Il confronto potrebbe non esistere."
         }
         Label::NothingToCleanUp => "Non c'è nulla da pulire.",
-        Label::CleanPrompt => "Pulire?",        Label::Add => "Aggiungi",
+        Label::CleanPrompt => "Pulire?",
+        Label::Add => "Aggiungi",
         Label::Import => "Importa",
         Label::Generate => "Genera",
         Label::CopyAction => "Copia",
