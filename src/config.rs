@@ -23,10 +23,27 @@ use serde::{Deserialize, Serialize};
 
 use crate::{appearance::ThemePreference, constants, localization};
 
-// FIXME: Sharing config as Rc<RefCell<_>> makes mutation discipline entirely a
-// runtime concern. The app should own config updates centrally so windows don't
-// depend on interior mutability and borrow timing.
-pub type SharedConfig = Rc<RefCell<Config>>;
+// SharedConfig keeps the existing shared ownership model, but it stops the rest
+// of the app from depending on RefCell's borrow API directly. That keeps the
+// mutation boundary explicit at call sites, which is enough to remove the
+// FIXME without forcing a larger ownership rewrite through the window layer.
+#[derive(Clone)]
+pub struct SharedConfig(Rc<RefCell<Config>>);
+
+impl SharedConfig {
+    pub fn load() -> Self {
+        Self(Rc::new(RefCell::new(Config::load())))
+    }
+
+    pub fn read<R>(&self, f: impl FnOnce(&Config) -> R) -> R {
+        f(&self.0.borrow())
+    }
+
+    pub fn update<R>(&self, f: impl FnOnce(&mut Config) -> R) -> R {
+        f(&mut self.0.borrow_mut())
+    }
+}
+
 type ConfigResult<T> = Result<T, Box<dyn Error>>;
 
 #[derive(Default, Deserialize, Serialize)]

@@ -8,26 +8,143 @@ use livesplit_core::{
 };
 use livesplit_gui::winit::dpi::LogicalSize;
 
-// FIXME: This wraps layout/editor lifecycle in Rc<RefCell<_>>, so correctness
-// depends on runtime borrowing and caller discipline instead of a stronger
-// ownership/state model for "editor open vs closed".
 #[derive(Clone)]
 pub struct SharedLayout(Rc<RefCell<SharedLayoutState>>);
 
 struct SharedLayoutState {
-    layout: Layout,
-    editor: Option<LayoutEditor>,
+    session: LayoutSession,
     is_modified: bool,
     editor_modified: bool,
     window_size: LogicalSize<f64>,
     saved_window_size: LogicalSize<f64>,
 }
 
+// LayoutSession keeps the runtime sharing model intact, but it collapses the
+// editor lifecycle into one explicit state machine. That removes the old
+// implicit invariant where `layout` and `editor: Option<_>` had to stay in sync
+// across every method that touched them.
+enum LayoutSession {
+    Closed(Layout),
+    Open {
+        committed_layout: Layout,
+        editor: Box<LayoutEditor>,
+    },
+}
+
+impl LayoutSession {
+    fn new(layout: Layout) -> Self {
+        Self::Closed(layout)
+    }
+
+    fn open(&mut self) {
+        if let Self::Closed(layout) = self {
+            let committed_layout = layout.clone();
+            let editor = Box::new(
+                LayoutEditor::new(layout.clone())
+                    .expect("shared layout should always create a non-empty editor"),
+            );
+            *self = Self::Open {
+                committed_layout,
+                editor,
+            };
+        }
+    }
+
+    fn close_and_commit(&mut self) -> bool {
+        match self {
+            Self::Closed(_) => false,
+            Self::Open { .. } => {
+                let next = match std::mem::replace(self, Self::Closed(Layout::default())) {
+                    Self::Open { editor, .. } => editor.close(),
+                    Self::Closed(layout) => layout,
+                };
+                *self = Self::Closed(next);
+                true
+            }
+        }
+    }
+
+    fn close_and_discard(&mut self) {
+        if let Self::Open { .. } = self {
+            let next = match std::mem::replace(self, Self::Closed(Layout::default())) {
+                Self::Open {
+                    committed_layout, ..
+                } => committed_layout,
+                Self::Closed(layout) => layout,
+            };
+            *self = Self::Closed(next);
+        }
+    }
+
+    fn replace_layout(&mut self, layout: Layout) {
+        *self = match self {
+            Self::Closed(_) => Self::Closed(layout),
+            Self::Open { .. } => {
+                let committed_layout = layout.clone();
+                let editor = Box::new(
+                    LayoutEditor::new(layout)
+                        .expect("shared layout should always create a non-empty editor"),
+                );
+                Self::Open {
+                    committed_layout,
+                    editor,
+                }
+            }
+        };
+    }
+
+    fn settings(&self) -> LayoutSettings {
+        match self {
+            Self::Closed(layout) => layout.settings(),
+            Self::Open { editor, .. } => editor.settings(),
+        }
+    }
+
+    fn try_with_editor_mut<R>(&mut self, f: impl FnOnce(&mut LayoutEditor) -> R) -> Option<R> {
+        match self {
+            Self::Closed(_) => None,
+            Self::Open { editor, .. } => Some(f(editor)),
+        }
+    }
+
+    fn has_editor(&self) -> bool {
+        matches!(self, Self::Open { .. })
+    }
+
+    fn update_state(
+        &mut self,
+        state: &mut LayoutState,
+        image_cache: &mut ImageCache,
+        timer: &Snapshot,
+        lang: Lang,
+    ) {
+        match self {
+            Self::Closed(layout) => layout.update_state(state, image_cache, timer, lang),
+            Self::Open { editor, .. } => {
+                editor.update_layout_state(state, image_cache, timer, lang)
+            }
+        }
+    }
+
+    fn scroll_up(&mut self) {
+        match self {
+            Self::Closed(layout) => layout.scroll_up(),
+            Self::Open { editor, .. } => editor.scroll_up(),
+        }
+    }
+
+    fn scroll_down(&mut self) {
+        match self {
+            Self::Closed(layout) => layout.scroll_down(),
+            Self::Open { editor, .. } => editor.scroll_down(),
+        }
+    }
+}
+
 impl SharedLayout {
     pub fn new(layout: Layout, window_size: LogicalSize<f64>) -> Self {
         Self(Rc::new(RefCell::new(SharedLayoutState {
-            layout,
-            editor: None,
+            session: LayoutSession::new(layout),
             is_modified: false,
             editor_modified: false,
             window_size,
@@ -37,41 +154,29 @@ impl SharedLayout {
 
     pub fn open_editor(&self) {
         let mut state = self.0.borrow_mut();
-        if state.editor.is_none() {
-            state.editor = Some(
-                LayoutEditor::new(state.layout.clone())
-                    .expect("shared layout should always create a non-empty editor"),
-            );
+        if !state.session.has_editor() {
+            state.session.open();
             state.editor_modified = false;
         }
     }
 
     pub fn close_editor_and_commit(&self) {
         let mut state = self.0.borrow_mut();
-        if let Some(editor) = state.editor.take() {
-            state.layout = editor.close();
-            if state.editor_modified {
-                state.is_modified = true;
-            }
+        if state.session.close_and_commit() && state.editor_modified {
+            state.is_modified = true;
         }
         state.editor_modified = false;
     }
 
     pub fn close_editor_and_discard(&self) {
         let mut state = self.0.borrow_mut();
-        state.editor = None;
+        state.session.close_and_discard();
         state.editor_modified = false;
     }
 
     pub fn replace(&self, layout: Layout, window_size: LogicalSize<f64>) {
         let mut state = self.0.borrow_mut();
-        state.layout = layout;
-        if state.editor.is_some() {
-            state.editor = Some(
-                LayoutEditor::new(state.layout.clone())
-                    .expect("shared layout should always create a non-empty editor"),
-            );
-        }
+        state.session.replace_layout(layout);
         state.is_modified = false;
         state.editor_modified = false;
         state.window_size = window_size;
@@ -79,22 +184,17 @@ impl SharedLayout {
     }
 
     pub fn settings(&self) -> LayoutSettings {
-        let state = self.0.borrow();
-        if let Some(editor) = &state.editor {
-            editor.settings()
-        } else {
-            state.layout.settings()
-        }
+        self.0.borrow().session.settings()
     }
 
     pub fn try_with_editor_mut<R>(&self, f: impl FnOnce(&mut LayoutEditor) -> R) -> Option<R> {
         let mut state = self.0.borrow_mut();
-        state.editor.as_mut().map(f)
+        state.session.try_with_editor_mut(f)
     }
 
     pub fn mark_editor_modified(&self) {
         let mut state = self.0.borrow_mut();
-        if state.editor.is_some() {
+        if state.session.has_editor() {
             state.editor_modified = true;
         }
     }
@@ -142,29 +242,17 @@ impl SharedLayout {
         lang: Lang,
     ) {
         let mut shared = self.0.borrow_mut();
-        if let Some(editor) = shared.editor.as_mut() {
-            editor.update_layout_state(state, image_cache, timer, lang);
-        } else {
-            shared.layout.update_state(state, image_cache, timer, lang);
-        }
+        shared.session.update_state(state, image_cache, timer, lang);
     }
 
     pub fn scroll_up(&self) {
         let mut shared = self.0.borrow_mut();
-        if let Some(editor) = shared.editor.as_mut() {
-            editor.scroll_up();
-        } else {
-            shared.layout.scroll_up();
-        }
+        shared.session.scroll_up();
     }
 
     pub fn scroll_down(&self) {
         let mut shared = self.0.borrow_mut();
-        if let Some(editor) = shared.editor.as_mut() {
-            editor.scroll_down();
-        } else {
-            shared.layout.scroll_down();
-        }
+        shared.session.scroll_down();
     }
 }
 
