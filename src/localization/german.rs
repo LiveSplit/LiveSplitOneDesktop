@@ -54,6 +54,17 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::CompareAgainst => "Vergleichen mit",
         Label::RealTime => "Echtzeit",
         Label::GameTime => "Spielzeit",
+        Label::Variables => "Variablen",
+        Label::AddVariable => "Variable hinzufügen",
+        Label::NoVariables => {
+            "Derzeit gibt es keine benutzerdefinierten Variablen für dieses Spiel."
+        }
+        Label::AddVariablePrompt => {
+            "Gib den Namen der benutzerdefinierten Variable an, die du hinzufügen möchtest:"
+        }
+        Label::CustomVariableTooltip => {
+            "Eine von dir definierte Variable. Diese kann in der Text‑Komponente angezeigt werden."
+        }
         Label::Splits => "Splits",
         Label::Layout => "Layout",
         Label::Edit => "Bearbeiten...",

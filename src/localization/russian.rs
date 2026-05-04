@@ -49,6 +49,13 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CompareAgainst => "Сравнить с",
         Label::RealTime => "Реальное время",
         Label::GameTime => "Игровое время",
+        Label::Variables => "Переменные",
+        Label::AddVariable => "Добавить переменную",
+        Label::NoVariables => "Сейчас нет пользовательских переменных для этой игры.",
+        Label::AddVariablePrompt => "Укажите имя пользовательской переменной для добавления:",
+        Label::CustomVariableTooltip => {
+            "Пользовательская переменная, заданная вами. Можно отображать в текстовом компоненте."
+        }
         Label::Splits => "Сплиты",
         Label::Layout => "Макет",
         Label::Edit => "Редактировать...",

@@ -49,6 +49,13 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CompareAgainst => "Comparer à",
         Label::RealTime => "Temps réel",
         Label::GameTime => "Temps de jeu",
+        Label::Variables => "Variables",
+        Label::AddVariable => "Ajouter une variable",
+        Label::NoVariables => "Il n’y a actuellement aucune variable personnalisée pour ce jeu.",
+        Label::AddVariablePrompt => "Indiquez le nom de la variable personnalisée à ajouter :",
+        Label::CustomVariableTooltip => {
+            "Variable personnalisée que vous avez définie. Peut être affichée avec le composant texte."
+        }
         Label::Splits => "Splits",
         Label::Layout => "Disposition",
         Label::Edit => "Modifier...",

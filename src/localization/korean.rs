@@ -47,6 +47,13 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CompareAgainst => "비교 기준",
         Label::RealTime => "실시간",
         Label::GameTime => "게임 시간",
+        Label::Variables => "변수",
+        Label::AddVariable => "변수 추가",
+        Label::NoVariables => "이 게임에는 현재 사용자 지정 변수가 없습니다.",
+        Label::AddVariablePrompt => "추가할 사용자 지정 변수 이름을 입력하세요:",
+        Label::CustomVariableTooltip => {
+            "사용자가 지정한 변수입니다. 텍스트 구성 요소로 표시할 수 있습니다."
+        }
         Label::Splits => "스플릿",
         Label::Layout => "레이아웃",
         Label::Edit => "편집...",

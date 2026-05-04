@@ -47,6 +47,13 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CompareAgainst => "Porównaj z",
         Label::RealTime => "Czas rzeczywisty",
         Label::GameTime => "Czas gry",
+        Label::Variables => "Zmienne",
+        Label::AddVariable => "Dodaj zmienną",
+        Label::NoVariables => "Obecnie brak niestandardowych zmiennych dla tej gry.",
+        Label::AddVariablePrompt => "Podaj nazwę niestandardowej zmiennej, którą chcesz dodać:",
+        Label::CustomVariableTooltip => {
+            "Niestandardowa zmienna określona przez ciebie. Można ją wyświetlać za pomocą komponentu tekstowego."
+        }
         Label::Splits => "Splity",
         Label::Layout => "Układ",
         Label::Edit => "Edytuj...",

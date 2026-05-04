@@ -49,6 +49,13 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::CompareAgainst => "比較対象",
         Label::RealTime => "実時間",
         Label::GameTime => "ゲーム時間",
+        Label::Variables => "変数",
+        Label::AddVariable => "変数を追加",
+        Label::NoVariables => "このゲームには現在カスタム変数がありません。",
+        Label::AddVariablePrompt => "追加するカスタム変数名を入力してください：",
+        Label::CustomVariableTooltip => {
+            "あなたが指定したカスタム変数。テキストコンポーネントで表示できます。"
+        }
         Label::Splits => "スプリット",
         Label::Layout => "レイアウト",
         Label::Edit => "編集...",

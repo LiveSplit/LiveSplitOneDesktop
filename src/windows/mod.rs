@@ -158,6 +158,7 @@ pub struct QuestionDialogConfig {
 #[derive(Clone)]
 pub enum TextPromptSubmit {
     Add,
+    AddVariable,
     Import { run: Box<Run> },
     GenerateGoal,
     Copy,
