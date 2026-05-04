@@ -20,6 +20,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "Tryb ciemny",
         Label::AlwaysOnTop => "Zawsze na wierzchu",
         Label::AlwaysOnTopDescription => "Utrzymuje okno zawsze na wierzchu innych okien.",
+        Label::SaveOnReset => "Zapisuj przy resecie",
+        Label::SaveOnResetDescription => {
+            "Określa, czy automatycznie zapisywać splity podczas resetowania timera."
+        }
         Label::GeneralHeading => "Ogólne",
         Label::HotkeysHeading => "Skróty klawiszowe",
         Label::InvalidHotkeyTitle => "Nieprawidłowy skrót",

@@ -51,7 +51,10 @@ pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum MainWindowAction {
-    Reset { update_times: bool },
+    Reset {
+        update_times: bool,
+        save_splits: bool,
+    },
     NewSplits,
     OpenSplits,
     SaveSplits,
@@ -223,6 +226,7 @@ pub enum AppCommand {
         lang: Option<Lang>,
         theme: ThemePreference,
         always_on_top: bool,
+        save_on_reset: bool,
     },
 }
 

@@ -20,6 +20,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "다크 모드",
         Label::AlwaysOnTop => "항상 위",
         Label::AlwaysOnTopDescription => "창을 항상 다른 창 위에 표시합니다.",
+        Label::SaveOnReset => "리셋 시 저장",
+        Label::SaveOnResetDescription => {
+            "타이머를 리셋할 때 스플릿을 자동으로 저장할지 여부를 결정합니다."
+        }
         Label::GeneralHeading => "일반",
         Label::HotkeysHeading => "단축키",
         Label::InvalidHotkeyTitle => "잘못된 단축키",

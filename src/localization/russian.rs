@@ -20,6 +20,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "Тёмный режим",
         Label::AlwaysOnTop => "Всегда поверх",
         Label::AlwaysOnTopDescription => "Держит окно поверх других окон.",
+        Label::SaveOnReset => "Сохранять при сбросе",
+        Label::SaveOnResetDescription => {
+            "Определяет, следует ли автоматически сохранять сплиты при сбросе таймера."
+        }
         Label::GeneralHeading => "Общие",
         Label::HotkeysHeading => "Горячие клавиши",
         Label::InvalidHotkeyTitle => "Недопустимая горячая клавиша",

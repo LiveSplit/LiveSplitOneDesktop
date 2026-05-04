@@ -22,6 +22,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "ダークモード",
         Label::AlwaysOnTop => "常に最前面",
         Label::AlwaysOnTopDescription => "ウィンドウを常に他のウィンドウの前面に表示します。",
+        Label::SaveOnReset => "リセット時に保存",
+        Label::SaveOnResetDescription => {
+            "タイマーをリセットしたときにスプリットを自動的に保存するかどうかを決定します。"
+        }
         Label::GeneralHeading => "一般",
         Label::HotkeysHeading => "ホットキー",
         Label::InvalidHotkeyTitle => "無効なホットキー",

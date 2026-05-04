@@ -22,6 +22,10 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "Dunkler Modus",
         Label::AlwaysOnTop => "Immer im Vordergrund",
         Label::AlwaysOnTopDescription => "Hält das Fenster immer über anderen Fenstern.",
+        Label::SaveOnReset => "Beim Zurücksetzen speichern",
+        Label::SaveOnResetDescription => {
+            "Legt fest, ob die Splits beim Zurücksetzen des Timers automatisch gespeichert werden."
+        }
         Label::GeneralHeading => "Allgemein",
         Label::HotkeysHeading => "Tastenkürzel",
         Label::InvalidHotkeyTitle => "Ungültiger Hotkey",

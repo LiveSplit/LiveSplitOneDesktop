@@ -20,6 +20,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "Dark Mode",
         Label::AlwaysOnTop => "Always On Top",
         Label::AlwaysOnTopDescription => "Keeps the window always on top of other windows.",
+        Label::SaveOnReset => "Save On Reset",
+        Label::SaveOnResetDescription => {
+            "Determines whether to automatically save the splits when resetting the timer."
+        }
         Label::GeneralHeading => "General",
         Label::HotkeysHeading => "Hotkeys",
         Label::InvalidHotkeyTitle => "Invalid Hotkey",

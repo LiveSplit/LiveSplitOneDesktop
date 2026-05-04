@@ -20,6 +20,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "Modalità scura",
         Label::AlwaysOnTop => "Sempre in primo piano",
         Label::AlwaysOnTopDescription => "Mantiene la finestra sempre sopra le altre finestre.",
+        Label::SaveOnReset => "Salva al reset",
+        Label::SaveOnResetDescription => {
+            "Determina se salvare automaticamente gli split quando si resetta il timer."
+        }
         Label::GeneralHeading => "Generale",
         Label::HotkeysHeading => "Scorciatoie",
         Label::InvalidHotkeyTitle => "Tasto rapido non valido",

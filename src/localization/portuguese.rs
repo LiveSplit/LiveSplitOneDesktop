@@ -20,6 +20,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "Modo Escuro",
         Label::AlwaysOnTop => "Sempre no topo",
         Label::AlwaysOnTopDescription => "Mantém a janela sempre acima das outras janelas.",
+        Label::SaveOnReset => "Guardar ao reiniciar",
+        Label::SaveOnResetDescription => {
+            "Determina se os splits devem ser guardados automaticamente ao reiniciar o temporizador."
+        }
         Label::GeneralHeading => "Geral",
         Label::HotkeysHeading => "Teclas de atalho",
         Label::InvalidHotkeyTitle => "Atalho inválido",

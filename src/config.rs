@@ -106,6 +106,8 @@ struct General {
     theme: Option<ThemePreference>,
     #[serde(default)]
     always_on_top: bool,
+    #[serde(default)]
+    save_on_reset: bool,
     window_size: Option<WindowSize>,
 }
 
@@ -184,6 +186,10 @@ impl Config {
         self.general.always_on_top
     }
 
+    pub const fn save_on_reset(&self) -> bool {
+        self.general.save_on_reset
+    }
+
     pub fn effective_language(&self) -> Lang {
         localization::or_auto_lang(self.selected_language())
     }
@@ -215,11 +221,13 @@ impl Config {
         lang: Option<Lang>,
         theme: ThemePreference,
         always_on_top: bool,
+        save_on_reset: bool,
     ) {
         self.hotkeys = hotkeys;
         self.general.lang = localization::get_locale_opt(lang).map(str::to_owned);
         self.general.theme = (theme != ThemePreference::Automatic).then_some(theme);
         self.general.always_on_top = always_on_top;
+        self.general.save_on_reset = save_on_reset;
         self.save_config();
     }
 

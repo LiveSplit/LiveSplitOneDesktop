@@ -20,6 +20,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "Mode sombre",
         Label::AlwaysOnTop => "Toujours au premier plan",
         Label::AlwaysOnTopDescription => "Garde la fenêtre au-dessus des autres fenêtres.",
+        Label::SaveOnReset => "Enregistrer lors de la réinitialisation",
+        Label::SaveOnResetDescription => {
+            "Détermine s’il faut enregistrer automatiquement les splits lors de la réinitialisation du minuteur."
+        }
         Label::GeneralHeading => "Général",
         Label::HotkeysHeading => "Raccourcis",
         Label::InvalidHotkeyTitle => "Raccourci invalide",

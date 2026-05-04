@@ -22,6 +22,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "Donkere modus",
         Label::AlwaysOnTop => "Altijd bovenaan",
         Label::AlwaysOnTopDescription => "Houdt het venster altijd boven andere vensters.",
+        Label::SaveOnReset => "Opslaan bij reset",
+        Label::SaveOnResetDescription => {
+            "Bepaalt of de splits automatisch worden opgeslagen bij het resetten van de timer."
+        }
         Label::GeneralHeading => "Algemeen",
         Label::HotkeysHeading => "Sneltoetsen",
         Label::InvalidHotkeyTitle => "Ongeldige sneltoets",

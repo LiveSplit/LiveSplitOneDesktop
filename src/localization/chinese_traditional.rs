@@ -20,6 +20,8 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::ThemeDarkMode => "深色模式",
         Label::AlwaysOnTop => "置顶",
         Label::AlwaysOnTopDescription => "使窗口始终位于其他窗口之上。",
+        Label::SaveOnReset => "重設時儲存",
+        Label::SaveOnResetDescription => "決定在重設計時器時是否自動儲存分段。",
         Label::GeneralHeading => "常规",
         Label::HotkeysHeading => "热键",
         Label::InvalidHotkeyTitle => "无效热键",
