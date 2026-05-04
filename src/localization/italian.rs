@@ -101,6 +101,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Title => "Titolo",
         Label::Graph => "Grafico",
         Label::CurrentComparison => "Confronto attuale",
+        Label::CustomVariableNoneAvailable => "Nessuna variabile disponibile",
+        Label::CustomVariableNoneAvailableTooltip => {
+            "Le variabili personalizzate possono essere definite nella scheda Variabili durante la modifica degli split. Ulteriori variabili personalizzate possono essere fornite automaticamente dagli auto splitter."
+        }
         Label::Text => "Testo",
         Label::Timer => "Timer",
         Label::DetailedTimer => "Timer dettagliato",

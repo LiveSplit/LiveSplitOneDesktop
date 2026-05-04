@@ -64,7 +64,9 @@ pub use selectable_list::{
     SelectableListColors, SelectableListHandle, SelectableListItem, SelectableListStyle,
     SelectableListWidget,
 };
-pub use text_block::{TextBlockStyle, TextBlockWidget, draw_text_block, measure_text_block};
+pub use text_block::{
+    TextBlockAlign, TextBlockStyle, TextBlockWidget, draw_text_block, measure_text_block,
+};
 pub use text_input_widget::{TextInputChrome, TextInputHandle, TextInputWidget};
 pub(crate) use text_input_widget::{
     TextInputContextMenuActionSink, TextInputContextMenuPopupRequest,

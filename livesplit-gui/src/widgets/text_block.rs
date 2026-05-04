@@ -1,5 +1,5 @@
 use accesskit::{Node, NodeId, Role};
-use skia_safe::{Canvas, Color, FontMgr, Point, Rect};
+use skia_safe::{Canvas, Color, FontMgr, Point, Rect, textlayout::TextAlign};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
@@ -9,8 +9,24 @@ use crate::{
 
 use super::{
     Widget, WidgetMeasure, WidgetUpdate,
-    text::{build_paragraph, measure_text},
+    text::{build_paragraph, build_paragraph_aligned, measure_text},
 };
+
+#[derive(Clone, Copy, Default)]
+pub enum TextBlockAlign {
+    #[default]
+    Start,
+    Center,
+}
+
+impl TextBlockAlign {
+    const fn to_skia(self) -> TextAlign {
+        match self {
+            Self::Start => TextAlign::Left,
+            Self::Center => TextAlign::Center,
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct TextBlockStyle {
@@ -20,6 +36,7 @@ pub struct TextBlockStyle {
     pub italic_hint: bool,
     pub bold_hint: bool,
     pub wrap: bool,
+    pub align: TextBlockAlign,
 }
 
 impl Default for TextBlockStyle {
@@ -152,7 +169,7 @@ pub fn draw_text_block(
         return;
     }
 
-    let paragraph = build_paragraph(
+    let paragraph = build_paragraph_aligned(
         font_manager,
         text,
         style.font_size,
@@ -161,6 +178,7 @@ pub fn draw_text_block(
         if style.wrap { rect.width() } else { 100_000.0 },
         style.italic_hint,
         style.bold_hint,
+        style.align.to_skia(),
     );
     paragraph.paint(canvas, Point::new(rect.left, rect.top));
 }

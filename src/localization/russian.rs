@@ -97,6 +97,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Title => "Заголовок",
         Label::Graph => "График",
         Label::CurrentComparison => "Текущее сравнение",
+        Label::CustomVariableNoneAvailable => "Нет доступных переменных",
+        Label::CustomVariableNoneAvailableTooltip => {
+            "Пользовательские переменные можно определить на вкладке «Переменные» при редактировании сплитов. Дополнительные пользовательские переменные могут автоматически предоставляться авто‑сплиттерами."
+        }
         Label::Text => "Текст",
         Label::Timer => "Таймер",
         Label::DetailedTimer => "Детальный таймер",

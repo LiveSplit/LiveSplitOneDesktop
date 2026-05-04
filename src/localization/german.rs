@@ -112,6 +112,10 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::Title => "Titel",
         Label::Graph => "Graph",
         Label::CurrentComparison => "Aktueller Vergleich",
+        Label::CustomVariableNoneAvailable => "Keine Variablen verfügbar",
+        Label::CustomVariableNoneAvailableTooltip => {
+            "Benutzerdefinierte Variablen können im Tab Variablen beim Bearbeiten der Splits definiert werden. Zusätzliche benutzerdefinierte Variablen können automatisch durch Auto‑Splitter bereitgestellt werden."
+        }
         Label::Text => "Text",
         Label::Timer => "Timer",
         Label::DetailedTimer => "Detaillierter Timer",

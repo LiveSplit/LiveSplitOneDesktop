@@ -97,6 +97,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Title => "タイトル",
         Label::Graph => "グラフ",
         Label::CurrentComparison => "現在の比較対象",
+        Label::CustomVariableNoneAvailable => "利用可能な変数がありません",
+        Label::CustomVariableNoneAvailableTooltip => {
+            "スプリット編集時の「変数」タブでカスタム変数を定義できます。追加のカスタム変数はオートスプリッターが自動的に提供する場合があります。"
+        }
         Label::Text => "テキスト",
         Label::Timer => "タイマー",
         Label::DetailedTimer => "詳細タイマー",

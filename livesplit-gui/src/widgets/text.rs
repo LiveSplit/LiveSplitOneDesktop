@@ -1,6 +1,6 @@
 use skia_safe::{
     Color, FontMgr,
-    textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
+    textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextStyle},
 };
 
 use crate::text_layout::shared_font_collection;
@@ -21,7 +21,33 @@ pub(crate) fn build_paragraph(
     italic_hint: bool,
     bold_hint: bool,
 ) -> Paragraph {
+    build_paragraph_aligned(
+        font_manager,
+        text,
+        font_size,
+        font_families,
+        color,
+        width,
+        italic_hint,
+        bold_hint,
+        TextAlign::Left,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_paragraph_aligned(
+    font_manager: &FontMgr,
+    text: &str,
+    font_size: f32,
+    font_families: &[&str],
+    color: Color,
+    width: f32,
+    italic_hint: bool,
+    bold_hint: bool,
+    text_align: TextAlign,
+) -> Paragraph {
     let mut paragraph_style = ParagraphStyle::new();
+    paragraph_style.set_text_align(text_align);
     let text_style = make_text_style(font_size, font_families, color);
     paragraph_style.set_text_style(&text_style);
 

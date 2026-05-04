@@ -87,6 +87,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Title => "标题",
         Label::Graph => "图表",
         Label::CurrentComparison => "当前比较",
+        Label::CustomVariableNoneAvailable => "没有可用变量",
+        Label::CustomVariableNoneAvailableTooltip => {
+            "可在编辑分段时的变量标签页中定义自定义变量。自动分段器也可自动提供额外的自定义变量。"
+        }
         Label::Text => "文本",
         Label::Timer => "计时器",
         Label::DetailedTimer => "详细计时",

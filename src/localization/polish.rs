@@ -95,6 +95,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Title => "Tytuł",
         Label::Graph => "Wykres",
         Label::CurrentComparison => "Bieżące porównanie",
+        Label::CustomVariableNoneAvailable => "Brak dostępnych zmiennych",
+        Label::CustomVariableNoneAvailableTooltip => {
+            "Zmienne niestandardowe można zdefiniować na karcie Zmienne podczas edycji splitów. Dodatkowe zmienne niestandardowe mogą być dostarczane automatycznie przez autosplity."
+        }
         Label::Text => "Tekst",
         Label::Timer => "Timer",
         Label::DetailedTimer => "Szczegółowy timer",

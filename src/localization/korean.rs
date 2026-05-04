@@ -95,6 +95,10 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::Title => "제목",
         Label::Graph => "그래프",
         Label::CurrentComparison => "현재 비교",
+        Label::CustomVariableNoneAvailable => "사용 가능한 변수가 없습니다",
+        Label::CustomVariableNoneAvailableTooltip => {
+            "스플릿 편집의 변수 탭에서 사용자 지정 변수를 정의할 수 있습니다. 추가 사용자 지정 변수는 자동 분할기가 자동으로 제공할 수 있습니다."
+        }
         Label::Text => "텍스트",
         Label::Timer => "타이머",
         Label::DetailedTimer => "상세 타이머",
