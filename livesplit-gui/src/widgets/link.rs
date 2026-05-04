@@ -372,9 +372,11 @@ where
 
         if self.enabled && self.hovered {
             let mut underline = Paint::default();
-            underline.set_anti_alias(true);
-            underline.set_style(skia_safe::paint::Style::Stroke);
-            underline.set_stroke_width(1.0);
+            // Match the textbox caret policy: snap the underline to integer
+            // coordinates and draw it as a 1 px fill, which avoids the soft
+            // fractional antialiasing that made hovered links look blurry.
+            underline.set_anti_alias(false);
+            underline.set_style(skia_safe::paint::Style::Fill);
             underline.set_color(text_color);
 
             let underline_y = (text_y + paragraph.height() - 1.0)
@@ -385,9 +387,11 @@ where
                 .max(text_x);
 
             if underline_end_x > text_x {
-                canvas.draw_line(
-                    Point::new(text_x, underline_y),
-                    Point::new(underline_end_x, underline_y),
+                let underline_left = text_x.round();
+                let underline_top = underline_y.round();
+                let underline_width = (underline_end_x.round() - underline_left).max(1.0);
+                canvas.draw_rect(
+                    Rect::from_xywh(underline_left, underline_top, underline_width, 1.0),
                     &underline,
                 );
             }
