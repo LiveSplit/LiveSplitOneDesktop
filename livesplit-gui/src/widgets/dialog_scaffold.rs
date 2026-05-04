@@ -118,6 +118,10 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
         self.root.advance_focus_within(backwards)
     }
 
+    fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
+        self.root.should_dispatch_tab_to_focused_child(backwards)
+    }
+
     fn next_frame_at(&self) -> Option<Instant> {
         self.root.next_frame_at()
     }

@@ -141,6 +141,10 @@ pub trait Widget<Message = ()> {
         false
     }
 
+    fn should_dispatch_tab_to_focused_child(&self, _backwards: bool) -> bool {
+        false
+    }
+
     fn next_frame_at(&self) -> Option<Instant> {
         None
     }
