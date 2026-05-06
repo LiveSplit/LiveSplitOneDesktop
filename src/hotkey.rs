@@ -92,8 +92,6 @@ fn convert_winit_key_code(code: WinitKeyCode) -> Option<HotkeyKeyCode> {
         ($($variant:ident),+ $(,)?) => {
             match code {
                 $(WinitKeyCode::$variant => Some(HotkeyKeyCode::$variant),)+
-                WinitKeyCode::MetaLeft => Some(HotkeyKeyCode::MetaLeft),
-                WinitKeyCode::MetaRight => Some(HotkeyKeyCode::MetaRight),
                 _ => None,
             }
         };
@@ -158,6 +156,8 @@ fn convert_winit_key_code(code: WinitKeyCode) -> Option<HotkeyKeyCode> {
         ControlLeft,
         ControlRight,
         Enter,
+        MetaLeft,
+        MetaRight,
         ShiftLeft,
         ShiftRight,
         Space,

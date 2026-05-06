@@ -32,6 +32,7 @@ pub fn command_modifier_active(modifiers: winit::keyboard::ModifiersState) -> bo
     // Centralizing that policy keeps the app's editing behavior consistent.
     #[cfg(target_os = "macos")]
     {
+        // Winit's Meta modifier represents Command on macOS.
         modifiers.meta_key()
     }
 
@@ -44,6 +45,10 @@ pub fn command_modifier_active(modifiers: winit::keyboard::ModifiersState) -> bo
 pub(crate) fn window_surface_screen_position(
     window: &dyn winit::window::Window,
 ) -> winit::dpi::PhysicalPosition<i32> {
+    // Popup anchors are relative to the drawable surface, not the window frame.
+    // Using the outer origin shifts menus and tooltips by the decoration size.
+    // On Windows, ask the native client area directly to avoid depending on the
+    // affected winit versions' conversion between client and window coordinates.
     // FIXME: https://github.com/rust-windowing/winit/issues/4566
     #[cfg(target_os = "windows")]
     {

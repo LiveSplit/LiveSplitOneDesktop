@@ -106,6 +106,8 @@ impl WindowWidget for TextPromptDialogWindow {
                 return WidgetUpdate::redraw_if(self.root.focus_first());
             }
             WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+                // Winit reports Space as a character. Suppress it too so the
+                // key that opened the dialog cannot immediately activate it.
                 if self.suppress_initial_activation()
                     && matches!(
                         key_event.logical_key.as_ref(),

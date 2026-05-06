@@ -615,5 +615,9 @@ fn merge_updates<Message>(
 }
 
 fn is_activation_key(key: Key<&str>) -> bool {
-    matches!(key, Key::Named(NamedKey::Enter)) || matches!(key, Key::Character(c) if c == " ")
+    // Winit reports Space as a character, including for keyboard activation.
+    matches!(
+        key,
+        Key::Named(NamedKey::Enter) | Key::Character(" ")
+    )
 }

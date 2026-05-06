@@ -1,6 +1,7 @@
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
 use skia_safe::{Canvas, Color, FontMgr, Paint, Point, Rect};
 use winit::{
+    cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
 };
@@ -408,20 +409,20 @@ where
             .map(|layout| layout.rect())
     }
 
-    fn cursor_icon(&self) -> winit::cursor::CursorIcon {
+    fn cursor_icon(&self) -> CursorIcon {
         if self.enabled
             && self
                 .layout
                 .as_ref()
                 .is_some_and(|layout| layout.contains(self.cursor_position))
         {
-            winit::cursor::CursorIcon::Pointer
+            CursorIcon::Pointer
         } else {
-            winit::cursor::CursorIcon::Default
+            CursorIcon::Default
         }
     }
 }
 
 fn is_activation_key(key: Key<&str>) -> bool {
-    matches!(key, Key::Named(NamedKey::Enter)) || matches!(key, Key::Character(" "))
+    matches!(key, Key::Named(NamedKey::Enter) | Key::Character(" "))
 }

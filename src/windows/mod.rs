@@ -19,7 +19,7 @@ use livesplit_gui::{
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
-        icon::Icon,
+        icon::{Icon, RgbaIcon},
         window::{Theme, WindowAttributes},
     },
 };
@@ -258,7 +258,10 @@ pub enum AppCommand {
     ApplySplitsEditorAutoSplitterSelection {
         auto_splitter_path: Option<PathBuf>,
     },
-    PreviewAppearance(ThemePreference),
+    PreviewUiPreferences {
+        lang: Option<Lang>,
+        theme: ThemePreference,
+    },
     ApplySettings {
         hotkeys: HotkeyConfig,
         lang: Option<Lang>,
@@ -273,6 +276,10 @@ pub trait WindowWidget {
     fn definition(&self) -> WindowDefinition;
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand>;
+
+    fn popup_state_changed(&mut self) -> WidgetUpdate<AppCommand> {
+        WidgetUpdate::none()
+    }
 
     fn frame_request(&self) -> FrameRequest {
         FrameRequest::default()
@@ -337,7 +344,9 @@ fn main_window_icon() -> Option<&'static Icon> {
 #[cfg(not(target_os = "windows"))]
 fn main_window_icon() -> Option<Icon> {
     let (rgba, width, height) = main_window_icon_rgba()?;
-    Icon::from_rgba(rgba.clone(), *width, *height).ok()
+    RgbaIcon::new(rgba.clone(), *width, *height)
+        .ok()
+        .map(Into::into)
 }
 
 pub fn with_main_window_icon(attributes: WindowAttributes) -> WindowAttributes {

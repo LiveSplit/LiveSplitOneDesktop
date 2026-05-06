@@ -91,8 +91,8 @@ impl RenderContext {
             // Set this before HWND creation so DWM does not allocate an unused
             // redirection bitmap. Recovery uses a layered bitmap because this
             // creation-time style cannot subsequently be removed from the HWND.
-            // Preserve popup ownership, taskbar visibility, and shadow options
-            // while adding the presentation-specific creation flag.
+            // Winit stores platform options separately now. Preserve the owner,
+            // taskbar and decoration options already supplied by the caller.
             let platform = attributes
                 .platform
                 .as_deref()
@@ -110,7 +110,10 @@ impl RenderContext {
         &self,
         window: Rc<dyn Window>,
         transparent: bool,
+        preserve_alpha: bool,
     ) -> GuiResult<Presenter> {
+        #[cfg(target_os = "windows")]
+        let _ = preserve_alpha;
         let mut presenter = Presenter {
             backend: None,
             window,
@@ -121,6 +124,8 @@ impl RenderContext {
             #[cfg(target_os = "windows")]
             software_clock: self.software_clock.clone(),
             transparent,
+            #[cfg(not(target_os = "windows"))]
+            preserve_alpha,
             size: (0, 0),
         };
         #[cfg(target_os = "windows")]
@@ -164,6 +169,10 @@ pub(crate) struct Presenter {
     #[cfg(target_os = "windows")]
     software_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
     transparent: bool,
+    // Wayland alpha is independent of Windows layered-window styling. Retain
+    // it across backend fallback for timer backgrounds and popup corners.
+    #[cfg(not(target_os = "windows"))]
+    preserve_alpha: bool,
     size: (u32, u32),
 }
 
@@ -231,6 +240,7 @@ impl Presenter {
                 context.as_ref().unwrap(),
                 self.window.clone(),
                 self.transparent,
+                self.preserve_alpha,
             )?
         };
         #[cfg(target_os = "windows")]
@@ -257,8 +267,11 @@ impl Presenter {
         };
         software.resize(self.size.0, self.size.1)?;
         self.backend = Some(Backend::Software(software));
+        // The portable presenter logs its selected Wayland/opaque alpha policy
+        // itself; Windows now owns a separate native software implementation.
+        #[cfg(target_os = "windows")]
         eprintln!(
-            "[rendering] {:?}: direct software rendering (alpha={})",
+            "[rendering] {:?}: native Windows software rendering (alpha={})",
             self.window.id(),
             self.transparent
         );

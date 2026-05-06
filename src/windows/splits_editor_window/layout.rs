@@ -393,9 +393,9 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         if self.open_requested
             && let WidgetEvent::Frame { window, .. }
             | WidgetEvent::CursorMoved { window, .. }
-            | WidgetEvent::MouseInput { window, .. } = &event
+            | WidgetEvent::MouseInput { window, .. } = event
         {
-            return WidgetUpdate::redraw_if(self.open_popup(*window, self.default_popup_origin()));
+            return WidgetUpdate::redraw_if(self.open_popup(window, self.default_popup_origin()));
         }
 
         let mut update = self.button.handle_event(event.clone());
