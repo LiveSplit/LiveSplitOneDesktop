@@ -14,7 +14,8 @@ svgtypes = "0.16.1"
 taffy = "0.14.0"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 unicode-segmentation = "1.13.3"
-winit = "0.30.13"
+# Keep the tested fork fixes pinned while upstream winit 0.31 is in beta.
+winit = { git = "https://github.com/CryZe/winit", rev = "33f223ec6bb42b62d96cc6f347b74e8ce5a630cd" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 softbuffer = "0.4.8"

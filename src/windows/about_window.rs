@@ -13,10 +13,11 @@ use livesplit_gui::{
         WidgetUpdate,
     },
     winit::{
+        cursor::CursorIcon,
         dpi::LogicalSize,
         event::ElementState,
         keyboard::{Key, NamedKey},
-        window::{CursorIcon, Window},
+        window::WindowAttributes,
     },
 };
 
@@ -55,15 +56,15 @@ impl WindowWidget for AboutWindow {
         WindowDefinition::new(
             ABOUT_WINDOW_KEY,
             with_main_window_icon(
-                Window::default_attributes()
+                WindowAttributes::default()
                     .with_title(format!(
                         "{} {}",
                         resolve_current(Label::About),
                         resolve_current(Label::MainWindowTitle)
                     ))
                     .with_resizable(false)
-                    .with_inner_size(LogicalSize::new(520.0, 320.0))
-                    .with_min_inner_size(LogicalSize::new(420.0, 260.0)),
+                    .with_surface_size(LogicalSize::new(520.0, 320.0))
+                    .with_min_surface_size(LogicalSize::new(420.0, 260.0)),
             ),
         )
         .dialog(MAIN_WINDOW_KEY)

@@ -13,10 +13,11 @@ use livesplit_gui::{
         Widget, WidgetEvent, WidgetUpdate,
     },
     winit::{
+        cursor::CursorIcon,
         dpi::LogicalSize,
         event::ElementState,
         keyboard::{Key, NamedKey},
-        window::{CursorIcon, Window},
+        window::WindowAttributes,
     },
 };
 
@@ -87,11 +88,11 @@ impl WindowWidget for TextPromptDialogWindow {
         WindowDefinition::new(
             self.key,
             with_main_window_icon(
-                Window::default_attributes()
+                WindowAttributes::default()
                     .with_title(self.title.as_str())
                     .with_resizable(false)
-                    .with_inner_size(LogicalSize::new(420.0, 200.0))
-                    .with_min_inner_size(LogicalSize::new(380.0, 180.0)),
+                    .with_surface_size(LogicalSize::new(420.0, 200.0))
+                    .with_min_surface_size(LogicalSize::new(380.0, 180.0)),
             ),
         )
         .dialog(self.owner)
@@ -108,7 +109,7 @@ impl WindowWidget for TextPromptDialogWindow {
                 if self.suppress_initial_activation()
                     && matches!(
                         key_event.logical_key.as_ref(),
-                        Key::Named(NamedKey::Enter | NamedKey::Escape | NamedKey::Space)
+                        Key::Named(NamedKey::Enter | NamedKey::Escape) | Key::Character(" ")
                     )
                 {
                     return WidgetUpdate::none();

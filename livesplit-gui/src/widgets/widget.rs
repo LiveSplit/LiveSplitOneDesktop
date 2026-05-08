@@ -4,9 +4,10 @@ use std::time::Instant;
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, FontMgr, Point, Rect};
 use winit::{
+    cursor::CursorIcon,
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
     keyboard::ModifiersState,
-    window::{CursorIcon, Window},
+    window::Window,
 };
 
 use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea};
@@ -19,7 +20,7 @@ pub enum WidgetEvent<'a> {
     ModifiersChanged(ModifiersState),
     CursorMoved {
         position: Point,
-        window: &'a Window,
+        window: &'a dyn Window,
     },
     CursorLeft,
     /// Refresh hit testing after layout without physical motion. Handlers must
@@ -29,13 +30,13 @@ pub enum WidgetEvent<'a> {
     },
     Frame {
         now: Instant,
-        window: &'a Window,
+        window: &'a dyn Window,
     },
     MouseInput {
         state: ElementState,
         button: MouseButton,
         position: Option<Point>,
-        window: &'a Window,
+        window: &'a dyn Window,
     },
     MouseWheel(&'a MouseScrollDelta),
     KeyboardInput(&'a KeyEvent),

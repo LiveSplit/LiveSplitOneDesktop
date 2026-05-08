@@ -32,11 +32,46 @@ pub fn command_modifier_active(modifiers: winit::keyboard::ModifiersState) -> bo
     // Centralizing that policy keeps the app's editing behavior consistent.
     #[cfg(target_os = "macos")]
     {
-        modifiers.super_key()
+        modifiers.meta_key()
     }
 
     #[cfg(not(target_os = "macos"))]
     {
         modifiers.control_key()
+    }
+}
+
+pub(crate) fn window_surface_screen_position(
+    window: &dyn winit::window::Window,
+) -> winit::dpi::PhysicalPosition<i32> {
+    // FIXME: https://github.com/rust-windowing/winit/issues/4566
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
+        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+        if let Some(hwnd) = window
+            .window_handle()
+            .ok()
+            .and_then(|handle| match handle.as_raw() {
+                RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
+                _ => None,
+            })
+        {
+            let mut point = POINT { x: 0, y: 0 };
+            if unsafe { ClientToScreen(hwnd as _, &mut point) } != 0 {
+                return winit::dpi::PhysicalPosition::new(point.x, point.y);
+            }
+        }
+    }
+
+    let surface_position = window.surface_position();
+    if let Ok(outer_position) = window.outer_position() {
+        winit::dpi::PhysicalPosition::new(
+            outer_position.x + surface_position.x,
+            outer_position.y + surface_position.y,
+        )
+    } else {
+        surface_position
     }
 }

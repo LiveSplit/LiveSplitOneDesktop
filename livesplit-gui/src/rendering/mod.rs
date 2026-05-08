@@ -87,11 +87,20 @@ impl RenderContext {
     pub(crate) fn window_attributes(&self, attributes: WindowAttributes) -> WindowAttributes {
         #[cfg(target_os = "windows")]
         {
-            use winit::platform::windows::WindowAttributesExtWindows;
+            use winit::platform::windows::WindowAttributesWindows;
             // Set this before HWND creation so DWM does not allocate an unused
             // redirection bitmap. Recovery uses a layered bitmap because this
             // creation-time style cannot subsequently be removed from the HWND.
-            attributes.with_no_redirection_bitmap(self.gpu.is_some())
+            // Preserve popup ownership, taskbar visibility, and shadow options
+            // while adding the presentation-specific creation flag.
+            let platform = attributes
+                .platform
+                .as_deref()
+                .and_then(|platform| platform.cast_ref::<WindowAttributesWindows>())
+                .cloned()
+                .unwrap_or_default()
+                .with_no_redirection_bitmap(self.gpu.is_some());
+            attributes.with_platform_attributes(Box::new(platform))
         }
         #[cfg(not(target_os = "windows"))]
         attributes
@@ -99,7 +108,7 @@ impl RenderContext {
 
     pub(crate) fn create_presenter(
         &self,
-        window: Rc<Window>,
+        window: Rc<dyn Window>,
         transparent: bool,
     ) -> GuiResult<Presenter> {
         let mut presenter = Presenter {
@@ -144,10 +153,10 @@ enum Backend {
 }
 
 pub(crate) struct Presenter {
-    // Drop presentation resources before the final Rc<Window>: DXGI/DComp/GDI
+    // Drop presentation resources before the final Rc<dyn Window>: DXGI/DComp/GDI
     // resources must never outlive the HWND to which they are attached.
     backend: Option<Backend>,
-    window: Rc<Window>,
+    window: Rc<dyn Window>,
     #[cfg(not(target_os = "windows"))]
     display: OwnedDisplayHandle,
     #[cfg(not(target_os = "windows"))]

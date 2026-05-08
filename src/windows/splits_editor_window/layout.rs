@@ -376,7 +376,7 @@ impl PopupSideButtonWidget {
         Point::new(self.bounds.left, self.bounds.bottom)
     }
 
-    fn open_popup(&mut self, window: &Window, position: Point) -> bool {
+    fn open_popup(&mut self, window: &dyn Window, position: Point) -> bool {
         self.open_requested = false;
         open_popup_menu(
             window,
@@ -395,7 +395,7 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
             | WidgetEvent::CursorMoved { window, .. }
             | WidgetEvent::MouseInput { window, .. } = &event
         {
-            return WidgetUpdate::redraw_if(self.open_popup(window, self.default_popup_origin()));
+            return WidgetUpdate::redraw_if(self.open_popup(*window, self.default_popup_origin()));
         }
 
         let mut update = self.button.handle_event(event.clone());

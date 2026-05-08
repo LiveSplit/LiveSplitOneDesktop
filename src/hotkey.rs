@@ -81,7 +81,7 @@ fn modifiers_from_winit(modifiers: ModifiersState) -> HotkeyModifiers {
     if modifiers.alt_key() {
         result.insert(HotkeyModifiers::ALT);
     }
-    if modifiers.super_key() {
+    if modifiers.meta_key() {
         result.insert(HotkeyModifiers::META);
     }
     result
@@ -92,8 +92,8 @@ fn convert_winit_key_code(code: WinitKeyCode) -> Option<HotkeyKeyCode> {
         ($($variant:ident),+ $(,)?) => {
             match code {
                 $(WinitKeyCode::$variant => Some(HotkeyKeyCode::$variant),)+
-                WinitKeyCode::SuperLeft => Some(HotkeyKeyCode::MetaLeft),
-                WinitKeyCode::SuperRight => Some(HotkeyKeyCode::MetaRight),
+                WinitKeyCode::MetaLeft => Some(HotkeyKeyCode::MetaLeft),
+                WinitKeyCode::MetaRight => Some(HotkeyKeyCode::MetaRight),
                 _ => None,
             }
         };

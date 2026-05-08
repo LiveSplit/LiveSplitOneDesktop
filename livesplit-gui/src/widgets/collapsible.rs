@@ -4,9 +4,9 @@ use std::{cell::RefCell, rc::Rc};
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
 use skia_safe::{Canvas, Color, Contains, FontMgr, Point, Rect};
 use winit::{
+    cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
-    window::CursorIcon,
 };
 
 use crate::{
@@ -615,8 +615,5 @@ fn merge_updates<Message>(
 }
 
 fn is_activation_key(key: Key<&str>) -> bool {
-    matches!(
-        key,
-        Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space)
-    )
+    matches!(key, Key::Named(NamedKey::Enter)) || matches!(key, Key::Character(c) if c == " ")
 }

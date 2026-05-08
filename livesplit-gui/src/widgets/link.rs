@@ -408,23 +408,20 @@ where
             .map(|layout| layout.rect())
     }
 
-    fn cursor_icon(&self) -> winit::window::CursorIcon {
+    fn cursor_icon(&self) -> winit::cursor::CursorIcon {
         if self.enabled
             && self
                 .layout
                 .as_ref()
                 .is_some_and(|layout| layout.contains(self.cursor_position))
         {
-            winit::window::CursorIcon::Pointer
+            winit::cursor::CursorIcon::Pointer
         } else {
-            winit::window::CursorIcon::Default
+            winit::cursor::CursorIcon::Default
         }
     }
 }
 
 fn is_activation_key(key: Key<&str>) -> bool {
-    matches!(
-        key,
-        Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space)
-    )
+    matches!(key, Key::Named(NamedKey::Enter)) || matches!(key, Key::Character(" "))
 }

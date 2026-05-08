@@ -3,9 +3,9 @@ use crate::FrameRequest;
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, FontMgr, Rect};
 use winit::{
+    cursor::CursorIcon,
     event::ElementState,
     keyboard::{Key, NamedKey},
-    window::CursorIcon,
 };
 
 use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea, theme};

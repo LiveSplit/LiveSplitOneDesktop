@@ -17,8 +17,10 @@ use livesplit_gui::{
     skia_safe::{Canvas, FontMgr},
     widgets::{WidgetEvent, WidgetUpdate},
     winit::{
+        cursor::CursorIcon,
         dpi::LogicalSize,
-        window::{CursorIcon, Icon, Theme, WindowAttributes},
+        icon::Icon,
+        window::{Theme, WindowAttributes},
     },
 };
 
@@ -28,7 +30,7 @@ use livesplit_core::{
 };
 
 #[cfg(target_os = "windows")]
-use livesplit_gui::winit::platform::windows::IconExtWindows;
+use livesplit_gui::winit::platform::windows::WinIcon;
 
 #[cfg(not(target_os = "windows"))]
 use crate::app_icon;
@@ -328,7 +330,7 @@ fn main_window_icon() -> Option<&'static Icon> {
     static WINDOW_ICON: OnceLock<Option<Icon>> = OnceLock::new();
 
     WINDOW_ICON
-        .get_or_init(|| Icon::from_resource(1, None).ok())
+        .get_or_init(|| WinIcon::from_resource(1, None).ok().map(Into::into))
         .as_ref()
 }
 
