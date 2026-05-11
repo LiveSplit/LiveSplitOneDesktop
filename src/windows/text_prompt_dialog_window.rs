@@ -25,6 +25,11 @@ use super::{
 };
 
 pub struct TextPromptDialogWindow {
+    // FIXME: This repeats the same dialog-window shell that
+    // `MessageDialogWindow` implements. Once a generic dialog shell exists,
+    // this type should only describe its prompt body, input validation, and
+    // submit command; focus setup, footer navigation, accessibility tree
+    // construction, and OS window attributes should be shared dialog code.
     key: WindowKey,
     owner: WindowKey,
     title: String,

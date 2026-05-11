@@ -23,6 +23,12 @@ use super::{
 };
 
 pub struct MessageDialogWindow {
+    // FIXME: Message dialogs and text-prompt dialogs duplicate the same OS
+    // window definition, initial-focus handling, Enter/Escape routing, footer
+    // button activation, rendering, and accessibility boilerplate. Keep the
+    // content-specific body widgets separate, but introduce a generic dialog
+    // shell/builder so all dialog windows share default/cancel button semantics
+    // and future modality fixes in one place.
     key: WindowKey,
     owner: WindowKey,
     title: String,

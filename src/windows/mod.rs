@@ -179,6 +179,13 @@ pub struct TextPromptDialogConfig {
     pub submit: TextPromptSubmit,
 }
 
+// FIXME: `AppCommand` is both the application router and the command vocabulary
+// for concrete windows/workflows. It is intentionally generic enough for
+// `WindowWidget`, but the result is that dialog control flow, main-window file
+// workflows, settings previews, and splits-editor cleanup actions all share one
+// enum. Consider making `WindowWidget` generic over its command type, or route
+// through typed per-window command enums that the app shell translates at the
+// ownership boundary.
 #[derive(Clone)]
 pub enum AppCommand {
     OpenWindow(WindowKey),
