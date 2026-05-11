@@ -8,3 +8,7 @@
    and comprehensive the comments are, the better it is for future maintainers
    of the codebase.
 2. Prefer cargo clippy over cargo check
+3. Always be mindful of performance, especially in hot code paths.
+4. When debugging a problem, it tends to be better to add logging around the
+   affected areas to make sure you understand the problem, before attempting a
+   fix.
