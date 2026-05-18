@@ -73,7 +73,10 @@ impl WindowWidget for AboutWindow {
         match &event {
             WidgetEvent::Focused(true) if !self.initial_focus_applied => {
                 self.initial_focus_applied = true;
-                return WidgetUpdate::redraw_if(self.root.focus_first());
+                // The About body starts with informational links. Focusing the
+                // footer first makes the default action the non-destructive OK
+                // button while still keeping the links reachable via Tab.
+                return WidgetUpdate::redraw_if(self.root.focus_last());
             }
             WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
                 if matches!(key_event.logical_key, Key::Named(NamedKey::Escape)) {
