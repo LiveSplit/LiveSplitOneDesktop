@@ -171,6 +171,14 @@ impl WindowWidget for MessageDialogWindow {
             .map(|()| None)
     }
 
+    fn ime_allowed(&self) -> bool {
+        self.root.ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        self.root.ime_cursor_area()
+    }
+
     fn cursor_icon(&self) -> CursorIcon {
         self.root.cursor_icon()
     }

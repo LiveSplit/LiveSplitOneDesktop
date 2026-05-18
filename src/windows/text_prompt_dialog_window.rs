@@ -134,6 +134,20 @@ impl WindowWidget for TextPromptDialogWindow {
             .map(|()| None)
     }
 
+    fn ime_allowed(&self) -> bool {
+        // Text prompt dialogs own a real OS window. If the window boundary does
+        // not surface the focused text field's IME state, the application keeps
+        // native IME disabled for that dialog even though the inner
+        // `TextInputWidget` is ready to handle `WidgetEvent::Ime` updates.
+        // Forwarding the scaffold's state here fixes all prompt-style dialogs,
+        // including "Add Variable", without duplicating input-specific logic.
+        self.root.ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        self.root.ime_cursor_area()
+    }
+
     fn cursor_icon(&self) -> CursorIcon {
         self.root.cursor_icon()
     }

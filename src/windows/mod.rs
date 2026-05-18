@@ -255,13 +255,9 @@ pub trait WindowWidget {
         caret_visible: bool,
     ) -> GuiResult<Option<LogicalSize<f64>>>;
 
-    fn ime_allowed(&self) -> bool {
-        false
-    }
+    fn ime_allowed(&self) -> bool;
 
-    fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
-        None
-    }
+    fn ime_cursor_area(&self) -> Option<ImeCursorArea>;
 
     fn cursor_icon(&self) -> CursorIcon {
         CursorIcon::Default
