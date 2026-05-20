@@ -1,0 +1,228 @@
+use super::*;
+
+// Styling is one of the easiest parts of this file to separate because these
+// helpers are pure view configuration. Keeping them in one place makes later
+// structural refactors less noisy, as moving behavior no longer requires
+// dragging dozens of visual-tuning functions through unrelated patches.
+
+pub(super) const SPLITS_EDITOR_TAB_VERTICAL_PADDING: f32 = 12.0;
+
+pub(super) fn splits_editor_body_style() -> livesplit_gui::widgets::CardStyle {
+    livesplit_gui::widgets::CardStyle {
+        fill: panel_background_color(),
+        border: Color::TRANSPARENT,
+        shadow: Color::TRANSPARENT,
+        border_radius: 0.0,
+        border_width: 0.0,
+        padding: Insets {
+            left: 20.0,
+            right: 20.0,
+            top: 20.0,
+            bottom: 0.0,
+        },
+        shadow_offset: Point::new(0.0, 0.0),
+    }
+}
+
+pub(super) fn variables_table_style() -> TableStyle {
+    TableStyle {
+        min_row_height: 36.0,
+        right_column_width: 360.0,
+        ..TableStyle::default()
+    }
+}
+
+pub(super) fn auto_splitter_tab_panel_style() -> livesplit_gui::widgets::CardStyle {
+    let mut style = card_style();
+    style.fill = dark_row_color();
+    style.border = border_color();
+    style.shadow = Color::TRANSPARENT;
+    style.border_radius = 0.0;
+    style.border_width = 1.0;
+    // The tab-local scroller now reserves and centers the scrollbar in its own
+    // lane. Keeping an additional fixed right padding on the outer card makes
+    // the scrollbar look offset toward the content because the whole lane then
+    // has extra dead space on the border side. We therefore keep the usual
+    // horizontal breathing room on the left, but let the vertical breathing
+    // room live inside the scroller so content clips against the actual border
+    // instead of against an outer padding band.
+    style.padding = Insets {
+        left: 12.0,
+        top: 0.0,
+        bottom: 0.0,
+        right: 0.0,
+    };
+    style.shadow_offset = Point::new(0.0, 0.0);
+    style
+}
+
+pub(super) fn auto_splitter_setting_section_style() -> CollapsibleSectionStyle {
+    let mut button = button_style();
+    // Section headers are structural labels inside an already-framed editor
+    // panel, so they should behave like disclosure rows rather than like
+    // standalone call-to-action buttons. Keeping the hover / focus behavior but
+    // stripping the raised chrome makes the hierarchy reusable without looking
+    // like a stack of nested command buttons.
+    button.min_width = 0.0;
+    button.min_height = 0.0;
+    button.padding_x = 0.0;
+    button.padding_y = 0.0;
+    button.border_width = 0.0;
+    button.border_radius = 4.0;
+    button.colors.fill_top = Color::TRANSPARENT;
+    button.colors.fill_bottom = Color::TRANSPARENT;
+    button.colors.hover_fill_top = light_row_color();
+    button.colors.hover_fill_bottom = light_row_color();
+    button.colors.pressed_fill_top = hover_row_color();
+    button.colors.pressed_fill_bottom = hover_row_color();
+    button.colors.disabled_fill_top = Color::TRANSPARENT;
+    button.colors.disabled_fill_bottom = Color::TRANSPARENT;
+    button.colors.border = Color::TRANSPARENT;
+
+    CollapsibleSectionStyle {
+        button_style: button,
+        icon_style: IconStyle {
+            size: 16.0,
+            color: text_color(),
+            stroke_width: 2.5,
+            absolute_stroke_width: true,
+        },
+        header_spacing: 8.0,
+        content_padding: Insets {
+            top: 8.0,
+            bottom: 4.0,
+            ..Insets::default()
+        },
+    }
+}
+
+pub(super) fn splits_editor_tab_scroll_style() -> PanelStyle {
+    let mut style = panel_style();
+    // Match the surrounding editor body so adding scrollability does not create
+    // a second nested "panel" look. This wrapper should only contribute
+    // viewport clipping and scrollbar behavior. The actual visual panel is the
+    // child content itself (for example the Auto Splitter card), so adding
+    // wrapper padding here creates a double-inset effect that makes the tab
+    // look like it has mysterious empty space above and to the right.
+    style.background = panel_background_color();
+    style.fill = panel_background_color();
+    style.shadow = Color::TRANSPARENT;
+    style.viewport_padding = 0.0;
+    // Keep the top / bottom breathing room as part of the scrollable content
+    // itself. That way tall content can scroll all the way to the panel border
+    // like the segment table does, rather than getting clipped against outer
+    // card padding before it reaches the border.
+    style.content_padding = Insets {
+        top: SPLITS_EDITOR_TAB_VERTICAL_PADDING,
+        bottom: SPLITS_EDITOR_TAB_VERTICAL_PADDING,
+        right: 12.0,
+        ..Insets::default()
+    };
+    style.border_radius = 0.0;
+    style.shadow_offset = Point::new(0.0, 0.0);
+    style.scrollbar_margin = 6.0;
+    // The generic scroll viewport already centers the track inside the full
+    // right-side inset, which includes the normal content padding. Adding an
+    // extra gutter on top of that makes the scrollbar feel a little too far
+    // away from the content in this editor, so we keep the margin for the
+    // track's vertical insets but let the centered lane be driven by the
+    // regular right padding alone.
+    style.scrollbar_gutter = 0.0;
+    style
+}
+
+pub(super) fn metadata_input_row_table_style() -> TableStyle {
+    TableStyle {
+        odd_fill: Color::TRANSPARENT,
+        even_fill: Color::TRANSPARENT,
+        border: Color::TRANSPARENT,
+        border_width: 0.0,
+        left_cell_padding: Insets {
+            right: 6.0,
+            ..Insets::default()
+        },
+        right_cell_padding: Insets {
+            left: 6.0,
+            ..Insets::default()
+        },
+        min_row_height: 0.0,
+        right_column_width: 170.0,
+    }
+}
+
+pub(super) fn splits_editor_side_button_style() -> livesplit_gui::widgets::ButtonStyle {
+    let mut style = button_style();
+    style.font_size = FONT_SIZE_CONTROL;
+    style.min_width = super::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
+    style.min_height = 30.0;
+    style
+}
+
+pub(super) fn segment_cell_input_style(align_end: bool) -> TextInputStyle {
+    let mut style = text_input_style(FONT_SIZE_CONTROL);
+    style.label_font_size = livesplit_gui::theme::FONT_SIZE_HIDDEN;
+    style.padding_x = 8.0;
+    style.padding_y = 4.0;
+    style.border_radius = 0.0;
+    style.border_width = 0.0;
+    style.focused_border_width = 0.0;
+    style.colors.fill = Color::TRANSPARENT;
+    style.colors.border = Color::TRANSPARENT;
+    style.colors.focused_border = Color::TRANSPARENT;
+    // Segment cells use the shared invalid text color, but they intentionally
+    // don't expose a border at all. Keep the invalid border transparent so the
+    // validation state only changes the text color while editing.
+    style.colors.invalid_border = Color::TRANSPARENT;
+    style.single_line_text_align = if align_end {
+        livesplit_gui::text_input::TextInputSingleLineAlign::End
+    } else {
+        livesplit_gui::text_input::TextInputSingleLineAlign::Start
+    };
+    style
+}
+
+pub(super) fn metadata_text_input_style(align_end: bool) -> TextInputStyle {
+    let mut style = text_input_style(FONT_SIZE_TEXT_BOX);
+    style.single_line_text_align = if align_end {
+        livesplit_gui::text_input::TextInputSingleLineAlign::End
+    } else {
+        livesplit_gui::text_input::TextInputSingleLineAlign::Start
+    };
+    style
+}
+
+pub(super) fn variable_value_input_style() -> TextInputStyle {
+    let mut style = text_input_style(FONT_SIZE_CONTROL);
+    style.label_font_size = FONT_SIZE_HIDDEN;
+    style.padding_x = 10.0;
+    style.padding_y = 4.0;
+    style.single_line_text_align = livesplit_gui::text_input::TextInputSingleLineAlign::Start;
+    style
+}
+
+pub(super) fn auto_splitter_path_input_style() -> TextInputStyle {
+    let mut style = text_input_style(FONT_SIZE_CONTROL);
+    // These file/path fields already sit in an explicit row with their own
+    // surrounding labels and an adjacent action button. Hiding the inner label
+    // and using compact vertical padding keeps them aligned with the 32 px
+    // "Open" button instead of inheriting the taller metadata editor chrome.
+    style.label_font_size = FONT_SIZE_HIDDEN;
+    style.padding_x = 10.0;
+    style.padding_y = 6.0;
+    style.single_line_text_align = livesplit_gui::text_input::TextInputSingleLineAlign::Start;
+    style
+}
+
+pub(super) fn metadata_icon_card_style() -> livesplit_gui::widgets::CardStyle {
+    let mut style = card_style();
+    style.padding = livesplit_gui::widgets::Insets::all(12.0);
+    style
+}
+
+pub(super) fn no_game_icon_text_style() -> TextBlockStyle {
+    TextBlockStyle {
+        wrap: true,
+        align: TextBlockAlign::Center,
+        ..muted_text_style()
+    }
+}

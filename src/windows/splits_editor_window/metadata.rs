@@ -1,0 +1,325 @@
+use super::*;
+
+// Metadata editing is a self-contained vertical slice: input chrome, the game
+// icon card, and the simple two-row layout all move together. Pulling them into
+// one module keeps the main window shell focused on orchestration while still
+// letting shared helpers like `sync_metadata_text_input` live in the lighter
+// utility layer.
+
+#[derive(Clone)]
+pub(super) struct MetadataFieldChrome {
+    pub(super) label: &'static str,
+    pub(super) placeholder: &'static str,
+    pub(super) style: TextInputStyle,
+    pub(super) invalid: bool,
+    pub(super) stored_value: Rc<RefCell<String>>,
+    pub(super) suggestions: Rc<RefCell<Vec<String>>>,
+}
+
+impl TextInputChrome for MetadataFieldChrome {
+    fn label(&self) -> &str {
+        self.label
+    }
+
+    fn placeholder(&self) -> &str {
+        self.placeholder
+    }
+
+    fn style(&self, _input: &TextInput) -> TextInputStyle {
+        let mut style = self.style.clone();
+        style.invalid = self.invalid;
+        style
+    }
+
+    fn on_blur(&mut self, input: &mut TextInput) -> bool {
+        if !self.invalid {
+            return false;
+        }
+
+        self.invalid = false;
+        input.set_text_and_reset_history(self.stored_value.borrow().clone());
+        true
+    }
+
+    fn suggestions(
+        &self,
+        _input: &TextInput,
+    ) -> Option<Vec<livesplit_gui::text_input::TextInputSuggestion>> {
+        let suggestions = self.suggestions.borrow();
+        if suggestions.is_empty() {
+            return None;
+        }
+
+        Some(
+            suggestions
+                .iter()
+                .cloned()
+                .map(|value| livesplit_gui::text_input::TextInputSuggestion {
+                    value,
+                    tooltip: None,
+                })
+                .collect(),
+        )
+    }
+}
+
+pub(super) fn build_splits_editor_metadata_section(
+    game_icon: Option<SkiaImage>,
+    game_icon_menu: PopupMenuHandle,
+    game_icon_menu_source: PopupSourceId,
+    game_name: TextInputHandle<MetadataFieldChrome>,
+    category_name: TextInputHandle<MetadataFieldChrome>,
+    offset: TextInputHandle<MetadataFieldChrome>,
+    attempts: TextInputHandle<MetadataFieldChrome>,
+) -> Row<SplitsEditorAction> {
+    Row::new()
+        .spacing(16.0)
+        .vertical_align(VerticalAlign::Start)
+        .push(FixedSize::new(
+            game_icon_card(game_icon, game_icon_menu, game_icon_menu_source),
+            160.0,
+            160.0,
+        ))
+        .push(
+            Flexible::new(
+                Column::new()
+                    .spacing(12.0)
+                    .push(metadata_input_row(game_name, offset))
+                    .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0))
+                    .push(metadata_input_row(category_name, attempts)),
+            )
+            .grow(1.0)
+            .min_height(160.0),
+        )
+}
+
+fn metadata_input_row(
+    left: TextInputHandle<MetadataFieldChrome>,
+    right: TextInputHandle<MetadataFieldChrome>,
+) -> Table<SplitsEditorAction> {
+    Table::with_style(metadata_input_row_table_style())
+        .push_row(TextInputWidget::new(left), TextInputWidget::new(right))
+}
+
+fn game_icon_card(
+    game_icon: Option<SkiaImage>,
+    popup_menu: PopupMenuHandle,
+    popup_source_id: PopupSourceId,
+) -> GameIconCardWidget {
+    let card = if let Some(game_icon) = game_icon {
+        Card::with_style(
+            Align::new(ImageWidget::new(game_icon).with_style(ImageStyle {
+                max_width: Some(136.0),
+                max_height: Some(136.0),
+                ..ImageStyle::default()
+            }))
+            .horizontal(HorizontalAlign::Center)
+            .vertical(VerticalAlign::Center),
+            metadata_icon_card_style(),
+        )
+    } else {
+        Card::with_style(
+            Align::new(TextBlockWidget::new(
+                resolve_current(Label::NoGameIcon),
+                no_game_icon_text_style(),
+            ))
+            .horizontal(HorizontalAlign::Center)
+            .vertical(VerticalAlign::Center),
+            metadata_icon_card_style(),
+        )
+    };
+
+    GameIconCardWidget::new(card, popup_menu, popup_source_id)
+}
+
+struct GameIconCardWidget {
+    card: Card<SplitsEditorAction>,
+    popup_menu: PopupMenuHandle,
+    popup_source_id: PopupSourceId,
+    bounds: Rect,
+    hovered: bool,
+}
+
+impl GameIconCardWidget {
+    fn new(
+        card: Card<SplitsEditorAction>,
+        popup_menu: PopupMenuHandle,
+        popup_source_id: PopupSourceId,
+    ) -> Self {
+        Self {
+            card,
+            popup_menu,
+            popup_source_id,
+            bounds: Rect::from_xywh(0.0, 0.0, 0.0, 0.0),
+            hovered: false,
+        }
+    }
+
+    fn hit_test(&self, point: Point) -> bool {
+        point.x >= self.bounds.left
+            && point.x <= self.bounds.right
+            && point.y >= self.bounds.top
+            && point.y <= self.bounds.bottom
+    }
+}
+
+impl Widget<SplitsEditorAction> for GameIconCardWidget {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
+        let mut update = self.card.handle_event(event.clone());
+
+        match event {
+            WidgetEvent::CursorMoved { position, .. } => {
+                let hovered = self.hit_test(position);
+                if hovered != self.hovered {
+                    self.hovered = hovered;
+                    update.needs_redraw = true;
+                }
+            }
+            WidgetEvent::CursorLeft if self.hovered => {
+                self.hovered = false;
+                update.needs_redraw = true;
+            }
+            WidgetEvent::CursorLeft => {}
+            WidgetEvent::MouseInput {
+                state: ElementState::Pressed,
+                button,
+                position: Some(position),
+                window,
+            } if matches!(button, MouseButton::Left | MouseButton::Right)
+                && self.hit_test(position) =>
+            {
+                update.needs_redraw |= open_popup_menu(
+                    window,
+                    self.popup_source_id.clone(),
+                    self.popup_menu.clone(),
+                    position,
+                    180.0,
+                );
+            }
+            _ => {}
+        }
+
+        update
+    }
+
+    fn flex_properties(&self) -> livesplit_gui::widgets::FlexProperties {
+        self.card.flex_properties()
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+    ) {
+        self.card.append_accessibility(builder, path, nodes);
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<SplitsEditorAction> {
+        self.card.handle_accessibility_action(path, request)
+    }
+
+    fn has_focus(&self) -> bool {
+        self.card.has_focus()
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.card.clear_focus()
+    }
+
+    fn focus_first(&mut self) -> bool {
+        self.card.focus_first()
+    }
+
+    fn focus_last(&mut self) -> bool {
+        self.card.focus_last()
+    }
+
+    fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        self.card.advance_focus_within(backwards)
+    }
+
+    fn next_frame_at(&self) -> Option<std::time::Instant> {
+        self.card.next_frame_at()
+    }
+
+    fn measure(
+        &mut self,
+        font_manager: &FontMgr,
+        available_width: f32,
+    ) -> GuiResult<WidgetMeasure> {
+        self.card.measure(font_manager, available_width)
+    }
+
+    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+        self.bounds = rect;
+        self.card.layout(font_manager, rect)
+    }
+
+    fn draw(
+        &mut self,
+        canvas: &Canvas,
+        font_manager: &FontMgr,
+        caret_visible: bool,
+    ) -> GuiResult<()> {
+        self.card.draw(canvas, font_manager, caret_visible)
+    }
+
+    fn ime_allowed(&self) -> bool {
+        self.card.ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        self.card.ime_cursor_area()
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.card.focused_rect()
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        if self.hovered {
+            CursorIcon::Pointer
+        } else {
+            self.card.cursor_icon()
+        }
+    }
+}
+
+pub(super) fn metadata_text_input_handle(
+    label: &'static str,
+    placeholder: &'static str,
+    text: String,
+    align_end: bool,
+) -> TextInputHandle<MetadataFieldChrome> {
+    metadata_text_input_handle_with_style(
+        label,
+        placeholder,
+        text,
+        metadata_text_input_style(align_end),
+    )
+}
+
+pub(super) fn metadata_text_input_handle_with_style(
+    label: &'static str,
+    placeholder: &'static str,
+    text: String,
+    style: TextInputStyle,
+) -> TextInputHandle<MetadataFieldChrome> {
+    TextInputHandle::new(
+        MetadataFieldChrome {
+            label,
+            placeholder,
+            style,
+            invalid: false,
+            stored_value: Rc::new(RefCell::new(text.clone())),
+            suggestions: Rc::new(RefCell::new(Vec::new())),
+        },
+        text,
+        false,
+    )
+}

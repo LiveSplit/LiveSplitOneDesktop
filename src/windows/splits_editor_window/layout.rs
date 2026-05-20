@@ -1,0 +1,500 @@
+use super::*;
+
+// These helpers define the outer shell chrome of the splits editor: the fixed
+// metadata/body/footer layout, the side action rails, and the tiny utility
+// widgets they rely on. Grouping them together keeps the main file focused on
+// orchestration while avoiding a misleading split where the reusable-looking
+// chrome helpers are scattered across unrelated feature modules.
+
+pub(super) fn splits_editor_root(
+    action_panel: WidgetSlotHandle<SplitsEditorAction>,
+    editor_panel: WidgetSlotHandle<SplitsEditorAction>,
+    metadata_panel: WidgetSlotHandle<SplitsEditorAction>,
+    timing_tabs: SegmentedControlHandle,
+) -> Column<SplitsEditorAction> {
+    Column::new()
+        .push(
+            Flexible::new(Card::with_style(
+                Column::new()
+                    .spacing(16.0)
+                    .push(WidgetSlot::new(metadata_panel))
+                    .push(
+                        Flexible::new(splits_editor_main_area(
+                            action_panel,
+                            editor_panel,
+                            timing_tabs,
+                        ))
+                        .grow(1.0)
+                        .shrink(1.0)
+                        .min_height(0.0),
+                    ),
+                splits_editor_body_style(),
+            ))
+            .grow(1.0)
+            .shrink(1.0)
+            .min_height(0.0),
+        )
+        .push(splits_editor_footer())
+}
+
+fn splits_editor_main_area(
+    action_panel: WidgetSlotHandle<SplitsEditorAction>,
+    editor_panel: WidgetSlotHandle<SplitsEditorAction>,
+    timing_tabs: SegmentedControlHandle,
+) -> Row<SplitsEditorAction> {
+    Row::new()
+        .spacing(16.0)
+        .vertical_align(VerticalAlign::Stretch)
+        .push(Flexible::new(WidgetSlot::new(action_panel)).shrink(0.0))
+        .push(
+            Flexible::new(
+                Column::new()
+                    .push(SegmentedControlWidget::new(timing_tabs).with_style(editor_tabs_style()))
+                    .push(
+                        Flexible::new(WidgetSlot::new(editor_panel))
+                            .grow(1.0)
+                            .shrink(1.0)
+                            .min_height(0.0),
+                    ),
+            )
+            .grow(1.0)
+            .shrink(1.0)
+            .min_height(0.0),
+        )
+}
+
+pub(super) fn build_active_side_panel(
+    tab: SplitsEditorTab,
+    buttons: SegmentActionHandles,
+    comparisons_menu: PopupMenuHandle,
+    cleaning_menu: PopupMenuHandle,
+) -> Padding<SplitsEditorAction> {
+    match tab {
+        SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => {
+            splits_editor_action_column(buttons, comparisons_menu, cleaning_menu)
+        }
+        SplitsEditorTab::Variables => variables_action_column(),
+        SplitsEditorTab::AutoSplitter => empty_action_column(),
+    }
+}
+
+fn splits_editor_footer() -> Card<SplitsEditorAction> {
+    Card::with_style(
+        Align::new(
+            Row::new()
+                .spacing(12.0)
+                .push(ButtonWidget::with_style(
+                    SplitsEditorAction::ConfirmClose,
+                    compact_editor_footer_button_style(),
+                ))
+                .push(ButtonWidget::with_style(
+                    SplitsEditorAction::CancelClose,
+                    compact_editor_footer_button_style(),
+                )),
+        )
+        .horizontal(HorizontalAlign::End),
+        livesplit_gui::widgets::CardStyle {
+            fill: panel_background_color(),
+            border: Color::TRANSPARENT,
+            shadow: Color::TRANSPARENT,
+            border_radius: 0.0,
+            border_width: 0.0,
+            padding: Insets::symmetric(20.0, 16.0),
+            shadow_offset: Point::new(0.0, 0.0),
+        },
+    )
+}
+
+fn splits_editor_action_column(
+    buttons: SegmentActionHandles,
+    comparisons_menu: PopupMenuHandle,
+    cleaning_menu: PopupMenuHandle,
+) -> Padding<SplitsEditorAction> {
+    Padding::new(
+        Insets {
+            top: 30.0,
+            ..Insets::default()
+        },
+        Column::new()
+            .spacing(8.0)
+            .push(side_button(SplitsEditorAction::InsertSegmentAbove))
+            .push(side_button(SplitsEditorAction::InsertSegmentBelow))
+            .push(enabled_side_button(
+                SplitsEditorAction::RemoveSegments,
+                buttons.remove,
+            ))
+            .push(enabled_side_button(
+                SplitsEditorAction::MoveSegmentsUp,
+                buttons.move_up,
+            ))
+            .push(enabled_side_button(
+                SplitsEditorAction::MoveSegmentsDown,
+                buttons.move_down,
+            ))
+            .push(popup_side_button(
+                SplitsEditorAction::OpenComparisonsMenu,
+                comparisons_menu,
+                PopupSourceId::new(),
+            ))
+            .push(popup_side_button(
+                SplitsEditorAction::OpenCleaningMenu,
+                cleaning_menu,
+                PopupSourceId::new(),
+            )),
+    )
+}
+
+fn variables_action_column() -> Padding<SplitsEditorAction> {
+    Padding::new(
+        Insets {
+            top: 30.0,
+            ..Insets::default()
+        },
+        Column::new()
+            .spacing(8.0)
+            .push(side_button(SplitsEditorAction::OpenAddVariablePrompt)),
+    )
+}
+
+fn empty_action_column() -> Padding<SplitsEditorAction> {
+    Padding::new(
+        Insets {
+            top: 30.0,
+            ..Insets::default()
+        },
+        // Reserve the same width as the normal side-button rail so tabs with
+        // no actions don't collapse the main editor content and appear wider.
+        FixedSize::new(Spacer::new(0.0), SPLITS_EDITOR_SIDE_BUTTON_WIDTH, 0.0),
+    )
+}
+
+pub(super) fn build_scrollable_splits_editor_tab(
+    content: impl Widget<SplitsEditorAction> + 'static,
+) -> Card<SplitsEditorAction> {
+    // The shared GUI layer now owns the nested-safe scroll viewport and the
+    // adaptive scrollbar lane behavior. The splits editor only needs to choose
+    // its local visual styles and provide the tab content, which keeps the
+    // editor code focused on editing behavior rather than low-level scrolling
+    // geometry.
+    Card::with_style(
+        ScrollViewport::new(splits_editor_tab_scroll_style(), content),
+        auto_splitter_tab_panel_style(),
+    )
+}
+
+pub(super) struct FixedSize<Message> {
+    width: f32,
+    height: f32,
+    child: Box<dyn Widget<Message>>,
+}
+
+impl<Message> FixedSize<Message> {
+    pub(super) fn new<W>(child: W, width: f32, height: f32) -> Self
+    where
+        W: Widget<Message> + 'static,
+    {
+        Self {
+            width,
+            height,
+            child: Box::new(child),
+        }
+    }
+}
+
+impl<Message> Widget<Message> for FixedSize<Message> {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+        self.child.handle_event(event)
+    }
+
+    fn flex_properties(&self) -> livesplit_gui::widgets::FlexProperties {
+        livesplit_gui::widgets::FlexProperties {
+            grow: Some(0.0),
+            shrink: Some(0.0),
+            min_width: Some(self.width),
+            min_height: Some(self.height),
+        }
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+    ) {
+        self.child.append_accessibility(builder, path, nodes);
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<Message> {
+        self.child.handle_accessibility_action(path, request)
+    }
+
+    fn has_focus(&self) -> bool {
+        self.child.has_focus()
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.child.clear_focus()
+    }
+
+    fn focus_first(&mut self) -> bool {
+        self.child.focus_first()
+    }
+
+    fn focus_last(&mut self) -> bool {
+        self.child.focus_last()
+    }
+
+    fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        self.child.advance_focus_within(backwards)
+    }
+
+    fn next_frame_at(&self) -> Option<std::time::Instant> {
+        self.child.next_frame_at()
+    }
+
+    fn measure(
+        &mut self,
+        _font_manager: &FontMgr,
+        _available_width: f32,
+    ) -> GuiResult<WidgetMeasure> {
+        Ok(WidgetMeasure {
+            width: self.width,
+            height: self.height,
+        })
+    }
+
+    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+        self.child.layout(
+            font_manager,
+            Rect::from_xywh(rect.left, rect.top, rect.width(), rect.height()),
+        )
+    }
+
+    fn draw(
+        &mut self,
+        canvas: &Canvas,
+        font_manager: &FontMgr,
+        caret_visible: bool,
+    ) -> GuiResult<()> {
+        self.child.draw(canvas, font_manager, caret_visible)
+    }
+
+    fn ime_allowed(&self) -> bool {
+        self.child.ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        self.child.ime_cursor_area()
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.child.focused_rect()
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        self.child.cursor_icon()
+    }
+}
+
+fn popup_side_button(
+    action: SplitsEditorAction,
+    popup_menu: PopupMenuHandle,
+    popup_source_id: PopupSourceId,
+) -> PopupSideButtonWidget {
+    PopupSideButtonWidget::new(
+        ButtonWidget::with_style(action.clone(), splits_editor_side_button_style()),
+        action,
+        popup_menu,
+        popup_source_id,
+        260.0,
+    )
+}
+
+fn side_button(action: SplitsEditorAction) -> ButtonWidget<SplitsEditorAction> {
+    ButtonWidget::with_style(action, splits_editor_side_button_style())
+}
+
+fn enabled_side_button(
+    action: SplitsEditorAction,
+    enabled: ButtonEnabledHandle,
+) -> ButtonWidget<SplitsEditorAction> {
+    ButtonWidget::with_style(action, splits_editor_side_button_style()).with_enabled_handle(enabled)
+}
+
+pub(super) const SPLITS_EDITOR_SIDE_BUTTON_WIDTH: f32 = 160.0;
+
+// FIXME: This is another local menu-button implementation, separate from the
+// main context-menu button grid and the generic popup-menu widgets. Consolidate
+// these into a shared icon/menu button widget so disabled cursor behavior,
+// tooltip timing, icon sizing, accessibility labels, and popup anchoring are
+// fixed once for every menu-like button in the app.
+struct PopupSideButtonWidget {
+    button: ButtonWidget<SplitsEditorAction>,
+    // The splits editor uses the same "button that opens a popup menu" chrome
+    // for both Comparisons and Cleaning. Keeping the triggering action here
+    // avoids baking any one menu into the widget itself.
+    open_action: SplitsEditorAction,
+    popup_menu: PopupMenuHandle,
+    popup_source_id: PopupSourceId,
+    logical_width: f64,
+    bounds: Rect,
+    open_requested: bool,
+}
+
+impl PopupSideButtonWidget {
+    fn new(
+        button: ButtonWidget<SplitsEditorAction>,
+        open_action: SplitsEditorAction,
+        popup_menu: PopupMenuHandle,
+        popup_source_id: PopupSourceId,
+        logical_width: f64,
+    ) -> Self {
+        Self {
+            button,
+            open_action,
+            popup_menu,
+            popup_source_id,
+            logical_width,
+            bounds: Rect::new_empty(),
+            open_requested: false,
+        }
+    }
+
+    fn default_popup_origin(&self) -> Point {
+        Point::new(self.bounds.left, self.bounds.bottom)
+    }
+
+    fn open_popup(&mut self, window: &Window, position: Point) -> bool {
+        self.open_requested = false;
+        open_popup_menu(
+            window,
+            self.popup_source_id.clone(),
+            self.popup_menu.clone(),
+            position,
+            self.logical_width,
+        )
+    }
+}
+
+impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
+        if self.open_requested
+            && let WidgetEvent::Frame { window, .. }
+            | WidgetEvent::CursorMoved { window, .. }
+            | WidgetEvent::MouseInput { window, .. } = &event
+        {
+            return WidgetUpdate::redraw_if(self.open_popup(window, self.default_popup_origin()));
+        }
+
+        let mut update = self.button.handle_event(event.clone());
+        if update.message.as_ref() == Some(&self.open_action) {
+            update.message = None;
+            match event {
+                WidgetEvent::MouseInput {
+                    position: Some(position),
+                    window,
+                    ..
+                } => {
+                    update.needs_redraw |= self.open_popup(window, position);
+                }
+                WidgetEvent::Frame { window, .. } | WidgetEvent::CursorMoved { window, .. } => {
+                    update.needs_redraw |= self.open_popup(window, self.default_popup_origin());
+                }
+                _ => {
+                    self.open_requested = true;
+                    update.needs_redraw = true;
+                }
+            }
+        }
+        update
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+    ) {
+        self.button.append_accessibility(builder, path, nodes);
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<SplitsEditorAction> {
+        let mut update = self.button.handle_accessibility_action(path, request);
+        if update.message.as_ref() == Some(&self.open_action) {
+            self.open_requested = true;
+            update.message = None;
+            update.needs_redraw = true;
+        }
+        update
+    }
+
+    fn has_focus(&self) -> bool {
+        self.button.has_focus()
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.button.clear_focus()
+    }
+
+    fn focus_first(&mut self) -> bool {
+        self.button.focus_first()
+    }
+
+    fn focus_last(&mut self) -> bool {
+        self.button.focus_last()
+    }
+
+    fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        self.button.advance_focus_within(backwards)
+    }
+
+    fn next_frame_at(&self) -> Option<std::time::Instant> {
+        self.button.next_frame_at()
+    }
+
+    fn measure(
+        &mut self,
+        font_manager: &FontMgr,
+        available_width: f32,
+    ) -> GuiResult<WidgetMeasure> {
+        self.button.measure(font_manager, available_width)
+    }
+
+    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+        self.bounds = rect;
+        self.button.layout(font_manager, rect)
+    }
+
+    fn draw(
+        &mut self,
+        canvas: &Canvas,
+        font_manager: &FontMgr,
+        caret_visible: bool,
+    ) -> GuiResult<()> {
+        self.button.draw(canvas, font_manager, caret_visible)
+    }
+
+    fn ime_allowed(&self) -> bool {
+        self.button.ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        self.button.ime_cursor_area()
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.button.focused_rect()
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        self.button.cursor_icon()
+    }
+}
