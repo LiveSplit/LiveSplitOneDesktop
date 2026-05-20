@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, GuiResult, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
@@ -37,7 +39,10 @@ pub struct MessageDialogWindow {
     cancel_button: Option<usize>,
     root: DialogScaffold<DialogButtonAction>,
     initial_focus_applied: bool,
+    opened_at: Instant,
 }
+
+const INITIAL_DIALOG_ACTIVATION_SUPPRESSION: Duration = Duration::from_millis(150);
 
 struct DialogWindowConfig {
     title: String,
@@ -95,6 +100,7 @@ impl MessageDialogWindow {
             cancel_button: config.cancel_button,
             root: message_dialog_root(config.description, config.kind, &config.buttons),
             initial_focus_applied: false,
+            opened_at: Instant::now(),
         }
     }
 
@@ -106,6 +112,10 @@ impl MessageDialogWindow {
                 .get(index)
                 .and_then(|button| button.command.clone()),
         })
+    }
+
+    fn suppress_initial_activation(&self) -> bool {
+        self.opened_at.elapsed() < INITIAL_DIALOG_ACTIVATION_SUPPRESSION
     }
 }
 
@@ -132,6 +142,15 @@ impl WindowWidget for MessageDialogWindow {
                 return WidgetUpdate::redraw_if(self.root.focus_first());
             }
             WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+                if self.suppress_initial_activation()
+                    && matches!(
+                        key_event.logical_key.as_ref(),
+                        Key::Named(NamedKey::Enter | NamedKey::Escape | NamedKey::Space)
+                    )
+                {
+                    return WidgetUpdate::none();
+                }
+
                 match key_event.logical_key {
                     Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
                         return self.activate_button(self.default_button);
@@ -149,6 +168,9 @@ impl WindowWidget for MessageDialogWindow {
 
         let update = self.root.handle_event(event);
         if let Some(action) = update.message {
+            if self.suppress_initial_activation() {
+                return WidgetUpdate::none();
+            }
             return self.activate_button(action.index);
         }
         update.map_message(|_| unreachable!("dialog buttons are handled above"))

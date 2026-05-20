@@ -5,6 +5,7 @@ mod app_icon;
 mod appearance;
 mod config;
 mod constants;
+mod file_dialog;
 mod hotkey;
 mod localization;
 mod shared_layout;

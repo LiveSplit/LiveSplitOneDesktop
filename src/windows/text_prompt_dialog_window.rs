@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, GuiResult, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
@@ -37,7 +39,10 @@ pub struct TextPromptDialogWindow {
     input: TextInputHandle<TextPromptFieldChrome>,
     root: DialogScaffold<TextPromptDialogAction>,
     initial_focus_applied: bool,
+    opened_at: Instant,
 }
+
+const INITIAL_DIALOG_ACTIVATION_SUPPRESSION: Duration = Duration::from_millis(150);
 
 impl TextPromptDialogWindow {
     pub fn new(key: WindowKey, owner: WindowKey, config: TextPromptDialogConfig) -> Self {
@@ -59,6 +64,7 @@ impl TextPromptDialogWindow {
             input: input.clone(),
             root: text_prompt_dialog_root(config.description, config.confirm_label, input),
             initial_focus_applied: false,
+            opened_at: Instant::now(),
         }
     }
 
@@ -68,6 +74,10 @@ impl TextPromptDialogWindow {
             submit: self.submit.clone(),
             text: self.input.text(),
         })
+    }
+
+    fn suppress_initial_activation(&self) -> bool {
+        self.opened_at.elapsed() < INITIAL_DIALOG_ACTIVATION_SUPPRESSION
     }
 }
 
@@ -94,6 +104,15 @@ impl WindowWidget for TextPromptDialogWindow {
                 return WidgetUpdate::redraw_if(self.root.focus_first());
             }
             WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+                if self.suppress_initial_activation()
+                    && matches!(
+                        key_event.logical_key.as_ref(),
+                        Key::Named(NamedKey::Enter | NamedKey::Escape | NamedKey::Space)
+                    )
+                {
+                    return WidgetUpdate::none();
+                }
+
                 match key_event.logical_key {
                     Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
                         return self.submit_update();
@@ -109,8 +128,14 @@ impl WindowWidget for TextPromptDialogWindow {
 
         let update = self.root.handle_event(event);
         match update.message {
+            Some(TextPromptDialogAction::Confirm(_)) if self.suppress_initial_activation() => {
+                WidgetUpdate::none()
+            }
             Some(TextPromptDialogAction::Confirm(_)) => self.submit_update(),
             Some(TextPromptDialogAction::Cancel) => {
+                if self.suppress_initial_activation() {
+                    return WidgetUpdate::none();
+                }
                 WidgetUpdate::redraw_with(AppCommand::CloseWindow(self.key))
             }
             None => update.map_message(|_| unreachable!("text prompt actions are handled above")),

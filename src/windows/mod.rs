@@ -1,4 +1,4 @@
-use std::{sync::OnceLock, time::Instant};
+use std::{path::PathBuf, sync::OnceLock, time::Instant};
 
 mod about_window;
 mod editor_common;
@@ -32,7 +32,10 @@ use livesplit_gui::winit::platform::windows::IconExtWindows;
 #[cfg(not(target_os = "windows"))]
 use crate::app_icon;
 
-use crate::appearance::{ThemePreference, current_theme_preference};
+use crate::{
+    appearance::{ThemePreference, current_theme_preference},
+    timer_command_sink::ResetRequestCompletion,
+};
 
 pub use about_window::AboutWindow;
 pub use layout_editor_window::LayoutEditorWindow;
@@ -51,10 +54,6 @@ pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum MainWindowAction {
-    Reset {
-        update_times: bool,
-        save_splits: bool,
-    },
     NewSplits,
     OpenSplits,
     SaveSplits,
@@ -85,11 +84,12 @@ pub struct MainWindowDialogState {
     pub layout_modified: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct MainWindowWorkflowState {
     pub workflow: MainWindowWorkflow,
-    pub update_times: bool,
+    pub update_times: Option<bool>,
     pub reset_performed: bool,
+    pub reset_completion: Option<ResetRequestCompletion>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -195,6 +195,7 @@ pub enum AppCommand {
         next: Option<Box<AppCommand>>,
     },
     BeginMainWindowWorkflow(MainWindowWorkflow),
+    CancelMainWindowWorkflow(MainWindowWorkflowState),
     ConfirmMainWindowReset(MainWindowWorkflowState),
     ConfirmMainWindowSaveSplits {
         state: MainWindowWorkflowState,
@@ -226,6 +227,10 @@ pub enum AppCommand {
     },
     CloseSplitsEditor {
         run: Option<Box<Run>>,
+        auto_splitter_path: Option<PathBuf>,
+    },
+    ApplySplitsEditorAutoSplitterSelection {
+        auto_splitter_path: Option<PathBuf>,
     },
     PreviewAppearance(ThemePreference),
     ApplySettings {

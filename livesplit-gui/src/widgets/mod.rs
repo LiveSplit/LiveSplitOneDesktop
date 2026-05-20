@@ -1,4 +1,5 @@
 mod button;
+mod collapsible;
 mod color_picker;
 mod containers;
 mod dialog_scaffold;
@@ -30,14 +31,15 @@ pub use button::{
     ButtonColors, ButtonData, ButtonEnabledHandle, ButtonLayout, ButtonProps, ButtonResponse,
     ButtonStyle, ButtonVisualState, ButtonWidget, draw_button, measure_button,
 };
+pub use collapsible::{CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle};
 pub(crate) use color_picker::ColorPickerPopupRequest;
 pub use color_picker::{
     ColorPickerColors, ColorPickerHandle, ColorPickerStyle, ColorPickerWidget, ColorValue,
     PREDEFINED_COLORS, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
 };
 pub use containers::{
-    Align, Card, CardStyle, Column, Flexible, HorizontalAlign, Padding, Row, ScrollPanel, Spacer,
-    Table, TableStyle, VerticalAlign, Wrap,
+    Align, Card, CardStyle, Column, Flexible, HorizontalAlign, Padding, Row, ScrollPanel,
+    ScrollViewport, Spacer, Table, TableStyle, VerticalAlign, Wrap,
 };
 pub use dialog_scaffold::{DialogScaffold, dialog_footer};
 pub(crate) use dropdown::DropdownPopupRequest;

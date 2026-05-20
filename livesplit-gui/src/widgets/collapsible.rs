@@ -1,0 +1,625 @@
+use std::{cell::RefCell, rc::Rc, time::Instant};
+
+use accesskit::{Action, ActionRequest, Node, NodeId, Role};
+use skia_safe::{Canvas, Color, Contains, FontMgr, Point, Rect};
+use winit::{
+    event::{ElementState, MouseButton},
+    keyboard::{Key, NamedKey},
+    window::CursorIcon,
+};
+
+use crate::{
+    AccessibilityBuilder, GuiResult, ImeCursorArea,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
+};
+
+use super::{
+    ButtonProps, ButtonStyle, ButtonVisualState, IconStyle, IconWidget, Insets, Widget,
+    WidgetEvent, WidgetMeasure, WidgetUpdate, draw_button,
+};
+
+#[derive(Clone)]
+pub struct CollapsibleHandle(Rc<RefCell<bool>>);
+
+impl CollapsibleHandle {
+    pub fn new(expanded: bool) -> Self {
+        Self(Rc::new(RefCell::new(expanded)))
+    }
+
+    pub fn get(&self) -> bool {
+        *self.0.borrow()
+    }
+
+    pub fn set(&self, expanded: bool) -> bool {
+        let mut current = self.0.borrow_mut();
+        if *current == expanded {
+            return false;
+        }
+        *current = expanded;
+        true
+    }
+
+    pub fn toggle(&self) -> bool {
+        let expanded = !self.get();
+        self.set(expanded)
+    }
+}
+
+#[derive(Clone)]
+pub struct CollapsibleSectionStyle {
+    pub button_style: ButtonStyle,
+    pub icon_style: IconStyle,
+    pub header_spacing: f32,
+    pub content_padding: Insets,
+}
+
+impl Default for CollapsibleSectionStyle {
+    fn default() -> Self {
+        let mut button_style = crate::theme::button_style();
+        button_style.min_width = 0.0;
+
+        Self {
+            button_style,
+            icon_style: IconStyle {
+                size: 16.0,
+                color: Color::WHITE,
+                stroke_width: 2.5,
+                absolute_stroke_width: true,
+            },
+            header_spacing: 8.0,
+            content_padding: Insets::default(),
+        }
+    }
+}
+
+pub struct CollapsibleSection<Message> {
+    label: String,
+    handle: CollapsibleHandle,
+    style: CollapsibleSectionStyle,
+    header: Box<dyn Widget<Message>>,
+    content: Box<dyn Widget<Message>>,
+    rect: Rect,
+    header_rect: Rect,
+    indicator_rect: Rect,
+    header_content_rect: Rect,
+    content_rect: Rect,
+    cursor_position: Point,
+    hovered: bool,
+    pressed: bool,
+    focused: bool,
+    focus_visible: bool,
+}
+
+impl<Message> CollapsibleSection<Message> {
+    pub fn new<H, C>(
+        label: impl Into<String>,
+        handle: CollapsibleHandle,
+        header: H,
+        content: C,
+    ) -> Self
+    where
+        H: Widget<Message> + 'static,
+        C: Widget<Message> + 'static,
+    {
+        Self::with_style(
+            label,
+            handle,
+            header,
+            content,
+            CollapsibleSectionStyle::default(),
+        )
+    }
+
+    pub fn with_style<H, C>(
+        label: impl Into<String>,
+        handle: CollapsibleHandle,
+        header: H,
+        content: C,
+        style: CollapsibleSectionStyle,
+    ) -> Self
+    where
+        H: Widget<Message> + 'static,
+        C: Widget<Message> + 'static,
+    {
+        Self {
+            label: label.into(),
+            handle,
+            style,
+            header: Box::new(header),
+            content: Box::new(content),
+            rect: Rect::new_empty(),
+            header_rect: Rect::new_empty(),
+            indicator_rect: Rect::new_empty(),
+            header_content_rect: Rect::new_empty(),
+            content_rect: Rect::new_empty(),
+            cursor_position: Point::new(0.0, 0.0),
+            hovered: false,
+            pressed: false,
+            focused: false,
+            focus_visible: false,
+        }
+    }
+
+    fn is_expanded(&self) -> bool {
+        self.handle.get()
+    }
+
+    fn sync_hover(&mut self, point: Point) -> bool {
+        let hovered = self.header_rect.contains(point);
+        let changed = self.hovered != hovered;
+        self.hovered = hovered;
+        changed
+    }
+
+    fn clear_button_focus_state(&mut self) -> bool {
+        let changed = self.focused || self.focus_visible || self.pressed || self.hovered;
+        self.focused = false;
+        self.focus_visible = false;
+        self.pressed = false;
+        self.hovered = false;
+        changed
+    }
+
+    fn clear_nested_focus_state(&mut self) -> bool {
+        let mut changed = self.clear_button_focus_state();
+        changed |= self.header.clear_focus();
+        changed |= self.content.clear_focus();
+        changed
+    }
+
+    fn focus_header(&mut self, focus_visible: bool) -> bool {
+        // The disclosure row and its expanded content form a single focus
+        // region. Whenever focus returns to the header itself, the expanded
+        // subtree must be cleared first so we never end up reporting both the
+        // header button and one of its descendants as focused at the same time
+        // during tab traversal.
+        let mut changed = self.clear_nested_focus_state();
+        changed |= !self.focused || self.focus_visible != focus_visible || self.pressed;
+        self.focused = true;
+        self.focus_visible = focus_visible;
+        self.pressed = false;
+        changed
+    }
+
+    fn toggle_expanded(&mut self) -> bool {
+        let changed = self.handle.toggle();
+        if changed && !self.is_expanded() {
+            // Collapsing must evict focus from the hidden subtree immediately so
+            // keyboard navigation and IME queries never target controls that are
+            // no longer visible.
+            let _ = self.content.clear_focus();
+        }
+        changed
+    }
+
+    fn measured_header_height(
+        &mut self,
+        font_manager: &FontMgr,
+        available_width: f32,
+    ) -> GuiResult<f32> {
+        let style = &self.style.button_style;
+        let indicator_width = self.style.icon_style.size;
+        let content_width =
+            (available_width - style.padding_x * 2.0 - indicator_width - self.style.header_spacing)
+                .max(0.0);
+        let header = self.header.measure(font_manager, content_width)?;
+        Ok((header.height.max(indicator_width) + style.padding_y * 2.0).max(style.min_height))
+    }
+
+    fn content_indent(&self) -> f32 {
+        self.style.button_style.padding_x + self.style.icon_style.size + self.style.header_spacing
+    }
+
+    fn indicator_icon(&self) -> &'static crate::widgets::IconDefinition {
+        if self.is_expanded() {
+            &CHEVRON_DOWN_ICON
+        } else {
+            &CHEVRON_RIGHT_ICON
+        }
+    }
+}
+
+impl<Message> Widget<Message> for CollapsibleSection<Message> {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+        match event.clone() {
+            WidgetEvent::Focused(focused) => {
+                let button_changed = if focused {
+                    false
+                } else {
+                    self.clear_button_focus_state()
+                };
+                let header_update = self.header.handle_event(event.clone());
+                let content_update = if self.is_expanded() {
+                    self.content.handle_event(event)
+                } else {
+                    WidgetUpdate::none()
+                };
+                let mut update = merge_updates([header_update, content_update]);
+                update.needs_redraw |= button_changed;
+                update
+            }
+            WidgetEvent::CursorMoved { position, .. } => {
+                self.cursor_position = position;
+                let hover_changed = self.sync_hover(position);
+                let header_update = self.header.handle_event(event.clone());
+                let content_update = if self.is_expanded() {
+                    self.content.handle_event(event)
+                } else {
+                    WidgetUpdate::none()
+                };
+                let mut update = merge_updates([header_update, content_update]);
+                update.needs_redraw |= hover_changed;
+                update
+            }
+            WidgetEvent::CursorLeft => {
+                let changed = self.hovered || self.pressed;
+                self.hovered = false;
+                self.pressed = false;
+                let header_update = self.header.handle_event(event.clone());
+                let content_update = if self.is_expanded() {
+                    self.content.handle_event(event)
+                } else {
+                    WidgetUpdate::none()
+                };
+                let mut update = merge_updates([header_update, content_update]);
+                update.needs_redraw |= changed;
+                update
+            }
+            WidgetEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => {
+                if self.header_rect.contains(self.cursor_position) {
+                    match state {
+                        ElementState::Pressed => {
+                            let changed =
+                                self.focus_header(false) || !self.hovered || !self.pressed;
+                            self.hovered = true;
+                            self.pressed = true;
+                            WidgetUpdate::redraw_if(changed)
+                        }
+                        ElementState::Released => {
+                            let clicked = self.pressed && self.hovered;
+                            let changed = self.pressed;
+                            self.pressed = false;
+                            if clicked {
+                                WidgetUpdate::redraw_if(self.toggle_expanded() || changed)
+                            } else {
+                                WidgetUpdate::redraw_if(changed)
+                            }
+                        }
+                    }
+                } else {
+                    let content_update = if self.is_expanded() {
+                        self.content.handle_event(event)
+                    } else {
+                        WidgetUpdate::none()
+                    };
+                    let button_changed = if state == ElementState::Pressed {
+                        self.pressed = false;
+                        false
+                    } else {
+                        false
+                    };
+                    let mut update = content_update;
+                    update.needs_redraw |= button_changed;
+                    update
+                }
+            }
+            WidgetEvent::KeyboardInput(input)
+                if self.focused
+                    && input.state == ElementState::Pressed
+                    && is_activation_key(input.logical_key.as_ref()) =>
+            {
+                WidgetUpdate::redraw_if(self.toggle_expanded())
+            }
+            _ => {
+                let header_update = self.header.handle_event(event.clone());
+                let content_update = if self.is_expanded() {
+                    self.content.handle_event(event)
+                } else {
+                    WidgetUpdate::none()
+                };
+                merge_updates([header_update, content_update])
+            }
+        }
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        if !is_accessible_rect(self.header_rect) {
+            return;
+        }
+
+        let mut node = Node::new(Role::Button);
+        node.set_label(&*self.label);
+        node.set_bounds(rect_to_accesskit(self.header_rect));
+        node.set_expanded(self.is_expanded());
+        node.add_action(Action::Click);
+        node.add_action(Action::Focus);
+
+        let node_id = builder.push_node(path, node, Vec::new());
+        if self.focused {
+            builder.set_focus(node_id);
+        }
+        nodes.push(node_id);
+
+        if self.is_expanded() {
+            path.push(1);
+            self.content.append_accessibility(builder, path, nodes);
+            path.pop();
+        }
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<Message> {
+        let Some((&index, rest)) = path.split_first() else {
+            return match request.action {
+                Action::Click => WidgetUpdate::redraw_if(self.toggle_expanded()),
+                Action::Focus => WidgetUpdate::redraw_if(self.focus_header(true)),
+                Action::Blur => WidgetUpdate::redraw_if(self.clear_button_focus_state()),
+                _ => WidgetUpdate::none(),
+            };
+        };
+
+        if index == 1 && self.is_expanded() {
+            return self.content.handle_accessibility_action(rest, request);
+        }
+
+        WidgetUpdate::none()
+    }
+
+    fn has_focus(&self) -> bool {
+        self.focused || self.content.has_focus()
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.clear_nested_focus_state()
+    }
+
+    fn focus_first(&mut self) -> bool {
+        self.focus_header(true)
+    }
+
+    fn focus_last(&mut self) -> bool {
+        if self.is_expanded() && self.content.focus_last() {
+            return true;
+        }
+        self.focus_header(true)
+    }
+
+    fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        if self.is_expanded() && self.content.has_focus() {
+            if self.content.advance_focus_within(backwards) {
+                return true;
+            }
+
+            if backwards {
+                let _ = self.content.clear_focus();
+                return self.focus_first();
+            }
+
+            // The focused descendant was the last tabbable element inside this
+            // section. Clear it before bubbling the focus move to the parent,
+            // otherwise the parent may focus the next sibling while this stale
+            // descendant still paints itself as focused.
+            let _ = self.content.clear_focus();
+            return false;
+        }
+
+        if self.focused && !backwards && self.is_expanded() {
+            self.focused = false;
+            self.focus_visible = false;
+            return self.content.focus_first();
+        }
+
+        if self.focused {
+            // Mirror the rest of the widget toolkit's focus contract: when a
+            // widget can't satisfy a tab move internally and returns `false`,
+            // it must first relinquish its own focus so the parent can hand
+            // focus to a sibling without leaving two widgets visually focused.
+            let _ = self.clear_button_focus_state();
+        }
+
+        false
+    }
+
+    fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
+        self.is_expanded()
+            && self.content.has_focus()
+            && self.content.should_dispatch_tab_to_focused_child(backwards)
+    }
+
+    fn next_frame_at(&self) -> Option<Instant> {
+        earliest_frame(self.header.next_frame_at(), self.content.next_frame_at())
+    }
+
+    fn measure(
+        &mut self,
+        font_manager: &FontMgr,
+        available_width: f32,
+    ) -> GuiResult<WidgetMeasure> {
+        let header_height = self.measured_header_height(font_manager, available_width)?;
+        let content_left = self.content_indent() + self.style.content_padding.left;
+        let content = if self.is_expanded() {
+            self.content.measure(
+                font_manager,
+                (available_width - content_left - self.style.content_padding.right).max(0.0),
+            )?
+        } else {
+            WidgetMeasure::default()
+        };
+
+        Ok(WidgetMeasure {
+            width: available_width.max(0.0),
+            height: header_height
+                + if self.is_expanded() {
+                    self.style.content_padding.top
+                        + content.height
+                        + self.style.content_padding.bottom
+                } else {
+                    0.0
+                },
+        })
+    }
+
+    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+        self.rect = rect;
+
+        let header_height = self.measured_header_height(font_manager, rect.width())?;
+        let padding_x = self.style.button_style.padding_x;
+        let padding_y = self.style.button_style.padding_y;
+        self.header_rect = Rect::from_xywh(rect.left, rect.top, rect.width(), header_height);
+
+        let indicator_size = self.style.icon_style.size;
+        self.indicator_rect = Rect::from_xywh(
+            self.header_rect.left + padding_x,
+            self.header_rect.top + (header_height - indicator_size) * 0.5,
+            indicator_size,
+            indicator_size,
+        );
+
+        self.header_content_rect = Rect::from_xywh(
+            self.indicator_rect.right + self.style.header_spacing,
+            self.header_rect.top + padding_y,
+            (self.header_rect.width()
+                - padding_x * 2.0
+                - indicator_size
+                - self.style.header_spacing)
+                .max(0.0),
+            (self.header_rect.height() - padding_y * 2.0).max(0.0),
+        );
+        self.header.layout(font_manager, self.header_content_rect)?;
+
+        let content_y = self.header_rect.bottom + self.style.content_padding.top;
+        // Expanded content should align with the header text, not with the raw
+        // left edge of the disclosure row. The chevron effectively reserves a
+        // leading indentation level for the label, so mirroring that offset for
+        // the content keeps the section body visually grouped under the title
+        // instead of hanging under the chevron.
+        let content_left = self.content_indent() + self.style.content_padding.left;
+        self.content_rect = Rect::from_xywh(
+            rect.left + content_left,
+            content_y,
+            (rect.width() - content_left - self.style.content_padding.right).max(0.0),
+            (rect.height()
+                - self.header_rect.height()
+                - self.style.content_padding.top
+                - self.style.content_padding.bottom)
+                .max(0.0),
+        );
+        if self.is_expanded() {
+            self.content.layout(font_manager, self.content_rect)?;
+        }
+
+        Ok(())
+    }
+
+    fn draw(
+        &mut self,
+        canvas: &Canvas,
+        font_manager: &FontMgr,
+        caret_visible: bool,
+    ) -> GuiResult<()> {
+        let _ = draw_button(
+            canvas,
+            font_manager,
+            &self.style.button_style,
+            ButtonProps {
+                label: "",
+                rect: self.header_rect,
+                state: ButtonVisualState {
+                    hovered: self.hovered || self.focus_visible,
+                    pressed: self.pressed && self.hovered,
+                },
+                enabled: true,
+                focused: self.focused && self.focus_visible,
+            },
+        );
+
+        let mut icon = IconWidget::from_definition(self.indicator_icon())
+            .expect("collapsible section disclosure icon should be valid")
+            .with_style(self.style.icon_style.clone());
+        <IconWidget as Widget<Message>>::layout(&mut icon, font_manager, self.indicator_rect)?;
+        <IconWidget as Widget<Message>>::draw(&mut icon, canvas, font_manager, false)?;
+
+        self.header.draw(canvas, font_manager, caret_visible)?;
+        if self.is_expanded() {
+            self.content.draw(canvas, font_manager, caret_visible)?;
+        }
+        Ok(())
+    }
+
+    fn ime_allowed(&self) -> bool {
+        self.is_expanded() && self.content.ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
+        self.is_expanded()
+            .then(|| self.content.ime_cursor_area())
+            .flatten()
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        if self.focused {
+            Some(self.header_rect)
+        } else if self.is_expanded() {
+            self.content.focused_rect()
+        } else {
+            None
+        }
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        if self.hovered {
+            CursorIcon::Pointer
+        } else if self.is_expanded() {
+            self.content.cursor_icon()
+        } else {
+            CursorIcon::Default
+        }
+    }
+}
+
+fn merge_updates<Message>(
+    updates: impl IntoIterator<Item = WidgetUpdate<Message>>,
+) -> WidgetUpdate<Message> {
+    let mut needs_redraw = false;
+    let mut message = None;
+
+    for update in updates {
+        needs_redraw |= update.needs_redraw;
+        if message.is_none() {
+            message = update.message;
+        }
+    }
+
+    WidgetUpdate {
+        needs_redraw,
+        message,
+    }
+}
+
+fn earliest_frame(first: Option<Instant>, second: Option<Instant>) -> Option<Instant> {
+    match (first, second) {
+        (Some(first), Some(second)) => Some(first.min(second)),
+        (Some(frame), None) | (None, Some(frame)) => Some(frame),
+        (None, None) => None,
+    }
+}
+
+fn is_activation_key(key: Key<&str>) -> bool {
+    matches!(
+        key,
+        Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space)
+    )
+}

@@ -11,9 +11,10 @@ edition = "2024"
 [dependencies]
 arboard = "3.6.1"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "hdr", "ico", "jpeg", "png", "pnm", "tga", "tiff", "webp"] }
-livesplit-core = { path = "C:/Projekte/LiveSplitOne/livesplit-core", features = ["rendering"] }
+livesplit-core = { path = "C:/Projekte/LiveSplitOne/livesplit-core", features = ["auto-splitting", "rendering"] }
 livesplit-gui = { path = "livesplit-gui" }
 directories = "6.0.0"
+mime_guess = "2.0.5"
 rfd = "0.17.2"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_yaml = "0.9.34"

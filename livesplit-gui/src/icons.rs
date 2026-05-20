@@ -18,6 +18,12 @@ pub const ARROW_DOWN_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("m19 12-7 7-7-7"),
 ]);
 
+pub const CHEVRON_RIGHT_ICON: IconDefinition =
+    IconDefinition::new(&[IconElement::path("m9 18 6-6-6-6")]);
+
+pub const CHEVRON_DOWN_ICON: IconDefinition =
+    IconDefinition::new(&[IconElement::path("m6 9 6 6 6-6")]);
+
 pub const X_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M18 6 6 18"),
     IconElement::path("m6 6 12 12"),
