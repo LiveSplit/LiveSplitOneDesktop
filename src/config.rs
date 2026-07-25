@@ -11,10 +11,6 @@ use std::{
 use directories::ProjectDirs;
 use livesplit_core::{
     HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod,
-    auto_splitting::settings::{
-        List as AutoSplitterSettingsList, Map as AutoSplitterSettingsMap,
-        Value as AutoSplitterSettingValue,
-    },
     event,
     layout::{self, LayoutSettings},
     run::{
@@ -79,90 +75,6 @@ struct Splits {
 struct RememberedSplitsState {
     timing_method: Option<TimingMethod>,
     comparison: Option<String>,
-    auto_splitter_path: Option<PathBuf>,
-    auto_splitter_settings: Option<StoredAutoSplitterSettingsMap>,
-}
-
-#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
-#[serde(transparent)]
-struct StoredAutoSplitterSettingsMap(BTreeMap<String, StoredAutoSplitterSettingValue>);
-
-impl StoredAutoSplitterSettingsMap {
-    fn from_runtime(map: &AutoSplitterSettingsMap) -> Self {
-        Self(
-            map.iter()
-                .map(|(key, value)| {
-                    (
-                        key.to_owned(),
-                        StoredAutoSplitterSettingValue::from_runtime(value),
-                    )
-                })
-                .collect(),
-        )
-    }
-
-    fn to_runtime(&self) -> AutoSplitterSettingsMap {
-        let mut map = AutoSplitterSettingsMap::new();
-        for (key, value) in &self.0 {
-            map.insert(key.clone().into(), value.to_runtime());
-        }
-        map
-    }
-}
-
-#[derive(Clone, Deserialize, Serialize, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-enum StoredAutoSplitterSettingValue {
-    Map(StoredAutoSplitterSettingsMap),
-    List(Vec<StoredAutoSplitterSettingValue>),
-    Bool(bool),
-    I64(i64),
-    F64(f64),
-    String(String),
-}
-
-impl StoredAutoSplitterSettingValue {
-    fn from_runtime(value: &AutoSplitterSettingValue) -> Self {
-        match value {
-            AutoSplitterSettingValue::Map(map) => {
-                Self::Map(StoredAutoSplitterSettingsMap::from_runtime(map))
-            }
-            AutoSplitterSettingValue::List(list) => Self::List(
-                list.iter()
-                    .map(StoredAutoSplitterSettingValue::from_runtime)
-                    .collect(),
-            ),
-            AutoSplitterSettingValue::Bool(value) => Self::Bool(*value),
-            AutoSplitterSettingValue::I64(value) => Self::I64(*value),
-            AutoSplitterSettingValue::F64(value) => Self::F64(*value),
-            AutoSplitterSettingValue::String(value) => Self::String(value.to_string()),
-            _ => Self::String(format!("{value:?}")),
-        }
-    }
-
-    fn to_runtime(&self) -> AutoSplitterSettingValue {
-        match self {
-            Self::Map(map) => AutoSplitterSettingValue::Map(map.to_runtime()),
-            Self::List(list) => {
-                let mut runtime_list = AutoSplitterSettingsList::new();
-                for value in list {
-                    runtime_list.push(value.to_runtime());
-                }
-                AutoSplitterSettingValue::List(runtime_list)
-            }
-            Self::Bool(value) => AutoSplitterSettingValue::Bool(*value),
-            Self::I64(value) => AutoSplitterSettingValue::I64(*value),
-            Self::F64(value) => AutoSplitterSettingValue::F64(*value),
-            Self::String(value) => AutoSplitterSettingValue::String(value.clone().into()),
-        }
-    }
-}
-
-fn stored_auto_splitter_settings(
-    map: Option<AutoSplitterSettingsMap>,
-) -> Option<StoredAutoSplitterSettingsMap> {
-    map.filter(|map| !map.is_empty())
-        .map(|map| StoredAutoSplitterSettingsMap::from_runtime(&map))
 }
 
 impl Splits {
@@ -201,20 +113,13 @@ impl Splits {
         Some(self.remembered.entry(current).or_default())
     }
 
-    fn capture_current_state(
-        &mut self,
-        timer: &Timer,
-        auto_splitter_path: Option<PathBuf>,
-        auto_splitter_settings: Option<AutoSplitterSettingsMap>,
-    ) {
+    fn capture_current_state(&mut self, timer: &Timer) {
         let Some(state) = self.current_state_mut() else {
             return;
         };
 
         state.timing_method = Some(timer.current_timing_method());
         state.comparison = Some(timer.current_comparison().to_owned());
-        state.auto_splitter_path = auto_splitter_path;
-        state.auto_splitter_settings = stored_auto_splitter_settings(auto_splitter_settings);
     }
 
     fn apply_current_state(&self, timer: &mut Timer) {
@@ -438,20 +343,14 @@ impl Config {
         self.splits.current.is_some() && self.splits.can_save
     }
 
-    pub fn save_splits(
-        &mut self,
-        timer: &mut Timer,
-        auto_splitter_path: Option<PathBuf>,
-        auto_splitter_settings: Option<AutoSplitterSettingsMap>,
-    ) -> ConfigResult<()> {
+    pub fn save_splits(&mut self, timer: &mut Timer) -> ConfigResult<()> {
         if let Some(path) = &self.splits.current {
             let mut buffer = String::new();
             save_timer(timer, &mut buffer)?;
             fs::write(path, buffer)?;
             timer.mark_as_unmodified();
             self.splits.remove_from_history();
-            self.splits
-                .capture_current_state(timer, auto_splitter_path, auto_splitter_settings);
+            self.splits.capture_current_state(timer);
             self.splits.add_to_history(timer.run());
             self.save_config();
         }
@@ -463,8 +362,6 @@ impl Config {
         &mut self,
         timer: &mut Timer,
         path: PathBuf,
-        auto_splitter_path: Option<PathBuf>,
-        auto_splitter_settings: Option<AutoSplitterSettingsMap>,
     ) -> ConfigResult<()> {
         let mut buffer = String::new();
         save_timer(timer, &mut buffer)?;
@@ -477,8 +374,7 @@ impl Config {
 
         self.splits.can_save = true;
         self.splits.current = Some(path);
-        self.splits
-            .capture_current_state(timer, auto_splitter_path, auto_splitter_settings);
+        self.splits.capture_current_state(timer);
         self.splits.add_to_history(timer.run());
         self.save_config();
         Ok(())
@@ -547,54 +443,12 @@ impl Config {
         true
     }
 
-    pub fn current_auto_splitter_path(&self) -> Option<PathBuf> {
-        self.splits
-            .current_state()
-            .and_then(|state| state.auto_splitter_path.clone())
-    }
-
     pub fn current_splits_path(&self) -> Option<PathBuf> {
         self.splits.current.clone()
     }
 
     pub fn current_layout_path(&self) -> Option<PathBuf> {
         self.general.layout.clone()
-    }
-
-    pub fn current_auto_splitter_settings_map(&self) -> Option<AutoSplitterSettingsMap> {
-        self.splits
-            .current_state()
-            .and_then(|state| state.auto_splitter_settings.as_ref())
-            .map(StoredAutoSplitterSettingsMap::to_runtime)
-    }
-
-    pub fn set_auto_splitter_path(&mut self, auto_splitter_path: Option<PathBuf>) -> bool {
-        let Some(state) = self.splits.current_state_mut() else {
-            return false;
-        };
-        if state.auto_splitter_path == auto_splitter_path {
-            return false;
-        }
-
-        state.auto_splitter_path = auto_splitter_path;
-        true
-    }
-
-    pub fn set_auto_splitter_settings_map(
-        &mut self,
-        auto_splitter_settings: Option<AutoSplitterSettingsMap>,
-    ) -> bool {
-        let Some(state) = self.splits.current_state_mut() else {
-            return false;
-        };
-
-        let next_settings = stored_auto_splitter_settings(auto_splitter_settings);
-        if state.auto_splitter_settings == next_settings {
-            return false;
-        }
-
-        state.auto_splitter_settings = next_settings;
-        true
     }
 
     pub fn persist(&self) {
