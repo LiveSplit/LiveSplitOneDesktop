@@ -1,3 +1,4 @@
+use livesplit_gui::FrameRequest;
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, GuiResult, WindowDefinition,
     accesskit::ActionRequest,
@@ -103,8 +104,8 @@ impl WindowWidget for AboutWindow {
         }
     }
 
-    fn next_frame_at(&self) -> Option<std::time::Instant> {
-        self.root.next_frame_at()
+    fn frame_request(&self) -> FrameRequest {
+        self.root.frame_request()
     }
 
     fn render(

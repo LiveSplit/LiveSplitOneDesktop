@@ -1,4 +1,5 @@
-use std::{path::PathBuf, sync::OnceLock, time::Instant};
+use livesplit_gui::FrameRequest;
+use std::{path::PathBuf, sync::OnceLock};
 
 mod about_window;
 mod editor_common;
@@ -270,8 +271,8 @@ pub trait WindowWidget {
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand>;
 
-    fn next_frame_at(&self) -> Option<Instant> {
-        None
+    fn frame_request(&self) -> FrameRequest {
+        FrameRequest::default()
     }
 
     fn render(

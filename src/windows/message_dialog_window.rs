@@ -1,3 +1,4 @@
+use livesplit_gui::FrameRequest;
 use std::time::{Duration, Instant};
 
 use livesplit_gui::{
@@ -176,8 +177,8 @@ impl WindowWidget for MessageDialogWindow {
         update.map_message(|_| unreachable!("dialog buttons are handled above"))
     }
 
-    fn next_frame_at(&self) -> Option<std::time::Instant> {
-        self.root.next_frame_at()
+    fn frame_request(&self) -> FrameRequest {
+        self.root.frame_request()
     }
 
     fn render(

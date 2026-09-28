@@ -1,6 +1,8 @@
 pub mod accessibility;
 mod application;
 mod drawing;
+mod frame;
+pub use frame::FrameRequest;
 pub mod icons;
 mod popup_runtime;
 mod rendering;

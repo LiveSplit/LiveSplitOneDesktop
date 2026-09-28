@@ -1,4 +1,4 @@
-use std::time::Instant;
+use crate::FrameRequest;
 
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, FontMgr, Rect};
@@ -122,8 +122,8 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
         self.root.should_dispatch_tab_to_focused_child(backwards)
     }
 
-    fn next_frame_at(&self) -> Option<Instant> {
-        self.root.next_frame_at()
+    fn frame_request(&self) -> FrameRequest {
+        self.root.frame_request()
     }
 
     fn measure(

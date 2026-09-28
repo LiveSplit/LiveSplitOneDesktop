@@ -1,4 +1,5 @@
 use super::*;
+use livesplit_gui::FrameRequest;
 
 // These helpers define the outer shell chrome of the splits editor: the fixed
 // metadata/body/footer layout, the side action rails, and the tiny utility
@@ -260,8 +261,8 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         self.child.advance_focus_within(backwards)
     }
 
-    fn next_frame_at(&self) -> Option<std::time::Instant> {
-        self.child.next_frame_at()
+    fn frame_request(&self) -> FrameRequest {
+        self.child.frame_request()
     }
 
     fn measure(
@@ -464,8 +465,8 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         self.button.advance_focus_within(backwards)
     }
 
-    fn next_frame_at(&self) -> Option<std::time::Instant> {
-        self.button.next_frame_at()
+    fn frame_request(&self) -> FrameRequest {
+        self.button.frame_request()
     }
 
     fn measure(

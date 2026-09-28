@@ -16,6 +16,8 @@ use winit::{
 #[cfg(target_os = "windows")]
 mod d3d;
 #[cfg(target_os = "windows")]
+mod frame_wait;
+#[cfg(target_os = "windows")]
 mod layered;
 mod software;
 #[cfg(test)]
@@ -124,6 +126,34 @@ pub(crate) struct Presenter {
 }
 
 impl Presenter {
+    pub(crate) fn is_gpu(&self) -> bool {
+        match self.backend {
+            #[cfg(target_os = "windows")]
+            Some(Backend::Gpu(_)) => true,
+            _ => false,
+        }
+    }
+
+    /// Nonblocking admission for every GPU frame, including input/OS redraws.
+    /// The acquired slot stays reserved until presentation; repeated event-loop
+    /// passes cannot consume a second DXGI notification for the same frame.
+    pub(crate) fn frame_ready(&mut self) -> GuiResult<bool> {
+        #[cfg(target_os = "windows")]
+        if let Some(Backend::Gpu(gpu)) = &mut self.backend {
+            match gpu.frame_ready() {
+                Ok(ready) => return Ok(ready),
+                Err(error) => {
+                    eprintln!(
+                        "[rendering] {:?}: frame pacing failed; falling back: {error}",
+                        self.window.id()
+                    );
+                    self.use_software()?;
+                }
+            }
+        }
+        Ok(true)
+    }
+
     fn use_software(&mut self) -> GuiResult<()> {
         // Detach the composition target before changing native styles. Keeping
         // a stale visual attached would hide successfully rendered GDI frames.

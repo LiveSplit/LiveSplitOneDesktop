@@ -1,3 +1,4 @@
+use crate::FrameRequest;
 use std::time::Instant;
 
 use accesskit::{ActionRequest, NodeId};
@@ -145,8 +146,8 @@ pub trait Widget<Message = ()> {
         false
     }
 
-    fn next_frame_at(&self) -> Option<Instant> {
-        None
+    fn frame_request(&self) -> FrameRequest {
+        FrameRequest::default()
     }
 
     fn measure(

@@ -1,4 +1,5 @@
-use std::{cell::RefCell, rc::Rc, time::Instant};
+use crate::FrameRequest;
+use std::{cell::RefCell, rc::Rc};
 
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
 use skia_safe::{Canvas, Color, Contains, FontMgr, Point, Rect};
@@ -439,8 +440,10 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             && self.content.should_dispatch_tab_to_focused_child(backwards)
     }
 
-    fn next_frame_at(&self) -> Option<Instant> {
-        earliest_frame(self.header.next_frame_at(), self.content.next_frame_at())
+    fn frame_request(&self) -> FrameRequest {
+        self.header
+            .frame_request()
+            .merge(self.content.frame_request())
     }
 
     fn measure(
@@ -606,14 +609,6 @@ fn merge_updates<Message>(
     WidgetUpdate {
         needs_redraw,
         message,
-    }
-}
-
-fn earliest_frame(first: Option<Instant>, second: Option<Instant>) -> Option<Instant> {
-    match (first, second) {
-        (Some(first), Some(second)) => Some(first.min(second)),
-        (Some(frame), None) | (None, Some(frame)) => Some(frame),
-        (None, None) => None,
     }
 }
 

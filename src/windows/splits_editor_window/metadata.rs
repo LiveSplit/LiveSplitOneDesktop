@@ -1,4 +1,5 @@
 use super::*;
+use livesplit_gui::FrameRequest;
 
 // Metadata editing is a self-contained vertical slice: input chrome, the game
 // icon card, and the simple two-row layout all move together. Pulling them into
@@ -243,8 +244,8 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         self.card.advance_focus_within(backwards)
     }
 
-    fn next_frame_at(&self) -> Option<std::time::Instant> {
-        self.card.next_frame_at()
+    fn frame_request(&self) -> FrameRequest {
+        self.card.frame_request()
     }
 
     fn measure(

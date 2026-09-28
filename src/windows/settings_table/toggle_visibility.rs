@@ -1,4 +1,5 @@
 use super::*;
+use livesplit_gui::FrameRequest;
 
 pub(super) struct ToggleVisibility<Message> {
     visible: ToggleHandle,
@@ -79,10 +80,12 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         self.is_visible() && self.child.advance_focus_within(backwards)
     }
 
-    fn next_frame_at(&self) -> Option<std::time::Instant> {
-        self.is_visible()
-            .then(|| self.child.next_frame_at())
-            .flatten()
+    fn frame_request(&self) -> FrameRequest {
+        if self.is_visible() {
+            self.child.frame_request()
+        } else {
+            FrameRequest::default()
+        }
     }
 
     fn measure(

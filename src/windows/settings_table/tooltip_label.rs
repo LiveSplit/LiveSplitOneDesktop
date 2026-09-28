@@ -1,4 +1,5 @@
 use super::*;
+use livesplit_gui::FrameRequest;
 
 pub(super) enum TooltipLabel<Message> {
     Plain(Align<Message>),
@@ -78,10 +79,10 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         }
     }
 
-    fn next_frame_at(&self) -> Option<std::time::Instant> {
+    fn frame_request(&self) -> FrameRequest {
         match self {
-            Self::Plain(widget) => widget.next_frame_at(),
-            Self::WithTooltip(widget) => widget.next_frame_at(),
+            Self::Plain(widget) => widget.frame_request(),
+            Self::WithTooltip(widget) => widget.frame_request(),
         }
     }
 
