@@ -2248,12 +2248,14 @@ dependencies = [
  "accesskit",
  "accesskit_winit",
  "arboard",
+ "bytemuck",
  "livesplit-core",
  "skia-safe",
  "softbuffer",
  "svgtypes",
  "taffy",
  "unicode-segmentation",
+ "windows",
  "windows-sys 0.61.2",
  "winit",
 ]
@@ -3758,6 +3760,7 @@ checksum = "1ecfc54fcd40dc5dea15dd2a84f8422cdb0f76c6a51ebb8835ce0b7ef590a21f"
 dependencies = [
  "bitflags 2.13.2",
  "skia-bindings",
+ "windows",
 ]
 
 [[package]]

@@ -1,0 +1,209 @@
+//! Presentation owns native resources; widgets only ever see a Skia canvas.
+//!
+//! Windows normally renders into D3D12 swap-chain buffers. Other platforms and
+//! machines without a usable GPU draw directly into software presentation memory.
+//! Keeping the fallback here also means a lost GPU never requires rebuilding UI state.
+
+use crate::GuiResult;
+use skia_safe::Canvas;
+use softbuffer::Context;
+use std::{cell::RefCell, io, rc::Rc};
+use winit::{
+    event_loop::OwnedDisplayHandle,
+    window::{Window, WindowAttributes},
+};
+
+#[cfg(target_os = "windows")]
+mod d3d;
+#[cfg(target_os = "windows")]
+mod layered;
+mod software;
+#[cfg(test)]
+mod tests;
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+pub(crate) use windows::window_hwnd;
+
+pub(crate) struct RenderContext {
+    display: OwnedDisplayHandle,
+    // Lazy initialization lets a working GPU renderer run without requiring a
+    // software display connection or allocating GDI resources for every window.
+    software: Rc<RefCell<Option<Context<OwnedDisplayHandle>>>>,
+    #[cfg(target_os = "windows")]
+    gpu: Option<Rc<RefCell<d3d::Device>>>,
+}
+
+impl RenderContext {
+    pub(crate) fn new(display: OwnedDisplayHandle) -> Self {
+        #[cfg(target_os = "windows")]
+        let gpu = if std::env::var_os("LIVESPLIT_RENDERER").is_some_and(|v| v == "software") {
+            eprintln!("[rendering] software renderer requested by LIVESPLIT_RENDERER");
+            None
+        } else {
+            match d3d::Device::new() {
+                Ok(device) => Some(Rc::new(RefCell::new(device))),
+                Err(error) => {
+                    eprintln!("[rendering] D3D12 initialization failed; using software: {error}");
+                    None
+                }
+            }
+        };
+        Self {
+            display,
+            software: Rc::new(RefCell::new(None)),
+            #[cfg(target_os = "windows")]
+            gpu,
+        }
+    }
+
+    pub(crate) fn window_attributes(&self, attributes: WindowAttributes) -> WindowAttributes {
+        #[cfg(target_os = "windows")]
+        {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            // Set this before HWND creation so DWM does not allocate an unused
+            // redirection bitmap. Recovery uses a layered bitmap because this
+            // creation-time style cannot subsequently be removed from the HWND.
+            attributes.with_no_redirection_bitmap(self.gpu.is_some())
+        }
+        #[cfg(not(target_os = "windows"))]
+        attributes
+    }
+
+    pub(crate) fn create_presenter(
+        &self,
+        window: Rc<Window>,
+        transparent: bool,
+    ) -> GuiResult<Presenter> {
+        let mut presenter = Presenter {
+            backend: None,
+            window,
+            display: self.display.clone(),
+            software: self.software.clone(),
+            transparent,
+            size: (0, 0),
+        };
+        #[cfg(target_os = "windows")]
+        if let Some(device) = &self.gpu {
+            match d3d::Presenter::new(device.clone(), presenter.window.clone(), transparent) {
+                Ok(gpu) => {
+                    eprintln!(
+                        "[rendering] {:?}: D3D12 / DirectComposition (alpha={transparent})",
+                        presenter.window.id()
+                    );
+                    presenter.backend = Some(Backend::Gpu(gpu));
+                }
+                Err(error) => eprintln!(
+                    "[rendering] {:?}: GPU window initialization failed: {error}",
+                    presenter.window.id()
+                ),
+            }
+        }
+        if presenter.backend.is_none() {
+            presenter.use_software()?;
+        }
+        Ok(presenter)
+    }
+}
+
+enum Backend {
+    #[cfg(target_os = "windows")]
+    Gpu(d3d::Presenter),
+    Software(software::Presenter),
+}
+
+pub(crate) struct Presenter {
+    // Drop presentation resources before the final Rc<Window>: DXGI/DComp/GDI
+    // resources must never outlive the HWND to which they are attached.
+    backend: Option<Backend>,
+    window: Rc<Window>,
+    display: OwnedDisplayHandle,
+    software: Rc<RefCell<Option<Context<OwnedDisplayHandle>>>>,
+    transparent: bool,
+    size: (u32, u32),
+}
+
+impl Presenter {
+    fn use_software(&mut self) -> GuiResult<()> {
+        // Detach the composition target before changing native styles. Keeping
+        // a stale visual attached would hide successfully rendered GDI frames.
+        self.backend.take();
+        let mut context = self.software.borrow_mut();
+        if context.is_none() {
+            *context = Some(Context::new(self.display.clone())?);
+        }
+        let mut software = software::Presenter::new(
+            context.as_ref().unwrap(),
+            self.window.clone(),
+            self.transparent,
+        )?;
+        software.resize(self.size.0, self.size.1)?;
+        self.backend = Some(Backend::Software(software));
+        eprintln!(
+            "[rendering] {:?}: direct software rendering (alpha={})",
+            self.window.id(),
+            self.transparent
+        );
+        Ok(())
+    }
+
+    pub(crate) fn resize(&mut self, width: u32, height: u32) -> GuiResult<()> {
+        validate_size(width, height)?;
+        if self.size == (width, height) {
+            return Ok(());
+        }
+        self.size = (width, height);
+        match self.backend.as_mut().unwrap() {
+            #[cfg(target_os = "windows")]
+            Backend::Gpu(gpu) => {
+                if let Err(error) = gpu.resize(width, height) {
+                    eprintln!(
+                        "[rendering] {:?}: GPU resize failed; falling back: {error}",
+                        self.window.id()
+                    );
+                    self.use_software()?;
+                }
+            }
+            Backend::Software(software) => software.resize(width, height)?,
+        }
+        Ok(())
+    }
+
+    pub(crate) fn render<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+        match self.backend.as_mut().unwrap() {
+            #[cfg(target_os = "windows")]
+            Backend::Gpu(gpu) => {
+                // Propagate application drawing errors unchanged. Only a native
+                // presentation failure should switch backends, and a FnOnce draw
+                // callback must never be replayed after it changed application state.
+                let result = gpu.draw(draw)?;
+                if let Err(error) = gpu.present() {
+                    eprintln!(
+                        "[rendering] {:?}: GPU presentation failed; falling back: {error}",
+                        self.window.id()
+                    );
+                    self.use_software()?;
+                    self.window.request_redraw();
+                }
+                Ok(result)
+            }
+            Backend::Software(software) => software.render(draw),
+        }
+    }
+}
+
+fn validate_size(width: u32, height: u32) -> GuiResult<()> {
+    if width > i32::MAX as u32
+        || height > i32::MAX as u32
+        || (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|n| n.checked_mul(4))
+            .is_none_or(|n| n > isize::MAX as usize)
+    {
+        return Err(io::Error::other(format!(
+            "render target size is out of range: {width}x{height}"
+        ))
+        .into());
+    }
+    Ok(())
+}

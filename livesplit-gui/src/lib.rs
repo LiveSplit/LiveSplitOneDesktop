@@ -3,6 +3,7 @@ mod application;
 mod drawing;
 pub mod icons;
 mod popup_runtime;
+mod rendering;
 pub mod text_input;
 mod text_layout;
 pub mod theme;

@@ -7,6 +7,7 @@ edition = "2024"
 accesskit = "0.24.0"
 accesskit_winit = "0.32.2"
 arboard = "3.6.1"
+bytemuck = "1.25.0"
 livesplit-core = { workspace = true }
 skia-safe = { version = "0.97.0", features = ["textlayout"] }
 softbuffer = "0.4.8"
@@ -17,3 +18,12 @@ winit = "0.30.13"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+
+# Match skia-safe's windows-rs version: its D3D resource wrappers cross this API boundary.
+[target.'cfg(target_os = "windows")'.dependencies.skia-safe]
+version = "0.97.0"
+features = ["d3d"]
+
+[target.'cfg(target_os = "windows")'.dependencies.windows]
+version = "0.62.2"
+features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D12", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Security", "Win32_System_Threading"]
