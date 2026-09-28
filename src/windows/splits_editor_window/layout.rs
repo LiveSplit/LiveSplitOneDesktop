@@ -64,17 +64,17 @@ fn splits_editor_main_area(
 }
 
 pub(super) fn build_active_side_panel(
-    tab: SplitsEditorTab,
+    kind: SplitsEditorSidePanelKind,
     buttons: SegmentActionHandles,
     comparisons_menu: PopupMenuHandle,
     cleaning_menu: PopupMenuHandle,
 ) -> Padding<SplitsEditorAction> {
-    match tab {
-        SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => {
+    match kind {
+        SplitsEditorSidePanelKind::Segments => {
             splits_editor_action_column(buttons, comparisons_menu, cleaning_menu)
         }
-        SplitsEditorTab::Variables => variables_action_column(),
-        SplitsEditorTab::AutoSplitter => empty_action_column(),
+        SplitsEditorSidePanelKind::Variables => variables_action_column(),
+        SplitsEditorSidePanelKind::Empty => empty_action_column(),
     }
 }
 
@@ -130,6 +130,14 @@ fn splits_editor_action_column(
             .push(enabled_side_button(
                 SplitsEditorAction::MoveSegmentsDown,
                 buttons.move_down,
+            ))
+            .push(enabled_side_button(
+                SplitsEditorAction::CreateGroup,
+                buttons.create_group,
+            ))
+            .push(enabled_side_button(
+                SplitsEditorAction::RemoveGroup,
+                buttons.remove_group,
             ))
             .push(popup_side_button(
                 SplitsEditorAction::OpenComparisonsMenu,

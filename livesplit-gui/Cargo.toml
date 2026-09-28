@@ -7,7 +7,7 @@ edition = "2024"
 accesskit = "0.24.0"
 accesskit_winit = "0.32.2"
 arboard = "3.6.1"
-livesplit-core = { path = "C:/Projekte/LiveSplitOne/livesplit-core", features = ["rendering"] }
+livesplit-core = { workspace = true }
 skia-safe = { version = "0.97.0", features = ["textlayout"] }
 softbuffer = "0.4.8"
 svgtypes = "0.16.1"

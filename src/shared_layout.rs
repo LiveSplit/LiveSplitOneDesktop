@@ -93,11 +93,36 @@ impl LayoutSession {
         };
     }
 
-    fn settings(&self) -> LayoutSettings {
-        match self {
-            Self::Closed(layout) => layout.settings(),
-            Self::Open { editor, .. } => editor.settings(),
+    fn settings(&mut self) -> LayoutSettings {
+        self.with_layout(|layout| layout.settings())
+    }
+
+    fn with_layout<R>(&mut self, f: impl FnOnce(&mut Layout) -> R) -> R {
+        if let Self::Closed(layout) = self {
+            return f(layout);
         }
+        // Core exposes the edited layout only through close(). Temporarily
+        // round-trip ownership for save/scroll operations, preserving selection
+        // and the original cancel snapshot. This never runs on frame updates.
+        let Self::Open {
+            committed_layout,
+            editor,
+        } = std::mem::replace(self, Self::Closed(Layout::default()))
+        else {
+            unreachable!()
+        };
+        let selected = editor
+            .state(&mut ImageCache::new(), Lang::English)
+            .selected_component;
+        let mut layout = editor.close();
+        let result = f(&mut layout);
+        let mut editor = Box::new(LayoutEditor::new(layout).expect("edited layout is non-empty"));
+        editor.select(selected as usize);
+        *self = Self::Open {
+            committed_layout,
+            editor,
+        };
+        result
     }
 
     fn try_with_editor_mut<R>(&mut self, f: impl FnOnce(&mut LayoutEditor) -> R) -> Option<R> {
@@ -127,17 +152,11 @@ impl LayoutSession {
     }
 
     fn scroll_up(&mut self) {
-        match self {
-            Self::Closed(layout) => layout.scroll_up(),
-            Self::Open { editor, .. } => editor.scroll_up(),
-        }
+        self.with_layout(Layout::scroll_up);
     }
 
     fn scroll_down(&mut self) {
-        match self {
-            Self::Closed(layout) => layout.scroll_down(),
-            Self::Open { editor, .. } => editor.scroll_down(),
-        }
+        self.with_layout(Layout::scroll_down);
     }
 }
 
@@ -184,7 +203,7 @@ impl SharedLayout {
     }
 
     pub fn settings(&self) -> LayoutSettings {
-        self.0.borrow().session.settings()
+        self.0.borrow_mut().session.settings()
     }
 
     pub fn try_with_editor_mut<R>(&self, f: impl FnOnce(&mut LayoutEditor) -> R) -> Option<R> {
@@ -268,4 +287,43 @@ fn window_sizes_equivalent(
     };
 
     (left.width - right.width).abs() <= tolerance && (left.height - right.height).abs() <= tolerance
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_and_scroll_keep_editor_selection_and_cancel_snapshot() {
+        let shared = SharedLayout::new(
+            Layout::default_layout(Lang::English),
+            LogicalSize::new(300.0, 500.0),
+        );
+        let original_count = shared.settings().components.len();
+        shared.open_editor();
+        shared.try_with_editor_mut(|editor| {
+            editor.select(1);
+            editor.duplicate_component();
+        });
+        let selected = shared
+            .try_with_editor_mut(|editor| {
+                editor
+                    .state(&mut ImageCache::new(), Lang::English)
+                    .selected_component
+            })
+            .unwrap();
+        assert_eq!(shared.settings().components.len(), original_count + 1);
+        shared.scroll_down();
+        shared.scroll_up();
+        assert_eq!(
+            shared
+                .try_with_editor_mut(|editor| editor
+                    .state(&mut ImageCache::new(), Lang::English)
+                    .selected_component)
+                .unwrap(),
+            selected
+        );
+        shared.close_editor_and_discard();
+        assert_eq!(shared.settings().components.len(), original_count);
+    }
 }

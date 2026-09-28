@@ -23,7 +23,7 @@ use livesplit_gui::{
 
 use livesplit_core::{
     HotkeyConfig, Lang, Run, TimingMethod,
-    run::editor::{CleanUp as SumOfBestCleanUp, OwnedPotentialCleanUp},
+    run::editor::cleaning::{CleanUp as SumOfBestCleanUp, SumOfBestCleaner},
 };
 
 #[cfg(target_os = "windows")]
@@ -108,9 +108,32 @@ pub enum SumOfBestCleaningDecision {
 
 #[derive(Default)]
 pub struct SumOfBestCleaningState {
-    pub skipped: Vec<SumOfBestCleanUp>,
-    pub current: Option<OwnedPotentialCleanUp>,
+    initial_run: Option<Run>,
+    pub decisions: Vec<bool>,
+    pub current: Option<(String, SumOfBestCleanUp)>,
     pub saw_any_potential_clean_up: bool,
+}
+
+impl SumOfBestCleaningState {
+    pub fn next(&mut self, run: &Run, lang: Lang) -> Option<(String, SumOfBestCleanUp)> {
+        // The public cleaner borrows its run and its tokens have no equality
+        // implementation. Replay decisions against a frozen snapshot to resume
+        // across asynchronous dialogs without self-references or comparing
+        // localized descriptions. Replaying accepted removals also preserves
+        // the cleaner's traversal when a removal affects later predictions.
+        // This work happens only on dialog responses, never on frame updates.
+        let mut replay = self.initial_run.get_or_insert_with(|| run.clone()).clone();
+        let mut cleaner = SumOfBestCleaner::new(&mut replay, lang);
+        for &apply in &self.decisions {
+            let potential = cleaner.next_potential_clean_up()?;
+            if apply {
+                let clean_up = potential.into();
+                cleaner.apply(clean_up);
+            }
+        }
+        let potential = cleaner.next_potential_clean_up()?;
+        Some((potential.to_string(), potential.into()))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -329,4 +352,41 @@ pub fn with_main_window_icon(attributes: WindowAttributes) -> WindowAttributes {
 
 pub fn current_window_theme() -> Option<Theme> {
     current_theme_preference().to_window_theme()
+}
+
+#[cfg(test)]
+mod cleaning_tests {
+    use super::*;
+    use livesplit_core::{Segment, Time, TimeSpan};
+
+    #[test]
+    fn replay_retains_skipped_entries_after_applying_later_cleanup() {
+        let mut run = Run::new();
+        for name in ["A", "B"] {
+            let mut segment = Segment::new(name);
+            segment.set_best_segment_time(
+                Time::new().with_real_time(Some(TimeSpan::from_seconds(10.0))),
+            );
+            run.push_segment(segment);
+        }
+        for (attempt, duration) in [(1, 5.0), (2, 6.0)] {
+            run.segment_mut(0)
+                .segment_history_mut()
+                .insert(attempt, Time::new());
+            run.segment_mut(1).segment_history_mut().insert(
+                attempt,
+                Time::new().with_real_time(Some(TimeSpan::from_seconds(duration))),
+            );
+        }
+        let mut state = SumOfBestCleaningState::default();
+        let first = state.next(&run, Lang::English).unwrap();
+        state.decisions.push(false);
+        let second = state.next(&run, Lang::English).unwrap();
+        assert_ne!(first.0, second.0);
+        SumOfBestCleaner::new(&mut run, Lang::English).apply(second.1);
+        state.decisions.push(true);
+        assert!(state.next(&run, Lang::English).is_none());
+        assert!(run.segment(1).segment_history().get(1).is_some());
+        assert!(run.segment(1).segment_history().get(2).is_none());
+    }
 }

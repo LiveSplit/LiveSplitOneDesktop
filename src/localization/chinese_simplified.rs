@@ -2,6 +2,12 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::CreateGroup => "建立群组",
+        Label::RemoveGroup => "移除群组",
+        Label::SubsplitDisplayModeFlat => "平铺",
+        Label::SubsplitDisplayModeCurrentGroupExpanded => "当前分组展开",
+        Label::SubsplitDisplayModeAllGroupsExpanded => "全部分组展开",
+
         Label::Yes => "是",
         Label::No => "否",
         Label::Ok => "确定",

@@ -10,8 +10,7 @@ use std::{
 
 use directories::ProjectDirs;
 use livesplit_core::{
-    HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod,
-    event,
+    HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod, event,
     layout::{self, LayoutSettings},
     run::{
         LinkedLayout,
@@ -28,7 +27,7 @@ use crate::{appearance::ThemePreference, constants, localization};
 // of the app from depending on RefCell's borrow API directly. That keeps the
 // mutation boundary explicit at call sites, which is enough to remove the
 // FIXME without forcing a larger ownership rewrite through the window layer.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct SharedConfig(Rc<RefCell<Config>>);
 
 impl SharedConfig {
@@ -358,11 +357,7 @@ impl Config {
         Ok(())
     }
 
-    pub fn save_splits_as(
-        &mut self,
-        timer: &mut Timer,
-        path: PathBuf,
-    ) -> ConfigResult<()> {
+    pub fn save_splits_as(&mut self, timer: &mut Timer, path: PathBuf) -> ConfigResult<()> {
         let mut buffer = String::new();
         save_timer(timer, &mut buffer)?;
         fs::write(&path, buffer)?;

@@ -2,6 +2,12 @@ use super::Label;
 
 pub(super) fn resolve(label: Label) -> &'static str {
     match label {
+        Label::CreateGroup => "Gruppe erstellen",
+        Label::RemoveGroup => "Gruppe entfernen",
+        Label::SubsplitDisplayModeFlat => "Flach",
+        Label::SubsplitDisplayModeCurrentGroupExpanded => "Aktuelle Gruppe erweitert",
+        Label::SubsplitDisplayModeAllGroupsExpanded => "Alle Gruppen erweitert",
+
         Label::Ok => "OK",
         Label::Cancel => "Abbrechen",
         Label::Yes => "Ja",

@@ -2,6 +2,12 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::CreateGroup => "그룹 만들기",
+        Label::RemoveGroup => "그룹 해제",
+        Label::SubsplitDisplayModeFlat => "플랫",
+        Label::SubsplitDisplayModeCurrentGroupExpanded => "현재 그룹 펼침",
+        Label::SubsplitDisplayModeAllGroupsExpanded => "모든 그룹 펼침",
+
         Label::Yes => "예",
         Label::No => "아니요",
         Label::Ok => "확인",
