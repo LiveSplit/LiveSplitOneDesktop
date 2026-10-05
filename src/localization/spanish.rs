@@ -30,6 +30,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SaveOnResetDescription => {
             "Determina si los splits se guardan automáticamente al reiniciar el temporizador."
         }
+        Label::HardwareAcceleration => "Usar aceleración por hardware",
+        Label::HardwareAccelerationDescription => {
+            "Usa la GPU para el renderizado. Desactiva esta opción para reducir el uso de memoria o solucionar problemas gráficos."
+        }
+        Label::RestartRequired => "Requiere reiniciar",
         Label::GeneralHeading => "General",
         Label::HotkeysHeading => "Atajos de teclado",
         Label::InvalidHotkeyTitle => "Atajo no válido",

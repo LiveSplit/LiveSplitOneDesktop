@@ -32,6 +32,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SaveOnResetDescription => {
             "タイマーをリセットしたときにスプリットを自動的に保存するかどうかを決定します。"
         }
+        Label::HardwareAcceleration => "ハードウェアアクセラレーションを使用",
+        Label::HardwareAccelerationDescription => {
+            "描画にGPUを使用します。メモリ使用量を減らす場合やグラフィックスの問題を解決する場合は無効にしてください。"
+        }
+        Label::RestartRequired => "再起動が必要です",
         Label::GeneralHeading => "一般",
         Label::HotkeysHeading => "ホットキー",
         Label::InvalidHotkeyTitle => "無効なホットキー",

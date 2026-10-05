@@ -37,10 +37,15 @@ pub(crate) struct RenderContext {
 }
 
 impl RenderContext {
-    pub(crate) fn new(display: OwnedDisplayHandle) -> Self {
+    pub(crate) fn new(display: OwnedDisplayHandle, hardware_acceleration: bool) -> Self {
+        #[cfg(not(target_os = "windows"))]
+        let _ = hardware_acceleration;
         #[cfg(target_os = "windows")]
-        let gpu = if std::env::var_os("LIVESPLIT_RENDERER").is_some_and(|v| v == "software") {
-            eprintln!("[rendering] software renderer requested by LIVESPLIT_RENDERER");
+        let gpu = if !hardware_acceleration {
+            // Decide before creating the device or any windows. Switching an
+            // existing HWND would need native-style recovery, and releasing a
+            // live device does not necessarily reclaim driver startup caches.
+            eprintln!("[rendering] hardware acceleration disabled in settings; using software");
             None
         } else {
             match d3d::Device::new() {

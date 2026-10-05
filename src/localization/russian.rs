@@ -30,6 +30,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SaveOnResetDescription => {
             "Определяет, следует ли автоматически сохранять сплиты при сбросе таймера."
         }
+        Label::HardwareAcceleration => "Использовать аппаратное ускорение",
+        Label::HardwareAccelerationDescription => {
+            "Использует GPU для отрисовки. Отключите, чтобы снизить использование памяти или устранить проблемы с графикой."
+        }
+        Label::RestartRequired => "Требуется перезапуск",
         Label::GeneralHeading => "Общие",
         Label::HotkeysHeading => "Горячие клавиши",
         Label::InvalidHotkeyTitle => "Недопустимая горячая клавиша",

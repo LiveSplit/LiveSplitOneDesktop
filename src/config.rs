@@ -143,6 +143,7 @@ struct General {
     can_save_layout: bool,
     lang: Option<String>,
     theme: Option<ThemePreference>,
+    hardware_acceleration: Option<bool>,
     #[serde(default)]
     always_on_top: bool,
     #[serde(default)]
@@ -221,6 +222,10 @@ impl Config {
         self.general.theme.unwrap_or_default()
     }
 
+    pub fn hardware_acceleration(&self) -> bool {
+        self.general.hardware_acceleration.unwrap_or(true)
+    }
+
     pub const fn always_on_top(&self) -> bool {
         self.general.always_on_top
     }
@@ -256,12 +261,14 @@ impl Config {
         theme: ThemePreference,
         always_on_top: bool,
         save_on_reset: bool,
+        hardware_acceleration: bool,
     ) {
         self.hotkeys = hotkeys;
         self.general.lang = localization::get_locale_opt(lang).map(str::to_owned);
         self.general.theme = (theme != ThemePreference::Automatic).then_some(theme);
         self.general.always_on_top = always_on_top;
         self.general.save_on_reset = save_on_reset;
+        self.general.hardware_acceleration = Some(hardware_acceleration);
         self.save_config();
     }
 

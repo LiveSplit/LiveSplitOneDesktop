@@ -30,6 +30,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SaveOnResetDescription => {
             "Określa, czy automatycznie zapisywać splity podczas resetowania timera."
         }
+        Label::HardwareAcceleration => "Używaj przyspieszenia sprzętowego",
+        Label::HardwareAccelerationDescription => {
+            "Używa GPU do renderowania. Wyłącz, aby zmniejszyć zużycie pamięci lub rozwiązać problemy z grafiką."
+        }
+        Label::RestartRequired => "Wymagane ponowne uruchomienie",
         Label::GeneralHeading => "Ogólne",
         Label::HotkeysHeading => "Skróty klawiszowe",
         Label::InvalidHotkeyTitle => "Nieprawidłowy skrót",

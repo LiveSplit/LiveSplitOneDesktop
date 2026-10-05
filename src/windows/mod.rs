@@ -263,6 +263,7 @@ pub enum AppCommand {
         theme: ThemePreference,
         always_on_top: bool,
         save_on_reset: bool,
+        hardware_acceleration: bool,
     },
 }
 

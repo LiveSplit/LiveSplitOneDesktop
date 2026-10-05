@@ -32,6 +32,11 @@ pub(super) fn resolve(label: Label) -> &'static str {
         Label::SaveOnResetDescription => {
             "Legt fest, ob die Splits beim Zurücksetzen des Timers automatisch gespeichert werden."
         }
+        Label::HardwareAcceleration => "Hardwarebeschleunigung verwenden",
+        Label::HardwareAccelerationDescription => {
+            "Verwendet die GPU zum Rendern. Deaktivieren, um den Arbeitsspeicherverbrauch zu senken oder Grafikprobleme zu beheben."
+        }
+        Label::RestartRequired => "Neustart erforderlich",
         Label::GeneralHeading => "Allgemein",
         Label::HotkeysHeading => "Tastenkürzel",
         Label::InvalidHotkeyTitle => "Ungültiger Hotkey",

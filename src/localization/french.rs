@@ -30,6 +30,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SaveOnResetDescription => {
             "Détermine s’il faut enregistrer automatiquement les splits lors de la réinitialisation du minuteur."
         }
+        Label::HardwareAcceleration => "Utiliser l’accélération matérielle",
+        Label::HardwareAccelerationDescription => {
+            "Utilise le GPU pour le rendu. Désactivez cette option pour réduire l’utilisation de la mémoire ou résoudre des problèmes graphiques."
+        }
+        Label::RestartRequired => "Redémarrage nécessaire",
         Label::GeneralHeading => "Général",
         Label::HotkeysHeading => "Raccourcis",
         Label::InvalidHotkeyTitle => "Raccourci invalide",

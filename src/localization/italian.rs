@@ -30,6 +30,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SaveOnResetDescription => {
             "Determina se salvare automaticamente gli split quando si resetta il timer."
         }
+        Label::HardwareAcceleration => "Usa accelerazione hardware",
+        Label::HardwareAccelerationDescription => {
+            "Usa la GPU per il rendering. Disattiva questa opzione per ridurre l’uso della memoria o risolvere problemi grafici."
+        }
+        Label::RestartRequired => "Riavvio necessario",
         Label::GeneralHeading => "Generale",
         Label::HotkeysHeading => "Scorciatoie",
         Label::InvalidHotkeyTitle => "Tasto rapido non valido",

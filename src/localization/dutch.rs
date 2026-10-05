@@ -32,6 +32,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SaveOnResetDescription => {
             "Bepaalt of de splits automatisch worden opgeslagen bij het resetten van de timer."
         }
+        Label::HardwareAcceleration => "Hardwareversnelling gebruiken",
+        Label::HardwareAccelerationDescription => {
+            "Gebruikt de GPU voor de weergave. Schakel dit uit om het geheugengebruik te verminderen of grafische problemen op te lossen."
+        }
+        Label::RestartRequired => "Herstart vereist",
         Label::GeneralHeading => "Algemeen",
         Label::HotkeysHeading => "Sneltoetsen",
         Label::InvalidHotkeyTitle => "Ongeldige sneltoets",

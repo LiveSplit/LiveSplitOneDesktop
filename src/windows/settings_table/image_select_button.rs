@@ -97,12 +97,17 @@ impl<Message> Widget<Message> for ImageSelectButtonWidget {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
         match event {
             WidgetEvent::CursorMoved { position, .. } => {
+                // Pointer coordinates are needed for clicks, but only entering
+                // or leaving the hover state changes the pixels. Repainting on
+                // every move redraws the whole scroll panel at mouse poll rate.
+                let was_hovered = self.contains_cursor();
                 self.cursor_position = position;
-                WidgetUpdate::redraw()
+                WidgetUpdate::redraw_if(was_hovered != self.contains_cursor())
             }
             WidgetEvent::CursorLeft => {
+                let was_hovered = self.contains_cursor();
                 self.cursor_position = Point::new(-1.0, -1.0);
-                WidgetUpdate::redraw()
+                WidgetUpdate::redraw_if(was_hovered)
             }
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,

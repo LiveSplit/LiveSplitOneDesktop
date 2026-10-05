@@ -28,6 +28,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::AlwaysOnTopDescription => "使窗口始终位于其他窗口之上。",
         Label::SaveOnReset => "重設時儲存",
         Label::SaveOnResetDescription => "決定在重設計時器時是否自動儲存分段。",
+        Label::HardwareAcceleration => "使用硬體加速",
+        Label::HardwareAccelerationDescription => {
+            "使用 GPU 進行算繪。關閉此選項可減少記憶體使用量或排查圖形問題。"
+        }
+        Label::RestartRequired => "需要重新啟動",
         Label::GeneralHeading => "常规",
         Label::HotkeysHeading => "热键",
         Label::InvalidHotkeyTitle => "无效热键",

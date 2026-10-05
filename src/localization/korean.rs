@@ -30,6 +30,11 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::SaveOnResetDescription => {
             "타이머를 리셋할 때 스플릿을 자동으로 저장할지 여부를 결정합니다."
         }
+        Label::HardwareAcceleration => "하드웨어 가속 사용",
+        Label::HardwareAccelerationDescription => {
+            "렌더링에 GPU를 사용합니다. 메모리 사용량을 줄이거나 그래픽 문제를 해결하려면 끄세요."
+        }
+        Label::RestartRequired => "다시 시작 필요",
         Label::GeneralHeading => "일반",
         Label::HotkeysHeading => "단축키",
         Label::InvalidHotkeyTitle => "잘못된 단축키",
