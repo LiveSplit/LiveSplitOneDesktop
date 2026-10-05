@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use accesskit::{Node, NodeId, Rect as AccessKitRect, Role, Tree, TreeUpdate};
+use accesskit::{Node, NodeId, Rect as AccessKitRect, Role, TreeInfo, TreeUpdate};
 use skia_safe::Rect;
 
 pub const ROOT_NODE_ID: NodeId = NodeId(0);
@@ -74,7 +74,7 @@ impl AccessibilityBuilder {
         AccessibilityTreeState {
             tree_update: TreeUpdate {
                 nodes: self.nodes,
-                tree: Some(Tree::new(ROOT_NODE_ID)),
+                tree: Some(TreeInfo::new(ROOT_NODE_ID)),
                 tree_id: accesskit::TreeId::ROOT,
                 focus: self.focus.unwrap_or(DOCUMENT_NODE_ID),
             },
