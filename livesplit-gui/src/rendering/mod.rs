@@ -6,7 +6,10 @@
 
 use crate::GuiResult;
 use skia_safe::Canvas;
+#[cfg(not(target_os = "windows"))]
 use softbuffer::Context;
+#[cfg(target_os = "windows")]
+use std::cell::OnceCell;
 use std::{cell::RefCell, io, rc::Rc};
 use winit::{
     event_loop::OwnedDisplayHandle,
@@ -14,11 +17,18 @@ use winit::{
 };
 
 #[cfg(target_os = "windows")]
+mod bitmap;
+#[cfg(target_os = "windows")]
+mod compositor_clock;
+#[cfg(target_os = "windows")]
 mod d3d;
 #[cfg(target_os = "windows")]
 mod frame_wait;
+mod raster;
+#[cfg(not(target_os = "windows"))]
+mod software;
 #[cfg(target_os = "windows")]
-mod layered;
+#[path = "software_windows.rs"]
 mod software;
 #[cfg(test)]
 mod tests;
@@ -28,10 +38,14 @@ mod windows;
 pub(crate) use windows::window_hwnd;
 
 pub(crate) struct RenderContext {
+    #[cfg(not(target_os = "windows"))]
     display: OwnedDisplayHandle,
     // Lazy initialization lets a working GPU renderer run without requiring a
     // software display connection or allocating GDI resources for every window.
+    #[cfg(not(target_os = "windows"))]
     software: Rc<RefCell<Option<Context<OwnedDisplayHandle>>>>,
+    #[cfg(target_os = "windows")]
+    software_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
     #[cfg(target_os = "windows")]
     gpu: Option<Rc<RefCell<d3d::Device>>>,
 }
@@ -56,9 +70,15 @@ impl RenderContext {
                 }
             }
         };
+        #[cfg(target_os = "windows")]
+        let _ = display;
         Self {
+            #[cfg(not(target_os = "windows"))]
             display,
+            #[cfg(not(target_os = "windows"))]
             software: Rc::new(RefCell::new(None)),
+            #[cfg(target_os = "windows")]
+            software_clock: Rc::new(OnceCell::new()),
             #[cfg(target_os = "windows")]
             gpu,
         }
@@ -85,8 +105,12 @@ impl RenderContext {
         let mut presenter = Presenter {
             backend: None,
             window,
+            #[cfg(not(target_os = "windows"))]
             display: self.display.clone(),
+            #[cfg(not(target_os = "windows"))]
             software: self.software.clone(),
+            #[cfg(target_os = "windows")]
+            software_clock: self.software_clock.clone(),
             transparent,
             size: (0, 0),
         };
@@ -124,13 +148,18 @@ pub(crate) struct Presenter {
     // resources must never outlive the HWND to which they are attached.
     backend: Option<Backend>,
     window: Rc<Window>,
+    #[cfg(not(target_os = "windows"))]
     display: OwnedDisplayHandle,
+    #[cfg(not(target_os = "windows"))]
     software: Rc<RefCell<Option<Context<OwnedDisplayHandle>>>>,
+    #[cfg(target_os = "windows")]
+    software_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
     transparent: bool,
     size: (u32, u32),
 }
 
 impl Presenter {
+    #[cfg(all(test, target_os = "windows"))]
     pub(crate) fn is_gpu(&self) -> bool {
         match self.backend {
             #[cfg(target_os = "windows")]
@@ -139,9 +168,25 @@ impl Presenter {
         }
     }
 
-    /// Nonblocking admission for every GPU frame, including input/OS redraws.
+    /// Native clocks may pace either rendering backend. A temporary software
+    /// clock failure re-enables animation deadlines until the next successful
+    /// probe; renderer selection itself does not change.
+    pub(crate) fn is_frame_paced(&self) -> bool {
+        #[cfg(target_os = "windows")]
+        {
+            match &self.backend {
+                Some(Backend::Gpu(_)) => true,
+                Some(Backend::Software(software)) => software.is_frame_paced(),
+                None => false,
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        false
+    }
+
+    /// Nonblocking admission for every natively paced frame, including input/OS redraws.
     /// The acquired slot stays reserved until presentation; repeated event-loop
-    /// passes cannot consume a second DXGI notification for the same frame.
+    /// passes cannot consume a second native notification for the same frame.
     pub(crate) fn frame_ready(&mut self) -> GuiResult<bool> {
         #[cfg(target_os = "windows")]
         if let Some(Backend::Gpu(gpu)) = &mut self.backend {
@@ -156,6 +201,10 @@ impl Presenter {
                 }
             }
         }
+        #[cfg(target_os = "windows")]
+        if let Some(Backend::Software(software)) = &mut self.backend {
+            return Ok(software.frame_ready());
+        }
         Ok(true)
     }
 
@@ -163,15 +212,40 @@ impl Presenter {
         // Detach the composition target before changing native styles. Keeping
         // a stale visual attached would hide successfully rendered GDI frames.
         self.backend.take();
-        let mut context = self.software.borrow_mut();
-        if context.is_none() {
-            *context = Some(Context::new(self.display.clone())?);
-        }
-        let mut software = software::Presenter::new(
-            context.as_ref().unwrap(),
-            self.window.clone(),
-            self.transparent,
-        )?;
+        #[cfg(not(target_os = "windows"))]
+        let mut software = {
+            let mut context = self.software.borrow_mut();
+            if context.is_none() {
+                *context = Some(Context::new(self.display.clone())?);
+            }
+            software::Presenter::new(
+                context.as_ref().unwrap(),
+                self.window.clone(),
+                self.transparent,
+            )?
+        };
+        #[cfg(target_os = "windows")]
+        let mut software = {
+            // Initialize once, and only when a software window exists. Hardware
+            // rendering pays for neither a GDI context nor a software waiter.
+            let clock = self.software_clock.get_or_init(|| {
+                match compositor_clock::CompositorClock::new() {
+                    Ok(Some(clock)) => {
+                        eprintln!("[rendering] software pacing uses the Windows compositor clock");
+                        Some(Rc::new(clock))
+                    }
+                    Ok(None) => {
+                        eprintln!("[rendering] compositor clock API unavailable; using software timer");
+                        None
+                    }
+                    Err(error) => {
+                        eprintln!("[rendering] compositor clock initialization failed; using software timer: {error}");
+                        None
+                    }
+                }
+            });
+            software::Presenter::new(self.window.clone(), self.transparent, clock.clone())?
+        };
         software.resize(self.size.0, self.size.1)?;
         self.backend = Some(Backend::Software(software));
         eprintln!(
