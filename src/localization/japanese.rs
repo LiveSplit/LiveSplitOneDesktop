@@ -2,6 +2,38 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "自動スプリット",
+        Label::ChooseAutoSplitterTitle => "自動スプリットモジュールを選択",
+        Label::WebAssemblyModules => "WebAssembly モジュール",
+        Label::AutoSplitterDescription => {
+            "現在のセッションで使用する WebAssembly 自動スプリットモジュールを選択してください。パスを空にすると自動スプリットが無効になります。"
+        }
+        Label::AutoSplitterPathPlaceholder => {
+            "空欄にすると無効になります。または .wasm ファイルを選択してください"
+        }
+        Label::AutoSplitterDefaultPlaceholder => {
+            "空欄にすると自動スプリットモジュールの既定値を使用します"
+        }
+        Label::ResetToDefaults => "既定値に戻す",
+        Label::ApplySplitsFailedTitle => "スプリットの適用に失敗しました",
+        Label::AutoSplitterFailedTitle => "自動スプリットに失敗しました",
+        Label::LoadConfiguredAutoSplitterFailed => {
+            "現在のスプリットに設定されている自動スプリットモジュールを読み込めませんでした。"
+        }
+        Label::LoadSelectedAutoSplitterFailed => {
+            "選択した自動スプリットモジュールを読み込めませんでした。"
+        }
+        Label::UnloadAutoSplitterFailed => {
+            "現在の自動スプリットモジュールをアンロードできませんでした。"
+        }
+        Label::EmptySplitsError => "スプリットに区間が含まれていません。",
+        Label::SelectOption => "項目を選択",
+        Label::FileTypePattern => "{type} ファイル",
+        Label::AudioFiles => "音声ファイル",
+        Label::VideoFiles => "動画ファイル",
+        Label::TextFiles => "テキストファイル",
+        Label::FontFiles => "フォントファイル",
+        Label::Files => "ファイル",
         Label::CreateGroup => "グループを作成",
         Label::RemoveGroup => "グループを解除",
         Label::SubsplitDisplayModeFlat => "フラット",

@@ -2,6 +2,38 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "Automatyczne dzielenie",
+        Label::ChooseAutoSplitterTitle => "Wybierz moduł automatycznego dzielenia",
+        Label::WebAssemblyModules => "Moduły WebAssembly",
+        Label::AutoSplitterDescription => {
+            "Wybierz moduł WebAssembly do automatycznego dzielenia w bieżącej sesji. Wyczyść ścieżkę, aby wyłączyć automatyczne dzielenie."
+        }
+        Label::AutoSplitterPathPlaceholder => {
+            "Pozostaw puste, aby wyłączyć, lub wybierz plik .wasm"
+        }
+        Label::AutoSplitterDefaultPlaceholder => {
+            "Pozostaw puste, aby użyć wartości domyślnej modułu"
+        }
+        Label::ResetToDefaults => "Przywróć wartości domyślne",
+        Label::ApplySplitsFailedTitle => "Nie udało się zastosować splitów",
+        Label::AutoSplitterFailedTitle => "Błąd automatycznego dzielenia",
+        Label::LoadConfiguredAutoSplitterFailed => {
+            "Nie udało się wczytać modułu automatycznego dzielenia skonfigurowanego w bieżących splitach."
+        }
+        Label::LoadSelectedAutoSplitterFailed => {
+            "Nie udało się wczytać wybranego modułu automatycznego dzielenia."
+        }
+        Label::UnloadAutoSplitterFailed => {
+            "Nie udało się wyładować bieżącego modułu automatycznego dzielenia."
+        }
+        Label::EmptySplitsError => "Splity nie zawierają żadnych segmentów.",
+        Label::SelectOption => "Wybierz opcję",
+        Label::FileTypePattern => "Pliki {type}",
+        Label::AudioFiles => "Pliki dźwiękowe",
+        Label::VideoFiles => "Pliki wideo",
+        Label::TextFiles => "Pliki tekstowe",
+        Label::FontFiles => "Pliki czcionek",
+        Label::Files => "Pliki",
         Label::CreateGroup => "Utwórz grupę",
         Label::RemoveGroup => "Usuń grupę",
         Label::SubsplitDisplayModeFlat => "Płasko",

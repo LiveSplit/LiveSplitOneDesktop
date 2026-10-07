@@ -2,6 +2,38 @@ use super::Label;
 
 pub(super) fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "Auto-Splitter",
+        Label::ChooseAutoSplitterTitle => "Auto-Splitter auswählen",
+        Label::WebAssemblyModules => "WebAssembly-Module",
+        Label::AutoSplitterDescription => {
+            "Wähle einen WebAssembly-Auto-Splitter für die aktuelle Sitzung aus. Ein leeres Pfadfeld deaktiviert den Auto-Splitter."
+        }
+        Label::AutoSplitterPathPlaceholder => {
+            "Zum Deaktivieren leer lassen oder eine .wasm-Datei auswählen"
+        }
+        Label::AutoSplitterDefaultPlaceholder => {
+            "Leer lassen, um den Standardwert des Auto-Splitters zu verwenden"
+        }
+        Label::ResetToDefaults => "Auf Standardwerte zurücksetzen",
+        Label::ApplySplitsFailedTitle => "Splits konnten nicht übernommen werden",
+        Label::AutoSplitterFailedTitle => "Auto-Splitter fehlgeschlagen",
+        Label::LoadConfiguredAutoSplitterFailed => {
+            "Der in den aktuellen Splits konfigurierte Auto-Splitter konnte nicht geladen werden."
+        }
+        Label::LoadSelectedAutoSplitterFailed => {
+            "Der ausgewählte Auto-Splitter konnte nicht geladen werden."
+        }
+        Label::UnloadAutoSplitterFailed => {
+            "Der aktuelle Auto-Splitter konnte nicht entladen werden."
+        }
+        Label::EmptySplitsError => "Die Splits enthalten keine Segmente.",
+        Label::SelectOption => "Option auswählen",
+        Label::FileTypePattern => "{type}-Dateien",
+        Label::AudioFiles => "Audiodateien",
+        Label::VideoFiles => "Videodateien",
+        Label::TextFiles => "Textdateien",
+        Label::FontFiles => "Schriftdateien",
+        Label::Files => "Dateien",
         Label::CreateGroup => "Gruppe erstellen",
         Label::RemoveGroup => "Gruppe entfernen",
         Label::SubsplitDisplayModeFlat => "Flach",

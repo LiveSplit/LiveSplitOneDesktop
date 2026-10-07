@@ -187,7 +187,7 @@ impl Config {
             }
             None => {
                 self.splits.can_save = false;
-                default_run()
+                default_run(self.effective_language())
             }
         }
     }
@@ -274,7 +274,7 @@ impl Config {
 
     pub fn new_splits(&mut self, timer: &mut Timer) {
         timer
-            .set_run(default_run())
+            .set_run(default_run(self.effective_language()))
             .expect("default run should be valid for timing");
         self.splits.can_save = false;
         self.splits.current = None;
@@ -283,9 +283,12 @@ impl Config {
 
     pub fn replace_run(&mut self, timer: &mut Timer, run: Run) -> ConfigResult<()> {
         self.splits.remove_from_history();
-        timer
-            .set_run(run)
-            .map_err(|_| std::io::Error::other("the splits don't contain a single segment"))?;
+        timer.set_run(run).map_err(|_| {
+            std::io::Error::other(localization::resolve(
+                localization::Label::EmptySplitsError,
+                self.selected_language(),
+            ))
+        })?;
         self.splits.add_to_history(timer.run());
         self.save_config();
         Ok(())
@@ -310,9 +313,12 @@ impl Config {
     ) -> ConfigResult<Option<Layout>> {
         let file = fs::read(&path)?;
         let run = composite::parse(&file, Some(&path))?;
-        timer
-            .set_run(run.run)
-            .map_err(|_| std::io::Error::other("the splits don't contain a single segment"))?;
+        timer.set_run(run.run).map_err(|_| {
+            std::io::Error::other(localization::resolve(
+                localization::Label::EmptySplitsError,
+                self.selected_language(),
+            ))
+        })?;
 
         self.splits.can_save = run.kind == TimerKind::LiveSplit;
         self.splits.current = Some(path);
@@ -521,8 +527,11 @@ fn config_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("config.yml"))
 }
 
-pub fn default_run() -> Run {
+pub fn default_run(lang: Lang) -> Run {
     let mut run = Run::new();
-    run.push_segment(Segment::new("Time"));
+    run.push_segment(Segment::new(localization::resolve(
+        localization::Label::Time,
+        Some(lang),
+    )));
     run
 }

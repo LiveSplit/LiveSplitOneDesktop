@@ -12,3 +12,9 @@
 4. When debugging a problem, it tends to be better to add logging around the
    affected areas to make sure you understand the problem, before attempting a
    fix.
+5. All application-owned UI text (including placeholders, accessibility labels,
+   dialog errors, and file filters) must use `src/localization.rs` and provide
+   translations in every language module. Keep the language matches exhaustive;
+   never add a wildcard or an English fallback for missing labels. GUI widgets
+   must accept localized text from their caller instead of supplying English
+   defaults. Preserve user/module-provided content and technical identifiers.

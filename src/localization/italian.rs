@@ -2,6 +2,36 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "Split automatici",
+        Label::ChooseAutoSplitterTitle => "Scegli il modulo per gli split automatici",
+        Label::WebAssemblyModules => "Moduli WebAssembly",
+        Label::AutoSplitterDescription => {
+            "Scegli un modulo WebAssembly per gli split automatici da usare nella sessione corrente. Svuota il percorso per disattivarlo."
+        }
+        Label::AutoSplitterPathPlaceholder => "Lascia vuoto per disattivare o scegli un file .wasm",
+        Label::AutoSplitterDefaultPlaceholder => {
+            "Lascia vuoto per usare il valore predefinito del modulo"
+        }
+        Label::ResetToDefaults => "Ripristina valori predefiniti",
+        Label::ApplySplitsFailedTitle => "Impossibile applicare gli split",
+        Label::AutoSplitterFailedTitle => "Errore negli split automatici",
+        Label::LoadConfiguredAutoSplitterFailed => {
+            "Impossibile caricare il modulo per gli split automatici configurato negli split correnti."
+        }
+        Label::LoadSelectedAutoSplitterFailed => {
+            "Impossibile caricare il modulo per gli split automatici selezionato."
+        }
+        Label::UnloadAutoSplitterFailed => {
+            "Impossibile scaricare il modulo per gli split automatici corrente."
+        }
+        Label::EmptySplitsError => "Gli split non contengono alcun segmento.",
+        Label::SelectOption => "Seleziona un’opzione",
+        Label::FileTypePattern => "File {type}",
+        Label::AudioFiles => "File audio",
+        Label::VideoFiles => "File video",
+        Label::TextFiles => "File di testo",
+        Label::FontFiles => "File di caratteri",
+        Label::Files => "File",
         Label::CreateGroup => "Crea gruppo",
         Label::RemoveGroup => "Rimuovi gruppo",
         Label::SubsplitDisplayModeFlat => "Elenco piatto",

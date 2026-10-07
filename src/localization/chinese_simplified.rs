@@ -2,6 +2,28 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "自动分段",
+        Label::ChooseAutoSplitterTitle => "选择自动分段模块",
+        Label::WebAssemblyModules => "WebAssembly 模块",
+        Label::AutoSplitterDescription => {
+            "选择用于当前会话的 WebAssembly 自动分段模块。清空路径可禁用自动分段。"
+        }
+        Label::AutoSplitterPathPlaceholder => "留空以禁用，或选择 .wasm 文件",
+        Label::AutoSplitterDefaultPlaceholder => "留空以使用自动分段模块的默认值",
+        Label::ResetToDefaults => "恢复默认值",
+        Label::ApplySplitsFailedTitle => "应用分段失败",
+        Label::AutoSplitterFailedTitle => "自动分段失败",
+        Label::LoadConfiguredAutoSplitterFailed => "无法加载当前分段中配置的自动分段模块。",
+        Label::LoadSelectedAutoSplitterFailed => "无法加载所选的自动分段模块。",
+        Label::UnloadAutoSplitterFailed => "无法卸载当前自动分段模块。",
+        Label::EmptySplitsError => "分段文件中没有任何分段。",
+        Label::SelectOption => "请选择一个选项",
+        Label::FileTypePattern => "{type} 文件",
+        Label::AudioFiles => "音频文件",
+        Label::VideoFiles => "视频文件",
+        Label::TextFiles => "文本文件",
+        Label::FontFiles => "字体文件",
+        Label::Files => "文件",
         Label::CreateGroup => "建立群组",
         Label::RemoveGroup => "移除群组",
         Label::SubsplitDisplayModeFlat => "平铺",

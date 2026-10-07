@@ -2,6 +2,32 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "자동 스플릿",
+        Label::ChooseAutoSplitterTitle => "자동 스플릿 모듈 선택",
+        Label::WebAssemblyModules => "WebAssembly 모듈",
+        Label::AutoSplitterDescription => {
+            "현재 세션에서 사용할 WebAssembly 자동 스플릿 모듈을 선택하세요. 경로를 비우면 자동 스플릿이 비활성화됩니다."
+        }
+        Label::AutoSplitterPathPlaceholder => "비워서 비활성화하거나 .wasm 파일을 선택하세요",
+        Label::AutoSplitterDefaultPlaceholder => {
+            "자동 스플릿 모듈의 기본값을 사용하려면 비워 두세요"
+        }
+        Label::ResetToDefaults => "기본값으로 초기화",
+        Label::ApplySplitsFailedTitle => "스플릿 적용 실패",
+        Label::AutoSplitterFailedTitle => "자동 스플릿 실패",
+        Label::LoadConfiguredAutoSplitterFailed => {
+            "현재 스플릿에 설정된 자동 스플릿 모듈을 불러오지 못했습니다."
+        }
+        Label::LoadSelectedAutoSplitterFailed => "선택한 자동 스플릿 모듈을 불러오지 못했습니다.",
+        Label::UnloadAutoSplitterFailed => "현재 자동 스플릿 모듈을 언로드하지 못했습니다.",
+        Label::EmptySplitsError => "스플릿에 구간이 없습니다.",
+        Label::SelectOption => "옵션 선택",
+        Label::FileTypePattern => "{type} 파일",
+        Label::AudioFiles => "오디오 파일",
+        Label::VideoFiles => "비디오 파일",
+        Label::TextFiles => "텍스트 파일",
+        Label::FontFiles => "글꼴 파일",
+        Label::Files => "파일",
         Label::CreateGroup => "그룹 만들기",
         Label::RemoveGroup => "그룹 해제",
         Label::SubsplitDisplayModeFlat => "플랫",

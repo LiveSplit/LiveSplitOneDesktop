@@ -2,6 +2,38 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "Découpage automatique",
+        Label::ChooseAutoSplitterTitle => "Choisir un module de découpage automatique",
+        Label::WebAssemblyModules => "Modules WebAssembly",
+        Label::AutoSplitterDescription => {
+            "Choisissez un module WebAssembly de découpage automatique pour la session actuelle. Effacez le chemin pour désactiver le découpage automatique."
+        }
+        Label::AutoSplitterPathPlaceholder => {
+            "Laissez vide pour désactiver ou choisissez un fichier .wasm"
+        }
+        Label::AutoSplitterDefaultPlaceholder => {
+            "Laissez vide pour utiliser la valeur par défaut du module"
+        }
+        Label::ResetToDefaults => "Rétablir les valeurs par défaut",
+        Label::ApplySplitsFailedTitle => "Échec de l’application des segments",
+        Label::AutoSplitterFailedTitle => "Échec du découpage automatique",
+        Label::LoadConfiguredAutoSplitterFailed => {
+            "Impossible de charger le module de découpage automatique configuré dans les segments actuels."
+        }
+        Label::LoadSelectedAutoSplitterFailed => {
+            "Impossible de charger le module de découpage automatique sélectionné."
+        }
+        Label::UnloadAutoSplitterFailed => {
+            "Impossible de décharger le module de découpage automatique actuel."
+        }
+        Label::EmptySplitsError => "Aucun segment n’est présent.",
+        Label::SelectOption => "Choisissez une option",
+        Label::FileTypePattern => "Fichiers {type}",
+        Label::AudioFiles => "Fichiers audio",
+        Label::VideoFiles => "Fichiers vidéo",
+        Label::TextFiles => "Fichiers texte",
+        Label::FontFiles => "Fichiers de polices",
+        Label::Files => "Fichiers",
         Label::CreateGroup => "Créer un groupe",
         Label::RemoveGroup => "Supprimer le groupe",
         Label::SubsplitDisplayModeFlat => "À plat",

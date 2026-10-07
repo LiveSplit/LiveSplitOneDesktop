@@ -2,6 +2,38 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "Automatische splitter",
+        Label::ChooseAutoSplitterTitle => "Automatische splitter kiezen",
+        Label::WebAssemblyModules => "WebAssembly-modules",
+        Label::AutoSplitterDescription => {
+            "Kies een WebAssembly-module voor automatisch splitsen tijdens de huidige sessie. Maak het pad leeg om automatisch splitsen uit te schakelen."
+        }
+        Label::AutoSplitterPathPlaceholder => {
+            "Laat leeg om uit te schakelen of kies een .wasm-bestand"
+        }
+        Label::AutoSplitterDefaultPlaceholder => {
+            "Laat leeg om de standaardwaarde van de automatische splitter te gebruiken"
+        }
+        Label::ResetToDefaults => "Standaardwaarden herstellen",
+        Label::ApplySplitsFailedTitle => "Splits toepassen mislukt",
+        Label::AutoSplitterFailedTitle => "Automatische splitter mislukt",
+        Label::LoadConfiguredAutoSplitterFailed => {
+            "De automatische splitter die in de huidige splits is ingesteld, kon niet worden geladen."
+        }
+        Label::LoadSelectedAutoSplitterFailed => {
+            "De geselecteerde automatische splitter kon niet worden geladen."
+        }
+        Label::UnloadAutoSplitterFailed => {
+            "De huidige automatische splitter kon niet worden ontladen."
+        }
+        Label::EmptySplitsError => "De splits bevatten geen segmenten.",
+        Label::SelectOption => "Kies een optie",
+        Label::FileTypePattern => "{type}-bestanden",
+        Label::AudioFiles => "Audiobestanden",
+        Label::VideoFiles => "Videobestanden",
+        Label::TextFiles => "Tekstbestanden",
+        Label::FontFiles => "Lettertypebestanden",
+        Label::Files => "Bestanden",
         Label::CreateGroup => "Groep aanmaken",
         Label::RemoveGroup => "Groep verwijderen",
         Label::SubsplitDisplayModeFlat => "Plat",

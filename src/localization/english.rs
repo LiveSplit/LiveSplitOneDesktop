@@ -2,6 +2,30 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "Auto Splitter",
+        Label::ChooseAutoSplitterTitle => "Choose Auto Splitter",
+        Label::WebAssemblyModules => "WebAssembly Modules",
+        Label::AutoSplitterDescription => {
+            "Choose a WebAssembly auto splitter to use for the current session. Clearing the path disables the auto splitter."
+        }
+        Label::AutoSplitterPathPlaceholder => "Leave empty to disable or choose a .wasm file",
+        Label::AutoSplitterDefaultPlaceholder => "Leave empty to use the auto splitter default",
+        Label::ResetToDefaults => "Reset to Defaults",
+        Label::ApplySplitsFailedTitle => "Apply Splits Failed",
+        Label::AutoSplitterFailedTitle => "Auto Splitter Failed",
+        Label::LoadConfiguredAutoSplitterFailed => {
+            "Failed to load the auto splitter configured in the current splits."
+        }
+        Label::LoadSelectedAutoSplitterFailed => "Failed to load the selected auto splitter.",
+        Label::UnloadAutoSplitterFailed => "Failed to unload the current auto splitter.",
+        Label::EmptySplitsError => "The splits do not contain any segments.",
+        Label::SelectOption => "Select an option",
+        Label::FileTypePattern => "{type} files",
+        Label::AudioFiles => "Audio files",
+        Label::VideoFiles => "Video files",
+        Label::TextFiles => "Text files",
+        Label::FontFiles => "Font files",
+        Label::Files => "Files",
         Label::CreateGroup => "Create Group",
         Label::RemoveGroup => "Remove Group",
         Label::SubsplitDisplayModeFlat => "Flat",

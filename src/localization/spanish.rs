@@ -2,6 +2,38 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::AutoSplitter => "División automática",
+        Label::ChooseAutoSplitterTitle => "Elegir módulo de división automática",
+        Label::WebAssemblyModules => "Módulos WebAssembly",
+        Label::AutoSplitterDescription => {
+            "Elige un módulo WebAssembly de división automática para la sesión actual. Borra la ruta para desactivar la división automática."
+        }
+        Label::AutoSplitterPathPlaceholder => {
+            "Déjalo vacío para desactivar o elige un archivo .wasm"
+        }
+        Label::AutoSplitterDefaultPlaceholder => {
+            "Déjalo vacío para usar el valor predeterminado del módulo"
+        }
+        Label::ResetToDefaults => "Restablecer valores predeterminados",
+        Label::ApplySplitsFailedTitle => "No se pudieron aplicar los segmentos",
+        Label::AutoSplitterFailedTitle => "Error de división automática",
+        Label::LoadConfiguredAutoSplitterFailed => {
+            "No se pudo cargar el módulo de división automática configurado en los segmentos actuales."
+        }
+        Label::LoadSelectedAutoSplitterFailed => {
+            "No se pudo cargar el módulo de división automática seleccionado."
+        }
+        Label::UnloadAutoSplitterFailed => {
+            "No se pudo descargar de memoria el módulo de división automática actual."
+        }
+        Label::EmptySplitsError => "No hay segmentos.",
+        Label::SelectOption => "Selecciona una opción",
+        Label::FileTypePattern => "Archivos {type}",
+        Label::AudioFiles => "Archivos de audio",
+        Label::VideoFiles => "Archivos de vídeo",
+        Label::TextFiles => "Archivos de texto",
+        Label::FontFiles => "Archivos de fuentes",
+        Label::Files => "Archivos",
         Label::CreateGroup => "Crear grupo",
         Label::RemoveGroup => "Eliminar grupo",
         Label::SubsplitDisplayModeFlat => "Plano",
