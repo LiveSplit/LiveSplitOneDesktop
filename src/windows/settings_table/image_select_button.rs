@@ -96,7 +96,8 @@ impl ImageSelectButtonWidget {
 impl<Message> Widget<Message> for ImageSelectButtonWidget {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
         match event {
-            WidgetEvent::CursorMoved { position, .. } => {
+            WidgetEvent::CursorMoved { position, .. }
+            | WidgetEvent::PointerPosition { position } => {
                 // Pointer coordinates are needed for clicks, but only entering
                 // or leaving the hover state changes the pixels. Repainting on
                 // every move redraws the whole scroll panel at mouse poll rate.

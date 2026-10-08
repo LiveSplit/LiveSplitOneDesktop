@@ -282,7 +282,7 @@ pub trait WindowWidget {
         font_manager: &FontMgr,
         width: f32,
         height: f32,
-        caret_visible: bool,
+        render_state: livesplit_gui::widgets::RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>>;
 
     fn ime_allowed(&self) -> bool;

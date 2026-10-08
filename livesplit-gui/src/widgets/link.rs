@@ -143,7 +143,8 @@ where
                 }
                 WidgetUpdate::none()
             }
-            WidgetEvent::CursorMoved { position, .. } => {
+            WidgetEvent::CursorMoved { position, .. }
+            | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
                 if !self.enabled {
                     return WidgetUpdate::redraw_if(self.sync_disabled_state());
@@ -151,6 +152,7 @@ where
                 WidgetUpdate::redraw_if(self.sync_hover(position))
             }
             WidgetEvent::CursorLeft => {
+                self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered || self.pressed;
                 self.hovered = false;
                 self.pressed = false;

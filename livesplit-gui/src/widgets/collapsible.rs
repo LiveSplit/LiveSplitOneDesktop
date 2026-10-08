@@ -240,7 +240,8 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 update.needs_redraw |= button_changed;
                 update
             }
-            WidgetEvent::CursorMoved { position, .. } => {
+            WidgetEvent::CursorMoved { position, .. }
+            | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hover_changed = self.sync_hover(position);
                 let header_update = self.header.handle_event(event.clone());
@@ -254,6 +255,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 update
             }
             WidgetEvent::CursorLeft => {
+                self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered || self.pressed;
                 self.hovered = false;
                 self.pressed = false;

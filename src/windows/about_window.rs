@@ -114,10 +114,10 @@ impl WindowWidget for AboutWindow {
         font_manager: &FontMgr,
         width: f32,
         height: f32,
-        caret_visible: bool,
+        render_state: livesplit_gui::widgets::RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.root
-            .render(canvas, font_manager, width, height, caret_visible)
+            .render(canvas, font_manager, width, height, render_state)
             .map(|()| None)
     }
 

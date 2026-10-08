@@ -169,7 +169,8 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         let mut update = self.card.handle_event(event.clone());
 
         match event {
-            WidgetEvent::CursorMoved { position, .. } => {
+            WidgetEvent::CursorMoved { position, .. }
+            | WidgetEvent::PointerPosition { position } => {
                 let hovered = self.hit_test(position);
                 if hovered != self.hovered {
                     self.hovered = hovered;

@@ -114,7 +114,8 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
                 self.modifiers = modifiers;
                 WidgetUpdate::none()
             }
-            WidgetEvent::CursorMoved { position, .. } => {
+            WidgetEvent::CursorMoved { position, .. }
+            | WidgetEvent::PointerPosition { position } => {
                 // Pointer coordinates are needed for clicks, but only entering
                 // or leaving the hover state changes the pixels. Repainting on
                 // every move redraws the whole scroll panel at mouse poll rate.
@@ -267,7 +268,8 @@ impl HotkeyClearWidget {
 impl<Message> Widget<Message> for HotkeyClearWidget {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
         match event {
-            WidgetEvent::CursorMoved { position, .. } => {
+            WidgetEvent::CursorMoved { position, .. }
+            | WidgetEvent::PointerPosition { position } => {
                 let was_hovered = self.contains(self.cursor_position);
                 self.cursor_position = position;
                 WidgetUpdate::redraw_if(was_hovered != self.contains(position))

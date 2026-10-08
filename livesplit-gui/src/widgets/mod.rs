@@ -76,5 +76,5 @@ pub(crate) use text_input_widget::{
 pub use toggle::{ToggleColors, ToggleHandle, ToggleStyle, ToggleWidget};
 pub(crate) use tooltip::TooltipPopupRequest;
 pub use tooltip::{TooltipStyle, TooltipWidget};
-pub use widget::{FlexProperties, Widget, WidgetEvent, WidgetUpdate};
+pub use widget::{FlexProperties, RenderState, Widget, WidgetEvent, WidgetUpdate};
 pub use widget_slot::{WidgetSlot, WidgetSlotHandle};

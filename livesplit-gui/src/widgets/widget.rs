@@ -22,6 +22,11 @@ pub enum WidgetEvent<'a> {
         window: &'a Window,
     },
     CursorLeft,
+    /// Refresh hit testing after layout without physical motion. Handlers must
+    /// only update pointer/hover state, never drag, select text, or emit actions.
+    PointerPosition {
+        position: Point,
+    },
     Frame {
         now: Instant,
         window: &'a Window,
@@ -35,6 +40,14 @@ pub enum WidgetEvent<'a> {
     MouseWheel(&'a MouseScrollDelta),
     KeyboardInput(&'a KeyEvent),
     Ime(Ime),
+}
+
+/// Input state sampled by the window runner for this frame. Pointer coordinates
+/// are logical window coordinates, and None means the cursor has left the window.
+#[derive(Clone, Copy, Default)]
+pub struct RenderState {
+    pub caret_visible: bool,
+    pub pointer_position: Option<Point>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -177,10 +190,25 @@ pub trait Widget<Message = ()> {
         font_manager: &FontMgr,
         width: f32,
         height: f32,
-        caret_visible: bool,
+        state: RenderState,
     ) -> GuiResult<()> {
         self.layout(font_manager, Rect::from_xywh(0.0, 0.0, width, height))?;
-        self.draw(canvas, font_manager, caret_visible)
+        // Replaced widgets and geometry changes cannot depend on a future OS
+        // mouse move. Re-hit-test the final layout before drawing this frame.
+        // A dedicated event avoids restarting drags or changing text selections
+        // as replaying CursorMoved would. This pass must not emit commands.
+        let update = self.handle_event(
+            state
+                .pointer_position
+                .map_or(WidgetEvent::CursorLeft, |position| {
+                    WidgetEvent::PointerPosition { position }
+                }),
+        );
+        debug_assert!(
+            update.message.is_none(),
+            "pointer refresh must not emit actions"
+        );
+        self.draw(canvas, font_manager, state.caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {
