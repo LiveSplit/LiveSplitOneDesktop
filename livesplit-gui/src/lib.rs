@@ -1,5 +1,7 @@
 pub mod accessibility;
 mod application;
+mod background;
+pub use background::{BackgroundExecutor, BackgroundTask};
 mod drawing;
 mod frame;
 pub use frame::FrameRequest;

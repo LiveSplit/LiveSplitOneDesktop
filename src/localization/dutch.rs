@@ -2,12 +2,36 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "Activeren",
+        Label::DeactivateAutoSplitter => "Deactiveren",
+        Label::AutoSplitterWebsite => "Website",
+        Label::UseLocalAutoSplitter => "Een lokale auto splitter gebruiken",
+        Label::LocalAutoSplitterDescription => {
+            "Kies je eigen WebAssembly-bestand. Lokale bestanden worden nooit automatisch bijgewerkt."
+        }
+        Label::AutoSplitterUsingCached => {
+            "Bijwerken mislukt. De eerder geïnstalleerde auto splitter wordt gebruikt."
+        }
+        Label::AutoSplitterWebsiteFailed => {
+            "De website van de auto splitter kon niet worden geopend."
+        }
+        Label::NoCompatibleAutoSplitters => {
+            "Er is geen compatibele auto splitter beschikbaar voor dit spel."
+        }
+        Label::LoadAutoSplitterCatalog => "Opnieuw proberen",
+        Label::LoadingAutoSplitterCatalog => "Zoeken naar een auto splitter…",
+        Label::InstallingAutoSplitter => "Auto splitter activeren…",
+        Label::InvalidAutoSplitterDownload => "Het gedownloade bestand is geen WebAssembly-module.",
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "De map met toepassingsgegevens kon niet worden gevonden."
+        }
+        Label::InvalidAutoSplitterCatalog => {
+            "De lijst met auto splitters is onvolledig of ongeldig."
+        }
+        Label::AutoSplitterCatalogFailed => "De lijst met auto splitters kon niet worden geladen.",
         Label::AutoSplitter => "Automatische splitter",
         Label::ChooseAutoSplitterTitle => "Automatische splitter kiezen",
         Label::WebAssemblyModules => "WebAssembly-modules",
-        Label::AutoSplitterDescription => {
-            "Kies een WebAssembly-module voor automatisch splitsen tijdens de huidige sessie. Maak het pad leeg om automatisch splitsen uit te schakelen."
-        }
         Label::AutoSplitterPathPlaceholder => {
             "Laat leeg om uit te schakelen of kies een .wasm-bestand"
         }

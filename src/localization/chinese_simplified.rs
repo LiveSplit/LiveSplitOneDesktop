@@ -2,12 +2,26 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "启用",
+        Label::DeactivateAutoSplitter => "停用",
+        Label::AutoSplitterWebsite => "网站",
+        Label::UseLocalAutoSplitter => "使用本地自动分段器",
+        Label::LocalAutoSplitterDescription => {
+            "选择自己的 WebAssembly 文件。本地文件不会自动更新。"
+        }
+        Label::AutoSplitterUsingCached => "更新失败。正在使用之前安装的自动分段器。",
+        Label::AutoSplitterWebsiteFailed => "无法打开自动分段器网站。",
+        Label::NoCompatibleAutoSplitters => "此游戏没有兼容的自动分段器。",
+        Label::LoadAutoSplitterCatalog => "重试",
+        Label::LoadingAutoSplitterCatalog => "正在查找自动分段器…",
+        Label::InstallingAutoSplitter => "正在启用自动分段器…",
+        Label::InvalidAutoSplitterDownload => "下载的文件不是 WebAssembly 模块。",
+        Label::AutoSplitterDataDirectoryUnavailable => "无法找到应用程序数据文件夹。",
+        Label::InvalidAutoSplitterCatalog => "自动分段器列表不完整或无效。",
+        Label::AutoSplitterCatalogFailed => "无法加载自动分段器列表。",
         Label::AutoSplitter => "自动分段",
         Label::ChooseAutoSplitterTitle => "选择自动分段模块",
         Label::WebAssemblyModules => "WebAssembly 模块",
-        Label::AutoSplitterDescription => {
-            "选择用于当前会话的 WebAssembly 自动分段模块。清空路径可禁用自动分段。"
-        }
         Label::AutoSplitterPathPlaceholder => "留空以禁用，或选择 .wasm 文件",
         Label::AutoSplitterDefaultPlaceholder => "留空以使用自动分段模块的默认值",
         Label::ResetToDefaults => "恢复默认值",

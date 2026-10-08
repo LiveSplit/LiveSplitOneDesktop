@@ -2,12 +2,32 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "Activate",
+        Label::DeactivateAutoSplitter => "Deactivate",
+        Label::AutoSplitterWebsite => "Website",
+        Label::UseLocalAutoSplitter => "Use a local auto splitter",
+        Label::LocalAutoSplitterDescription => {
+            "Choose your own WebAssembly file. Local files are never updated automatically."
+        }
+        Label::AutoSplitterUsingCached => {
+            "The update failed. Using the previously installed auto splitter."
+        }
+        Label::AutoSplitterWebsiteFailed => "Could not open the auto splitter website.",
+        Label::NoCompatibleAutoSplitters => {
+            "No compatible auto splitter is available for this game."
+        }
+        Label::LoadAutoSplitterCatalog => "Retry",
+        Label::LoadingAutoSplitterCatalog => "Checking for an auto splitter…",
+        Label::InstallingAutoSplitter => "Activating auto splitter…",
+        Label::InvalidAutoSplitterDownload => "The downloaded file is not a WebAssembly module.",
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "The application data folder could not be located."
+        }
+        Label::InvalidAutoSplitterCatalog => "The auto splitter list is incomplete or invalid.",
+        Label::AutoSplitterCatalogFailed => "Could not load the auto splitter list.",
         Label::AutoSplitter => "Auto Splitter",
         Label::ChooseAutoSplitterTitle => "Choose Auto Splitter",
         Label::WebAssemblyModules => "WebAssembly Modules",
-        Label::AutoSplitterDescription => {
-            "Choose a WebAssembly auto splitter to use for the current session. Clearing the path disables the auto splitter."
-        }
         Label::AutoSplitterPathPlaceholder => "Leave empty to disable or choose a .wasm file",
         Label::AutoSplitterDefaultPlaceholder => "Leave empty to use the auto splitter default",
         Label::ResetToDefaults => "Reset to Defaults",

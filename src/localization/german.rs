@@ -2,12 +2,38 @@ use super::Label;
 
 pub(super) fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "Aktivieren",
+        Label::DeactivateAutoSplitter => "Deaktivieren",
+        Label::AutoSplitterWebsite => "Webseite",
+        Label::UseLocalAutoSplitter => "Lokalen Auto-Splitter verwenden",
+        Label::LocalAutoSplitterDescription => {
+            "Wähle eine eigene WebAssembly-Datei. Lokale Dateien werden nie automatisch aktualisiert."
+        }
+        Label::AutoSplitterUsingCached => {
+            "Die Aktualisierung ist fehlgeschlagen. Der zuvor installierte Auto-Splitter wird verwendet."
+        }
+        Label::AutoSplitterWebsiteFailed => {
+            "Die Webseite des Auto-Splitters konnte nicht geöffnet werden."
+        }
+        Label::NoCompatibleAutoSplitters => {
+            "Für dieses Spiel ist kein kompatibler Auto-Splitter verfügbar."
+        }
+        Label::LoadAutoSplitterCatalog => "Erneut versuchen",
+        Label::LoadingAutoSplitterCatalog => "Auto-Splitter wird gesucht…",
+        Label::InstallingAutoSplitter => "Auto-Splitter wird aktiviert…",
+        Label::InvalidAutoSplitterDownload => {
+            "Die heruntergeladene Datei ist kein WebAssembly-Modul."
+        }
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "Der Anwendungsdatenordner konnte nicht gefunden werden."
+        }
+        Label::InvalidAutoSplitterCatalog => {
+            "Die Auto-Splitter-Liste ist unvollständig oder ungültig."
+        }
+        Label::AutoSplitterCatalogFailed => "Die Auto-Splitter-Liste konnte nicht geladen werden.",
         Label::AutoSplitter => "Auto-Splitter",
         Label::ChooseAutoSplitterTitle => "Auto-Splitter auswählen",
         Label::WebAssemblyModules => "WebAssembly-Module",
-        Label::AutoSplitterDescription => {
-            "Wähle einen WebAssembly-Auto-Splitter für die aktuelle Sitzung aus. Ein leeres Pfadfeld deaktiviert den Auto-Splitter."
-        }
         Label::AutoSplitterPathPlaceholder => {
             "Zum Deaktivieren leer lassen oder eine .wasm-Datei auswählen"
         }

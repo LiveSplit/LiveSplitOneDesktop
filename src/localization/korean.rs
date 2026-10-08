@@ -2,12 +2,30 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "활성화",
+        Label::DeactivateAutoSplitter => "비활성화",
+        Label::AutoSplitterWebsite => "웹사이트",
+        Label::UseLocalAutoSplitter => "로컬 자동 스플리터 사용",
+        Label::LocalAutoSplitterDescription => {
+            "직접 준비한 WebAssembly 파일을 선택하세요. 로컬 파일은 자동으로 업데이트되지 않습니다."
+        }
+        Label::AutoSplitterUsingCached => {
+            "업데이트에 실패했습니다. 이전에 설치된 자동 스플리터를 사용합니다."
+        }
+        Label::AutoSplitterWebsiteFailed => "자동 스플리터 웹사이트를 열지 못했습니다.",
+        Label::NoCompatibleAutoSplitters => "이 게임에 호환되는 자동 스플리터가 없습니다.",
+        Label::LoadAutoSplitterCatalog => "다시 시도",
+        Label::LoadingAutoSplitterCatalog => "자동 스플리터를 찾는 중…",
+        Label::InstallingAutoSplitter => "자동 스플리터를 활성화하는 중…",
+        Label::InvalidAutoSplitterDownload => "다운로드한 파일이 WebAssembly 모듈이 아닙니다.",
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "애플리케이션 데이터 폴더를 찾을 수 없습니다."
+        }
+        Label::InvalidAutoSplitterCatalog => "자동 스플리터 목록이 불완전하거나 유효하지 않습니다.",
+        Label::AutoSplitterCatalogFailed => "자동 스플리터 목록을 불러오지 못했습니다.",
         Label::AutoSplitter => "자동 스플릿",
         Label::ChooseAutoSplitterTitle => "자동 스플릿 모듈 선택",
         Label::WebAssemblyModules => "WebAssembly 모듈",
-        Label::AutoSplitterDescription => {
-            "현재 세션에서 사용할 WebAssembly 자동 스플릿 모듈을 선택하세요. 경로를 비우면 자동 스플릿이 비활성화됩니다."
-        }
         Label::AutoSplitterPathPlaceholder => "비워서 비활성화하거나 .wasm 파일을 선택하세요",
         Label::AutoSplitterDefaultPlaceholder => {
             "자동 스플릿 모듈의 기본값을 사용하려면 비워 두세요"

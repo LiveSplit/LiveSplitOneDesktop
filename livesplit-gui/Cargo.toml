@@ -12,6 +12,7 @@ livesplit-core = { workspace = true }
 skia-safe = { version = "0.153.3", features = ["textlayout"] }
 svgtypes = "0.16.1"
 taffy = "0.14.0"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 unicode-segmentation = "1.13.3"
 winit = "0.30.13"
 

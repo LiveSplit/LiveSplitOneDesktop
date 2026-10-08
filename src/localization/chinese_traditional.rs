@@ -2,12 +2,26 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "啟用",
+        Label::DeactivateAutoSplitter => "停用",
+        Label::AutoSplitterWebsite => "網站",
+        Label::UseLocalAutoSplitter => "使用本機自動分段器",
+        Label::LocalAutoSplitterDescription => {
+            "選擇自己的 WebAssembly 檔案。本機檔案不會自動更新。"
+        }
+        Label::AutoSplitterUsingCached => "更新失敗。正在使用先前安裝的自動分段器。",
+        Label::AutoSplitterWebsiteFailed => "無法開啟自動分段器網站。",
+        Label::NoCompatibleAutoSplitters => "此遊戲沒有相容的自動分段器。",
+        Label::LoadAutoSplitterCatalog => "重試",
+        Label::LoadingAutoSplitterCatalog => "正在尋找自動分段器…",
+        Label::InstallingAutoSplitter => "正在啟用自動分段器…",
+        Label::InvalidAutoSplitterDownload => "下載的檔案不是 WebAssembly 模組。",
+        Label::AutoSplitterDataDirectoryUnavailable => "找不到應用程式資料資料夾。",
+        Label::InvalidAutoSplitterCatalog => "自動分段器清單不完整或無效。",
+        Label::AutoSplitterCatalogFailed => "無法載入自動分段器清單。",
         Label::AutoSplitter => "自動分段",
         Label::ChooseAutoSplitterTitle => "選擇自動分段模組",
         Label::WebAssemblyModules => "WebAssembly 模組",
-        Label::AutoSplitterDescription => {
-            "選擇用於目前工作階段的 WebAssembly 自動分段模組。清空路徑可停用自動分段。"
-        }
         Label::AutoSplitterPathPlaceholder => "留空以停用，或選擇 .wasm 檔案",
         Label::AutoSplitterDefaultPlaceholder => "留空以使用自動分段模組的預設值",
         Label::ResetToDefaults => "還原預設值",

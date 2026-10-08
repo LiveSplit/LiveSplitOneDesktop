@@ -16,16 +16,19 @@ edition = "2024"
 [dependencies]
 arboard = "3.6.1"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "hdr", "ico", "jpeg", "png", "pnm", "tga", "tiff", "webp"] }
-livesplit-core = { workspace = true, features = ["auto-splitting"] }
+livesplit-core = { workspace = true, features = ["auto-splitting", "networking"] }
 livesplit-gui = { path = "livesplit-gui" }
 directories = "6.0.0"
 mime_guess = "2.0.5"
 rfd = "0.17.2"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_yaml = "0.9.34"
+quick-xml = "0.41"
+tempfile = "3"
+tokio = { version = "1", features = ["time"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 image = { version = "0.25.10", default-features = false, features = ["png", "ico"] }

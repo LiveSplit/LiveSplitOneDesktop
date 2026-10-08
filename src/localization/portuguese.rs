@@ -2,12 +2,34 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "Ativar",
+        Label::DeactivateAutoSplitter => "Desativar",
+        Label::AutoSplitterWebsite => "Página web",
+        Label::UseLocalAutoSplitter => "Utilizar um auto splitter local",
+        Label::LocalAutoSplitterDescription => {
+            "Escolhe o teu ficheiro WebAssembly. Os ficheiros locais nunca são atualizados automaticamente."
+        }
+        Label::AutoSplitterUsingCached => {
+            "A atualização falhou. Será utilizado o auto splitter já instalado."
+        }
+        Label::AutoSplitterWebsiteFailed => "Não foi possível abrir a página web do auto splitter.",
+        Label::NoCompatibleAutoSplitters => {
+            "Não há nenhum auto splitter compatível disponível para este jogo."
+        }
+        Label::LoadAutoSplitterCatalog => "Tentar novamente",
+        Label::LoadingAutoSplitterCatalog => "A procurar um auto splitter…",
+        Label::InstallingAutoSplitter => "A ativar o auto splitter…",
+        Label::InvalidAutoSplitterDownload => "O ficheiro transferido não é um módulo WebAssembly.",
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "Não foi possível encontrar a pasta de dados da aplicação."
+        }
+        Label::InvalidAutoSplitterCatalog => {
+            "A lista de auto splitters está incompleta ou é inválida."
+        }
+        Label::AutoSplitterCatalogFailed => "Não foi possível carregar a lista de auto splitters.",
         Label::AutoSplitter => "Divisão automática",
         Label::ChooseAutoSplitterTitle => "Escolher módulo de divisão automática",
         Label::WebAssemblyModules => "Módulos WebAssembly",
-        Label::AutoSplitterDescription => {
-            "Escolha um módulo WebAssembly de divisão automática para a sessão atual. Limpe o caminho para desativar a divisão automática."
-        }
         Label::AutoSplitterPathPlaceholder => {
             "Deixe vazio para desativar ou escolha um ficheiro .wasm"
         }

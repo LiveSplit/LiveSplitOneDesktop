@@ -2,12 +2,34 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "Attiva",
+        Label::DeactivateAutoSplitter => "Disattiva",
+        Label::AutoSplitterWebsite => "Sito web",
+        Label::UseLocalAutoSplitter => "Usa un auto splitter locale",
+        Label::LocalAutoSplitterDescription => {
+            "Scegli un file WebAssembly locale. I file locali non vengono mai aggiornati automaticamente."
+        }
+        Label::AutoSplitterUsingCached => {
+            "Aggiornamento non riuscito. Verrà usato l’auto splitter già installato."
+        }
+        Label::AutoSplitterWebsiteFailed => "Impossibile aprire il sito web dell’auto splitter.",
+        Label::NoCompatibleAutoSplitters => {
+            "Non è disponibile un auto splitter compatibile per questo gioco."
+        }
+        Label::LoadAutoSplitterCatalog => "Riprova",
+        Label::LoadingAutoSplitterCatalog => "Ricerca di un auto splitter…",
+        Label::InstallingAutoSplitter => "Attivazione dell’auto splitter…",
+        Label::InvalidAutoSplitterDownload => "Il file scaricato non è un modulo WebAssembly.",
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "Impossibile trovare la cartella dei dati dell’applicazione."
+        }
+        Label::InvalidAutoSplitterCatalog => {
+            "L’elenco degli auto splitter è incompleto o non valido."
+        }
+        Label::AutoSplitterCatalogFailed => "Impossibile caricare l’elenco degli auto splitter.",
         Label::AutoSplitter => "Split automatici",
         Label::ChooseAutoSplitterTitle => "Scegli il modulo per gli split automatici",
         Label::WebAssemblyModules => "Moduli WebAssembly",
-        Label::AutoSplitterDescription => {
-            "Scegli un modulo WebAssembly per gli split automatici da usare nella sessione corrente. Svuota il percorso per disattivarlo."
-        }
         Label::AutoSplitterPathPlaceholder => "Lascia vuoto per disattivare o scegli un file .wasm",
         Label::AutoSplitterDefaultPlaceholder => {
             "Lascia vuoto per usare il valore predefinito del modulo"

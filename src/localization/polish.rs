@@ -2,12 +2,32 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "Aktywuj",
+        Label::DeactivateAutoSplitter => "Dezaktywuj",
+        Label::AutoSplitterWebsite => "Strona internetowa",
+        Label::UseLocalAutoSplitter => "Użyj lokalnego auto splittera",
+        Label::LocalAutoSplitterDescription => {
+            "Wybierz własny plik WebAssembly. Lokalne pliki nigdy nie są aktualizowane automatycznie."
+        }
+        Label::AutoSplitterUsingCached => {
+            "Aktualizacja nie powiodła się. Zostanie użyty wcześniej zainstalowany auto splitter."
+        }
+        Label::AutoSplitterWebsiteFailed => "Nie udało się otworzyć strony auto splittera.",
+        Label::NoCompatibleAutoSplitters => "Dla tej gry nie ma zgodnego auto splittera.",
+        Label::LoadAutoSplitterCatalog => "Spróbuj ponownie",
+        Label::LoadingAutoSplitterCatalog => "Wyszukiwanie auto splittera…",
+        Label::InstallingAutoSplitter => "Aktywowanie auto splittera…",
+        Label::InvalidAutoSplitterDownload => "Pobrany plik nie jest modułem WebAssembly.",
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "Nie udało się znaleźć folderu danych aplikacji."
+        }
+        Label::InvalidAutoSplitterCatalog => {
+            "Lista auto splitterów jest niepełna lub nieprawidłowa."
+        }
+        Label::AutoSplitterCatalogFailed => "Nie udało się wczytać listy auto splitterów.",
         Label::AutoSplitter => "Automatyczne dzielenie",
         Label::ChooseAutoSplitterTitle => "Wybierz moduł automatycznego dzielenia",
         Label::WebAssemblyModules => "Moduły WebAssembly",
-        Label::AutoSplitterDescription => {
-            "Wybierz moduł WebAssembly do automatycznego dzielenia w bieżącej sesji. Wyczyść ścieżkę, aby wyłączyć automatyczne dzielenie."
-        }
         Label::AutoSplitterPathPlaceholder => {
             "Pozostaw puste, aby wyłączyć, lub wybierz plik .wasm"
         }

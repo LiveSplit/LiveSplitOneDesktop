@@ -2,12 +2,34 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "Ativar",
+        Label::DeactivateAutoSplitter => "Desativar",
+        Label::AutoSplitterWebsite => "Site",
+        Label::UseLocalAutoSplitter => "Usar um auto splitter local",
+        Label::LocalAutoSplitterDescription => {
+            "Escolha seu próprio arquivo WebAssembly. Arquivos locais nunca são atualizados automaticamente."
+        }
+        Label::AutoSplitterUsingCached => {
+            "A atualização falhou. Será usado o auto splitter já instalado."
+        }
+        Label::AutoSplitterWebsiteFailed => "Não foi possível abrir o site do auto splitter.",
+        Label::NoCompatibleAutoSplitters => {
+            "Não há nenhum auto splitter compatível disponível para este jogo."
+        }
+        Label::LoadAutoSplitterCatalog => "Tentar novamente",
+        Label::LoadingAutoSplitterCatalog => "Procurando um auto splitter…",
+        Label::InstallingAutoSplitter => "Ativando auto splitter…",
+        Label::InvalidAutoSplitterDownload => "O arquivo baixado não é um módulo WebAssembly.",
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "Não foi possível encontrar a pasta de dados do aplicativo."
+        }
+        Label::InvalidAutoSplitterCatalog => {
+            "A lista de auto splitters está incompleta ou é inválida."
+        }
+        Label::AutoSplitterCatalogFailed => "Não foi possível carregar a lista de auto splitters.",
         Label::AutoSplitter => "Divisão automática",
         Label::ChooseAutoSplitterTitle => "Escolher módulo de divisão automática",
         Label::WebAssemblyModules => "Módulos WebAssembly",
-        Label::AutoSplitterDescription => {
-            "Escolha um módulo WebAssembly de divisão automática para a sessão atual. Limpe o caminho para desativar a divisão automática."
-        }
         Label::AutoSplitterPathPlaceholder => {
             "Deixe vazio para desativar ou escolha um arquivo .wasm"
         }

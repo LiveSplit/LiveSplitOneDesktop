@@ -12,6 +12,7 @@ pub(super) fn splits_editor_root(
     editor_panel: WidgetSlotHandle<SplitsEditorAction>,
     metadata_panel: WidgetSlotHandle<SplitsEditorAction>,
     timing_tabs: SegmentedControlHandle,
+    confirm_enabled: ButtonEnabledHandle,
 ) -> Column<SplitsEditorAction> {
     Column::new()
         .push(
@@ -35,7 +36,7 @@ pub(super) fn splits_editor_root(
             .shrink(1.0)
             .min_height(0.0),
         )
-        .push(splits_editor_footer())
+        .push(splits_editor_footer(confirm_enabled))
 }
 
 fn splits_editor_main_area(
@@ -69,25 +70,35 @@ pub(super) fn build_active_side_panel(
     buttons: SegmentActionHandles,
     comparisons_menu: PopupMenuHandle,
     cleaning_menu: PopupMenuHandle,
+    auto_splitter_actions: WidgetSlotHandle<SplitsEditorAction>,
 ) -> Padding<SplitsEditorAction> {
     match kind {
         SplitsEditorSidePanelKind::Segments => {
             splits_editor_action_column(buttons, comparisons_menu, cleaning_menu)
         }
         SplitsEditorSidePanelKind::Variables => variables_action_column(),
-        SplitsEditorSidePanelKind::Empty => empty_action_column(),
+        SplitsEditorSidePanelKind::AutoSplitter => Padding::new(
+            Insets {
+                top: 30.0,
+                ..Insets::default()
+            },
+            WidgetSlot::new(auto_splitter_actions),
+        ),
     }
 }
 
-fn splits_editor_footer() -> Card<SplitsEditorAction> {
+fn splits_editor_footer(confirm_enabled: ButtonEnabledHandle) -> Card<SplitsEditorAction> {
     Card::with_style(
         Align::new(
             Row::new()
                 .spacing(12.0)
-                .push(ButtonWidget::with_style(
-                    SplitsEditorAction::ConfirmClose,
-                    compact_editor_footer_button_style(),
-                ))
+                .push(
+                    ButtonWidget::with_style(
+                        SplitsEditorAction::ConfirmClose,
+                        compact_editor_footer_button_style(),
+                    )
+                    .with_enabled_handle(confirm_enabled),
+                )
                 .push(ButtonWidget::with_style(
                     SplitsEditorAction::CancelClose,
                     compact_editor_footer_button_style(),
@@ -162,18 +173,6 @@ fn variables_action_column() -> Padding<SplitsEditorAction> {
         Column::new()
             .spacing(8.0)
             .push(side_button(SplitsEditorAction::OpenAddVariablePrompt)),
-    )
-}
-
-fn empty_action_column() -> Padding<SplitsEditorAction> {
-    Padding::new(
-        Insets {
-            top: 30.0,
-            ..Insets::default()
-        },
-        // Reserve the same width as the normal side-button rail so tabs with
-        // no actions don't collapse the main editor content and appear wider.
-        FixedSize::new(Spacer::new(0.0), SPLITS_EDITOR_SIDE_BUTTON_WIDTH, 0.0),
     )
 }
 

@@ -2,12 +2,36 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "Activer",
+        Label::DeactivateAutoSplitter => "Désactiver",
+        Label::AutoSplitterWebsite => "Site web",
+        Label::UseLocalAutoSplitter => "Utiliser un auto splitter local",
+        Label::LocalAutoSplitterDescription => {
+            "Choisissez votre propre fichier WebAssembly. Les fichiers locaux ne sont jamais mis à jour automatiquement."
+        }
+        Label::AutoSplitterUsingCached => {
+            "La mise à jour a échoué. L’auto splitter déjà installé est utilisé."
+        }
+        Label::AutoSplitterWebsiteFailed => "Impossible d’ouvrir le site web de l’auto splitter.",
+        Label::NoCompatibleAutoSplitters => {
+            "Aucun auto splitter compatible n’est disponible pour ce jeu."
+        }
+        Label::LoadAutoSplitterCatalog => "Réessayer",
+        Label::LoadingAutoSplitterCatalog => "Recherche d’un auto splitter…",
+        Label::InstallingAutoSplitter => "Activation de l’auto splitter…",
+        Label::InvalidAutoSplitterDownload => {
+            "Le fichier téléchargé n’est pas un module WebAssembly."
+        }
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "Le dossier des données de l’application est introuvable."
+        }
+        Label::InvalidAutoSplitterCatalog => {
+            "La liste des auto splitters est incomplète ou invalide."
+        }
+        Label::AutoSplitterCatalogFailed => "Impossible de charger la liste des auto splitters.",
         Label::AutoSplitter => "Découpage automatique",
         Label::ChooseAutoSplitterTitle => "Choisir un module de découpage automatique",
         Label::WebAssemblyModules => "Modules WebAssembly",
-        Label::AutoSplitterDescription => {
-            "Choisissez un module WebAssembly de découpage automatique pour la session actuelle. Effacez le chemin pour désactiver le découpage automatique."
-        }
         Label::AutoSplitterPathPlaceholder => {
             "Laissez vide pour désactiver ou choisissez un fichier .wasm"
         }

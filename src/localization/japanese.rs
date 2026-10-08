@@ -2,12 +2,32 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "有効化",
+        Label::DeactivateAutoSplitter => "無効化",
+        Label::AutoSplitterWebsite => "ウェブサイト",
+        Label::UseLocalAutoSplitter => "ローカルのオートスプリッターを使用",
+        Label::LocalAutoSplitterDescription => {
+            "自分の WebAssembly ファイルを選択します。ローカルファイルは自動更新されません。"
+        }
+        Label::AutoSplitterUsingCached => {
+            "更新に失敗しました。以前インストールしたオートスプリッターを使用します。"
+        }
+        Label::AutoSplitterWebsiteFailed => "オートスプリッターのウェブサイトを開けませんでした。",
+        Label::NoCompatibleAutoSplitters => "このゲームに対応したオートスプリッターはありません。",
+        Label::LoadAutoSplitterCatalog => "再試行",
+        Label::LoadingAutoSplitterCatalog => "オートスプリッターを検索中…",
+        Label::InstallingAutoSplitter => "オートスプリッターを有効化中…",
+        Label::InvalidAutoSplitterDownload => {
+            "ダウンロードしたファイルは WebAssembly モジュールではありません。"
+        }
+        Label::AutoSplitterDataDirectoryUnavailable => {
+            "アプリケーションのデータフォルダーが見つかりませんでした。"
+        }
+        Label::InvalidAutoSplitterCatalog => "オートスプリッターの一覧が不完全か無効です。",
+        Label::AutoSplitterCatalogFailed => "オートスプリッターの一覧を読み込めませんでした。",
         Label::AutoSplitter => "自動スプリット",
         Label::ChooseAutoSplitterTitle => "自動スプリットモジュールを選択",
         Label::WebAssemblyModules => "WebAssembly モジュール",
-        Label::AutoSplitterDescription => {
-            "現在のセッションで使用する WebAssembly 自動スプリットモジュールを選択してください。パスを空にすると自動スプリットが無効になります。"
-        }
         Label::AutoSplitterPathPlaceholder => {
             "空欄にすると無効になります。または .wasm ファイルを選択してください"
         }

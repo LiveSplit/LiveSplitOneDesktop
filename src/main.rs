@@ -3,6 +3,8 @@
 mod app;
 mod app_icon;
 mod appearance;
+mod auto_splitter_catalog;
+mod browser;
 mod config;
 mod constants;
 mod file_dialog;

@@ -2,12 +2,28 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::ActivateAutoSplitter => "Активировать",
+        Label::DeactivateAutoSplitter => "Деактивировать",
+        Label::AutoSplitterWebsite => "Сайт",
+        Label::UseLocalAutoSplitter => "Использовать локальный автосплиттер",
+        Label::LocalAutoSplitterDescription => {
+            "Выберите собственный файл WebAssembly. Локальные файлы никогда не обновляются автоматически."
+        }
+        Label::AutoSplitterUsingCached => {
+            "Обновление не удалось. Используется ранее установленный автосплиттер."
+        }
+        Label::AutoSplitterWebsiteFailed => "Не удалось открыть сайт автосплиттера.",
+        Label::NoCompatibleAutoSplitters => "Для этой игры нет совместимого автосплиттера.",
+        Label::LoadAutoSplitterCatalog => "Повторить",
+        Label::LoadingAutoSplitterCatalog => "Поиск автосплиттера…",
+        Label::InstallingAutoSplitter => "Активация автосплиттера…",
+        Label::InvalidAutoSplitterDownload => "Скачанный файл не является модулем WebAssembly.",
+        Label::AutoSplitterDataDirectoryUnavailable => "Не удалось найти папку данных приложения.",
+        Label::InvalidAutoSplitterCatalog => "Список автосплиттеров неполон или некорректен.",
+        Label::AutoSplitterCatalogFailed => "Не удалось загрузить список автосплиттеров.",
         Label::AutoSplitter => "Автоматическое разделение",
         Label::ChooseAutoSplitterTitle => "Выбрать модуль автоматического разделения",
         Label::WebAssemblyModules => "Модули WebAssembly",
-        Label::AutoSplitterDescription => {
-            "Выберите модуль WebAssembly для автоматического разделения в текущем сеансе. Очистите путь, чтобы отключить автоматическое разделение."
-        }
         Label::AutoSplitterPathPlaceholder => {
             "Оставьте пустым для отключения или выберите файл .wasm"
         }
