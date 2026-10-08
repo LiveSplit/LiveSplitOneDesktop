@@ -659,7 +659,7 @@ dependencies = [
  "maybe-owned",
  "rustix 1.1.5",
  "rustix-linux-procfs",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
  "winx",
 ]
 
@@ -1123,7 +1123,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1167,7 +1167,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "dpi"
 version = "0.1.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 
 [[package]]
 name = "drm"
@@ -1293,7 +1293,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2234,7 +2234,7 @@ dependencies = [
  "smallvec",
  "snafu",
  "time",
- "tiny-skia 0.12.0",
+ "tiny-skia",
  "windows-sys 0.61.2",
 ]
 
@@ -2792,11 +2792,10 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "orbclient"
-version = "0.3.55"
+version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5df339f526ea9a60e371768d50efc2f2508c7203290731565d1f7a6f71d21747"
+checksum = "01f140a738f180203d7912dfd369936fff2fb0ad6f426c0aa007ed3e2b443e6b"
 dependencies = [
- "libc",
  "libredox",
 ]
 
@@ -3175,7 +3174,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3282,9 +3281,9 @@ dependencies = [
 
 [[package]]
 name = "redox_event"
-version = "0.4.6"
+version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ea3e412d205440c7b0218af26247226f979ed1201674cda7a33cc70609084b5"
+checksum = "c5018d583d6d2f5499352aea8d177e9067d1eb03ab17c78169d5ba7a30001b15"
 dependencies = [
  "bitflags",
  "libredox",
@@ -3410,7 +3409,7 @@ dependencies = [
  "pico-args",
  "rgb",
  "svgtypes",
- "tiny-skia 0.12.0",
+ "tiny-skia",
  "usvg",
 ]
 
@@ -3523,7 +3522,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3590,7 +3589,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3672,15 +3671,15 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "sctk-adwaita"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1dd3accc0f3f4bbaf2c9e1957a030dc582028130c67660d44c0a0345a22ca69b"
+checksum = "1f8ea028b7cb32e2f577b0a55a7b54cb206376bdb1221bd5c81dcf20b68db1fb"
 dependencies = [
  "ab_glyph",
  "log",
  "memmap2",
  "smithay-client-toolkit",
- "tiny-skia 0.11.4",
+ "tiny-skia",
 ]
 
 [[package]]
@@ -3952,20 +3951,18 @@ dependencies = [
 
 [[package]]
 name = "smithay-client-toolkit"
-version = "0.20.0"
+version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0512da38f5e2b31201a93524adb8d3136276fa4fe4aafab4e1f727a82b534cc0"
+checksum = "74dc9ee14b0fdcb535f9556141bacac070c994a977d2240ee455d7438a617f00"
 dependencies = [
  "bitflags",
  "calloop",
  "calloop-wayland-source",
  "cursor-icon",
- "libc",
  "log",
  "memmap2",
  "rustix 1.1.5",
  "thiserror 2.0.21",
- "wayland-backend",
  "wayland-client",
  "wayland-csd-frame",
  "wayland-cursor",
@@ -4021,7 +4018,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4213,7 +4210,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.5",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4311,20 +4308,6 @@ checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
 
 [[package]]
 name = "tiny-skia"
-version = "0.11.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83d13394d44dae3207b52a326c0c85a8bf87f1541f23b0d143811088497b09ab"
-dependencies = [
- "arrayref",
- "arrayvec",
- "bytemuck",
- "cfg-if",
- "log",
- "tiny-skia-path 0.11.4",
-]
-
-[[package]]
-name = "tiny-skia"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47ffee5eaaf5527f630fb0e356b90ebdec84d5d18d937c5e440350f88c5a91ea"
@@ -4335,18 +4318,7 @@ dependencies = [
  "cfg-if",
  "log",
  "png",
- "tiny-skia-path 0.12.0",
-]
-
-[[package]]
-name = "tiny-skia-path"
-version = "0.11.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c9e7fc0c2e86a30b117d0462aa261b72b7a99b7ebd7deb3a14ceda95c5bdc93"
-dependencies = [
- "arrayref",
- "bytemuck",
- "strict-num",
+ "tiny-skia-path",
 ]
 
 [[package]]
@@ -4686,7 +4658,7 @@ dependencies = [
  "siphasher",
  "strict-num",
  "svgtypes",
- "tiny-skia-path 0.12.0",
+ "tiny-skia-path",
 ]
 
 [[package]]
@@ -5159,9 +5131,9 @@ dependencies = [
 
 [[package]]
 name = "wayland-protocols-experimental"
-version = "20250721.0.1"
+version = "20251230.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40a1f863128dcaaec790d7b4b396cc9b9a7a079e878e18c47e6c2d2c5a8dcbb1"
+checksum = "91c6c3e7178e553d093d46999032bc79aafea9dedd71dd702c8ace7bbc25cf13"
 dependencies = [
  "bitflags",
  "wayland-backend",
@@ -5329,7 +5301,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5606,8 +5578,8 @@ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
 
 [[package]]
 name = "winit"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "bitflags",
  "cfg_aliases",
@@ -5632,8 +5604,8 @@ dependencies = [
 
 [[package]]
 name = "winit-android"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "android-activity",
  "bitflags",
@@ -5647,8 +5619,8 @@ dependencies = [
 
 [[package]]
 name = "winit-appkit"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "bitflags",
  "block2 0.6.2",
@@ -5669,10 +5641,11 @@ dependencies = [
 
 [[package]]
 name = "winit-common"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "block2 0.6.2",
+ "dpi",
  "memmap2",
  "objc2 0.6.4",
  "objc2-core-foundation",
@@ -5686,8 +5659,8 @@ dependencies = [
 
 [[package]]
 name = "winit-core"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "bitflags",
  "cursor-icon",
@@ -5700,8 +5673,8 @@ dependencies = [
 
 [[package]]
 name = "winit-orbital"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "bitflags",
  "dpi",
@@ -5716,8 +5689,8 @@ dependencies = [
 
 [[package]]
 name = "winit-uikit"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "bitflags",
  "block2 0.6.2",
@@ -5736,8 +5709,8 @@ dependencies = [
 
 [[package]]
 name = "winit-wayland"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "bitflags",
  "calloop",
@@ -5746,6 +5719,7 @@ dependencies = [
  "foldhash",
  "libc",
  "memmap2",
+ "percent-encoding",
  "raw-window-handle",
  "rustix 1.1.5",
  "sctk-adwaita",
@@ -5762,8 +5736,8 @@ dependencies = [
 
 [[package]]
 name = "winit-web"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "atomic-waker",
  "bitflags",
@@ -5784,24 +5758,26 @@ dependencies = [
 
 [[package]]
 name = "winit-win32"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "bitflags",
  "cursor-icon",
  "dpi",
+ "percent-encoding",
  "raw-window-handle",
  "smol_str 0.3.6",
  "tracing",
  "unicode-segmentation",
  "windows-sys 0.61.2",
+ "winit-common",
  "winit-core",
 ]
 
 [[package]]
 name = "winit-x11"
-version = "0.31.0-beta.2"
-source = "git+https://github.com/CryZe/winit?rev=3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9#3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9"
+version = "0.31.0-beta.3"
+source = "git+https://github.com/CryZe/winit?rev=183b191cd473ec2252de8701406ecd6e0bd17082#183b191cd473ec2252de8701406ecd6e0bd17082"
 dependencies = [
  "bitflags",
  "bytemuck",

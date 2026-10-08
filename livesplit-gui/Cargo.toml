@@ -14,10 +14,9 @@ svgtypes = "0.16.1"
 taffy = "0.14.0"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 unicode-segmentation = "1.13.3"
-# Pin the tested popup fixes, including scaled popup placement and closed-window
-# handling. The earlier winit 0.31 migration revision lacks these fixes; keeping
-# an exact public revision also lets Windows and Linux use identical sources.
-winit = { git = "https://github.com/CryZe/winit", rev = "3d03cabc3ae8e6391a9697c0107bf53bd29a5fe9" }
+# Upstream master plus the Wayland stale-update fix and Windows owned-window
+# decoration fix. Pin the tested integration so popup semantics cannot drift.
+winit = { git = "https://github.com/CryZe/winit", rev = "183b191cd473ec2252de8701406ecd6e0bd17082" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # This is the published softbuffer 0.4.8 crate with only its two Wayland buffer

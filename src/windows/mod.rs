@@ -19,7 +19,7 @@ use livesplit_gui::{
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
-        icon::{Icon, RgbaIcon},
+        icon::Icon,
         window::{Theme, WindowAttributes},
     },
 };
@@ -34,6 +34,8 @@ use livesplit_gui::winit::platform::windows::WinIcon;
 
 #[cfg(not(target_os = "windows"))]
 use crate::app_icon;
+#[cfg(not(target_os = "windows"))]
+use livesplit_gui::winit::icon::RgbaIcon;
 
 use crate::{
     appearance::{ThemePreference, current_theme_preference},
