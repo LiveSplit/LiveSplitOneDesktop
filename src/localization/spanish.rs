@@ -256,6 +256,9 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::BestSegment => "Mejor segmento",
         Label::SegmentName => "Nombre del segmento",
         Label::Icon => "Icono",
+        Label::IconDisplayModeHidden => "Oculto",
+        Label::IconDisplayModeBothRows => "Ambas filas",
+        Label::IconDisplayModeFirstRow => "Primera fila",
         Label::CopySuffix => "Copia",
         Label::HotkeyAlreadyInUseDescription => {
             "Esa tecla de acceso rápido ya está asignada a otra acción."

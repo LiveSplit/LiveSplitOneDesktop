@@ -248,6 +248,9 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::BestSegment => "Лучший сегмент",
         Label::SegmentName => "Название сегмента",
         Label::Icon => "Иконка",
+        Label::IconDisplayModeHidden => "Скрыт",
+        Label::IconDisplayModeBothRows => "Обе строки",
+        Label::IconDisplayModeFirstRow => "Первая строка",
         Label::CopySuffix => "Копия",
         Label::HotkeyAlreadyInUseDescription => {
             "Это сочетание клавиш уже назначено другому действию."

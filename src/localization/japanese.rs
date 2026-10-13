@@ -250,6 +250,9 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::BestSegment => "区間ベスト",
         Label::SegmentName => "区間名",
         Label::Icon => "アイコン",
+        Label::IconDisplayModeHidden => "非表示",
+        Label::IconDisplayModeBothRows => "両方の行",
+        Label::IconDisplayModeFirstRow => "最初の行",
         Label::CopySuffix => "コピー",
         Label::HotkeyAlreadyInUseDescription => {
             "そのホットキーはすでに別の操作に割り当てられています。"

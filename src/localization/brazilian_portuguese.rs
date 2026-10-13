@@ -252,6 +252,9 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::BestSegment => "Melhor segmento",
         Label::SegmentName => "Nome do segmento",
         Label::Icon => "Ícone",
+        Label::IconDisplayModeHidden => "Oculto",
+        Label::IconDisplayModeBothRows => "Ambas as linhas",
+        Label::IconDisplayModeFirstRow => "Primeira linha",
         Label::CopySuffix => "Cópia",
         Label::HotkeyAlreadyInUseDescription => {
             "Essa tecla de atalho já está atribuída a outra ação."

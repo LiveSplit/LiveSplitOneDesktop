@@ -6,7 +6,7 @@ resolver = "3"
 [workspace.dependencies]
 # Keep the app and GUI on the same core revision so an update cannot leave the
 # GUI using fonts or rendering APIs from an older, machine-specific checkout.
-livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", features = ["rendering"] }
+livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", branch = "master", features = ["rendering"] }
 
 [package]
 build = "build/main.rs"

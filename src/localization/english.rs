@@ -334,6 +334,9 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::BestSegment => "Best Segment",
         Label::SegmentName => "Segment Name",
         Label::Icon => "Icon",
+        Label::IconDisplayModeHidden => "Hidden",
+        Label::IconDisplayModeBothRows => "Both rows",
+        Label::IconDisplayModeFirstRow => "First row",
         Label::CopySuffix => " Copy",
     }
 }

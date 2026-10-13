@@ -250,6 +250,9 @@ pub(super) const fn resolve(label: Label) -> &'static str {
         Label::BestSegment => "Najlepszy segment",
         Label::SegmentName => "Nazwa segmentu",
         Label::Icon => "Ikona",
+        Label::IconDisplayModeHidden => "Ukryta",
+        Label::IconDisplayModeBothRows => "Oba wiersze",
+        Label::IconDisplayModeFirstRow => "Pierwszy wiersz",
         Label::CopySuffix => "Kopia",
         Label::HotkeyAlreadyInUseDescription => {
             "Ten skrót klawiszowy jest już przypisany do innej akcji."
