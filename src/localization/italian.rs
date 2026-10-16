@@ -2,6 +2,28 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::TheRunGgUploadKeyDescription => {
+            "La chiave di upload consente a LiveSplit One di inviare i dati delle run al tuo account therun.gg. Usa il collegamento accanto a questo campo per ottenere la chiave."
+        }
+        Label::TheRunGgUploadKey => "Chiave di upload",
+        Label::ShowText => "Mostra testo",
+        Label::HideText => "Nascondi testo",
+        Label::TheRunGgIntegration => "Integrazione TheRun.gg",
+        Label::TheRunGgIntegrationDescription => {
+            "Si integra con therun.gg per il tracciamento live delle run e il caricamento automatico delle statistiche. Per usare questa funzionalità è necessaria una chiave di upload di therun.gg."
+        }
+        Label::TheRunGgLiveTracking => "Tracciamento live",
+        Label::TheRunGgLiveTrackingDescription => {
+            "Quando è attivo, i dati live degli split vengono inviati a therun.gg dopo ogni azione di split, consentendo il tracciamento in tempo reale sul sito."
+        }
+        Label::TheRunGgStatsUploading => "Caricamento statistiche",
+        Label::TheRunGgStatsUploadingDescription => {
+            "Quando è attivo, il file degli split viene caricato su therun.gg dopo ogni reset o run completata, sincronizzando automaticamente le tue run con il sito."
+        }
+        Label::TheRunGgSetup => "Ottieni la chiave di upload",
+        Label::TheRunGgSetupFailed => {
+            "Impossibile aprire la pagina di configurazione di therun.gg."
+        }
         Label::ActivateAutoSplitter => "Attiva",
         Label::DeactivateAutoSplitter => "Disattiva",
         Label::AutoSplitterWebsite => "Sito web",

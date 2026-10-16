@@ -2,6 +2,26 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::TheRunGgUploadKeyDescription => {
+            "Your upload key allows LiveSplit One to send run data to your therun.gg account. Use the link beside this field to get your key."
+        }
+        Label::TheRunGgUploadKey => "Upload Key",
+        Label::ShowText => "Show text",
+        Label::HideText => "Hide text",
+        Label::TheRunGgIntegration => "TheRun.gg Integration",
+        Label::TheRunGgIntegrationDescription => {
+            "Integrates with therun.gg for live run tracking and automatic stats uploading. You need an upload key from therun.gg to use this feature."
+        }
+        Label::TheRunGgLiveTracking => "Live Tracking",
+        Label::TheRunGgLiveTrackingDescription => {
+            "When enabled, live split data is sent to therun.gg after every split action, enabling live run tracking on the website."
+        }
+        Label::TheRunGgStatsUploading => "Stats Uploading",
+        Label::TheRunGgStatsUploadingDescription => {
+            "When enabled, the splits file is uploaded to therun.gg after every reset or finished run, automatically syncing your runs with the site."
+        }
+        Label::TheRunGgSetup => "Get Upload Key",
+        Label::TheRunGgSetupFailed => "Could not open the therun.gg setup page.",
         Label::ActivateAutoSplitter => "Activate",
         Label::DeactivateAutoSplitter => "Deactivate",
         Label::AutoSplitterWebsite => "Website",

@@ -13,7 +13,7 @@ use crate::{
 };
 
 use super::{
-    ButtonData, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+    ButtonData, IconWidget, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
     text::{build_paragraph, measure_text},
 };
 
@@ -65,6 +65,7 @@ impl LinkLayout {
 pub struct LinkWidget<T> {
     data: T,
     style: LinkStyle,
+    icon: Option<Box<IconWidget>>,
     layout: Option<LinkLayout>,
     cursor_position: Point,
     enabled: bool,
@@ -83,6 +84,7 @@ impl<T> LinkWidget<T> {
         Self {
             data,
             style,
+            icon: None,
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
             enabled: true,
@@ -101,6 +103,13 @@ impl<T> LinkWidget<T> {
             self.focused = false;
             self.focus_visible = false;
         }
+        self
+    }
+
+    /// Replace visible text with an icon while retaining the caller's localized
+    /// action label for accessibility. Link colors also apply to the icon.
+    pub fn with_icon(mut self, icon: IconWidget) -> Self {
+        self.icon = Some(Box::new(icon));
         self
     }
 
@@ -299,6 +308,17 @@ where
         available_width: f32,
     ) -> crate::GuiResult<WidgetMeasure> {
         let _ = self.sync_disabled_state();
+        if let Some(icon) = self.icon.as_mut() {
+            let measure = <IconWidget as Widget<T>>::measure(
+                icon,
+                font_manager,
+                (available_width - self.style.padding_x * 2.0).max(0.0),
+            )?;
+            return Ok(WidgetMeasure {
+                width: (measure.width + self.style.padding_x * 2.0).max(self.style.min_width),
+                height: (measure.height + self.style.padding_y * 2.0).max(self.style.min_height),
+            });
+        }
         let text = measure_text(
             font_manager,
             self.data.label(),
@@ -314,9 +334,25 @@ where
         })
     }
 
-    fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> crate::GuiResult<()> {
+    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> crate::GuiResult<()> {
         let _ = self.sync_disabled_state();
         self.layout = Some(LinkLayout { rect });
+        if let Some(icon) = self.icon.as_mut() {
+            let width = (rect.width() - self.style.padding_x * 2.0).max(0.0);
+            let height = (rect.height() - self.style.padding_y * 2.0).max(0.0);
+            let measure = <IconWidget as Widget<T>>::measure(icon, font_manager, width)?;
+            let side = measure.width.min(height);
+            <IconWidget as Widget<T>>::layout(
+                icon,
+                font_manager,
+                Rect::from_xywh(
+                    rect.center_x() - side * 0.5,
+                    rect.center_y() - side * 0.5,
+                    side,
+                    side,
+                ),
+            )?;
+        }
         Ok(())
     }
 
@@ -356,6 +392,12 @@ where
         } else {
             self.style.colors.text
         };
+
+        if let Some(icon) = self.icon.as_mut() {
+            // Recolor the cached paths rather than rebuilding the icon on hover.
+            icon.set_color(text_color);
+            return <IconWidget as Widget<T>>::draw(icon, canvas, font_manager, false);
+        }
 
         let paragraph = build_paragraph(
             font_manager,

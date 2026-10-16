@@ -2,6 +2,26 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::TheRunGgUploadKeyDescription => {
+            "アップロードキーを使用すると、LiveSplit One から therun.gg アカウントにランのデータを送信できます。この欄の横にあるリンクからキーを取得してください。"
+        }
+        Label::TheRunGgUploadKey => "アップロードキー",
+        Label::ShowText => "テキストを表示",
+        Label::HideText => "テキストを非表示",
+        Label::TheRunGgIntegration => "TheRun.gg 連携",
+        Label::TheRunGgIntegrationDescription => {
+            "therun.gg と連携し、ランのライブ追跡と統計情報の自動アップロードを行います。この機能を使うには therun.gg のアップロードキーが必要です。"
+        }
+        Label::TheRunGgLiveTracking => "ライブ追跡",
+        Label::TheRunGgLiveTrackingDescription => {
+            "有効にすると、スプリット操作のたびにライブスプリットデータが therun.gg に送信され、サイト上でランをライブ追跡できます。"
+        }
+        Label::TheRunGgStatsUploading => "統計のアップロード",
+        Label::TheRunGgStatsUploadingDescription => {
+            "有効にすると、リセット時またはラン完了時にスプリットファイルが therun.gg にアップロードされ、ランがサイトと自動的に同期されます。"
+        }
+        Label::TheRunGgSetup => "アップロードキーを取得",
+        Label::TheRunGgSetupFailed => "therun.gg の設定ページを開けませんでした。",
         Label::ActivateAutoSplitter => "有効化",
         Label::DeactivateAutoSplitter => "無効化",
         Label::AutoSplitterWebsite => "ウェブサイト",

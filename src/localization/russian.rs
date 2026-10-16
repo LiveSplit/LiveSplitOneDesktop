@@ -2,6 +2,26 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::TheRunGgUploadKeyDescription => {
+            "Ключ загрузки позволяет LiveSplit One отправлять данные забегов в ваш аккаунт therun.gg. Чтобы получить ключ, воспользуйтесь ссылкой рядом с этим полем."
+        }
+        Label::TheRunGgUploadKey => "Ключ загрузки",
+        Label::ShowText => "Показать текст",
+        Label::HideText => "Скрыть текст",
+        Label::TheRunGgIntegration => "Интеграция с TheRun.gg",
+        Label::TheRunGgIntegrationDescription => {
+            "Интегрируется с therun.gg для отслеживания забегов в реальном времени и автоматической загрузки статистики. Для использования этой функции нужен ключ загрузки из therun.gg."
+        }
+        Label::TheRunGgLiveTracking => "Отслеживание в реальном времени",
+        Label::TheRunGgLiveTrackingDescription => {
+            "Если включено, данные сплитов в реальном времени отправляются на therun.gg после каждого действия со сплитом, что позволяет отслеживать забег на сайте в реальном времени."
+        }
+        Label::TheRunGgStatsUploading => "Загрузка статистики",
+        Label::TheRunGgStatsUploadingDescription => {
+            "Если включено, файл сплитов загружается на therun.gg после каждого сброса или завершённого забега, автоматически синхронизируя ваши забеги с сайтом."
+        }
+        Label::TheRunGgSetup => "Получить ключ загрузки",
+        Label::TheRunGgSetupFailed => "Не удалось открыть страницу настройки therun.gg.",
         Label::ActivateAutoSplitter => "Активировать",
         Label::DeactivateAutoSplitter => "Деактивировать",
         Label::AutoSplitterWebsite => "Сайт",

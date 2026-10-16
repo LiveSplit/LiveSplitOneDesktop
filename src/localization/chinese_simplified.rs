@@ -2,6 +2,26 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::TheRunGgUploadKeyDescription => {
+            "上传密钥允许 LiveSplit One 将跑图数据发送到你的 therun.gg 账户。点击此输入框旁的链接获取密钥。"
+        }
+        Label::TheRunGgUploadKey => "上传密钥",
+        Label::ShowText => "显示文本",
+        Label::HideText => "隐藏文本",
+        Label::TheRunGgIntegration => "TheRun.gg 集成",
+        Label::TheRunGgIntegrationDescription => {
+            "与 therun.gg 集成，用于实时追踪跑图并自动上传统计数据。使用此功能需要 therun.gg 的上传密钥。"
+        }
+        Label::TheRunGgLiveTracking => "实时追踪",
+        Label::TheRunGgLiveTrackingDescription => {
+            "启用后，每次分段操作后都会将实时分段数据发送到 therun.gg，从而可以在网站上实时追踪跑图。"
+        }
+        Label::TheRunGgStatsUploading => "统计上传",
+        Label::TheRunGgStatsUploadingDescription => {
+            "启用后，每次重置或完成跑图后都会将分段文件上传到 therun.gg，自动将你的跑图与网站同步。"
+        }
+        Label::TheRunGgSetup => "获取上传密钥",
+        Label::TheRunGgSetupFailed => "无法打开 therun.gg 设置页面。",
         Label::ActivateAutoSplitter => "启用",
         Label::DeactivateAutoSplitter => "停用",
         Label::AutoSplitterWebsite => "网站",

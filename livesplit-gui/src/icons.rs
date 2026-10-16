@@ -1,55 +1,98 @@
+//! Vector icons, mostly from Lucide (see `../LICENSE-LUCIDE`).
+//!
+//! Each icon names its Lucide source or documents custom geometry and adaptations.
+
 use crate::widgets::{IconDefinition, IconElement};
 
+/// Lucide: `eye`.
+pub const EYE_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path(
+        "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+    ),
+    IconElement::circle(12.0, 12.0, 3.0),
+]);
+
+/// Lucide: `eye-off`.
+pub const EYE_OFF_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path(
+        "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49",
+    ),
+    IconElement::path("M14.084 14.158a3 3 0 0 1-4.242-4.242"),
+    IconElement::path(
+        "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143",
+    ),
+    IconElement::path("m2 2 20 20"),
+]);
+
+/// Lucide: `external-link`.
+pub const EXTERNAL_LINK_ICON: IconDefinition = IconDefinition::new(&[
+    IconElement::path("M15 3h6v6"),
+    IconElement::path("M10 14 21 3"),
+    IconElement::path("M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"),
+]);
+
+/// Lucide: `plus`.
 pub const PLUS_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::path("M12 5v14"), IconElement::path("M5 12h14")]);
 
+/// Lucide: `copy`.
 pub const COPY_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::round_rect(8.0, 8.0, 14.0, 14.0, 2.0),
     IconElement::path("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"),
 ]);
 
+/// Lucide: `arrow-up`.
 pub const ARROW_UP_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("m5 12 7-7 7 7"),
     IconElement::path("M12 19V5"),
 ]);
 
+/// Lucide: `arrow-down`.
 pub const ARROW_DOWN_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M12 5v14"),
     IconElement::path("m19 12-7 7-7-7"),
 ]);
 
+/// Lucide: `chevron-right`.
 pub const CHEVRON_RIGHT_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::path("m9 18 6-6-6-6")]);
 
+/// Lucide: `chevron-down`.
 pub const CHEVRON_DOWN_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::path("m6 9 6 6 6-6")]);
 
+/// Lucide: `x`.
 pub const X_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M18 6 6 18"),
     IconElement::path("m6 6 12 12"),
 ]);
 
+/// Lucide: `circle-x`.
 pub const CIRCLE_X_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::circle(12.0, 12.0, 10.0),
     IconElement::path("m15 9-6 6"),
     IconElement::path("m9 9 6 6"),
 ]);
 
+/// Lucide: `circle-question-mark`.
 pub const CIRCLE_QUESTION_MARK_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::circle(12.0, 12.0, 10.0),
     IconElement::path("M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"),
     IconElement::path("M12 17h.01"),
 ]);
 
+/// Lucide: `info`.
 pub const INFO_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::circle(12.0, 12.0, 10.0),
     IconElement::path("M12 16v-4"),
     IconElement::path("M12 8h.01"),
 ]);
 
+/// Custom stop symbol (filled square).
 pub const FILLED_SQUARE_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::filled_rect(5.0, 5.0, 14.0, 14.0)]);
 
+/// Lucide: `list`.
 pub const LIST_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M3 5h.01"),
     IconElement::path("M3 12h.01"),
@@ -59,6 +102,7 @@ pub const LIST_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M8 19h13"),
 ]);
 
+/// Lucide: `layers`.
 pub const LAYERS_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path(
         "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z",
@@ -67,6 +111,7 @@ pub const LAYERS_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"),
 ]);
 
+/// Lucide: `settings`.
 pub const SETTINGS_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path(
         "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915",
@@ -74,6 +119,7 @@ pub const SETTINGS_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::circle(12.0, 12.0, 3.0),
 ]);
 
+/// Lucide: `hand`.
 pub const HAND_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"),
     IconElement::path("M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"),
@@ -83,29 +129,35 @@ pub const HAND_ICON: IconDefinition = IconDefinition::new(&[
     ),
 ]);
 
+/// Lucide: `log-out`.
 pub const LOG_OUT_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("m16 17 5-5-5-5"),
     IconElement::path("M21 12H9"),
     IconElement::path("M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"),
 ]);
 
+/// Lucide: `search`.
 pub const SEARCH_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("m21 21-4.34-4.34"),
     IconElement::circle(11.0, 11.0, 8.0),
 ]);
 
+/// Lucide: `play`, filled.
 pub const FILLED_PLAY_ICON: IconDefinition = IconDefinition::new(&[IconElement::filled_path(
     "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z",
 )]);
 
+/// Lucide: `pause`, filled.
 pub const FILLED_PAUSE_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::filled_round_rect(14.0, 3.0, 5.0, 18.0, 1.0),
     IconElement::filled_round_rect(5.0, 3.0, 5.0, 18.0, 1.0),
 ]);
 
+/// Custom split marker (filled circle).
 pub const SPLIT_ICON: IconDefinition =
     IconDefinition::new(&[IconElement::filled_circle(12.0, 12.0, 7.0)]);
 
+/// Lucide: `rotate-ccw`, with custom pause bars.
 pub const UNDO_ALL_PAUSES_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"),
     IconElement::path("M3 3v5h5"),
@@ -113,6 +165,7 @@ pub const UNDO_ALL_PAUSES_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M14 8.5v7"),
 ]);
 
+/// Lucide: `square-pen`.
 pub const SQUARE_PEN_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"),
     IconElement::path(
@@ -120,10 +173,12 @@ pub const SQUARE_PEN_ICON: IconDefinition = IconDefinition::new(&[
     ),
 ]);
 
+/// Lucide: `folder-open`.
 pub const FOLDER_OPEN_ICON: IconDefinition = IconDefinition::new(&[IconElement::path(
     "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
 )]);
 
+/// Lucide: `save`.
 pub const SAVE_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path(
         "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",

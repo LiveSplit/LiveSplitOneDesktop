@@ -364,7 +364,8 @@ fn draw_hotkey_clear_icon(canvas: &Canvas, font_manager: &FontMgr, rect: Rect, h
                 muted_text_color()
             },
             stroke_width: 2.5,
-            absolute_stroke_width: true,
+            // Scale the stroke with the icon when the available space shrinks.
+            ..IconStyle::default()
         });
     let _ = <IconWidget as Widget<()>>::layout(&mut icon, font_manager, rect);
     let _ = <IconWidget as Widget<()>>::draw(&mut icon, canvas, font_manager, false);

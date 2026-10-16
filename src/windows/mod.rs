@@ -271,6 +271,7 @@ pub enum AppCommand {
         always_on_top: bool,
         save_on_reset: bool,
         hardware_acceleration: bool,
+        the_run: crate::the_run::TheRunSettings,
     },
 }
 

@@ -21,7 +21,7 @@ use livesplit_core::{
 use livesplit_gui::winit::dpi::LogicalSize;
 use serde::{Deserialize, Serialize};
 
-use crate::{appearance::ThemePreference, constants, localization};
+use crate::{appearance::ThemePreference, constants, localization, the_run::TheRunSettings};
 
 // SharedConfig keeps the existing shared ownership model, but it stops the rest
 // of the app from depending on RefCell's borrow API directly. That keeps the
@@ -148,6 +148,8 @@ struct General {
     always_on_top: bool,
     #[serde(default)]
     save_on_reset: bool,
+    #[serde(default)]
+    the_run_gg_integration: TheRunSettings,
     window_size: Option<WindowSize>,
 }
 
@@ -232,6 +234,14 @@ impl Config {
 
     pub const fn save_on_reset(&self) -> bool {
         self.general.save_on_reset
+    }
+
+    pub fn the_run_settings(&self) -> TheRunSettings {
+        self.general.the_run_gg_integration.clone()
+    }
+
+    pub fn set_the_run_settings(&mut self, settings: TheRunSettings) {
+        self.general.the_run_gg_integration = settings;
     }
 
     pub fn effective_language(&self) -> Lang {

@@ -12,6 +12,7 @@ mod hotkey;
 mod localization;
 mod shared_layout;
 mod skia_renderer;
+mod the_run;
 mod timer_command_sink;
 mod windows;
 

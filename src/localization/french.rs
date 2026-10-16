@@ -2,6 +2,26 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::TheRunGgUploadKeyDescription => {
+            "Votre clé d’envoi permet à LiveSplit One d’envoyer les données de vos runs vers votre compte therun.gg. Utilisez le lien à côté de ce champ pour obtenir votre clé."
+        }
+        Label::TheRunGgUploadKey => "Clé d’envoi",
+        Label::ShowText => "Afficher le texte",
+        Label::HideText => "Masquer le texte",
+        Label::TheRunGgIntegration => "Intégration TheRun.gg",
+        Label::TheRunGgIntegrationDescription => {
+            "S’intègre à therun.gg pour le suivi en direct des runs et l’envoi automatique des statistiques. Vous avez besoin d’une clé d’envoi therun.gg pour utiliser cette fonctionnalité."
+        }
+        Label::TheRunGgLiveTracking => "Suivi en direct",
+        Label::TheRunGgLiveTrackingDescription => {
+            "Lorsqu’il est activé, les données de split en direct sont envoyées à therun.gg après chaque action de split, ce qui permet un suivi en direct sur le site."
+        }
+        Label::TheRunGgStatsUploading => "Envoi des statistiques",
+        Label::TheRunGgStatsUploadingDescription => {
+            "Lorsqu’il est activé, le fichier de splits est envoyé à therun.gg après chaque réinitialisation ou run terminée, ce qui synchronise automatiquement vos runs avec le site."
+        }
+        Label::TheRunGgSetup => "Obtenir une clé d’envoi",
+        Label::TheRunGgSetupFailed => "Impossible d’ouvrir la page de configuration de therun.gg.",
         Label::ActivateAutoSplitter => "Activer",
         Label::DeactivateAutoSplitter => "Désactiver",
         Label::AutoSplitterWebsite => "Site web",

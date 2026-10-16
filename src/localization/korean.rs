@@ -2,6 +2,26 @@ use super::Label;
 
 pub(super) const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::TheRunGgUploadKeyDescription => {
+            "업로드 키를 사용하면 LiveSplit One에서 therun.gg 계정으로 런 데이터를 보낼 수 있습니다. 이 입력란 옆의 링크에서 키를 받으세요."
+        }
+        Label::TheRunGgUploadKey => "업로드 키",
+        Label::ShowText => "텍스트 표시",
+        Label::HideText => "텍스트 숨기기",
+        Label::TheRunGgIntegration => "TheRun.gg 통합",
+        Label::TheRunGgIntegrationDescription => {
+            "therun.gg와 통합하여 런 실시간 추적과 통계 자동 업로드를 제공합니다. 이 기능을 사용하려면 therun.gg 업로드 키가 필요합니다."
+        }
+        Label::TheRunGgLiveTracking => "실시간 추적",
+        Label::TheRunGgLiveTrackingDescription => {
+            "활성화하면 스플릿 동작을 할 때마다 실시간 스플릿 데이터가 therun.gg로 전송되어 웹사이트에서 런을 실시간으로 추적할 수 있습니다."
+        }
+        Label::TheRunGgStatsUploading => "통계 업로드",
+        Label::TheRunGgStatsUploadingDescription => {
+            "활성화하면 리셋하거나 런을 완료할 때마다 스플릿 파일이 therun.gg에 업로드되어 런 기록이 웹사이트와 자동으로 동기화됩니다."
+        }
+        Label::TheRunGgSetup => "업로드 키 받기",
+        Label::TheRunGgSetupFailed => "therun.gg 설정 페이지를 열 수 없습니다.",
         Label::ActivateAutoSplitter => "활성화",
         Label::DeactivateAutoSplitter => "비활성화",
         Label::AutoSplitterWebsite => "웹사이트",
