@@ -14,10 +14,10 @@ svgtypes = "0.16.1"
 taffy = "0.14.0"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 unicode-segmentation = "1.13.3"
-# Upstream master plus the Wayland stale-update fix and Windows owned-window
-# decoration / multi-monitor popup placement fixes. Pin the tested integration
-# so popup semantics cannot drift.
-winit = { git = "https://github.com/CryZe/winit", rev = "babc7081a3aba2f2519ada57d1271a0006121d57" }
+# Upstream master (including the Wayland stale-update fix) plus Windows
+# owned-window decoration / multi-monitor popup placement fixes and the X11
+# focus-event fix. Pin the tested integration so popup semantics cannot drift.
+winit = { git = "https://github.com/CryZe/winit", rev = "535a4604ee1353c7b07a9f3e3ba4cb98f0129c04" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # This is the published softbuffer 0.4.8 crate with only its two Wayland buffer
