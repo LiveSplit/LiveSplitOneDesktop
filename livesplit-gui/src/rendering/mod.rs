@@ -169,8 +169,8 @@ pub(crate) struct Presenter {
     #[cfg(target_os = "windows")]
     software_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
     transparent: bool,
-    // Wayland alpha is independent of Windows layered-window styling. Retain
-    // it across backend fallback for timer backgrounds and popup corners.
+    // Native softbuffer alpha is independent of Windows layered-window styling.
+    // Retain it across backend fallback for timer backgrounds and popup corners.
     #[cfg(not(target_os = "windows"))]
     preserve_alpha: bool,
     size: (u32, u32),
