@@ -1,6 +1,6 @@
 [workspace]
 members = ["livesplit-gui"]
-exclude = ["vendor/winit", "vendor/softbuffer"]
+exclude = ["vendor/winit"]
 resolver = "3"
 
 [workspace.dependencies]

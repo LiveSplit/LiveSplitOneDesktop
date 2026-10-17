@@ -4023,6 +4023,7 @@ dependencies = [
 [[package]]
 name = "softbuffer"
 version = "0.4.8"
+source = "git+https://github.com/CryZe/softbuffer?rev=f5533f5ec6200a42ab63d6be8d8c314c4a77d23b#f5533f5ec6200a42ab63d6be8d8c314c4a77d23b"
 dependencies = [
  "as-raw-xcb-connection",
  "bytemuck",

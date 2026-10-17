@@ -20,13 +20,11 @@ unicode-segmentation = "1.13.3"
 winit = { git = "https://github.com/CryZe/winit", rev = "535a4604ee1353c7b07a9f3e3ba4cb98f0129c04" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
-# This is the published softbuffer 0.4.8 crate with only its two Wayland buffer
-# formats changed from XRGB to ARGB. Stock softbuffer discards the alpha channel
-# and makes transparent timer backgrounds black. Keep the patched source and
-# both upstream licenses in-tree so a fresh checkout needs no external folders.
-# Upstream commit: d871852faa1137d4615b99b9ad31c3ba80f345b5.
-# Original crate SHA-256: aac18da81ebbf05109ab275b157c22a653bb3c12cf884450179942f81bcbf6c3.
-softbuffer = { path = "../vendor/softbuffer" }
+# Softbuffer 0.4.8 plus Wayland ARGB buffers and a native alpha-format query.
+# Pin the shared integration so Windows, X11 and Wayland checkouts cannot drift
+# through machine-local dependency patches. Windows uses its own presenter and
+# does not build this dependency.
+softbuffer = { git = "https://github.com/CryZe/softbuffer", rev = "f5533f5ec6200a42ab63d6be8d8c314c4a77d23b" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
