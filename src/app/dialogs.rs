@@ -1,0 +1,98 @@
+//! Owns the existing message, question and text-prompt window construction helpers.
+//! Workflow decisions and window teardown live elsewhere. UI-thread callers supply
+//! owned content/configuration; owner fallback, key allocation, ownership-map insertion
+//! and final blocker/topmost synchronization retain their original ordering.
+
+use livesplit_gui::WindowKey;
+
+use super::LiveSplitOne;
+use crate::windows::{
+    MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow, QuestionDialogConfig,
+    TextPromptDialogConfig, TextPromptDialogWindow,
+};
+
+impl LiveSplitOne {
+    pub(super) fn open_message_dialog(
+        &mut self,
+        owner: WindowKey,
+        title: String,
+        description: String,
+        kind: MessageDialogKind,
+    ) {
+        self.open_dialog_window(
+            owner,
+            MessageDialogWindow::message,
+            title,
+            description,
+            kind,
+        );
+    }
+
+    pub(super) fn open_question_dialog(&mut self, owner: WindowKey, config: QuestionDialogConfig) {
+        let title = config.title.clone();
+        let description = config.description.clone();
+        let config_for_builder = config.clone();
+        self.open_dialog_window(
+            owner,
+            move |key, owner, _, _, _| {
+                MessageDialogWindow::question(key, owner, config_for_builder.clone())
+            },
+            title,
+            description,
+            MessageDialogKind::Question,
+        );
+    }
+
+    pub(super) fn open_text_prompt_dialog(
+        &mut self,
+        owner: WindowKey,
+        config: TextPromptDialogConfig,
+    ) {
+        let owner = if self.has_window(owner) {
+            owner
+        } else if self.main_window.is_some() {
+            MAIN_WINDOW_KEY
+        } else {
+            return;
+        };
+        let key = WindowKey::new(self.next_dialog_key);
+        self.next_dialog_key += 1;
+        self.window_owner.insert(key, owner);
+        self.owned_windows.entry(owner).or_default().push(key);
+        self.dialogs.insert(
+            key,
+            Box::new(TextPromptDialogWindow::new(key, owner, config)),
+        );
+        self.sync_main_window_dialog_state();
+    }
+
+    fn open_dialog_window(
+        &mut self,
+        owner: WindowKey,
+        build: impl FnOnce(
+            WindowKey,
+            WindowKey,
+            String,
+            String,
+            MessageDialogKind,
+        ) -> MessageDialogWindow,
+        title: String,
+        description: String,
+        kind: MessageDialogKind,
+    ) {
+        let owner = if self.has_window(owner) {
+            owner
+        } else if self.main_window.is_some() {
+            MAIN_WINDOW_KEY
+        } else {
+            return;
+        };
+        let key = WindowKey::new(self.next_dialog_key);
+        self.next_dialog_key += 1;
+        self.window_owner.insert(key, owner);
+        self.owned_windows.entry(owner).or_default().push(key);
+        self.dialogs
+            .insert(key, Box::new(build(key, owner, title, description, kind)));
+        self.sync_main_window_dialog_state();
+    }
+}

@@ -1,0 +1,482 @@
+//! Owns the existing window methods coordinating auto-splitter selection, settings
+//! synchronization and persistence. Runtime implementation and control composition
+//! remain elsewhere. Calls stay on the editor's UI thread; path ownership, debounce,
+//! cancellation, CAS publication and save ordering retain their existing contracts.
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Instant,
+};
+
+use livesplit_core::{
+    Run, StoredAutoSplitterSettings, auto_splitting::settings::Value as AutoSplitterSettingValue,
+};
+
+use super::super::{AUTO_SPLITTER_PATH_EDIT_DEBOUNCE, SplitsEditorWindow, sync_text_input};
+use super::{
+    AutoSplitterSettingBinding, AutoSplitterSettingsSyncResult,
+    build_auto_splitter_settings_panel_content,
+    file_dialogs::{
+        auto_splitter_file_dialog_with_initial_path, file_dialog_for_auto_splitter_filters,
+    },
+    values::{
+        auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
+        explicit_auto_splitter_bool_setting_change, explicit_auto_splitter_text_setting_change,
+        reset_auto_splitter_settings_map,
+    },
+};
+use crate::localization::{Label, resolve_current};
+
+impl SplitsEditorWindow {
+    pub(in crate::windows::splits_editor_window) fn choose_auto_splitter(&mut self) -> bool {
+        let dialog = auto_splitter_file_dialog_with_initial_path(
+            rfd::FileDialog::new()
+                .set_title(resolve_current(Label::ChooseAutoSplitterTitle))
+                .add_filter(resolve_current(Label::WebAssemblyModules), &["wasm"])
+                .add_filter(resolve_current(Label::AllFiles), &["*"]),
+            self.selected_auto_splitter_path().as_deref(),
+        );
+        let Some(path) = dialog.pick_file() else {
+            return false;
+        };
+
+        let path = path.to_string_lossy().into_owned();
+        sync_text_input(&self.auto_splitter_path, &path);
+        true
+    }
+
+    pub(in crate::windows::splits_editor_window) fn sync_auto_splitter_selected_path(
+        &mut self,
+    ) -> bool {
+        let selected_path = self.selected_auto_splitter_path();
+        let changed = self.auto_splitter_settings.selected_path != selected_path;
+        if !changed {
+            return false;
+        }
+
+        if selected_path.is_none() && self.auto_splitter_settings.active_runtime_path.is_some() {
+            let mut settings = StoredAutoSplitterSettings::new();
+            settings.set_script_path(
+                self.auto_splitter_settings
+                    .active_runtime_path
+                    .as_ref()
+                    .map(|path| path.to_string_lossy().into_owned()),
+            );
+            settings.set_settings_map(self.auto_splitter_settings.settings_map.clone());
+            self.catalog.inactive_settings = Some(settings);
+        }
+        self.auto_splitter_settings.selected_path = selected_path.clone();
+        // Typing a new selection supersedes any in-flight download/compile.
+        // Its private runtime remains gated even if blocking work finishes later.
+        self.catalog.cancel();
+        self.catalog.confirm_enabled.set(selected_path.is_none());
+
+        // A settings surface is meaningful only for the module that produced
+        // it. Remove the old controls as soon as the text changes rather than
+        // displaying stale settings while a manually entered path is being
+        // debounced or loaded by the application controller.
+        self.auto_splitter_settings.clear();
+        self.pending_auto_splitter_path_apply_at = selected_path
+            .is_some()
+            .then(|| Instant::now() + AUTO_SPLITTER_PATH_EDIT_DEBOUNCE);
+        changed
+    }
+
+    pub(in crate::windows::splits_editor_window) fn take_pending_auto_splitter_path_change(
+        &mut self,
+        now: Instant,
+    ) -> Option<Option<PathBuf>> {
+        if self
+            .pending_auto_splitter_path_apply_at
+            .is_none_or(|apply_at| now < apply_at)
+        {
+            return None;
+        }
+
+        self.pending_auto_splitter_path_apply_at = None;
+        Some(self.selected_auto_splitter_path())
+    }
+
+    pub(in crate::windows::splits_editor_window) fn sync_auto_splitter_settings_from_runtime(
+        &mut self,
+    ) -> AutoSplitterSettingsSyncResult {
+        let Some(settings_widgets) = self.active_auto_splitting_runtime.settings_widgets() else {
+            let structure_changed = !self.auto_splitter_settings.settings_widgets.is_empty()
+                || !self.auto_splitter_settings.settings_map.is_empty()
+                || !self.auto_splitter_settings.bindings.is_empty();
+            self.auto_splitter_settings.clear();
+            return AutoSplitterSettingsSyncResult {
+                structure_changed,
+                values_changed: structure_changed,
+            };
+        };
+        let Some(settings_map) = self.active_auto_splitting_runtime.settings_map() else {
+            let structure_changed = !self.auto_splitter_settings.settings_widgets.is_empty()
+                || !self.auto_splitter_settings.settings_map.is_empty()
+                || !self.auto_splitter_settings.bindings.is_empty();
+            self.auto_splitter_settings.clear();
+            return AutoSplitterSettingsSyncResult {
+                structure_changed,
+                values_changed: structure_changed,
+            };
+        };
+
+        let widgets_changed = !Arc::ptr_eq(
+            &self.auto_splitter_settings.settings_widgets,
+            &settings_widgets,
+        );
+        let map_changed = !self
+            .auto_splitter_settings
+            .settings_map
+            .is_unchanged(&settings_map);
+        self.auto_splitter_settings
+            .reset_enabled
+            .set(!settings_map.is_empty());
+        if !widgets_changed && !map_changed {
+            return AutoSplitterSettingsSyncResult::default();
+        }
+
+        let previous_binding_order = self
+            .auto_splitter_settings
+            .bindings
+            .iter()
+            .map(|binding| binding.key().to_owned())
+            .collect::<Vec<_>>();
+
+        let mut structure_changed = previous_binding_order.len() != settings_widgets.len()
+            || previous_binding_order
+                .iter()
+                .map(String::as_str)
+                .ne(settings_widgets.iter().map(|widget| widget.key.as_ref()));
+
+        let mut existing_bindings = std::mem::take(&mut self.auto_splitter_settings.bindings)
+            .into_iter()
+            .map(|binding| (binding.key().to_owned(), binding))
+            .collect::<HashMap<_, _>>();
+        let mut next_bindings = Vec::with_capacity(settings_widgets.len());
+
+        for widget in settings_widgets.iter() {
+            let key = widget.key.to_string();
+            if let Some(mut binding) = existing_bindings.remove(&key) {
+                match binding.sync_from_widget(widget, &settings_map) {
+                    Some(panel_changed) => {
+                        structure_changed |= panel_changed;
+                        next_bindings.push(binding);
+                    }
+                    None => {
+                        structure_changed = true;
+                        next_bindings.push(AutoSplitterSettingBinding::from_widget(
+                            widget,
+                            &settings_map,
+                        ));
+                    }
+                }
+            } else {
+                structure_changed = true;
+                next_bindings.push(AutoSplitterSettingBinding::from_widget(
+                    widget,
+                    &settings_map,
+                ));
+            }
+        }
+        if !existing_bindings.is_empty() {
+            structure_changed = true;
+        }
+
+        self.auto_splitter_settings.settings_widgets = settings_widgets.clone();
+        self.auto_splitter_settings.settings_map = settings_map.clone();
+        self.auto_splitter_settings.bindings = next_bindings;
+
+        AutoSplitterSettingsSyncResult {
+            structure_changed,
+            values_changed: map_changed || widgets_changed,
+        }
+    }
+
+    pub(crate) fn apply_live_auto_splitter_selection(
+        &mut self,
+        auto_splitter_path: Option<PathBuf>,
+    ) -> bool {
+        let path_text = auto_splitter_path
+            .as_ref()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        sync_text_input(&self.auto_splitter_path, &path_text);
+        self.pending_auto_splitter_path_apply_at = None;
+        self.auto_splitter_settings.active_runtime_path = auto_splitter_path.clone();
+        self.auto_splitter_settings.selected_path = auto_splitter_path;
+        self.next_auto_splitter_settings_poll_at = Instant::now();
+
+        let runtime_sync = self.sync_auto_splitter_settings_from_runtime();
+        if runtime_sync.structure_changed {
+            self.refresh_auto_splitter_settings_panel();
+        }
+        // Publish UI-owned selection changes independently of command-sink
+        // blocking, including modules that never expose a settings widget.
+        self.sync_stored_auto_splitter_settings_to_run();
+        self.refresh_catalog();
+        runtime_sync.changed()
+    }
+
+    pub(in crate::windows::splits_editor_window) fn refresh_auto_splitter_settings_panel(
+        &mut self,
+    ) {
+        self.auto_splitter_settings.settings_panel.set_child(
+            build_auto_splitter_settings_panel_content(&self.auto_splitter_settings),
+        );
+    }
+
+    pub(in crate::windows::splits_editor_window) fn apply_active_auto_splitter_setting_change(
+        &mut self,
+        key: &str,
+        value: AutoSplitterSettingValue,
+    ) -> bool {
+        // The runtime may change the settings map between reads, so update it
+        // with the same compare-and-swap loop used by the reference tools.
+        //
+        // Presence in this map also records user intent. An absent entry means
+        // the control has never been edited and should continue inheriting the
+        // auto splitter's default. Once edited, the exact value must stay in
+        // the map even when it happens to equal today's default, otherwise a
+        // future default change would silently alter the user's saved choice.
+        loop {
+            let Some(old) = self.active_auto_splitting_runtime.settings_map() else {
+                return false;
+            };
+            let mut new = old.clone();
+            new.insert(key.to_owned().into(), value.clone());
+
+            match self
+                .active_auto_splitting_runtime
+                .set_settings_map_if_unchanged(&old, new)
+            {
+                Some(true) => break,
+                Some(false) => continue,
+                None => return false,
+            }
+        }
+
+        let runtime_sync = self.sync_auto_splitter_settings_from_runtime();
+        if runtime_sync.structure_changed {
+            self.refresh_auto_splitter_settings_panel();
+        }
+        self.sync_stored_auto_splitter_settings_to_run();
+        true
+    }
+
+    pub(in crate::windows::splits_editor_window) fn reset_active_auto_splitter_settings(
+        &mut self,
+    ) -> bool {
+        // Resetting is intentionally different from assigning each control's
+        // current default value. An empty map records that every setting is
+        // implicit, so a future version of the auto splitter can change its
+        // defaults without old splits pinning today's values. Use the same
+        // compare-and-swap loop as individual edits because the auto splitter
+        // is allowed to update its settings map concurrently with the UI.
+        loop {
+            let Some(old) = self.active_auto_splitting_runtime.settings_map() else {
+                return false;
+            };
+            let Some(defaults) = reset_auto_splitter_settings_map(&old) else {
+                return false;
+            };
+
+            match self
+                .active_auto_splitting_runtime
+                .set_settings_map_if_unchanged(&old, defaults)
+            {
+                Some(true) => break,
+                Some(false) => continue,
+                None => return false,
+            }
+        }
+
+        let runtime_sync = self.sync_auto_splitter_settings_from_runtime();
+        if runtime_sync.structure_changed {
+            self.refresh_auto_splitter_settings_panel();
+        }
+        self.sync_stored_auto_splitter_settings_to_run();
+        true
+    }
+
+    pub(in crate::windows::splits_editor_window) fn stored_auto_splitter_settings_snapshot(
+        &self,
+    ) -> StoredAutoSplitterSettings {
+        // The run's script path is the activation switch. Preserve the map when
+        // disabling so reactivation can recover settings, but omit the path so
+        // saving/reopening these splits cannot silently reactivate the module.
+        if self.selected_auto_splitter_path().is_none()
+            && let Some(settings) = &self.catalog.inactive_settings
+        {
+            let mut settings = settings.clone();
+            settings.set_script_path(None::<String>);
+            return settings;
+        }
+        let mut stored_settings = StoredAutoSplitterSettings::new();
+        stored_settings.set_script_path(
+            self.selected_auto_splitter_path()
+                .map(|path| path.to_string_lossy().into_owned()),
+        );
+
+        // Only persist the live settings map when it belongs to the currently
+        // selected auto splitter. The paths can differ briefly during manual
+        // typing debounce; if Ok is pressed in that interval, the path is still
+        // applied immediately but must start with defaults rather than settings
+        // copied from the module that was just replaced.
+        if self.auto_splitter_settings.selected_path
+            == self.auto_splitter_settings.active_runtime_path
+            && !self.auto_splitter_settings.settings_map.is_empty()
+        {
+            stored_settings.set_settings_map(self.auto_splitter_settings.settings_map.clone());
+        }
+
+        stored_settings
+    }
+
+    pub(in crate::windows::splits_editor_window) fn apply_auto_splitter_settings_to_run(
+        &self,
+        run: &mut Run,
+    ) {
+        run.set_stored_auto_splitter_settings(&self.stored_auto_splitter_settings_snapshot());
+    }
+
+    pub(in crate::windows::splits_editor_window) fn sync_stored_auto_splitter_settings_to_run(
+        &self,
+    ) {
+        let mut timer = self
+            .timer
+            .write()
+            .expect("timer lock should not be poisoned");
+        // A preview for an edited game must not overwrite the original game's
+        // saved settings. Ok copies this editor snapshot into the replacement
+        // run; Cancel restores the original game's configured module.
+        if timer.run().game_name() == self.editor.run().game_name() {
+            timer.set_stored_auto_splitter_settings(&self.stored_auto_splitter_settings_snapshot());
+        }
+    }
+
+    pub(in crate::windows::splits_editor_window) fn sync_auto_splitter_settings_from_controls(
+        &mut self,
+    ) -> bool {
+        let mut pending_change: Option<(String, AutoSplitterSettingValue)> = None;
+
+        for binding in &self.auto_splitter_settings.bindings {
+            match binding {
+                AutoSplitterSettingBinding::Title { .. } => {}
+                AutoSplitterSettingBinding::Bool {
+                    key,
+                    default_value,
+                    handle,
+                    ..
+                } => {
+                    let next_value = handle.get();
+                    if let Some(value) = explicit_auto_splitter_bool_setting_change(
+                        self.auto_splitter_settings.settings_map.get(key),
+                        *default_value,
+                        next_value,
+                    ) {
+                        pending_change = Some((key.clone(), value));
+                        break;
+                    }
+                }
+                AutoSplitterSettingBinding::Choice {
+                    key,
+                    default_option_key,
+                    option_keys,
+                    handle,
+                    ..
+                } => {
+                    let Some(selected_index) = handle.selected_index() else {
+                        continue;
+                    };
+                    let Some(selected_key) = option_keys.get(selected_index) else {
+                        continue;
+                    };
+                    let current_key = self
+                        .auto_splitter_settings
+                        .settings_map
+                        .get(key)
+                        .and_then(AutoSplitterSettingValue::as_string)
+                        .map_or_else(|| default_option_key.clone(), ToString::to_string);
+                    if *selected_key != current_key {
+                        pending_change = Some((
+                            key.clone(),
+                            AutoSplitterSettingValue::String(selected_key.clone().into()),
+                        ));
+                        break;
+                    }
+                }
+                AutoSplitterSettingBinding::TextInput {
+                    key,
+                    default_value,
+                    handle,
+                    ..
+                } => {
+                    // Empty strings and whitespace are meaningful text. Compare
+                    // against the effective default without eagerly storing it.
+                    if let Some(value) = explicit_auto_splitter_text_setting_change(
+                        self.auto_splitter_settings.settings_map.get(key),
+                        default_value,
+                        handle.text(),
+                    ) {
+                        pending_change = Some((key.clone(), value));
+                        break;
+                    }
+                }
+                AutoSplitterSettingBinding::FileSelect { key, handle, .. } => {
+                    let next_value = handle.text().trim().to_owned();
+                    let current_value = auto_splitter_file_setting_display_value(
+                        self.auto_splitter_settings.settings_map.get(key),
+                    );
+                    if next_value != current_value {
+                        pending_change =
+                            Some((key.clone(), auto_splitter_file_setting_value(&next_value)));
+                        break;
+                    }
+                }
+            }
+        }
+
+        let Some((key, value)) = pending_change else {
+            return false;
+        };
+
+        self.apply_active_auto_splitter_setting_change(&key, value)
+    }
+
+    pub(in crate::windows::splits_editor_window) fn selected_auto_splitter_path(
+        &self,
+    ) -> Option<PathBuf> {
+        let path = self.auto_splitter_path.text();
+        let path = path.trim();
+        (!path.is_empty()).then(|| PathBuf::from(path))
+    }
+
+    pub(in crate::windows::splits_editor_window) fn choose_auto_splitter_setting_file(
+        &mut self,
+        key: &str,
+    ) -> bool {
+        let Some(AutoSplitterSettingBinding::FileSelect { filters, handle, .. }) = self
+            .auto_splitter_settings
+            .bindings
+            .iter()
+            .find(|binding| matches!(binding, AutoSplitterSettingBinding::FileSelect { key: binding_key, .. } if binding_key == key))
+        else {
+            return false;
+        };
+
+        let current_path = handle.text();
+        let Some(path) = file_dialog_for_auto_splitter_filters(
+            filters,
+            (!current_path.trim().is_empty()).then_some(Path::new(current_path.trim())),
+        )
+        .pick_file() else {
+            return false;
+        };
+
+        sync_text_input(handle, &path.to_string_lossy());
+        true
+    }
+}

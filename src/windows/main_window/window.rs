@@ -1,0 +1,229 @@
+//! Owns MainWindow's existing WindowWidget callbacks and presentation contract.
+//! Menu, file, timer, hotkey and geometry policies stay in sibling implementations.
+//! The UI thread invokes these callbacks; continuous timer frames, layout/image-cache
+//! ordering, alpha-capable creation, focus suppression and passive resize handling
+//! retain their original behavior on every target.
+
+use livesplit_gui::{
+    AccessibilityBuilder, AccessibilityTreeState, FrameRequest, GuiResult, WindowDefinition,
+    accesskit::ActionRequest,
+    skia_safe::{Canvas, FontMgr, Rect},
+    widgets::{WidgetEvent, WidgetUpdate},
+    winit::{
+        cursor::CursorIcon,
+        dpi::LogicalSize,
+        event::{ElementState, MouseScrollDelta},
+        window::{WindowAttributes, WindowLevel},
+    },
+};
+
+use super::MainWindow;
+use crate::{
+    config::Config,
+    localization::{Label, resolve_current},
+    windows::{AppCommand, MAIN_WINDOW_KEY, WindowWidget, with_main_window_icon},
+};
+
+impl WindowWidget for MainWindow {
+    fn definition(&self) -> WindowDefinition {
+        WindowDefinition::new(
+            MAIN_WINDOW_KEY,
+            with_main_window_icon(
+                WindowAttributes::default()
+                    .with_title(resolve_current(Label::MainWindowTitle))
+                    .with_decorations(false)
+                    .with_resizable(true)
+                    .with_surface_size(self.shared_layout.window_size()),
+            ),
+        )
+        // Layout backgrounds can change alpha while the window is open. Ask
+        // for an alpha-capable surface at creation even if the initial layout
+        // is opaque; the runner selects the supported native presentation path.
+        .transparent(true)
+        .window_level(
+            if !self.always_on_top_suspended && self.config.read(Config::always_on_top) {
+                WindowLevel::AlwaysOnTop
+            } else {
+                WindowLevel::Normal
+            },
+        )
+    }
+
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand> {
+        if let Some(update) = self.apply_pending_popup_actions() {
+            self.suppress_focus_loss_from_context_menu = false;
+            return update;
+        }
+
+        match event {
+            WidgetEvent::Focused(focused) => {
+                #[cfg(target_os = "windows")]
+                if !focused && self.suppress_focus_loss_from_context_menu {
+                    return WidgetUpdate::none();
+                }
+                self.set_focus_state(focused);
+                WidgetUpdate::none()
+            }
+            WidgetEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = modifiers;
+                WidgetUpdate::none()
+            }
+            WidgetEvent::Frame { .. } => WidgetUpdate::redraw(),
+            WidgetEvent::CursorMoved { position, window } => {
+                self.cursor_position = Some(position);
+                self.resize_direction = self.resize_direction_for(window, position);
+                WidgetUpdate::none()
+            }
+            WidgetEvent::CursorLeft => {
+                self.cursor_position = None;
+                self.resize_direction = None;
+                WidgetUpdate::none()
+            }
+            WidgetEvent::KeyboardInput(event) => self.handle_focused_timer_hotkey(event),
+            WidgetEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: livesplit_gui::winit::event::MouseButton::Left,
+                window,
+                ..
+            } => {
+                if let Some(direction) = self.resize_direction {
+                    let _ = window.drag_resize_window(direction);
+                } else {
+                    let _ = window.drag_window();
+                }
+                WidgetUpdate::none()
+            }
+            WidgetEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: livesplit_gui::winit::event::MouseButton::Right,
+                window,
+                position,
+            } => WidgetUpdate::redraw_if(self.open_context_menu(window, position)),
+            WidgetEvent::MouseWheel(delta) => {
+                match delta {
+                    MouseScrollDelta::LineDelta(_, y) if *y > 0.0 => self.shared_layout.scroll_up(),
+                    MouseScrollDelta::LineDelta(_, y) if *y < 0.0 => {
+                        self.shared_layout.scroll_down()
+                    }
+                    MouseScrollDelta::PixelDelta(delta) if delta.y > 0.0 => {
+                        self.shared_layout.scroll_up()
+                    }
+                    MouseScrollDelta::PixelDelta(delta) if delta.y < 0.0 => {
+                        self.shared_layout.scroll_down()
+                    }
+                    _ => return WidgetUpdate::none(),
+                }
+
+                WidgetUpdate::redraw()
+            }
+            _ => WidgetUpdate::none(),
+        }
+    }
+
+    fn frame_request(&self) -> FrameRequest {
+        FrameRequest::animation()
+    }
+
+    fn render(
+        &mut self,
+        canvas: &Canvas,
+        _font_manager: &FontMgr,
+        width: f32,
+        height: f32,
+        _render_state: livesplit_gui::widgets::RenderState,
+    ) -> GuiResult<Option<LogicalSize<f64>>> {
+        let render_width = width.max(1.0).round() as u32;
+        let render_height = height.max(1.0).round() as u32;
+        {
+            let timer = self
+                .timer
+                .read()
+                .expect("timer lock should not be poisoned");
+            self.shared_layout.update_state(
+                &mut self.layout_state,
+                &mut self.image_cache,
+                &timer.snapshot(),
+                self.config.read(Config::effective_language),
+            );
+        }
+
+        let renderer_requested_size = self.renderer.render(
+            canvas,
+            _font_manager,
+            &self.layout_state,
+            &self.image_cache,
+            [render_width, render_height],
+        );
+        let _ = self.image_cache.collect();
+        if let Some([width, height]) = renderer_requested_size {
+            let requested_size = LogicalSize::new(width.max(1.0) as f64, height.max(1.0) as f64);
+            self.set_programmatic_window_size(requested_size);
+        }
+
+        let requested_size = self.shared_layout.window_size();
+        let current_size = LogicalSize::new(width as f64, height as f64);
+        Ok((requested_size.width.round() != current_size.width.round()
+            || requested_size.height.round() != current_size.height.round())
+        .then_some(requested_size))
+    }
+
+    fn accessibility_tree(
+        &mut self,
+        window_title: &str,
+        _font_manager: &FontMgr,
+        width: f32,
+        height: f32,
+    ) -> GuiResult<AccessibilityTreeState> {
+        let builder =
+            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
+        Ok(builder.finish(Vec::new()))
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        _path: &[usize],
+        _request: &ActionRequest,
+    ) -> WidgetUpdate<AppCommand> {
+        WidgetUpdate::none()
+    }
+
+    fn ime_allowed(&self) -> bool {
+        false
+    }
+
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        None
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        self.resize_direction
+            .map(Into::into)
+            .unwrap_or(CursorIcon::Default)
+    }
+
+    fn resized(&mut self, size: LogicalSize<f64>, scale_factor: f64) -> bool {
+        if self.initial_resize_sync_pending {
+            self.initial_resize_sync_pending = false;
+            self.pending_programmatic_resize = None;
+            return self.shared_layout.sync_window_size(size);
+        }
+
+        if self.pending_programmatic_resize.is_some_and(|pending| {
+            Self::sizes_match_within_physical_pixel(pending, size, scale_factor)
+        }) {
+            self.pending_programmatic_resize = None;
+            return self.shared_layout.sync_window_size(size);
+        }
+
+        self.shared_layout.set_window_size(size, scale_factor)
+    }
+
+    fn scale_factor_changed(&mut self, size: LogicalSize<f64>, _scale_factor: f64) -> bool {
+        // Moving the window between monitors can change the logical size
+        // reported for the exact same physical window. Treat that as a passive
+        // synchronization so we don't immediately "correct" it back and cause a
+        // spurious resize during the monitor handoff.
+        self.pending_programmatic_resize = None;
+        self.shared_layout.sync_window_size(size)
+    }
+}

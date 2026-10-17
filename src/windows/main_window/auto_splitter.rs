@@ -1,0 +1,188 @@
+//! Owns the existing main-window auto-splitter runtime integration and load lifecycle.
+//! Module preparation stays with the catalog service; editor controls and application
+//! prompts remain outside this module. Only the UI thread adopts a prepared runtime;
+//! unload/activation, persisted settings and background-result publication keep their
+//! original order, including the separately recorded inherited editor Cancel behavior.
+
+use std::{path::PathBuf, sync::Arc};
+
+use livesplit_core::{Run, auto_splitting};
+
+use super::MainWindow;
+use crate::{
+    localization::{Label, resolve_current},
+    timer_command_sink::MainWindowCommandSink,
+};
+
+impl MainWindow {
+    pub(crate) fn current_auto_splitter_path(&self) -> Option<PathBuf> {
+        self.auto_splitter_path.clone()
+    }
+
+    pub(crate) fn auto_splitter_command_sink(&self) -> MainWindowCommandSink {
+        self.command_sink.clone()
+    }
+
+    pub(crate) fn adopt_auto_splitter(
+        &mut self,
+        prepared: crate::auto_splitter_catalog::PreparedAutoSplitter,
+    ) -> Arc<auto_splitting::Runtime<MainWindowCommandSink>> {
+        // Only the UI thread publishes a candidate. Unload the old module
+        // before enabling the new sink so two modules cannot drive the timer.
+        let _ = self.auto_splitting_runtime.unload();
+        self.auto_splitting_runtime = prepared.activate();
+        self.auto_splitter_path = self.auto_splitting_runtime.loaded_path();
+        self.auto_splitting_runtime.clone()
+    }
+
+    pub(crate) fn auto_splitting_runtime(
+        &self,
+    ) -> Arc<auto_splitting::Runtime<MainWindowCommandSink>> {
+        self.auto_splitting_runtime.clone()
+    }
+
+    pub(super) fn sync_live_auto_splitter_settings_into_timer(&self) {
+        // Disabled modules retain their stored settings for reactivation.
+        if self.auto_splitting_runtime.loaded_path().is_some() {
+            self.auto_splitting_runtime.store_settings();
+        }
+    }
+
+    pub(crate) fn apply_splits_editor_changes(
+        &mut self,
+        run: Run,
+        auto_splitter_path: Option<PathBuf>,
+    ) -> Result<(), String> {
+        // Replace the run first so livesplit-core can instantiate directly with
+        // the path and settings carried by the edited splits.
+        self.replace_run(run)?;
+        // The editor already previewed this exact module and its live settings.
+        // Do not synchronously compile it again just because Ok was pressed.
+        let stored = self
+            .timer
+            .read()
+            .unwrap()
+            .run()
+            .stored_auto_splitter_settings()
+            .ok();
+        if auto_splitter_path == self.auto_splitter_path {
+            // A disabled module may still have saved settings and a script path.
+            // Compare the active selection, not that retained path, so Ok does
+            // not restart it. Live previews need no second compilation either.
+            if let Some(stored) = stored {
+                self.auto_splitting_runtime
+                    .set_settings_map(stored.settings_map().clone());
+            }
+            return Ok(());
+        }
+        self.load_run_auto_splitter_state();
+        Ok(())
+    }
+
+    pub(crate) fn catalog_service(&self) -> crate::auto_splitter_catalog::CatalogService {
+        self.catalog_service.clone()
+    }
+
+    pub(crate) fn suspend_auto_splitter_load(&mut self) {
+        // The editor takes responsibility for selection while it is open. A
+        // startup result must not later replace a choice made in that editor.
+        self.auto_splitter_load = None;
+    }
+
+    pub(crate) fn resume_auto_splitter_load(&mut self) {
+        let expected = self
+            .timer
+            .read()
+            .unwrap()
+            .run()
+            .stored_auto_splitter_settings()
+            .ok()
+            .and_then(|settings| {
+                settings
+                    .script_path()
+                    .filter(|path| !path.is_empty())
+                    .map(PathBuf::from)
+            });
+        // Closing an editor can cancel startup activation or finish a preview
+        // for an edited game. The accepted run, not a global registry, determines
+        // what to restore. Ordinary closes must not redownload an active module.
+        if expected != self.auto_splitter_path {
+            self.load_run_auto_splitter_state();
+        }
+    }
+
+    pub(crate) fn load_run_auto_splitter_state(&mut self) {
+        self.auto_splitter_load = None;
+        let _ = self.auto_splitting_runtime.unload();
+        self.auto_splitter_path = None;
+        let Some(executor) = &self.background else {
+            return;
+        };
+        let timer = self.timer.read().unwrap();
+        let game = timer.run().game_name().to_owned();
+        let settings = timer
+            .run()
+            .stored_auto_splitter_settings()
+            .map_err(|error| error.to_string());
+        drop(timer);
+        let catalog = self.catalog_service.clone();
+        let sink = self.command_sink.clone();
+        self.auto_splitter_load = Some(executor.spawn(async move {
+            let settings =
+                settings.map_err(crate::auto_splitter_catalog::CatalogError::Diagnostic)?;
+            crate::auto_splitter_catalog::prepare_configured(game, settings, sink, catalog).await
+        }));
+    }
+
+    pub(crate) fn on_background_work(&mut self) -> bool {
+        if self
+            .catalog_warmup
+            .as_mut()
+            .and_then(|task| task.take_result())
+            .is_some()
+        {
+            self.catalog_warmup = None;
+        }
+        let Some(result) = self
+            .auto_splitter_load
+            .as_mut()
+            .and_then(|task| task.take_result())
+        else {
+            return false;
+        };
+        self.auto_splitter_load = None;
+        match result
+            .map_err(|error| error.to_string())
+            .and_then(|result| result.map_err(|error| error.to_string()))
+        {
+            Ok(Some(prepared)) => {
+                self.adopt_auto_splitter(prepared);
+                self.sync_live_auto_splitter_settings_into_timer();
+            }
+            Ok(None) => {
+                self.sync_live_auto_splitter_settings_into_timer();
+            }
+            Err(error) => self.queue_error_dialog(
+                resolve_current(Label::AutoSplitterFailedTitle),
+                &format!(
+                    "{}\n\n{error}",
+                    resolve_current(Label::LoadConfiguredAutoSplitterFailed)
+                ),
+            ),
+        }
+        true
+    }
+
+    pub(crate) fn clear_auto_splitter(&mut self) -> Result<(), String> {
+        // Loading now produces a private candidate on a worker. Clearing is
+        // only an atomic runtime swap and can still happen immediately here.
+        let result = self.auto_splitting_runtime.unload().map_err(|error| {
+            format!(
+                "{}\n\n{error:?}",
+                resolve_current(Label::UnloadAutoSplitterFailed)
+            )
+        });
+        self.auto_splitter_path = self.auto_splitting_runtime.loaded_path();
+        result
+    }
+}

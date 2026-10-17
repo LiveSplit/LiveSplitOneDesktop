@@ -1,0 +1,103 @@
+//! Font setting-row construction using the common labeled option-row helper.
+//!
+//! Font discovery/index mappings live in the font module; bindings later extract
+//! changes. The caller supplies language and apply messages. Preserve optional font
+//! visibility and control order so toggling the override retains the same behavior.
+
+use super::super::font::{
+    font_family_dropdown_items, font_stretch_index, font_stretch_labels, font_style_index,
+    font_style_labels, font_weight_index, font_weight_labels,
+};
+use super::super::{
+    Column, DropdownHandle, DropdownWidget, Flexible, Label, Lang, Row, SettingBinding,
+    SettingsFont, ToggleHandle, ToggleVisibility, ToggleWidget, VerticalAlign, dropdown_style,
+    toggle_style, tr,
+};
+use super::{SettingRowWidgets, font_option_row, setting_row_widgets, setting_value_cell};
+
+pub(super) fn build_font_row<Message: Clone + 'static>(
+    label: &str,
+    tooltip: &str,
+    index: usize,
+    value: Option<&SettingsFont>,
+    apply_message: Message,
+    lang: Option<Lang>,
+) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+    let enabled = ToggleHandle::new(value.is_some());
+    let font = value.cloned().unwrap_or_default();
+    let family_items = font_family_dropdown_items(&font.family);
+    let family = DropdownHandle::new(
+        family_items.iter().cloned(),
+        (!font.family.is_empty())
+            .then(|| family_items.iter().position(|item| item == &font.family))
+            .flatten(),
+    );
+    let style = DropdownHandle::new(font_style_labels(lang), Some(font_style_index(font.style)));
+    let weight = DropdownHandle::new(
+        font_weight_labels(lang),
+        Some(font_weight_index(font.weight)),
+    );
+    let stretch = DropdownHandle::new(
+        font_stretch_labels(lang),
+        Some(font_stretch_index(font.stretch)),
+    );
+
+    let details = Column::new()
+        .spacing(8.0)
+        .push(font_option_row(
+            tr(Label::Style, lang),
+            DropdownWidget::new(style.clone(), tr(Label::SelectOption, lang))
+                .with_style(dropdown_style()),
+        ))
+        .push(font_option_row(
+            tr(Label::Weight, lang),
+            DropdownWidget::new(weight.clone(), tr(Label::SelectOption, lang))
+                .with_style(dropdown_style()),
+        ))
+        .push(font_option_row(
+            tr(Label::Stretch, lang),
+            DropdownWidget::new(stretch.clone(), tr(Label::SelectOption, lang))
+                .with_style(dropdown_style()),
+        ));
+
+    let family_row = Row::new()
+        .spacing(8.0)
+        .vertical_align(VerticalAlign::Center)
+        .push(
+            Flexible::new(
+                ToggleWidget::<Message>::new("", enabled.clone())
+                    .with_style(toggle_style())
+                    .with_message(apply_message),
+            )
+            .shrink(0.0)
+            .min_width(56.0),
+        )
+        .push(ToggleVisibility::new(
+            Flexible::new(
+                DropdownWidget::new(family.clone(), tr(Label::FontFamilyPlaceholder, lang))
+                    .with_style(dropdown_style()),
+            )
+            .grow(1.0),
+            enabled.clone(),
+        ));
+
+    let control = Column::new()
+        .spacing(8.0)
+        .push(family_row)
+        .push(ToggleVisibility::new(
+            Flexible::new(details).grow(1.0),
+            enabled.clone(),
+        ));
+
+    (
+        setting_row_widgets(label, tooltip, setting_value_cell(control)),
+        Some(SettingBinding::Font {
+            index,
+            enabled,
+            family,
+            style,
+            weight,
+            stretch,
+        }),
+    )
+}

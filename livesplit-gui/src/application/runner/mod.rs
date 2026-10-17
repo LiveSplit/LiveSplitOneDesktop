@@ -1,0 +1,235 @@
+//! Runner initialization and winit lifecycle/event callbacks.
+//!
+//! Window, popup and frame methods are grouped in child modules, while storage
+//! stays in application. Callbacks retain their original sequencing, including
+//! wake publication/dispatch and the unresolved parent-first bulk teardown (I1).
+//! This namespace split does not create new services or change resource ownership.
+
+mod frames;
+mod popups;
+mod windows;
+
+use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
+use skia_safe::FontMgr;
+use std::{collections::HashMap, error::Error, io, sync::Arc, time::Instant};
+use winit::{
+    application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop,
+    window::WindowId,
+};
+
+use super::{
+    Application, GuiResult, PopupState, PopupUpdate, Runner, SHARED_FONT_MANAGER,
+    frame_scheduler::FrameWakeScheduler,
+};
+use crate::rendering::RenderContext;
+
+impl<A: Application> Runner<A> {
+    pub(super) fn new(
+        context: RenderContext,
+        app: A,
+        frame_wake_scheduler: FrameWakeScheduler,
+    ) -> GuiResult<Self> {
+        let font_manager = FontMgr::new();
+        let _typeface = font_manager
+            .legacy_make_typeface(None, skia_safe::FontStyle::default())
+            .ok_or_else(|| io::Error::other("failed to load a default typeface"))?;
+        let _ = crate::text_layout::shared_font_collection(&font_manager);
+        SHARED_FONT_MANAGER.with(|shared| {
+            *shared.borrow_mut() = Some(font_manager.clone());
+        });
+
+        Ok(Self {
+            context,
+            accessibility_events: Arc::default(),
+            frame_wake_scheduler,
+            app,
+            windows: HashMap::new(),
+            window_ids: HashMap::new(),
+            popups: Vec::new(),
+            pending_popup_focus_updates: Vec::new(),
+            font_manager,
+        })
+    }
+
+    fn handle_error(&self, event_loop: &dyn ActiveEventLoop, error: Box<dyn Error>) {
+        eprintln!("{error}");
+        event_loop.exit();
+    }
+}
+
+impl<A: Application + 'static> ApplicationHandler for Runner<A> {
+    fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.app.on_system_theme_changed(event_loop.system_theme());
+    }
+
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if let Err(error) = self.sync_windows(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+        self.apply_global_redraw_requests();
+        self.request_all_window_redraws();
+        self.sync_control_flow(event_loop, Instant::now());
+    }
+
+    fn suspended(&mut self, _event_loop: &dyn ActiveEventLoop) {
+        self.windows.clear();
+        self.window_ids.clear();
+        self.popups.clear();
+    }
+
+    fn destroy_surfaces(&mut self, _event_loop: &dyn ActiveEventLoop) {
+        self.windows.clear();
+        self.window_ids.clear();
+        self.popups.clear();
+    }
+
+    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if let Err(error) = self.sync_windows(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+        self.apply_global_redraw_requests();
+
+        // Presentation consumes the current frame permit. Before sleeping,
+        // rearm readiness for any ongoing animation, including the Windows
+        // compositor/DXGI paths. Proxy wakes alone cannot do this: the last
+        // proxy wake preceded the redraw that consumed the permit.
+        if let Err(error) = self.process_due_updates(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+
+        self.sync_control_flow(event_loop, Instant::now());
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        if self.popups.iter().any(|popup| popup.id() == window_id) {
+            if let Err(error) = self.handle_popup_event(event_loop, window_id, event) {
+                self.handle_error(event_loop, error);
+            }
+            return;
+        }
+
+        let owner_popup_ids = self
+            .popups
+            .iter()
+            .filter(|popup| popup.popup.owner_window_id() == window_id)
+            .map(PopupState::id)
+            .collect::<Vec<_>>();
+        for popup_window_id in owner_popup_ids {
+            let update = self
+                .popups
+                .iter_mut()
+                .find(|popup| popup.id() == popup_window_id)
+                .map(|popup| popup.popup.handle_owner_event(&event))
+                .unwrap_or_else(PopupUpdate::none);
+            if matches!(event, WindowEvent::Focused(false)) && update.should_close {
+                // On Windows, owner blur can happen as part of popup hierarchy focus
+                // transfers, so treat it like popup blur and only close after focus
+                // has settled across the whole hierarchy.
+                self.pending_popup_focus_updates
+                    .retain(|(pending_id, _)| *pending_id != popup_window_id);
+                self.pending_popup_focus_updates
+                    .push((popup_window_id, update));
+                self.frame_wake_scheduler.schedule(Some(Instant::now()));
+            } else {
+                self.apply_popup_update(popup_window_id, update);
+            }
+        }
+
+        let Some(&key) = self.window_ids.get(&window_id) else {
+            return;
+        };
+
+        if let Some(window) = self.windows.get_mut(&key)
+            && let Some(accessibility) = window.accessibility.as_mut()
+        {
+            accessibility.process_window_event(window.window.as_ref(), &event);
+        }
+
+        if let Err(error) = self.handle_window_event(event_loop, key, event) {
+            self.handle_error(event_loop, error);
+        }
+    }
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        for pending in self.accessibility_events.drain() {
+            let key = pending.key;
+            // An editor can close and reopen with the same logical key while
+            // a callback is queued. Never deliver the old window's action to
+            // its replacement, whose node IDs may now describe other controls.
+            if !self
+                .windows
+                .get(&key)
+                .is_some_and(|window| window.id() == pending.window_id)
+            {
+                continue;
+            }
+            match pending.event {
+                AccessKitWindowEvent::InitialTreeRequested => {
+                    if let Some(accessibility) = self
+                        .windows
+                        .get_mut(&key)
+                        .and_then(|window| window.accessibility.as_mut())
+                    {
+                        accessibility.active = true;
+                    }
+                    self.sync_accessibility_for(key);
+                }
+                AccessKitWindowEvent::ActionRequested(request) => {
+                    let path = self
+                        .windows
+                        .get(&key)
+                        .and_then(|window| window.accessibility.as_ref())
+                        .and_then(|accessibility| {
+                            accessibility.node_paths.get(&request.target_node).cloned()
+                        });
+                    if let Some(path) = path
+                        && self.app.on_accessibility_action(key, &path, request)
+                    {
+                        self.request_window_redraw(key);
+                    }
+                    if let Err(error) = self.sync_windows(event_loop) {
+                        self.handle_error(event_loop, error);
+                        return;
+                    }
+                    self.apply_global_redraw_requests();
+                    self.sync_accessibility_for(key);
+                }
+                AccessKitWindowEvent::AccessibilityDeactivated => {
+                    if let Some(accessibility) = self
+                        .windows
+                        .get_mut(&key)
+                        .and_then(|window| window.accessibility.as_mut())
+                    {
+                        accessibility.active = false;
+                        accessibility.node_paths.clear();
+                    }
+                }
+            }
+        }
+        // Winit 0.31 coalesces proxy wakes instead of carrying typed user
+        // events. Results are published before the wake, so drain ready work
+        // here before syncing windows/redraws, including while input is idle.
+        // take_result is nonblocking; frame-only wakes simply find no result.
+        self.app.on_background_work();
+        if let Err(error) = self.sync_windows(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+
+        self.apply_global_redraw_requests();
+
+        if let Err(error) = self.process_due_updates(event_loop) {
+            self.handle_error(event_loop, error);
+            return;
+        }
+
+        self.sync_control_flow(event_loop, Instant::now());
+    }
+}

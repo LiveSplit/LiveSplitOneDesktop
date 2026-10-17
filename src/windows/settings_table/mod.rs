@@ -1,0 +1,144 @@
+//! Settings-table assembly and the existing editor-facing panel/binding contracts.
+//!
+//! Signatures, value extraction and row construction live in private submodules;
+//! embedding windows still own apply/rebuild workflows and dynamic run context.
+//! Preserve field order between descriptions, rows and binding indices. Existing
+//! child widgets retain their parent import bindings and UI-thread handles during
+//! this relocation; localized labels and caller-provided content are unchanged.
+
+mod background;
+mod binding;
+mod dropdown;
+mod dropdown_selection_visibility;
+mod font;
+mod hotkey_button;
+mod image_select_button;
+mod rows;
+mod signature;
+mod text;
+mod toggle_visibility;
+mod tooltip_label;
+
+use livesplit_core::{
+    Lang, TimingMethod,
+    component::{
+        detailed_timer::IconDisplayMode,
+        splits::{ColumnStartWith, ColumnUpdateTrigger, ColumnUpdateWith, SubsplitDisplayMode},
+        timer::DeltaGradient as SettingsDeltaGradient,
+    },
+    hotkey::Hotkey,
+    layout::LayoutDirection,
+    settings::{
+        Alignment, BackgroundImage as SettingsBackgroundImage, Color as SettingsColor, ColumnKind,
+        Field, FieldHint, Font as SettingsFont, FontStretch as SettingsFontStretch,
+        FontStyle as SettingsFontStyle, FontWeight as SettingsFontWeight,
+        Gradient as SettingsGradient, Image as SettingsImage, ImageCache, ImageId,
+        LayoutBackground as SettingsLayoutBackground, ListGradient as SettingsListGradient,
+        SettingsDescription, Value,
+    },
+    timing::formatter::{Accuracy, DigitsFormat},
+};
+use livesplit_gui::{
+    AccessibilityBuilder, GuiResult,
+    accesskit::ActionRequest,
+    shared_font_manager,
+    skia_safe::{Canvas, Color, FontMgr, Paint, Point, Rect},
+    text_input::{TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStyle},
+    theme::{
+        FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, body_text_style, dropdown_style, muted_text_color,
+        muted_text_style, text_color, text_input_style, toggle_style, tooltip_style,
+    },
+    widgets::{
+        Align, ButtonProps, ButtonVisualState, ColorPickerHandle, ColorPickerWidget, ColorValue,
+        Column, DropdownHandle, DropdownWidget, Flexible, HorizontalAlign, IconStyle, IconWidget,
+        Row, Table, TextBlockAlign, TextBlockStyle, TextBlockWidget, TextInputChrome,
+        TextInputHandle, TextInputWidget, ToggleHandle, ToggleWidget, TooltipWidget, VerticalAlign,
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, draw_button, measure_button,
+    },
+    winit::{
+        cursor::CursorIcon,
+        event::{ElementState, MouseButton},
+        keyboard::{Key, ModifiersState, NamedKey},
+    },
+};
+
+use crate::{
+    hotkey::{HotkeyDisplayResolver, hotkey_from_key_event},
+    localization::{Label, resolve},
+};
+
+use super::editor_common::{TRASH_ICON, compact_editor_footer_button_style};
+use dropdown_selection_visibility::DropdownSelectionVisibility;
+use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
+use image_select_button::{ImageSelectButtonHandle, ImageSelectButtonWidget};
+pub(super) use toggle_visibility::ToggleVisibility;
+use tooltip_label::TooltipLabel;
+
+pub(super) use binding::SettingBinding;
+pub(super) use dropdown::DropdownSettingKind;
+use rows::{build_setting_row, empty_setting_value_cell, value_text_style};
+pub(super) use signature::{SettingsPanelSignature, settings_panel_signature};
+pub(super) use text::{SettingTextChrome, TextSettingKind};
+
+pub(super) struct BuiltSettingsPanel<Message> {
+    pub(super) panel: Table<Message>,
+    pub(super) bindings: Vec<SettingBinding>,
+}
+
+#[derive(Default)]
+pub(super) struct SettingsUiContext<'a> {
+    // Hints intentionally let the setting description ask for richer controls
+    // than the raw serialized value alone can describe. Comparison-backed
+    // settings need the current run's comparison list from the embedding
+    // window, and custom-variable-backed settings need the current run's
+    // known custom variable names. The reusable settings table accepts that
+    // dynamic data as context.
+    pub(super) comparisons: &'a [String],
+    pub(super) custom_variables: &'a [String],
+}
+
+pub(super) fn build_settings_panel<Message: Clone + 'static>(
+    description: &SettingsDescription,
+    apply_message: Message,
+    hotkey_display_resolver: Option<HotkeyDisplayResolver>,
+    lang: Option<Lang>,
+    context: &SettingsUiContext<'_>,
+) -> BuiltSettingsPanel<Message> {
+    let mut bindings = Vec::new();
+    let mut content = Table::new();
+
+    if description.fields.is_empty() {
+        content = content.push_row(
+            Align::new(TextBlockWidget::new(
+                tr(Label::NoSettingsAvailable, lang),
+                value_text_style(),
+            ))
+            .vertical(VerticalAlign::Center),
+            empty_setting_value_cell(),
+        );
+    } else {
+        for (index, field) in description.fields.iter().enumerate() {
+            let (row, binding) = build_setting_row(
+                index,
+                field,
+                apply_message.clone(),
+                hotkey_display_resolver.clone(),
+                lang,
+                context,
+            );
+            content = content.push_row_boxed(row.label, row.value);
+            if let Some(binding) = binding {
+                bindings.push(binding);
+            }
+        }
+    }
+
+    BuiltSettingsPanel {
+        panel: content,
+        bindings,
+    }
+}
+
+fn tr(label: Label, lang: Option<Lang>) -> &'static str {
+    resolve(label, lang)
+}
