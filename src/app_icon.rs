@@ -1,3 +1,10 @@
+//! Cached application-icon decoding for window attributes and other RGBA consumers.
+//!
+//! Owns decoding from the Windows resource or embedded PNG, not window creation
+//! or presentation. The immutable cache retains decoded pixels for the process;
+//! callers borrow them without owning native resources. Windows GDI objects stay
+//! local to the decoding call and are released after pixel conversion.
+
 use std::sync::OnceLock;
 
 #[cfg(not(target_os = "windows"))]
@@ -48,6 +55,10 @@ fn load_icon_rgba_from_resource(resource_id: u16, size: i32) -> Option<(Vec<u8>,
         return None;
     }
 
+    // SAFETY: Native resources are acquired and used on this thread, with null
+    // results checked before use. A successful 32-bit DIB allocation provides
+    // size * size * 4 writable bytes, and its bitmap stays alive through the
+    // conversion. The selected object is restored before final resource teardown.
     unsafe {
         let module = GetModuleHandleW(ptr::null());
         if module.is_null() {
@@ -139,7 +150,7 @@ fn load_icon_rgba_from_resource(resource_id: u16, size: i32) -> Option<(Vec<u8>,
         let rgba = if draw_ok != 0 {
             // DIB memory is BGRA; convert to RGBA for downstream consumers.
             let mut rgba = Vec::with_capacity(pixel_count * 4);
-            for chunk in bgra.chunks_exact(4) {
+            for chunk in bgra.as_chunks::<4>().0 {
                 rgba.extend_from_slice(&[chunk[2], chunk[1], chunk[0], chunk[3]]);
             }
             Some((rgba, size as u32, size as u32))

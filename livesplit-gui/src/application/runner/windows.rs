@@ -26,7 +26,7 @@ use super::super::{
     Application, GuiResult, Runner, WindowKey, WindowState,
     accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
     platform::{apply_platform_window_attributes, center_owned_window, native_owner_window},
-    window_state::sanitize_ime_cursor_area,
+    window_state::{WindowStateOptions, sanitize_ime_cursor_area},
 };
 
 impl<A: Application> Runner<A> {
@@ -119,17 +119,19 @@ impl<A: Application> Runner<A> {
             };
             self.app.on_window_opened(definition.key, window.as_ref())?;
             let mut state = WindowState::new(
-                definition.owner,
-                definition.modal,
                 &self.context,
                 window,
-                title,
-                theme,
-                window_level,
-                // This presenter flag selects Windows composition/layering;
-                // Wayland and X11 keep normal softbuffer surfaces with alpha intact.
-                cfg!(target_os = "windows") && definition.transparent,
-                preserve_alpha,
+                WindowStateOptions {
+                    owner: definition.owner,
+                    modal: definition.modal,
+                    title,
+                    theme,
+                    window_level,
+                    // This presenter flag selects Windows composition/layering;
+                    // Wayland and X11 keep normal softbuffer surfaces with alpha intact.
+                    transparent: cfg!(target_os = "windows") && definition.transparent,
+                    preserve_alpha,
+                },
                 Some(accessibility),
             )?;
             if let Some(accessibility) = state.accessibility.as_mut() {
