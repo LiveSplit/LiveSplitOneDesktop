@@ -28,6 +28,7 @@ use super::super::{
     platform::{apply_platform_window_attributes, center_owned_window, native_owner_window},
     window_state::{WindowStateOptions, sanitize_ime_cursor_area},
 };
+use super::window_removal;
 
 impl<A: Application> Runner<A> {
     pub(super) fn sync_windows(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<()> {
@@ -183,16 +184,23 @@ impl<A: Application> Runner<A> {
     }
 
     fn remove_window(&mut self, key: WindowKey) {
-        if let Some(window) = self.windows.remove(&key) {
-            self.window_ids.remove(&window.id());
-            if let Some(owner) = window.owner {
-                let target = self.deepest_modal_blocker(owner).unwrap_or(owner);
-                if let Some(owner_window) = self.windows.get(&target) {
-                    owner_window.window.focus_window();
+        let removed = self.windows.remove(&key);
+        window_removal::finish(
+            self,
+            removed,
+            |this, window| {
+                this.window_ids.remove(&window.id());
+            },
+            |this, window| {
+                if let Some(owner) = window.owner {
+                    let target = this.deepest_modal_blocker(owner).unwrap_or(owner);
+                    if let Some(owner_window) = this.windows.get(&target) {
+                        owner_window.window.focus_window();
+                    }
                 }
-            }
-        }
-        self.sync_modal_window_states();
+            },
+            Self::sync_modal_window_states,
+        );
     }
 
     fn sync_modal_window_states(&self) {

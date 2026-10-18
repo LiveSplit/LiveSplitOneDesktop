@@ -1,0 +1,619 @@
+//! Hermetic popup placement, local focus/input and child-identity characterization.
+//!
+//! These tests stop before native parent attachment, window creation and runner
+//! dispatch. Opaque IDs and raw-handle tokens are classification fixtures only:
+//! they must never become borrowed handles or reach FFI. Constructors/sizing still
+//! read inherited appearance, font-manager and context-label state; fixtures do
+//! not mutate those globals, shape text or assert localized strings. Native focus,
+//! deferred closure and parent lifetime require separate runner/desktop coverage.
+
+use std::{num::NonZeroIsize, num::NonZeroU32, ptr::NonNull};
+
+use winit::{
+    dpi::{LogicalPosition, Position},
+    event::{ElementState, Ime, KeyEvent, WindowEvent},
+    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
+    raw_window_handle::{
+        AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle,
+        XlibWindowHandle,
+    },
+};
+
+use super::x11_policy::Role;
+use super::*;
+#[cfg(target_os = "windows")]
+use crate::widgets::{ColorPickerHandle, ColorPickerStyle, ColorValue};
+use crate::{
+    text_input::TextInputContextMenuState,
+    widgets::{
+        DropdownHandle, DropdownStyle, PopupMenuHandle, TextInputContextMenuActionSink,
+        TooltipStyle,
+    },
+};
+
+// Distinct logical/desktop coordinates make an accidental coordinate-space swap
+// observable. Quarter pixels are exactly representable in both f32 and f64.
+const LOGICAL_X: f64 = 17.25;
+const LOGICAL_Y: f64 = 29.5;
+const SCREEN_POSITION: PhysicalPosition<i32> = PhysicalPosition::new(-200, 350);
+const LOGICAL_WIDTH: f64 = 160.0;
+const TOOLTIP_HEIGHT: f64 = 24.0;
+
+type Effects = (bool, bool, bool, bool);
+const NO_EFFECT: Effects = (false, false, false, false);
+const CLOSE: Effects = (false, false, true, false);
+const CLOSE_HIERARCHY: Effects = (false, false, true, true);
+
+#[derive(Clone, Copy, Debug)]
+enum Fixture {
+    Dropdown,
+    Menu,
+    Submenu,
+    ContextMenu,
+    // ColorPickerPopup::new initializes TextInputController's native clipboard.
+    // The pinned arboard Windows constructor only creates an empty wrapper;
+    // Linux/macOS need a separately reviewed clipboard-free construction seam.
+    #[cfg(target_os = "windows")]
+    ColorPicker,
+    Tooltip,
+}
+
+const FIXTURES: &[Fixture] = &[
+    Fixture::Dropdown,
+    Fixture::Menu,
+    Fixture::Submenu,
+    Fixture::ContextMenu,
+    #[cfg(target_os = "windows")]
+    Fixture::ColorPicker,
+    Fixture::Tooltip,
+];
+
+impl Fixture {
+    fn make(self) -> PopupWindow {
+        // WindowId recommends a native into_raw/from_raw round trip. This safe
+        // integer wrapper is instead test-only identity: no fixture registers,
+        // queries or dispatches it to a native window or the application runner.
+        const OWNER_TOKEN: usize = 1;
+        let owner = WindowId::from_raw(OWNER_TOKEN);
+        let source = PopupSourceId::new();
+        let logical_position = Point::new(LOGICAL_X as f32, LOGICAL_Y as f32);
+        match self {
+            Self::Dropdown => PopupWindow::dropdown(
+                source,
+                owner,
+                DropdownPopupRequest {
+                    handle: DropdownHandle::new(Vec::<String>::new(), None),
+                    // Empty sizing can still read the shared font manager. A
+                    // one-pixel row makes both branches return height one,
+                    // without depending on global font initialization or shaping.
+                    style: DropdownStyle {
+                        popup_item_height: 1.0,
+                        ..DropdownStyle::default()
+                    },
+                    items: Vec::new(),
+                    selected: None,
+                    logical_position,
+                    screen_position: SCREEN_POSITION,
+                    logical_width: LOGICAL_WIDTH,
+                    owner_hwnd: None,
+                },
+            ),
+            Self::Menu | Self::Submenu => PopupWindow::menu(
+                source,
+                owner,
+                PopupMenuPopupRequest {
+                    handle: PopupMenuHandle::new(Vec::new()),
+                    entries: Vec::new(),
+                    logical_position,
+                    screen_position: SCREEN_POSITION,
+                    logical_width: LOGICAL_WIDTH,
+                    owner_hwnd: None,
+                    is_submenu: matches!(self, Self::Submenu),
+                },
+            ),
+            Self::ContextMenu => PopupWindow::text_input_context_menu(
+                source,
+                owner,
+                TextInputContextMenuPopupRequest {
+                    action_sink: TextInputContextMenuActionSink::new(),
+                    state: TextInputContextMenuState::default(),
+                    logical_position,
+                    screen_position: SCREEN_POSITION,
+                    logical_width: LOGICAL_WIDTH,
+                    owner_hwnd: None,
+                },
+            ),
+            #[cfg(target_os = "windows")]
+            Self::ColorPicker => PopupWindow::color_picker(
+                source,
+                owner,
+                ColorPickerPopupRequest {
+                    handle: ColorPickerHandle::new(ColorValue::new(0.25, 0.5, 0.75, 1.0)),
+                    style: ColorPickerStyle::default(),
+                    logical_position,
+                    screen_position: SCREEN_POSITION,
+                    logical_width: LOGICAL_WIDTH,
+                    owner_hwnd: None,
+                },
+            ),
+            Self::Tooltip => PopupWindow::tooltip(
+                source,
+                owner,
+                TooltipPopupRequest {
+                    text: String::new(),
+                    style: TooltipStyle::default(),
+                    logical_position,
+                    screen_position: SCREEN_POSITION,
+                    logical_width: LOGICAL_WIDTH,
+                    logical_height: TOOLTIP_HEIGHT,
+                    owner_hwnd: None,
+                },
+            ),
+        }
+    }
+
+    fn wants_focus(self) -> bool {
+        !matches!(self, Self::Tooltip)
+    }
+
+    fn owner_blur(self) -> Effects {
+        match self {
+            Self::Dropdown | Self::Menu | Self::ContextMenu => CLOSE_HIERARCHY,
+            #[cfg(target_os = "windows")]
+            Self::ColorPicker => CLOSE_HIERARCHY,
+            Self::Submenu | Self::Tooltip => NO_EFFECT,
+        }
+    }
+
+    fn local_blur(self) -> Effects {
+        match self {
+            Self::Dropdown | Self::ContextMenu => CLOSE,
+            #[cfg(target_os = "windows")]
+            Self::ColorPicker => CLOSE,
+            Self::Menu | Self::Submenu => CLOSE_HIERARCHY,
+            Self::Tooltip => NO_EFFECT,
+        }
+    }
+
+    fn x11_role(self) -> Role {
+        match self {
+            Self::Dropdown => Role::Combo,
+            #[cfg(target_os = "windows")]
+            Self::ColorPicker => Role::Combo,
+            Self::Menu | Self::Submenu | Self::ContextMenu => Role::PopupMenu,
+            Self::Tooltip => Role::Tooltip,
+        }
+    }
+}
+
+fn effects(update: PopupUpdate) -> Effects {
+    (
+        update.redraw_popup,
+        update.redraw_owner,
+        update.should_close,
+        update.close_ancestors,
+    )
+}
+
+// These safe constructors build inert variant tokens, not usable native handles.
+// Never pass them to PopupWindow::definition, borrowed-handle APIs or FFI.
+fn win32_handle() -> RawWindowHandle {
+    RawWindowHandle::Win32(Win32WindowHandle::new(NonZeroIsize::MIN))
+}
+
+fn wayland_handle() -> RawWindowHandle {
+    RawWindowHandle::Wayland(WaylandWindowHandle::new(NonNull::<u8>::dangling().cast()))
+}
+
+fn xlib_handle() -> RawWindowHandle {
+    const WINDOW_TOKEN: std::ffi::c_ulong = 1;
+    RawWindowHandle::Xlib(XlibWindowHandle::new(WINDOW_TOKEN))
+}
+
+fn xcb_handle() -> RawWindowHandle {
+    RawWindowHandle::Xcb(XcbWindowHandle::new(NonZeroU32::MIN))
+}
+
+fn appkit_handle() -> RawWindowHandle {
+    RawWindowHandle::AppKit(AppKitWindowHandle::new(NonNull::<u8>::dangling().cast()))
+}
+
+fn opened_handles() -> [(Result<RawWindowHandle, HandleError>, bool); 7] {
+    // The boolean is the independent contract: only X11 clears initial handoff
+    // suppression. Both documented query errors preserve the existing state.
+    [
+        (Ok(xlib_handle()), true),
+        (Ok(xcb_handle()), true),
+        (Ok(win32_handle()), false),
+        (Ok(wayland_handle()), false),
+        (Ok(appkit_handle()), false),
+        (Err(HandleError::NotSupported), false),
+        (Err(HandleError::Unavailable), false),
+    ]
+}
+
+fn assert_common_attributes(attributes: &WindowAttributes) {
+    assert!(!attributes.decorations);
+    assert!(!attributes.resizable);
+    assert!(attributes.transparent);
+    assert_eq!(attributes.window_level, WindowLevel::AlwaysOnTop);
+    assert_eq!(attributes.visible, !cfg!(target_os = "windows"));
+    assert!(attributes.parent_window().is_none());
+}
+
+#[test]
+fn constructors_preserve_focus_participation_and_initial_owner_blur_suppression() {
+    for &fixture in FIXTURES {
+        let mut popup = fixture.make();
+        assert_eq!(popup.wants_focus(), fixture.wants_focus(), "{fixture:?}");
+        assert_eq!(
+            popup.suppress_next_owner_focus_loss,
+            fixture.wants_focus(),
+            "{fixture:?}"
+        );
+        assert_eq!(
+            effects(popup.handle_owner_event(&WindowEvent::Focused(true))),
+            NO_EFFECT,
+            "{fixture:?}"
+        );
+        assert_eq!(
+            popup.suppress_next_owner_focus_loss,
+            fixture.wants_focus(),
+            "owner focus gain consumed suppression for {fixture:?}"
+        );
+    }
+}
+
+#[test]
+fn opened_handle_policy_preserves_first_owner_blur_contract() {
+    for &fixture in FIXTURES {
+        for (handle, clears_suppression) in opened_handles() {
+            let mut popup = fixture.make();
+            popup.apply_opened_focus_policy(handle);
+            assert_eq!(
+                popup.suppress_next_owner_focus_loss,
+                fixture.wants_focus() && !clears_suppression,
+                "{fixture:?}, clears suppression: {clears_suppression}"
+            );
+            assert_eq!(
+                effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
+                if clears_suppression {
+                    fixture.owner_blur()
+                } else {
+                    NO_EFFECT
+                },
+                "first owner blur for {fixture:?}"
+            );
+            assert!(!popup.suppress_next_owner_focus_loss, "{fixture:?}");
+            assert_eq!(
+                effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
+                fixture.owner_blur(),
+                "subsequent owner blur for {fixture:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn non_x11_or_failed_handle_does_not_rearm_consumed_owner_blur_suppression() {
+    for &fixture in FIXTURES {
+        for (handle, _) in opened_handles()
+            .into_iter()
+            .filter(|(_, clears_suppression)| !clears_suppression)
+        {
+            let mut popup = fixture.make();
+            assert_eq!(
+                effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
+                NO_EFFECT,
+                "initial owner blur for {fixture:?}"
+            );
+            assert!(!popup.suppress_next_owner_focus_loss, "{fixture:?}");
+            popup.apply_opened_focus_policy(handle);
+            assert!(!popup.suppress_next_owner_focus_loss, "{fixture:?}");
+            assert_eq!(
+                effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
+                fixture.owner_blur(),
+                "later owner blur for {fixture:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn wayland_placement_uses_origin_anchor_and_logical_offset_without_activation() {
+    for &fixture in FIXTURES {
+        let popup = fixture.make();
+        let attributes = popup.definition_attributes(Some(wayland_handle()));
+        assert_common_attributes(&attributes);
+        assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
+        assert!(!attributes.active, "{fixture:?}");
+        assert_eq!(
+            attributes.positioner,
+            Some(WindowPositioner::new(
+                WindowAnchor::TopLeft,
+                (
+                    LogicalPosition::new(0.0, 0.0).into(),
+                    LogicalSize::new(1.0, 1.0).into(),
+                ),
+                LogicalPosition::new(LOGICAL_X, LOGICAL_Y).into(),
+                WindowGravity::BottomRight,
+                WindowConstraintAdjustment::empty(),
+            )),
+            "{fixture:?}"
+        );
+    }
+}
+
+#[test]
+fn win32_placement_uses_logical_anchor_and_flip_slide_adjustments() {
+    for &fixture in FIXTURES {
+        let popup = fixture.make();
+        let attributes = popup.definition_attributes(Some(win32_handle()));
+        assert_common_attributes(&attributes);
+        assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
+        assert_eq!(attributes.active, fixture.wants_focus(), "{fixture:?}");
+        assert_eq!(
+            attributes.positioner,
+            Some(WindowPositioner::new(
+                WindowAnchor::TopLeft,
+                (
+                    LogicalPosition::new(LOGICAL_X, LOGICAL_Y).into(),
+                    LogicalSize::new(1.0, 1.0).into(),
+                ),
+                LogicalPosition::new(0.0, 0.0).into(),
+                WindowGravity::BottomRight,
+                WindowConstraintAdjustment::FLIP_X
+                    | WindowConstraintAdjustment::FLIP_Y
+                    | WindowConstraintAdjustment::SLIDE_X
+                    | WindowConstraintAdjustment::SLIDE_Y,
+            )),
+            "{fixture:?}"
+        );
+    }
+}
+
+#[test]
+fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
+    for &fixture in FIXTURES {
+        for parent in [
+            Some(xlib_handle()),
+            Some(xcb_handle()),
+            Some(appkit_handle()),
+            None,
+        ] {
+            let popup = fixture.make();
+            let attributes = popup.definition_attributes(parent);
+            assert_common_attributes(&attributes);
+            assert_eq!(attributes.window_type, WindowType::Window, "{fixture:?}");
+            assert_eq!(attributes.active, fixture.wants_focus(), "{fixture:?}");
+            assert_eq!(
+                attributes.position,
+                Some(Position::Physical(SCREEN_POSITION)),
+                "{fixture:?}"
+            );
+            assert!(attributes.positioner.is_none(), "{fixture:?}");
+        }
+    }
+}
+
+#[test]
+fn local_focus_loss_requests_per_kind_closure_and_focus_gain_is_inert() {
+    for &fixture in FIXTURES {
+        let mut popup = fixture.make();
+        assert_eq!(
+            effects(popup.handle_focused(true)),
+            NO_EFFECT,
+            "{fixture:?}"
+        );
+        assert_eq!(
+            effects(popup.handle_focused(false)),
+            fixture.local_blur(),
+            "{fixture:?}"
+        );
+    }
+}
+
+#[test]
+fn x11_roles_follow_popup_content_and_require_an_x11_parent() {
+    for &fixture in FIXTURES {
+        let popup = fixture.make();
+        for parent in [xlib_handle(), xcb_handle()] {
+            assert_eq!(
+                x11_policy::role(&popup.kind, Some(parent)),
+                Some(fixture.x11_role()),
+                "{fixture:?}, {parent:?}"
+            );
+        }
+        for parent in [
+            Some(win32_handle()),
+            Some(wayland_handle()),
+            Some(appkit_handle()),
+            None,
+        ] {
+            assert_eq!(
+                x11_policy::role(&popup.kind, parent),
+                None,
+                "{fixture:?}, {parent:?}"
+            );
+        }
+    }
+}
+
+// All fields are public in the locked winit revision. This is local content
+// input, not an OS event or a fabricated native keyboard handle/scancode.
+fn key_event(logical_key: Key, state: ElementState) -> KeyEvent {
+    KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        key_without_modifiers: logical_key.clone(),
+        logical_key,
+        text: None,
+        location: KeyLocation::Standard,
+        state,
+        repeat: false,
+        text_with_all_modifiers: None,
+    }
+}
+
+#[test]
+fn keyboard_escape_preserves_per_kind_pressed_and_released_updates() {
+    for &fixture in FIXTURES {
+        let expected = match fixture {
+            Fixture::Dropdown | Fixture::Menu | Fixture::Submenu => [CLOSE, NO_EFFECT],
+            Fixture::ContextMenu | Fixture::Tooltip => [NO_EFFECT, NO_EFFECT],
+            // The existing color-picker fallback checks Escape independently
+            // of key state. Characterize that difference without changing it.
+            #[cfg(target_os = "windows")]
+            Fixture::ColorPicker => [CLOSE, CLOSE],
+        };
+        for (state, expected) in [ElementState::Pressed, ElementState::Released]
+            .into_iter()
+            .zip(expected)
+        {
+            let mut popup = fixture.make();
+            let modifiers = popup.handle_modifiers_changed(ModifiersState::SHIFT);
+            let keyboard =
+                popup.handle_keyboard_input(&key_event(Key::Named(NamedKey::Escape), state));
+            assert_eq!(
+                [effects(modifiers), effects(keyboard)],
+                [NO_EFFECT, expected],
+                "{fixture:?}, {state:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn ime_is_inert_without_editing_content_or_a_focused_color_field() {
+    for &fixture in FIXTURES {
+        let mut popup = fixture.make();
+        assert!(!popup.ime_allowed(), "{fixture:?}");
+        // Unicode payloads are supplied content, not application-owned UI text.
+        let updates = [
+            Ime::Enabled,
+            Ime::Preedit("入力".into(), Some((0, "入力".len()))),
+            Ime::Commit("入力".into()),
+            Ime::Disabled,
+        ]
+        .map(|event| effects(popup.handle_ime(event)));
+        assert_eq!(updates, [NO_EFFECT; 4], "{fixture:?}");
+        assert!(!popup.ime_allowed(), "{fixture:?}");
+    }
+}
+
+// Keep the existing fixture's host restriction: Windows arboard construction is
+// an empty wrapper. These inputs do not read/write the clipboard or shape text;
+// other platforms need the separately reviewed clipboard-free construction seam.
+#[cfg(target_os = "windows")]
+#[test]
+fn color_picker_keyboard_focus_and_ime_commit_report_ordered_updates() {
+    const RED_HEX: &str = "#FF0000";
+    const REDRAW: Effects = (true, false, false, false);
+    const REDRAW_BOTH: Effects = (true, true, false, false);
+    let mut popup = Fixture::ColorPicker.make();
+    assert!(!popup.ime_allowed());
+    let focused =
+        popup.handle_keyboard_input(&key_event(Key::Named(NamedKey::Tab), ElementState::Pressed));
+    // Focusing normalizes the fixture's floating color to its formatted byte
+    // channels. That quantization is unrelated to IME and not an oracle here.
+    assert!(focused.redraw_popup && !focused.should_close);
+    assert!(popup.ime_allowed());
+    let modifiers = popup.handle_modifiers_changed(ModifiersState::CONTROL);
+    let selected = popup.handle_keyboard_input(&key_event(
+        Key::Character("a".into()),
+        ElementState::Pressed,
+    ));
+    assert_eq!([effects(modifiers), effects(selected)], [NO_EFFECT, REDRAW]);
+
+    let updates = [
+        Ime::Enabled,
+        Ime::Preedit(RED_HEX.into(), Some((0, RED_HEX.len()))),
+        Ime::Commit(RED_HEX.into()),
+        Ime::Disabled,
+    ]
+    .map(|event| effects(popup.handle_ime(event)));
+    assert_eq!(updates, [REDRAW, REDRAW, REDRAW_BOTH, REDRAW]);
+    // Disabling IME clears preedit but does not remove field focus.
+    assert!(popup.ime_allowed());
+}
+
+#[test]
+fn child_replacement_closes_only_the_matching_menu_source_slot() {
+    use crate::{popup_runtime::menu::MenuTooltipTarget, widgets::PopupMenuEntry};
+
+    // The seeded submenu and tooltip both refer to this actual request entry.
+    // Source assignment models an already-requested replacement; calling the
+    // request helpers would enqueue global commands and require native windows.
+    const ENTRY_INDEX: usize = 0;
+    let mut parent = Fixture::Menu.make();
+    let old_child = Fixture::Submenu.make();
+    let new_child = Fixture::Submenu.make();
+    let old_tooltip = Fixture::Tooltip.make();
+    let new_tooltip = Fixture::Tooltip.make();
+    let unrelated = Fixture::Submenu.make();
+    let PopupKind::Menu(menu) = &mut parent.kind else {
+        panic!("the menu fixture must contain menu content");
+    };
+    menu.request.entries.push(PopupMenuEntry::Submenu {
+        label: String::new(),
+        entries: Vec::new(),
+        enabled: true,
+        active: false,
+        dirty: false,
+        icon: None,
+        tooltip: Some(""),
+    });
+    assert!(
+        menu.request
+            .handle
+            .set_entries(menu.request.entries.clone())
+    );
+    menu.open_submenu_index = Some(ENTRY_INDEX);
+    menu.child_source_id = Some(old_child.source_id.clone());
+    menu.open_tooltip_target = Some(MenuTooltipTarget::Entry(ENTRY_INDEX));
+    menu.tooltip_source_id = Some(old_tooltip.source_id.clone());
+    menu.child_source_id = Some(new_child.source_id.clone());
+    menu.tooltip_source_id = Some(new_tooltip.source_id.clone());
+
+    let state = |parent: &PopupWindow| {
+        let PopupKind::Menu(menu) = &parent.kind else {
+            panic!("the menu fixture must retain menu content");
+        };
+        (
+            menu.child_source_id
+                .as_ref()
+                .map(|id| new_child.source_matches(id)),
+            menu.open_submenu_index,
+            menu.tooltip_source_id
+                .as_ref()
+                .map(|id| new_tooltip.source_matches(id)),
+            menu.open_tooltip_target
+                .map(|target| matches!(target, MenuTooltipTarget::Entry(ENTRY_INDEX))),
+        )
+    };
+    let mut observed = vec![state(&parent)];
+    for closed in [
+        &old_child,
+        &old_tooltip,
+        &unrelated,
+        &new_child,
+        &new_child,
+        &new_tooltip,
+        &new_tooltip,
+    ] {
+        parent.child_closed(closed);
+        observed.push(state(&parent));
+    }
+    assert_eq!(
+        observed,
+        [
+            (Some(true), Some(ENTRY_INDEX), Some(true), Some(true)),
+            (Some(true), Some(ENTRY_INDEX), Some(true), Some(true)),
+            (Some(true), Some(ENTRY_INDEX), Some(true), Some(true)),
+            (Some(true), Some(ENTRY_INDEX), Some(true), Some(true)),
+            (None, None, Some(true), Some(true)),
+            (None, None, Some(true), Some(true)),
+            (None, None, None, None),
+            (None, None, None, None),
+        ]
+    );
+}

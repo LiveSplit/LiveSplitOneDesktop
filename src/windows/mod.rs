@@ -1,5 +1,11 @@
+//! Application windows and their shared construction, event and workflow contracts.
+//!
+//! Concrete widget implementations live in child modules; the GUI runtime owns
+//! native windows and popup lifetimes. Callers use unique window keys and maintain
+//! acyclic owner links while routing these contracts on the UI thread.
+
 use livesplit_gui::FrameRequest;
-use std::{path::PathBuf, sync::OnceLock};
+use std::path::PathBuf;
 
 mod about_window;
 mod editor_common;
@@ -337,6 +343,10 @@ fn main_window_icon_rgba() -> Option<&'static (Vec<u8>, u32, u32)> {
 
 #[cfg(target_os = "windows")]
 fn main_window_icon() -> Option<&'static Icon> {
+    // This module uses OnceLock only for the Windows resource-icon cache.
+    // Keep its import here so other targets do not get an unused import.
+    use std::sync::OnceLock;
+
     static WINDOW_ICON: OnceLock<Option<Icon>> = OnceLock::new();
 
     WINDOW_ICON

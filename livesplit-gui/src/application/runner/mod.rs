@@ -6,7 +6,12 @@
 //! This namespace split does not create new services or change resource ownership.
 
 mod frames;
+mod popup_focus;
+mod popup_input;
+mod popup_lifecycle;
 mod popups;
+mod surface_storage;
+mod window_removal;
 mod windows;
 
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
@@ -73,15 +78,11 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
     }
 
     fn suspended(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        self.windows.clear();
-        self.window_ids.clear();
-        self.popups.clear();
+        surface_storage::clear(&mut self.windows, &mut self.window_ids, &mut self.popups);
     }
 
     fn destroy_surfaces(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        self.windows.clear();
-        self.window_ids.clear();
-        self.popups.clear();
+        surface_storage::clear(&mut self.windows, &mut self.window_ids, &mut self.popups);
     }
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
@@ -133,10 +134,11 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
                 // On Windows, owner blur can happen as part of popup hierarchy focus
                 // transfers, so treat it like popup blur and only close after focus
                 // has settled across the whole hierarchy.
-                self.pending_popup_focus_updates
-                    .retain(|(pending_id, _)| *pending_id != popup_window_id);
-                self.pending_popup_focus_updates
-                    .push((popup_window_id, update));
+                popup_focus::defer(
+                    &mut self.pending_popup_focus_updates,
+                    popup_window_id,
+                    update,
+                );
                 self.frame_wake_scheduler.schedule(Some(Instant::now()));
             } else {
                 self.apply_popup_update(popup_window_id, update);

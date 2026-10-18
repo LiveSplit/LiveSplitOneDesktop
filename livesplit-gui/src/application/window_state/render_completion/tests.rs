@@ -1,0 +1,238 @@
+//! Hermetic regressions of the production render-completion protocol.
+//!
+//! Local fields are passed directly to the helper, without constructing a native
+//! window or duplicating completion logic. Drop payloads borrow a test-local trace;
+//! there is no shared global state, reference cycle, thread or required 'static
+//! lifetime. Fixed clock values check acknowledgment, not native presentation.
+
+use std::{cell::RefCell, error::Error, io, panic::AssertUnwindSafe, time::Duration};
+
+use winit::dpi::LogicalSize;
+
+use super::super::frame_admission;
+use super::*;
+
+// Positive offsets avoid subtracting from an Instant's platform epoch. One second
+// separates fixture completions without relying on a clock advancing or sleeping.
+const COMPLETION_OFFSET: Duration = Duration::from_secs(1);
+// The software fallback runs at 60 Hz, floored to whole nanoseconds. This oracle
+// deliberately does not reuse the production interval constant.
+const EXPECTED_SOFTWARE_INTERVAL: Duration = Duration::from_nanos(16_666_666);
+// Logical pixels returned by application drawing; no window is created or resized.
+const REQUESTED_SIZE: LogicalSize<f64> = LogicalSize::new(320.0, 240.0);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Effect {
+    Post,
+    Readiness,
+    Clock,
+    DropValue,
+}
+
+type Trace = RefCell<Vec<Effect>>;
+
+// Intentionally non-Clone and borrowed: completion must return the original value
+// without copying it, keeping it alive until its caller chooses to release it.
+struct DrawValue<'a>(&'a Trace);
+
+impl Drop for DrawValue<'_> {
+    fn drop(&mut self) {
+        self.0.borrow_mut().push(Effect::DropValue);
+    }
+}
+
+#[test]
+fn successful_render_records_timestamp_and_caret_after_clearing_dirty() -> GuiResult<()> {
+    let anchor = Instant::now();
+    let completed_at = anchor + COMPLETION_OFFSET;
+    for initially_dirty in [false, true] {
+        for caret_visible in [false, true] {
+            for (previous_time, previous_caret) in
+                [(None, None), (Some(anchor), Some(!caret_visible))]
+            {
+                for expected in [None, Some(REQUESTED_SIZE)] {
+                    let pending = Cell::new(initially_dirty);
+                    let mut last = previous_time;
+                    let mut caret = previous_caret;
+                    let samples = Cell::new(0);
+                    let actual = finish(
+                        Ok(expected),
+                        &pending,
+                        &mut last,
+                        &mut caret,
+                        caret_visible,
+                        || {
+                            assert!(!pending.get(), "dirty must clear before clock sampling");
+                            samples.set(samples.get() + 1);
+                            completed_at
+                        },
+                    )?;
+                    assert_eq!(actual, expected);
+                    assert!(!pending.get());
+                    assert_eq!(samples.get(), 1);
+                    assert_eq!(last, Some(completed_at));
+                    assert_eq!(caret, Some(caret_visible));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn successful_render_returns_move_only_value_by_identity() -> GuiResult<()> {
+    let trace = Trace::default();
+    let original = Box::new(DrawValue(&trace));
+    let identity: *const DrawValue<'_> = original.as_ref();
+    let pending = Cell::new(true);
+    let mut last = None;
+    let mut caret = None;
+    let completed_at = Instant::now();
+    let actual = finish(Ok(original), &pending, &mut last, &mut caret, true, || {
+        assert!(!pending.get());
+        assert!(
+            trace.borrow().is_empty(),
+            "the drawn value must remain alive"
+        );
+        trace.borrow_mut().push(Effect::Clock);
+        completed_at
+    })?;
+    assert!(std::ptr::eq(actual.as_ref(), identity));
+    assert_eq!(trace.borrow().as_slice(), &[Effect::Clock]);
+    drop(actual);
+    assert_eq!(
+        trace.borrow().as_slice(),
+        &[Effect::Clock, Effect::DropValue]
+    );
+    Ok(())
+}
+
+#[test]
+fn render_error_retains_acknowledgment_state_and_skips_clock() {
+    let previous_time = Instant::now();
+    for initially_dirty in [false, true] {
+        for (previous_time, previous_caret) in [(None, None), (Some(previous_time), Some(false))] {
+            let pending = Cell::new(initially_dirty);
+            let mut last = previous_time;
+            let mut caret = previous_caret;
+            let original: Box<dyn Error> = Box::new(io::Error::other("injected presenter failure"));
+            let identity: *const dyn Error = original.as_ref();
+            let result = finish::<()>(Err(original), &pending, &mut last, &mut caret, true, || {
+                panic!("a failed render must not sample the completion clock")
+            });
+            let Err(actual) = result else {
+                panic!("the injected presenter failure must propagate");
+            };
+            assert!(std::ptr::eq(actual.as_ref(), identity));
+            assert_eq!(pending.get(), initially_dirty);
+            assert_eq!(last, previous_time);
+            assert_eq!(caret, previous_caret);
+        }
+    }
+}
+
+#[test]
+fn clock_unwind_clears_dirty_before_leaving_history_unchanged() {
+    let trace = Trace::default();
+    let pending = Cell::new(true);
+    let previous_time = Instant::now();
+    let mut last = Some(previous_time);
+    let mut caret = Some(false);
+    let original = Box::new(DrawValue(&trace));
+    // The injected clock deliberately unwinds while borrowing fixture fields.
+    // Catch it locally so we can inspect statement/drop order; no panic hook or
+    // process-global state changes, and no claim that Instant::now normally fails.
+    let caught = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        finish(Ok(original), &pending, &mut last, &mut caret, true, || {
+            assert!(!pending.get(), "dirty must clear before clock sampling");
+            trace.borrow_mut().push(Effect::Clock);
+            panic!("injected completion clock failure")
+        })
+    }));
+    assert!(caught.is_err());
+    assert!(!pending.get());
+    assert_eq!(last, Some(previous_time));
+    assert_eq!(caret, Some(false));
+    assert_eq!(
+        trace.borrow().as_slice(),
+        &[Effect::Clock, Effect::DropValue]
+    );
+}
+
+#[test]
+fn completion_reopens_coalescing_and_advances_software_deadline() -> GuiResult<()> {
+    let trace = Trace::default();
+    let pending = Cell::new(false);
+    let mut last = None;
+    let mut caret = None;
+    let anchor = Instant::now();
+    let first_completion = anchor + COMPLETION_OFFSET;
+    let second_completion = first_completion + COMPLETION_OFFSET;
+    let post = || {
+        assert!(pending.get());
+        trace.borrow_mut().push(Effect::Post);
+    };
+    for (caret_visible, completed_at) in [(true, first_completion), (false, second_completion)] {
+        frame_admission::request_redraw(&pending, post);
+        frame_admission::request_redraw(&pending, post);
+        assert!(frame_admission::begin_redraw(
+            &pending,
+            || true,
+            || {
+                assert!(pending.get());
+                trace.borrow_mut().push(Effect::Readiness);
+                Ok(true)
+            },
+        )?);
+        assert!(pending.get(), "admission must not acknowledge the frame");
+        assert_eq!(
+            frame_admission::animation_deadline(
+                true,
+                || true,
+                &pending,
+                || false,
+                last,
+                completed_at,
+            ),
+            None,
+        );
+        finish(
+            Ok(()),
+            &pending,
+            &mut last,
+            &mut caret,
+            caret_visible,
+            || {
+                assert!(!pending.get());
+                trace.borrow_mut().push(Effect::Clock);
+                completed_at
+            },
+        )?;
+        assert!(!pending.get());
+        assert_eq!(last, Some(completed_at));
+        assert_eq!(caret, Some(caret_visible));
+        assert_eq!(
+            frame_admission::animation_deadline(
+                true,
+                || true,
+                &pending,
+                || false,
+                last,
+                completed_at,
+            ),
+            Some(completed_at + EXPECTED_SOFTWARE_INTERVAL),
+        );
+    }
+    assert_eq!(
+        trace.borrow().as_slice(),
+        &[
+            Effect::Post,
+            Effect::Readiness,
+            Effect::Clock,
+            Effect::Post,
+            Effect::Readiness,
+            Effect::Clock,
+        ],
+    );
+    Ok(())
+}

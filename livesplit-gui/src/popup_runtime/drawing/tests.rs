@@ -1,0 +1,128 @@
+//! CPU-raster characterization of the current backend's popup chrome painting.
+//!
+//! These tests own small, freshly cleared surfaces and inspect actual production
+//! painting, without fonts, native windows, clipboard, compositor or GPU. Keep each
+//! surface alive through its borrowed pixel inspection. Native shadows and alpha
+//! capabilities remain outside this module's coverage; no global style is changed.
+
+use std::io;
+
+use skia_safe::{Pixmap, Surface, surfaces};
+
+use super::*;
+
+// All dimensions are logical pixels at the raster's unit scale. Padding keeps
+// the outside sample clear; a radius-eight corner is well outside the curve at
+// (4,4), while (14,4) is on the straight top edge, away from curve antialiasing.
+const SURFACE_SIDE: i32 = 32;
+const PANEL_ORIGIN: f32 = 4.0;
+const PANEL_SIDE: f32 = 20.0;
+const ROUNDED_RADIUS: f32 = 8.0;
+const BORDER_WIDTH: f32 = 2.0;
+const CENTER: (i32, i32) = (14, 14);
+const CORNER: (i32, i32) = (4, 4);
+const OUTSIDE: (i32, i32) = (0, 0);
+const TOP_EDGE: (i32, i32) = (14, 4);
+
+fn panel() -> Rect {
+    Rect::from_xywh(PANEL_ORIGIN, PANEL_ORIGIN, PANEL_SIDE, PANEL_SIDE)
+}
+
+fn render(draw: impl FnOnce(&Canvas)) -> io::Result<Surface> {
+    let mut surface = surfaces::raster_n32_premul((SURFACE_SIDE, SURFACE_SIDE))
+        .ok_or_else(|| io::Error::other("popup chrome fixture raster allocation failed"))?;
+    surface.canvas().clear(Color::TRANSPARENT);
+    draw(surface.canvas());
+    Ok(surface)
+}
+
+fn pixels(surface: &mut Surface) -> io::Result<Pixmap<'_>> {
+    surface
+        .peek_pixels()
+        .ok_or_else(|| io::Error::other("popup chrome fixture has no readable raster pixels"))
+}
+
+fn assert_empty(pixels: &Pixmap<'_>) {
+    // Check every logical pixel without assuming a native N32 channel order or
+    // that any allocator-owned row padding was cleared by Skia's canvas.
+    for y in 0..SURFACE_SIDE {
+        for x in 0..SURFACE_SIDE {
+            assert_eq!(pixels.get_color((x, y)), Color::TRANSPARENT, "({x}, {y})");
+        }
+    }
+}
+
+#[test]
+fn panel_fill_preserves_backend_corner_shape() -> io::Result<()> {
+    for (radius, corner_color) in [
+        (0.0, Color::WHITE),
+        (
+            ROUNDED_RADIUS,
+            if cfg!(target_os = "windows") {
+                Color::WHITE
+            } else {
+                Color::TRANSPARENT
+            },
+        ),
+    ] {
+        let mut surface = render(|canvas| {
+            let mut paint = Paint::default();
+            paint.set_anti_alias(true);
+            paint.set_color(Color::WHITE);
+            draw_popup_panel_fill(canvas, panel(), radius, &paint);
+        })?;
+        let pixels = pixels(&mut surface)?;
+        assert_eq!(pixels.get_color(CENTER), Color::WHITE, "radius {radius}");
+        assert_eq!(pixels.get_color(OUTSIDE), Color::TRANSPARENT);
+        assert_eq!(pixels.get_color(CORNER), corner_color, "radius {radius}");
+    }
+    Ok(())
+}
+
+#[test]
+fn border_paint_preserves_backend_and_width_policy() -> io::Result<()> {
+    for focusable in [true, false] {
+        for (width, painted) in [
+            (BORDER_WIDTH, !cfg!(target_os = "windows")),
+            (0.0, false),
+            (-BORDER_WIDTH, false),
+        ] {
+            let mut surface = render(|canvas| {
+                draw_popup_border(
+                    canvas,
+                    panel(),
+                    ROUNDED_RADIUS,
+                    width,
+                    Color::WHITE,
+                    focusable,
+                );
+            })?;
+            let pixels = pixels(&mut surface)?;
+            if painted {
+                assert_eq!(pixels.get_color(TOP_EDGE), Color::WHITE);
+                assert_eq!(pixels.get_color(CENTER), Color::TRANSPARENT);
+                assert_eq!(pixels.get_color(OUTSIDE), Color::TRANSPARENT);
+            } else {
+                assert_empty(&pixels);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn shadow_paint_preserves_interactive_and_passive_policy() -> io::Result<()> {
+    for (focusable, painted) in [(true, !cfg!(target_os = "windows")), (false, true)] {
+        let mut surface = render(|canvas| {
+            draw_popup_shadow(canvas, panel(), ROUNDED_RADIUS, Color::WHITE, focusable);
+        })?;
+        let pixels = pixels(&mut surface)?;
+        if painted {
+            assert_eq!(pixels.get_color(CENTER), Color::WHITE);
+            assert_eq!(pixels.get_color(OUTSIDE), Color::TRANSPARENT);
+        } else {
+            assert_empty(&pixels);
+        }
+    }
+    Ok(())
+}

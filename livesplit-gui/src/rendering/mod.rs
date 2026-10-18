@@ -16,6 +16,7 @@ use winit::{
     window::{Window, WindowAttributes},
 };
 
+mod backend_replacement;
 #[cfg(target_os = "windows")]
 mod bitmap;
 #[cfg(target_os = "windows")]
@@ -24,6 +25,12 @@ mod compositor_clock;
 mod d3d;
 #[cfg(target_os = "windows")]
 mod frame_wait;
+#[cfg(target_os = "windows")]
+mod gpu_recovery;
+// Portable production consumes conversion policy; Windows includes it only for
+// the host-runnable regressions, without changing either native presenter path.
+#[cfg(any(not(target_os = "windows"), test))]
+mod pixels;
 mod raster;
 #[cfg(not(target_os = "windows"))]
 mod software;
@@ -34,6 +41,8 @@ mod software;
 mod tests;
 #[cfg(target_os = "windows")]
 mod windows;
+#[cfg(all(test, target_os = "windows"))]
+mod worker_tests;
 #[cfg(target_os = "windows")]
 pub(crate) use windows::window_hwnd;
 
@@ -208,15 +217,15 @@ impl Presenter {
     pub(crate) fn frame_ready(&mut self) -> GuiResult<bool> {
         #[cfg(target_os = "windows")]
         if let Some(Backend::Gpu(gpu)) = &mut self.backend {
-            match gpu.frame_ready() {
-                Ok(ready) => return Ok(ready),
-                Err(error) => {
-                    eprintln!(
-                        "[rendering] {:?}: frame pacing failed; falling back: {error}",
-                        self.window.id()
-                    );
-                    self.use_software()?;
-                }
+            let readiness = gpu.frame_ready();
+            if let Some(ready) = gpu_recovery::recover_readiness(self, readiness, |this, error| {
+                eprintln!(
+                    "[rendering] {:?}: frame pacing failed; falling back: {error}",
+                    this.window.id()
+                );
+                this.use_software()
+            })? {
+                return Ok(ready);
             }
         }
         #[cfg(target_os = "windows")]
@@ -227,46 +236,49 @@ impl Presenter {
     }
 
     fn use_software(&mut self) -> GuiResult<()> {
-        // Detach the composition target before changing native styles. Keeping
-        // a stale visual attached would hide successfully rendered GDI frames.
-        self.backend.take();
-        #[cfg(not(target_os = "windows"))]
-        let mut software = {
-            let mut context = self.software.borrow_mut();
-            if context.is_none() {
-                *context = Some(Context::new(self.display.clone())?);
-            }
-            software::Presenter::new(
-                context.as_ref().unwrap(),
-                self.window.clone(),
-                self.transparent,
-                self.preserve_alpha,
-            )?
-        };
-        #[cfg(target_os = "windows")]
-        let mut software = {
-            // Initialize once, and only when a software window exists. Hardware
-            // rendering pays for neither a GDI context nor a software waiter.
-            let clock = self.software_clock.get_or_init(|| {
-                match compositor_clock::CompositorClock::new() {
-                    Ok(Some(clock)) => {
-                        eprintln!("[rendering] software pacing uses the Windows compositor clock");
-                        Some(Rc::new(clock))
+        backend_replacement::replace(
+            &mut self.backend,
+            || {
+                #[cfg(not(target_os = "windows"))]
+                let software = {
+                    let mut context = self.software.borrow_mut();
+                    if context.is_none() {
+                        *context = Some(Context::new(self.display.clone())?);
                     }
-                    Ok(None) => {
-                        eprintln!("[rendering] compositor clock API unavailable; using software timer");
-                        None
-                    }
-                    Err(error) => {
-                        eprintln!("[rendering] compositor clock initialization failed; using software timer: {error}");
-                        None
-                    }
-                }
-            });
-            software::Presenter::new(self.window.clone(), self.transparent, clock.clone())?
-        };
-        software.resize(self.size.0, self.size.1)?;
-        self.backend = Some(Backend::Software(software));
+                    software::Presenter::new(
+                        context.as_ref().unwrap(),
+                        self.window.clone(),
+                        self.transparent,
+                        self.preserve_alpha,
+                    )?
+                };
+                #[cfg(target_os = "windows")]
+                let software = {
+                    // Initialize once, and only when a software window exists. Hardware
+                    // rendering pays for neither a GDI context nor a software waiter.
+                    let clock = self.software_clock.get_or_init(|| {
+                        match compositor_clock::CompositorClock::new() {
+                            Ok(Some(clock)) => {
+                                eprintln!("[rendering] software pacing uses the Windows compositor clock");
+                                Some(Rc::new(clock))
+                            }
+                            Ok(None) => {
+                                eprintln!("[rendering] compositor clock API unavailable; using software timer");
+                                None
+                            }
+                            Err(error) => {
+                                eprintln!("[rendering] compositor clock initialization failed; using software timer: {error}");
+                                None
+                            }
+                        }
+                    });
+                    software::Presenter::new(self.window.clone(), self.transparent, clock.clone())?
+                };
+                Ok(software)
+            },
+            |software| software.resize(self.size.0, self.size.1),
+            Backend::Software,
+        )?;
         // The portable presenter logs its selected Wayland/opaque alpha policy
         // itself; Windows now owns a separate native software implementation.
         #[cfg(target_os = "windows")]
@@ -287,13 +299,14 @@ impl Presenter {
         match self.backend.as_mut().unwrap() {
             #[cfg(target_os = "windows")]
             Backend::Gpu(gpu) => {
-                if let Err(error) = gpu.resize(width, height) {
+                let resized = gpu.resize(width, height);
+                gpu_recovery::recover_resize(self, resized, |this, error| {
                     eprintln!(
                         "[rendering] {:?}: GPU resize failed; falling back: {error}",
-                        self.window.id()
+                        this.window.id()
                     );
-                    self.use_software()?;
-                }
+                    this.use_software()
+                })?;
             }
             Backend::Software(software) => software.resize(width, height)?,
         }
@@ -304,19 +317,23 @@ impl Presenter {
         match self.backend.as_mut().unwrap() {
             #[cfg(target_os = "windows")]
             Backend::Gpu(gpu) => {
-                // Propagate application drawing errors unchanged. Only a native
-                // presentation failure should switch backends, and a FnOnce draw
-                // callback must never be replayed after it changed application state.
-                let result = gpu.draw(draw)?;
-                if let Err(error) = gpu.present() {
-                    eprintln!(
-                        "[rendering] {:?}: GPU presentation failed; falling back: {error}",
-                        self.window.id()
-                    );
-                    self.use_software()?;
-                    self.window.request_redraw();
-                }
-                Ok(result)
+                // Finish the GPU borrow before recovery can replace the backend.
+                // The phase value retains the drawn result and native error;
+                // passing the facade as receiver avoids a window Rc clone.
+                let frame =
+                    gpu_recovery::draw_and_present(gpu, |gpu| gpu.draw(draw), |gpu| gpu.present())?;
+                gpu_recovery::finish_frame(
+                    self,
+                    frame,
+                    |this, error| {
+                        eprintln!(
+                            "[rendering] {:?}: GPU presentation failed; falling back: {error}",
+                            this.window.id()
+                        );
+                        this.use_software()
+                    },
+                    |this| this.window.request_redraw(),
+                )
             }
             Backend::Software(software) => software.render(draw),
         }
