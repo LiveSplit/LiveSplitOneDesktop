@@ -22,12 +22,7 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     skia_safe::{Canvas, FontMgr},
     widgets::{WidgetEvent, WidgetUpdate},
-    winit::{
-        cursor::CursorIcon,
-        dpi::LogicalSize,
-        icon::Icon,
-        window::{Theme, WindowAttributes},
-    },
+    winit::{cursor::CursorIcon, dpi::LogicalSize, window::Theme},
 };
 
 use livesplit_core::{
@@ -35,19 +30,12 @@ use livesplit_core::{
     run::editor::cleaning::{CleanUp as SumOfBestCleanUp, SumOfBestCleaner},
 };
 
-#[cfg(target_os = "windows")]
-use livesplit_gui::winit::platform::windows::WinIcon;
-
-#[cfg(not(target_os = "windows"))]
-use crate::app_icon;
-#[cfg(not(target_os = "windows"))]
-use livesplit_gui::winit::icon::RgbaIcon;
-
 use crate::{
     appearance::{ThemePreference, current_theme_preference},
     timer_command_sink::ResetRequestCompletion,
 };
 
+pub use crate::platform::window_icon::with_main_window_icon;
 pub use about_window::AboutWindow;
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
@@ -334,46 +322,6 @@ pub trait WindowWidget {
         path: &[usize],
         request: &ActionRequest,
     ) -> WidgetUpdate<AppCommand>;
-}
-
-#[cfg(not(target_os = "windows"))]
-fn main_window_icon_rgba() -> Option<&'static (Vec<u8>, u32, u32)> {
-    app_icon::decoded_rgba()
-}
-
-#[cfg(target_os = "windows")]
-fn main_window_icon() -> Option<&'static Icon> {
-    // This module uses OnceLock only for the Windows resource-icon cache.
-    // Keep its import here so other targets do not get an unused import.
-    use std::sync::OnceLock;
-
-    static WINDOW_ICON: OnceLock<Option<Icon>> = OnceLock::new();
-
-    WINDOW_ICON
-        .get_or_init(|| WinIcon::from_resource(1, None).ok().map(Into::into))
-        .as_ref()
-}
-
-#[cfg(not(target_os = "windows"))]
-fn main_window_icon() -> Option<Icon> {
-    let (rgba, width, height) = main_window_icon_rgba()?;
-    RgbaIcon::new(rgba.clone(), *width, *height)
-        .ok()
-        .map(Into::into)
-}
-
-pub fn with_main_window_icon(attributes: WindowAttributes) -> WindowAttributes {
-    #[cfg(target_os = "windows")]
-    let Some(icon) = main_window_icon().cloned() else {
-        return attributes;
-    };
-
-    #[cfg(not(target_os = "windows"))]
-    let Some(icon) = main_window_icon() else {
-        return attributes;
-    };
-
-    attributes.with_window_icon(Some(icon))
 }
 
 pub fn current_window_theme() -> Option<Theme> {

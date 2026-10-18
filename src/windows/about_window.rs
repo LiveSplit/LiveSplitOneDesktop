@@ -1,3 +1,9 @@
+//! About-window content, source-link actions and cached logo drawing.
+//!
+//! Native link launching and icon decoding belong to platform services. Callers
+//! retain normal UI-thread event/layout routing; this widget owns its Skia image,
+//! while existing source-link error handling remains a separate workflow issue.
+
 use livesplit_gui::FrameRequest;
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, GuiResult, WindowDefinition,
@@ -24,6 +30,7 @@ use livesplit_gui::{
 use crate::{
     app_icon,
     localization::{Label, current_or_auto_lang, resolve, resolve_current},
+    platform::browser::open_source_link as open_in_browser,
 };
 
 use super::{
@@ -295,32 +302,6 @@ fn lang_index(lang: livesplit_core::Lang) -> usize {
         livesplit_core::Lang::ChineseTraditional => 11,
         livesplit_core::Lang::Japanese => 12,
         livesplit_core::Lang::Korean => 13,
-    }
-}
-
-fn open_in_browser(url: &str) -> std::io::Result<()> {
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .spawn()
-            .map(|_| ())
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
     }
 }
 

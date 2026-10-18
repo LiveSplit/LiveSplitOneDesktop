@@ -21,6 +21,7 @@ use super::MainWindow;
 use crate::{
     config::Config,
     localization::{Label, resolve_current},
+    platform::input::should_ignore_focus_event,
     windows::{AppCommand, MAIN_WINDOW_KEY, WindowWidget, with_main_window_icon},
 };
 
@@ -57,8 +58,7 @@ impl WindowWidget for MainWindow {
 
         match event {
             WidgetEvent::Focused(focused) => {
-                #[cfg(target_os = "windows")]
-                if !focused && self.suppress_focus_loss_from_context_menu {
+                if should_ignore_focus_event(focused, self.suppress_focus_loss_from_context_menu) {
                     return WidgetUpdate::none();
                 }
                 self.set_focus_state(focused);

@@ -35,22 +35,6 @@ pub use skia_safe;
 pub use text_layout::shared_font_collection;
 pub use winit;
 
-pub fn command_modifier_active(modifiers: winit::keyboard::ModifiersState) -> bool {
-    // Shortcut handling and additive-selection gestures should follow the
-    // platform's primary command key instead of sprinkling ad hoc
-    // Ctrl-or-Super checks throughout the codebase. macOS conventionally uses
-    // Command for these interactions, while Windows and Linux use Control.
-    // Centralizing that policy keeps the app's editing behavior consistent.
-    #[cfg(target_os = "macos")]
-    {
-        // Winit's Meta modifier represents Command on macOS.
-        modifiers.meta_key()
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        modifiers.control_key()
-    }
-}
+pub use platform::input::command_modifier_active;
 
 pub(crate) use platform::window::window_surface_screen_position;

@@ -10,6 +10,7 @@ mod constants;
 mod file_dialog;
 mod hotkey;
 mod localization;
+mod platform;
 mod shared_layout;
 mod skia_renderer;
 mod the_run;

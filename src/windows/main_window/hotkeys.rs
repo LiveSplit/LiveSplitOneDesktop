@@ -1,53 +1,35 @@
 //! Owns the existing main-window focus/hotkey switching and configuration methods.
 //! Timer workflow decisions and native event dispatch stay outside this module.
 //! Callers update focus and modifiers on the UI thread; Windows retains its local
-//! focused shortcuts/global registration switch, while other targets keep the
-//! original no-op focus and focused-key lookup. Backend isolation is later work.
+//! focused shortcuts/global registration switch through platform/input, while
+//! other targets keep the original no-op focus and focused-key lookup.
 
 use livesplit_core::{event::CommandSink, hotkey::Hotkey};
 use livesplit_gui::widgets::WidgetUpdate;
 
 use super::MainWindow;
-use crate::{hotkey::HotkeyDisplayResolver, windows::AppCommand};
+use crate::{
+    hotkey::HotkeyDisplayResolver,
+    platform::input::{
+        apply_global_hotkey_mode, focused_hotkey as platform_focused_hotkey, global_hotkeys_active,
+    },
+    windows::AppCommand,
+};
 
 impl MainWindow {
-    #[cfg(target_os = "windows")]
     pub(super) fn set_focus_state(&mut self, focused: bool) {
-        self.focused = focused;
-        let result = if focused {
-            self._hotkey_system
-                .lock()
-                .expect("hotkey system lock should not be poisoned")
-                .deactivate()
-        } else {
-            self._hotkey_system
-                .lock()
-                .expect("hotkey system lock should not be poisoned")
-                .activate()
-        };
-        let _ = result;
+        // Borrow fields separately: the backend commits focus before this
+        // callback performs the existing native registration operation.
+        let system = &self._hotkey_system;
+        self.hotkey_focus
+            .set_focus(focused, |mode| apply_global_hotkey_mode(system, mode));
     }
 
-    #[cfg(not(target_os = "windows"))]
-    pub(super) fn set_focus_state(&mut self, _focused: bool) {}
-
-    #[cfg(target_os = "windows")]
     fn focused_hotkey(&self, event: &livesplit_gui::winit::event::KeyEvent) -> Option<Hotkey> {
-        if self
-            ._hotkey_system
-            .lock()
-            .expect("hotkey system lock should not be poisoned")
-            .is_active()
-        {
-            return None;
-        }
-
-        crate::hotkey::hotkey_from_key_event(event, self.modifiers)
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    fn focused_hotkey(&self, _event: &livesplit_gui::winit::event::KeyEvent) -> Option<Hotkey> {
-        None
+        platform_focused_hotkey(
+            || global_hotkeys_active(&self._hotkey_system),
+            || crate::hotkey::hotkey_from_key_event(event, self.modifiers),
+        )
     }
 
     pub(super) fn handle_focused_timer_hotkey(

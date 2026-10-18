@@ -21,6 +21,7 @@ use livesplit_gui::{
 
 use crate::{
     config::{Config, SharedConfig},
+    platform::input::HotkeyFocus,
     shared_layout::SharedLayout,
     skia_renderer::Renderer as SkiaRenderer,
     timer_command_sink::{
@@ -61,8 +62,7 @@ pub struct MainWindow {
     cursor_position: Option<Point>,
     resize_direction: Option<ResizeDirection>,
     modifiers: ModifiersState,
-    #[cfg(target_os = "windows")]
-    focused: bool,
+    hotkey_focus: HotkeyFocus,
     always_on_top_suspended: bool,
     suppress_focus_loss_from_context_menu: bool,
     pending_dialog: Option<(String, String)>,
@@ -110,8 +110,7 @@ impl MainWindow {
             cursor_position: None,
             resize_direction: None,
             modifiers: ModifiersState::default(),
-            #[cfg(target_os = "windows")]
-            focused: false,
+            hotkey_focus: HotkeyFocus::new(),
             always_on_top_suspended: false,
             suppress_focus_loss_from_context_menu: false,
             pending_dialog: None,
