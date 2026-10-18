@@ -3,7 +3,7 @@
 //! Conversion/index policy lives in background; bindings retain handles for later
 //! extraction. This module does not load images, apply settings or own dialogs.
 //! Caller language and apply messages, variant ordering and visibility-index lists
-//! retain their existing semantics; the duplicate-builder FIXME moves with its code.
+//! retain their existing semantics; embedding windows own language selection.
 
 use super::super::background::{
     DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundPercentageField,
@@ -29,7 +29,7 @@ pub(super) fn build_gradient_row<Message: 'static>(
     tooltip: &str,
     index: usize,
     value: SettingsGradient,
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     // FIXME: The gradient, list-gradient, delta-gradient, and layout-background
     // builders below are structurally the same: one dropdown chooses a variant
@@ -87,7 +87,7 @@ pub(super) fn build_list_gradient_row<Message: 'static>(
     tooltip: &str,
     index: usize,
     value: SettingsListGradient,
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let kind = DropdownHandle::new(
         ListGradientSettingKind::labels(lang),
@@ -142,7 +142,7 @@ pub(super) fn build_delta_gradient_row<Message: 'static>(
     tooltip: &str,
     index: usize,
     value: SettingsDeltaGradient,
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let kind = DropdownHandle::new(
         DeltaGradientSettingKind::labels(lang),
@@ -197,7 +197,7 @@ pub(super) fn build_layout_background_row<Message: 'static>(
     tooltip: &str,
     index: usize,
     value: SettingsLayoutBackground<ImageId>,
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let kind = DropdownHandle::new(
         LayoutBackgroundSettingKind::labels(lang),
@@ -255,7 +255,7 @@ pub(super) fn build_layout_background_row<Message: 'static>(
             lang,
             kind.clone(),
             &[4],
-            ImageSelectButtonWidget::new(image_handle.clone()),
+            ImageSelectButtonWidget::new(image_handle.clone(), lang),
         ));
 
     let image_controls = Column::new()

@@ -1,0 +1,363 @@
+//! Windowless coverage of application-owned live dialog language delivery.
+//!
+//! These fixtures exercise real construction and accessibility routing, excluding
+//! native windows, persistence and browser effects. Selections change only through
+//! instance state; unrelated localization/appearance globals must remain untouched.
+
+use std::collections::HashMap;
+
+use livesplit_gui::{
+    AccessibilityTreeState, FontContext,
+    accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
+    skia_safe::FontMgr,
+    widgets::WidgetEvent,
+};
+
+use super::*;
+use crate::{
+    localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
+    windows::{
+        ABOUT_WINDOW_KEY, AboutWindow, AppCommand, DialogButtonConfig, DialogButtonLabel,
+        QuestionDialogConfig, SETTINGS_WINDOW_KEY, TextPromptDialogConfig, TextPromptSubmit,
+    },
+};
+
+// Logical sizes match production dialog definitions; layout needs no surface.
+const DIALOG_WIDTH: f32 = 420.0;
+const DIALOG_HEIGHT: f32 = 200.0;
+type Tree = (TreeUpdate, HashMap<NodeId, Vec<usize>>);
+
+fn tree(window: &mut dyn WindowWidget, fonts: &FontContext) -> Tree {
+    let title = window.definition(None).attributes.title;
+    let state: AccessibilityTreeState = window
+        .accessibility_tree(&title, fonts, DIALOG_WIDTH, DIALOG_HEIGHT)
+        .expect("the in-memory dialog lays out using embedded fonts");
+    state.into_parts()
+}
+
+fn buttons(tree: &TreeUpdate) -> Vec<&str> {
+    tree.nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::Button)
+        .map(|(_, node)| node.label().expect("dialog buttons have accessible names"))
+        .collect()
+}
+
+fn node(tree: &TreeUpdate, role: Role, label: &str) -> NodeId {
+    tree.nodes
+        .iter()
+        .find(|(_, node)| node.role() == role && node.label() == Some(label))
+        .expect("the dialog contains the requested accessible control")
+        .0
+}
+
+fn action(
+    window: &mut dyn WindowWidget,
+    tree: &Tree,
+    target: NodeId,
+    action: Action,
+    data: Option<ActionData>,
+) -> Option<AppCommand> {
+    window
+        .handle_accessibility_action(
+            &tree.1[&target],
+            &ActionRequest {
+                action,
+                target_tree: TreeId::ROOT,
+                target_node: target,
+                data,
+            },
+        )
+        .message
+}
+
+fn question() -> QuestionDialogConfig {
+    QuestionDialogConfig {
+        title: "fixture.title".into(),
+        description: "fixture.body".into(),
+        buttons: [
+            DialogButtonLabel::Yes,
+            DialogButtonLabel::No,
+            DialogButtonLabel::Cancel,
+        ]
+        .into_iter()
+        .zip([MAIN_WINDOW_KEY, ABOUT_WINDOW_KEY, SETTINGS_WINDOW_KEY])
+        .map(|(label, target)| {
+            DialogButtonConfig::new(label, Some(AppCommand::CloseWindow(target)))
+        })
+        .collect(),
+        default_button: 1,
+        cancel_button: Some(2),
+    }
+}
+
+#[test]
+fn message_and_question_buttons_follow_previews_and_restore_without_replacing_focus() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut app = application(Config::default());
+    let owner = add_dialog(&mut app);
+    app.open_question_dialog(owner, question());
+    let existing = WindowKey::new(app.next_dialog_key - 1);
+    let initial = tree(
+        app.dialogs
+            .get_mut(&existing)
+            .expect("question opened")
+            .as_mut(),
+        &fonts,
+    );
+    let focused = node(&initial.0, Role::Button, resolve(Label::No, Lang::English));
+    assert!(
+        action(
+            app.dialogs
+                .get_mut(&existing)
+                .expect("question remains open")
+                .as_mut(),
+            &initial,
+            focused,
+            Action::Focus,
+            None
+        )
+        .is_none()
+    );
+
+    for &lang in SUPPORTED_LANGUAGES {
+        app.ui_state
+            .set_preferences(Some(lang), ThemePreference::Dark);
+        app.open_question_dialog(owner, question());
+        let newly_opened = WindowKey::new(app.next_dialog_key - 1);
+        let message = tree(
+            app.dialogs
+                .get_mut(&owner)
+                .expect("message remains open")
+                .as_mut(),
+            &fonts,
+        );
+        assert_eq!(buttons(&message.0), [resolve(Label::Ok, lang)]);
+        for key in [existing, newly_opened] {
+            let dialog = app.dialogs.get_mut(&key).expect("question remains open");
+            let current = tree(dialog.as_mut(), &fonts);
+            assert_eq!(
+                buttons(&current.0),
+                [
+                    resolve(Label::Yes, lang),
+                    resolve(Label::No, lang),
+                    resolve(Label::Cancel, lang)
+                ]
+            );
+            assert_eq!(dialog.definition(None).attributes.title, "fixture.title");
+            assert!(
+                current
+                    .0
+                    .nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some("fixture.body"))
+            );
+            if key == existing {
+                assert_eq!(current.0.focus, focused);
+                assert_eq!(current.1, initial.1);
+            }
+            // Every translated row still routes its own index to the configured
+            // continuation; accessibility clicks avoid activation timing/OS input.
+            for (label, expected) in [Label::Yes, Label::No, Label::Cancel].into_iter().zip([
+                MAIN_WINDOW_KEY,
+                ABOUT_WINDOW_KEY,
+                SETTINGS_WINDOW_KEY,
+            ]) {
+                let target = node(&current.0, Role::Button, resolve(label, lang));
+                assert!(
+                    matches!(action(dialog.as_mut(), &current, target, Action::Click, None),
+                    Some(AppCommand::DialogButtonPressed { dialog, next: Some(next) })
+                    if dialog == key && matches!(*next, AppCommand::CloseWindow(target) if target == expected))
+                );
+            }
+        }
+        app.ui_state.restore_from_config(&Config::default());
+        for key in [existing, newly_opened] {
+            let restored = tree(
+                app.dialogs
+                    .get_mut(&key)
+                    .expect("question remains open")
+                    .as_mut(),
+                &fonts,
+            );
+            assert_eq!(
+                buttons(&restored.0),
+                [
+                    resolve(Label::Yes, Lang::English),
+                    resolve(Label::No, Lang::English),
+                    resolve(Label::Cancel, Lang::English)
+                ]
+            );
+        }
+    }
+}
+
+#[test]
+fn prompt_and_about_keep_custom_content_while_actions_follow_their_application() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut app = application(Config::default());
+    let owner = add_dialog(&mut app);
+    app.open_text_prompt_dialog(
+        owner,
+        TextPromptDialogConfig {
+            title: "fixture.prompt".into(),
+            description: "fixture.description".into(),
+            label: "fixture.input".into(),
+            placeholder: "fixture.placeholder".into(),
+            default_value: "fixture.original".into(),
+            confirm_label: "fixture.confirm".into(),
+            submit: TextPromptSubmit::AddVariable,
+        },
+    );
+    let prompt = WindowKey::new(app.next_dialog_key - 1);
+    let mut about = AboutWindow::new(app.ui_state.language.reader());
+    about.handle_event(WidgetEvent::Focused(true));
+    let initial_about = tree(&mut about, &fonts);
+    let mut other = application(Config::default());
+    other
+        .ui_state
+        .set_preferences(Some(Lang::Japanese), ThemePreference::Dark);
+    let other_dialog = add_dialog(&mut other);
+    let initial = tree(
+        app.dialogs
+            .get_mut(&prompt)
+            .expect("prompt opened")
+            .as_mut(),
+        &fonts,
+    );
+    let input = node(&initial.0, Role::TextInput, "fixture.input");
+    let dialog = app.dialogs.get_mut(&prompt).expect("prompt remains open");
+    dialog.handle_event(WidgetEvent::Focused(true));
+    assert!(
+        action(
+            dialog.as_mut(),
+            &initial,
+            input,
+            Action::SetValue,
+            Some(ActionData::Value("fixture.edited".into()))
+        )
+        .is_none()
+    );
+
+    for &lang in SUPPORTED_LANGUAGES {
+        app.ui_state
+            .set_preferences(Some(lang), ThemePreference::Light);
+        let dialog = app.dialogs.get_mut(&prompt).expect("prompt remains open");
+        let current = tree(dialog.as_mut(), &fonts);
+        assert_eq!(
+            buttons(&current.0),
+            ["fixture.confirm", resolve(Label::Cancel, lang)]
+        );
+        assert_eq!(current.0.focus, input);
+        assert_eq!(current.1, initial.1);
+        let input_node: &Node = &current
+            .0
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == input)
+            .expect("input keeps its identity")
+            .1;
+        assert_eq!(input_node.value(), Some("fixture.edited"));
+        assert_eq!(dialog.definition(None).attributes.title, "fixture.prompt");
+        let confirm = node(&current.0, Role::Button, "fixture.confirm");
+        assert!(
+            matches!(action(dialog.as_mut(), &current, confirm, Action::Click, None),
+            Some(AppCommand::SubmitTextPrompt { dialog, submit: TextPromptSubmit::AddVariable, text })
+            if dialog == prompt && text == "fixture.edited")
+        );
+        let cancel = node(&current.0, Role::Button, resolve(Label::Cancel, lang));
+        assert!(
+            matches!(action(dialog.as_mut(), &current, cancel, Action::Click, None),
+            Some(AppCommand::CloseWindow(key)) if key == prompt)
+        );
+
+        let about_tree = tree(&mut about, &fonts);
+        assert_eq!(about_tree.0.focus, initial_about.0.focus);
+        assert_eq!(about_tree.1, initial_about.1);
+        assert_eq!(buttons(&about_tree.0), [resolve(Label::Ok, lang)]);
+        assert!(
+            about_tree
+                .0
+                .nodes
+                .iter()
+                .any(|(_, node)| node.label()
+                    == Some(resolve(Label::AboutDescription, Lang::English)))
+        );
+        for text in [
+            resolve(Label::AboutViewSource, lang).to_owned(),
+            format!(
+                "{} {}",
+                resolve(Label::AboutVersionPrefix, lang),
+                env!("CARGO_PKG_VERSION")
+            ),
+        ] {
+            node(&about_tree.0, Role::Link, &text);
+        }
+        assert_eq!(
+            about.definition(None).attributes.title,
+            format!(
+                "{} {}",
+                resolve(Label::About, lang),
+                resolve(Label::MainWindowTitle, lang)
+            )
+        );
+        let close = node(&about_tree.0, Role::Button, resolve(Label::Ok, lang));
+        assert!(matches!(
+            action(&mut about, &about_tree, close, Action::Click, None),
+            Some(AppCommand::CloseWindow(ABOUT_WINDOW_KEY))
+        ));
+        let independent = tree(
+            other
+                .dialogs
+                .get_mut(&other_dialog)
+                .expect("independent message remains open")
+                .as_mut(),
+            &fonts,
+        );
+        assert_eq!(
+            buttons(&independent.0),
+            [resolve(Label::Ok, Lang::Japanese)]
+        );
+    }
+    app.ui_state.restore_from_config(&Config::default());
+    let restored = tree(
+        app.dialogs
+            .get_mut(&prompt)
+            .expect("prompt remains open")
+            .as_mut(),
+        &fonts,
+    );
+    assert_eq!(
+        buttons(&restored.0),
+        ["fixture.confirm", resolve(Label::Cancel, Lang::English)]
+    );
+}
+
+#[test]
+fn automatic_selection_and_retained_readers_keep_instance_owned_values() {
+    let mut state = AppUiState::from_config(
+        &Config::default(),
+        crate::localization::AutomaticLanguage::new(|| Lang::English),
+    );
+    let existing = state.language.reader();
+    for &lang in SUPPORTED_LANGUAGES {
+        state.set_preferences(Some(lang), ThemePreference::Dark);
+        assert_eq!(locale(existing.get()), locale(lang));
+        assert_eq!(locale(state.language.reader().get()), locale(lang));
+    }
+    state.set_preferences(None, ThemePreference::Light);
+    assert!(state.selected_language.is_none());
+    assert_eq!(locale(existing.get()), locale(Lang::English));
+    state.set_preferences(Some(Lang::English), ThemePreference::Light);
+    assert!(state.selected_language.is_some());
+    assert_eq!(locale(existing.get()), locale(Lang::English));
+    drop(state);
+    // Readers own only their last published value, not the application. A new
+    // owner must not repoint a retained handle or borrow its language implicitly.
+    let mut new_state = AppUiState::from_config(
+        &Config::default(),
+        crate::localization::AutomaticLanguage::new(|| Lang::English),
+    );
+    new_state.set_preferences(Some(Lang::German), ThemePreference::Dark);
+    assert_eq!(locale(existing.get()), locale(Lang::English));
+}

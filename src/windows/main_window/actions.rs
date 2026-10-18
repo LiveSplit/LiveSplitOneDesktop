@@ -164,7 +164,13 @@ impl MainWindow {
             .write()
             .expect("timer lock should not be poisoned");
         self.config
-            .update(|config| config.replace_run(&mut timer, run))
+            .update(|config| {
+                config.replace_run(
+                    &mut timer,
+                    run,
+                    Self::configured_language(config, &self.automatic_language),
+                )
+            })
             .map_err(|error| error.to_string())
     }
 }

@@ -26,7 +26,7 @@ pub(in crate::windows) enum DropdownSettingKind {
 }
 
 impl DropdownSettingKind {
-    pub(super) fn labels(self, lang: Option<Lang>) -> Vec<&'static str> {
+    pub(super) fn labels(self, lang: Lang) -> Vec<&'static str> {
         match self {
             Self::IconDisplayMode => vec![
                 tr(Label::IconDisplayModeHidden, lang),

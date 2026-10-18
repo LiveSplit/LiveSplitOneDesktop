@@ -19,9 +19,12 @@ impl LiveSplitOne {
         description: String,
         kind: MessageDialogKind,
     ) {
+        let language = self.ui_state.language.reader();
         self.open_dialog_window(
             owner,
-            MessageDialogWindow::message,
+            move |key, owner, title, description, kind| {
+                MessageDialogWindow::message(key, owner, title, description, kind, language)
+            },
             title,
             description,
             kind,
@@ -32,10 +35,11 @@ impl LiveSplitOne {
         let title = config.title.clone();
         let description = config.description.clone();
         let config_for_builder = config.clone();
+        let language = self.ui_state.language.reader();
         self.open_dialog_window(
             owner,
             move |key, owner, _, _, _| {
-                MessageDialogWindow::question(key, owner, config_for_builder.clone())
+                MessageDialogWindow::question(key, owner, config_for_builder.clone(), language)
             },
             title,
             description,
@@ -61,7 +65,12 @@ impl LiveSplitOne {
         self.owned_windows.entry(owner).or_default().push(key);
         self.dialogs.insert(
             key,
-            Box::new(TextPromptDialogWindow::new(key, owner, config)),
+            Box::new(TextPromptDialogWindow::new(
+                key,
+                owner,
+                config,
+                self.ui_state.language.reader(),
+            )),
         );
         self.sync_main_window_dialog_state();
     }

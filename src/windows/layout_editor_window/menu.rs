@@ -3,14 +3,14 @@
 //! menus on the UI thread; custom-variable IDs refer to the names captured when the
 //! menu was rebuilt, and additions retain the existing dirty/selection/rebuild order.
 
-use livesplit_core::{component, layout::LayoutDirection};
+use livesplit_core::{Lang, component, layout::LayoutDirection};
 use livesplit_gui::{
     widgets::{PopupMenuEntry, open_popup_menu},
     winit::window::Window,
 };
 
-use super::{LayoutEditorWindow, SettingsTab, editor_language};
-use crate::localization::{Label, resolve_current};
+use super::{LayoutEditorWindow, SettingsTab};
+use crate::localization::{Label, resolve};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AddComponentMenuAction {
@@ -97,105 +97,106 @@ impl AddComponentMenuAction {
 pub(super) fn build_add_component_menu_entries(
     layout_direction: LayoutDirection,
     custom_variables: &[String],
+    lang: Lang,
 ) -> Vec<PopupMenuEntry> {
     let mut entries = vec![PopupMenuEntry::submenu(
-        resolve_current(Label::Primary),
+        resolve(Label::Primary, lang),
         [
             PopupMenuEntry::action(
                 AddComponentMenuAction::Title.id(),
-                resolve_current(Label::Title),
+                resolve(Label::Title, lang),
             ),
             PopupMenuEntry::action(
                 AddComponentMenuAction::Splits.id(),
-                resolve_current(Label::Splits),
+                resolve(Label::Splits, lang),
             ),
             PopupMenuEntry::action(
                 AddComponentMenuAction::Graph.id(),
-                resolve_current(Label::Graph),
+                resolve(Label::Graph, lang),
             ),
             PopupMenuEntry::action(
                 AddComponentMenuAction::CurrentComparison.id(),
-                resolve_current(Label::CurrentComparison),
+                resolve(Label::CurrentComparison, lang),
             ),
             PopupMenuEntry::action(
                 AddComponentMenuAction::Text.id(),
-                resolve_current(Label::Text),
+                resolve(Label::Text, lang),
             ),
         ],
     )];
 
     entries.extend([
         PopupMenuEntry::submenu(
-            resolve_current(Label::Timers),
+            resolve(Label::Timers, lang),
             [
                 PopupMenuEntry::action(
                     AddComponentMenuAction::Timer.id(),
-                    resolve_current(Label::Timer),
+                    resolve(Label::Timer, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::DetailedTimer.id(),
-                    resolve_current(Label::DetailedTimer),
+                    resolve(Label::DetailedTimer, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::SegmentTime.id(),
-                    resolve_current(Label::SegmentTime),
+                    resolve(Label::SegmentTime, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::TotalPlaytime.id(),
-                    resolve_current(Label::TotalPlaytime),
+                    resolve(Label::TotalPlaytime, lang),
                 ),
             ],
         ),
         PopupMenuEntry::submenu(
-            resolve_current(Label::TimeAnalysis),
+            resolve(Label::TimeAnalysis, lang),
             [
                 PopupMenuEntry::action(
                     AddComponentMenuAction::CurrentPace.id(),
-                    resolve_current(Label::CurrentPace),
+                    resolve(Label::CurrentPace, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::Delta.id(),
-                    resolve_current(Label::Delta),
+                    resolve(Label::Delta, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::PbChance.id(),
-                    resolve_current(Label::PbChance),
+                    resolve(Label::PbChance, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::PossibleTimeSave.id(),
-                    resolve_current(Label::PossibleTimeSave),
+                    resolve(Label::PossibleTimeSave, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::PreviousSegment.id(),
-                    resolve_current(Label::PreviousSegment),
+                    resolve(Label::PreviousSegment, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::SumOfBest.id(),
-                    resolve_current(Label::SumOfBest),
+                    resolve(Label::SumOfBest, lang),
                 ),
             ],
         ),
         PopupMenuEntry::submenu(
-            resolve_current(Label::LayoutStructure),
+            resolve(Label::LayoutStructure, lang),
             [
                 PopupMenuEntry::action(
                     AddComponentMenuAction::Group.id(),
                     match layout_direction {
-                        LayoutDirection::Vertical => resolve_current(Label::Row),
-                        LayoutDirection::Horizontal => resolve_current(Label::Column),
+                        LayoutDirection::Vertical => resolve(Label::Row, lang),
+                        LayoutDirection::Horizontal => resolve(Label::Column, lang),
                     },
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::Carousel.id(),
-                    resolve_current(Label::Carousel),
+                    resolve(Label::Carousel, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::BlankSpace.id(),
-                    resolve_current(Label::BlankSpace),
+                    resolve(Label::BlankSpace, lang),
                 ),
                 PopupMenuEntry::action(
                     AddComponentMenuAction::Separator.id(),
-                    resolve_current(Label::Separator),
+                    resolve(Label::Separator, lang),
                 ),
             ],
         ),
@@ -203,7 +204,7 @@ pub(super) fn build_add_component_menu_entries(
 
     if !custom_variables.is_empty() {
         entries.push(PopupMenuEntry::submenu(
-            resolve_current(Label::Variables),
+            resolve(Label::Variables, lang),
             custom_variables.iter().enumerate().map(|(index, name)| {
                 PopupMenuEntry::action(AddComponentMenuAction::CustomVariable(index).id(), name)
             }),
@@ -223,7 +224,7 @@ impl LayoutEditorWindow {
                 self.with_open_editor(|editor| editor.add_component(component::Graph::default()))
             }
             AddComponentMenuAction::Splits => self.with_open_editor(|editor| {
-                editor.add_component(component::Splits::new(editor_language()))
+                editor.add_component(component::Splits::new(self.language.get()))
             }),
             AddComponentMenuAction::DetailedTimer => self.with_open_editor(|editor| {
                 editor.add_component(Box::new(component::DetailedTimer::default()))
@@ -312,5 +313,92 @@ impl LayoutEditorWindow {
             cursor_position,
             244.0,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Pure menu labels/IDs and CPU component creation; no native popup effects.
+    //! Custom names remain caller content and map to their captured menu positions.
+
+    use super::*;
+    use crate::localization::{LiveLanguage, SUPPORTED_LANGUAGES};
+    use livesplit_gui::{FontContext, skia_safe::FontMgr};
+
+    #[test]
+    fn menu_language_preserves_action_ids_custom_names_and_new_splits_defaults() {
+        let fonts = FontContext::new(FontMgr::new());
+        let names = ["fixture.β".to_owned(), "fixture.中".to_owned()];
+        for &lang in SUPPORTED_LANGUAGES {
+            for (direction, group_label) in [
+                (LayoutDirection::Vertical, Label::Row),
+                (LayoutDirection::Horizontal, Label::Column),
+            ] {
+                let entries = build_add_component_menu_entries(direction, &names, lang);
+                let PopupMenuEntry::Submenu {
+                    label,
+                    entries: primary,
+                    ..
+                } = &entries[0]
+                else {
+                    panic!("the first section contains primary components")
+                };
+                assert_eq!(label, resolve(Label::Primary, lang));
+                assert!(
+                    matches!(&primary[1], PopupMenuEntry::Action {id, label, ..} if *id == AddComponentMenuAction::Splits.id() && label == resolve(Label::Splits, lang))
+                );
+                let structure = entries
+                    .iter()
+                    .find_map(|entry| match entry {
+                        PopupMenuEntry::Submenu { label, entries, .. }
+                            if label == resolve(Label::LayoutStructure, lang) =>
+                        {
+                            Some(entries)
+                        }
+                        _ => None,
+                    })
+                    .expect("the structure section exists");
+                assert!(
+                    matches!(&structure[0], PopupMenuEntry::Action {id, label, ..} if *id == AddComponentMenuAction::Group.id() && label == resolve(group_label, lang))
+                );
+                let PopupMenuEntry::Submenu {
+                    label,
+                    entries: variables,
+                    ..
+                } = entries.last().expect("custom names append a section")
+                else {
+                    panic!("custom variables form a submenu")
+                };
+                assert_eq!(label, resolve(Label::Variables, lang));
+                for (index, name) in names.iter().enumerate() {
+                    assert!(
+                        matches!(&variables[index], PopupMenuEntry::Action {id, label, ..} if *id == AddComponentMenuAction::CustomVariable(index).id() && label == name)
+                    );
+                }
+            }
+            let language = LiveLanguage::new(lang);
+            let mut editor = super::super::tests::window(&language, &fonts);
+            let before = editor.editor_state();
+            editor.apply_add_component_action(AddComponentMenuAction::Splits);
+            let actual = editor.editor_state();
+            assert_eq!(actual.components.len(), before.components.len() + 1);
+            assert_eq!(actual.selected_component, before.selected_component + 1);
+            assert_eq!(
+                editor.active_settings_tab.index(),
+                SettingsTab::Component.index()
+            );
+            let expected_component = component::Splits::new(lang);
+            let expected = expected_component.settings();
+            let settings = editor.shared_layout.settings();
+            let Some(livesplit_core::layout::ComponentSettings::Splits(actual_settings)) =
+                settings.components.get(actual.selected_component as usize)
+            else {
+                panic!("the menu selects the inserted splits component")
+            };
+            assert_eq!(
+                serde_yaml::to_value(actual_settings).expect("component settings serialize"),
+                serde_yaml::to_value(expected).expect("component settings serialize"),
+            );
+        }
     }
 }

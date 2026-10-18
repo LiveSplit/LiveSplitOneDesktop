@@ -49,13 +49,17 @@ impl LiveSplitOne {
             None => {}
         }
 
-        let Some(next_clean_up) = state.next(window.run(), localization::current_or_auto_lang())
+        let Some(next_clean_up) = state.next(window.run(), self.ui_state.effective_language())
         else {
             if !state.saw_any_potential_clean_up {
                 self.open_message_dialog(
                     SPLITS_EDITOR_WINDOW_KEY,
-                    localization::resolve_current(localization::Label::CleaningMenu).to_owned(),
-                    localization::resolve_current(localization::Label::NothingToCleanUp).to_owned(),
+                    self.ui_state
+                        .resolve(localization::Label::CleaningMenu)
+                        .to_owned(),
+                    self.ui_state
+                        .resolve(localization::Label::NothingToCleanUp)
+                        .to_owned(),
                     MessageDialogKind::Info,
                 );
             }
@@ -68,7 +72,10 @@ impl LiveSplitOne {
         self.open_question_dialog(
             SPLITS_EDITOR_WINDOW_KEY,
             QuestionDialogConfig {
-                title: localization::resolve_current(localization::Label::CleanPrompt).to_owned(),
+                title: self
+                    .ui_state
+                    .resolve(localization::Label::CleanPrompt)
+                    .to_owned(),
                 description,
                 buttons: vec![
                     DialogButtonConfig::new(

@@ -242,7 +242,7 @@ pub(super) enum GradientSettingKind {
 }
 
 impl GradientSettingKind {
-    pub(super) fn labels(lang: Option<Lang>) -> Vec<&'static str> {
+    pub(super) fn labels(lang: Lang) -> Vec<&'static str> {
         vec![
             tr(Label::Transparent, lang),
             tr(Label::Plain, lang),
@@ -290,7 +290,7 @@ pub(super) enum ListGradientSettingKind {
 }
 
 impl ListGradientSettingKind {
-    pub(super) fn labels(lang: Option<Lang>) -> Vec<&'static str> {
+    pub(super) fn labels(lang: Lang) -> Vec<&'static str> {
         vec![
             tr(Label::Transparent, lang),
             tr(Label::Plain, lang),
@@ -346,7 +346,7 @@ pub(super) enum DeltaGradientSettingKind {
 }
 
 impl DeltaGradientSettingKind {
-    pub(super) fn labels(lang: Option<Lang>) -> Vec<&'static str> {
+    pub(super) fn labels(lang: Lang) -> Vec<&'static str> {
         vec![
             tr(Label::Transparent, lang),
             tr(Label::Plain, lang),
@@ -408,7 +408,7 @@ pub(super) enum LayoutBackgroundSettingKind {
 }
 
 impl LayoutBackgroundSettingKind {
-    pub(super) fn labels(lang: Option<Lang>) -> Vec<&'static str> {
+    pub(super) fn labels(lang: Lang) -> Vec<&'static str> {
         vec![
             tr(Label::Transparent, lang),
             tr(Label::Plain, lang),

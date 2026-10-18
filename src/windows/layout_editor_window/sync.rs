@@ -11,14 +11,11 @@ use livesplit_core::{
 use livesplit_gui::widgets::SelectableListItem;
 
 use super::{
-    LayoutEditorAction, LayoutEditorWindow, SettingsSyncResult, SettingsTab,
+    LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult, SettingsTab,
     menu::build_add_component_menu_entries,
 };
-use crate::{
-    localization::current_or_auto_lang,
-    windows::settings_table::{
-        SettingsPanelSignature, SettingsUiContext, build_settings_panel, settings_panel_signature,
-    },
+use crate::windows::settings_table::{
+    SettingsPanelSignature, SettingsUiContext, build_settings_panel, settings_panel_signature,
 };
 
 impl LayoutEditorWindow {
@@ -36,6 +33,7 @@ impl LayoutEditorWindow {
             .set_entries(build_add_component_menu_entries(
                 state.layout_direction,
                 &self.add_component_custom_variables,
+                self.language.get(),
             ));
         let _ = self
             .settings_tab
@@ -45,9 +43,12 @@ impl LayoutEditorWindow {
         let comparisons = self.current_comparisons();
         let settings_panel = build_settings_panel(
             current_settings_description(&state, self.active_settings_tab),
-            LayoutEditorAction::ApplySettingsControls,
+            LayoutEditorAction::new(
+                LayoutEditorCommand::ApplySettingsControls,
+                self.language.clone(),
+            ),
             None,
-            Some(current_or_auto_lang()),
+            self.language.get(),
             &SettingsUiContext {
                 comparisons: &comparisons,
                 custom_variables: &self.add_component_custom_variables,

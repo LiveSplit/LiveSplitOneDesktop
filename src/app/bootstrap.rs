@@ -1,13 +1,14 @@
 //! Owns the existing startup load sequence and its returned application dependencies.
 //! Window construction remains in the parent and preference publication in its own
-//! module. Callers load once before creating the shell; config-derived UI globals
-//! are applied before the configured timer and layout are constructed, as before.
+//! module. Callers load once before creating the shell; config-derived appearance
+//! is published before the configured timer and layout are constructed.
 
 use livesplit_core::Timer;
 
 use super::{AppBootstrap, AppUiState};
 use crate::{
     config::{Config, SharedConfig},
+    localization,
     shared_layout::SharedLayout,
     timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
 };
@@ -15,13 +16,32 @@ use crate::{
 impl AppBootstrap {
     pub(super) fn load() -> Self {
         let config = SharedConfig::load();
-        let ui_state = config.read(AppUiState::from_config);
-        ui_state.apply_to_globals();
+        // Keep detection lazy: an explicit language must not sample the OS until
+        // some consumer first needs Automatic. Every consumer shares this input.
+        let automatic_language = localization::AutomaticLanguage::new(|| {
+            #[cfg(not(test))]
+            let observed = crate::platform::locale::system_locale();
+            // Unit fixtures retain the existing English observation boundary;
+            // composition never depends on the host locale during ordinary tests.
+            #[cfg(test)]
+            let observed = Some("en".to_owned());
+            localization::language_from_locale(observed.as_deref())
+        });
+        let ui_state = config.read(|config| AppUiState::from_config(config, automatic_language));
+        ui_state.publish_appearance();
 
-        let run = config.update(Config::parse_run_or_default);
+        // File/default operations use saved preferences, independently of the live
+        // selection that settings can preview later. Resolve Automatic at this
+        // composition boundary so configuration needs no ambient language state.
+        let lang = config.read(|config| {
+            ui_state
+                .automatic_language
+                .resolve(config.selected_language())
+        });
+        let run = config.update(|config| config.parse_run_or_default(lang));
         let mut timer = Timer::new(run).expect("configured run should open in a timer");
         config.read(|config| config.configure_timer(&mut timer));
-        let layout = config.update(|config| config.parse_layout_or_default(&timer));
+        let layout = config.update(|config| config.parse_layout_or_default(&timer, lang));
         let window_size = config.read(Config::main_window_size);
 
         Self {

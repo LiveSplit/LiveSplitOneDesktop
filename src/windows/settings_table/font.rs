@@ -23,7 +23,7 @@ pub(super) fn font_family_dropdown_items(
     families
 }
 
-pub(super) fn font_style_labels(lang: Option<Lang>) -> Vec<&'static str> {
+pub(super) fn font_style_labels(lang: Lang) -> Vec<&'static str> {
     vec![
         tr(Label::Normal, lang),
         tr(Label::Italic, lang),
@@ -48,7 +48,7 @@ pub(super) const fn font_style_from_index(index: usize) -> Option<SettingsFontSt
     }
 }
 
-pub(super) fn font_weight_labels(lang: Option<Lang>) -> Vec<&'static str> {
+pub(super) fn font_weight_labels(lang: Lang) -> Vec<&'static str> {
     vec![
         tr(Label::Thin, lang),
         tr(Label::ExtraLight, lang),
@@ -97,7 +97,7 @@ pub(super) const fn font_weight_from_index(index: usize) -> Option<SettingsFontW
     }
 }
 
-pub(super) fn font_stretch_labels(lang: Option<Lang>) -> Vec<&'static str> {
+pub(super) fn font_stretch_labels(lang: Lang) -> Vec<&'static str> {
     vec![
         tr(Label::UltraCondensed, lang),
         tr(Label::ExtraCondensed, lang),

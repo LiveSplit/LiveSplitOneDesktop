@@ -1,7 +1,7 @@
 //! Message/confirmation dialog content and its keyboard/button lifecycle.
 //!
-//! The application supplies ownership, text and live native theme; native window
-//! management remains in the runtime. Event/render callbacks stay on the UI thread
+//! The application supplies ownership, text, live language and native theme.
+//! Native window management remains in the runtime. Callbacks stay on the UI thread
 //! and retain initial activation suppression and default/cancel button semantics.
 
 use livesplit_gui::FrameRequest;
@@ -32,6 +32,7 @@ use super::{
     AppCommand, DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
     WindowWidget, with_main_window_icon,
 };
+use crate::localization::LanguageHandle;
 
 pub struct MessageDialogWindow {
     // FIXME: Message dialogs and text-prompt dialogs duplicate the same OS
@@ -69,6 +70,7 @@ impl MessageDialogWindow {
         title: String,
         description: String,
         kind: MessageDialogKind,
+        language: LanguageHandle,
     ) -> Self {
         Self::new(
             key,
@@ -81,10 +83,16 @@ impl MessageDialogWindow {
                 default_button: 0,
                 cancel_button: Some(0),
             },
+            language,
         )
     }
 
-    pub fn question(key: WindowKey, owner: WindowKey, config: QuestionDialogConfig) -> Self {
+    pub fn question(
+        key: WindowKey,
+        owner: WindowKey,
+        config: QuestionDialogConfig,
+        language: LanguageHandle,
+    ) -> Self {
         Self::new(
             key,
             owner,
@@ -96,10 +104,16 @@ impl MessageDialogWindow {
                 default_button: config.default_button,
                 cancel_button: config.cancel_button,
             },
+            language,
         )
     }
 
-    fn new(key: WindowKey, owner: WindowKey, config: DialogWindowConfig) -> Self {
+    fn new(
+        key: WindowKey,
+        owner: WindowKey,
+        config: DialogWindowConfig,
+        language: LanguageHandle,
+    ) -> Self {
         Self {
             key,
             owner,
@@ -107,7 +121,7 @@ impl MessageDialogWindow {
             buttons: config.buttons.clone(),
             default_button: config.default_button,
             cancel_button: config.cancel_button,
-            root: message_dialog_root(config.description, config.kind, &config.buttons),
+            root: message_dialog_root(config.description, config.kind, &config.buttons, language),
             initial_focus_applied: false,
             opened_at: Instant::now(),
         }
@@ -247,15 +261,17 @@ impl WindowWidget for MessageDialogWindow {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct DialogButtonAction {
     index: usize,
     label: DialogButtonLabel,
+    // Live labels must not rebuild the scaffold and discard its focus state.
+    language: LanguageHandle,
 }
 
 impl ButtonData for DialogButtonAction {
     fn label(&self) -> &str {
-        self.label.resolve()
+        self.label.resolve(self.language.get())
     }
 }
 
@@ -263,6 +279,7 @@ fn message_dialog_root(
     description: String,
     kind: MessageDialogKind,
     buttons: &[DialogButtonConfig],
+    language: LanguageHandle,
 ) -> DialogScaffold<DialogButtonAction> {
     let footer =
         buttons
@@ -273,6 +290,7 @@ fn message_dialog_root(
                     DialogButtonAction {
                         index,
                         label: button.label,
+                        language: language.clone(),
                     },
                     dialog_button_style(),
                 ))

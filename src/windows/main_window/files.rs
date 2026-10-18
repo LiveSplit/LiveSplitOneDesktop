@@ -4,11 +4,7 @@
 //! lock scopes, live-settings capture, saved flags and resize publication order.
 
 use super::MainWindow;
-use crate::{
-    config::Config,
-    file_dialog,
-    localization::{Label, resolve_current},
-};
+use crate::{config::Config, file_dialog, localization::Label};
 
 impl MainWindow {
     pub(super) fn new_splits(&mut self) {
@@ -16,7 +12,12 @@ impl MainWindow {
             .timer
             .write()
             .expect("timer lock should not be poisoned");
-        self.config.update(|config| config.new_splits(&mut timer));
+        self.config.update(|config| {
+            config.new_splits(
+                &mut timer,
+                Self::configured_language(config, &self.automatic_language),
+            )
+        });
         drop(timer);
         self.load_run_auto_splitter_state();
     }
@@ -27,8 +28,12 @@ impl MainWindow {
                 .timer
                 .write()
                 .expect("timer lock should not be poisoned");
-            self.config
-                .update(|config| config.new_layout(Some(&mut timer)))
+            self.config.update(|config| {
+                config.new_layout(
+                    Some(&mut timer),
+                    Self::configured_language(config, &self.automatic_language),
+                )
+            })
         };
         let window_size = self.recommended_window_size_for_layout(&mut layout);
         self.shared_layout.replace(layout, window_size);
@@ -44,9 +49,9 @@ impl MainWindow {
         let current_splits_path = self.config.read(Config::current_splits_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
-                .set_title(resolve_current(Label::OpenSplitsTitle))
-                .add_filter(resolve_current(Label::LiveSplitSplits), &["lss"])
-                .add_filter(resolve_current(Label::AllFiles), &["*"]),
+                .set_title(self.resolve(Label::OpenSplitsTitle))
+                .add_filter(self.resolve(Label::LiveSplitSplits), &["lss"])
+                .add_filter(self.resolve(Label::AllFiles), &["*"]),
             current_splits_path.as_deref(),
         )
         .pick_file() else {
@@ -58,8 +63,13 @@ impl MainWindow {
                 .timer
                 .write()
                 .expect("timer lock should not be poisoned");
-            self.config
-                .update(|config| config.open_splits(&mut timer, path))
+            self.config.update(|config| {
+                config.open_splits(
+                    &mut timer,
+                    path,
+                    Self::configured_language(config, &self.automatic_language),
+                )
+            })
         };
         match result {
             Ok(Some(mut layout)) => {
@@ -80,7 +90,7 @@ impl MainWindow {
             }
             Err(error) => {
                 self.queue_error_dialog(
-                    resolve_current(Label::OpenSplitsFailedTitle),
+                    self.resolve(Label::OpenSplitsFailedTitle),
                     &error.to_string(),
                 );
                 false
@@ -92,9 +102,9 @@ impl MainWindow {
         let current_layout_path = self.config.read(Config::current_layout_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
-                .set_title(resolve_current(Label::OpenLayoutTitle))
-                .add_filter(resolve_current(Label::LiveSplitLayouts), &["lsl", "ls1l"])
-                .add_filter(resolve_current(Label::AllFiles), &["*"]),
+                .set_title(self.resolve(Label::OpenLayoutTitle))
+                .add_filter(self.resolve(Label::LiveSplitLayouts), &["lsl", "ls1l"])
+                .add_filter(self.resolve(Label::AllFiles), &["*"]),
             current_layout_path.as_deref(),
         )
         .pick_file() else {
@@ -123,7 +133,7 @@ impl MainWindow {
             }
             Err(error) => {
                 self.queue_error_dialog(
-                    resolve_current(Label::OpenLayoutFailedTitle),
+                    self.resolve(Label::OpenLayoutFailedTitle),
                     &error.to_string(),
                 );
                 false
@@ -148,7 +158,7 @@ impl MainWindow {
             Ok(()) => true,
             Err(error) => {
                 self.queue_error_dialog(
-                    resolve_current(Label::SaveSplitsFailedTitle),
+                    self.resolve(Label::SaveSplitsFailedTitle),
                     &error.to_string(),
                 );
                 false
@@ -160,9 +170,9 @@ impl MainWindow {
         let current_splits_path = self.config.read(Config::current_splits_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
-                .set_title(resolve_current(Label::SaveSplitsTitle))
-                .add_filter(resolve_current(Label::LiveSplitSplits), &["lss"])
-                .add_filter(resolve_current(Label::AllFiles), &["*"]),
+                .set_title(self.resolve(Label::SaveSplitsTitle))
+                .add_filter(self.resolve(Label::LiveSplitSplits), &["lss"])
+                .add_filter(self.resolve(Label::AllFiles), &["*"]),
             current_splits_path.as_deref(),
         )
         .save_file() else {
@@ -182,7 +192,7 @@ impl MainWindow {
             Ok(()) => true,
             Err(error) => {
                 self.queue_error_dialog(
-                    resolve_current(Label::SaveSplitsFailedTitle),
+                    self.resolve(Label::SaveSplitsFailedTitle),
                     &error.to_string(),
                 );
                 false
@@ -208,7 +218,7 @@ impl MainWindow {
             }
             Err(error) => {
                 self.queue_error_dialog(
-                    resolve_current(Label::SaveLayoutFailedTitle),
+                    self.resolve(Label::SaveLayoutFailedTitle),
                     &error.to_string(),
                 );
                 false
@@ -220,9 +230,9 @@ impl MainWindow {
         let current_layout_path = self.config.read(Config::current_layout_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
-                .set_title(resolve_current(Label::SaveLayoutTitle))
-                .add_filter(resolve_current(Label::LiveSplitOneLayouts), &["ls1l"])
-                .add_filter(resolve_current(Label::AllFiles), &["*"]),
+                .set_title(self.resolve(Label::SaveLayoutTitle))
+                .add_filter(self.resolve(Label::LiveSplitOneLayouts), &["ls1l"])
+                .add_filter(self.resolve(Label::AllFiles), &["*"]),
             current_layout_path.as_deref(),
         )
         .save_file() else {
@@ -246,7 +256,7 @@ impl MainWindow {
             }
             Err(error) => {
                 self.queue_error_dialog(
-                    resolve_current(Label::SaveLayoutFailedTitle),
+                    self.resolve(Label::SaveLayoutFailedTitle),
                     &error.to_string(),
                 );
                 false

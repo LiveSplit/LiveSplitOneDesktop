@@ -36,7 +36,7 @@ pub(super) fn build_setting_row<Message: Clone + 'static>(
     field: &Field,
     apply_message: Message,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
-    lang: Option<Lang>,
+    lang: Lang,
     context: &SettingsUiContext<'_>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let label = field.text.as_ref();
@@ -237,7 +237,7 @@ pub(super) fn build_setting_row<Message: Clone + 'static>(
 }
 
 fn dropdown_only_variant<Message: 'static>(
-    lang: Option<Lang>,
+    lang: Lang,
     kind: DropdownHandle,
     visible_indices: &'static [usize],
 ) -> DropdownSelectionVisibility<Message> {
@@ -253,7 +253,7 @@ fn dropdown_only_variant<Message: 'static>(
 }
 
 fn dropdown_trailing_variant<Message: 'static>(
-    lang: Option<Lang>,
+    lang: Lang,
     kind: DropdownHandle,
     visible_indices: &'static [usize],
     trailing: impl Widget<Message> + 'static,

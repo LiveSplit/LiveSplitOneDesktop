@@ -5,11 +5,8 @@
 
 use livesplit_gui::widgets::WidgetUpdate;
 
-use super::{LayoutEditorAction, LayoutEditorWindow, SettingsSyncResult};
-use crate::{
-    localization::current_or_auto_lang,
-    windows::{AppCommand, LAYOUT_EDITOR_WINDOW_KEY, MessageDialogKind},
-};
+use super::{LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult};
+use crate::windows::{AppCommand, LAYOUT_EDITOR_WINDOW_KEY, MessageDialogKind};
 
 impl LayoutEditorWindow {
     pub(super) fn apply_non_action_update(
@@ -47,7 +44,7 @@ impl LayoutEditorWindow {
     fn take_pending_dialog_request(&self) -> Option<(String, String)> {
         self.setting_bindings
             .iter()
-            .find_map(|binding| binding.take_dialog_error(Some(current_or_auto_lang())))
+            .find_map(|binding| binding.take_dialog_error(self.language.get()))
     }
 
     fn with_pending_dialog_message(
@@ -70,15 +67,15 @@ impl LayoutEditorWindow {
     }
 
     pub(super) fn handle_action(&mut self, action: LayoutEditorAction) -> WidgetUpdate<AppCommand> {
-        match action {
-            LayoutEditorAction::OpenAddComponentMenu => WidgetUpdate::none(),
-            LayoutEditorAction::MoveComponentTo(index) => {
+        match action.command {
+            LayoutEditorCommand::OpenAddComponentMenu => WidgetUpdate::none(),
+            LayoutEditorCommand::MoveComponentTo(index) => {
                 self.with_open_editor(|editor| editor.move_component(index));
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
                 WidgetUpdate::redraw()
             }
-            LayoutEditorAction::RemoveComponent => {
+            LayoutEditorCommand::RemoveComponent => {
                 if !self.with_open_editor(|editor| editor.can_remove_component()) {
                     return WidgetUpdate::none();
                 }
@@ -87,13 +84,13 @@ impl LayoutEditorWindow {
                 self.rebuild_root();
                 WidgetUpdate::redraw()
             }
-            LayoutEditorAction::DuplicateComponent => {
+            LayoutEditorCommand::DuplicateComponent => {
                 self.with_open_editor(|editor| editor.duplicate_component());
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
                 WidgetUpdate::redraw()
             }
-            LayoutEditorAction::MoveComponentUp => {
+            LayoutEditorCommand::MoveComponentUp => {
                 if !self.with_open_editor(|editor| editor.can_move_component_up()) {
                     return WidgetUpdate::none();
                 }
@@ -102,7 +99,7 @@ impl LayoutEditorWindow {
                 self.rebuild_root();
                 WidgetUpdate::redraw()
             }
-            LayoutEditorAction::MoveComponentDown => {
+            LayoutEditorCommand::MoveComponentDown => {
                 if !self.with_open_editor(|editor| editor.can_move_component_down()) {
                     return WidgetUpdate::none();
                 }
@@ -111,17 +108,17 @@ impl LayoutEditorWindow {
                 self.rebuild_root();
                 WidgetUpdate::redraw()
             }
-            LayoutEditorAction::ApplySettingsControls => {
+            LayoutEditorCommand::ApplySettingsControls => {
                 let settings_sync = self.sync_settings_from_controls();
                 if settings_sync.needs_rebuild() {
                     self.rebuild_root();
                 }
                 self.with_pending_dialog_message(WidgetUpdate::redraw_if(settings_sync.changed()))
             }
-            LayoutEditorAction::ConfirmClose => {
+            LayoutEditorCommand::ConfirmClose => {
                 WidgetUpdate::redraw_with(AppCommand::CloseLayoutEditor { apply: true })
             }
-            LayoutEditorAction::CancelClose => {
+            LayoutEditorCommand::CancelClose => {
                 WidgetUpdate::redraw_with(AppCommand::CloseLayoutEditor { apply: false })
             }
         }

@@ -5,6 +5,7 @@
 //! Preserve field order between descriptions, rows and binding indices. Existing
 //! child widgets receive localized labels and caller-provided content, and retain
 //! their UI-thread handles for value extraction.
+//! Callers resolve Automatic before assembly; rows never choose a language.
 
 mod background;
 mod binding;
@@ -103,7 +104,7 @@ pub(super) fn build_settings_panel<Message: Clone + 'static>(
     description: &SettingsDescription,
     apply_message: Message,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
-    lang: Option<Lang>,
+    lang: Lang,
     context: &SettingsUiContext<'_>,
 ) -> BuiltSettingsPanel<Message> {
     let mut bindings = Vec::new();
@@ -141,6 +142,6 @@ pub(super) fn build_settings_panel<Message: Clone + 'static>(
     }
 }
 
-fn tr(label: Label, lang: Option<Lang>) -> &'static str {
+fn tr(label: Label, lang: Lang) -> &'static str {
     resolve(label, lang)
 }

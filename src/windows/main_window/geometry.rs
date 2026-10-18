@@ -14,7 +14,7 @@ use livesplit_gui::{
 };
 
 use super::MainWindow;
-use crate::{config::Config, skia_renderer::recommended_layout_resolution};
+use crate::skia_renderer::recommended_layout_resolution;
 
 const RESIZE_BORDER_THICKNESS: f32 = 6.0;
 
@@ -72,7 +72,9 @@ impl MainWindow {
         layout: &mut Layout,
     ) -> LogicalSize<f64> {
         let current_window_size = self.shared_layout.window_size();
-        let lang = self.config.read(Config::effective_language);
+        let lang = self
+            .config
+            .read(|config| Self::configured_language(config, &self.automatic_language));
         let timer = self
             .timer
             .read()

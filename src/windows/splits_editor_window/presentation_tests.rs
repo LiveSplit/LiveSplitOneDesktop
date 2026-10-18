@@ -1,0 +1,156 @@
+//! CPU metadata and variable-content contracts with explicit language inputs.
+//!
+//! Fixtures own shared field models and fonts. They never publish preferences,
+//! create native windows/popups or apply editor mutations; caller drafts and undo
+//! history must survive rebuilding the surrounding localized content.
+
+use super::*;
+use crate::localization::{SUPPORTED_LANGUAGES, resolve};
+use livesplit_gui::{
+    accesskit::TreeUpdate,
+    skia_safe::{FontMgr, surfaces},
+};
+
+fn content_tree(content: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> TreeUpdate {
+    // Wide logical bounds keep all fixture fields visible without a desktop.
+    let bounds = Rect::from_xywh(0.0, 0.0, 1000.0, 500.0);
+    content
+        .layout(fonts, bounds)
+        .expect("fixture content lays out with CPU fonts");
+    let mut builder = AccessibilityBuilder::new("fixture", bounds);
+    let mut nodes = Vec::new();
+    content.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+    builder.finish(nodes).into_parts().0
+}
+
+#[test]
+fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_history() {
+    let fonts = FontContext::new(FontMgr::new());
+    let inputs = MetadataInputHandles {
+        game_name: metadata_text_input_handle(
+            "field.game",
+            "game.placeholder",
+            "original.game".into(),
+            false,
+        ),
+        category_name: metadata_text_input_handle(
+            "field.category",
+            "category.placeholder",
+            "  authored.カテゴリー  ".into(),
+            false,
+        ),
+        offset: metadata_text_input_handle(
+            "field.offset",
+            "offset.placeholder",
+            "0:00".into(),
+            true,
+        ),
+        attempts: metadata_text_input_handle(
+            "field.attempts",
+            "attempts.placeholder",
+            "17".into(),
+            true,
+        ),
+    };
+    const DRAFT: &str = "  uncommitted.ゲーム <tag>  ";
+    inputs.game_name.with_field_mut(|field| {
+        field.input.select_all();
+        field.input.insert_text(DRAFT);
+    });
+    let image = surfaces::raster_n32_premul((2, 2))
+        .expect("the CPU fixture image allocates")
+        .image_snapshot();
+    for &lang in SUPPORTED_LANGUAGES {
+        for has_icon in [false, true] {
+            let mut content = build_splits_editor_metadata_section(
+                has_icon.then(|| image.clone()),
+                PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
+                PopupSourceId::new(),
+                inputs.clone(),
+                lang,
+            );
+            let tree = content_tree(&mut content, &fonts);
+            assert_eq!(
+                tree.nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(resolve(Label::NoGameIcon, lang))),
+                !has_icon,
+            );
+            for label in [
+                "field.game",
+                "field.category",
+                "field.offset",
+                "field.attempts",
+            ] {
+                assert!(
+                    tree.nodes
+                        .iter()
+                        .any(|(_, node)| node.label() == Some(label))
+                );
+            }
+            assert_eq!(inputs.game_name.text(), DRAFT);
+            assert_eq!(inputs.category_name.text(), "  authored.カテゴリー  ");
+            assert_eq!(inputs.offset.text(), "0:00");
+            assert_eq!(inputs.attempts.text(), "17");
+        }
+        inputs.game_name.with_field_mut(|field| {
+            assert_eq!(field.data.stored_value.borrow().as_str(), "original.game");
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), "original.game");
+            assert!(field.input.redo());
+            assert_eq!(field.input.text(), DRAFT);
+        });
+    }
+}
+
+#[test]
+fn variable_content_uses_supplied_language_and_retains_authored_models() {
+    let fonts = FontContext::new(FontMgr::new());
+    const NAME: &str = "  authored.変数 <tag>  ";
+    const DRAFT: &str = "  edited.value 診断  ";
+    let rows = [variable_row_input_handles_from_values(
+        NAME,
+        "original.value",
+    )];
+    rows[0].value.with_field_mut(|field| {
+        field.input.select_all();
+        field.input.insert_text(DRAFT);
+    });
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut empty = build_variables_editor_content(
+            &[],
+            crate::localization::LiveLanguage::new(lang).reader(),
+        );
+        let empty_tree = content_tree(&mut empty, &fonts);
+        assert!(
+            empty_tree
+                .nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(resolve(Label::NoVariables, lang)))
+        );
+        let mut content = build_variables_editor_content(
+            &rows,
+            crate::localization::LiveLanguage::new(lang).reader(),
+        );
+        let tree = content_tree(&mut content, &fonts);
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(NAME))
+        );
+        assert!(
+            !tree
+                .nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(resolve(Label::NoVariables, lang)))
+        );
+        assert_eq!(rows[0].name, NAME);
+        rows[0].value.with_field_mut(|field| {
+            assert_eq!(field.input.text(), DRAFT);
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), "original.value");
+            assert!(field.input.redo());
+            assert_eq!(field.input.text(), DRAFT);
+        });
+    }
+}

@@ -1,7 +1,8 @@
 //! Owns native dialog assembly and runtime-file-filter conversion/description text.
 //! Settings-value conversion and selection workflows stay outside this module.
 //! Callers provide the current native path and runtime filters; authored descriptions
-//! remain verbatim, while generated application descriptions use the existing locale.
+//! remain verbatim, while generated application descriptions use their supplied
+//! resolved language. Language selection and native dialog invocation stay outside.
 
 use std::path::Path;
 
@@ -9,17 +10,18 @@ use livesplit_core::{Lang, auto_splitting::settings::FileFilter as AutoSplitterF
 
 use crate::{
     file_dialog,
-    localization::{Label, current_or_auto_lang, resolve_current},
+    localization::{Label, resolve},
 };
 
 pub(super) fn file_dialog_for_auto_splitter_filters(
     filters: &[AutoSplitterFileFilter],
     current_path: Option<&Path>,
+    lang: Lang,
 ) -> rfd::FileDialog {
     let mut dialog = rfd::FileDialog::new();
 
     for filter in filters {
-        if let Some((description, extensions)) = auto_splitter_filter_extensions(filter) {
+        if let Some((description, extensions)) = auto_splitter_filter_extensions(filter, lang) {
             let extension_refs = extensions.iter().map(String::as_str).collect::<Vec<_>>();
             if !extension_refs.is_empty() {
                 dialog = dialog.add_filter(description, &extension_refs);
@@ -28,7 +30,7 @@ pub(super) fn file_dialog_for_auto_splitter_filters(
     }
 
     file_dialog::with_initial_path(
-        dialog.add_filter(resolve_current(Label::AllFiles), &["*"]),
+        dialog.add_filter(resolve(Label::AllFiles, lang), &["*"]),
         current_path,
     )
 }
@@ -42,6 +44,7 @@ pub(super) fn auto_splitter_file_dialog_with_initial_path(
 
 pub(super) fn auto_splitter_filter_extensions(
     filter: &AutoSplitterFileFilter,
+    lang: Lang,
 ) -> Option<(String, Vec<String>)> {
     match filter {
         AutoSplitterFileFilter::Name {
@@ -58,7 +61,7 @@ pub(super) fn auto_splitter_filter_extensions(
 
             Some((
                 description.as_deref().map_or_else(
-                    || auto_splitter_name_filter_description(pattern, current_or_auto_lang()),
+                    || auto_splitter_name_filter_description(pattern, lang),
                     ToString::to_string,
                 ),
                 extensions,
@@ -78,10 +81,7 @@ pub(super) fn auto_splitter_filter_extensions(
                 return None;
             }
 
-            Some((
-                auto_splitter_mime_description(top, sub, current_or_auto_lang()),
-                extensions,
-            ))
+            Some((auto_splitter_mime_description(top, sub, lang), extensions))
         }
     }
 }
@@ -118,7 +118,7 @@ pub(super) fn auto_splitter_name_filter_description(pattern: &str, lang: Lang) -
         Some(extensions) if !extensions.is_empty() => {
             // Translate the whole phrase, not an English suffix or conjunction:
             // languages differ in word order and how format names are joined.
-            crate::localization::resolve(Label::FileTypePattern, Some(lang))
+            crate::localization::resolve(Label::FileTypePattern, lang)
                 .replace("{type}", &extensions.join(", "))
         }
         _ => pattern.trim().to_owned(),
@@ -134,7 +134,7 @@ pub(super) fn auto_splitter_mime_description(top: &str, sub: &str, lang: Lang) -
         "font" => Label::FontFiles,
         _ => Label::Files,
     };
-    let category = crate::localization::resolve(label, Some(lang));
+    let category = crate::localization::resolve(label, lang);
     if sub == "*" {
         category.to_owned()
     } else {

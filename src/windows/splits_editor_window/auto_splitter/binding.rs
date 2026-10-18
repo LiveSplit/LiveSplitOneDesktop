@@ -1,8 +1,10 @@
 //! Owns runtime-widget bindings and their existing in-place control refresh rules.
 //! Layout and runtime publication stay outside this module. Callers match widgets
 //! by key, replace bindings when the kind changes, and keep all handles on the UI
-//! thread; module-authored descriptions and defaults retain their original meaning.
+//! thread. New bindings receive resolved language for application placeholders;
+//! module-authored descriptions and defaults retain their original meaning.
 
+use livesplit_core::Lang;
 use livesplit_core::auto_splitting::settings::{
     FileFilter as AutoSplitterFileFilter, Map as AutoSplitterSettingsMap,
     Value as AutoSplitterSettingValue, Widget as AutoSplitterSettingsWidget,
@@ -63,6 +65,7 @@ impl AutoSplitterSettingBinding {
     pub(super) fn from_widget(
         widget: &AutoSplitterSettingsWidget,
         settings_map: &AutoSplitterSettingsMap,
+        lang: Lang,
     ) -> Self {
         match &widget.kind {
             AutoSplitterSettingsWidgetKind::Title { heading_level } => Self::Title {
@@ -133,6 +136,7 @@ impl AutoSplitterSettingBinding {
                 filters: filters.as_ref().clone(),
                 handle: auto_splitter_setting_text_input_handle(
                     auto_splitter_file_setting_display_value(settings_map.get(&widget.key)),
+                    lang,
                 ),
             },
         }

@@ -63,8 +63,8 @@ impl LiveSplitOne {
         self.open_question_dialog(
             MAIN_WINDOW_KEY,
             QuestionDialogConfig {
-                title: localization::resolve_current(title_label).to_owned(),
-                description: localization::resolve_current(description_label).to_owned(),
+                title: self.ui_state.resolve(title_label).to_owned(),
+                description: self.ui_state.resolve(description_label).to_owned(),
                 buttons,
                 default_button: 0,
                 cancel_button: Some(2),

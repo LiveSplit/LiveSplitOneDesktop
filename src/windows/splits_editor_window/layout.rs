@@ -18,6 +18,7 @@ pub(super) fn splits_editor_root(
     metadata_panel: WidgetSlotHandle<SplitsEditorAction>,
     timing_tabs: SegmentedControlHandle,
     confirm_enabled: ButtonEnabledHandle,
+    language: &LanguageHandle,
 ) -> Column<SplitsEditorAction> {
     Column::new()
         .push(
@@ -41,7 +42,7 @@ pub(super) fn splits_editor_root(
             .shrink(1.0)
             .min_height(0.0),
         )
-        .push(splits_editor_footer(confirm_enabled))
+        .push(splits_editor_footer(confirm_enabled, language))
 }
 
 fn splits_editor_main_area(
@@ -76,12 +77,13 @@ pub(super) fn build_active_side_panel(
     comparisons_menu: PopupMenuHandle,
     cleaning_menu: PopupMenuHandle,
     auto_splitter_actions: WidgetSlotHandle<SplitsEditorAction>,
+    language: &LanguageHandle,
 ) -> Padding<SplitsEditorAction> {
     match kind {
         SplitsEditorSidePanelKind::Segments => {
-            splits_editor_action_column(buttons, comparisons_menu, cleaning_menu)
+            splits_editor_action_column(buttons, comparisons_menu, cleaning_menu, language)
         }
-        SplitsEditorSidePanelKind::Variables => variables_action_column(),
+        SplitsEditorSidePanelKind::Variables => variables_action_column(language),
         SplitsEditorSidePanelKind::AutoSplitter => Padding::new(
             Insets {
                 top: 30.0,
@@ -92,20 +94,23 @@ pub(super) fn build_active_side_panel(
     }
 }
 
-fn splits_editor_footer(confirm_enabled: ButtonEnabledHandle) -> Card<SplitsEditorAction> {
+fn splits_editor_footer(
+    confirm_enabled: ButtonEnabledHandle,
+    language: &LanguageHandle,
+) -> Card<SplitsEditorAction> {
     Card::with_style(
         Align::new(
             Row::new()
                 .spacing(12.0)
                 .push(
                     ButtonWidget::with_style(
-                        SplitsEditorAction::ConfirmClose,
+                        SplitsEditorCommand::ConfirmClose.with_language(language),
                         compact_editor_footer_button_style(),
                     )
                     .with_enabled_handle(confirm_enabled),
                 )
                 .push(ButtonWidget::with_style(
-                    SplitsEditorAction::CancelClose,
+                    SplitsEditorCommand::CancelClose.with_language(language),
                     compact_editor_footer_button_style(),
                 )),
         )
@@ -126,6 +131,7 @@ fn splits_editor_action_column(
     buttons: SegmentActionHandles,
     comparisons_menu: PopupMenuHandle,
     cleaning_menu: PopupMenuHandle,
+    language: &LanguageHandle,
 ) -> Padding<SplitsEditorAction> {
     Padding::new(
         Insets {
@@ -134,50 +140,64 @@ fn splits_editor_action_column(
         },
         Column::new()
             .spacing(8.0)
-            .push(side_button(SplitsEditorAction::InsertSegmentAbove))
-            .push(side_button(SplitsEditorAction::InsertSegmentBelow))
+            .push(side_button(
+                SplitsEditorCommand::InsertSegmentAbove,
+                language,
+            ))
+            .push(side_button(
+                SplitsEditorCommand::InsertSegmentBelow,
+                language,
+            ))
             .push(enabled_side_button(
-                SplitsEditorAction::RemoveSegments,
+                SplitsEditorCommand::RemoveSegments,
                 buttons.remove,
+                language,
             ))
             .push(enabled_side_button(
-                SplitsEditorAction::MoveSegmentsUp,
+                SplitsEditorCommand::MoveSegmentsUp,
                 buttons.move_up,
+                language,
             ))
             .push(enabled_side_button(
-                SplitsEditorAction::MoveSegmentsDown,
+                SplitsEditorCommand::MoveSegmentsDown,
                 buttons.move_down,
+                language,
             ))
             .push(enabled_side_button(
-                SplitsEditorAction::CreateGroup,
+                SplitsEditorCommand::CreateGroup,
                 buttons.create_group,
+                language,
             ))
             .push(enabled_side_button(
-                SplitsEditorAction::RemoveGroup,
+                SplitsEditorCommand::RemoveGroup,
                 buttons.remove_group,
+                language,
             ))
             .push(popup_side_button(
-                SplitsEditorAction::OpenComparisonsMenu,
+                SplitsEditorCommand::OpenComparisonsMenu,
                 comparisons_menu,
                 PopupSourceId::new(),
+                language,
             ))
             .push(popup_side_button(
-                SplitsEditorAction::OpenCleaningMenu,
+                SplitsEditorCommand::OpenCleaningMenu,
                 cleaning_menu,
                 PopupSourceId::new(),
+                language,
             )),
     )
 }
 
-fn variables_action_column() -> Padding<SplitsEditorAction> {
+fn variables_action_column(language: &LanguageHandle) -> Padding<SplitsEditorAction> {
     Padding::new(
         Insets {
             top: 30.0,
             ..Insets::default()
         },
-        Column::new()
-            .spacing(8.0)
-            .push(side_button(SplitsEditorAction::OpenAddVariablePrompt)),
+        Column::new().spacing(8.0).push(side_button(
+            SplitsEditorCommand::OpenAddVariablePrompt,
+            language,
+        )),
     )
 }
 
@@ -305,12 +325,16 @@ impl<Message> Widget<Message> for FixedSize<Message> {
 }
 
 fn popup_side_button(
-    action: SplitsEditorAction,
+    action: SplitsEditorCommand,
     popup_menu: PopupMenuHandle,
     popup_source_id: PopupSourceId,
+    language: &LanguageHandle,
 ) -> PopupSideButtonWidget {
     PopupSideButtonWidget::new(
-        ButtonWidget::with_style(action.clone(), splits_editor_side_button_style()),
+        ButtonWidget::with_style(
+            action.clone().with_language(language),
+            splits_editor_side_button_style(),
+        ),
         action,
         popup_menu,
         popup_source_id,
@@ -318,15 +342,26 @@ fn popup_side_button(
     )
 }
 
-fn side_button(action: SplitsEditorAction) -> ButtonWidget<SplitsEditorAction> {
-    ButtonWidget::with_style(action, splits_editor_side_button_style())
+fn side_button(
+    action: SplitsEditorCommand,
+    language: &LanguageHandle,
+) -> ButtonWidget<SplitsEditorAction> {
+    ButtonWidget::with_style(
+        action.with_language(language),
+        splits_editor_side_button_style(),
+    )
 }
 
 fn enabled_side_button(
-    action: SplitsEditorAction,
+    action: SplitsEditorCommand,
     enabled: ButtonEnabledHandle,
+    language: &LanguageHandle,
 ) -> ButtonWidget<SplitsEditorAction> {
-    ButtonWidget::with_style(action, splits_editor_side_button_style()).with_enabled_handle(enabled)
+    ButtonWidget::with_style(
+        action.with_language(language),
+        splits_editor_side_button_style(),
+    )
+    .with_enabled_handle(enabled)
 }
 
 pub(super) const SPLITS_EDITOR_SIDE_BUTTON_WIDTH: f32 = 160.0;
@@ -341,7 +376,7 @@ struct PopupSideButtonWidget {
     // The splits editor uses the same "button that opens a popup menu" chrome
     // for both Comparisons and Cleaning. Keeping the triggering action here
     // avoids baking any one menu into the widget itself.
-    open_action: SplitsEditorAction,
+    open_action: SplitsEditorCommand,
     popup_menu: PopupMenuHandle,
     popup_source_id: PopupSourceId,
     logical_width: f64,
@@ -352,7 +387,7 @@ struct PopupSideButtonWidget {
 impl PopupSideButtonWidget {
     fn new(
         button: ButtonWidget<SplitsEditorAction>,
-        open_action: SplitsEditorAction,
+        open_action: SplitsEditorCommand,
         popup_menu: PopupMenuHandle,
         popup_source_id: PopupSourceId,
         logical_width: f64,
@@ -395,7 +430,7 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         }
 
         let mut update = self.button.handle_event(event.clone());
-        if update.message.as_ref() == Some(&self.open_action) {
+        if update.message.as_ref().map(|action| &action.command) == Some(&self.open_action) {
             update.message = None;
             match event {
                 WidgetEvent::MouseInput {
@@ -432,7 +467,7 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         request: &ActionRequest,
     ) -> WidgetUpdate<SplitsEditorAction> {
         let mut update = self.button.handle_accessibility_action(path, request);
-        if update.message.as_ref() == Some(&self.open_action) {
+        if update.message.as_ref().map(|action| &action.command) == Some(&self.open_action) {
             self.open_requested = true;
             update.message = None;
             update.needs_redraw = true;

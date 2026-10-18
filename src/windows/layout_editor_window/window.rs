@@ -17,9 +17,9 @@ use livesplit_gui::{
     },
 };
 
-use super::{LayoutEditorAction, LayoutEditorWindow};
+use super::{LayoutEditorCommand, LayoutEditorWindow};
 use crate::{
-    localization::{Label, resolve_current},
+    localization::{Label, resolve},
     windows::{AppCommand, LAYOUT_EDITOR_WINDOW_KEY, WindowWidget, with_main_window_icon},
 };
 
@@ -29,7 +29,7 @@ impl WindowWidget for LayoutEditorWindow {
             LAYOUT_EDITOR_WINDOW_KEY,
             with_main_window_icon(
                 WindowAttributes::default()
-                    .with_title(resolve_current(Label::LayoutEditorTitle))
+                    .with_title(resolve(Label::LayoutEditorTitle, self.language.get()))
                     .with_resizable(true)
                     .with_surface_size(LogicalSize::new(500.0, 700.0))
                     .with_min_surface_size(LogicalSize::new(400.0, 325.0)),
@@ -66,7 +66,7 @@ impl WindowWidget for LayoutEditorWindow {
         let update = self.root.handle_event(event);
 
         if let Some(action) = update.message {
-            return if action == LayoutEditorAction::OpenAddComponentMenu {
+            return if action.command == LayoutEditorCommand::OpenAddComponentMenu {
                 WidgetUpdate::redraw_if(
                     mouse_input_window.is_some_and(|window| self.open_add_component_menu(window)),
                 )
@@ -157,8 +157,8 @@ impl WindowWidget for LayoutEditorWindow {
 
     fn theme_changed(&mut self) {
         self.settings_tab.set_items([
-            resolve_current(Label::Layout),
-            resolve_current(Label::Component),
+            resolve(Label::Layout, self.language.get()),
+            resolve(Label::Component, self.language.get()),
         ]);
         self.rebuild_root();
     }

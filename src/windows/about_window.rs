@@ -1,8 +1,8 @@
 //! About-window content, source-link actions and cached logo drawing.
 //!
 //! Native link launching and icon decoding belong to platform services. Callers
-//! retain normal UI-thread event/layout routing; this widget owns its Skia image,
-//! while existing source-link error handling remains a separate workflow issue.
+//! supply a live language handle and retain UI-thread event/layout routing. This
+//! widget owns its Skia image; source-link errors remain a separate workflow issue.
 
 use livesplit_gui::FrameRequest;
 use livesplit_gui::{
@@ -29,7 +29,7 @@ use livesplit_gui::{
 
 use crate::{
     app_icon,
-    localization::{Label, current_or_auto_lang, resolve, resolve_current},
+    localization::{Label, LanguageHandle, resolve},
     platform::browser::open_source_link as open_in_browser,
 };
 
@@ -40,13 +40,15 @@ const SOURCE_URL: &str = "https://github.com/LiveSplit/LiveSplitOne";
 pub struct AboutWindow {
     root: DialogScaffold<AboutAction>,
     initial_focus_applied: bool,
+    language: LanguageHandle,
 }
 
 impl AboutWindow {
-    pub fn new() -> Self {
+    pub fn new(language: LanguageHandle) -> Self {
         Self {
-            root: about_root(),
+            root: about_root(language.clone()),
             initial_focus_applied: false,
+            language,
         }
     }
 
@@ -63,8 +65,8 @@ impl WindowWidget for AboutWindow {
                 WindowAttributes::default()
                     .with_title(format!(
                         "{} {}",
-                        resolve_current(Label::About),
-                        resolve_current(Label::MainWindowTitle)
+                        resolve(Label::About, self.language.get()),
+                        resolve(Label::MainWindowTitle, self.language.get())
                     ))
                     .with_resizable(false)
                     .with_surface_size(LogicalSize::new(520.0, 320.0))
@@ -95,8 +97,8 @@ impl WindowWidget for AboutWindow {
         let update = self.root.handle_event(event);
         if let Some(action) = update.message {
             return match action {
-                AboutAction::Close => self.close_update(),
-                AboutAction::OpenRepositoryVersion | AboutAction::OpenRepositorySource => {
+                AboutAction::Close(_) => self.close_update(),
+                AboutAction::OpenRepositoryVersion(_) | AboutAction::OpenRepositorySource(_) => {
                     let _ = open_in_browser(SOURCE_URL);
                     WidgetUpdate::redraw()
                 }
@@ -164,8 +166,8 @@ impl WindowWidget for AboutWindow {
         let update = self.root.handle_accessibility_action(path, request);
         if let Some(action) = update.message {
             return match action {
-                AboutAction::Close => self.close_update(),
-                AboutAction::OpenRepositoryVersion | AboutAction::OpenRepositorySource => {
+                AboutAction::Close(_) => self.close_update(),
+                AboutAction::OpenRepositoryVersion(_) | AboutAction::OpenRepositorySource(_) => {
                     let _ = open_in_browser(SOURCE_URL);
                     WidgetUpdate::redraw()
                 }
@@ -178,29 +180,29 @@ impl WindowWidget for AboutWindow {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum AboutAction {
-    OpenRepositoryVersion,
-    OpenRepositorySource,
-    Close,
+    OpenRepositoryVersion(LanguageHandle),
+    OpenRepositorySource(LanguageHandle),
+    Close(LanguageHandle),
 }
 
 impl ButtonData for AboutAction {
     fn label(&self) -> &str {
         match self {
-            Self::OpenRepositoryVersion => &VERSION_BUTTON_LABELS
-                .get_or_init(build_version_button_labels)[lang_index(current_or_auto_lang())],
-            Self::OpenRepositorySource => resolve_current(Label::AboutViewSource),
-            Self::Close => resolve_current(Label::Ok),
+            Self::OpenRepositoryVersion(language) => &VERSION_BUTTON_LABELS
+                .get_or_init(build_version_button_labels)[lang_index(language.get())],
+            Self::OpenRepositorySource(language) => resolve(Label::AboutViewSource, language.get()),
+            Self::Close(language) => resolve(Label::Ok, language.get()),
         }
     }
 }
 
-fn about_root() -> DialogScaffold<AboutAction> {
+fn about_root(language: LanguageHandle) -> DialogScaffold<AboutAction> {
     DialogScaffold::new(
-        about_body(),
+        about_body(&language),
         Align::new(Row::new().push(ButtonWidget::with_style(
-            AboutAction::Close,
+            AboutAction::Close(language),
             dialog_button_style(),
         )))
         .horizontal(HorizontalAlign::End)
@@ -208,7 +210,10 @@ fn about_root() -> DialogScaffold<AboutAction> {
     )
 }
 
-fn about_body() -> impl Widget<AboutAction> {
+fn about_body(language: &LanguageHandle) -> impl Widget<AboutAction> + use<> {
+    // Informational text is a construction-time snapshot, while actionable
+    // labels remain live. Retaining the tree also retains focus and decoded art.
+    let lang = language.get();
     Column::new()
         .spacing(12.0)
         .push(
@@ -217,7 +222,7 @@ fn about_body() -> impl Widget<AboutAction> {
                 .vertical_align(VerticalAlign::Center)
                 .push(LiveSplitLogoWidget::new(45.0))
                 .push(TextBlockWidget::new(
-                    resolve_current(Label::MainWindowTitle),
+                    resolve(Label::MainWindowTitle, lang),
                     TextBlockStyle {
                         bold_hint: true,
                         ..heading_text_style(24.0)
@@ -226,7 +231,7 @@ fn about_body() -> impl Widget<AboutAction> {
         )
         .push(
             Align::new(LinkWidget::with_style(
-                AboutAction::OpenRepositoryVersion,
+                AboutAction::OpenRepositoryVersion(language.clone()),
                 {
                     let mut style = link_style();
                     style.font_size = 12.0;
@@ -236,18 +241,21 @@ fn about_body() -> impl Widget<AboutAction> {
             .horizontal(HorizontalAlign::Start),
         )
         .push(TextBlockWidget::new(
-            resolve_current(Label::AboutDescription),
+            resolve(Label::AboutDescription, lang),
             TextBlockStyle {
                 wrap: true,
                 ..body_text_style()
             },
         ))
         .push(
-            Align::new(LinkWidget::with_style(AboutAction::OpenRepositorySource, {
-                let mut style = link_style();
-                style.font_size = 12.0;
-                style
-            }))
+            Align::new(LinkWidget::with_style(
+                AboutAction::OpenRepositorySource(language.clone()),
+                {
+                    let mut style = link_style();
+                    style.font_size = 12.0;
+                    style
+                },
+            ))
             .horizontal(HorizontalAlign::Start),
         )
 }
@@ -278,7 +286,7 @@ fn build_version_button_labels() -> [String; 14] {
 fn version_button_label_for(lang: livesplit_core::Lang) -> String {
     format!(
         "{} {}",
-        resolve(Label::AboutVersionPrefix, Some(lang)),
+        resolve(Label::AboutVersionPrefix, lang),
         env!("CARGO_PKG_VERSION")
     )
 }

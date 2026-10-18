@@ -27,15 +27,15 @@ use super::{
         reset_auto_splitter_settings_map,
     },
 };
-use crate::localization::{Label, resolve_current};
+use crate::localization::Label;
 
 impl SplitsEditorWindow {
     pub(in crate::windows::splits_editor_window) fn choose_auto_splitter(&mut self) -> bool {
         let dialog = auto_splitter_file_dialog_with_initial_path(
             rfd::FileDialog::new()
-                .set_title(resolve_current(Label::ChooseAutoSplitterTitle))
-                .add_filter(resolve_current(Label::WebAssemblyModules), &["wasm"])
-                .add_filter(resolve_current(Label::AllFiles), &["*"]),
+                .set_title(self.resolve(Label::ChooseAutoSplitterTitle))
+                .add_filter(self.resolve(Label::WebAssemblyModules), &["wasm"])
+                .add_filter(self.resolve(Label::AllFiles), &["*"]),
             self.selected_auto_splitter_path().as_deref(),
         );
         let Some(path) = dialog.pick_file() else {
@@ -170,6 +170,7 @@ impl SplitsEditorWindow {
                         next_bindings.push(AutoSplitterSettingBinding::from_widget(
                             widget,
                             &settings_map,
+                            self.language.get(),
                         ));
                     }
                 }
@@ -178,6 +179,7 @@ impl SplitsEditorWindow {
                 next_bindings.push(AutoSplitterSettingBinding::from_widget(
                     widget,
                     &settings_map,
+                    self.language.get(),
                 ));
             }
         }
@@ -216,7 +218,7 @@ impl SplitsEditorWindow {
         // Publish UI-owned selection changes independently of command-sink
         // blocking, including modules that never expose a settings widget.
         self.sync_stored_auto_splitter_settings_to_run();
-        self.refresh_catalog();
+        self.refresh_catalog(self.language.get());
         runtime_sync.changed()
     }
 
@@ -224,7 +226,10 @@ impl SplitsEditorWindow {
         &mut self,
     ) {
         self.auto_splitter_settings.settings_panel.set_child(
-            build_auto_splitter_settings_panel_content(&self.auto_splitter_settings),
+            build_auto_splitter_settings_panel_content(
+                &self.auto_splitter_settings,
+                self.language.clone(),
+            ),
         );
     }
 
@@ -471,6 +476,7 @@ impl SplitsEditorWindow {
         let Some(path) = file_dialog_for_auto_splitter_filters(
             filters,
             (!current_path.trim().is_empty()).then_some(Path::new(current_path.trim())),
+            self.language.get(),
         )
         .pick_file() else {
             return false;

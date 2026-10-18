@@ -1,11 +1,11 @@
 //! Owns the layout editor's state, construction and private action/tab contracts.
 //! Synchronization, controller dispatch, menu construction and widget presentation
 //! live in child modules; SharedLayout owns preview/commit/discard storage. Callers
-//! keep the window and handles on the UI thread and retain the shared live timer
+//! supply live language, keep handles on the UI thread and retain the shared timer
 //! used for comparison/custom-variable options while the layout editor is open.
 
 use livesplit_core::{
-    Lang, SharedTimer, layout::editor::State as LayoutEditorState, settings::ImageCache,
+    SharedTimer, layout::editor::State as LayoutEditorState, settings::ImageCache,
 };
 use livesplit_gui::{
     FontContext, PopupSourceId,
@@ -18,7 +18,7 @@ use livesplit_gui::{
 
 use super::settings_table::SettingBinding;
 use crate::{
-    localization::{Label, current_or_auto_lang, resolve_current},
+    localization::{Label, LanguageHandle, resolve},
     shared_layout::SharedLayout,
 };
 use view::layout_editor_root;
@@ -28,6 +28,9 @@ mod menu;
 mod sync;
 mod view;
 mod window;
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsSyncResult {
@@ -64,6 +67,7 @@ pub struct LayoutEditorWindow {
     // Construction precedes the first paint. Retaining the supplied font context
     // lets font settings use the runtime's families during that initial rebuild.
     fonts: Option<FontContext>,
+    language: LanguageHandle,
 }
 
 #[derive(Clone)]
@@ -86,12 +90,13 @@ impl ActionRailHandles {
 }
 
 impl LayoutEditorWindow {
-    /// Open an editor with its runtime's fonts, or retain only configured families
-    /// when constructing content before font initialization. Keep it on the UI thread.
+    /// Open an editor with live application language and its runtime's fonts, or
+    /// retain configured families before font initialization. Keep it on the UI thread.
     pub fn new(
         shared_layout: SharedLayout,
         timer: SharedTimer,
         fonts: Option<FontContext>,
+        language: LanguageHandle,
     ) -> Self {
         shared_layout.open_editor();
         let action_buttons = ActionRailHandles::new();
@@ -99,8 +104,8 @@ impl LayoutEditorWindow {
         let add_component_menu = PopupMenuHandle::new(Vec::<PopupMenuEntry>::new());
         let settings_tab = SegmentedControlHandle::new(
             [
-                resolve_current(Label::Layout),
-                resolve_current(Label::Component),
+                resolve(Label::Layout, language.get()),
+                resolve(Label::Component, language.get()),
             ],
             0,
         );
@@ -110,6 +115,7 @@ impl LayoutEditorWindow {
             component_list.clone(),
             settings_tab.clone(),
             settings_panel.clone(),
+            language.clone(),
         );
 
         let mut window = Self {
@@ -133,6 +139,7 @@ impl LayoutEditorWindow {
             setting_bindings: Vec::new(),
             cursor_position: None,
             fonts,
+            language,
         };
         window.rebuild_root();
         window
@@ -161,9 +168,10 @@ impl LayoutEditorWindow {
 
     fn editor_state(&mut self) -> LayoutEditorState {
         let shared_layout = self.shared_layout.clone();
+        let lang = self.language.get();
         let image_cache = &mut self.image_cache;
         shared_layout
-            .try_with_editor_mut(|editor| editor.state(image_cache, editor_language()))
+            .try_with_editor_mut(|editor| editor.state(image_cache, lang))
             .expect("layout editor window should only exist while the editor is open")
     }
 
@@ -196,12 +204,8 @@ impl SettingsTab {
     }
 }
 
-fn editor_language() -> Lang {
-    current_or_auto_lang()
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum LayoutEditorAction {
+enum LayoutEditorCommand {
     OpenAddComponentMenu,
     MoveComponentTo(usize),
     RemoveComponent,
@@ -213,18 +217,33 @@ enum LayoutEditorAction {
     CancelClose,
 }
 
+// Widget data keeps the command independent of localization while retaining a
+// live label for the shell, which outlives individual settings-panel rebuilds.
+#[derive(Clone)]
+struct LayoutEditorAction {
+    command: LayoutEditorCommand,
+    language: LanguageHandle,
+}
+
+impl LayoutEditorAction {
+    fn new(command: LayoutEditorCommand, language: LanguageHandle) -> Self {
+        Self { command, language }
+    }
+}
+
 impl ButtonData for LayoutEditorAction {
     fn label(&self) -> &str {
-        match self {
-            Self::OpenAddComponentMenu => resolve_current(Label::AddComponent),
-            Self::MoveComponentTo(_) => resolve_current(Label::MoveComponent),
-            Self::RemoveComponent => resolve_current(Label::RemoveComponent),
-            Self::DuplicateComponent => resolve_current(Label::DuplicateComponent),
-            Self::MoveComponentUp => resolve_current(Label::MoveComponentUp),
-            Self::MoveComponentDown => resolve_current(Label::MoveComponentDown),
-            Self::ApplySettingsControls => resolve_current(Label::ApplySettingsControls),
-            Self::ConfirmClose => resolve_current(Label::Ok),
-            Self::CancelClose => resolve_current(Label::Cancel),
-        }
+        let label = match self.command {
+            LayoutEditorCommand::OpenAddComponentMenu => Label::AddComponent,
+            LayoutEditorCommand::MoveComponentTo(_) => Label::MoveComponent,
+            LayoutEditorCommand::RemoveComponent => Label::RemoveComponent,
+            LayoutEditorCommand::DuplicateComponent => Label::DuplicateComponent,
+            LayoutEditorCommand::MoveComponentUp => Label::MoveComponentUp,
+            LayoutEditorCommand::MoveComponentDown => Label::MoveComponentDown,
+            LayoutEditorCommand::ApplySettingsControls => Label::ApplySettingsControls,
+            LayoutEditorCommand::ConfirmClose => Label::Ok,
+            LayoutEditorCommand::CancelClose => Label::Cancel,
+        };
+        resolve(label, self.language.get())
     }
 }

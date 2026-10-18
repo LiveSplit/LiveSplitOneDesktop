@@ -1,7 +1,7 @@
 //! Text-prompt dialog content, editing and submit/cancel routing.
 //!
-//! The application supplies ownership, localized text and live native theme;
-//! native resources belong to the runtime. UI-thread callbacks preserve input
+//! The application supplies ownership, localized text, live language and native
+//! theme; native resources belong to the runtime. UI-thread callbacks preserve input
 //! focus, activation suppression and the prompt's default/cancel semantics.
 
 use livesplit_gui::FrameRequest;
@@ -28,7 +28,7 @@ use livesplit_gui::{
     },
 };
 
-use crate::localization::{Label, resolve_current};
+use crate::localization::{Label, LanguageHandle, resolve};
 
 use super::{
     AppCommand, TextPromptDialogConfig, TextPromptSubmit, WindowWidget, with_main_window_icon,
@@ -53,7 +53,12 @@ pub struct TextPromptDialogWindow {
 const INITIAL_DIALOG_ACTIVATION_SUPPRESSION: Duration = Duration::from_millis(150);
 
 impl TextPromptDialogWindow {
-    pub fn new(key: WindowKey, owner: WindowKey, config: TextPromptDialogConfig) -> Self {
+    pub fn new(
+        key: WindowKey,
+        owner: WindowKey,
+        config: TextPromptDialogConfig,
+        language: LanguageHandle,
+    ) -> Self {
         let input = TextInputHandle::new(
             TextPromptFieldChrome {
                 label: config.label,
@@ -70,7 +75,12 @@ impl TextPromptDialogWindow {
             title: config.title,
             submit: config.submit,
             input: input.clone(),
-            root: text_prompt_dialog_root(config.description, config.confirm_label, input),
+            root: text_prompt_dialog_root(
+                config.description,
+                config.confirm_label,
+                input,
+                language,
+            ),
             initial_focus_applied: false,
             opened_at: Instant::now(),
         }
@@ -142,7 +152,7 @@ impl WindowWidget for TextPromptDialogWindow {
                 WidgetUpdate::none()
             }
             Some(TextPromptDialogAction::Confirm(_)) => self.submit_update(),
-            Some(TextPromptDialogAction::Cancel) => {
+            Some(TextPromptDialogAction::Cancel(_)) => {
                 if self.suppress_initial_activation() {
                     return WidgetUpdate::none();
                 }
@@ -213,7 +223,7 @@ impl WindowWidget for TextPromptDialogWindow {
         let update = self.root.handle_accessibility_action(path, request);
         match update.message {
             Some(TextPromptDialogAction::Confirm(_)) => self.submit_update(),
-            Some(TextPromptDialogAction::Cancel) => {
+            Some(TextPromptDialogAction::Cancel(_)) => {
                 WidgetUpdate::redraw_with(AppCommand::CloseWindow(self.key))
             }
             None => update.map_message(|_| unreachable!("text prompt actions are handled above")),
@@ -245,14 +255,16 @@ impl TextInputChrome for TextPromptFieldChrome {
 #[derive(Clone)]
 enum TextPromptDialogAction {
     Confirm(String),
-    Cancel,
+    // Keep the caller's confirm text and editing state intact while the built-in
+    // Cancel label follows the application's live preference.
+    Cancel(LanguageHandle),
 }
 
 impl ButtonData for TextPromptDialogAction {
     fn label(&self) -> &str {
         match self {
             Self::Confirm(label) => label.as_str(),
-            Self::Cancel => resolve_current(Label::Cancel),
+            Self::Cancel(language) => resolve(Label::Cancel, language.get()),
         }
     }
 }
@@ -261,6 +273,7 @@ fn text_prompt_dialog_root(
     description: String,
     confirm_label: String,
     input: TextInputHandle<TextPromptFieldChrome>,
+    language: LanguageHandle,
 ) -> DialogScaffold<TextPromptDialogAction> {
     DialogScaffold::new(
         Column::new()
@@ -276,11 +289,58 @@ fn text_prompt_dialog_root(
                     dialog_button_style(),
                 ))
                 .push(ButtonWidget::with_style(
-                    TextPromptDialogAction::Cancel,
+                    TextPromptDialogAction::Cancel(language),
                     dialog_button_style(),
                 )),
         )
         .horizontal(HorizontalAlign::End)
         .vertical(VerticalAlign::Center),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    //! Input-state coverage without native windows, clipboard or global preferences.
+    //! The injected publisher supplies resolved languages; editing invariants stay
+    //! with the existing input model rather than a rebuilt prompt tree.
+
+    use super::*;
+    use crate::localization::{LiveLanguage, SUPPORTED_LANGUAGES};
+    use livesplit_core::Lang;
+
+    #[test]
+    fn live_cancel_updates_preserve_input_selection_and_undo_history() {
+        let mut language = LiveLanguage::new(Lang::English);
+        let prompt = TextPromptDialogWindow::new(
+            WindowKey::new(crate::windows::FIRST_DIALOG_WINDOW_KEY_RAW),
+            super::super::MAIN_WINDOW_KEY,
+            TextPromptDialogConfig {
+                title: String::new(),
+                description: String::new(),
+                label: String::new(),
+                placeholder: String::new(),
+                default_value: "original".into(),
+                confirm_label: "fixture.confirm".into(),
+                submit: TextPromptSubmit::AddVariable,
+            },
+            language.reader(),
+        );
+        prompt.input.with_field_mut(|field| {
+            field.input.select_all();
+            field.input.insert_text("edited");
+            field.input.set_selection(1, 4);
+        });
+        for &lang in SUPPORTED_LANGUAGES {
+            language.set(lang);
+            prompt.input.with_field_mut(|field| {
+                assert_eq!(field.input.text(), "edited");
+                assert_eq!(field.input.anchor(), 1);
+                assert_eq!(field.input.selected_text().as_deref(), Some("dit"));
+                assert!(field.input.undo());
+                assert_eq!(field.input.text(), "original");
+                assert!(field.input.redo());
+                field.input.set_selection(1, 4);
+            });
+        }
+    }
 }

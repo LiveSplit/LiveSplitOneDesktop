@@ -1,3 +1,10 @@
+//! Owns persisted preferences, splits/layout files and their timer integration.
+//!
+//! Live UI preferences and automatic-language observation belong to callers. Pass
+//! the resolved persisted language to operations that create defaults or errors;
+//! an uncommitted settings preview must not change those results. Shared access is
+//! UI-thread confined, and callbacks must not reenter the same configuration borrow.
+
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
@@ -181,7 +188,8 @@ impl Config {
         cfg
     }
 
-    pub fn parse_run_or_default(&mut self) -> Run {
+    /// Load the configured run, or create a default using the caller's language.
+    pub fn parse_run_or_default(&mut self, lang: Lang) -> Run {
         match self.parse_run() {
             Some((run, can_save)) => {
                 self.splits.can_save = can_save;
@@ -189,14 +197,15 @@ impl Config {
             }
             None => {
                 self.splits.can_save = false;
-                default_run(self.effective_language())
+                default_run(lang)
             }
         }
     }
 
-    pub fn parse_layout_or_default(&mut self, timer: &Timer) -> Layout {
+    /// Resolve linked/configured layouts, using `lang` only for a default layout.
+    pub fn parse_layout_or_default(&mut self, timer: &Timer, lang: Lang) -> Layout {
         self.parse_layout(timer)
-            .unwrap_or_else(|| Layout::default_layout(self.effective_language()))
+            .unwrap_or_else(|| Layout::default_layout(lang))
     }
 
     pub fn main_window_size(&self) -> LogicalSize<f64> {
@@ -244,10 +253,6 @@ impl Config {
         self.general.the_run_gg_integration = settings;
     }
 
-    pub fn effective_language(&self) -> Lang {
-        localization::or_auto_lang(self.selected_language())
-    }
-
     pub fn configure_timer(&self, timer: &mut Timer) {
         self.splits.apply_current_state(timer);
     }
@@ -282,21 +287,23 @@ impl Config {
         self.save_config();
     }
 
-    pub fn new_splits(&mut self, timer: &mut Timer) {
+    /// Replace the run with a localized default and clear its persisted file path.
+    pub fn new_splits(&mut self, timer: &mut Timer, lang: Lang) {
         timer
-            .set_run(default_run(self.effective_language()))
+            .set_run(default_run(lang))
             .expect("default run should be valid for timing");
         self.splits.can_save = false;
         self.splits.current = None;
         self.save_config();
     }
 
-    pub fn replace_run(&mut self, timer: &mut Timer, run: Run) -> ConfigResult<()> {
+    /// Replace the run, reporting an empty-run error in the supplied language.
+    pub fn replace_run(&mut self, timer: &mut Timer, run: Run, lang: Lang) -> ConfigResult<()> {
         self.splits.remove_from_history();
         timer.set_run(run).map_err(|_| {
             std::io::Error::other(localization::resolve(
                 localization::Label::EmptySplitsError,
-                self.selected_language(),
+                lang,
             ))
         })?;
         self.splits.add_to_history(timer.run());
@@ -304,7 +311,8 @@ impl Config {
         Ok(())
     }
 
-    pub fn new_layout(&mut self, timer: Option<&mut Timer>) -> Layout {
+    /// Clear the saved layout path and create a default in the supplied language.
+    pub fn new_layout(&mut self, timer: Option<&mut Timer>, lang: Lang) -> Layout {
         self.general.can_save_layout = false;
         self.general.layout = None;
 
@@ -313,20 +321,22 @@ impl Config {
         }
 
         self.save_config();
-        Layout::default_layout(self.effective_language())
+        Layout::default_layout(lang)
     }
 
+    /// Load splits, using `lang` for errors and a linked default layout, if any.
     pub fn open_splits(
         &mut self,
         timer: &mut Timer,
         path: PathBuf,
+        lang: Lang,
     ) -> ConfigResult<Option<Layout>> {
         let file = fs::read(&path)?;
         let run = composite::parse(&file, Some(&path))?;
         timer.set_run(run.run).map_err(|_| {
             std::io::Error::other(localization::resolve(
                 localization::Label::EmptySplitsError,
-                self.selected_language(),
+                lang,
             ))
         })?;
 
@@ -338,7 +348,7 @@ impl Config {
 
         let layout = if let Some(linked_layout) = timer.run().linked_layout() {
             match linked_layout {
-                LinkedLayout::Default => Some(self.new_layout(None)),
+                LinkedLayout::Default => Some(self.new_layout(None, lang)),
                 LinkedLayout::Path(path) => self.open_layout(None, Path::new(path)).ok(),
             }
         } else {
@@ -541,7 +551,85 @@ pub fn default_run(lang: Lang) -> Run {
     let mut run = Run::new();
     run.push_segment(Segment::new(localization::resolve(
         localization::Label::Time,
-        Some(lang),
+        lang,
     )));
     run
+}
+
+#[cfg(test)]
+mod tests {
+    //! Exercises language inputs through real configuration operations without
+    //! loading or saving user files. Fixtures have no paths or linked layouts;
+    //! rejected runs return before persistence, and no UI/global language is used.
+
+    use super::*;
+    use crate::localization::{Label, SUPPORTED_LANGUAGES, locale, resolve};
+
+    fn config_with_other_language(lang: Lang) -> Config {
+        // A deliberately different saved selection detects accidental ambient
+        // or configuration lookups in operations that require a resolved input.
+        let saved = if locale(lang) == locale(Lang::German) {
+            Lang::Japanese
+        } else {
+            Lang::German
+        };
+        Config {
+            general: General {
+                lang: Some(locale(saved).to_owned()),
+                ..General::default()
+            },
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn default_run_uses_explicit_language_and_clears_save_permission() {
+        for &lang in SUPPORTED_LANGUAGES {
+            let mut config = config_with_other_language(lang);
+            config.splits.can_save = true;
+            let run = config.parse_run_or_default(lang);
+
+            assert_eq!(run.len(), 1);
+            assert_eq!(run.segment(0).name(), resolve(Label::Time, lang));
+            assert!(!config.splits.can_save);
+        }
+    }
+
+    #[test]
+    fn default_layout_uses_explicit_language_without_changing_saved_selection() -> ConfigResult<()>
+    {
+        for &lang in SUPPORTED_LANGUAGES {
+            let mut config = config_with_other_language(lang);
+            let saved_selection = config.general.lang.clone();
+            let timer = Timer::new(default_run(lang))
+                .expect("the default fixture contains a valid single-segment run");
+            let layout = config.parse_layout_or_default(&timer, lang);
+            let mut actual = Vec::new();
+            layout.settings().write_json(&mut actual)?;
+            let mut expected = Vec::new();
+            Layout::default_layout(lang)
+                .settings()
+                .write_json(&mut expected)?;
+
+            assert_eq!(actual, expected);
+            assert_eq!(config.general.lang, saved_selection);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rejected_empty_run_uses_explicit_language_and_preserves_timer() {
+        for &lang in SUPPORTED_LANGUAGES {
+            let mut config = config_with_other_language(lang);
+            let mut timer = Timer::new(default_run(lang))
+                .expect("the default fixture contains a valid single-segment run");
+            let error = config
+                .replace_run(&mut timer, Run::new(), lang)
+                .expect_err("an empty run cannot replace a valid timer run");
+
+            assert_eq!(error.to_string(), resolve(Label::EmptySplitsError, lang));
+            assert_eq!(timer.run().len(), 1);
+            assert_eq!(timer.run().segment(0).name(), resolve(Label::Time, lang));
+        }
+    }
 }

@@ -6,12 +6,13 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use livesplit_core::{Run, auto_splitting};
+use livesplit_core::{Lang, Run, auto_splitting};
 
 use super::MainWindow;
 use crate::{
-    localization::{Label, resolve_current},
+    localization::{Label, resolve},
     timer_command_sink::MainWindowCommandSink,
+    windows::catalog_error_text::catalog_error_text,
 };
 
 impl MainWindow {
@@ -169,8 +170,9 @@ impl MainWindow {
         self.auto_splitter_load = None;
         match result
             .map_err(|error| error.to_string())
-            .and_then(|result| result.map_err(|error| error.to_string()))
-        {
+            .and_then(|result| {
+                result.map_err(|error| catalog_error_text(&error, self.language.get()).to_owned())
+            }) {
             Ok(Some(prepared)) => {
                 self.adopt_auto_splitter(prepared);
                 self.sync_live_auto_splitter_settings_into_timer();
@@ -178,13 +180,10 @@ impl MainWindow {
             Ok(None) => {
                 self.sync_live_auto_splitter_settings_into_timer();
             }
-            Err(error) => self.queue_error_dialog(
-                resolve_current(Label::AutoSplitterFailedTitle),
-                &format!(
-                    "{}\n\n{error}",
-                    resolve_current(Label::LoadConfiguredAutoSplitterFailed)
-                ),
-            ),
+            Err(error) => {
+                let (title, description) = load_error_dialog(&error, self.language.get());
+                self.queue_error_dialog(title, &description);
+            }
         }
         true
     }
@@ -195,10 +194,87 @@ impl MainWindow {
         let result = self.auto_splitting_runtime.unload().map_err(|error| {
             format!(
                 "{}\n\n{error:?}",
-                resolve_current(Label::UnloadAutoSplitterFailed)
+                self.resolve(Label::UnloadAutoSplitterFailed)
             )
         });
         self.auto_splitter_path = self.auto_splitting_runtime.loaded_path();
         result
+    }
+}
+
+/// Compose UI text at delivery so a preference change during loading is respected.
+/// Diagnostics remain verbatim after the existing localized prefix and separator.
+fn load_error_dialog(error: &str, lang: Lang) -> (&'static str, String) {
+    (
+        resolve(Label::AutoSplitterFailedTitle, lang),
+        format!(
+            "{}\n\n{error}",
+            resolve(Label::LoadConfiguredAutoSplitterFailed, lang)
+        ),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    //! CPU delivery-time presentation with owned errors and injected language.
+    //! No MainWindow, hotkeys, runtime work, native UI or global publication.
+
+    use super::*;
+    use crate::{
+        auto_splitter_catalog::CatalogError,
+        localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+    };
+
+    #[test]
+    fn load_failure_presentation_uses_delivery_language_and_preserves_diagnostics() {
+        let mut language = LiveLanguage::new(Lang::English);
+        let reader = language.reader();
+        for (error, label) in [
+            (
+                CatalogError::InvalidDownload,
+                Label::InvalidAutoSplitterDownload,
+            ),
+            (
+                CatalogError::NoDataDirectory,
+                Label::AutoSplitterDataDirectoryUnavailable,
+            ),
+            (
+                CatalogError::InvalidCatalog,
+                Label::InvalidAutoSplitterCatalog,
+            ),
+            (CatalogError::Unavailable, Label::NoCompatibleAutoSplitters),
+        ] {
+            // An error may already exist when the user previews another
+            // language. Translation and prefix composition happen on delivery.
+            let diagnostic = error.to_string();
+            for &lang in SUPPORTED_LANGUAGES {
+                language.set(lang);
+                let (title, description) =
+                    load_error_dialog(catalog_error_text(&error, reader.get()), reader.get());
+                assert_eq!(title, resolve(Label::AutoSplitterFailedTitle, lang));
+                assert_eq!(
+                    description,
+                    format!(
+                        "{}\n\n{}",
+                        resolve(Label::LoadConfiguredAutoSplitterFailed, lang),
+                        resolve(label, lang)
+                    )
+                );
+                assert_eq!(error.to_string(), diagnostic);
+            }
+        }
+        let external = "  module: <tag> {details}\n診断\r\n";
+        let error = CatalogError::Diagnostic(external.to_owned());
+        for &lang in SUPPORTED_LANGUAGES {
+            language.set(lang);
+            let (_, description) =
+                load_error_dialog(catalog_error_text(&error, reader.get()), reader.get());
+            let prefix = format!(
+                "{}\n\n",
+                resolve(Label::LoadConfiguredAutoSplitterFailed, lang)
+            );
+            assert_eq!(description.strip_prefix(&prefix), Some(external));
+            assert_eq!(load_error_dialog(external, reader.get()).1, description);
+        }
     }
 }

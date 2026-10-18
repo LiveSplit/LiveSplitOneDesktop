@@ -1,9 +1,11 @@
 //! Metadata input chrome, game-icon card and the editor's metadata row layout.
 //!
 //! Input handles and synchronization stay with the editor; segment and auto-splitter
-//! workflows are independent. Callers supply localized chrome and UI-thread fonts.
+//! workflows are independent. Callers supply localized chrome, a resolved language
+//! for the icon placeholder and UI-thread fonts; shared field handles retain drafts.
 
 use super::*;
+use crate::localization::resolve;
 use livesplit_gui::FrameRequest;
 
 #[derive(Clone)]
@@ -63,20 +65,27 @@ impl TextInputChrome for MetadataFieldChrome {
     }
 }
 
+/// Shared metadata models, independent of the widgets rebuilt around them.
+#[derive(Clone)]
+pub(super) struct MetadataInputHandles {
+    pub(super) game_name: TextInputHandle<MetadataFieldChrome>,
+    pub(super) category_name: TextInputHandle<MetadataFieldChrome>,
+    pub(super) offset: TextInputHandle<MetadataFieldChrome>,
+    pub(super) attempts: TextInputHandle<MetadataFieldChrome>,
+}
+
 pub(super) fn build_splits_editor_metadata_section(
     game_icon: Option<SkiaImage>,
     game_icon_menu: PopupMenuHandle,
     game_icon_menu_source: PopupSourceId,
-    game_name: TextInputHandle<MetadataFieldChrome>,
-    category_name: TextInputHandle<MetadataFieldChrome>,
-    offset: TextInputHandle<MetadataFieldChrome>,
-    attempts: TextInputHandle<MetadataFieldChrome>,
+    inputs: MetadataInputHandles,
+    lang: Lang,
 ) -> Row<SplitsEditorAction> {
     Row::new()
         .spacing(16.0)
         .vertical_align(VerticalAlign::Start)
         .push(FixedSize::new(
-            game_icon_card(game_icon, game_icon_menu, game_icon_menu_source),
+            game_icon_card(game_icon, game_icon_menu, game_icon_menu_source, lang),
             160.0,
             160.0,
         ))
@@ -84,9 +93,9 @@ pub(super) fn build_splits_editor_metadata_section(
             Flexible::new(
                 Column::new()
                     .spacing(12.0)
-                    .push(metadata_input_row(game_name, offset))
+                    .push(metadata_input_row(inputs.game_name, inputs.offset))
                     .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0))
-                    .push(metadata_input_row(category_name, attempts)),
+                    .push(metadata_input_row(inputs.category_name, inputs.attempts)),
             )
             .grow(1.0)
             .min_height(160.0),
@@ -105,6 +114,7 @@ fn game_icon_card(
     game_icon: Option<SkiaImage>,
     popup_menu: PopupMenuHandle,
     popup_source_id: PopupSourceId,
+    lang: Lang,
 ) -> GameIconCardWidget {
     let card = if let Some(game_icon) = game_icon {
         Card::with_style(
@@ -120,7 +130,7 @@ fn game_icon_card(
     } else {
         Card::with_style(
             Align::new(TextBlockWidget::new(
-                resolve_current(Label::NoGameIcon),
+                resolve(Label::NoGameIcon, lang),
                 no_game_icon_text_style(),
             ))
             .horizontal(HorizontalAlign::Center)

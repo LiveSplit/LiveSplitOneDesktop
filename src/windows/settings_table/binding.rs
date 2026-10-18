@@ -360,10 +360,7 @@ impl SettingBinding {
         matches!(self, Self::Hotkey { handle, .. } if handle.recording())
     }
 
-    pub(in crate::windows) fn take_dialog_error(
-        &self,
-        lang: Option<Lang>,
-    ) -> Option<(String, String)> {
+    pub(in crate::windows) fn take_dialog_error(&self, lang: Lang) -> Option<(String, String)> {
         match self {
             Self::LayoutBackground { image, .. } => image.take_pending_error().map(|description| {
                 (

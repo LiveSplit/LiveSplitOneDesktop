@@ -21,7 +21,7 @@ use livesplit_gui::{
 use super::MainWindow;
 use crate::{
     config::Config,
-    localization::{Label, resolve_current},
+    localization::Label,
     platform::input::should_ignore_focus_event,
     windows::{AppCommand, MAIN_WINDOW_KEY, WindowWidget, with_main_window_icon},
 };
@@ -34,7 +34,7 @@ impl WindowWidget for MainWindow {
             MAIN_WINDOW_KEY,
             with_main_window_icon(
                 WindowAttributes::default()
-                    .with_title(resolve_current(Label::MainWindowTitle))
+                    .with_title(self.resolve(Label::MainWindowTitle))
                     .with_decorations(false)
                     .with_resizable(true)
                     .with_surface_size(self.shared_layout.window_size()),
@@ -146,7 +146,8 @@ impl WindowWidget for MainWindow {
                 &mut self.layout_state,
                 &mut self.image_cache,
                 &timer.snapshot(),
-                self.config.read(Config::effective_language),
+                self.config
+                    .read(|config| Self::configured_language(config, &self.automatic_language)),
             );
         }
 

@@ -8,6 +8,7 @@ use livesplit_gui::FrameRequest;
 use std::path::PathBuf;
 
 mod about_window;
+mod catalog_error_text;
 mod editor_common;
 mod layout_editor_window;
 mod main_window;
@@ -36,8 +37,10 @@ pub use crate::platform::window_icon::with_main_window_icon;
 pub use about_window::AboutWindow;
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::MainWindow;
+pub(crate) use main_window::MainWindowLanguageInputs;
 pub use message_dialog_window::MessageDialogWindow;
 pub use settings_window::SettingsWindow;
+pub(crate) use settings_window::SettingsWindowLanguageInputs;
 pub use splits_editor_window::SplitsEditorWindow;
 pub use text_prompt_dialog_window::TextPromptDialogWindow;
 
@@ -141,14 +144,12 @@ pub enum DialogButtonLabel {
 }
 
 impl DialogButtonLabel {
-    pub fn resolve(self) -> &'static str {
+    pub fn resolve(self, lang: livesplit_core::Lang) -> &'static str {
         match self {
-            Self::Ok => crate::localization::resolve_current(crate::localization::Label::Ok),
-            Self::Yes => crate::localization::resolve_current(crate::localization::Label::Yes),
-            Self::No => crate::localization::resolve_current(crate::localization::Label::No),
-            Self::Cancel => {
-                crate::localization::resolve_current(crate::localization::Label::Cancel)
-            }
+            Self::Ok => crate::localization::resolve(crate::localization::Label::Ok, lang),
+            Self::Yes => crate::localization::resolve(crate::localization::Label::Yes, lang),
+            Self::No => crate::localization::resolve(crate::localization::Label::No, lang),
+            Self::Cancel => crate::localization::resolve(crate::localization::Label::Cancel, lang),
         }
     }
 }

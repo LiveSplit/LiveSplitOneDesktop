@@ -1,10 +1,12 @@
 //! Image-selection button state, selected-image transport and widget presentation.
 //!
 //! Embedding windows consume selected images/errors and apply settings. Shared
-//! handles and button callbacks stay on the UI thread with caller-supplied fonts.
+//! handles and button callbacks stay on the UI thread with caller-supplied fonts
+//! and resolved language. Embedding windows rebuild row configuration on language
+//! changes; this widget never chooses a language or observes global preferences.
 
 use super::*;
-use crate::localization::{Label, resolve_current};
+use crate::localization::{Label, resolve};
 
 #[derive(Clone)]
 pub(in crate::windows) struct ImageSelectButtonHandle(
@@ -65,14 +67,16 @@ pub(super) struct ImageSelectButtonWidget {
     handle: ImageSelectButtonHandle,
     rect: Rect,
     cursor_position: Point,
+    lang: Lang,
 }
 
 impl ImageSelectButtonWidget {
-    pub(super) fn new(handle: ImageSelectButtonHandle) -> Self {
+    pub(super) fn new(handle: ImageSelectButtonHandle, lang: Lang) -> Self {
         Self {
             handle,
             rect: Rect::new_empty(),
             cursor_position: Point::new(-1.0, -1.0),
+            lang,
         }
     }
 
@@ -87,9 +91,9 @@ impl ImageSelectButtonWidget {
 
     fn label(&self) -> &'static str {
         if self.handle.image_id().is_empty() {
-            resolve_current(Label::ChooseImage)
+            resolve(Label::ChooseImage, self.lang)
         } else {
-            resolve_current(Label::ChangeImage)
+            resolve(Label::ChangeImage, self.lang)
         }
     }
 
@@ -128,7 +132,7 @@ impl<Message> Widget<Message> for ImageSelectButtonWidget {
                     return WidgetUpdate::none();
                 }
 
-                match choose_background_image() {
+                match choose_background_image(self.lang) {
                     Ok(Some(image)) => {
                         WidgetUpdate::redraw_if(self.handle.set_selected_image(image))
                     }
@@ -189,11 +193,11 @@ impl<Message> Widget<Message> for ImageSelectButtonWidget {
     }
 }
 
-fn choose_background_image() -> Result<Option<SettingsImage>, String> {
+fn choose_background_image(lang: Lang) -> Result<Option<SettingsImage>, String> {
     let Some(path) = rfd::FileDialog::new()
-        .set_title(resolve_current(Label::ChooseBackgroundImageTitle))
+        .set_title(resolve(Label::ChooseBackgroundImageTitle, lang))
         .add_filter(
-            resolve_current(Label::Image),
+            resolve(Label::Image, lang),
             &["png", "jpg", "jpeg", "bmp", "gif", "webp", "ico"],
         )
         .pick_file()
@@ -207,4 +211,39 @@ fn choose_background_image() -> Result<Option<SettingsImage>, String> {
 
 fn rect_contains(rect: Rect, point: Point) -> bool {
     point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
+}
+
+#[cfg(test)]
+mod tests {
+    //! Explicit row-language and selected-image transport checks. No chooser,
+    //! image decoding, desktop resources or global preference changes are used.
+
+    use super::*;
+    use crate::localization::SUPPORTED_LANGUAGES;
+
+    #[test]
+    fn supplied_language_labels_follow_image_state_and_preserve_error_delivery() {
+        for &lang in SUPPORTED_LANGUAGES {
+            let handle = ImageSelectButtonHandle::new(ImageId::default());
+            let widget = ImageSelectButtonWidget::new(handle.clone(), lang);
+            assert_eq!(widget.label(), resolve(Label::ChooseImage, lang));
+            // The model identifies encoded bytes without decoding them. This
+            // fixture only exercises selection transport, never image drawing.
+            let image = SettingsImage::new(b"fixture.image".to_vec().into(), SettingsImage::LARGE);
+            assert!(handle.set_selected_image(image.clone()));
+            assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
+            assert_eq!(handle.image_id(), *image.id());
+            assert_eq!(
+                handle.selected_image().as_ref().map(|image| *image.id()),
+                Some(*image.id())
+            );
+            handle.set_pending_error("fixture.error: 診断".into());
+            assert_eq!(
+                handle.take_pending_error().as_deref(),
+                Some("fixture.error: 診断")
+            );
+            assert!(handle.take_pending_error().is_none());
+            assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
+        }
+    }
 }

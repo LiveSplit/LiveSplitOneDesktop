@@ -13,11 +13,13 @@ use crate::{
     appearance::ThemePreference,
     auto_splitter_catalog::PreparationGate,
     config::SharedConfig,
+    localization::{AutomaticLanguage, LiveLanguage},
     shared_layout::SharedLayout,
     timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
     windows::{
-        AboutWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow, MainWindow, SettingsWindow,
-        SplitsEditorWindow, SumOfBestCleaningState, WindowWidget,
+        AboutWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow, MainWindow,
+        MainWindowLanguageInputs, SettingsWindow, SplitsEditorWindow, SumOfBestCleaningState,
+        WindowWidget,
     },
 };
 
@@ -43,6 +45,10 @@ pub fn run() -> GuiResult<()> {
 // and paint appearance are published before the window refresh callbacks.
 struct AppUiState {
     selected_language: Option<Lang>,
+    // Derived live view; only this preference owner can publish. Window readers
+    // never write preferences or keep the application alive through a cycle.
+    language: LiveLanguage,
+    automatic_language: AutomaticLanguage,
     selected_theme: ThemePreference,
     system_theme: Option<Theme>,
     startup_hardware_acceleration: bool,
@@ -87,6 +93,8 @@ struct LiveSplitOne {
 impl LiveSplitOne {
     fn new(preparation: PreparationGate) -> Self {
         let bootstrap = AppBootstrap::load();
+        let language = bootstrap.ui_state.language.reader();
+        let automatic_language = bootstrap.ui_state.automatic_language.clone();
         Self {
             background: None,
             config: bootstrap.config.clone(),
@@ -103,6 +111,10 @@ impl LiveSplitOne {
                 bootstrap.main_window_command_blocker.clone(),
                 bootstrap.pending_main_window_commands.clone(),
                 preparation,
+                MainWindowLanguageInputs {
+                    live: language,
+                    automatic: automatic_language,
+                },
             )),
             splits_editor: None,
             layout_editor: None,

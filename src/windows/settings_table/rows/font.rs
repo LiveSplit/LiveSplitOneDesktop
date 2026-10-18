@@ -23,7 +23,7 @@ pub(super) fn build_font_row<Message: Clone + 'static>(
     index: usize,
     value: Option<&SettingsFont>,
     apply_message: Message,
-    lang: Option<Lang>,
+    lang: Lang,
     fonts: Option<&FontContext>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let enabled = ToggleHandle::new(value.is_some());

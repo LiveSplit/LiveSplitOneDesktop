@@ -43,7 +43,7 @@ pub(super) fn build_hotkey_row<Message: 'static>(
     index: usize,
     value: Option<Hotkey>,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let handle = HotkeyButtonHandle::new(value, hotkey_display_resolver);
     let control = Row::new()
@@ -72,7 +72,7 @@ pub(super) fn build_optional_string_row<Message: Clone + 'static>(
     index: usize,
     value: Option<&str>,
     apply_message: Message,
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let enabled = ToggleHandle::new(value.is_some());
     let handle = setting_text_input_handle(
@@ -108,7 +108,7 @@ pub(super) fn build_comparison_row<Message: Clone + 'static>(
     index: usize,
     value: Option<&str>,
     comparisons: &[String],
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let mut items = vec![tr(Label::CurrentComparison, lang).to_owned()];
     let mut values = vec![None];
@@ -161,7 +161,7 @@ pub(super) fn build_custom_variable_row<Message: 'static>(
     index: usize,
     value: &str,
     custom_variables: &[String],
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     if custom_variables.is_empty() {
         return (
@@ -231,7 +231,7 @@ pub(super) fn build_optional_uint_row<Message: Clone + 'static>(
     index: usize,
     value: Option<u64>,
     apply_message: Message,
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let enabled = ToggleHandle::new(value.is_some());
     let handle = setting_text_input_handle(
@@ -267,7 +267,7 @@ pub(super) fn build_dropdown_row<Message: 'static>(
     index: usize,
     value: &Value,
     kind: DropdownSettingKind,
-    lang: Option<Lang>,
+    lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let handle = DropdownHandle::new(kind.labels(lang), kind.selected_index(value));
     (

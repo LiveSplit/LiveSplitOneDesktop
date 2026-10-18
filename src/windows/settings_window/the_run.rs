@@ -22,7 +22,7 @@ use crate::{
     the_run::TheRunSettings,
 };
 
-fn upload_key_link(lang: Option<Lang>) -> TooltipWidget<SettingsWindowAction> {
+fn upload_key_link(lang: Lang) -> TooltipWidget<SettingsWindowAction> {
     let mut style = link_style();
     style.padding_x = 4.0;
     style.padding_y = 4.0;
@@ -87,7 +87,7 @@ impl Controls {
         }
     }
 
-    pub fn sync_visibility(&self, lang: Option<Lang>) -> bool {
+    pub fn sync_visibility(&self, lang: Lang) -> bool {
         let present = !self.key.text().is_empty();
         if self.key_present.get() == present {
             return false;
@@ -97,7 +97,7 @@ impl Controls {
         true
     }
 
-    pub fn panel(&self, lang: Option<Lang>) -> Column<SettingsWindowAction> {
+    pub fn panel(&self, lang: Lang) -> Column<SettingsWindowAction> {
         self.key.with_field_mut(|field| {
             field.data.label = resolve(Label::TheRunGgUploadKey, lang).to_owned();
             field.data.show_text = resolve(Label::ShowText, lang);
@@ -110,7 +110,7 @@ impl Controls {
             .push(WidgetSlot::new(self.table.clone()))
     }
 
-    fn build_table(&self, lang: Option<Lang>) -> Table<SettingsWindowAction> {
+    fn build_table(&self, lang: Lang) -> Table<SettingsWindowAction> {
         let mut table = Table::new().push_row(
             general_label_cell(
                 resolve(Label::TheRunGgUploadKey, lang),
@@ -199,7 +199,7 @@ mod tests {
     #[test]
     fn optional_rows_take_no_space_and_changes_preserve_key_focus() {
         let controls = Controls::new(TheRunSettings::default());
-        let lang = Some(Lang::English);
+        let lang = Lang::English;
         let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
         let mut panel = controls.panel(lang);
         let empty_height = panel.measure(&fonts, 520.0).unwrap().height;

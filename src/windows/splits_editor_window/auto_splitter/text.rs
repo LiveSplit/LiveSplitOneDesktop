@@ -1,7 +1,7 @@
 //! Owns the existing auto-splitter text chrome and handle constructors.
 //! Settings conversion, runtime writes and row layout stay elsewhere. Callers
-//! supply content/placeholders and keep handles on the UI thread; the default
-//! file-setting placeholder continues through application localization.
+//! supply content, placeholders and resolved language and keep handles on the UI
+//! thread. These constructors do not choose preferences or write runtime settings.
 
 use livesplit_gui::{
     text_input::{TextInput, TextInputStyle},
@@ -9,7 +9,8 @@ use livesplit_gui::{
 };
 
 use super::super::auto_splitter_path_input_style;
-use crate::localization::{Label, resolve_current};
+use crate::localization::{Label, resolve};
+use livesplit_core::Lang;
 
 #[derive(Clone)]
 pub(in crate::windows::splits_editor_window) struct AutoSplitterSettingTextChrome {
@@ -33,9 +34,10 @@ impl TextInputChrome for AutoSplitterSettingTextChrome {
 
 pub(in crate::windows::splits_editor_window) fn auto_splitter_setting_text_input_handle(
     text: String,
+    lang: Lang,
 ) -> TextInputHandle<AutoSplitterSettingTextChrome> {
     auto_splitter_compact_text_input_handle(
-        resolve_current(Label::AutoSplitterDefaultPlaceholder),
+        resolve(Label::AutoSplitterDefaultPlaceholder, lang),
         text,
     )
 }

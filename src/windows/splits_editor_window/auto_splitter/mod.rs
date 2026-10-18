@@ -26,6 +26,8 @@ mod values;
 mod workflow;
 
 #[cfg(test)]
+mod presentation_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod text_setting_tests;

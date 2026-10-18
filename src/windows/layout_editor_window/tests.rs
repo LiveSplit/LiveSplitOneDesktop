@@ -1,0 +1,182 @@
+//! Windowless language and command coverage for the real layout-editor tree.
+//!
+//! Fixtures own their layouts, timers, fonts and language publishers. Native
+//! windows, persistence, popup effects and global preference publication stay out
+//! of these tests; refreshes follow the application's existing callback contract.
+
+use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
+use livesplit_gui::{
+    accesskit::{Action, ActionRequest, Role, TreeId},
+    skia_safe::FontMgr,
+    winit::dpi::LogicalSize,
+};
+
+use super::*;
+use crate::{
+    localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+    windows::{AppCommand, WindowWidget},
+};
+
+pub(super) fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEditorWindow {
+    let mut run = Run::new();
+    run.push_segment(Segment::new("fixture.segment"));
+    let timer = Timer::new(run)
+        .expect("the fixture contains a valid segment")
+        .into_shared();
+    LayoutEditorWindow::new(
+        SharedLayout::new(
+            Layout::default_layout(Lang::English),
+            LogicalSize::new(300.0, 500.0),
+        ),
+        timer,
+        Some(fonts.clone()),
+        language.reader(),
+    )
+}
+
+#[test]
+fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut language = LiveLanguage::new(Lang::English);
+    let mut editor = window(&language, &fonts);
+    // Use production default dimensions without creating a native surface.
+    let initial = editor
+        .accessibility_tree("fixture", &fonts, 500.0, 700.0)
+        .expect("the editor lays out using embedded fonts")
+        .into_parts();
+    let focused = initial
+        .0
+        .nodes
+        .iter()
+        .find(|(_, node)| {
+            node.role() == Role::Button
+                && node.label() == Some(resolve(Label::Cancel, Lang::English))
+        })
+        .expect("the editor has a cancel button")
+        .0;
+    editor.handle_accessibility_action(
+        &initial.1[&focused],
+        &ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node: focused,
+            data: None,
+        },
+    );
+    let independent_language = LiveLanguage::new(Lang::Japanese);
+    let independent = window(&independent_language, &fonts);
+
+    for &lang in SUPPORTED_LANGUAGES {
+        language.set(lang);
+        editor.theme_changed();
+        assert_eq!(
+            editor.definition(None).attributes.title,
+            resolve(Label::LayoutEditorTitle, lang)
+        );
+        assert_eq!(
+            editor.settings_tab.items(),
+            [
+                resolve(Label::Layout, lang),
+                resolve(Label::Component, lang)
+            ]
+        );
+        let state = editor.editor_state();
+        let oracle = LayoutEditor::new(Layout::default_layout(Lang::English))
+            .expect("the default layout is non-empty");
+        let expected = oracle.state(&mut ImageCache::new(), lang);
+        assert_eq!(state.components, expected.components);
+        let (tree, paths) = editor
+            .accessibility_tree("fixture", &fonts, 500.0, 700.0)
+            .expect("the editor lays out using embedded fonts")
+            .into_parts();
+        assert_eq!(tree.focus, focused);
+        assert_eq!(paths[&focused], initial.1[&focused]);
+        for label in [
+            Label::AddComponent,
+            Label::RemoveComponent,
+            Label::DuplicateComponent,
+            Label::MoveComponentUp,
+            Label::MoveComponentDown,
+            Label::Ok,
+            Label::Cancel,
+        ] {
+            assert!(
+                tree.nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(resolve(label, lang)))
+            );
+        }
+        for field in &expected.general_settings.fields {
+            assert!(
+                tree.nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(field.text.as_ref()))
+            );
+        }
+        for (label, apply) in [(Label::Ok, true), (Label::Cancel, false)] {
+            let id = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button && node.label() == Some(resolve(label, lang))
+                })
+                .expect("the translated footer button retains its action")
+                .0;
+            let update = editor.handle_accessibility_action(
+                &paths[&id],
+                &ActionRequest {
+                    action: Action::Click,
+                    target_tree: TreeId::ROOT,
+                    target_node: id,
+                    data: None,
+                },
+            );
+            assert!(
+                matches!(update.message, Some(AppCommand::CloseLayoutEditor { apply: actual }) if actual == apply)
+            );
+        }
+        assert_eq!(
+            independent.definition(None).attributes.title,
+            resolve(Label::LayoutEditorTitle, Lang::Japanese)
+        );
+    }
+    language.set(Lang::English);
+    editor.theme_changed();
+    assert_eq!(
+        editor.settings_tab.items(),
+        [
+            resolve(Label::Layout, Lang::English),
+            resolve(Label::Component, Lang::English)
+        ]
+    );
+}
+
+#[test]
+fn command_payloads_and_component_selection_survive_language_refresh() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut language = LiveLanguage::new(Lang::English);
+    let mut editor = window(&language, &fonts);
+    let count = editor.editor_state().components.len();
+    let duplicate =
+        LayoutEditorAction::new(LayoutEditorCommand::DuplicateComponent, language.reader());
+    editor.handle_action(duplicate);
+    assert_eq!(editor.editor_state().components.len(), count + 1);
+    let selected = editor.editor_state().selected_component;
+    for &lang in SUPPORTED_LANGUAGES {
+        language.set(lang);
+        editor.theme_changed();
+        let state = editor.editor_state();
+        assert_eq!(state.selected_component, selected);
+        assert_eq!(editor.component_list.selected(), Some(selected as usize));
+        let target = 0;
+        editor.handle_action(LayoutEditorAction::new(
+            LayoutEditorCommand::MoveComponentTo(target),
+            language.reader(),
+        ));
+        assert_eq!(editor.editor_state().selected_component, target as u32);
+        editor.handle_action(LayoutEditorAction::new(
+            LayoutEditorCommand::MoveComponentTo(selected as usize),
+            language.reader(),
+        ));
+    }
+}

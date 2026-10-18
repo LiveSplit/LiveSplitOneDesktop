@@ -2,16 +2,15 @@
 //! Individual row selection/painting and viewport scrolling live in sibling
 //! modules. Snapshot identities must index the caller's segment/group handles;
 //! presentation row positions are kept separate from those semantic identities.
-
-use std::{cell::RefCell, rc::Rc};
+//! The caller's UI-thread language reader travels with emitted widget actions;
+//! cloning it occurs only during construction or event delivery, never drawing.
 
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Point, Rect},
     widgets::{
-        Column, PopupMenuHandle, Widget, WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle,
-        WidgetUpdate,
+        Column, Widget, WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate,
     },
     winit::{
         cursor::CursorIcon,
@@ -25,6 +24,7 @@ use super::{
     SegmentsTableInputs, SelectedSegmentHandle, SplitsEditorAction, TableRowInputs,
     row::SegmentsTableRowWidget,
 };
+use crate::localization::LanguageHandle;
 
 // FIXME: This custom segment table duplicates a lot of behavior that belongs in
 // the generic GUI framework: scroll hit testing, keyboard focus movement,
@@ -33,6 +33,7 @@ use super::{
 // editor provide only row data, cell widgets, and run-editor-specific commands.
 pub(super) struct SegmentsTableBodyWidget {
     root: Column<SplitsEditorAction>,
+    language: LanguageHandle,
     row_handles: Vec<WidgetSlotHandle<SplitsEditorAction>>,
     cell_handles: Vec<Vec<WidgetSlotHandle<SplitsEditorAction>>>,
     row_indices: Vec<EditorRowTarget>,
@@ -49,9 +50,8 @@ impl SegmentsTableBodyWidget {
         inputs: SegmentsTableInputs<'_>,
         hovered_row: HoveredSegmentRowHandle,
         selected_segment: SelectedSegmentHandle,
-        segment_icon_menu: PopupMenuHandle,
-        segment_icon_menu_source: PopupSourceId,
-        segment_icon_menu_row: Rc<RefCell<Option<EditorRowTarget>>>,
+        segment_icon_menu: super::SegmentIconMenuHandles,
+        language: LanguageHandle,
     ) -> Self {
         let mut root = Column::new().spacing(0.0);
         let mut row_handles = Vec::with_capacity(data.rows.len());
@@ -72,8 +72,7 @@ impl SegmentsTableBodyWidget {
                     }
                 },
                 segment_icon_menu.clone(),
-                segment_icon_menu_source.clone(),
-                segment_icon_menu_row.clone(),
+                language.clone(),
             );
             let row_handle = WidgetSlotHandle::new(row_widget);
             root = root.push(WidgetSlot::new(row_handle.clone()));
@@ -84,6 +83,7 @@ impl SegmentsTableBodyWidget {
 
         Self {
             root,
+            language,
             row_handles,
             cell_handles,
             row_indices,
@@ -237,7 +237,9 @@ impl Widget<SplitsEditorAction> for SegmentsTableBodyWidget {
 
             if move_up || move_down {
                 if let Some(target_row_index) = self.move_focus_vertical(move_up) {
-                    return WidgetUpdate::redraw_with(target_row_index.select());
+                    return WidgetUpdate::redraw_with(
+                        target_row_index.select().with_language(&self.language),
+                    );
                 }
 
                 return WidgetUpdate::none();
