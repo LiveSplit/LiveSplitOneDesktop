@@ -1,9 +1,9 @@
 //! Runner initialization and winit lifecycle/event callbacks.
 //!
 //! Window, popup and frame methods are grouped in child modules, while storage
-//! stays in application. Callbacks retain their original sequencing, including
-//! wake publication/dispatch and the unresolved parent-first bulk teardown (I1).
-//! This namespace split does not create new services or change resource ownership.
+//! stays in application. Callbacks coordinate wake publication and event dispatch.
+//! Bulk teardown releases ordinary-window storage before popup storage; native
+//! parent lifetime safety for that ordering remains unresolved.
 
 mod frames;
 mod popup_focus;

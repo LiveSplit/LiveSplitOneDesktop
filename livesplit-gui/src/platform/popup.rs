@@ -2,7 +2,8 @@
 //!
 //! Backends choose native placement and initial-focus policy without owning
 //! content, windows or hierarchy transitions. Callers retain UI-thread native
-//! handles and preserve creation/show/hide order; I1's lifetime question remains.
+//! handles and preserve creation/show/hide order. Native parent lifetime safety
+//! during bulk teardown remains unresolved.
 
 pub(crate) use super::popup_backend::{
     apply_platform_popup_attributes, apply_popup_window_appearance, hide_popup_window,

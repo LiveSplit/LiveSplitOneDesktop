@@ -3,8 +3,8 @@
 //! Signatures, value extraction and row construction live in private submodules;
 //! embedding windows still own apply/rebuild workflows and dynamic run context.
 //! Preserve field order between descriptions, rows and binding indices. Existing
-//! child widgets retain their parent import bindings and UI-thread handles during
-//! this relocation; localized labels and caller-provided content are unchanged.
+//! child widgets receive localized labels and caller-provided content, and retain
+//! their UI-thread handles for value extraction.
 
 mod background;
 mod binding;

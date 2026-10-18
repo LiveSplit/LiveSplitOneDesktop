@@ -1,6 +1,6 @@
 //! Owns existing main-window reset/save/open/exit prompt continuations.
 //! Command translation, actual file/timer mutations and dialog construction stay
-//! elsewhere; explicit testable workflow objects remain later work under the FIXME.
+//! elsewhere; this module sequences their confirmation and completion callbacks.
 //! UI-thread callers preserve confirmation, reset-completion, event and save ordering.
 
 use livesplit_core::event;

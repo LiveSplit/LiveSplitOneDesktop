@@ -6,8 +6,8 @@
 pub(crate) fn system_locale() -> Option<String> {
     use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
 
-    // Preserve the existing capacity, measured in UTF-16 units including the
-    // trailing NUL; moving the detector must not alter native failure behavior.
+    // Capacity is measured in UTF-16 code units, including the trailing NUL.
+    // A result without a nonempty name is handled as an unavailable observation.
     const LOCALE_NAME_CAPACITY: i32 = 85;
 
     let mut buffer = [0u16; LOCALE_NAME_CAPACITY as usize];

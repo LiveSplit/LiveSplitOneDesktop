@@ -33,9 +33,8 @@ mod text_setting_tests;
 // The auto splitter tab is the other major self-contained feature area in this
 // window: it owns runtime-backed editor state, settings binding reuse, the
 // path-picker controls, and the reconstruction of the runtime's flat settings
-// list into a nested disclosure UI. Keeping those responsibilities together
-// makes the main window shell much easier to read and will let us later decide
-// whether this wants to become its own reusable editor component.
+// list into a nested disclosure UI. The window shell coordinates tabs, while this
+// component keeps the runtime's values and the controls that edit them together.
 
 pub(super) struct AutoSplitterSettingsEditor {
     pub(super) active_runtime_path: Option<PathBuf>,

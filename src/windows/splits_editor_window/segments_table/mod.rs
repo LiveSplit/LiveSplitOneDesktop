@@ -2,8 +2,8 @@
 //! Run-editor mutations and window workflows remain with the editor/controller; this
 //! module only publishes their existing actions. Callers supply UI-thread-confined
 //! handles indexed by the semantic segment/group identities in the core snapshot.
-//! The original boundary rationale below predates this namespace split: the whole
-//! table still belongs to this feature, with generic-framework extraction deferred.
+//! The table's comparison cells and scrolling geometry share editor-specific state
+//! rather than exposing those domain dependencies through generic GUI controls.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -35,11 +35,10 @@ mod scroll;
 // This module intentionally owns the entire custom segment-table stack:
 // header, rows, icon/comparison cells, and the nested scroll panel that keeps
 // the header fixed while the body scrolls. Keeping those widgets together makes
-// the remaining shell read like "choose the active tab and build it", while
-// also preserving an obvious future extraction target into `livesplit-gui`.
-// The table code is still highly bespoke, so splitting it across multiple
-// smaller files today would make the current refactor noisier without creating
-// better boundaries yet.
+// the window shell responsible for choosing the active tab and building it.
+// These widgets share editor-specific row identity, comparison-cell state and
+// scrolling geometry, so they remain together rather than coupling generic GUI
+// controls to the editor's domain model.
 
 #[derive(Clone)]
 struct SegmentsTableData {

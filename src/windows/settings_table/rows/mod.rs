@@ -3,7 +3,7 @@
 //! Basic, font and color builders own their control trees; bindings own extraction
 //! and embedding windows own apply/rebuild workflows. Keep descriptions, returned
 //! rows and binding indices in the same order, with caller-provided messages,
-//! language and dynamic context. This relocation preserves the existing cell styles.
+//! language, styles and dynamic context.
 
 mod basic;
 mod colors;

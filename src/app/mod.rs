@@ -1,8 +1,8 @@
 //! Owns application storage, construction and the public startup entry point.
 //! Private child impls retain the existing preference, workflow, command, window
 //! and framework-adapter responsibilities. Callers run this shell on the UI thread;
-//! dependency wiring, field/drop order and the explicit logical ownership maps stay
-//! unchanged while later phases redesign services and lifecycle contracts.
+//! dependency wiring, field/drop order and the explicit logical ownership maps
+//! determine startup, close ordering and propagation between live windows.
 
 use std::collections::HashMap;
 

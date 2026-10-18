@@ -7,7 +7,7 @@ pub mod accessibility;
 mod application;
 mod background;
 pub use background::{BackgroundExecutor, BackgroundTask};
-mod drawing;
+pub mod drawing;
 mod error;
 pub use error::GuiResult;
 mod frame;

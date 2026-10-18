@@ -1,9 +1,9 @@
-use super::*;
+//! Splits-editor visual configuration shared by its feature controls.
+//!
+//! These pure factories select colors and metrics, not editing or workflow state.
+//! Callers construct styles on the UI thread using the current appearance policy.
 
-// Styling is one of the easiest parts of this file to separate because these
-// helpers are pure view configuration. Keeping them in one place makes later
-// structural refactors less noisy, as moving behavior no longer requires
-// dragging dozens of visual-tuning functions through unrelated patches.
+use super::*;
 
 pub(super) const SPLITS_EDITOR_TAB_VERTICAL_PADDING: f32 = 12.0;
 

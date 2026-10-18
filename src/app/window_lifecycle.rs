@@ -1,7 +1,6 @@
 //! Owns existing window lookup, logical ownership, close/teardown and widget dispatch.
-//! Command/workflow decisions and native framework callbacks remain elsewhere; this
-//! is a namespace split rather than the later window-registry design. UI-thread calls
-//! preserve current recursion/removal order, idempotent close acknowledgment, modal
+//! Command/workflow decisions and native framework callbacks remain elsewhere.
+//! UI-thread calls preserve recursion/removal order, idempotent close acknowledgment, modal
 //! blocking, topmost restoration and per-editor cleanup/publication behavior.
 
 use livesplit_gui::{

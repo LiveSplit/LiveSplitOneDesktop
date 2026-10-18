@@ -1,10 +1,9 @@
 //! Popup commands, content implementations and existing native-window policy.
 //!
 //! Widgets enqueue requests; the application runner owns native windows, drains
-//! commands and resolves focus/teardown. This tree preserves that protocol during
-//! relocation; native chrome, placement and initial-focus classification delegate
-//! to platform/popup. Hierarchy transitions and content dispatch remain here;
-//! explicit effects, a content trait and further backend isolation are later work.
+//! commands and resolves focus/teardown. Native chrome, placement and initial-focus
+//! classification delegate to platform/popup. Hierarchy transitions and content
+//! dispatch remain here; content must not interpret native handles itself.
 //! Runtime entry points are re-exported here so callers retain their current paths.
 
 mod color_picker;

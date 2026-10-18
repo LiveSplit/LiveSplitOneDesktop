@@ -5,7 +5,7 @@
 //! Native operations stay on the UI
 //! thread. Storage and field order remain here to preserve ownership/drop order
 //! and access from the existing desktop harness without exposing runner fields.
-//! The inherited globals remain until their explicit-context migration.
+//! Shared globals provide wake publication and font lookup to existing callers.
 
 mod accessibility_bridge;
 mod runner;

@@ -1,9 +1,9 @@
 //! Portable popup chrome, parent attributes and visibility operations.
 //!
 //! Callers own content, placement, focus and native windows on their UI thread.
-//! Parent/native handles must remain valid; the inherited parent-retention claim
-//! remains unresolved on bulk teardown (REFACTOR_PLAN.md, I1). This relocation
-//! does not establish lifetime safety or change teardown.
+//! Parent/native handles must remain valid. Parent retention remains unresolved
+//! when bulk teardown releases ordinary-window storage before popup storage;
+//! this backend does not establish that lifetime safety.
 
 use winit::{
     raw_window_handle::RawWindowHandle,

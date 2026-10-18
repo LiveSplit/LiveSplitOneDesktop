@@ -1,10 +1,10 @@
 //! Windows popup chrome, native attributes and visibility operations.
 //!
 //! The window and runner layers decide when these operations run. Native handles
-//! must remain valid on the UI thread. The parent-retention claim in the inherited
-//! helper is unresolved on bulk teardown (REFACTOR_PLAN.md, I1); moving it does not
-//! establish safety or alter teardown. Content, placement and focus policy remain
-//! with callers; this backend owns no windows or popup hierarchy.
+//! must remain valid on the UI thread. Parent retention remains unresolved when
+//! bulk teardown releases ordinary-window storage before popup storage. This
+//! backend does not establish that lifetime safety. Content, placement and focus
+//! policy remain with callers; this backend owns no windows or popup hierarchy.
 
 use winit::{
     raw_window_handle::RawWindowHandle,
