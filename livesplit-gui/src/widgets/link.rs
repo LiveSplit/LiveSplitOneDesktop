@@ -1,5 +1,12 @@
+//! Link interaction, accessibility, layout and painting.
+//!
+//! Callers supply content and style data. Palette policy and the shared style
+//! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
+
+pub use crate::style_model::{LinkColors, LinkStyle};
+
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, Color, FontMgr, Paint, Point, Rect};
+use skia_safe::{Canvas, FontMgr, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
@@ -16,33 +23,6 @@ use super::{
     ButtonData, IconWidget, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
     text::{build_paragraph, measure_text},
 };
-
-#[derive(Clone, Copy)]
-pub struct LinkColors {
-    pub text: Color,
-    pub hover_text: Color,
-    pub disabled_text: Color,
-    pub focused_border: Color,
-}
-
-#[derive(Clone)]
-pub struct LinkStyle {
-    pub font_size: f32,
-    pub padding_x: f32,
-    pub padding_y: f32,
-    pub border_radius: f32,
-    pub focused_border_width: f32,
-    pub min_width: f32,
-    pub min_height: f32,
-    pub font_families: &'static [&'static str],
-    pub colors: LinkColors,
-}
-
-impl Default for LinkStyle {
-    fn default() -> Self {
-        crate::theme::link_style()
-    }
-}
 
 #[derive(Clone, Copy)]
 struct LinkLayout {

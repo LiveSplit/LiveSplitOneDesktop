@@ -1,3 +1,10 @@
+//! Text-block layout, paragraph painting and rendering alignment conversion.
+//!
+//! Callers supply content and style data. Palette policy and the shared style
+//! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
+
+pub use crate::style_model::{TextBlockAlign, TextBlockStyle};
+
 use accesskit::{Node, NodeId, Role};
 use skia_safe::{Canvas, Color, FontMgr, Point, Rect, textlayout::TextAlign};
 use unicode_segmentation::UnicodeSegmentation;
@@ -12,36 +19,12 @@ use super::{
     text::{build_paragraph, build_paragraph_aligned, measure_text},
 };
 
-#[derive(Clone, Copy, Default)]
-pub enum TextBlockAlign {
-    #[default]
-    Start,
-    Center,
-}
-
 impl TextBlockAlign {
     const fn to_skia(self) -> TextAlign {
         match self {
             Self::Start => TextAlign::Left,
             Self::Center => TextAlign::Center,
         }
-    }
-}
-
-#[derive(Clone)]
-pub struct TextBlockStyle {
-    pub font_size: f32,
-    pub font_families: &'static [&'static str],
-    pub color: Color,
-    pub italic_hint: bool,
-    pub bold_hint: bool,
-    pub wrap: bool,
-    pub align: TextBlockAlign,
-}
-
-impl Default for TextBlockStyle {
-    fn default() -> Self {
-        crate::theme::body_text_style()
     }
 }
 

@@ -1,8 +1,10 @@
 //! Vector icons, mostly from Lucide (see `../LICENSE-LUCIDE`).
 //!
 //! Each icon names its Lucide source or documents custom geometry and adaptations.
+//! This module owns immutable catalog data and attribution, not widgets or parsing;
+//! both catalog and renderer use the lower static geometry model.
 
-use crate::widgets::{IconDefinition, IconElement};
+use crate::icon_model::{IconDefinition, IconElement};
 
 /// Lucide: `eye`.
 pub const EYE_ICON: IconDefinition = IconDefinition::new(&[

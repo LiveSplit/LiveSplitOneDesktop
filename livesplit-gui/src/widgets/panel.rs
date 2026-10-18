@@ -1,56 +1,11 @@
-use skia_safe::{Canvas, Color, Paint, Point, Rect};
+//! Scrollable-panel geometry, chrome painting and scrollbar hit testing.
+//!
+//! Callers supply content and style data. Palette policy and the shared style
+//! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Insets {
-    pub left: f32,
-    pub right: f32,
-    pub top: f32,
-    pub bottom: f32,
-}
+pub use crate::style_model::{Insets, PanelStyle};
 
-impl Insets {
-    pub const fn all(value: f32) -> Self {
-        Self {
-            left: value,
-            right: value,
-            top: value,
-            bottom: value,
-        }
-    }
-
-    pub const fn symmetric(horizontal: f32, vertical: f32) -> Self {
-        Self {
-            left: horizontal,
-            right: horizontal,
-            top: vertical,
-            bottom: vertical,
-        }
-    }
-}
-
-#[derive(Clone)]
-pub struct PanelStyle {
-    pub background: Color,
-    pub fill: Color,
-    pub shadow: Color,
-    pub viewport_padding: f32,
-    pub content_padding: Insets,
-    pub border_radius: f32,
-    pub shadow_offset: Point,
-    pub scrollbar_track: Color,
-    pub scrollbar_thumb: Color,
-    pub scrollbar_width: f32,
-    pub scrollbar_margin: f32,
-    pub scrollbar_radius: f32,
-    pub scrollbar_min_thumb_height: f32,
-    pub scrollbar_gutter: f32,
-}
-
-impl Default for PanelStyle {
-    fn default() -> Self {
-        crate::theme::panel_style()
-    }
-}
+use skia_safe::{Canvas, Paint, Point, Rect};
 
 #[derive(Clone, Copy)]
 struct ScrollbarLayout {

@@ -4,33 +4,21 @@
 //! Events, focus, accessibility, frame requests, IME and cursor queries are forwarded
 //! to the child. Measurement reports the available width and the child's height plus
 //! padding; layout insets the child and drawing adds card chrome.
+//!
+//! Callers supply the child and style; the shared style data and palette policy
+//! live elsewhere. The child and its forwarded operations remain on the UI thread.
+
+pub use crate::style_model::CardStyle;
 
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, FontMgr, Point, Rect};
+use skia_safe::{Canvas, FontMgr, Rect};
 use winit::cursor::CursorIcon;
 
 use crate::{
     AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_round_rect_stroke,
-    widgets::{Insets, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
 };
-
-#[derive(Clone)]
-pub struct CardStyle {
-    pub fill: skia_safe::Color,
-    pub border: skia_safe::Color,
-    pub shadow: skia_safe::Color,
-    pub border_radius: f32,
-    pub border_width: f32,
-    pub padding: Insets,
-    pub shadow_offset: Point,
-}
-
-impl Default for CardStyle {
-    fn default() -> Self {
-        crate::theme::card_style()
-    }
-}
 
 pub struct Card<Message> {
     style: CardStyle,
