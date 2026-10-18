@@ -1,3 +1,9 @@
+//! Local hotkey recording/clearing controls and their shared selection handles.
+//!
+//! This module does not register global hotkeys or apply settings. Embedding
+//! windows read selections and supply display resolution, fonts and messages;
+//! keep handle access and event dispatch on the UI thread.
+
 use super::*;
 
 #[derive(Clone)]
@@ -179,21 +185,17 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
         self.handle.set_recording(false)
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
         let style = self.button_style();
         let label = self.button_label();
-        let button = measure_button(font_manager, &style, &label);
+        let button = measure_button(fonts, &style, &label);
         Ok(WidgetMeasure {
             width: button.width.min(available_width.max(button.width)),
             height: button.height,
         })
     }
 
-    fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         Ok(())
     }
@@ -201,7 +203,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
     fn draw(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         _caret_visible: bool,
     ) -> GuiResult<()> {
         let style = self.button_style();
@@ -212,7 +214,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
         let label = self.button_label();
         draw_button(
             canvas,
-            font_manager,
+            fonts,
             &style,
             ButtonProps {
                 label: &label,
@@ -299,18 +301,14 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
         }
     }
 
-    fn measure(
-        &mut self,
-        _font_manager: &FontMgr,
-        _available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure {
             width: Self::CLEAR_WIDTH,
             height: Self::CLEAR_WIDTH,
         })
     }
 
-    fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         Ok(())
     }
@@ -318,13 +316,13 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
     fn draw(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         _caret_visible: bool,
     ) -> GuiResult<()> {
         if self.visible() {
             draw_hotkey_clear_icon(
                 canvas,
-                font_manager,
+                fonts,
                 self.rect,
                 self.contains(self.cursor_position),
             );
@@ -353,7 +351,7 @@ fn draw_recording_dot(canvas: &Canvas, rect: Rect) {
     );
 }
 
-fn draw_hotkey_clear_icon(canvas: &Canvas, font_manager: &FontMgr, rect: Rect, hovered: bool) {
+fn draw_hotkey_clear_icon(canvas: &Canvas, fonts: &FontContext, rect: Rect, hovered: bool) {
     let mut icon = IconWidget::from_definition(&TRASH_ICON)
         .expect("trash icon definition should be valid")
         .with_style(IconStyle {
@@ -367,8 +365,8 @@ fn draw_hotkey_clear_icon(canvas: &Canvas, font_manager: &FontMgr, rect: Rect, h
             // Scale the stroke with the icon when the available space shrinks.
             ..IconStyle::default()
         });
-    let _ = <IconWidget as Widget<()>>::layout(&mut icon, font_manager, rect);
-    let _ = <IconWidget as Widget<()>>::draw(&mut icon, canvas, font_manager, false);
+    let _ = <IconWidget as Widget<()>>::layout(&mut icon, fonts, rect);
+    let _ = <IconWidget as Widget<()>>::draw(&mut icon, canvas, fonts, false);
 }
 
 fn rect_contains(rect: Rect, point: Point) -> bool {

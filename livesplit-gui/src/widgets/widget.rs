@@ -1,8 +1,15 @@
+//! Widget event, measurement, rendering and focus/accessibility contracts.
+//!
+//! Implementations own local control behavior; the runtime owns native windows and
+//! frame delivery. Callers borrow their UI-thread fonts and owner windows only for
+//! each call, retaining one font-resource domain for a widget tree's cached layout.
+
 use crate::FrameRequest;
 use std::time::Instant;
 
+use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, FontMgr, Point, Rect};
+use skia_safe::{Canvas, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
@@ -164,22 +171,18 @@ pub trait Widget<Message = ()> {
         FrameRequest::default()
     }
 
-    fn measure(
-        &mut self,
-        _font_manager: &FontMgr,
-        _available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure::default())
     }
 
-    fn layout(&mut self, _font_manager: &FontMgr, _rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, _fonts: &FontContext, _rect: Rect) -> GuiResult<()> {
         Ok(())
     }
 
     fn draw(
         &mut self,
         _canvas: &Canvas,
-        _font_manager: &FontMgr,
+        _fonts: &FontContext,
         _caret_visible: bool,
     ) -> GuiResult<()> {
         Ok(())
@@ -188,12 +191,12 @@ pub trait Widget<Message = ()> {
     fn render(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
         state: RenderState,
     ) -> GuiResult<()> {
-        self.layout(font_manager, Rect::from_xywh(0.0, 0.0, width, height))?;
+        self.layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
         // Replaced widgets and geometry changes cannot depend on a future OS
         // mouse move. Re-hit-test the final layout before drawing this frame.
         // A dedicated event avoids restarting drags or changing text selections
@@ -209,7 +212,7 @@ pub trait Widget<Message = ()> {
             update.message.is_none(),
             "pointer refresh must not emit actions"
         );
-        self.draw(canvas, font_manager, state.caret_visible)
+        self.draw(canvas, fonts, state.caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {

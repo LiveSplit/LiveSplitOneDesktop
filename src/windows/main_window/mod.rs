@@ -13,7 +13,7 @@ use livesplit_core::{
     HotkeySystem, SharedTimer, Timer, auto_splitting, layout::LayoutState, settings::ImageCache,
 };
 use livesplit_gui::{
-    PopupSourceId,
+    FontContext, PopupSourceId,
     skia_safe::Point,
     widgets::{PopupMenuEntry, PopupMenuHandle},
     winit::{dpi::LogicalSize, keyboard::ModifiersState, window::ResizeDirection},
@@ -47,6 +47,7 @@ type AutoSplitterLoad = livesplit_gui::BackgroundTask<
 pub struct MainWindow {
     background: Option<livesplit_gui::BackgroundExecutor>,
     catalog_service: crate::auto_splitter_catalog::CatalogService,
+    auto_splitter_preparation: crate::auto_splitter_catalog::PreparationGate,
     auto_splitter_load: Option<AutoSplitterLoad>,
     catalog_warmup: Option<livesplit_gui::BackgroundTask<()>>,
     config: SharedConfig,
@@ -70,6 +71,9 @@ pub struct MainWindow {
     context_menu_source: PopupSourceId,
     initial_resize_sync_pending: bool,
     pending_programmatic_resize: Option<LogicalSize<f64>>,
+    // Sizing can run outside drawing, so it retains the same validated font context
+    // supplied by the runtime rather than consulting an ambient current runtime.
+    fonts: Option<FontContext>,
 }
 
 impl MainWindow {
@@ -79,6 +83,7 @@ impl MainWindow {
         config: SharedConfig,
         command_blocker: MainWindowCommandBlocker,
         pending_commands: PendingMainWindowCommandQueue,
+        preparation: crate::auto_splitter_catalog::PreparationGate,
     ) -> Self {
         let timer = Arc::new(RwLock::new(timer));
         let command_sink =
@@ -95,6 +100,7 @@ impl MainWindow {
         Self {
             background: None,
             catalog_service: crate::auto_splitter_catalog::CatalogService::default(),
+            auto_splitter_preparation: preparation,
             auto_splitter_load: None,
             catalog_warmup: None,
             config,
@@ -118,6 +124,7 @@ impl MainWindow {
             context_menu_source: PopupSourceId::new(),
             initial_resize_sync_pending: true,
             pending_programmatic_resize: None,
+            fonts: None,
         }
     }
 
@@ -126,6 +133,11 @@ impl MainWindow {
         // definition keeps reading the current preference, so applying settings
         // during suspension also determines what is restored afterwards.
         self.always_on_top_suspended = suspended;
+    }
+
+    /// Supply the runtime's validated font context once, before window callbacks.
+    pub(crate) fn set_fonts(&mut self, fonts: FontContext) {
+        self.fonts = Some(fonts);
     }
 
     pub fn shared_timer(&self) -> SharedTimer {

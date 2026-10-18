@@ -18,9 +18,9 @@ mod splits_editor_window;
 mod text_prompt_dialog_window;
 
 use livesplit_gui::{
-    AccessibilityTreeState, GuiResult, ImeCursorArea, WindowDefinition, WindowKey,
+    AccessibilityTreeState, FontContext, GuiResult, ImeCursorArea, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
-    skia_safe::{Canvas, FontMgr},
+    skia_safe::Canvas,
     widgets::{WidgetEvent, WidgetUpdate},
     winit::{cursor::CursorIcon, dpi::LogicalSize, window::Theme},
 };
@@ -30,10 +30,7 @@ use livesplit_core::{
     run::editor::cleaning::{CleanUp as SumOfBestCleanUp, SumOfBestCleaner},
 };
 
-use crate::{
-    appearance::{ThemePreference, current_theme_preference},
-    timer_command_sink::ResetRequestCompletion,
-};
+use crate::{appearance::ThemePreference, timer_command_sink::ResetRequestCompletion};
 
 pub use crate::platform::window_icon::with_main_window_icon;
 pub use about_window::AboutWindow;
@@ -270,7 +267,10 @@ pub enum AppCommand {
 }
 
 pub trait WindowWidget {
-    fn definition(&self) -> WindowDefinition;
+    /// Describe the window using the application's live native-theme input.
+    /// `None` follows the OS; undecorated content may retain its native default.
+    /// Callers resupply the value on enumeration rather than caching a preview.
+    fn definition(&self, theme: Option<Theme>) -> WindowDefinition;
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand>;
 
@@ -285,7 +285,7 @@ pub trait WindowWidget {
     fn render(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
         render_state: livesplit_gui::widgets::RenderState,
@@ -312,7 +312,7 @@ pub trait WindowWidget {
     fn accessibility_tree(
         &mut self,
         _window_title: &str,
-        _font_manager: &FontMgr,
+        _fonts: &FontContext,
         _width: f32,
         _height: f32,
     ) -> GuiResult<AccessibilityTreeState>;
@@ -322,10 +322,6 @@ pub trait WindowWidget {
         path: &[usize],
         request: &ActionRequest,
     ) -> WidgetUpdate<AppCommand>;
-}
-
-pub fn current_window_theme() -> Option<Theme> {
-    current_theme_preference().to_window_theme()
 }
 
 #[cfg(test)]

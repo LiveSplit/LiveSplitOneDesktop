@@ -5,8 +5,9 @@
 
 pub use crate::style_model::{LinkColors, LinkStyle};
 
+use crate::FontContext;
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, FontMgr, Paint, Point, Rect};
+use skia_safe::{Canvas, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
@@ -284,14 +285,14 @@ where
 
     fn measure(
         &mut self,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         available_width: f32,
     ) -> crate::GuiResult<WidgetMeasure> {
         let _ = self.sync_disabled_state();
         if let Some(icon) = self.icon.as_mut() {
             let measure = <IconWidget as Widget<T>>::measure(
                 icon,
-                font_manager,
+                fonts,
                 (available_width - self.style.padding_x * 2.0).max(0.0),
             )?;
             return Ok(WidgetMeasure {
@@ -300,7 +301,7 @@ where
             });
         }
         let text = measure_text(
-            font_manager,
+            fonts,
             self.data.label(),
             self.style.font_size,
             self.style.font_families,
@@ -314,17 +315,17 @@ where
         })
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> crate::GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
         let _ = self.sync_disabled_state();
         self.layout = Some(LinkLayout { rect });
         if let Some(icon) = self.icon.as_mut() {
             let width = (rect.width() - self.style.padding_x * 2.0).max(0.0);
             let height = (rect.height() - self.style.padding_y * 2.0).max(0.0);
-            let measure = <IconWidget as Widget<T>>::measure(icon, font_manager, width)?;
+            let measure = <IconWidget as Widget<T>>::measure(icon, fonts, width)?;
             let side = measure.width.min(height);
             <IconWidget as Widget<T>>::layout(
                 icon,
-                font_manager,
+                fonts,
                 Rect::from_xywh(
                     rect.center_x() - side * 0.5,
                     rect.center_y() - side * 0.5,
@@ -339,7 +340,7 @@ where
     fn draw(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         _caret_visible: bool,
     ) -> crate::GuiResult<()> {
         let _ = self.sync_disabled_state();
@@ -376,11 +377,11 @@ where
         if let Some(icon) = self.icon.as_mut() {
             // Recolor the cached paths rather than rebuilding the icon on hover.
             icon.set_color(text_color);
-            return <IconWidget as Widget<T>>::draw(icon, canvas, font_manager, false);
+            return <IconWidget as Widget<T>>::draw(icon, canvas, fonts, false);
         }
 
         let paragraph = build_paragraph(
-            font_manager,
+            fonts,
             self.data.label(),
             self.style.font_size,
             self.style.font_families,

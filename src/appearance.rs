@@ -1,4 +1,8 @@
-use std::sync::{OnceLock, RwLock};
+//! Persisted theme selection and its pure native-window/paint projections.
+//!
+//! The application owns the live selection and supplies the observed system theme.
+//! This module neither stores current preferences nor observes the OS; Automatic
+//! retains the native default even when its paint appearance resolves explicitly.
 
 use livesplit_gui::winit::window::Theme;
 use serde::{Deserialize, Serialize};
@@ -31,20 +35,4 @@ impl ThemePreference {
             Self::Light => Some(Theme::Light),
         }
     }
-}
-
-static CURRENT_THEME_PREFERENCE: OnceLock<RwLock<ThemePreference>> = OnceLock::new();
-
-pub fn set_current_theme_preference(theme: ThemePreference) {
-    *CURRENT_THEME_PREFERENCE
-        .get_or_init(|| RwLock::new(ThemePreference::Automatic))
-        .write()
-        .expect("current theme preference lock should not be poisoned") = theme;
-}
-
-pub fn current_theme_preference() -> ThemePreference {
-    *CURRENT_THEME_PREFERENCE
-        .get_or_init(|| RwLock::new(ThemePreference::Automatic))
-        .read()
-        .expect("current theme preference lock should not be poisoned")
 }

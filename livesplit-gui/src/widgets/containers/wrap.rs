@@ -3,8 +3,9 @@
 //! Measurement uses [`measure_wrap`] on the children's measured sizes; layout uses
 //! the shared Taffy flex engine in [`super::flex_layout`].
 
+use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, FontMgr, Rect};
+use skia_safe::{Canvas, Rect};
 use winit::{
     cursor::CursorIcon,
     keyboard::{Key, ModifiersState, NamedKey},
@@ -139,44 +140,35 @@ impl<Message> Widget<Message> for Wrap<Message> {
             .fold(FrameRequest::default(), FrameRequest::merge)
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
         let measures = self
             .children
             .iter_mut()
-            .map(|child| child.measure(font_manager, available_width))
+            .map(|child| child.measure(fonts, available_width))
             .collect::<GuiResult<Vec<_>>>()?;
         Ok(measure_wrap(available_width, &measures, self.style))
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         let child_rects = compute_flex_child_rects(
             &mut self.layout_cache,
             &mut self.children,
-            font_manager,
+            fonts,
             rect,
             FlexKind::Wrap { style: self.style },
         )?;
 
         for (child, child_rect) in self.children.iter_mut().zip(child_rects) {
-            child.layout(font_manager, child_rect)?;
+            child.layout(fonts, child_rect)?;
         }
 
         Ok(())
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         for child in &mut self.children {
-            child.draw(canvas, font_manager, caret_visible)?;
+            child.draw(canvas, fonts, caret_visible)?;
         }
         Ok(())
     }

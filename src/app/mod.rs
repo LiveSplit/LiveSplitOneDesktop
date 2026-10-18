@@ -11,6 +11,7 @@ use livesplit_gui::{GuiResult, WindowKey, run_application, winit::window::Theme}
 
 use crate::{
     appearance::ThemePreference,
+    auto_splitter_catalog::PreparationGate,
     config::SharedConfig,
     shared_layout::SharedLayout,
     timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
@@ -30,18 +31,22 @@ mod window_lifecycle;
 mod workflow;
 
 pub fn run() -> GuiResult<()> {
-    run_application(LiveSplitOne::new())
+    // One admission domain covers startup and every editor using the same
+    // managed installation directory. Reopened editors receive clones.
+    let app = LiveSplitOne::new(PreparationGate::new());
+    let text_input_menu_labels = app.ui_state.text_input_menu_labels.clone();
+    run_application(app, text_input_menu_labels)
 }
 
-// AppUiState is the explicit application-owned boundary for the UI preferences
-// that still need to be mirrored into the current process-wide localization and
-// theme singletons. The globals remain for now, but callers no longer reach for
-// them ad hoc throughout the app shell.
+// Each application owns its live selection, including previews that have not
+// been persisted. Native window definitions read this state directly; language
+// and paint appearance are published before the window refresh callbacks.
 struct AppUiState {
     selected_language: Option<Lang>,
     selected_theme: ThemePreference,
     system_theme: Option<Theme>,
     startup_hardware_acceleration: bool,
+    text_input_menu_labels: livesplit_gui::text_input::TextInputContextMenuLabelsHandle,
 }
 
 // AppBootstrap keeps startup sequencing in one place: load config, derive the
@@ -74,10 +79,13 @@ struct LiveSplitOne {
     sum_of_best_cleaning: Option<SumOfBestCleaningState>,
     global_redraw_requested: bool,
     next_dialog_key: u64,
+    // Unavailable during application construction; the runtime supplies its
+    // validated font context before window callbacks. Clones stay on the UI thread.
+    fonts: Option<livesplit_gui::FontContext>,
 }
 
 impl LiveSplitOne {
-    fn new() -> Self {
+    fn new(preparation: PreparationGate) -> Self {
         let bootstrap = AppBootstrap::load();
         Self {
             background: None,
@@ -94,6 +102,7 @@ impl LiveSplitOne {
                 bootstrap.config.clone(),
                 bootstrap.main_window_command_blocker.clone(),
                 bootstrap.pending_main_window_commands.clone(),
+                preparation,
             )),
             splits_editor: None,
             layout_editor: None,
@@ -103,6 +112,7 @@ impl LiveSplitOne {
             sum_of_best_cleaning: None,
             global_redraw_requested: false,
             next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
+            fonts: None,
         }
     }
 }

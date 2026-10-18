@@ -273,7 +273,7 @@ impl<A: Application> Runner<A> {
         let Some(tree_state) = self.app.accessibility_tree(
             key,
             window.window.as_ref(),
-            &self.font_manager,
+            &self.fonts,
             logical_width,
             logical_height,
         ) else {

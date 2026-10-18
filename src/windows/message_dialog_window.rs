@@ -1,11 +1,18 @@
+//! Message/confirmation dialog content and its keyboard/button lifecycle.
+//!
+//! The application supplies ownership, text and live native theme; native window
+//! management remains in the runtime. Event/render callbacks stay on the UI thread
+//! and retain initial activation suppression and default/cancel button semantics.
+
 use livesplit_gui::FrameRequest;
 use std::time::{Duration, Instant};
 
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, GuiResult, WindowDefinition, WindowKey,
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, WindowDefinition,
+    WindowKey,
     accesskit::ActionRequest,
     icons::{CIRCLE_QUESTION_MARK_ICON, CIRCLE_X_ICON},
-    skia_safe::{Canvas, FontMgr, Rect},
+    skia_safe::{Canvas, Rect},
     theme::{body_text_style, dialog_button_style, text_color},
     widgets::{
         Align, ButtonData, ButtonWidget, Column, DialogScaffold, Flexible, HorizontalAlign,
@@ -17,13 +24,13 @@ use livesplit_gui::{
         dpi::LogicalSize,
         event::ElementState,
         keyboard::{Key, NamedKey},
-        window::WindowAttributes,
+        window::{Theme, WindowAttributes},
     },
 };
 
 use super::{
     AppCommand, DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
-    WindowWidget, current_window_theme, with_main_window_icon,
+    WindowWidget, with_main_window_icon,
 };
 
 pub struct MessageDialogWindow {
@@ -122,7 +129,7 @@ impl MessageDialogWindow {
 }
 
 impl WindowWidget for MessageDialogWindow {
-    fn definition(&self) -> WindowDefinition {
+    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
         WindowDefinition::new(
             self.key,
             with_main_window_icon(
@@ -134,7 +141,7 @@ impl WindowWidget for MessageDialogWindow {
             ),
         )
         .dialog(self.owner)
-        .theme(current_window_theme())
+        .theme(theme)
     }
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand> {
@@ -187,13 +194,13 @@ impl WindowWidget for MessageDialogWindow {
     fn render(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
         render_state: livesplit_gui::widgets::RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.root
-            .render(canvas, font_manager, width, height, render_state)
+            .render(canvas, fonts, width, height, render_state)
             .map(|()| None)
     }
 
@@ -212,12 +219,12 @@ impl WindowWidget for MessageDialogWindow {
     fn accessibility_tree(
         &mut self,
         window_title: &str,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
         self.root
-            .layout(font_manager, Rect::from_xywh(0.0, 0.0, width, height))?;
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
         let mut builder =
             AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
         let mut path = Vec::new();

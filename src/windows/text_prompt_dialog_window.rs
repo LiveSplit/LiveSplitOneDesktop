@@ -1,10 +1,17 @@
+//! Text-prompt dialog content, editing and submit/cancel routing.
+//!
+//! The application supplies ownership, localized text and live native theme;
+//! native resources belong to the runtime. UI-thread callbacks preserve input
+//! focus, activation suppression and the prompt's default/cancel semantics.
+
 use livesplit_gui::FrameRequest;
 use std::time::{Duration, Instant};
 
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, GuiResult, WindowDefinition, WindowKey,
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, WindowDefinition,
+    WindowKey,
     accesskit::ActionRequest,
-    skia_safe::{Canvas, FontMgr, Rect},
+    skia_safe::{Canvas, Rect},
     text_input::{TextInput, TextInputStyle},
     theme::{FONT_SIZE_TEXT_BOX, dialog_button_style, muted_text_style, text_input_style},
     widgets::{
@@ -17,15 +24,14 @@ use livesplit_gui::{
         dpi::LogicalSize,
         event::ElementState,
         keyboard::{Key, NamedKey},
-        window::WindowAttributes,
+        window::{Theme, WindowAttributes},
     },
 };
 
 use crate::localization::{Label, resolve_current};
 
 use super::{
-    AppCommand, TextPromptDialogConfig, TextPromptSubmit, WindowWidget, current_window_theme,
-    with_main_window_icon,
+    AppCommand, TextPromptDialogConfig, TextPromptSubmit, WindowWidget, with_main_window_icon,
 };
 
 pub struct TextPromptDialogWindow {
@@ -84,7 +90,7 @@ impl TextPromptDialogWindow {
 }
 
 impl WindowWidget for TextPromptDialogWindow {
-    fn definition(&self) -> WindowDefinition {
+    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
         WindowDefinition::new(
             self.key,
             with_main_window_icon(
@@ -96,7 +102,7 @@ impl WindowWidget for TextPromptDialogWindow {
             ),
         )
         .dialog(self.owner)
-        .theme(current_window_theme())
+        .theme(theme)
     }
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand> {
@@ -153,13 +159,13 @@ impl WindowWidget for TextPromptDialogWindow {
     fn render(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
         render_state: livesplit_gui::widgets::RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.root
-            .render(canvas, font_manager, width, height, render_state)
+            .render(canvas, fonts, width, height, render_state)
             .map(|()| None)
     }
 
@@ -184,12 +190,12 @@ impl WindowWidget for TextPromptDialogWindow {
     fn accessibility_tree(
         &mut self,
         window_title: &str,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
         self.root
-            .layout(font_manager, Rect::from_xywh(0.0, 0.0, width, height))?;
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
         let mut builder =
             AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
         let mut path = Vec::new();

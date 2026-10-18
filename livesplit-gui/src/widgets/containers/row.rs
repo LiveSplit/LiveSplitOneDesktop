@@ -4,8 +4,9 @@
 //! measurement, event selection and aggregation, using [`super::child_dispatch`] for
 //! shared routing operations.
 
+use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, FontMgr, Rect};
+use skia_safe::{Canvas, Rect};
 use winit::{
     cursor::CursorIcon,
     keyboard::{Key, ModifiersState, NamedKey},
@@ -159,16 +160,12 @@ impl<Message> Widget<Message> for Row<Message> {
             .fold(FrameRequest::default(), FrameRequest::merge)
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
         let available_width = available_width.max(0.0);
         let child_rects = compute_flex_child_rects(
             &mut self.layout_cache,
             &mut self.children,
-            font_manager,
+            fonts,
             Rect::from_xywh(0.0, 0.0, available_width, 10_000.0),
             FlexKind::Row {
                 spacing: self.spacing,
@@ -189,12 +186,12 @@ impl<Message> Widget<Message> for Row<Message> {
         })
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         let child_rects = compute_flex_child_rects(
             &mut self.layout_cache,
             &mut self.children,
-            font_manager,
+            fonts,
             rect,
             FlexKind::Row {
                 spacing: self.spacing,
@@ -203,20 +200,15 @@ impl<Message> Widget<Message> for Row<Message> {
         )?;
 
         for (child, child_rect) in self.children.iter_mut().zip(child_rects) {
-            child.layout(font_manager, child_rect)?;
+            child.layout(fonts, child_rect)?;
         }
 
         Ok(())
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         for child in &mut self.children {
-            child.draw(canvas, font_manager, caret_visible)?;
+            child.draw(canvas, fonts, caret_visible)?;
         }
         Ok(())
     }

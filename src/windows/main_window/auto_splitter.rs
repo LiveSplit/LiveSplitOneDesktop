@@ -83,6 +83,14 @@ impl MainWindow {
         self.catalog_service.clone()
     }
 
+    /// Editors retain the same admission domain as startup and earlier jobs,
+    /// including blocking jobs whose result receiver has already been dropped.
+    pub(crate) fn auto_splitter_preparation(
+        &self,
+    ) -> crate::auto_splitter_catalog::PreparationGate {
+        self.auto_splitter_preparation.clone()
+    }
+
     pub(crate) fn suspend_auto_splitter_load(&mut self) {
         // The editor takes responsibility for selection while it is open. A
         // startup result must not later replace a choice made in that editor.
@@ -126,11 +134,19 @@ impl MainWindow {
             .map_err(|error| error.to_string());
         drop(timer);
         let catalog = self.catalog_service.clone();
+        let preparation = self.auto_splitter_preparation.clone();
         let sink = self.command_sink.clone();
         self.auto_splitter_load = Some(executor.spawn(async move {
             let settings =
                 settings.map_err(crate::auto_splitter_catalog::CatalogError::Diagnostic)?;
-            crate::auto_splitter_catalog::prepare_configured(game, settings, sink, catalog).await
+            crate::auto_splitter_catalog::prepare_configured(
+                game,
+                settings,
+                sink,
+                catalog,
+                preparation,
+            )
+            .await
         }));
     }
 

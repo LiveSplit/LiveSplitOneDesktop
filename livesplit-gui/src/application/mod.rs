@@ -5,25 +5,25 @@
 //! Native operations stay on the UI
 //! thread. Storage and field order remain here to preserve ownership/drop order
 //! and access from the existing desktop harness without exposing runner fields.
-//! Shared globals provide wake publication and font lookup to existing callers.
+//! Startup supplies owned wake and font-resource dependencies before window callbacks.
 
 mod accessibility_bridge;
 mod runner;
 mod window_state;
 
+use crate::FontContext;
 use accesskit::ActionRequest;
-use skia_safe::{Canvas, FontMgr, Point};
+use skia_safe::{Canvas, Point};
 use std::{
-    cell::RefCell,
     collections::HashMap,
-    sync::{Arc, Mutex},
+    sync::Arc,
     time::{Duration, Instant},
 };
 use winit::{
     cursor::CursorIcon,
     dpi::LogicalSize,
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
-    event_loop::{ControlFlow, EventLoop, EventLoopProxy},
+    event_loop::{ControlFlow, EventLoop},
     keyboard::ModifiersState,
     window::{ImeHint, Theme, Window, WindowAttributes, WindowButtons, WindowId, WindowLevel},
 };
@@ -33,6 +33,7 @@ use crate::{
     platform::pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
     popup_runtime::{PopupUpdate, PopupWindow},
     rendering::RenderContext,
+    text_input::TextInputContextMenuLabelsHandle,
     wake::WakeHandle,
 };
 use accessibility_bridge::AccessibilityEventQueue;
@@ -45,31 +46,6 @@ const SOFTWARE_FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 6
 
 #[cfg(all(test, target_os = "windows"))]
 pub(crate) mod tests;
-
-// FIXME: Replace this process-global runtime proxy with an explicit runtime
-// handle that is passed to code that can schedule frames. The current global is
-// convenient for deeply nested widget code, but it hides the dependency on the
-// winit event loop and makes tests or multiple GUI instances in one process much
-// harder to reason about. A small `RuntimeHandle` owned by `Runner` and exposed
-// through the widget/application context would keep the same behavior without
-// relying on mutable global state.
-static RUNTIME_EVENT_PROXY: Mutex<Option<EventLoopProxy>> = Mutex::new(None);
-
-thread_local! {
-    static SHARED_FONT_MANAGER: RefCell<Option<FontMgr>> = const { RefCell::new(None) };
-}
-
-pub fn shared_font_manager() -> Option<FontMgr> {
-    SHARED_FONT_MANAGER.with(|font_manager| font_manager.borrow().clone())
-}
-
-pub fn request_runtime_wake() {
-    if let Ok(proxy) = RUNTIME_EVENT_PROXY.lock()
-        && let Some(proxy) = proxy.as_ref()
-    {
-        proxy.wake_up();
-    }
-}
 
 #[derive(Clone, Copy)]
 pub struct ImeCursorArea {
@@ -174,6 +150,18 @@ pub trait Application {
     /// runner owns its lifetime; windows may keep cheap cloned handles.
     fn on_background_ready(&mut self, _executor: crate::BackgroundExecutor) {}
 
+    /// Receives this runtime's wake target once, after background initialization
+    /// and before any windows open. Bind pre-existing command queues here and
+    /// notify pending work after releasing their locks. Clones are thread-safe
+    /// and remain attached to this loop for late worker notifications.
+    fn on_wake_ready(&mut self, _wake: WakeHandle) {}
+
+    /// Receives this runtime's font context once, after default-typeface validation
+    /// and paragraph-font initialization, before any windows open or are laid out.
+    /// Retained clones support UI-thread work outside paint callbacks, such as font
+    /// selection and sizing probes. Keep this context for the runtime's lifetime.
+    fn on_fonts_ready(&mut self, _fonts: &FontContext) {}
+
     /// Called on the UI thread after background results have been published.
     /// Drain completed tasks here and request redraws for changed UI state.
     fn on_background_work(&mut self) {}
@@ -253,7 +241,7 @@ pub trait Application {
         &mut self,
         key: WindowKey,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
         render_state: crate::widgets::RenderState,
@@ -269,7 +257,7 @@ pub trait Application {
         &mut self,
         key: WindowKey,
         window: &dyn Window,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
     ) -> Option<AccessibilityTreeState>;
@@ -282,20 +270,24 @@ pub trait Application {
     ) -> bool;
 }
 
-pub fn run_application<A: Application + 'static>(mut app: A) -> GuiResult<()> {
+/// Run an application with its caller-owned, UI-thread menu-label context.
+/// Publish label changes through the handle before requesting UI refreshes;
+/// open and future text-input menus use the same context at paint time.
+pub fn run_application<A: Application + 'static>(
+    mut app: A,
+    text_input_menu_labels: TextInputContextMenuLabelsHandle,
+) -> GuiResult<()> {
     let event_loop = EventLoop::builder().build()?;
     event_loop.set_control_flow(ControlFlow::Wait);
 
     let event_loop_proxy = event_loop.create_proxy();
     // One runtime per application, independent of rendering cadence.
     let background = crate::background::BackgroundRuntime::new()?;
-    // Share one owned target across services. Keeping the originating proxy in
-    // the handle prevents late native wakes from following the legacy global.
-    let wake = WakeHandle::new(event_loop_proxy.clone());
+    // Bind each service to this loop so late notifications cannot be redirected
+    // to another application instance. The handle owns the originating proxy.
+    let wake = WakeHandle::new(event_loop_proxy);
     app.on_background_ready(background.executor(wake.clone()));
-    if let Ok(mut proxy) = RUNTIME_EVENT_PROXY.lock() {
-        *proxy = Some(event_loop_proxy.clone());
-    }
+    app.on_wake_ready(wake.clone());
     let context = RenderContext::new(
         event_loop.owned_display_handle(),
         app.hardware_acceleration(),
@@ -306,13 +298,9 @@ pub fn run_application<A: Application + 'static>(mut app: A) -> GuiResult<()> {
     // Retain the returned guard in this scope; Windows owns the wake in its worker.
     let (frame_wake_scheduler, _retained_scheduler_wake) = start_frame_wake_scheduler(wake);
 
-    let runner = Runner::new(context, app, frame_wake_scheduler)?;
+    let runner = Runner::new(context, app, frame_wake_scheduler, text_input_menu_labels)?;
 
-    let result = event_loop.run_app(runner);
-    if let Ok(mut proxy) = RUNTIME_EVENT_PROXY.lock() {
-        proxy.take();
-    }
-    result?;
+    event_loop.run_app(runner)?;
 
     Ok(())
 }
@@ -330,7 +318,8 @@ struct Runner<A> {
     // defer popup close requests that come from blur/focus-loss style signals and
     // only apply them after the hierarchy has had a chance to settle.
     pending_popup_focus_updates: Vec<(WindowId, PopupUpdate)>,
-    font_manager: FontMgr,
+    fonts: FontContext,
+    text_input_menu_labels: TextInputContextMenuLabelsHandle,
 }
 
 // FIXME: `Runner` currently owns window creation/destruction, modal ownership,

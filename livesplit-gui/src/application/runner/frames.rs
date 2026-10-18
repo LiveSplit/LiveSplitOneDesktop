@@ -179,7 +179,7 @@ impl<A: Application> Runner<A> {
                 .on_window_frame(key, window.window.as_ref(), Instant::now());
         }
         let app = &mut self.app;
-        let font_manager = self.font_manager.clone();
+        let fonts = self.fonts.clone();
         let Some(window) = self.windows.get_mut(&key) else {
             return Ok(());
         };
@@ -188,7 +188,7 @@ impl<A: Application> Runner<A> {
             app.render_window(
                 key,
                 canvas,
-                &font_manager,
+                &fonts,
                 width,
                 height,
                 crate::widgets::RenderState {
@@ -259,7 +259,7 @@ impl<A: Application> Runner<A> {
         if !popup.window_state.begin_redraw()? {
             return Ok(());
         }
-        let font_manager = self.font_manager.clone();
+        let fonts = self.fonts.clone();
         let pre_update =
             if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) {
                 popup.popup.prepare_render()
@@ -277,7 +277,14 @@ impl<A: Application> Runner<A> {
             .render(|canvas, width, height, caret_visible| {
                 popup
                     .popup
-                    .render(canvas, &font_manager, width, height, caret_visible)
+                    .render(
+                        canvas,
+                        &fonts,
+                        width,
+                        height,
+                        caret_visible,
+                        &self.text_input_menu_labels,
+                    )
                     .map(|()| None)
             })?;
 

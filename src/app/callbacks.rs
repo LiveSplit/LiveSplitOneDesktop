@@ -5,9 +5,9 @@
 //! accessibility routing and redraw aggregation without new dispatch or allocation.
 
 use livesplit_gui::{
-    Application, FrameRequest, GuiResult, WindowDefinition, WindowKey,
+    Application, FontContext, FrameRequest, GuiResult, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
-    skia_safe::{Canvas, FontMgr},
+    skia_safe::Canvas,
     widgets::{WidgetEvent, WidgetUpdate},
     winit::{
         cursor::CursorIcon,
@@ -33,6 +33,17 @@ impl Application for LiveSplitOne {
             main.enable_background(executor.clone());
         }
         self.background = Some(executor);
+    }
+
+    fn on_wake_ready(&mut self, wake: livesplit_gui::WakeHandle) {
+        self.pending_main_window_commands.bind_wake(wake);
+    }
+
+    fn on_fonts_ready(&mut self, fonts: &FontContext) {
+        if let Some(main) = &mut self.main_window {
+            main.set_fonts(fonts.clone());
+        }
+        self.fonts = Some(fonts.clone());
     }
 
     fn on_background_work(&mut self) {
@@ -105,23 +116,26 @@ impl Application for LiveSplitOne {
     }
 
     fn windows(&self) -> Vec<WindowDefinition> {
+        // Read the live selection once so existing windows and newly opened
+        // dialogs use the same preview (or restored) native-theme preference.
+        let theme = self.ui_state.selected_theme.to_window_theme();
         let mut windows = Vec::new();
         if let Some(window) = self.main_window.as_ref() {
-            windows.push(window.definition());
+            windows.push(window.definition(theme));
         }
         if let Some(window) = self.splits_editor.as_ref() {
-            windows.push(window.definition());
+            windows.push(window.definition(theme));
         }
         if let Some(window) = self.layout_editor.as_ref() {
-            windows.push(window.definition());
+            windows.push(window.definition(theme));
         }
         if let Some(window) = self.settings_window.as_ref() {
-            windows.push(window.definition());
+            windows.push(window.definition(theme));
         }
         if let Some(window) = self.about_window.as_ref() {
-            windows.push(window.definition());
+            windows.push(window.definition(theme));
         }
-        windows.extend(self.dialogs.values().map(|window| window.definition()));
+        windows.extend(self.dialogs.values().map(|window| window.definition(theme)));
         windows.sort_by_key(|window| window.key.raw());
         windows
     }
@@ -252,13 +266,13 @@ impl Application for LiveSplitOne {
         &mut self,
         key: WindowKey,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
         render_state: livesplit_gui::widgets::RenderState,
     ) -> GuiResult<Option<livesplit_gui::winit::dpi::LogicalSize<f64>>> {
         self.window_mut(key)
-            .map(|window| window.render(canvas, font_manager, width, height, render_state))
+            .map(|window| window.render(canvas, fonts, width, height, render_state))
             .unwrap_or(Ok(None))
     }
 
@@ -279,13 +293,13 @@ impl Application for LiveSplitOne {
         &mut self,
         key: WindowKey,
         window: &dyn livesplit_gui::winit::window::Window,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
     ) -> Option<livesplit_gui::AccessibilityTreeState> {
         self.window_mut(key).and_then(|window_widget| {
             window_widget
-                .accessibility_tree(&window.title(), font_manager, width, height)
+                .accessibility_tree(&window.title(), fonts, width, height)
                 .ok()
         })
     }

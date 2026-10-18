@@ -39,10 +39,9 @@ use livesplit_core::{
     timing::formatter::{Accuracy, DigitsFormat},
 };
 use livesplit_gui::{
-    AccessibilityBuilder, GuiResult,
+    AccessibilityBuilder, FontContext, GuiResult,
     accesskit::ActionRequest,
-    shared_font_manager,
-    skia_safe::{Canvas, Color, FontMgr, Paint, Point, Rect},
+    skia_safe::{Canvas, Color, Paint, Point, Rect},
     text_input::{TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStyle},
     theme::{
         FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, body_text_style, dropdown_style, muted_text_color,
@@ -95,6 +94,9 @@ pub(super) struct SettingsUiContext<'a> {
     // dynamic data as context.
     pub(super) comparisons: &'a [String],
     pub(super) custom_variables: &'a [String],
+    // Only font-row construction enumerates families. Borrow the embedding
+    // editor's manager without looking up a runtime or scanning on each layout.
+    pub(super) fonts: Option<&'a FontContext>,
 }
 
 pub(super) fn build_settings_panel<Message: Clone + 'static>(

@@ -5,24 +5,26 @@
 //! and theme refresh remain with the window.
 
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, FrameRequest, GuiResult, WindowDefinition,
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
+    WindowDefinition,
     accesskit::ActionRequest,
-    skia_safe::{Canvas, FontMgr, Rect},
+    skia_safe::{Canvas, Rect},
     widgets::{Widget, WidgetEvent, WidgetUpdate},
-    winit::{cursor::CursorIcon, dpi::LogicalSize, window::WindowAttributes},
+    winit::{
+        cursor::CursorIcon,
+        dpi::LogicalSize,
+        window::{Theme, WindowAttributes},
+    },
 };
 
 use super::{LayoutEditorAction, LayoutEditorWindow};
 use crate::{
     localization::{Label, resolve_current},
-    windows::{
-        AppCommand, LAYOUT_EDITOR_WINDOW_KEY, WindowWidget, current_window_theme,
-        with_main_window_icon,
-    },
+    windows::{AppCommand, LAYOUT_EDITOR_WINDOW_KEY, WindowWidget, with_main_window_icon},
 };
 
 impl WindowWidget for LayoutEditorWindow {
-    fn definition(&self) -> WindowDefinition {
+    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
         WindowDefinition::new(
             LAYOUT_EDITOR_WINDOW_KEY,
             with_main_window_icon(
@@ -33,7 +35,7 @@ impl WindowWidget for LayoutEditorWindow {
                     .with_min_surface_size(LogicalSize::new(400.0, 325.0)),
             ),
         )
-        .theme(current_window_theme())
+        .theme(theme)
     }
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand> {
@@ -89,7 +91,7 @@ impl WindowWidget for LayoutEditorWindow {
     fn render(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
         render_state: livesplit_gui::widgets::RenderState,
@@ -97,7 +99,7 @@ impl WindowWidget for LayoutEditorWindow {
         self.apply_pending_popup_actions();
         self.apply_pending_setting_controls();
         self.root
-            .render(canvas, font_manager, width, height, render_state)
+            .render(canvas, fonts, width, height, render_state)
             .map(|()| None)
     }
 
@@ -116,14 +118,14 @@ impl WindowWidget for LayoutEditorWindow {
     fn accessibility_tree(
         &mut self,
         window_title: &str,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
         self.apply_pending_popup_actions();
         self.apply_pending_setting_controls();
         self.root
-            .layout(font_manager, Rect::from_xywh(0.0, 0.0, width, height))?;
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
         let mut builder =
             AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
         let mut path = Vec::new();

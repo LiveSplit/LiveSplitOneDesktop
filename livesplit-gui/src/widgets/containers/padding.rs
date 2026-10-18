@@ -3,8 +3,9 @@
 //! Events, focus, accessibility, frame requests, IME and cursor queries are forwarded
 //! to the child. Measurement and layout apply the configured insets.
 
+use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, FontMgr, Rect};
+use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
 
 use crate::{
@@ -83,13 +84,9 @@ impl<Message> Widget<Message> for Padding<Message> {
         self.child.frame_request()
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
         let child = self.child.measure(
-            font_manager,
+            fonts,
             (available_width - self.insets.left - self.insets.right).max(0.0),
         )?;
         Ok(WidgetMeasure {
@@ -98,7 +95,7 @@ impl<Message> Widget<Message> for Padding<Message> {
         })
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         self.content_rect = Rect::from_xywh(
             rect.left + self.insets.left,
@@ -106,16 +103,11 @@ impl<Message> Widget<Message> for Padding<Message> {
             (rect.width() - self.insets.left - self.insets.right).max(0.0),
             (rect.height() - self.insets.top - self.insets.bottom).max(0.0),
         );
-        self.child.layout(font_manager, self.content_rect)
+        self.child.layout(fonts, self.content_rect)
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
-        self.child.draw(canvas, font_manager, caret_visible)
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.child.draw(canvas, fonts, caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {

@@ -1,3 +1,8 @@
+//! Image-selection button state, selected-image transport and widget presentation.
+//!
+//! Embedding windows consume selected images/errors and apply settings. Shared
+//! handles and button callbacks stay on the UI thread with caller-supplied fonts.
+
 use super::*;
 use crate::localization::{Label, resolve_current};
 
@@ -138,19 +143,15 @@ impl<Message> Widget<Message> for ImageSelectButtonWidget {
         }
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
-        let measure = measure_button(font_manager, &self.style(), self.label());
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+        let measure = measure_button(fonts, &self.style(), self.label());
         Ok(WidgetMeasure {
             width: measure.width.min(available_width.max(measure.width)),
             height: measure.height,
         })
     }
 
-    fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         Ok(())
     }
@@ -158,12 +159,12 @@ impl<Message> Widget<Message> for ImageSelectButtonWidget {
     fn draw(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         _caret_visible: bool,
     ) -> GuiResult<()> {
         draw_button(
             canvas,
-            font_manager,
+            fonts,
             &self.style(),
             ButtonProps {
                 label: self.label(),

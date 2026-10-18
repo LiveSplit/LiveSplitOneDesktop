@@ -86,16 +86,21 @@ impl MainWindow {
         );
         let next_state = layout.state(&mut self.image_cache, &snapshot, lang);
 
-        recommended_layout_resolution(
-            &self.layout_state,
-            [
-                current_window_size.width as f32,
-                current_window_size.height as f32,
-            ],
-            &next_state,
-            &self.image_cache,
-        )
-        .map(|[width, height]| LogicalSize::new(width.max(1.0) as f64, height.max(1.0) as f64))
-        .unwrap_or(current_window_size)
+        self.fonts
+            .as_ref()
+            .and_then(|fonts| {
+                recommended_layout_resolution(
+                    fonts,
+                    &self.layout_state,
+                    [
+                        current_window_size.width as f32,
+                        current_window_size.height as f32,
+                    ],
+                    &next_state,
+                    &self.image_cache,
+                )
+            })
+            .map(|[width, height]| LogicalSize::new(width.max(1.0) as f64, height.max(1.0) as f64))
+            .unwrap_or(current_window_size)
     }
 }

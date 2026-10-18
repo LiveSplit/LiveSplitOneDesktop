@@ -4,8 +4,9 @@
 //! [`VerticalAlign`] is also used by [`super::row::Row`] and the shared flex layout
 //! engine; [`HorizontalAlign`] configures [`Align`].
 
+use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, FontMgr, Rect};
+use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
 
 use crate::{
@@ -119,17 +120,13 @@ impl<Message> Widget<Message> for Align<Message> {
         self.child.frame_request()
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
-        self.child.measure(font_manager, available_width)
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+        self.child.measure(fonts, available_width)
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
-        let child_measure = self.child.measure(font_manager, rect.width())?;
+        let child_measure = self.child.measure(fonts, rect.width())?;
         let child_width = match self.horizontal {
             HorizontalAlign::Stretch => rect.width(),
             _ => child_measure.width.min(rect.width()),
@@ -149,18 +146,13 @@ impl<Message> Widget<Message> for Align<Message> {
             VerticalAlign::End => rect.bottom - child_height,
         };
         self.child.layout(
-            font_manager,
+            fonts,
             Rect::from_xywh(child_left, child_top, child_width, child_height),
         )
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
-        self.child.draw(canvas, font_manager, caret_visible)
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.child.draw(canvas, fonts, caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {

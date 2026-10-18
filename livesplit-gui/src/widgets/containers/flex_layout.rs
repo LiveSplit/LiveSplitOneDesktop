@@ -6,7 +6,8 @@
 //! properties; on a hit the children are still re-measured (at the widths recorded in the
 //! cache) so a child whose size changed invalidates the layout.
 
-use skia_safe::{FontMgr, Rect};
+use crate::FontContext;
+use skia_safe::Rect;
 use taffy::prelude::{
     AlignItems, AvailableSpace, Display, FlexDirection, FlexWrap, Style, TaffyTree, auto, length,
     percent, zero,
@@ -64,7 +65,7 @@ pub(super) struct FlexLayoutCache {
 pub(super) fn compute_flex_child_rects<Message>(
     cache: &mut FlexLayoutCache,
     children: &mut [Box<dyn Widget<Message>>],
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     rect: Rect,
     kind: FlexKind,
 ) -> GuiResult<Vec<Rect>> {
@@ -83,7 +84,7 @@ pub(super) fn compute_flex_child_rects<Message>(
             .iter_mut()
             .zip(cached_available_widths.into_iter().zip(cached_measures))
         {
-            let measure = child.measure(font_manager, available_width)?;
+            let measure = child.measure(fonts, available_width)?;
             if !widget_measure_matches(measure, cached_measure) {
                 cache_still_valid = false;
                 break;
@@ -140,7 +141,7 @@ pub(super) fn compute_flex_child_rects<Message>(
 
                     let available_width = available_width.max(0.0);
 
-                    match children[index].measure(font_manager, available_width) {
+                    match children[index].measure(fonts, available_width) {
                         Ok(measure) => {
                             measured_available_widths[index] = available_width;
                             measured_sizes[index] = measure;
@@ -172,7 +173,7 @@ pub(super) fn compute_flex_child_rects<Message>(
 
         let available_width = rect.width().max(0.0);
         measured_available_widths[index] = available_width;
-        measured_sizes[index] = children[index].measure(font_manager, available_width)?;
+        measured_sizes[index] = children[index].measure(fonts, available_width)?;
     }
 
     let child_rects = child_nodes

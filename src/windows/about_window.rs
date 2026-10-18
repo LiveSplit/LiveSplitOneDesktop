@@ -6,11 +6,11 @@
 
 use livesplit_gui::FrameRequest;
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, GuiResult, WindowDefinition,
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, WindowDefinition,
     accesskit::ActionRequest,
     skia_safe::{
-        AlphaType, Canvas, ColorType, Data, FilterMode, FontMgr, Image, ImageInfo, MipmapMode,
-        Paint, Rect, SamplingOptions, images,
+        AlphaType, Canvas, ColorType, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, Rect,
+        SamplingOptions, images,
     },
     theme::{body_text_style, dialog_button_style, heading_text_style, link_style},
     widgets::{
@@ -23,7 +23,7 @@ use livesplit_gui::{
         dpi::LogicalSize,
         event::ElementState,
         keyboard::{Key, NamedKey},
-        window::WindowAttributes,
+        window::{Theme, WindowAttributes},
     },
 };
 
@@ -33,10 +33,7 @@ use crate::{
     platform::browser::open_source_link as open_in_browser,
 };
 
-use super::{
-    ABOUT_WINDOW_KEY, AppCommand, MAIN_WINDOW_KEY, WindowWidget, current_window_theme,
-    with_main_window_icon,
-};
+use super::{ABOUT_WINDOW_KEY, AppCommand, MAIN_WINDOW_KEY, WindowWidget, with_main_window_icon};
 
 const SOURCE_URL: &str = "https://github.com/LiveSplit/LiveSplitOne";
 
@@ -59,7 +56,7 @@ impl AboutWindow {
 }
 
 impl WindowWidget for AboutWindow {
-    fn definition(&self) -> WindowDefinition {
+    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
         WindowDefinition::new(
             ABOUT_WINDOW_KEY,
             with_main_window_icon(
@@ -75,7 +72,7 @@ impl WindowWidget for AboutWindow {
             ),
         )
         .dialog(MAIN_WINDOW_KEY)
-        .theme(current_window_theme())
+        .theme(theme)
     }
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand> {
@@ -119,13 +116,13 @@ impl WindowWidget for AboutWindow {
     fn render(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
         render_state: livesplit_gui::widgets::RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.root
-            .render(canvas, font_manager, width, height, render_state)
+            .render(canvas, fonts, width, height, render_state)
             .map(|()| None)
     }
 
@@ -144,12 +141,12 @@ impl WindowWidget for AboutWindow {
     fn accessibility_tree(
         &mut self,
         window_title: &str,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
         self.root
-            .layout(font_manager, Rect::from_xywh(0.0, 0.0, width, height))?;
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
         let mut builder =
             AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
         let mut path = Vec::new();
@@ -334,18 +331,14 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
         WidgetUpdate::none()
     }
 
-    fn measure(
-        &mut self,
-        _font_manager: &FontMgr,
-        _available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure {
             width: self.width(),
             height: self.height,
         })
     }
 
-    fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = Rect::from_xywh(rect.left, rect.top, self.width(), self.height);
         Ok(())
     }
@@ -353,7 +346,7 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
     fn draw(
         &mut self,
         canvas: &Canvas,
-        _font_manager: &FontMgr,
+        _fonts: &FontContext,
         _caret_visible: bool,
     ) -> GuiResult<()> {
         // Decode the PNG exactly once. `include_bytes!` embeds it at compile

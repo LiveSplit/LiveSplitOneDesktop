@@ -1,3 +1,8 @@
+//! Common widget forwarding for plain settings labels and labels with tooltips.
+//!
+//! Row builders select content and localized text; the toolkit owns tooltip
+//! behavior. Both variants borrow caller fonts and stay on the UI thread.
+
 use super::*;
 use livesplit_gui::FrameRequest;
 
@@ -88,31 +93,26 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
 
     fn measure(
         &mut self,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         available_width: f32,
     ) -> GuiResult<livesplit_gui::widgets::WidgetMeasure> {
         match self {
-            Self::Plain(widget) => widget.measure(font_manager, available_width),
-            Self::WithTooltip(widget) => widget.measure(font_manager, available_width),
+            Self::Plain(widget) => widget.measure(fonts, available_width),
+            Self::WithTooltip(widget) => widget.measure(fonts, available_width),
         }
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         match self {
-            Self::Plain(widget) => widget.layout(font_manager, rect),
-            Self::WithTooltip(widget) => widget.layout(font_manager, rect),
+            Self::Plain(widget) => widget.layout(fonts, rect),
+            Self::WithTooltip(widget) => widget.layout(fonts, rect),
         }
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         match self {
-            Self::Plain(widget) => widget.draw(canvas, font_manager, caret_visible),
-            Self::WithTooltip(widget) => widget.draw(canvas, font_manager, caret_visible),
+            Self::Plain(widget) => widget.draw(canvas, fonts, caret_visible),
+            Self::WithTooltip(widget) => widget.draw(canvas, fonts, caret_visible),
         }
     }
 

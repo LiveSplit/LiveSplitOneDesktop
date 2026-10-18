@@ -7,6 +7,7 @@
 mod children;
 mod render;
 
+use crate::FontContext;
 use skia_safe::{Point, Rect};
 use winit::{
     cursor::CursorIcon,
@@ -32,6 +33,9 @@ pub(super) struct MenuPopup {
     screen_position: PhysicalPosition<i32>,
     monitor_bounds: Option<ScreenBounds>,
     scale_factor: f64,
+    // Descendant tooltips measure with this menu's runtime, without acquiring
+    // fonts from an unrelated loop. None explicitly disables tooltip measurement.
+    fonts: Option<FontContext>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,7 +57,7 @@ pub(super) enum MenuTooltipTarget {
 }
 
 impl MenuPopup {
-    pub(super) fn new(request: PopupMenuPopupRequest) -> Self {
+    pub(super) fn new(request: PopupMenuPopupRequest, fonts: Option<FontContext>) -> Self {
         Self {
             screen_position: request.screen_position,
             request,
@@ -67,6 +71,7 @@ impl MenuPopup {
             window_id: None,
             monitor_bounds: None,
             scale_factor: 1.0,
+            fonts,
         }
     }
 

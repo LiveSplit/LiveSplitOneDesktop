@@ -8,7 +8,7 @@ use livesplit_core::{
     Lang, SharedTimer, layout::editor::State as LayoutEditorState, settings::ImageCache,
 };
 use livesplit_gui::{
-    PopupSourceId,
+    FontContext, PopupSourceId,
     skia_safe::Point,
     widgets::{
         ButtonData, ButtonEnabledHandle, Column, PopupMenuEntry, PopupMenuHandle,
@@ -61,6 +61,9 @@ pub struct LayoutEditorWindow {
     active_settings_tab: SettingsTab,
     setting_bindings: Vec<SettingBinding>,
     cursor_position: Option<Point>,
+    // Construction precedes the first paint. Retaining the supplied font context
+    // lets font settings use the runtime's families during that initial rebuild.
+    fonts: Option<FontContext>,
 }
 
 #[derive(Clone)]
@@ -83,7 +86,13 @@ impl ActionRailHandles {
 }
 
 impl LayoutEditorWindow {
-    pub fn new(shared_layout: SharedLayout, timer: SharedTimer) -> Self {
+    /// Open an editor with its runtime's fonts, or retain only configured families
+    /// when constructing content before font initialization. Keep it on the UI thread.
+    pub fn new(
+        shared_layout: SharedLayout,
+        timer: SharedTimer,
+        fonts: Option<FontContext>,
+    ) -> Self {
         shared_layout.open_editor();
         let action_buttons = ActionRailHandles::new();
         let component_list = SelectableListHandle::new(Vec::<SelectableListItem>::new(), None);
@@ -123,6 +132,7 @@ impl LayoutEditorWindow {
             active_settings_tab: SettingsTab::Layout,
             setting_bindings: Vec::new(),
             cursor_position: None,
+            fonts,
         };
         window.rebuild_root();
         window

@@ -51,6 +51,7 @@ impl LayoutEditorWindow {
             &SettingsUiContext {
                 comparisons: &comparisons,
                 custom_variables: &self.add_component_custom_variables,
+                fonts: self.fonts.as_ref(),
             },
         );
         self.setting_bindings = settings_panel.bindings;

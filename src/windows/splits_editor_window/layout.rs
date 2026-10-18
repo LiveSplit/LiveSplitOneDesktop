@@ -1,3 +1,8 @@
+//! Splits-editor shell chrome, action rails and decorative helper widgets.
+//!
+//! Editor synchronization and mutations remain in feature modules. Callers supply
+//! UI-thread handles and fonts; these widgets retain logical layout and input policy.
+
 use super::*;
 use livesplit_gui::FrameRequest;
 
@@ -264,31 +269,22 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         self.child.frame_request()
     }
 
-    fn measure(
-        &mut self,
-        _font_manager: &FontMgr,
-        _available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure {
             width: self.width,
             height: self.height,
         })
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.child.layout(
-            font_manager,
+            fonts,
             Rect::from_xywh(rect.left, rect.top, rect.width(), rect.height()),
         )
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
-        self.child.draw(canvas, font_manager, caret_visible)
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.child.draw(canvas, fonts, caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {
@@ -468,26 +464,17 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         self.button.frame_request()
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
-        self.button.measure(font_manager, available_width)
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+        self.button.measure(fonts, available_width)
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.bounds = rect;
-        self.button.layout(font_manager, rect)
+        self.button.layout(fonts, rect)
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
-        self.button.draw(canvas, font_manager, caret_visible)
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.button.draw(canvas, fonts, caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {

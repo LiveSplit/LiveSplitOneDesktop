@@ -1,3 +1,9 @@
+//! Child-widget visibility selected by an explicit toggle value.
+//!
+//! The embedding row applies settings; this wrapper owns only conditional widget
+//! forwarding. Keep the child and shared toggle handle on the UI thread and use
+//! the caller's font resources for measurement and drawing.
+
 use super::*;
 use livesplit_gui::FrameRequest;
 
@@ -101,32 +107,27 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
 
     fn measure(
         &mut self,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         available_width: f32,
     ) -> GuiResult<livesplit_gui::widgets::WidgetMeasure> {
         if self.is_visible() {
-            self.child.measure(font_manager, available_width)
+            self.child.measure(fonts, available_width)
         } else {
             Ok(Default::default())
         }
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         if self.is_visible() {
-            self.child.layout(font_manager, rect)
+            self.child.layout(fonts, rect)
         } else {
-            self.child.layout(font_manager, Rect::new_empty())
+            self.child.layout(fonts, Rect::new_empty())
         }
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         if self.is_visible() {
-            self.child.draw(canvas, font_manager, caret_visible)
+            self.child.draw(canvas, fonts, caret_visible)
         } else {
             Ok(())
         }

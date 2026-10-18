@@ -10,8 +10,9 @@
 
 pub use crate::style_model::CardStyle;
 
+use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, FontMgr, Rect};
+use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
 
 use crate::{
@@ -98,21 +99,17 @@ impl<Message> Widget<Message> for Card<Message> {
         self.child.frame_request()
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
         let content_width =
             (available_width - self.style.padding.left - self.style.padding.right).max(0.0);
-        let child = self.child.measure(font_manager, content_width)?;
+        let child = self.child.measure(fonts, content_width)?;
         Ok(WidgetMeasure {
             width: available_width,
             height: child.height + self.style.padding.top + self.style.padding.bottom,
         })
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         self.content_rect = Rect::from_xywh(
             rect.left + self.style.padding.left,
@@ -120,15 +117,10 @@ impl<Message> Widget<Message> for Card<Message> {
             (rect.width() - self.style.padding.left - self.style.padding.right).max(0.0),
             (rect.height() - self.style.padding.top - self.style.padding.bottom).max(0.0),
         );
-        self.child.layout(font_manager, self.content_rect)
+        self.child.layout(fonts, self.content_rect)
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         let mut shadow = skia_safe::Paint::default();
         shadow.set_anti_alias(true);
         shadow.set_color(self.style.shadow);
@@ -167,7 +159,7 @@ impl<Message> Widget<Message> for Card<Message> {
             &border,
         );
 
-        self.child.draw(canvas, font_manager, caret_visible)
+        self.child.draw(canvas, fonts, caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {

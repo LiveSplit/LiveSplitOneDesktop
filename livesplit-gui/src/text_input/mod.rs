@@ -1,12 +1,22 @@
+//! Text editing, layout, painting and caller-configured UI input contracts.
+//!
+//! Native window lifecycle belongs to the runtime, and application localization
+//! supplies menu text explicitly. Controllers and shared label handles stay on
+//! the UI thread; callers preserve field focus and secret-input export policies.
+
+mod context_menu_labels;
 mod controller;
 mod field;
 mod layout;
 mod render;
 mod text;
 
+pub use context_menu_labels::TextInputContextMenuLabelsHandle;
+#[cfg(test)]
+pub(crate) use context_menu_labels::test_context_menu_labels;
 pub use controller::{
     TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
-    TextInputController, set_text_input_context_menu_labels, text_input_context_menu_labels,
+    TextInputController,
 };
 pub use field::{
     TextInput, TextInputColors, TextInputField, TextInputProps, TextInputSingleLineAlign,

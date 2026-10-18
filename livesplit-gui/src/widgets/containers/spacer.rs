@@ -3,7 +3,8 @@
 //! It draws nothing and handles no input; measurement reports the configured height
 //! and the nonnegative available width.
 
-use skia_safe::{FontMgr, Rect};
+use crate::FontContext;
+use skia_safe::Rect;
 
 use crate::{
     GuiResult,
@@ -29,18 +30,14 @@ impl<Message> Widget<Message> for Spacer {
         WidgetUpdate::none()
     }
 
-    fn measure(
-        &mut self,
-        _font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, _fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure {
             width: available_width.max(0.0),
             height: self.height,
         })
     }
 
-    fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         Ok(())
     }

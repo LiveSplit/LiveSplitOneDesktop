@@ -120,9 +120,15 @@ pub(super) fn build_setting_row<Message: Clone + 'static>(
             hotkey_display_resolver,
             lang,
         ),
-        Value::Font(current) => {
-            build_font_row(label, tooltip, index, current.as_ref(), apply_message, lang)
-        }
+        Value::Font(current) => build_font_row(
+            label,
+            tooltip,
+            index,
+            current.as_ref(),
+            apply_message,
+            lang,
+            context.fonts,
+        ),
         Value::Gradient(current) => build_gradient_row(label, tooltip, index, *current, lang),
         Value::ListGradient(current) => {
             build_list_gradient_row(label, tooltip, index, *current, lang)

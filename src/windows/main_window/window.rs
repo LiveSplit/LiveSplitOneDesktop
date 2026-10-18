@@ -5,15 +5,16 @@
 //! retain their original behavior on every target.
 
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, FrameRequest, GuiResult, WindowDefinition,
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
+    WindowDefinition,
     accesskit::ActionRequest,
-    skia_safe::{Canvas, FontMgr, Rect},
+    skia_safe::{Canvas, Rect},
     widgets::{WidgetEvent, WidgetUpdate},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
         event::{ElementState, MouseScrollDelta},
-        window::{WindowAttributes, WindowLevel},
+        window::{Theme, WindowAttributes, WindowLevel},
     },
 };
 
@@ -26,7 +27,9 @@ use crate::{
 };
 
 impl WindowWidget for MainWindow {
-    fn definition(&self) -> WindowDefinition {
+    fn definition(&self, _theme: Option<Theme>) -> WindowDefinition {
+        // The timer has no native decorations and keeps the OS theme default.
+        // Layout colors belong to its content, independent of editor chrome.
         WindowDefinition::new(
             MAIN_WINDOW_KEY,
             with_main_window_icon(
@@ -127,7 +130,7 @@ impl WindowWidget for MainWindow {
     fn render(
         &mut self,
         canvas: &Canvas,
-        _font_manager: &FontMgr,
+        _fonts: &FontContext,
         width: f32,
         height: f32,
         _render_state: livesplit_gui::widgets::RenderState,
@@ -149,7 +152,7 @@ impl WindowWidget for MainWindow {
 
         let renderer_requested_size = self.renderer.render(
             canvas,
-            _font_manager,
+            _fonts,
             &self.layout_state,
             &self.image_cache,
             [render_width, render_height],
@@ -170,7 +173,7 @@ impl WindowWidget for MainWindow {
     fn accessibility_tree(
         &mut self,
         window_title: &str,
-        _font_manager: &FontMgr,
+        _fonts: &FontContext,
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {

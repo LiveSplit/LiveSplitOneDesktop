@@ -1,20 +1,18 @@
-//! Font option labels/index mappings and the existing family-name enumeration.
+//! Font option labels/index mappings and normalization of supplied family names.
 //!
 //! Rows own font controls and bindings apply the mappings; no widgets or windows
 //! are constructed here. Family lookup keeps an unavailable current family as an
-//! explicit option and uses the existing shared font-manager service on the UI
-//! thread. Callers choose the language; this module preserves the existing family
-//! ordering and fixed style/weight/stretch label-to-index mappings.
+//! explicit option. Callers supply available families and language; this module
+//! does not discover fonts or look up a runtime. Family ordering and fixed
+//! style/weight/stretch label-to-index mappings are independent of the host.
 
-use super::{
-    Label, Lang, SettingsFontStretch, SettingsFontStyle, SettingsFontWeight, shared_font_manager,
-    tr,
-};
+use super::{Label, Lang, SettingsFontStretch, SettingsFontStyle, SettingsFontWeight, tr};
 
-pub(super) fn font_family_dropdown_items(current_family: &str) -> Vec<String> {
-    let mut families = shared_font_manager()
-        .map(|font_manager| font_manager.family_names().collect::<Vec<_>>())
-        .unwrap_or_default();
+pub(super) fn font_family_dropdown_items(
+    current_family: &str,
+    families: impl IntoIterator<Item = String>,
+) -> Vec<String> {
+    let mut families = families.into_iter().collect::<Vec<_>>();
     families.sort_unstable();
     families.dedup();
 
@@ -139,5 +137,46 @@ pub(super) const fn font_stretch_from_index(index: usize) -> Option<SettingsFont
         7 => Some(SettingsFontStretch::ExtraExpanded),
         8 => Some(SettingsFontStretch::UltraExpanded),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Host-independent family-choice contracts; no discovery, widgets or runtime.
+
+    use super::font_family_dropdown_items;
+
+    #[test]
+    fn supplied_families_are_sorted_and_deduplicated_with_existing_current_in_place() {
+        let families = ["Zulu", "Alpha", "Middle", "Alpha", "Zulu"].map(String::from);
+        assert_eq!(
+            font_family_dropdown_items("Middle", families),
+            ["Alpha", "Middle", "Zulu"]
+        );
+    }
+
+    #[test]
+    fn missing_current_family_is_retained_before_available_families() {
+        assert_eq!(
+            font_family_dropdown_items("Unavailable", [String::from("Available")]),
+            ["Unavailable", "Available"]
+        );
+        assert_eq!(
+            font_family_dropdown_items("Unavailable", []),
+            ["Unavailable"]
+        );
+    }
+
+    #[test]
+    fn empty_current_family_adds_no_option_and_inventories_are_independent() {
+        assert_eq!(
+            font_family_dropdown_items("", [String::from("First")]),
+            ["First"]
+        );
+        assert_eq!(
+            font_family_dropdown_items("", [String::from("Second")]),
+            ["Second"]
+        );
+        assert!(font_family_dropdown_items("", []).is_empty());
     }
 }

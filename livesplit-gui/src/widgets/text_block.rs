@@ -5,8 +5,9 @@
 
 pub use crate::style_model::{TextBlockAlign, TextBlockStyle};
 
+use crate::FontContext;
 use accesskit::{Node, NodeId, Role};
-use skia_safe::{Canvas, Color, FontMgr, Point, Rect, textlayout::TextAlign};
+use skia_safe::{Canvas, Color, Point, Rect, textlayout::TextAlign};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
@@ -80,18 +81,18 @@ impl<Message> Widget<Message> for TextBlockWidget {
 
     fn measure(
         &mut self,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         available_width: f32,
     ) -> crate::GuiResult<WidgetMeasure> {
         Ok(measure_text_block(
-            font_manager,
+            fonts,
             &self.style,
             &self.text,
             available_width,
         ))
     }
 
-    fn layout(&mut self, _font_manager: &FontMgr, rect: Rect) -> crate::GuiResult<()> {
+    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
         self.rect = rect;
         Ok(())
     }
@@ -99,23 +100,23 @@ impl<Message> Widget<Message> for TextBlockWidget {
     fn draw(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         _caret_visible: bool,
     ) -> crate::GuiResult<()> {
-        draw_text_block(canvas, font_manager, &self.style, &self.text, self.rect);
+        draw_text_block(canvas, fonts, &self.style, &self.text, self.rect);
         Ok(())
     }
 }
 
 pub fn measure_text_block(
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     style: &TextBlockStyle,
     text: &str,
     max_width: f32,
 ) -> WidgetMeasure {
     if style.wrap {
         measure_text(
-            font_manager,
+            fonts,
             text,
             style.font_size,
             style.font_families,
@@ -125,7 +126,7 @@ pub fn measure_text_block(
         )
     } else {
         let paragraph = build_paragraph(
-            font_manager,
+            fonts,
             text,
             style.font_size,
             style.font_families,
@@ -143,7 +144,7 @@ pub fn measure_text_block(
 
 pub fn draw_text_block(
     canvas: &Canvas,
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     style: &TextBlockStyle,
     text: &str,
     rect: Rect,
@@ -153,7 +154,7 @@ pub fn draw_text_block(
     }
 
     let paragraph = build_paragraph_aligned(
-        font_manager,
+        fonts,
         text,
         style.font_size,
         style.font_families,

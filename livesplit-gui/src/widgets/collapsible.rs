@@ -1,8 +1,14 @@
+//! Expandable widget sections and their local focus/layout/event forwarding.
+//!
+//! The caller owns content, labels, styles and messages. Shared UI-thread handles
+//! control expansion; this module neither persists it nor creates native windows.
+
 use crate::FrameRequest;
 use std::{cell::RefCell, rc::Rc};
 
+use crate::FontContext;
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, Color, Contains, FontMgr, Point, Rect};
+use skia_safe::{Canvas, Color, Contains, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
@@ -196,7 +202,7 @@ impl<Message> CollapsibleSection<Message> {
 
     fn measured_header_height(
         &mut self,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         available_width: f32,
     ) -> GuiResult<f32> {
         let style = &self.style.button_style;
@@ -204,7 +210,7 @@ impl<Message> CollapsibleSection<Message> {
         let content_width =
             (available_width - style.padding_x * 2.0 - indicator_width - self.style.header_spacing)
                 .max(0.0);
-        let header = self.header.measure(font_manager, content_width)?;
+        let header = self.header.measure(fonts, content_width)?;
         Ok((header.height.max(indicator_width) + style.padding_y * 2.0).max(style.min_height))
     }
 
@@ -448,16 +454,12 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             .merge(self.content.frame_request())
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
-        let header_height = self.measured_header_height(font_manager, available_width)?;
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+        let header_height = self.measured_header_height(fonts, available_width)?;
         let content_left = self.content_indent() + self.style.content_padding.left;
         let content = if self.is_expanded() {
             self.content.measure(
-                font_manager,
+                fonts,
                 (available_width - content_left - self.style.content_padding.right).max(0.0),
             )?
         } else {
@@ -477,10 +479,10 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         })
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
 
-        let header_height = self.measured_header_height(font_manager, rect.width())?;
+        let header_height = self.measured_header_height(fonts, rect.width())?;
         let padding_x = self.style.button_style.padding_x;
         let padding_y = self.style.button_style.padding_y;
         self.header_rect = Rect::from_xywh(rect.left, rect.top, rect.width(), header_height);
@@ -503,7 +505,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 .max(0.0),
             (self.header_rect.height() - padding_y * 2.0).max(0.0),
         );
-        self.header.layout(font_manager, self.header_content_rect)?;
+        self.header.layout(fonts, self.header_content_rect)?;
 
         let content_y = self.header_rect.bottom + self.style.content_padding.top;
         // Expanded content should align with the header text, not with the raw
@@ -523,21 +525,16 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 .max(0.0),
         );
         if self.is_expanded() {
-            self.content.layout(font_manager, self.content_rect)?;
+            self.content.layout(fonts, self.content_rect)?;
         }
 
         Ok(())
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         let _ = draw_button(
             canvas,
-            font_manager,
+            fonts,
             &self.style.button_style,
             ButtonProps {
                 label: "",
@@ -554,12 +551,12 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         let mut icon = IconWidget::from_definition(self.indicator_icon())
             .expect("collapsible section disclosure icon should be valid")
             .with_style(self.style.icon_style.clone());
-        <IconWidget as Widget<Message>>::layout(&mut icon, font_manager, self.indicator_rect)?;
-        <IconWidget as Widget<Message>>::draw(&mut icon, canvas, font_manager, false)?;
+        <IconWidget as Widget<Message>>::layout(&mut icon, fonts, self.indicator_rect)?;
+        <IconWidget as Widget<Message>>::draw(&mut icon, canvas, fonts, false)?;
 
-        self.header.draw(canvas, font_manager, caret_visible)?;
+        self.header.draw(canvas, fonts, caret_visible)?;
         if self.is_expanded() {
-            self.content.draw(canvas, font_manager, caret_visible)?;
+            self.content.draw(canvas, fonts, caret_visible)?;
         }
         Ok(())
     }

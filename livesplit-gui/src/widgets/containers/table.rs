@@ -6,8 +6,9 @@
 //! [`super::child_dispatch`]. Children are stored flat: even indices are labels, odd
 //! indices are values.
 
+use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, FontMgr, Rect};
+use skia_safe::{Canvas, Rect};
 use winit::{
     cursor::CursorIcon,
     keyboard::{Key, ModifiersState, NamedKey},
@@ -168,17 +169,9 @@ impl<Message> Widget<Message> for Table<Message> {
             .fold(FrameRequest::default(), FrameRequest::merge)
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
-        let row_heights = measure_table_row_heights(
-            &mut self.children,
-            font_manager,
-            available_width,
-            &self.style,
-        )?;
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+        let row_heights =
+            measure_table_row_heights(&mut self.children, fonts, available_width, &self.style)?;
 
         Ok(WidgetMeasure {
             width: available_width.max(0.0),
@@ -186,12 +179,12 @@ impl<Message> Widget<Message> for Table<Message> {
         })
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         let (row_rects, child_rects) = compute_table_layout(
             &mut self.layout_cache,
             &mut self.children,
-            font_manager,
+            fonts,
             rect,
             &self.style,
         )?;
@@ -203,18 +196,13 @@ impl<Message> Widget<Message> for Table<Message> {
             } else {
                 self.style.right_cell_padding
             };
-            self.children[index].layout(font_manager, inset_rect(child_rect, padding))?;
+            self.children[index].layout(fonts, inset_rect(child_rect, padding))?;
         }
 
         Ok(())
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         for (row_index, row_rect) in self.row_rects.iter().enumerate() {
             let mut fill = skia_safe::Paint::default();
             fill.set_anti_alias(true);
@@ -227,7 +215,7 @@ impl<Message> Widget<Message> for Table<Message> {
         }
 
         for child in &mut self.children {
-            child.draw(canvas, font_manager, caret_visible)?;
+            child.draw(canvas, fonts, caret_visible)?;
         }
 
         let mut border = skia_safe::Paint::default();

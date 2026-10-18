@@ -3,8 +3,8 @@
 //! These tests stop before native parent attachment, window creation and runner
 //! dispatch. Opaque IDs and raw-handle tokens are classification fixtures only:
 //! they must never become borrowed handles or reach FFI. Constructors/sizing still
-//! read inherited appearance, font-manager and context-label state; fixtures do
-//! not mutate those globals, shape text or assert localized strings. Native focus,
+//! read inherited appearance; fixtures explicitly omit fonts and do
+//! not mutate globals, shape text or assert localized strings. Native focus,
 //! deferred closure and parent lifetime require separate runner/desktop coverage.
 
 use std::{num::NonZeroIsize, num::NonZeroU32, ptr::NonNull};
@@ -87,9 +87,8 @@ impl Fixture {
                 owner,
                 DropdownPopupRequest {
                     handle: DropdownHandle::new(Vec::<String>::new(), None),
-                    // Empty sizing can still read the shared font manager. A
-                    // one-pixel row makes both branches return height one,
-                    // without depending on global font initialization or shaping.
+                    // A one-pixel row preserves the empty fixture's height without
+                    // depending on font initialization or shaping.
                     style: DropdownStyle {
                         popup_item_height: 1.0,
                         ..DropdownStyle::default()
@@ -101,6 +100,7 @@ impl Fixture {
                     logical_width: LOGICAL_WIDTH,
                     native_owner: None,
                 },
+                None,
             ),
             Self::Menu | Self::Submenu => PopupWindow::menu(
                 source,
@@ -114,6 +114,7 @@ impl Fixture {
                     native_owner: None,
                     is_submenu: matches!(self, Self::Submenu),
                 },
+                None,
             ),
             Self::ContextMenu => PopupWindow::text_input_context_menu(
                 source,

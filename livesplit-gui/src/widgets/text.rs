@@ -1,9 +1,13 @@
+//! Paragraph construction and intrinsic/wrapped text measurement for widgets.
+//!
+//! Callers supply text, font resources, styling and logical width. This module owns
+//! no widget state or cache; paragraph resources are shared by the supplied context.
+
+use crate::FontContext;
 use skia_safe::{
-    Color, FontMgr,
+    Color,
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextStyle},
 };
-
-use crate::text_layout::shared_font_collection;
 
 use super::WidgetMeasure;
 
@@ -12,7 +16,7 @@ use super::WidgetMeasure;
 // at every call site without improving clarity, so we suppress the lint here.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_paragraph(
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     text: &str,
     font_size: f32,
     font_families: &[&str],
@@ -22,7 +26,7 @@ pub(crate) fn build_paragraph(
     bold_hint: bool,
 ) -> Paragraph {
     build_paragraph_aligned(
-        font_manager,
+        fonts,
         text,
         font_size,
         font_families,
@@ -36,7 +40,7 @@ pub(crate) fn build_paragraph(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_paragraph_aligned(
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     text: &str,
     font_size: f32,
     font_families: &[&str],
@@ -51,7 +55,7 @@ pub(crate) fn build_paragraph_aligned(
     let text_style = make_text_style(font_size, font_families, color);
     paragraph_style.set_text_style(&text_style);
 
-    let mut builder = ParagraphBuilder::new(&paragraph_style, shared_font_collection(font_manager));
+    let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
     let mut style = text_style.clone();
     // FontStyle encodes weight and slant together; setting them separately would
     // overwrite each other, so we must combine them in a single call.
@@ -72,7 +76,7 @@ pub(crate) fn build_paragraph_aligned(
 }
 
 pub(crate) fn measure_text(
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     text: &str,
     font_size: f32,
     font_families: &[&str],
@@ -89,7 +93,7 @@ pub(crate) fn measure_text(
     // Measure intrinsic width without first constraining the paragraph, otherwise
     // wrapped layout can feed back into the reported width and cause premature wraps.
     let intrinsic = build_paragraph(
-        font_manager,
+        fonts,
         text,
         font_size,
         font_families,
@@ -100,7 +104,7 @@ pub(crate) fn measure_text(
     );
 
     let paragraph = build_paragraph(
-        font_manager,
+        fonts,
         text,
         font_size,
         font_families,

@@ -194,13 +194,13 @@ impl TextInputChrome for KeyChrome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use livesplit_gui::{skia_safe::FontMgr, widgets::Widget};
+    use livesplit_gui::{FontContext, widgets::Widget};
 
     #[test]
     fn optional_rows_take_no_space_and_changes_preserve_key_focus() {
         let controls = Controls::new(TheRunSettings::default());
         let lang = Some(Lang::English);
-        let fonts = FontMgr::new();
+        let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
         let mut panel = controls.panel(lang);
         let empty_height = panel.measure(&fonts, 520.0).unwrap().height;
         controls.key_widget.focus_first();

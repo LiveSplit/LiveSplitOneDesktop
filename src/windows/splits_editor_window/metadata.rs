@@ -1,11 +1,10 @@
+//! Metadata input chrome, game-icon card and the editor's metadata row layout.
+//!
+//! Input handles and synchronization stay with the editor; segment and auto-splitter
+//! workflows are independent. Callers supply localized chrome and UI-thread fonts.
+
 use super::*;
 use livesplit_gui::FrameRequest;
-
-// Metadata editing is a self-contained vertical slice: input chrome, the game
-// icon card, and the simple two-row layout all move together. Pulling them into
-// one module keeps the main window shell focused on orchestration while still
-// letting shared helpers like `sync_metadata_text_input` live in the lighter
-// utility layer.
 
 #[derive(Clone)]
 pub(super) struct MetadataFieldChrome {
@@ -249,26 +248,17 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         self.card.frame_request()
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
-        self.card.measure(font_manager, available_width)
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+        self.card.measure(fonts, available_width)
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.bounds = rect;
-        self.card.layout(font_manager, rect)
+        self.card.layout(fonts, rect)
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
-        self.card.draw(canvas, font_manager, caret_visible)
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.card.draw(canvas, fonts, caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {

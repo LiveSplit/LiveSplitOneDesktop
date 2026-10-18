@@ -5,8 +5,9 @@
 //! owner lets failure/success cleanup use normal descendant-first removal.
 
 use super::*;
+use crate::FontContext;
 use crate::{AccessibilityTreeState, FrameRequest, ImeCursorArea, WindowDefinition};
-use skia_safe::{Canvas, Color, FontMgr, Point};
+use skia_safe::{Canvas, Color, Point};
 use winit::{
     cursor::CursorIcon,
     dpi::LogicalSize,
@@ -141,7 +142,7 @@ impl Application for TraceApp {
         &mut self,
         _: WindowKey,
         canvas: &Canvas,
-        _: &FontMgr,
+        _: &FontContext,
         _: f32,
         _: f32,
         _: crate::widgets::RenderState,
@@ -162,7 +163,7 @@ impl Application for TraceApp {
         &mut self,
         _: WindowKey,
         _: &dyn Window,
-        _: &FontMgr,
+        _: &FontContext,
         _: f32,
         _: f32,
     ) -> Option<AccessibilityTreeState> {

@@ -6,9 +6,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use livesplit_gui::{
-    AccessibilityBuilder, FrameRequest, GuiResult, PopupSourceId,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::ActionRequest,
-    skia_safe::{Canvas, FontMgr, Point, Rect},
+    skia_safe::{Canvas, Point, Rect},
     widgets::{
         Column, PopupMenuHandle, Widget, WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle,
         WidgetUpdate,
@@ -304,26 +304,17 @@ impl Widget<SplitsEditorAction> for SegmentsTableBodyWidget {
         self.root.frame_request()
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
-        self.root.measure(font_manager, available_width)
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+        self.root.measure(fonts, available_width)
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
-        self.root.layout(font_manager, rect)
+        self.root.layout(fonts, rect)
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
-        self.root.draw(canvas, font_manager, caret_visible)
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.root.draw(canvas, fonts, caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {

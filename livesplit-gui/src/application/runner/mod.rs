@@ -14,34 +14,31 @@ mod surface_storage;
 mod window_removal;
 mod windows;
 
+use crate::FontContext;
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
-use skia_safe::FontMgr;
 use std::{collections::HashMap, error::Error, io, sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop,
     window::WindowId,
 };
 
-use super::{
-    Application, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
-    SHARED_FONT_MANAGER,
-};
+use super::{Application, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner};
 use crate::rendering::RenderContext;
 
 impl<A: Application> Runner<A> {
     pub(super) fn new(
         context: RenderContext,
-        app: A,
+        mut app: A,
         frame_wake_scheduler: FrameWakeScheduler,
+        text_input_menu_labels: crate::text_input::TextInputContextMenuLabelsHandle,
     ) -> GuiResult<Self> {
-        let font_manager = FontMgr::new();
-        let _typeface = font_manager
+        let manager = skia_safe::FontMgr::new();
+        let _typeface = manager
             .legacy_make_typeface(None, skia_safe::FontStyle::default())
             .ok_or_else(|| io::Error::other("failed to load a default typeface"))?;
-        let _ = crate::text_layout::shared_font_collection(&font_manager);
-        SHARED_FONT_MANAGER.with(|shared| {
-            *shared.borrow_mut() = Some(font_manager.clone());
-        });
+        let fonts = FontContext::new(manager);
+        let _ = fonts.collection();
+        app.on_fonts_ready(&fonts);
 
         Ok(Self {
             context,
@@ -52,7 +49,8 @@ impl<A: Application> Runner<A> {
             window_ids: HashMap::new(),
             popups: Vec::new(),
             pending_popup_focus_updates: Vec::new(),
-            font_manager,
+            fonts,
+            text_input_menu_labels,
         })
     }
 

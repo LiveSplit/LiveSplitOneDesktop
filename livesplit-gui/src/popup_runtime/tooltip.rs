@@ -3,7 +3,8 @@
 //! Pointer activity reports dismissal through PopupUpdate; this module does not own
 //! native focus or windows. Rendering dimensions are popup-local logical units.
 
-use skia_safe::{Canvas, Color, FontMgr, Paint, Point, Rect};
+use crate::FontContext;
+use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, KeyEvent, MouseButton},
@@ -43,7 +44,7 @@ impl TooltipPopup {
     pub(super) fn render(
         &mut self,
         canvas: &Canvas,
-        font_manager: &FontMgr,
+        fonts: &FontContext,
         width: f32,
         height: f32,
     ) -> GuiResult<()> {
@@ -85,7 +86,7 @@ impl TooltipPopup {
             (height - style.padding_y * 2.0).max(1.0),
         );
         let paragraph = build_paragraph(
-            font_manager,
+            fonts,
             &self.request.text,
             style.font_size,
             style.font_families,

@@ -1,8 +1,9 @@
 //! Font setting-row construction using the common labeled option-row helper.
 //!
-//! Font discovery/index mappings live in the font module; bindings later extract
-//! changes. The caller supplies language and apply messages. Preserve optional font
-//! visibility and control order so toggling the override retains the same behavior.
+//! Enumerate only the caller's supplied font manager while constructing controls;
+//! the font module normalizes names/index mappings and bindings later extract changes.
+//! The caller supplies language and apply messages. Preserve optional font visibility
+//! and control order so toggling the override retains the same behavior.
 
 use super::super::font::{
     font_family_dropdown_items, font_stretch_index, font_stretch_labels, font_style_index,
@@ -14,6 +15,7 @@ use super::super::{
     toggle_style, tr,
 };
 use super::{SettingRowWidgets, font_option_row, setting_row_widgets, setting_value_cell};
+use livesplit_gui::FontContext;
 
 pub(super) fn build_font_row<Message: Clone + 'static>(
     label: &str,
@@ -22,10 +24,16 @@ pub(super) fn build_font_row<Message: Clone + 'static>(
     value: Option<&SettingsFont>,
     apply_message: Message,
     lang: Option<Lang>,
+    fonts: Option<&FontContext>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let enabled = ToggleHandle::new(value.is_some());
     let font = value.cloned().unwrap_or_default();
-    let family_items = font_family_dropdown_items(&font.family);
+    let family_items = font_family_dropdown_items(
+        &font.family,
+        fonts
+            .into_iter()
+            .flat_map(|fonts| fonts.manager().family_names()),
+    );
     let family = DropdownHandle::new(
         family_items.iter().cloned(),
         (!font.family.is_empty())

@@ -4,8 +4,9 @@
 //! children. Events, focus, accessibility, frame requests, IME and cursor queries are
 //! forwarded to the child.
 
+use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, FontMgr, Rect};
+use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
 
 use crate::{
@@ -104,25 +105,16 @@ impl<Message> Widget<Message> for Flexible<Message> {
         self.child.frame_request()
     }
 
-    fn measure(
-        &mut self,
-        font_manager: &FontMgr,
-        available_width: f32,
-    ) -> GuiResult<WidgetMeasure> {
-        self.child.measure(font_manager, available_width)
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+        self.child.measure(fonts, available_width)
     }
 
-    fn layout(&mut self, font_manager: &FontMgr, rect: Rect) -> GuiResult<()> {
-        self.child.layout(font_manager, rect)
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.child.layout(fonts, rect)
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        font_manager: &FontMgr,
-        caret_visible: bool,
-    ) -> GuiResult<()> {
-        self.child.draw(canvas, font_manager, caret_visible)
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.child.draw(canvas, fonts, caret_visible)
     }
 
     fn ime_allowed(&self) -> bool {

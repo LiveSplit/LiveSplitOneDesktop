@@ -8,7 +8,8 @@
 //! Children must be consecutive label/value pairs with an even length; this module
 //! computes rectangles but does not lay out or draw widgets.
 
-use skia_safe::{FontMgr, Rect};
+use crate::FontContext;
+use skia_safe::Rect;
 use taffy::prelude::{AvailableSpace, Display, FromLength, Style, TaffyTree, auto, length, zero};
 
 use super::{
@@ -34,16 +35,16 @@ pub(super) struct TableLayoutCache {
 pub(super) fn compute_table_layout<Message>(
     cache: &mut TableLayoutCache,
     children: &mut [Box<dyn Widget<Message>>],
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     rect: Rect,
     style: &TableStyle,
 ) -> GuiResult<(Vec<Rect>, Vec<Rect>)> {
-    if table_layout_cache_matches(cache, children, font_manager, rect, style)? {
+    if table_layout_cache_matches(cache, children, fonts, rect, style)? {
         return Ok((cache.row_rects.clone(), cache.child_rects.clone()));
     }
 
     let (row_heights, child_available_widths, child_measures) =
-        measure_table_layout_inputs(children, font_manager, rect.width(), style)?;
+        measure_table_layout_inputs(children, fonts, rect.width(), style)?;
 
     if row_heights.is_empty() {
         cache.valid = true;
@@ -97,7 +98,7 @@ pub(super) fn compute_table_layout<Message>(
 fn table_layout_cache_matches<Message>(
     cache: &mut TableLayoutCache,
     children: &mut [Box<dyn Widget<Message>>],
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     rect: Rect,
     style: &TableStyle,
 ) -> GuiResult<bool> {
@@ -121,7 +122,7 @@ fn table_layout_cache_matches<Message>(
             .copied()
             .zip(cache.child_measures.iter().copied()),
     ) {
-        let measure = child.measure(font_manager, available_width)?;
+        let measure = child.measure(fonts, available_width)?;
         if !widget_measure_matches(measure, cached_measure) {
             return Ok(false);
         }
@@ -132,7 +133,7 @@ fn table_layout_cache_matches<Message>(
 
 fn measure_table_layout_inputs<Message>(
     children: &mut [Box<dyn Widget<Message>>],
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     available_width: f32,
     style: &TableStyle,
 ) -> GuiResult<(Vec<f32>, Vec<f32>, Vec<WidgetMeasure>)> {
@@ -142,8 +143,8 @@ fn measure_table_layout_inputs<Message>(
     let mut child_measures = Vec::with_capacity(children.len());
 
     for row_index in 0..(children.len() / 2) {
-        let left = children[row_index * 2].measure(font_manager, left_width)?;
-        let right = children[row_index * 2 + 1].measure(font_manager, right_width)?;
+        let left = children[row_index * 2].measure(fonts, left_width)?;
+        let right = children[row_index * 2 + 1].measure(fonts, right_width)?;
         child_available_widths.push(left_width);
         child_measures.push(left);
         child_available_widths.push(right_width);
@@ -180,7 +181,7 @@ fn insets_match(left: Insets, right: Insets) -> bool {
 
 pub(super) fn measure_table_row_heights<Message>(
     children: &mut [Box<dyn Widget<Message>>],
-    font_manager: &FontMgr,
+    fonts: &FontContext,
     available_width: f32,
     style: &TableStyle,
 ) -> GuiResult<Vec<f32>> {
@@ -188,8 +189,8 @@ pub(super) fn measure_table_row_heights<Message>(
     let mut row_heights = Vec::with_capacity(children.len() / 2);
 
     for row_index in 0..(children.len() / 2) {
-        let left = children[row_index * 2].measure(font_manager, left_width)?;
-        let right = children[row_index * 2 + 1].measure(font_manager, right_width)?;
+        let left = children[row_index * 2].measure(fonts, left_width)?;
+        let right = children[row_index * 2 + 1].measure(fonts, right_width)?;
         row_heights.push(
             style.min_row_height.max(
                 (left.height + style.left_cell_padding.top + style.left_cell_padding.bottom).max(

@@ -19,7 +19,8 @@ mod update;
 mod window;
 
 pub(crate) use commands::{
-    PopupCommand, drain_popup_commands, request_popup_close, request_popup_open,
+    PopupCommand, drain_popup_commands, request_dropdown_open, request_menu_open,
+    request_popup_close, request_popup_open,
 };
 pub use source::PopupSourceId;
 pub(crate) use update::PopupUpdate;

@@ -24,17 +24,15 @@ pub mod text_input;
 mod text_layout;
 pub mod theme;
 mod wake;
+pub use wake::WakeHandle;
 pub mod widgets;
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
-pub use application::{
-    Application, ImeCursorArea, WindowDefinition, WindowKey, request_runtime_wake, run_application,
-    shared_font_manager,
-};
+pub use application::{Application, ImeCursorArea, WindowDefinition, WindowKey, run_application};
 pub use popup_runtime::PopupSourceId;
 pub use skia_safe;
-pub use text_layout::shared_font_collection;
+pub use text_layout::FontContext;
 pub use winit;
 
 pub use platform::input::command_modifier_active;
