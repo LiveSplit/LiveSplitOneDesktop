@@ -7,7 +7,8 @@
 //! that task cancels it and discards any undelivered result, so closing a window
 //! cannot deliver a stale result to another window with the same key.
 
-use std::{future::Future, sync::Arc};
+use crate::wake::WakeHandle;
+use std::future::Future;
 use tokio::{
     runtime::{Handle, Runtime},
     sync::oneshot,
@@ -27,7 +28,7 @@ impl BackgroundRuntime {
             .map(|runtime| Self(Some(runtime)))
     }
 
-    pub(crate) fn executor(&self, wake: impl Fn() + Send + Sync + 'static) -> BackgroundExecutor {
+    pub(crate) fn executor(&self, wake: WakeHandle) -> BackgroundExecutor {
         BackgroundExecutor::new(self.0.as_ref().unwrap().handle().clone(), wake)
     }
 }
@@ -45,15 +46,12 @@ impl Drop for BackgroundRuntime {
 #[derive(Clone)]
 pub struct BackgroundExecutor {
     handle: Handle,
-    wake: Arc<dyn Fn() + Send + Sync>,
+    wake: WakeHandle,
 }
 
 impl BackgroundExecutor {
-    pub(crate) fn new(handle: Handle, wake: impl Fn() + Send + Sync + 'static) -> Self {
-        Self {
-            handle,
-            wake: Arc::new(wake),
-        }
+    pub(crate) fn new(handle: Handle, wake: WakeHandle) -> Self {
+        Self { handle, wake }
     }
 
     /// Spawn asynchronous work. Panics are delivered as `JoinError`, allowing
@@ -70,7 +68,7 @@ impl BackgroundExecutor {
             // Publish before waking: even an otherwise idle event loop can
             // consume the result immediately, without polling or a lost wake.
             if sender.send(worker.await).is_ok() {
-                wake();
+                wake.wake();
             }
         });
         BackgroundTask { receiver, abort }
@@ -109,9 +107,9 @@ mod tests {
     fn completion_is_published_before_the_ui_wakes() {
         let runtime = BackgroundRuntime::new().unwrap();
         let (wake, wakes) = mpsc::channel();
-        let executor = runtime.executor(move || {
+        let executor = runtime.executor(WakeHandle::from_callback(move || {
             let _ = wake.send(());
-        });
+        }));
         let (finish, finished) = oneshot::channel();
         let mut task = executor.spawn(async move {
             finished.await.unwrap();
@@ -134,9 +132,9 @@ mod tests {
         }
         let runtime = BackgroundRuntime::new().unwrap();
         let (wake, wakes) = mpsc::channel();
-        let executor = runtime.executor(move || {
+        let executor = runtime.executor(WakeHandle::from_callback(move || {
             let _ = wake.send(());
-        });
+        }));
         let (dropped, drops) = mpsc::channel();
         let (started, starts) = mpsc::channel();
         let task = executor.spawn(async move {
@@ -159,9 +157,9 @@ mod tests {
     fn a_panicking_job_reports_failure_instead_of_leaving_loading_stuck() {
         let runtime = BackgroundRuntime::new().unwrap();
         let (wake, wakes) = mpsc::channel();
-        let executor = runtime.executor(move || {
+        let executor = runtime.executor(WakeHandle::from_callback(move || {
             let _ = wake.send(());
-        });
+        }));
         let mut task = executor.spawn(async { panic!("test worker panic") });
         wakes.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(task.take_result().unwrap().unwrap_err().is_panic());

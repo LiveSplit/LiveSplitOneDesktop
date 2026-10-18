@@ -17,7 +17,6 @@ use skia_safe::{Canvas, FontMgr, Point};
 use std::{
     cell::RefCell,
     collections::HashMap,
-    error::Error,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -31,9 +30,10 @@ use winit::{
 };
 
 use crate::{
-    AccessibilityTreeState, FrameRequest,
+    AccessibilityTreeState, FrameRequest, GuiResult,
     popup_runtime::{PopupUpdate, PopupWindow},
     rendering::RenderContext,
+    wake::WakeHandle,
 };
 use accessibility_bridge::AccessibilityEventQueue;
 use frame_scheduler::FrameWakeScheduler;
@@ -59,8 +59,6 @@ static RUNTIME_EVENT_PROXY: Mutex<Option<EventLoopProxy>> = Mutex::new(None);
 thread_local! {
     static SHARED_FONT_MANAGER: RefCell<Option<FontMgr>> = const { RefCell::new(None) };
 }
-
-pub type GuiResult<T> = Result<T, Box<dyn Error>>;
 
 pub fn shared_font_manager() -> Option<FontMgr> {
     SHARED_FONT_MANAGER.with(|font_manager| font_manager.borrow().clone())
@@ -292,20 +290,21 @@ pub fn run_application<A: Application + 'static>(mut app: A) -> GuiResult<()> {
     let event_loop_proxy = event_loop.create_proxy();
     // One runtime per application, independent of rendering cadence.
     let background = crate::background::BackgroundRuntime::new()?;
-    let background_proxy = event_loop_proxy.clone();
-    app.on_background_ready(background.executor(move || {
-        background_proxy.wake_up();
-    }));
+    // Share one owned target across services. Keeping the originating proxy in
+    // the handle prevents late native wakes from following the legacy global.
+    let wake = WakeHandle::new(event_loop_proxy.clone());
+    app.on_background_ready(background.executor(wake.clone()));
     if let Ok(mut proxy) = RUNTIME_EVENT_PROXY.lock() {
         *proxy = Some(event_loop_proxy.clone());
     }
     let context = RenderContext::new(
         event_loop.owned_display_handle(),
         app.hardware_acceleration(),
+        wake.clone(),
     );
 
     #[cfg(target_os = "windows")]
-    let frame_wake_scheduler = FrameWakeScheduler::new(event_loop_proxy.clone());
+    let frame_wake_scheduler = FrameWakeScheduler::new(wake);
 
     #[cfg(not(target_os = "windows"))]
     let frame_wake_scheduler = FrameWakeScheduler::new();

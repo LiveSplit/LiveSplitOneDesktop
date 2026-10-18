@@ -1,23 +1,34 @@
+//! Public GUI contracts and module selection for widgets, runtime and rendering.
+//!
+//! Native resources belong to their implementation modules; callers uphold each
+//! public handle's UI-thread and ownership contract rather than accessing internals.
+
 pub mod accessibility;
 mod application;
 mod background;
 pub use background::{BackgroundExecutor, BackgroundTask};
 mod drawing;
+mod error;
+pub use error::GuiResult;
 mod frame;
 pub use frame::FrameRequest;
 pub mod icons;
+mod platform;
 mod popup_runtime;
+mod presentation;
+mod render_primitives;
 mod rendering;
 pub mod text_input;
 mod text_layout;
 pub mod theme;
+mod wake;
 pub mod widgets;
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
 pub use application::{
-    Application, GuiResult, ImeCursorArea, WindowDefinition, WindowKey, request_runtime_wake,
-    run_application, shared_font_manager,
+    Application, ImeCursorArea, WindowDefinition, WindowKey, request_runtime_wake, run_application,
+    shared_font_manager,
 };
 pub use popup_runtime::PopupSourceId;
 pub use skia_safe;
