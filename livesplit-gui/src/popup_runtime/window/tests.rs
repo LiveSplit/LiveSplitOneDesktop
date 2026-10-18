@@ -17,13 +17,17 @@ use winit::{
         AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle,
         XlibWindowHandle,
     },
+    window::{
+        WindowAnchor, WindowConstraintAdjustment, WindowGravity, WindowLevel, WindowPositioner,
+        WindowType,
+    },
 };
 
-use super::x11_policy::Role;
 use super::*;
 #[cfg(target_os = "windows")]
 use crate::widgets::{ColorPickerHandle, ColorPickerStyle, ColorValue};
 use crate::{
+    platform::popup::{PopupRole as Role, x11_popup_role},
     text_input::TextInputContextMenuState,
     widgets::{
         DropdownHandle, DropdownStyle, PopupMenuHandle, TextInputContextMenuActionSink,
@@ -95,7 +99,7 @@ impl Fixture {
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
-                    owner_hwnd: None,
+                    native_owner: None,
                 },
             ),
             Self::Menu | Self::Submenu => PopupWindow::menu(
@@ -107,7 +111,7 @@ impl Fixture {
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
-                    owner_hwnd: None,
+                    native_owner: None,
                     is_submenu: matches!(self, Self::Submenu),
                 },
             ),
@@ -120,7 +124,7 @@ impl Fixture {
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
-                    owner_hwnd: None,
+                    native_owner: None,
                 },
             ),
             #[cfg(target_os = "windows")]
@@ -133,7 +137,7 @@ impl Fixture {
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
-                    owner_hwnd: None,
+                    native_owner: None,
                 },
             ),
             Self::Tooltip => PopupWindow::tooltip(
@@ -146,7 +150,7 @@ impl Fixture {
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
                     logical_height: TOOLTIP_HEIGHT,
-                    owner_hwnd: None,
+                    native_owner: None,
                 },
             ),
         }
@@ -419,7 +423,7 @@ fn x11_roles_follow_popup_content_and_require_an_x11_parent() {
         let popup = fixture.make();
         for parent in [xlib_handle(), xcb_handle()] {
             assert_eq!(
-                x11_policy::role(&popup.kind, Some(parent)),
+                x11_popup_role(|| popup.kind.native_role(), Some(parent)),
                 Some(fixture.x11_role()),
                 "{fixture:?}, {parent:?}"
             );
@@ -431,7 +435,7 @@ fn x11_roles_follow_popup_content_and_require_an_x11_parent() {
             None,
         ] {
             assert_eq!(
-                x11_policy::role(&popup.kind, parent),
+                x11_popup_role(|| popup.kind.native_role(), parent),
                 None,
                 "{fixture:?}, {parent:?}"
             );

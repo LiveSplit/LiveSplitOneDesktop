@@ -2,7 +2,9 @@
 //!
 //! Widgets enqueue requests; the application runner owns native windows, drains
 //! commands and resolves focus/teardown. This tree preserves that protocol during
-//! relocation; explicit effects, a content trait and backend facades are later work.
+//! relocation; native chrome, placement and initial-focus classification delegate
+//! to platform/popup. Hierarchy transitions and content dispatch remain here;
+//! explicit effects, a content trait and further backend isolation are later work.
 //! Runtime entry points are re-exported here so callers retain their current paths.
 
 mod color_picker;
@@ -11,7 +13,6 @@ mod drawing;
 mod dropdown;
 mod geometry;
 mod menu;
-mod platform;
 mod source;
 mod text_input_context_menu;
 mod tooltip;

@@ -14,5 +14,5 @@ mod styles;
 #[cfg(test)]
 mod worker_tests;
 
+pub(crate) use super::handle::window_hwnd;
 pub(crate) use context::{Presenter as WindowPresenter, RenderContext};
-pub(crate) use styles::window_hwnd;

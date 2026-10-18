@@ -1,14 +1,13 @@
 //! Application contracts, startup and the existing runner-owned storage.
 //!
 //! Runner implementation modules coordinate windows, popups and frames; lower
-//! presentation resources belong to rendering. Native operations stay on the UI
+//! presentation resources belong to rendering and deadline workers to platform.
+//! Native operations stay on the UI
 //! thread. Storage and field order remain here to preserve ownership/drop order
 //! and access from the existing desktop harness without exposing runner fields.
 //! The inherited globals remain until their explicit-context migration.
 
 mod accessibility_bridge;
-mod frame_scheduler;
-mod platform;
 mod runner;
 mod window_state;
 
@@ -31,12 +30,12 @@ use winit::{
 
 use crate::{
     AccessibilityTreeState, FrameRequest, GuiResult,
+    platform::pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
     popup_runtime::{PopupUpdate, PopupWindow},
     rendering::RenderContext,
     wake::WakeHandle,
 };
 use accessibility_bridge::AccessibilityEventQueue;
-use frame_scheduler::FrameWakeScheduler;
 use window_state::WindowState;
 
 // A synthetic clock is only a fallback for platforms without native pacing or
@@ -303,11 +302,9 @@ pub fn run_application<A: Application + 'static>(mut app: A) -> GuiResult<()> {
         wake.clone(),
     );
 
-    #[cfg(target_os = "windows")]
-    let frame_wake_scheduler = FrameWakeScheduler::new(wake);
-
-    #[cfg(not(target_os = "windows"))]
-    let frame_wake_scheduler = FrameWakeScheduler::new();
+    // Portable startup previously kept its unused local wake through return.
+    // Retain the returned guard in this scope; Windows owns the wake in its worker.
+    let (frame_wake_scheduler, _retained_scheduler_wake) = start_frame_wake_scheduler(wake);
 
     let runner = Runner::new(context, app, frame_wake_scheduler)?;
 

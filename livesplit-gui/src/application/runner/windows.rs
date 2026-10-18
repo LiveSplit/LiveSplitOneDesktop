@@ -2,8 +2,8 @@
 //!
 //! The runner owns storage and calls application hooks in the original order. This
 //! module does not implement presentation or popup content. Native handles and Rc
-//! windows stay on the UI thread; inline platform decisions remain with their
-//! unchanged methods until the phase-C backend facade exists.
+//! windows stay on the UI thread; native ownership, alpha capability and modality
+//! policy delegate through the lower window facade without changing call order.
 
 use accesskit_xplat::Adapter as AccessKitAdapter;
 use skia_safe::Point;
@@ -12,23 +12,24 @@ use std::{
     rc::Rc,
     sync::Arc,
 };
-#[cfg(target_os = "windows")]
-use winit::platform::windows::WindowExtWindows;
 use winit::{
     dpi::LogicalSize,
     event::{ButtonSource, MouseScrollDelta, WindowEvent},
     event_loop::ActiveEventLoop,
-    raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle},
+    raw_window_handle::{HasDisplayHandle, HasWindowHandle},
     window::{ImeHint, Window},
 };
 
 use super::super::{
     Application, GuiResult, Runner, WindowKey, WindowState,
     accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
-    platform::{apply_platform_window_attributes, center_owned_window, native_owner_window},
     window_state::{WindowStateOptions, sanitize_ime_cursor_area},
 };
 use super::window_removal;
+use crate::platform::window::{
+    WindowOwner, apply_platform_window_attributes, center_owned_window, native_owner_window,
+    presenter_uses_transparency, preserve_window_alpha, sync_modal_window_states,
+};
 
 impl<A: Application> Runner<A> {
     pub(super) fn sync_windows(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<()> {
@@ -68,7 +69,7 @@ impl<A: Application> Runner<A> {
                 continue;
             }
 
-            let owner_hwnd = definition.owner.and_then(|owner| {
+            let native_owner: Option<WindowOwner> = definition.owner.and_then(|owner| {
                 self.windows
                     .get(&owner)
                     .and_then(|window| native_owner_window(window.window.as_ref()))
@@ -76,21 +77,9 @@ impl<A: Application> Runner<A> {
             let title = definition.attributes.title.clone();
             let theme = definition.theme;
             let window_level = definition.window_level;
-            // Native alpha needs both an alpha-capable window and preserved
-            // premultiplied pixels. Wayland uses its transparency hint (no opaque
-            // region); X11 must request a depth-32 visual at window creation.
-            // The software presenter then queries the actual buffer format so
-            // X11's fallback to a depth-24 visual still uses the XRGB contract.
-            // Windows retains its separate composition/layered-window path.
-            let preserve_alpha = definition.transparent
-                && event_loop.display_handle().is_ok_and(|handle| {
-                    matches!(
-                        handle.as_raw(),
-                        RawDisplayHandle::Wayland(_)
-                            | RawDisplayHandle::Xlib(_)
-                            | RawDisplayHandle::Xcb(_)
-                    )
-                });
+            let preserve_alpha = preserve_window_alpha(definition.transparent, || {
+                event_loop.display_handle().map(|handle| handle.as_raw())
+            });
             let native_transparent = definition.attributes.transparent || preserve_alpha;
             let window_attributes = apply_platform_window_attributes(
                 definition
@@ -99,7 +88,7 @@ impl<A: Application> Runner<A> {
                     .with_theme(theme)
                     .with_window_level(window_level)
                     .with_visible(false),
-                owner_hwnd,
+                native_owner,
                 definition.show_in_taskbar,
             );
             let window: Rc<dyn Window> = event_loop
@@ -128,9 +117,7 @@ impl<A: Application> Runner<A> {
                     title,
                     theme,
                     window_level,
-                    // This presenter flag selects Windows composition/layering;
-                    // Wayland and X11 keep normal softbuffer surfaces with alpha intact.
-                    transparent: cfg!(target_os = "windows") && definition.transparent,
+                    transparent: presenter_uses_transparency(definition.transparent),
                     preserve_alpha,
                 },
                 Some(accessibility),
@@ -204,14 +191,14 @@ impl<A: Application> Runner<A> {
     }
 
     fn sync_modal_window_states(&self) {
-        #[cfg(target_os = "windows")]
-        for (key, window) in &self.windows {
-            // Native disabling keeps the owner from receiving accidental input while
-            // a modal child dialog is open and matches normal desktop dialog behavior.
-            window
-                .window
-                .set_enable(self.deepest_modal_blocker(*key).is_none());
-        }
+        sync_modal_window_states(
+            || {
+                self.windows
+                    .iter()
+                    .map(|(key, window)| (*key, window.window.as_ref()))
+            },
+            |key| self.deepest_modal_blocker(key).is_none(),
+        );
     }
 
     fn deepest_modal_blocker(&self, key: WindowKey) -> Option<WindowKey> {

@@ -6,13 +6,10 @@
 //! native windows or change the order of application synchronization callbacks.
 
 use std::time::Instant;
-use winit::{
-    dpi::LogicalSize,
-    event_loop::{ActiveEventLoop, ControlFlow},
-    window::WindowId,
-};
+use winit::{dpi::LogicalSize, event_loop::ActiveEventLoop, window::WindowId};
 
 use super::super::{Application, GuiResult, Runner, WindowKey};
+use crate::platform::pacing::frame_control_flow;
 
 impl<A: Application> Runner<A> {
     pub(super) fn request_window_redraw(&self, key: WindowKey) {
@@ -89,18 +86,7 @@ impl<A: Application> Runner<A> {
 
         self.frame_wake_scheduler.schedule(next_deadline);
 
-        // Windows uses a worker to wake its nested move/resize loop as well as
-        // the main event loop. Do not arm a duplicate winit timer there; native
-        // frame notifications are separate waits, never timer deadlines.
-        #[cfg(target_os = "windows")]
-        event_loop.set_control_flow(ControlFlow::Wait);
-
-        // The Linux scheduler deliberately has no worker. Keep deadlines in
-        // winit so software animation, caret blinking and tooltip delays still
-        // advance while the pointer is idle, without adding another wake source.
-        #[cfg(not(target_os = "windows"))]
-        event_loop
-            .set_control_flow(next_deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        event_loop.set_control_flow(frame_control_flow(next_deadline));
     }
 
     pub(super) fn process_due_updates(

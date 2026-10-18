@@ -1,0 +1,159 @@
+//! Windows popup chrome, native attributes and visibility operations.
+//!
+//! The window and runner layers decide when these operations run. Native handles
+//! must remain valid on the UI thread. The parent-retention claim in the inherited
+//! helper is unresolved on bulk teardown (REFACTOR_PLAN.md, I1); moving it does not
+//! establish safety or alter teardown. Content, placement and focus policy remain
+//! with callers; this backend owns no windows or popup hierarchy.
+
+use winit::{
+    raw_window_handle::RawWindowHandle,
+    window::{Window, WindowAttributes},
+};
+
+use windows_sys::Win32::{
+    Graphics::Dwm::DwmSetWindowAttribute,
+    UI::WindowsAndMessaging::{
+        GWL_EXSTYLE, GWL_STYLE, GetWindowLongW, SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongW,
+        SetWindowPos, ShowWindow, WS_BORDER, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE,
+        WS_EX_TOOLWINDOW, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SIZEBOX,
+        WS_SYSMENU,
+    },
+};
+
+use winit::platform::windows::WindowAttributesWindows;
+
+use super::super::win32::{WindowHandle as PopupHandle, borrowed_window_handle};
+
+/// Finish native styles before the runner explicitly shows the popup.
+pub(crate) fn popup_initially_visible() -> bool {
+    false
+}
+
+pub(crate) fn popup_panel_radius(_radius: f32) -> f32 {
+    0.0
+}
+
+pub(crate) fn popup_border_enabled(_focusable: bool) -> bool {
+    false
+}
+
+pub(crate) fn popup_shadow_enabled(focusable: bool) -> bool {
+    !focusable
+}
+
+pub(crate) fn apply_platform_popup_attributes(
+    attributes: WindowAttributes,
+    native_owner: Option<PopupHandle>,
+    parent_window_handle: Option<RawWindowHandle>,
+) -> WindowAttributes {
+    // The runner retains the parent until all descendant popups have closed.
+    let attributes = if matches!(parent_window_handle, Some(RawWindowHandle::Win32(_))) {
+        unsafe { attributes.with_parent_window(parent_window_handle) }
+    } else {
+        attributes
+    };
+    let mut platform_attributes = WindowAttributesWindows::default().with_skip_taskbar(true);
+    if let Some(native_owner) = native_owner {
+        platform_attributes = platform_attributes.with_owner_window(native_owner.as_raw() as _);
+    }
+    platform_attributes = platform_attributes.with_undecorated_shadow(false);
+    attributes.with_platform_attributes(Box::new(platform_attributes))
+}
+
+const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+
+const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
+
+const DWM_WINDOW_CORNER_PREFERENCE_ROUND: u32 = 2;
+
+const DWM_WINDOW_CORNER_PREFERENCE_ROUNDSMALL: u32 = 3;
+
+pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32) {
+    let Some(handle) = popup_window_handle(window) else {
+        return;
+    };
+
+    let corner_preference = if radius <= 12.0 {
+        DWM_WINDOW_CORNER_PREFERENCE_ROUNDSMALL
+    } else {
+        DWM_WINDOW_CORNER_PREFERENCE_ROUND
+    };
+
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            handle.as_raw() as _,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &corner_preference as *const _ as _,
+            std::mem::size_of_val(&corner_preference) as u32,
+        );
+
+        let transitions_disabled: i32 = 1;
+        let _ = DwmSetWindowAttribute(
+            handle.as_raw() as _,
+            DWMWA_TRANSITIONS_FORCEDISABLED,
+            &transitions_disabled as *const _ as _,
+            std::mem::size_of_val(&transitions_disabled) as u32,
+        );
+    }
+
+    sanitize_popup_window_style(handle.as_raw());
+}
+
+pub(crate) fn popup_window_handle(window: &dyn Window) -> Option<PopupHandle> {
+    borrowed_window_handle(window)
+}
+
+pub(crate) fn show_popup_window(
+    _window: &dyn Window,
+    handle: Option<PopupHandle>,
+    focusable: bool,
+) {
+    let Some(handle) = handle else {
+        return;
+    };
+
+    unsafe {
+        let command = if focusable {
+            SW_SHOW
+        } else {
+            SW_SHOWNOACTIVATE
+        };
+        let _ = ShowWindow(handle.as_raw() as _, command);
+    }
+}
+
+fn sanitize_popup_window_style(hwnd: isize) {
+    unsafe {
+        let style = GetWindowLongW(hwnd as _, GWL_STYLE) as u32;
+        let style = (style | WS_POPUP)
+            & !(WS_CAPTION | WS_BORDER | WS_SIZEBOX | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
+        SetWindowLongW(hwnd as _, GWL_STYLE, style as i32);
+
+        let ex_style = GetWindowLongW(hwnd as _, GWL_EXSTYLE) as u32;
+        let ex_style = (ex_style | WS_EX_TOOLWINDOW)
+            & !(WS_EX_APPWINDOW | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE);
+        SetWindowLongW(hwnd as _, GWL_EXSTYLE, ex_style as i32);
+
+        SetWindowPos(
+            hwnd as _,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_NOACTIVATE,
+        );
+    }
+}
+
+pub(crate) fn hide_popup_window(handle: Option<PopupHandle>) {
+    let Some(handle) = handle else {
+        return;
+    };
+
+    unsafe {
+        let _ = ShowWindow(handle.as_raw() as _, SW_HIDE);
+    }
+}

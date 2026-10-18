@@ -53,41 +53,4 @@ pub fn command_modifier_active(modifiers: winit::keyboard::ModifiersState) -> bo
     }
 }
 
-pub(crate) fn window_surface_screen_position(
-    window: &dyn winit::window::Window,
-) -> winit::dpi::PhysicalPosition<i32> {
-    // Popup anchors are relative to the drawable surface, not the window frame.
-    // Using the outer origin shifts menus and tooltips by the decoration size.
-    // On Windows, ask the native client area directly to avoid depending on the
-    // affected winit versions' conversion between client and window coordinates.
-    // FIXME: https://github.com/rust-windowing/winit/issues/4566
-    #[cfg(target_os = "windows")]
-    {
-        use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
-        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-
-        if let Some(hwnd) = window
-            .window_handle()
-            .ok()
-            .and_then(|handle| match handle.as_raw() {
-                RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
-                _ => None,
-            })
-        {
-            let mut point = POINT { x: 0, y: 0 };
-            if unsafe { ClientToScreen(hwnd as _, &mut point) } != 0 {
-                return winit::dpi::PhysicalPosition::new(point.x, point.y);
-            }
-        }
-    }
-
-    let surface_position = window.surface_position();
-    if let Ok(outer_position) = window.outer_position() {
-        winit::dpi::PhysicalPosition::new(
-            outer_position.x + surface_position.x,
-            outer_position.y + surface_position.y,
-        )
-    } else {
-        surface_position
-    }
-}
+pub(crate) use platform::window::window_surface_screen_position;

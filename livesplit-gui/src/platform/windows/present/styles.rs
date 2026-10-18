@@ -1,8 +1,9 @@
 //! Native styles shared by GPU presentation and the software recovery path.
 //!
-//! This owns presentation-specific style guards and the native handle bridge,
+//! This owns presentation-specific style guards and uses the shared handle bridge,
 //! not application window policy. Callers retain the UI-thread window while
 //! applying styles; the guard removes its callback before releasing that owner.
+use super::super::handle::window_hwnd;
 use crate::GuiResult;
 use std::{io, ptr, rc::Rc};
 use windows_sys::Win32::{
@@ -15,18 +16,7 @@ use windows_sys::Win32::{
         WS_BORDER, WS_CAPTION, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_POPUP,
     },
 };
-use winit::{
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::Window,
-};
-
-pub(crate) fn window_hwnd(window: &dyn Window) -> Option<HWND> {
-    let handle = window.window_handle().ok()?;
-    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
-        return None;
-    };
-    Some(handle.hwnd.get() as HWND)
-}
+use winit::window::Window;
 
 pub(super) fn set_gpu_composition_style(window: &dyn Window) -> GuiResult<()> {
     let hwnd = window_hwnd(window).ok_or_else(|| io::Error::other("window has no HWND"))?;

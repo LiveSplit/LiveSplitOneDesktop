@@ -23,8 +23,8 @@ use winit::{
 };
 
 use super::{
-    Application, GuiResult, PopupState, PopupUpdate, Runner, SHARED_FONT_MANAGER,
-    frame_scheduler::FrameWakeScheduler,
+    Application, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
+    SHARED_FONT_MANAGER,
 };
 use crate::rendering::RenderContext;
 
