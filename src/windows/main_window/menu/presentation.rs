@@ -1,0 +1,190 @@
+//! Localized main-menu entries from typed timer/file descriptions.
+//!
+//! The model decides section order and command availability; this adapter owns
+//! icons, labels and popup entry shape. Callers supply the resolved saved language
+//! and immutable snapshots. Building occurs only when opening a menu, never during
+//! drawing, and retains no timer locks, native windows or application references.
+
+use livesplit_core::{Lang, TimingMethod};
+use livesplit_gui::{
+    icons::{
+        ARROW_DOWN_ICON, ARROW_UP_ICON, FILLED_PAUSE_ICON, FILLED_PLAY_ICON, FILLED_SQUARE_ICON,
+        FOLDER_OPEN_ICON, INFO_ICON, LAYERS_ICON, LIST_ICON, LOG_OUT_ICON, PLUS_ICON, SAVE_ICON,
+        SEARCH_ICON, SETTINGS_ICON, SPLIT_ICON, SQUARE_PEN_ICON, UNDO_ALL_PAUSES_ICON,
+    },
+    widgets::{IconDefinition, PopupMenuButton, PopupMenuEntry},
+};
+
+use super::model::{
+    FileMenuDescription, FileOperation, FileTarget, MainWindowMenuAction, MainWindowMenuState,
+    MenuSection, TimerButton, TimerControl, TimerMenu,
+};
+use crate::{
+    localization::{Label, resolve},
+    windows::MainWindowDialogState,
+};
+
+// Six controls keep the established two-row layout; stroke width is in logical
+// pixels and preserves the heavier Undo All Pauses glyph at the same icon size.
+const TIMER_CONTROL_COLUMNS: usize = 3;
+const UNDO_ALL_PAUSES_STROKE_WIDTH: f32 = 2.5;
+
+pub(super) fn build_main_window_menu_entries(
+    state: &MainWindowMenuState,
+    dialog_state: MainWindowDialogState,
+    lang: Lang,
+) -> Vec<PopupMenuEntry> {
+    let mut entries = Vec::new();
+    for (index, section) in MenuSection::ORDER.into_iter().enumerate() {
+        if index > 0 {
+            entries.push(PopupMenuEntry::separator());
+        }
+        match section {
+            MenuSection::Timer => entries.push(timer_menu(state.timer_menu(), lang)),
+            MenuSection::Comparison => append_comparison_entries(&mut entries, state, lang),
+            MenuSection::Files => entries.extend(
+                state
+                    .file_menus(dialog_state.splits_modified, dialog_state.layout_modified)
+                    .into_iter()
+                    .map(|description| file_menu(description, lang)),
+            ),
+            MenuSection::Application => entries.extend([
+                action_entry(
+                    MainWindowMenuAction::Settings,
+                    Label::Settings,
+                    &SETTINGS_ICON,
+                    true,
+                    lang,
+                ),
+                action_entry(
+                    MainWindowMenuAction::About,
+                    Label::About,
+                    &INFO_ICON,
+                    true,
+                    lang,
+                ),
+            ]),
+            MenuSection::Exit => entries.push(action_entry(
+                MainWindowMenuAction::Exit,
+                Label::Exit,
+                &LOG_OUT_ICON,
+                true,
+                lang,
+            )),
+        }
+    }
+    entries
+}
+
+fn action_entry(
+    action: MainWindowMenuAction,
+    label: Label,
+    icon: &'static IconDefinition,
+    enabled: bool,
+    lang: Lang,
+) -> PopupMenuEntry {
+    let label = resolve(label, lang);
+    if enabled {
+        PopupMenuEntry::action(action.id(), label)
+    } else {
+        PopupMenuEntry::disabled_action(action.id(), label)
+    }
+    .with_icon(icon)
+}
+
+fn timer_menu(menu: TimerMenu, lang: Lang) -> PopupMenuEntry {
+    match menu {
+        TimerMenu::Start => action_entry(
+            MainWindowMenuAction::StartTimer,
+            Label::StartTimer,
+            &FILLED_PLAY_ICON,
+            true,
+            lang,
+        ),
+        TimerMenu::Controls(buttons) => PopupMenuEntry::button_grid(
+            TIMER_CONTROL_COLUMNS,
+            buttons.map(|button| timer_button(button, lang)),
+        ),
+    }
+}
+
+fn timer_button(button: TimerButton, lang: Lang) -> PopupMenuButton {
+    let (label, icon, stroke_width) = match button.control {
+        TimerControl::Split => (Label::Split, &SPLIT_ICON, None),
+        TimerControl::UndoSplit => (Label::UndoSplit, &ARROW_UP_ICON, None),
+        TimerControl::Pause => (Label::Pause, &FILLED_PAUSE_ICON, None),
+        TimerControl::Resume => (Label::Resume, &FILLED_PLAY_ICON, None),
+        TimerControl::Reset => (Label::Reset, &FILLED_SQUARE_ICON, None),
+        TimerControl::SkipSplit => (Label::SkipSplit, &ARROW_DOWN_ICON, None),
+        TimerControl::UndoAllPauses => (
+            Label::UndoAllPauses,
+            &UNDO_ALL_PAUSES_ICON,
+            Some(UNDO_ALL_PAUSES_STROKE_WIDTH),
+        ),
+    };
+    PopupMenuButton {
+        id: button.control.action().id(),
+        icon,
+        enabled: button.enabled,
+        tooltip: Some(resolve(label, lang)),
+        icon_stroke_width: stroke_width,
+    }
+}
+
+fn append_comparison_entries(
+    entries: &mut Vec<PopupMenuEntry>,
+    state: &MainWindowMenuState,
+    lang: Lang,
+) {
+    let comparisons = state
+        .comparisons
+        .iter()
+        .enumerate()
+        .map(|(index, comparison)| {
+            PopupMenuEntry::action(MainWindowMenuAction::SetComparison(index).id(), comparison)
+                .with_active(comparison == &state.current_comparison)
+        });
+    entries.push(PopupMenuEntry::header(resolve(Label::CompareAgainst, lang)));
+    entries.push(
+        PopupMenuEntry::submenu(state.current_comparison.clone(), comparisons)
+            .with_icon(&SEARCH_ICON),
+    );
+    entries.push(PopupMenuEntry::toggle(
+        MainWindowMenuAction::SetTimingMethod(TimingMethod::RealTime).id(),
+        resolve(Label::RealTime, lang),
+        MainWindowMenuAction::SetTimingMethod(TimingMethod::GameTime).id(),
+        resolve(Label::GameTime, lang),
+        state.current_timing_method == TimingMethod::GameTime,
+    ));
+}
+
+fn file_menu(description: FileMenuDescription, lang: Lang) -> PopupMenuEntry {
+    let (title, icon) = match description.target {
+        FileTarget::Splits => (Label::Splits, &LIST_ICON),
+        FileTarget::Layout => (Label::Layout, &LAYERS_ICON),
+    };
+    // Each operation contributes one row; the sole divider separates Edit from
+    // the four file operations. This retains the existing submenu allocation.
+    let mut entries = Vec::with_capacity(FileOperation::ORDER.len() + 1);
+    for operation in FileOperation::ORDER {
+        let (label, icon) = match operation {
+            FileOperation::Edit => (Label::Edit, &SQUARE_PEN_ICON),
+            FileOperation::New => (Label::New, &PLUS_ICON),
+            FileOperation::Open => (Label::Open, &FOLDER_OPEN_ICON),
+            FileOperation::Save => (Label::Save, &SAVE_ICON),
+            FileOperation::SaveAs => (Label::SaveAs, &SAVE_ICON),
+        };
+        if operation == FileOperation::New {
+            entries.push(PopupMenuEntry::separator());
+        }
+        let command = description.command(operation);
+        let mut entry = action_entry(command.action, label, icon, command.enabled, lang);
+        if !command.enabled {
+            entry = entry.with_tooltip(resolve(Label::EditWhileRunningError, lang));
+        }
+        entries.push(entry);
+    }
+    PopupMenuEntry::submenu(resolve(title, lang), entries)
+        .with_icon(icon)
+        .with_dirty(description.dirty)
+}
