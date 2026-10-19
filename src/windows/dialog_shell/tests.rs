@@ -1,0 +1,262 @@
+//! Real dialog keyboard, accessibility and IME behavior without native windows.
+//!
+//! Test-owned clocks cross the opening guard without sleeping; localization,
+//! retained input and body/footer routing use the production content and scaffold.
+//! Browser links are traversed for focus only, never activated.
+
+use super::*;
+use crate::{
+    localization::{Label, LiveLanguage, resolve},
+    window_commands::{
+        AboutWindowCommand, DialogContinuation, MessageDialogCommand, TextPromptCommand,
+    },
+    windows::{
+        AboutWindow, DialogButtonConfig, DialogButtonLabel, FIRST_DIALOG_WINDOW_KEY_RAW,
+        MAIN_WINDOW_KEY, MessageDialogWindow, QuestionDialogConfig, SumOfBestCleaningDecision,
+        TextPromptDialogConfig, TextPromptDialogWindow, TextPromptSubmit,
+    },
+};
+use livesplit_core::Lang;
+use livesplit_gui::{
+    WindowPresentation,
+    accesskit::{Action, NodeId, Role, TreeId, TreeUpdate},
+    skia_safe::FontMgr,
+    theme::Appearance,
+    winit::{
+        event::KeyEvent,
+        keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+    },
+};
+use std::collections::HashMap;
+
+// The established opening guard is 150 ms; these are independent boundary values.
+const GUARDED: Duration = Duration::from_millis(149);
+const ACTIVATABLE: Duration = Duration::from_millis(150);
+const KEY: WindowKey = WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW);
+// Use the prompt's production logical bounds for CPU layout and accessible paths.
+const WIDTH: f32 = 420.0;
+const HEIGHT: f32 = 200.0;
+
+fn key(logical_key: Key) -> KeyEvent {
+    KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        key_without_modifiers: logical_key.clone(),
+        logical_key,
+        text: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+    }
+}
+
+fn press<C: DialogContent>(
+    dialog: &mut DialogWindow<C>,
+    name: NamedKey,
+    now: Instant,
+) -> WidgetUpdate<C::Command> {
+    dialog.handle_event_with_clock(WidgetEvent::KeyboardInput(&key(Key::Named(name))), || now)
+}
+
+fn tree<C: DialogContent>(
+    dialog: &mut DialogWindow<C>,
+    fonts: &FontContext,
+) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>) {
+    dialog
+        .accessibility_tree("fixture", fonts, WIDTH, HEIGHT)
+        .expect("the real dialog lays out without a native surface")
+        .into_parts()
+}
+
+fn question() -> MessageDialogWindow {
+    MessageDialogWindow::question(
+        KEY,
+        MAIN_WINDOW_KEY,
+        QuestionDialogConfig {
+            title: "fixture.question".into(),
+            description: "fixture.body".into(),
+            buttons: [
+                DialogButtonLabel::Yes,
+                DialogButtonLabel::No,
+                DialogButtonLabel::Cancel,
+            ]
+            .into_iter()
+            .zip([
+                SumOfBestCleaningDecision::Apply,
+                SumOfBestCleaningDecision::Skip,
+                SumOfBestCleaningDecision::Cancel,
+            ])
+            .map(|(label, decision)| {
+                DialogButtonConfig::new(
+                    label,
+                    Some(DialogContinuation::RespondSumOfBestCleaning(decision)),
+                )
+            })
+            .collect(),
+            default_button: 1,
+            cancel_button: Some(2),
+        },
+        LiveLanguage::new(Lang::Japanese).reader(),
+        Appearance::Dark,
+    )
+}
+
+fn decision(update: WidgetUpdate<MessageDialogCommand>) -> SumOfBestCleaningDecision {
+    let Some(MessageDialogCommand {
+        dialog: KEY,
+        next: Some(DialogContinuation::RespondSumOfBestCleaning(decision)),
+    }) = update.message
+    else {
+        panic!("the selected button returns its owned decision");
+    };
+    decision
+}
+
+#[test]
+fn question_preserves_default_focused_footer_cancel_and_opening_guard() {
+    let mut dialog = question();
+    let base = Instant::now();
+    dialog.activation = ActivationGate::Guarded { opened_at: base };
+    for name in [NamedKey::Enter, NamedKey::Escape] {
+        assert!(press(&mut dialog, name, base + GUARDED).message.is_none());
+    }
+    assert!(
+        dialog
+            .handle_event_with_clock(
+                WidgetEvent::KeyboardInput(&key(Key::Character(" ".into()))),
+                || base + GUARDED
+            )
+            .message
+            .is_none()
+    );
+    assert!(matches!(
+        decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)),
+        SumOfBestCleaningDecision::Skip
+    ));
+    dialog.handle_event_with_clock(WidgetEvent::Focused(true), || base);
+    assert!(matches!(
+        decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)),
+        SumOfBestCleaningDecision::Apply
+    ));
+    press(&mut dialog, NamedKey::ArrowRight, base + ACTIVATABLE);
+    assert!(matches!(
+        decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)),
+        SumOfBestCleaningDecision::Skip
+    ));
+    assert!(matches!(
+        decision(press(&mut dialog, NamedKey::Escape, base + ACTIVATABLE)),
+        SumOfBestCleaningDecision::Cancel
+    ));
+}
+
+#[test]
+fn accessibility_activation_does_not_inherit_the_keyboard_opening_guard() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut dialog = question();
+    let (tree, paths) = tree(&mut dialog, &fonts);
+    let target = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| {
+            node.role() == Role::Button && node.label() == Some(resolve(Label::Yes, Lang::Japanese))
+        })
+        .unwrap()
+        .0;
+    assert!(matches!(
+        decision(dialog.handle_accessibility_action(
+            &paths[&target],
+            &ActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: target,
+                data: None,
+            }
+        )),
+        SumOfBestCleaningDecision::Apply
+    ));
+}
+
+#[test]
+fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut dialog = TextPromptDialogWindow::new(
+        KEY,
+        MAIN_WINDOW_KEY,
+        TextPromptDialogConfig {
+            title: "fixture.prompt".into(),
+            description: "fixture.body".into(),
+            label: "fixture.input".into(),
+            placeholder: String::new(),
+            default_value: "  fixture.value  ".into(),
+            confirm_label: "fixture.confirm".into(),
+            submit: TextPromptSubmit::AddVariable,
+        },
+        LiveLanguage::new(Lang::German).reader(),
+        Appearance::Dark,
+        &livesplit_gui::PopupCommandQueue::new().producer(),
+    );
+    let base = Instant::now();
+    dialog.activation = ActivationGate::Guarded { opened_at: base };
+    dialog.handle_event_with_clock(WidgetEvent::Focused(true), || base);
+    tree(&mut dialog, &fonts);
+    // Cursor geometry is computed while drawing text, rather than by ordinary
+    // widget layout. Exercise that same path with a bounded CPU surface.
+    let mut surface =
+        livesplit_gui::skia_safe::surfaces::raster_n32_premul((WIDTH as i32, HEIGHT as i32))
+            .expect("the bounded CPU prompt surface allocates");
+    dialog
+        .render(
+            surface.canvas(),
+            &fonts,
+            WIDTH,
+            HEIGHT,
+            livesplit_gui::widgets::RenderState::default(),
+        )
+        .expect("the prompt renders without a native window");
+    assert!(dialog.ime_allowed());
+    assert!(dialog.ime_cursor_area().is_some());
+    assert!(
+        press(&mut dialog, NamedKey::Enter, base + GUARDED)
+            .message
+            .is_none()
+    );
+    assert!(
+        matches!(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE).message,
+        Some(TextPromptCommand::Submit { dialog: KEY, submit: TextPromptSubmit::AddVariable, text }) if text == "  fixture.value  ")
+    );
+    assert!(matches!(
+        press(&mut dialog, NamedKey::Escape, base + ACTIVATABLE).message,
+        Some(TextPromptCommand::Close(KEY))
+    ));
+}
+
+#[test]
+fn about_focuses_ok_only_once_and_keeps_immediate_escape() {
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::German);
+    let mut dialog = AboutWindow::new(language.reader(), Appearance::Dark);
+    let now = Instant::now();
+    dialog.handle_event_with_clock(WidgetEvent::Focused(true), || now);
+    let initial = tree(&mut dialog, &fonts).0;
+    let ok = initial
+        .nodes
+        .iter()
+        .find(|(_, node)| {
+            node.role() == Role::Button && node.label() == Some(resolve(Label::Ok, Lang::German))
+        })
+        .unwrap()
+        .0;
+    assert_eq!(initial.focus, ok);
+    press(&mut dialog, NamedKey::Tab, now);
+    let traversed = tree(&mut dialog, &fonts).0.focus;
+    assert_ne!(
+        traversed, ok,
+        "the informational links remain reachable through Tab"
+    );
+    dialog.handle_event_with_clock(WidgetEvent::Focused(true), || now);
+    assert_eq!(tree(&mut dialog, &fonts).0.focus, traversed);
+    assert!(matches!(
+        press(&mut dialog, NamedKey::Escape, now).message,
+        Some(AboutWindowCommand::Close)
+    ));
+}
