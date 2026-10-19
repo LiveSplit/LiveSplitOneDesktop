@@ -4,6 +4,8 @@
 //! native windows, persistence and browser effects. Selections change only through
 //! instance state; unrelated localization/appearance globals must remain untouched.
 
+use crate::windows::WindowContent;
+
 use std::collections::HashMap;
 
 use livesplit_gui::{

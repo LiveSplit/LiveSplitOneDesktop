@@ -53,7 +53,7 @@ pub(crate) struct MainWindowLanguageInputs {
     pub(crate) automatic: localization::AutomaticLanguage,
 }
 
-pub struct MainWindow {
+pub(crate) struct MainWindow {
     background: Option<livesplit_gui::BackgroundExecutor>,
     catalog_service: crate::auto_splitter_catalog::CatalogService,
     auto_splitter_preparation: crate::auto_splitter_catalog::PreparationGate,

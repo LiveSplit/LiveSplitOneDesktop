@@ -39,6 +39,28 @@ impl WindowContent for LayoutEditorWindow {
         .theme(theme)
     }
 
+    fn accessibility_tree(
+        &mut self,
+        window_title: &str,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+    ) -> GuiResult<AccessibilityTreeState> {
+        self.apply_pending_popup_actions();
+        self.apply_pending_setting_controls();
+        self.root
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
+        let mut builder =
+            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
+        let mut path = Vec::new();
+        let mut nodes = Vec::new();
+        self.root
+            .append_accessibility(&mut builder, &mut path, &mut nodes);
+        Ok(builder.finish(nodes))
+    }
+}
+
+impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
     fn frame_request(&self) -> FrameRequest {
         self.root.frame_request()
     }
@@ -68,26 +90,6 @@ impl WindowContent for LayoutEditorWindow {
 
     fn cursor_icon(&self) -> CursorIcon {
         self.root.cursor_icon()
-    }
-
-    fn accessibility_tree(
-        &mut self,
-        window_title: &str,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> GuiResult<AccessibilityTreeState> {
-        self.apply_pending_popup_actions();
-        self.apply_pending_setting_controls();
-        self.root
-            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
-        let mut builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        let mut path = Vec::new();
-        let mut nodes = Vec::new();
-        self.root
-            .append_accessibility(&mut builder, &mut path, &mut nodes);
-        Ok(builder.finish(nodes))
     }
 
     fn theme_changed(&mut self) {

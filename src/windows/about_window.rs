@@ -41,7 +41,7 @@ use super::{
 
 const SOURCE_URL: &str = "https://github.com/LiveSplit/LiveSplitOne";
 
-pub struct AboutWindow {
+pub(crate) struct AboutWindow {
     root: DialogScaffold<AboutAction>,
     initial_focus_applied: bool,
     language: LanguageHandle,
@@ -81,6 +81,26 @@ impl WindowContent for AboutWindow {
         .theme(theme)
     }
 
+    fn accessibility_tree(
+        &mut self,
+        window_title: &str,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+    ) -> GuiResult<AccessibilityTreeState> {
+        self.root
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
+        let mut builder =
+            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
+        let mut path = Vec::new();
+        let mut nodes = Vec::new();
+        self.root
+            .append_accessibility(&mut builder, &mut path, &mut nodes);
+        Ok(builder.finish(nodes))
+    }
+}
+
+impl livesplit_gui::WindowPresentation for AboutWindow {
     fn frame_request(&self) -> FrameRequest {
         self.root.frame_request()
     }
@@ -108,24 +128,6 @@ impl WindowContent for AboutWindow {
 
     fn cursor_icon(&self) -> CursorIcon {
         self.root.cursor_icon()
-    }
-
-    fn accessibility_tree(
-        &mut self,
-        window_title: &str,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> GuiResult<AccessibilityTreeState> {
-        self.root
-            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
-        let mut builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        let mut path = Vec::new();
-        let mut nodes = Vec::new();
-        self.root
-            .append_accessibility(&mut builder, &mut path, &mut nodes);
-        Ok(builder.finish(nodes))
     }
 }
 

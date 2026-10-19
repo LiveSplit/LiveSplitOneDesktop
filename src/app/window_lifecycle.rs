@@ -3,10 +3,7 @@
 //! UI-thread calls preserve recursion/removal order, idempotent close acknowledgment, modal
 //! blocking, topmost restoration and per-editor cleanup/publication behavior.
 
-use livesplit_gui::{
-    WindowKey,
-    widgets::{WidgetEvent, WidgetUpdate},
-};
+use livesplit_gui::WindowKey;
 
 use super::{LiveSplitOne, window_dispatch::RoutedWindow};
 use crate::windows::{
@@ -82,8 +79,19 @@ impl LiveSplitOne {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn window_mut(&mut self, key: WindowKey) -> Option<&mut (dyn RoutedWindow + '_)> {
-        match key {
+        self.window_and_redraw_mut(key).map(|(window, _)| window)
+    }
+
+    /// Split the explicit application redraw input from the selected content.
+    /// Resize/scale callbacks can change shared layout state and therefore retain
+    /// their application-wide redraw policy rather than only repainting the owner.
+    pub(super) fn window_and_redraw_mut(
+        &mut self,
+        key: WindowKey,
+    ) -> Option<(&mut (dyn RoutedWindow + '_), &mut bool)> {
+        let window = match key {
             MAIN_WINDOW_KEY => self
                 .main_window
                 .as_mut()
@@ -108,7 +116,8 @@ impl LiveSplitOne {
                 let window = self.dialogs.get_mut(&key)?;
                 Some(window.as_mut())
             }
-        }
+        }?;
+        Some((window, &mut self.global_redraw_requested))
     }
 
     pub(super) fn close_window(&mut self, key: WindowKey) {
@@ -203,21 +212,5 @@ impl LiveSplitOne {
         // any prompts owned by the editor; only its commit/discard choice differs.
         self.remove_window_tree(LAYOUT_EDITOR_WINDOW_KEY, apply);
         self.sync_main_window_dialog_state();
-    }
-
-    pub(super) fn dispatch_window_event(&mut self, key: WindowKey, event: WidgetEvent<'_>) -> bool {
-        let update = self
-            .window_mut(key)
-            .map(|window| window.dispatch_event(event))
-            .unwrap_or_else(WidgetUpdate::none);
-        self.apply_update(update)
-    }
-
-    pub(super) fn dispatch_popup_state_changed(&mut self, key: WindowKey) -> bool {
-        let update = self
-            .window_mut(key)
-            .map(RoutedWindow::dispatch_popup_state_changed)
-            .unwrap_or_else(WidgetUpdate::none);
-        self.apply_update(update)
     }
 }

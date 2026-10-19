@@ -53,7 +53,7 @@ impl SettingsSyncResult {
     }
 }
 
-pub struct LayoutEditorWindow {
+pub(crate) struct LayoutEditorWindow {
     popups: livesplit_gui::PopupCommandProducer,
     root: Column<LayoutEditorAction>,
     shared_layout: SharedLayout,

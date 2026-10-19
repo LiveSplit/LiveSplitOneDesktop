@@ -3,6 +3,8 @@
 //! This fixture owns its hidden Windows event loop and must run alone with an
 //! available desktop. Windowless preference behavior is tested separately.
 
+use livesplit_gui::WindowPresentation;
+
 use super::*;
 use livesplit_gui::theme::Appearance;
 

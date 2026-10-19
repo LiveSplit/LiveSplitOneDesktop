@@ -54,6 +54,20 @@ impl WindowContent for MainWindow {
         )
     }
 
+    fn accessibility_tree(
+        &mut self,
+        window_title: &str,
+        _fonts: &FontContext,
+        width: f32,
+        height: f32,
+    ) -> GuiResult<AccessibilityTreeState> {
+        let builder =
+            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
+        Ok(builder.finish(Vec::new()))
+    }
+}
+
+impl livesplit_gui::WindowPresentation for MainWindow {
     fn frame_request(&self) -> FrameRequest {
         FrameRequest::animation()
     }
@@ -100,18 +114,6 @@ impl WindowContent for MainWindow {
         Ok((requested_size.width.round() != current_size.width.round()
             || requested_size.height.round() != current_size.height.round())
         .then_some(requested_size))
-    }
-
-    fn accessibility_tree(
-        &mut self,
-        window_title: &str,
-        _fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> GuiResult<AccessibilityTreeState> {
-        let builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        Ok(builder.finish(Vec::new()))
     }
 
     fn ime_allowed(&self) -> bool {

@@ -5,6 +5,8 @@
 //! Bulk teardown releases popup descendants before ordinary-window storage, using
 //! the same resource-only operation as implicit runner destruction.
 
+use crate::application::content_dispatch;
+
 mod frames;
 mod popup_focus;
 mod popup_hierarchy;
@@ -193,7 +195,12 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
                             accessibility.node_paths.get(&request.target_node).cloned()
                         });
                     if let Some(path) = path
-                        && self.app.on_accessibility_action(key, &path, request)
+                        && content_dispatch::dispatch_accessibility_action(
+                            &mut self.app,
+                            key,
+                            &path,
+                            &request,
+                        )
                     {
                         self.request_window_redraw(key);
                     }

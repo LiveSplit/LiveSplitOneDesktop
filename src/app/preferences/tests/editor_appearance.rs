@@ -5,6 +5,9 @@
 //! native chrome have separate contracts; these tests cover shell capture/refresh,
 //! action identity and focus without changing their lifecycle policies.
 
+use crate::windows::WindowContent;
+use livesplit_gui::WindowPresentation;
+
 use livesplit_core::{Run, Segment, Timer};
 use livesplit_gui::{
     FontContext,

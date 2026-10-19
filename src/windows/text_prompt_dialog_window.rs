@@ -38,7 +38,7 @@ use super::{
     TextPromptDialogConfig, TextPromptSubmit, WindowContent, WindowWidget, with_main_window_icon,
 };
 
-pub struct TextPromptDialogWindow {
+pub(crate) struct TextPromptDialogWindow {
     // FIXME: This repeats the same dialog-window shell that
     // `MessageDialogWindow` implements. Once a generic dialog shell exists,
     // this type should only describe its prompt body, input validation, and
@@ -123,6 +123,26 @@ impl WindowContent for TextPromptDialogWindow {
         .theme(theme)
     }
 
+    fn accessibility_tree(
+        &mut self,
+        window_title: &str,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+    ) -> GuiResult<AccessibilityTreeState> {
+        self.root
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
+        let mut builder =
+            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
+        let mut path = Vec::new();
+        let mut nodes = Vec::new();
+        self.root
+            .append_accessibility(&mut builder, &mut path, &mut nodes);
+        Ok(builder.finish(nodes))
+    }
+}
+
+impl livesplit_gui::WindowPresentation for TextPromptDialogWindow {
     fn frame_request(&self) -> FrameRequest {
         self.root.frame_request()
     }
@@ -156,24 +176,6 @@ impl WindowContent for TextPromptDialogWindow {
 
     fn cursor_icon(&self) -> CursorIcon {
         self.root.cursor_icon()
-    }
-
-    fn accessibility_tree(
-        &mut self,
-        window_title: &str,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> GuiResult<AccessibilityTreeState> {
-        self.root
-            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
-        let mut builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        let mut path = Vec::new();
-        let mut nodes = Vec::new();
-        self.root
-            .append_accessibility(&mut builder, &mut path, &mut nodes);
-        Ok(builder.finish(nodes))
     }
 }
 

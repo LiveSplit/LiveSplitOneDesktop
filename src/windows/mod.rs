@@ -4,8 +4,6 @@
 //! native windows and popup lifetimes. Callers use unique window keys and maintain
 //! acyclic owner links while routing these contracts on the UI thread.
 
-use livesplit_gui::FrameRequest;
-
 mod about_window;
 mod catalog_error_text;
 mod editor_common;
@@ -18,11 +16,8 @@ mod splits_editor_window;
 mod text_prompt_dialog_window;
 
 use livesplit_gui::{
-    AccessibilityTreeState, FontContext, GuiResult, ImeCursorArea, WindowDefinition, WindowKey,
-    accesskit::ActionRequest,
-    skia_safe::Canvas,
-    widgets::{WidgetEvent, WidgetUpdate},
-    winit::{cursor::CursorIcon, dpi::LogicalSize, window::Theme},
+    AccessibilityTreeState, FontContext, GuiResult, WindowDefinition, WindowKey,
+    winit::window::Theme,
 };
 
 use livesplit_core::{
@@ -31,16 +26,16 @@ use livesplit_core::{
 };
 
 pub use crate::platform::window_icon::with_main_window_icon;
-pub use about_window::AboutWindow;
-pub use layout_editor_window::LayoutEditorWindow;
-pub use main_window::MainWindow;
+pub(crate) use about_window::AboutWindow;
+pub(crate) use layout_editor_window::LayoutEditorWindow;
+pub(crate) use main_window::MainWindow;
 pub(crate) use main_window::MainWindowLanguageInputs;
-pub use message_dialog_window::MessageDialogWindow;
-pub use settings_window::SettingsWindow;
+pub(crate) use message_dialog_window::MessageDialogWindow;
+pub(crate) use settings_window::SettingsWindow;
 pub(crate) use settings_window::{SettingsWindowLanguageInputs, SettingsWindowThemeInputs};
-pub use splits_editor_window::SplitsEditorWindow;
+pub(crate) use splits_editor_window::SplitsEditorWindow;
 pub(crate) use splits_editor_window::SplitsEditorWindowUiInputs;
-pub use text_prompt_dialog_window::TextPromptDialogWindow;
+pub(crate) use text_prompt_dialog_window::TextPromptDialogWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
 pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
@@ -85,47 +80,14 @@ impl SumOfBestCleaningState {
     }
 }
 
-/// Command-independent window presentation and input queries.
-///
-/// Content stays on the UI thread; callers supply live theme/font inputs and
-/// finish mutable borrows before applying effects that can close the window.
-pub(crate) trait WindowContent {
+/// Application definition and fallible, windowless accessibility construction.
+/// Runtime queries and local event results use the shared GUI content contracts;
+/// callers publish the live theme before enumerating native definitions.
+pub(crate) trait WindowContent: livesplit_gui::WindowPresentation {
     /// Describe the window using the application's live native-theme input.
     /// `None` follows the OS; undecorated content may retain its native default.
     /// Callers resupply the value on enumeration rather than caching a preview.
     fn definition(&self, theme: Option<Theme>) -> WindowDefinition;
-
-    fn frame_request(&self) -> FrameRequest {
-        FrameRequest::default()
-    }
-
-    fn render(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-        render_state: livesplit_gui::widgets::RenderState,
-    ) -> GuiResult<Option<LogicalSize<f64>>>;
-
-    fn ime_allowed(&self) -> bool;
-
-    fn ime_cursor_area(&self) -> Option<ImeCursorArea>;
-
-    fn cursor_icon(&self) -> CursorIcon {
-        CursorIcon::Default
-    }
-
-    fn resized(&mut self, _size: LogicalSize<f64>, _scale_factor: f64) -> bool {
-        false
-    }
-
-    fn scale_factor_changed(&mut self, _size: LogicalSize<f64>, _scale_factor: f64) -> bool {
-        false
-    }
-
-    fn theme_changed(&mut self) {}
-
     fn accessibility_tree(
         &mut self,
         _window_title: &str,
@@ -135,23 +97,7 @@ pub(crate) trait WindowContent {
     ) -> GuiResult<AccessibilityTreeState>;
 }
 
-/// Window-local event results, kept typed until the application ownership boundary.
-/// Presentation queries do not need to know which commands this content produces.
-pub(crate) trait WindowWidget: WindowContent {
-    type Command;
-
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Self::Command>;
-
-    fn popup_state_changed(&mut self) -> WidgetUpdate<Self::Command> {
-        WidgetUpdate::none()
-    }
-
-    fn handle_accessibility_action(
-        &mut self,
-        path: &[usize],
-        request: &ActionRequest,
-    ) -> WidgetUpdate<Self::Command>;
-}
+pub(crate) use livesplit_gui::WindowContent as WindowWidget;
 
 #[cfg(test)]
 mod cleaning_tests {

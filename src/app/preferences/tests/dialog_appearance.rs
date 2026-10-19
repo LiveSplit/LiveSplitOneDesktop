@@ -4,6 +4,8 @@
 //! windows, clipboard actions, preference globals or configuration I/O. Native chrome and
 //! platform focus policy are outside these fixtures; all resources stay UI-thread local.
 
+use crate::windows::WindowContent;
+
 use livesplit_gui::{
     FontContext,
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},

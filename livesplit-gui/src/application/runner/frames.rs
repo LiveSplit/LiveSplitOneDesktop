@@ -5,6 +5,9 @@
 //! preserves the existing allocation, rearming and idle behavior and does not own
 //! native windows or change the order of application synchronization callbacks.
 
+use crate::application::content_dispatch;
+use crate::widgets::WidgetEvent;
+
 use std::time::Instant;
 use winit::{dpi::LogicalSize, event_loop::ActiveEventLoop, window::WindowId};
 
@@ -49,7 +52,7 @@ impl<A: Application> Runner<A> {
     }
 
     fn next_window_deadline(&self, key: WindowKey, now: Instant) -> Option<Instant> {
-        let request = self.app.window_frame_request(key);
+        let request = content_dispatch::frame_request(&self.app, key);
         min_instant(
             min_instant(
                 request.deadline,
@@ -57,7 +60,7 @@ impl<A: Application> Runner<A> {
                     .get(&key)
                     .and_then(|window| window.animation_deadline(request.animation, now)),
             ),
-            if self.app.ime_allowed(key) {
+            if content_dispatch::ime_allowed(&self.app, key) {
                 self.windows
                     .get(&key)
                     .map(|window| window.next_caret_toggle_at(now))
@@ -100,8 +103,7 @@ impl<A: Application> Runner<A> {
             .windows
             .iter()
             .filter_map(|(&key, state)| {
-                self.app
-                    .window_frame_request(key)
+                content_dispatch::frame_request(&self.app, key)
                     .deadline
                     .filter(|deadline| *deadline <= now)
                     .map(|_| (key, state.window.clone()))
@@ -109,7 +111,14 @@ impl<A: Application> Runner<A> {
             .collect::<Vec<_>>();
         let mut frame_changed = false;
         for (key, window) in frame_windows {
-            if self.app.on_window_frame(key, window.as_ref(), now) {
+            if content_dispatch::dispatch_window_event(
+                &mut self.app,
+                key,
+                WidgetEvent::Frame {
+                    now,
+                    window: window.as_ref(),
+                },
+            ) {
                 frame_changed = true;
                 self.request_window_redraw(key);
             }
@@ -122,7 +131,7 @@ impl<A: Application> Runner<A> {
 
         self.request_due_caret_redraws(Instant::now());
         for (&key, window) in self.windows.iter_mut() {
-            let request = self.app.window_frame_request(key);
+            let request = content_dispatch::frame_request(&self.app, key);
             if request.animation
                 && window.can_render()
                 && window
@@ -141,7 +150,7 @@ impl<A: Application> Runner<A> {
 
     fn request_due_caret_redraws(&self, now: Instant) {
         for (&key, window) in self.windows.iter() {
-            if !self.app.ime_allowed(key) {
+            if !content_dispatch::ime_allowed(&self.app, key) {
                 continue;
             }
             if window
@@ -174,9 +183,15 @@ impl<A: Application> Runner<A> {
         // Sample animation time only after DXGI has admitted the frame. A fixed
         // timer (or an update before the wait) would cap refresh rate or increase
         // the age of the input/animation state that reaches the display.
-        if self.app.window_frame_request(key).animation {
-            self.app
-                .on_window_frame(key, window.window.as_ref(), Instant::now());
+        if content_dispatch::frame_request(&self.app, key).animation {
+            content_dispatch::dispatch_window_event(
+                &mut self.app,
+                key,
+                WidgetEvent::Frame {
+                    now: Instant::now(),
+                    window: window.window.as_ref(),
+                },
+            );
         }
         let app = &mut self.app;
         let fonts = self.fonts.clone();
@@ -185,7 +200,8 @@ impl<A: Application> Runner<A> {
         };
         let pointer_position = window.current_cursor_position;
         let requested_size = window.render(|canvas, width, height, caret_visible| {
-            app.render_window(
+            content_dispatch::render(
+                app,
                 key,
                 canvas,
                 &fonts,
@@ -238,14 +254,15 @@ impl<A: Application> Runner<A> {
 
         if let Some(size) = window.window.request_surface_size(requested_size.into()) {
             window.resize_render_targets(size.width, size.height)?;
-            self.app.on_window_resized(
+            content_dispatch::resized(
+                &mut self.app,
                 key,
                 LogicalSize::new(
                     size.width as f64 / window.scale_factor,
                     size.height as f64 / window.scale_factor,
                 ),
                 window.scale_factor,
-            )?;
+            );
             window.request_redraw();
         }
 

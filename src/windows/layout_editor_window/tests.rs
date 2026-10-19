@@ -4,6 +4,8 @@
 //! windows, persistence, popup effects and global preference publication stay out
 //! of these tests; refreshes follow the application's existing callback contract.
 
+use livesplit_gui::WindowPresentation;
+
 use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
 use livesplit_gui::{
     accesskit::{Action, ActionRequest, Role, TreeId},

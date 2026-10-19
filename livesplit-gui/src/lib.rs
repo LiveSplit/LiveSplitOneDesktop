@@ -29,7 +29,11 @@ pub mod widgets;
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
-pub use application::{Application, ImeCursorArea, WindowDefinition, WindowKey, run_application};
+pub use application::{
+    Application, ImeCursorArea, WindowContent, WindowDefinition, WindowKey, WindowPresentation,
+    dispatch_accessibility_action, dispatch_popup_state_changed, dispatch_window_event,
+    run_application,
+};
 pub use popup_runtime::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed, PopupSourceId};
 pub use skia_safe;
 pub use text_layout::FontContext;

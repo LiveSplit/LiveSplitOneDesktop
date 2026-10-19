@@ -8,29 +8,27 @@
 //! Startup supplies owned wake and font-resource dependencies before window callbacks.
 
 mod accessibility_bridge;
+mod content_dispatch;
+mod window_content;
+pub use content_dispatch::{
+    dispatch_accessibility_action, dispatch_popup_state_changed, dispatch_window_event,
+};
+pub use window_content::{WindowContent, WindowPresentation};
 mod runner;
 mod window_lifetime;
 mod window_registry;
 mod window_state;
 
 use crate::FontContext;
-use accesskit::ActionRequest;
-use skia_safe::{Canvas, Point};
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use skia_safe::Point;
+use std::{sync::Arc, time::Duration};
 use winit::{
-    cursor::CursorIcon,
-    dpi::LogicalSize,
-    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
     event_loop::{ControlFlow, EventLoop},
-    keyboard::ModifiersState,
     window::{ImeHint, Theme, Window, WindowAttributes, WindowButtons, WindowId, WindowLevel},
 };
 
 use crate::{
-    AccessibilityTreeState, FrameRequest, GuiResult,
+    GuiResult,
     platform::pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
@@ -147,7 +145,23 @@ impl WindowDefinition {
     }
 }
 
+/// Owns application-wide services, logical lifecycle decisions and command effects.
+/// Content selectors lend existing state without allocation. Results are applied
+/// only after the returned content borrow ends, including on popup/a11y paths.
 pub trait Application {
+    /// Application-owned command envelope, consumed after a content borrow ends.
+    type Command;
+    /// A borrowed adapter value, allowing typed windows without heap allocation.
+    type Content<'a>: WindowContent<Command = Self::Command>
+    where
+        Self: 'a;
+    /// Lend read-only queries for a live logical key; return None after closure.
+    fn content(&self, key: WindowKey) -> Option<&dyn WindowPresentation>;
+    /// Lend mutable content. Do not retain it while applying command effects.
+    fn content_mut(&mut self, key: WindowKey) -> Option<Self::Content<'_>>;
+    /// Apply owned effects and return whether the originating window needs a
+    /// redraw. Wider changes use the application's global redraw publication.
+    fn apply_window_update(&mut self, update: crate::widgets::WidgetUpdate<Self::Command>) -> bool;
     /// Receives an explicit executor once, before windows are opened. The
     /// runner owns its lifetime; windows may keep cheap cloned handles.
     fn on_background_ready(&mut self, _executor: crate::BackgroundExecutor) {}
@@ -181,95 +195,13 @@ pub trait Application {
 
     fn take_global_redraw_request(&mut self) -> bool;
 
-    fn on_window_popup_state_changed(&mut self, _key: WindowKey) -> bool {
-        false
-    }
-
     fn on_window_opened(&mut self, key: WindowKey, window: &dyn Window) -> GuiResult<()>;
 
     fn on_window_close_requested(&mut self, key: WindowKey) -> bool;
 
     fn on_window_closed(&mut self, key: WindowKey);
 
-    fn on_window_focused(&mut self, key: WindowKey, focused: bool) -> bool;
-
     fn on_system_theme_changed(&mut self, theme: Option<Theme>);
-
-    fn on_window_modifiers_changed(&mut self, key: WindowKey, modifiers: ModifiersState);
-
-    fn on_window_cursor_moved(
-        &mut self,
-        key: WindowKey,
-        window: &dyn Window,
-        position: Point,
-    ) -> bool;
-
-    fn on_window_cursor_left(&mut self, key: WindowKey) -> bool;
-
-    fn on_window_frame(&mut self, key: WindowKey, window: &dyn Window, now: Instant) -> bool;
-
-    fn window_frame_request(&self, key: WindowKey) -> FrameRequest;
-
-    fn on_window_mouse_input(
-        &mut self,
-        key: WindowKey,
-        window: &dyn Window,
-        position: Option<Point>,
-        state: ElementState,
-        button: MouseButton,
-    ) -> bool;
-
-    fn on_window_mouse_wheel(&mut self, key: WindowKey, delta: &MouseScrollDelta) -> bool;
-
-    fn on_window_keyboard_input(&mut self, key: WindowKey, event: &KeyEvent) -> bool;
-
-    fn on_window_ime(&mut self, key: WindowKey, event: Ime) -> bool;
-
-    fn on_window_resized(
-        &mut self,
-        key: WindowKey,
-        size: LogicalSize<f64>,
-        scale_factor: f64,
-    ) -> GuiResult<()>;
-
-    fn on_window_scale_factor_changed(
-        &mut self,
-        key: WindowKey,
-        size: LogicalSize<f64>,
-        scale_factor: f64,
-    ) -> GuiResult<()>;
-
-    fn render_window(
-        &mut self,
-        key: WindowKey,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-        render_state: crate::widgets::RenderState,
-    ) -> GuiResult<Option<LogicalSize<f64>>>;
-
-    fn ime_allowed(&self, key: WindowKey) -> bool;
-
-    fn ime_cursor_area(&self, key: WindowKey) -> Option<ImeCursorArea>;
-
-    fn cursor_icon(&self, key: WindowKey) -> CursorIcon;
-
-    fn accessibility_tree(
-        &mut self,
-        key: WindowKey,
-        window: &dyn Window,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> Option<AccessibilityTreeState>;
-
-    fn on_accessibility_action(
-        &mut self,
-        key: WindowKey,
-        path: &[usize],
-        request: ActionRequest,
-    ) -> bool;
 }
 
 /// Run an application with its caller-owned UI-thread menu labels and appearance.

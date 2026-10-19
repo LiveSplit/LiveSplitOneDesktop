@@ -5,6 +5,8 @@
 //! before content receives them. Preserve source-identity closure and deferred blur
 //! resolution; native rendering and frame admission belong to the frame/state code.
 
+use crate::application::content_dispatch;
+
 use skia_safe::Point;
 use std::{rc::Rc, time::Instant};
 use winit::{
@@ -277,7 +279,7 @@ impl<A: Application> Runner<A> {
                 // another input event arrives, which delays previews such as the
                 // settings dialog's language/theme updates. Trigger the owner-side
                 // reconciliation as soon as the popup commit closes.
-                self.app.on_window_popup_state_changed(owner_key)
+                content_dispatch::dispatch_popup_state_changed(&mut self.app, owner_key)
             });
         if update.redraw_popup {
             self.request_popup_redraw(popup_window_id);

@@ -120,10 +120,11 @@ fn set_prompt_value(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowKey,
         .find(|(_, node)| node.role() == Role::TextInput)
         .expect("the prompt has one text input")
         .0;
-    app.on_accessibility_action(
+    livesplit_gui::dispatch_accessibility_action(
+        app,
         key,
         &paths[&input],
-        ActionRequest {
+        &ActionRequest {
             action: Action::SetValue,
             target_tree: TreeId::ROOT,
             target_node: input,

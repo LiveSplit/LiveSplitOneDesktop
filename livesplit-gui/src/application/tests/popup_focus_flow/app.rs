@@ -7,13 +7,10 @@
 use crate::FontContext;
 use crate::GuiResult;
 use crate::application::{Application, WindowKey};
-use crate::{AccessibilityTreeState, FrameRequest, ImeCursorArea, WindowDefinition};
-use skia_safe::{Canvas, Color, Point};
-use std::time::Instant;
+use crate::{FrameRequest, WindowDefinition};
 use winit::{
-    cursor::CursorIcon,
-    dpi::{LogicalSize, PhysicalSize},
-    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
+    dpi::PhysicalSize,
+    event::Ime,
     keyboard::{Key, ModifiersState},
     window::{Theme, Window, WindowAttributes},
 };
@@ -62,6 +59,17 @@ impl TraceApp {
 }
 
 impl Application for TraceApp {
+    type Command = ();
+    type Content<'a> = &'a mut Self;
+    fn content(&self, _key: WindowKey) -> Option<&dyn crate::WindowPresentation> {
+        Some(self)
+    }
+    fn content_mut(&mut self, _key: WindowKey) -> Option<Self::Content<'_>> {
+        Some(self)
+    }
+    fn apply_window_update(&mut self, update: crate::widgets::WidgetUpdate<()>) -> bool {
+        update.needs_redraw
+    }
     fn hardware_acceleration(&self) -> bool {
         false
     }
@@ -85,17 +93,14 @@ impl Application for TraceApp {
         }
         windows
     }
+
     fn take_global_redraw_request(&mut self) -> bool {
         false
     }
-    fn on_window_popup_state_changed(&mut self, _: WindowKey) -> bool {
-        self.effects.push(Effect::Popup);
-        false
-    }
-    fn on_window_opened(&mut self, _: WindowKey, _: &dyn Window) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _key: WindowKey, _window: &dyn Window) -> GuiResult<()> {
         Ok(())
     }
-    fn on_window_close_requested(&mut self, _: WindowKey) -> bool {
+    fn on_window_close_requested(&mut self, _key: WindowKey) -> bool {
         self.lifetime_test
     }
     fn on_window_closed(&mut self, key: WindowKey) {
@@ -103,99 +108,65 @@ impl Application for TraceApp {
             self.owner = Owner::Closed;
         }
     }
-    fn on_window_focused(&mut self, _: WindowKey, focused: bool) -> bool {
-        self.effects.push(Effect::Focus(focused));
-        false
-    }
-    fn on_system_theme_changed(&mut self, _: Option<Theme>) {}
-    fn on_window_modifiers_changed(&mut self, _: WindowKey, modifiers: ModifiersState) {
-        self.effects.push(Effect::Modifiers(modifiers));
-    }
-    fn on_window_cursor_moved(&mut self, _: WindowKey, _: &dyn Window, _: Point) -> bool {
-        false
-    }
-    fn on_window_cursor_left(&mut self, _: WindowKey) -> bool {
-        false
-    }
-    fn on_window_frame(&mut self, _: WindowKey, _: &dyn Window, _: Instant) -> bool {
-        false
-    }
-    fn window_frame_request(&self, _: WindowKey) -> FrameRequest {
+    fn on_system_theme_changed(&mut self, _theme: Option<Theme>) {}
+}
+
+impl crate::WindowPresentation for TraceApp {
+    fn frame_request(&self) -> FrameRequest {
         FrameRequest {
             animation: false,
             deadline: None,
         }
     }
-    fn on_window_mouse_input(
+    fn render(
         &mut self,
-        _: WindowKey,
-        _: &dyn Window,
-        _: Option<Point>,
-        _: ElementState,
-        _: MouseButton,
-    ) -> bool {
-        false
-    }
-    fn on_window_mouse_wheel(&mut self, _: WindowKey, _: &MouseScrollDelta) -> bool {
-        false
-    }
-    fn on_window_keyboard_input(&mut self, _: WindowKey, event: &KeyEvent) -> bool {
-        self.effects
-            .push(Effect::Keyboard(event.logical_key.clone()));
-        false
-    }
-    fn on_window_ime(&mut self, _: WindowKey, event: Ime) -> bool {
-        self.effects.push(Effect::Ime(event));
-        false
-    }
-    fn on_window_resized(&mut self, _: WindowKey, _: LogicalSize<f64>, _: f64) -> GuiResult<()> {
-        Ok(())
-    }
-    fn on_window_scale_factor_changed(
-        &mut self,
-        _: WindowKey,
-        _: LogicalSize<f64>,
-        _: f64,
-    ) -> GuiResult<()> {
-        Ok(())
-    }
-    fn render_window(
-        &mut self,
-        _: WindowKey,
-        canvas: &Canvas,
-        _: &FontContext,
-        _: f32,
-        _: f32,
-        _: crate::widgets::RenderState,
-    ) -> GuiResult<Option<LogicalSize<f64>>> {
-        canvas.clear(Color::WHITE);
+        canvas: &skia_safe::Canvas,
+        _fonts: &FontContext,
+        _width: f32,
+        _height: f32,
+        _state: crate::widgets::RenderState,
+    ) -> GuiResult<Option<winit::dpi::LogicalSize<f64>>> {
+        canvas.clear(skia_safe::Color::WHITE);
         Ok(None)
     }
-    fn ime_allowed(&self, _: WindowKey) -> bool {
+    fn ime_allowed(&self) -> bool {
         false
     }
-    fn ime_cursor_area(&self, _: WindowKey) -> Option<ImeCursorArea> {
+    fn ime_cursor_area(&self) -> Option<crate::ImeCursorArea> {
         None
     }
-    fn cursor_icon(&self, _: WindowKey) -> CursorIcon {
-        CursorIcon::Default
-    }
-    fn accessibility_tree(
+}
+
+impl crate::WindowContent for TraceApp {
+    type Command = ();
+    fn handle_event(
         &mut self,
-        _: WindowKey,
-        _: &dyn Window,
-        _: &FontContext,
-        _: f32,
-        _: f32,
-    ) -> Option<AccessibilityTreeState> {
-        None
+        event: crate::widgets::WidgetEvent<'_>,
+    ) -> crate::widgets::WidgetUpdate<()> {
+        match event {
+            crate::widgets::WidgetEvent::Focused(focused) => {
+                self.effects.push(Effect::Focus(focused))
+            }
+            crate::widgets::WidgetEvent::ModifiersChanged(modifiers) => {
+                self.effects.push(Effect::Modifiers(modifiers))
+            }
+            crate::widgets::WidgetEvent::KeyboardInput(event) => self
+                .effects
+                .push(Effect::Keyboard(event.logical_key.clone())),
+            crate::widgets::WidgetEvent::Ime(event) => self.effects.push(Effect::Ime(event)),
+            _ => {}
+        }
+        crate::widgets::WidgetUpdate::none()
     }
-    fn on_accessibility_action(
+    fn popup_state_changed(&mut self) -> crate::widgets::WidgetUpdate<()> {
+        self.effects.push(Effect::Popup);
+        crate::widgets::WidgetUpdate::none()
+    }
+    fn handle_accessibility_action(
         &mut self,
-        _: WindowKey,
-        _: &[usize],
-        _: accesskit::ActionRequest,
-    ) -> bool {
-        false
+        _path: &[usize],
+        _request: &accesskit::ActionRequest,
+    ) -> crate::widgets::WidgetUpdate<()> {
+        crate::widgets::WidgetUpdate::none()
     }
 }

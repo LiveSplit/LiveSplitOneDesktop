@@ -41,10 +41,11 @@ pub(super) fn activate(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowK
         })
         .expect("the window contains the localized footer action")
         .0;
-    assert!(app.on_accessibility_action(
+    assert!(livesplit_gui::dispatch_accessibility_action(
+        app,
         key,
         &paths[&button],
-        ActionRequest {
+        &ActionRequest {
             action: Action::Click,
             target_tree: TreeId::ROOT,
             target_node: button,
@@ -66,10 +67,11 @@ fn set_settings_value(app: &mut LiveSplitOne, fonts: &FontContext, old: &str, ne
         .find(|(_, node)| node.role() == Role::ComboBox && node.value() == Some(old))
         .expect("the setting exposes its current choice")
         .0;
-    assert!(app.on_accessibility_action(
+    assert!(livesplit_gui::dispatch_accessibility_action(
+        app,
         SETTINGS_WINDOW_KEY,
         &paths[&dropdown],
-        ActionRequest {
+        &ActionRequest {
             action: Action::SetValue,
             target_tree: TreeId::ROOT,
             target_node: dropdown,

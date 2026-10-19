@@ -1,24 +1,18 @@
-//! Owns the complete existing Application adapter for the framework.
+//! Application services, desired-window enumeration and workflow/lifecycle hooks.
 //! Command/workflow policy, preference changes and logical lifecycle helpers stay
 //! in sibling implementations. UI-thread callbacks preserve queued-command draining,
-//! background adoption, key-sorted window enumeration, widget/input/frame/render/IME/
-//! accessibility routing and redraw aggregation without new dispatch or allocation.
+//! background adoption, key-sorted enumeration and redraw aggregation. Borrowed
+//! content supplies input/presentation without retaining this application through effects.
 
 use livesplit_gui::{
-    Application, FontContext, FrameRequest, GuiResult, WindowDefinition, WindowKey,
-    accesskit::ActionRequest,
-    skia_safe::Canvas,
-    widgets::{WidgetEvent, WidgetUpdate},
-    winit::{
-        cursor::CursorIcon,
-        dpi::LogicalSize,
-        event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
-        keyboard::ModifiersState,
-        window::Theme,
-    },
+    Application, FontContext, GuiResult, WindowDefinition, WindowKey, WindowPresentation,
+    widgets::WidgetUpdate, winit::window::Theme,
 };
 
-use super::LiveSplitOne;
+use super::{
+    LiveSplitOne,
+    window_dispatch::{RoutedContent, WindowCommand},
+};
 use crate::{
     timer_command_sink::PendingMainWindowCommand,
     windows::{
@@ -28,6 +22,23 @@ use crate::{
 };
 
 impl Application for LiveSplitOne {
+    type Command = WindowCommand;
+    type Content<'a> = RoutedContent<'a>;
+
+    fn content(&self, key: WindowKey) -> Option<&dyn WindowPresentation> {
+        self.window(key)
+            .map(|window| window as &dyn WindowPresentation)
+    }
+
+    fn content_mut(&mut self, key: WindowKey) -> Option<Self::Content<'_>> {
+        self.window_and_redraw_mut(key)
+            .map(|(window, redraw)| RoutedContent { window, redraw })
+    }
+
+    fn apply_window_update(&mut self, update: WidgetUpdate<Self::Command>) -> bool {
+        self.apply_update(update)
+    }
+
     fn on_background_ready(&mut self, executor: livesplit_gui::BackgroundExecutor) {
         if let Some(main) = &mut self.main_window {
             main.enable_background(executor.clone());
@@ -111,10 +122,6 @@ impl Application for LiveSplitOne {
         needs_redraw || std::mem::take(&mut self.global_redraw_requested)
     }
 
-    fn on_window_popup_state_changed(&mut self, key: WindowKey) -> bool {
-        self.dispatch_popup_state_changed(key)
-    }
-
     fn windows(&self) -> Vec<WindowDefinition> {
         // Read the live selection once so existing windows and newly opened
         // dialogs use the same preview (or restored) native-theme preference.
@@ -167,153 +174,5 @@ impl Application for LiveSplitOne {
 
     fn on_system_theme_changed(&mut self, theme: Option<Theme>) {
         self.sync_system_theme(theme);
-    }
-
-    fn on_window_focused(&mut self, key: WindowKey, focused: bool) -> bool {
-        self.dispatch_window_event(key, WidgetEvent::Focused(focused))
-    }
-
-    fn on_window_modifiers_changed(&mut self, key: WindowKey, modifiers: ModifiersState) {
-        let _ = self.dispatch_window_event(key, WidgetEvent::ModifiersChanged(modifiers));
-    }
-
-    fn on_window_cursor_moved(
-        &mut self,
-        key: WindowKey,
-        window: &dyn livesplit_gui::winit::window::Window,
-        position: livesplit_gui::skia_safe::Point,
-    ) -> bool {
-        self.dispatch_window_event(key, WidgetEvent::CursorMoved { position, window })
-    }
-
-    fn on_window_cursor_left(&mut self, key: WindowKey) -> bool {
-        self.dispatch_window_event(key, WidgetEvent::CursorLeft)
-    }
-
-    fn on_window_frame(
-        &mut self,
-        key: WindowKey,
-        window: &dyn livesplit_gui::winit::window::Window,
-        now: std::time::Instant,
-    ) -> bool {
-        self.dispatch_window_event(key, WidgetEvent::Frame { now, window })
-    }
-
-    fn window_frame_request(&self, key: WindowKey) -> FrameRequest {
-        self.window(key)
-            .map(|window| window.frame_request())
-            .unwrap_or_default()
-    }
-
-    fn on_window_mouse_input(
-        &mut self,
-        key: WindowKey,
-        window: &dyn livesplit_gui::winit::window::Window,
-        position: Option<livesplit_gui::skia_safe::Point>,
-        state: ElementState,
-        button: MouseButton,
-    ) -> bool {
-        self.dispatch_window_event(
-            key,
-            WidgetEvent::MouseInput {
-                state,
-                button,
-                position,
-                window,
-            },
-        )
-    }
-
-    fn on_window_mouse_wheel(&mut self, key: WindowKey, delta: &MouseScrollDelta) -> bool {
-        self.dispatch_window_event(key, WidgetEvent::MouseWheel(delta))
-    }
-
-    fn on_window_keyboard_input(&mut self, key: WindowKey, event: &KeyEvent) -> bool {
-        self.dispatch_window_event(key, WidgetEvent::KeyboardInput(event))
-    }
-
-    fn on_window_ime(&mut self, key: WindowKey, event: Ime) -> bool {
-        self.dispatch_window_event(key, WidgetEvent::Ime(event))
-    }
-
-    fn on_window_resized(
-        &mut self,
-        key: WindowKey,
-        size: LogicalSize<f64>,
-        scale_factor: f64,
-    ) -> GuiResult<()> {
-        let needs_redraw = self
-            .window_mut(key)
-            .is_some_and(|window| window.resized(size, scale_factor));
-        self.global_redraw_requested |= needs_redraw;
-        Ok(())
-    }
-
-    fn on_window_scale_factor_changed(
-        &mut self,
-        key: WindowKey,
-        size: LogicalSize<f64>,
-        scale_factor: f64,
-    ) -> GuiResult<()> {
-        let needs_redraw = self
-            .window_mut(key)
-            .is_some_and(|window| window.scale_factor_changed(size, scale_factor));
-        self.global_redraw_requested |= needs_redraw;
-        Ok(())
-    }
-
-    fn render_window(
-        &mut self,
-        key: WindowKey,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-        render_state: livesplit_gui::widgets::RenderState,
-    ) -> GuiResult<Option<livesplit_gui::winit::dpi::LogicalSize<f64>>> {
-        self.window_mut(key)
-            .map(|window| window.render(canvas, fonts, width, height, render_state))
-            .unwrap_or(Ok(None))
-    }
-
-    fn ime_allowed(&self, key: WindowKey) -> bool {
-        self.window(key).is_some_and(|window| window.ime_allowed())
-    }
-
-    fn ime_cursor_area(&self, key: WindowKey) -> Option<livesplit_gui::ImeCursorArea> {
-        self.window(key).and_then(|window| window.ime_cursor_area())
-    }
-
-    fn cursor_icon(&self, key: WindowKey) -> CursorIcon {
-        self.window(key)
-            .map_or(CursorIcon::Default, |window| window.cursor_icon())
-    }
-
-    fn accessibility_tree(
-        &mut self,
-        key: WindowKey,
-        window: &dyn livesplit_gui::winit::window::Window,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> Option<livesplit_gui::AccessibilityTreeState> {
-        self.window_mut(key).and_then(|window_widget| {
-            window_widget
-                .accessibility_tree(&window.title(), fonts, width, height)
-                .ok()
-        })
-    }
-
-    fn on_accessibility_action(
-        &mut self,
-        key: WindowKey,
-        path: &[usize],
-        request: ActionRequest,
-    ) -> bool {
-        let update = self
-            .window_mut(key)
-            .map(|window| window.dispatch_accessibility_action(path, &request))
-            .unwrap_or_else(WidgetUpdate::none);
-        self.apply_update(update)
     }
 }

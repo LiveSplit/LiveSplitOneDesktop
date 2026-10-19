@@ -35,7 +35,7 @@ use super::{
 };
 use crate::{localization::LanguageHandle, window_commands::MessageDialogCommand};
 
-pub struct MessageDialogWindow {
+pub(crate) struct MessageDialogWindow {
     // FIXME: Message dialogs and text-prompt dialogs duplicate the same OS
     // window definition, initial-focus handling, Enter/Escape routing, footer
     // button activation, rendering, and accessibility boilerplate. Keep the
@@ -170,6 +170,26 @@ impl WindowContent for MessageDialogWindow {
         .theme(theme)
     }
 
+    fn accessibility_tree(
+        &mut self,
+        window_title: &str,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+    ) -> GuiResult<AccessibilityTreeState> {
+        self.root
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
+        let mut builder =
+            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
+        let mut path = Vec::new();
+        let mut nodes = Vec::new();
+        self.root
+            .append_accessibility(&mut builder, &mut path, &mut nodes);
+        Ok(builder.finish(nodes))
+    }
+}
+
+impl livesplit_gui::WindowPresentation for MessageDialogWindow {
     fn frame_request(&self) -> FrameRequest {
         self.root.frame_request()
     }
@@ -197,24 +217,6 @@ impl WindowContent for MessageDialogWindow {
 
     fn cursor_icon(&self) -> CursorIcon {
         self.root.cursor_icon()
-    }
-
-    fn accessibility_tree(
-        &mut self,
-        window_title: &str,
-        fonts: &FontContext,
-        width: f32,
-        height: f32,
-    ) -> GuiResult<AccessibilityTreeState> {
-        self.root
-            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
-        let mut builder =
-            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
-        let mut path = Vec::new();
-        let mut nodes = Vec::new();
-        self.root
-            .append_accessibility(&mut builder, &mut path, &mut nodes);
-        Ok(builder.finish(nodes))
     }
 }
 
