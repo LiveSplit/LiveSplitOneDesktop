@@ -63,6 +63,7 @@ struct SegmentsTableRowData {
 }
 
 pub(super) struct SegmentsTableHandles {
+    pub(super) popups: livesplit_gui::PopupCommandProducer,
     pub(super) hovered_row: HoveredSegmentRowHandle,
     pub(super) selected_segment: SelectedSegmentHandle,
     pub(super) segment_icon_menu: PopupMenuHandle,
@@ -77,6 +78,7 @@ pub(super) struct SegmentsTableHandles {
 // Shared handles remain UI-thread confined; opening publishes the target first.
 #[derive(Clone)]
 struct SegmentIconMenuHandles {
+    popups: livesplit_gui::PopupCommandProducer,
     menu: PopupMenuHandle,
     source: PopupSourceId,
     row: Rc<RefCell<Option<EditorRowTarget>>>,
@@ -92,6 +94,7 @@ pub(super) fn build_segments_table(
     appearance: AppearanceHandle,
 ) -> HorizontalScrollPanel<SplitsEditorAction> {
     let SegmentsTableHandles {
+        popups,
         hovered_row,
         selected_segment,
         segment_icon_menu,
@@ -133,6 +136,7 @@ pub(super) fn build_segments_table(
         comparison_header_menu_name,
         language.clone(),
         appearance.clone(),
+        &popups,
     );
     let table = SegmentsTableBodyWidget::new(
         &data,
@@ -143,6 +147,7 @@ pub(super) fn build_segments_table(
         hovered_row,
         selected_segment,
         SegmentIconMenuHandles {
+            popups,
             menu: segment_icon_menu,
             source: segment_icon_menu_source,
             row: segment_icon_menu_row,

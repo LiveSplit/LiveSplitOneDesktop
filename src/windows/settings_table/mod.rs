@@ -108,8 +108,8 @@ impl<'a> SettingsPanelAppearance<'a> {
     }
 }
 
-#[derive(Default)]
 pub(super) struct SettingsUiContext<'a> {
+    pub(super) popups: &'a livesplit_gui::PopupCommandProducer,
     // Hints intentionally let the setting description ask for richer controls
     // than the raw serialized value alone can describe. Comparison-backed
     // settings need the current run's comparison list from the embedding
@@ -121,6 +121,17 @@ pub(super) struct SettingsUiContext<'a> {
     // Only font-row construction enumerates families. Borrow the embedding
     // editor's manager without looking up a runtime or scanning on each layout.
     pub(super) fonts: Option<&'a FontContext>,
+}
+
+impl<'a> SettingsUiContext<'a> {
+    pub(super) fn new(popups: &'a livesplit_gui::PopupCommandProducer) -> Self {
+        Self {
+            popups,
+            comparisons: &[],
+            custom_variables: &[],
+            fonts: None,
+        }
+    }
 }
 
 pub(super) fn build_settings_panel<Message: Clone + 'static>(

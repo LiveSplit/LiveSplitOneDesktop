@@ -25,7 +25,11 @@ use crate::{
     the_run::TheRunSettings,
 };
 
-fn upload_key_link(lang: Lang, appearance: Appearance) -> TooltipWidget<SettingsWindowAction> {
+fn upload_key_link(
+    lang: Lang,
+    appearance: Appearance,
+    popups: &livesplit_gui::PopupCommandProducer,
+) -> TooltipWidget<SettingsWindowAction> {
     let mut style = appearance.link_style();
     style.padding_x = 4.0;
     style.padding_y = 4.0;
@@ -44,6 +48,7 @@ fn upload_key_link(lang: Lang, appearance: Appearance) -> TooltipWidget<Settings
         LinkWidget::with_style(SettingsWindowAction::OpenTheRunSetup(lang), style).with_icon(icon),
         resolve(Label::TheRunGgSetup, lang),
         appearance.tooltip_style(),
+        popups,
     )
 }
 
@@ -57,10 +62,15 @@ pub(super) struct Controls {
     // The reader neither retains Settings nor requests frames. Rebuilding the
     // table must preserve the actual key widget and its controller/focus state.
     appearance: AppearanceHandle,
+    popups: livesplit_gui::PopupCommandProducer,
 }
 
 impl Controls {
-    pub fn new(settings: TheRunSettings, appearance: AppearanceHandle) -> Self {
+    pub fn new(
+        settings: TheRunSettings,
+        appearance: AppearanceHandle,
+        popups: &livesplit_gui::PopupCommandProducer,
+    ) -> Self {
         let key_present = Cell::new(!settings.upload_key.is_empty());
         let key = TextInputHandle::new(
             KeyChrome {
@@ -76,7 +86,7 @@ impl Controls {
         // Replacing the table must retain the actual input widget, not just
         // its value. Its controller owns focus/selection, so rebuilding it on
         // the first typed character would interrupt entry of the upload key.
-        let key_widget = WidgetSlotHandle::new(TextInputWidget::new(key.clone()));
+        let key_widget = WidgetSlotHandle::new(TextInputWidget::new(key.clone(), popups));
         Self {
             key,
             live_tracking: ToggleHandle::new(settings.live_tracking),
@@ -85,6 +95,7 @@ impl Controls {
             key_widget,
             table: WidgetSlotHandle::new(Table::with_style(appearance.get().table_style())),
             appearance,
+            popups: popups.clone(),
         }
     }
 
@@ -127,6 +138,7 @@ impl Controls {
                 resolve(Label::TheRunGgUploadKey, lang),
                 resolve(Label::TheRunGgUploadKeyDescription, lang),
                 appearance,
+                &self.popups,
             ),
             // Setup belongs next to key entry. Keep the website link outside
             // the input so it remains distinct from the eye inside the field.
@@ -139,7 +151,7 @@ impl Controls {
                             .shrink(1.0)
                             .min_width(0.0),
                     )
-                    .push(upload_key_link(lang, appearance)),
+                    .push(upload_key_link(lang, appearance, &self.popups)),
             )
             .horizontal(HorizontalAlign::Stretch)
             .vertical(VerticalAlign::Center),
@@ -162,7 +174,12 @@ impl Controls {
             ),
         ] {
             table = table.push_row(
-                general_label_cell(resolve(label, lang), resolve(description, lang), appearance),
+                general_label_cell(
+                    resolve(label, lang),
+                    resolve(description, lang),
+                    appearance,
+                    &self.popups,
+                ),
                 Align::new(
                     ToggleWidget::<SettingsWindowAction>::new_with_style(
                         "",
@@ -224,8 +241,16 @@ mod tests {
         let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let mut other = LiveAppearance::new(Appearance::Light);
-        let controls = Controls::new(TheRunSettings::default(), owner.reader());
-        let independent = Controls::new(TheRunSettings::default(), other.reader());
+        let controls = Controls::new(
+            TheRunSettings::default(),
+            owner.reader(),
+            &livesplit_gui::PopupCommandQueue::new().producer(),
+        );
+        let independent = Controls::new(
+            TheRunSettings::default(),
+            other.reader(),
+            &livesplit_gui::PopupCommandQueue::new().producer(),
+        );
         // panel() replaces the slot. Observe the actual initial child first;
         // even an empty table paints its captured border when given a viewport.
         let mut initial = WidgetSlot::new(controls.table.clone());
@@ -249,7 +274,11 @@ mod tests {
         other.set(Appearance::Dark);
         assert!(paint(&mut initial, &fonts).1 == dark);
         assert!(paint(&mut other_initial, &fonts).1 == light);
-        let fresh = Controls::new(TheRunSettings::default(), owner.reader());
+        let fresh = Controls::new(
+            TheRunSettings::default(),
+            owner.reader(),
+            &livesplit_gui::PopupCommandQueue::new().producer(),
+        );
         let mut fresh_slot = WidgetSlot::new(fresh.table.clone());
         assert!(paint(&mut fresh_slot, &fonts).1 == light);
         drop(owner);
@@ -269,8 +298,16 @@ mod tests {
         let lang = Lang::German;
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let mut other = LiveAppearance::new(Appearance::Light);
-        let controls = Controls::new(TheRunSettings::default(), owner.reader());
-        let independent = Controls::new(TheRunSettings::default(), other.reader());
+        let controls = Controls::new(
+            TheRunSettings::default(),
+            owner.reader(),
+            &livesplit_gui::PopupCommandQueue::new().producer(),
+        );
+        let independent = Controls::new(
+            TheRunSettings::default(),
+            other.reader(),
+            &livesplit_gui::PopupCommandQueue::new().producer(),
+        );
         let mut panel = controls.panel(lang);
         let mut other_panel = independent.panel(lang);
         let (empty, dark) = paint(&mut panel, &fonts);
@@ -384,7 +421,11 @@ mod tests {
         let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
         let lang = Lang::Japanese;
         let build = |appearance| {
-            let controls = Controls::new(TheRunSettings::default(), appearance);
+            let controls = Controls::new(
+                TheRunSettings::default(),
+                appearance,
+                &livesplit_gui::PopupCommandQueue::new().producer(),
+            );
             // Use the real label initialization and actual retained controller;
             // this fixture paints only its key slot, without a native window.
             drop(controls.panel(lang));
@@ -468,6 +509,7 @@ mod tests {
         let controls = Controls::new(
             TheRunSettings::default(),
             livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         );
         let lang = Lang::English;
         let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());

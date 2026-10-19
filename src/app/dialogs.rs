@@ -90,6 +90,7 @@ impl LiveSplitOne {
                 config,
                 self.ui_state.language.reader(),
                 self.ui_state.appearance.get(),
+                &self.popups,
             )),
         );
         self.sync_main_window_dialog_state();

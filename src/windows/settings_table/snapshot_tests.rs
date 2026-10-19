@@ -162,6 +162,7 @@ fn build(
         None,
         Lang::German,
         &SettingsUiContext {
+            popups: &livesplit_gui::PopupCommandQueue::new().producer(),
             comparisons: &["fixture.available.comparison".into()],
             custom_variables: &["fixture.available.variable".into()],
             fonts: Some(fonts),
@@ -257,7 +258,7 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
                 (),
                 None,
                 Lang::Japanese,
-                &SettingsUiContext::default(),
+                &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),
                 SettingsPanelAppearance::capture(owner),
             )
         };

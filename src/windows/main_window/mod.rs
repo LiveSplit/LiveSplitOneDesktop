@@ -85,6 +85,7 @@ pub struct MainWindow {
     fonts: Option<FontContext>,
     language: localization::LanguageHandle,
     automatic_language: localization::AutomaticLanguage,
+    popups: livesplit_gui::PopupCommandProducer,
 }
 
 impl MainWindow {
@@ -96,6 +97,9 @@ impl MainWindow {
         automatic.resolve(config.selected_language())
     }
 
+    // Keep the independent timer, command-admission and UI services typed at this
+    // composition boundary rather than merging them into an unrelated context.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         shared_layout: SharedLayout,
         timer: Timer,
@@ -104,6 +108,7 @@ impl MainWindow {
         pending_commands: PendingMainWindowCommandQueue,
         preparation: crate::auto_splitter_catalog::PreparationGate,
         languages: MainWindowLanguageInputs,
+        popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
         let timer = Arc::new(RwLock::new(timer));
         let command_sink =
@@ -147,6 +152,7 @@ impl MainWindow {
             fonts: None,
             language: languages.live,
             automatic_language: languages.automatic,
+            popups: popups.clone(),
         }
     }
 

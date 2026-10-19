@@ -31,7 +31,7 @@ use winit::{
 use crate::{
     AccessibilityTreeState, FrameRequest, GuiResult,
     platform::pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
-    popup_runtime::{PopupUpdate, PopupWindow},
+    popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
     theme::AppearanceHandle,
@@ -274,11 +274,18 @@ pub trait Application {
 /// Run an application with its caller-owned UI-thread menu labels and appearance.
 /// Publish changes before requesting UI refreshes. Open and future menu paint
 /// paths read this application's inputs; the runtime has no preference authority.
+/// Create the popup consumer before the application and pass its producer to all
+/// popup-capable content. Startup requests are retained until the existing drains.
 pub fn run_application<A: Application + 'static>(
-    mut app: A,
+    app: A,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
     appearance: AppearanceHandle,
+    popups: PopupCommandQueue,
 ) -> GuiResult<()> {
+    // Local drop order also protects startup failures before Runner exists:
+    // application-owned producers/content are released before the consumer.
+    let popup_commands = popups;
+    let mut app = app;
     let event_loop = EventLoop::builder().build()?;
     event_loop.set_control_flow(ControlFlow::Wait);
 
@@ -306,6 +313,7 @@ pub fn run_application<A: Application + 'static>(
         frame_wake_scheduler,
         text_input_menu_labels,
         appearance,
+        popup_commands,
     )?;
 
     event_loop.run_app(runner)?;
@@ -329,6 +337,9 @@ struct Runner<A> {
     fonts: FontContext,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
     appearance: AppearanceHandle,
+    // Keep pending storage alive through application, native-window and popup
+    // teardown. Producers are weak and cannot form a content/consumer cycle.
+    popup_commands: PopupCommandQueue,
 }
 
 // FIXME: `Runner` currently owns window creation/destruction, modal ownership,

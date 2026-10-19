@@ -28,6 +28,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             false,
             true,
             None,
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         );
         assert_eq!(observations.get(), 0);
         window.general_language.set_selected(Some(0));
@@ -85,6 +86,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             false,
             true,
             None,
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         );
         assert!(reopened.original_language.is_none());
         assert_eq!(locale(reopened.effective_language()), locale(detected));

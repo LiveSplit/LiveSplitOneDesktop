@@ -73,6 +73,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                 inputs.clone(),
                 lang,
                 Appearance::Dark,
+                &livesplit_gui::PopupCommandQueue::new().producer(),
             );
             let tree = content_tree(&mut content, &fonts);
             assert_eq!(
@@ -127,6 +128,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
             &[],
             crate::localization::LiveLanguage::new(lang).reader(),
             &livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         );
         let empty_tree = content_tree(&mut empty, &fonts);
         assert!(
@@ -139,6 +141,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
             &rows,
             crate::localization::LiveLanguage::new(lang).reader(),
             &livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         );
         let tree = content_tree(&mut content, &fonts);
         assert!(

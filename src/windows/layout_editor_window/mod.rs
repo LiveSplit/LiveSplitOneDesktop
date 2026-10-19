@@ -54,6 +54,7 @@ impl SettingsSyncResult {
 }
 
 pub struct LayoutEditorWindow {
+    popups: livesplit_gui::PopupCommandProducer,
     root: Column<LayoutEditorAction>,
     shared_layout: SharedLayout,
     timer: SharedTimer,
@@ -105,6 +106,7 @@ impl LayoutEditorWindow {
         fonts: Option<FontContext>,
         language: LanguageHandle,
         appearance: AppearanceHandle,
+        popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
         shared_layout.open_editor();
         let action_buttons = ActionRailHandles::new();
@@ -131,6 +133,7 @@ impl LayoutEditorWindow {
         );
 
         let mut window = Self {
+            popups: popups.clone(),
             root,
             shared_layout,
             // Comparison-backed component settings depend on the run that the

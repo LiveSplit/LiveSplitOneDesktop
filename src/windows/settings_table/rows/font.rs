@@ -56,6 +56,7 @@ pub(super) fn build_font_row<Message: Clone + 'static>(
                 style.clone(),
                 tr(Label::SelectOption, lang),
                 row.appearance.dropdown_style(),
+                row.popups,
             ),
         ))
         .push(font_option_row(
@@ -65,6 +66,7 @@ pub(super) fn build_font_row<Message: Clone + 'static>(
                 weight.clone(),
                 tr(Label::SelectOption, lang),
                 row.appearance.dropdown_style(),
+                row.popups,
             ),
         ))
         .push(font_option_row(
@@ -74,6 +76,7 @@ pub(super) fn build_font_row<Message: Clone + 'static>(
                 stretch.clone(),
                 tr(Label::SelectOption, lang),
                 row.appearance.dropdown_style(),
+                row.popups,
             ),
         ));
 
@@ -97,6 +100,7 @@ pub(super) fn build_font_row<Message: Clone + 'static>(
                 family.clone(),
                 tr(Label::FontFamilyPlaceholder, lang),
                 row.appearance.dropdown_style(),
+                row.popups,
             ))
             .grow(1.0),
             enabled.clone(),

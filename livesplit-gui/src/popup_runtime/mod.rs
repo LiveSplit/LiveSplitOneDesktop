@@ -18,10 +18,8 @@ mod tooltip;
 mod update;
 mod window;
 
-pub(crate) use commands::{
-    PopupCommand, drain_popup_commands, request_dropdown_open, request_menu_open,
-    request_popup_close, request_popup_open,
-};
+pub(crate) use commands::PopupCommand;
+pub use commands::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed};
 pub use source::PopupSourceId;
 pub(crate) use update::PopupUpdate;
 pub(crate) use window::{PopupPaintInputs, PopupWindow};

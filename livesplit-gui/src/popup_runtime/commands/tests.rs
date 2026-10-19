@@ -2,6 +2,8 @@
 //!
 //! Synthetic owner IDs are identity-only tokens and never reach native APIs.
 //! Each test uses its own UI-thread queue and consumes its complete snapshot.
+//! Owned-queue cases also exercise producer expiry without retaining a runtime,
+//! while typed publication cases retain FIFO and payload coverage.
 
 use super::*;
 use crate::widgets::{DropdownHandle, PopupMenuEntry, PopupMenuHandle, TooltipPopupRequest};
@@ -10,7 +12,9 @@ use winit::dpi::PhysicalPosition;
 
 #[test]
 fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
-    assert!(drain_popup_commands().is_empty());
+    let queue = PopupCommandQueue::new();
+    let producer = queue.producer();
+    assert!(queue.drain().is_empty());
     // IDs and dimensions distinguish requests without creating native owners.
     let owner = WindowId::from_raw(41);
     let other_owner = WindowId::from_raw(42);
@@ -18,54 +22,62 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
     let menu_source = PopupSourceId::new();
     let tooltip_source = PopupSourceId::new();
     let handle = DropdownHandle::new(["fixture.original"], Some(0));
-    request_dropdown_open(
-        dropdown_source.clone(),
-        owner,
-        DropdownPopupRequest {
-            handle: handle.clone(),
-            style: crate::theme::Appearance::Dark.dropdown_style(),
-            items: handle.items(),
-            selected: handle.selected_index(),
-            logical_position: Point::new(2.0, 3.0),
-            screen_position: PhysicalPosition::new(20, 30),
-            logical_width: 160.0,
-            native_owner: None,
-        },
-    );
-    request_popup_close(&dropdown_source);
+    producer
+        .request_dropdown_open(
+            dropdown_source.clone(),
+            owner,
+            DropdownPopupRequest {
+                handle: handle.clone(),
+                style: crate::theme::Appearance::Dark.dropdown_style(),
+                items: handle.items(),
+                selected: handle.selected_index(),
+                logical_position: Point::new(2.0, 3.0),
+                screen_position: PhysicalPosition::new(20, 30),
+                logical_width: 160.0,
+                native_owner: None,
+            },
+        )
+        .expect("the fixture consumer is owned");
+    producer
+        .request_popup_close(&dropdown_source)
+        .expect("the fixture consumer is owned");
     let menu = PopupMenuHandle::new([PopupMenuEntry::action(7, "fixture.menu")]);
-    request_menu_open(
-        menu_source.clone(),
-        other_owner,
-        PopupMenuPopupRequest {
-            handle: menu.clone(),
-            entries: menu.entries(),
-            logical_position: Point::new(4.0, 5.0),
-            screen_position: PhysicalPosition::new(40, 50),
-            logical_width: 180.0,
-            native_owner: None,
-            is_submenu: true,
-        },
-    );
-    request_popup_open(PopupWindow::tooltip(
-        tooltip_source.clone(),
-        owner,
-        TooltipPopupRequest {
-            text: String::from("fixture.tooltip"),
-            style: crate::theme::Appearance::Dark.tooltip_style(),
-            logical_position: Point::new(6.0, 7.0),
-            screen_position: PhysicalPosition::new(60, 70),
-            logical_width: 80.0,
-            logical_height: 24.0,
-            native_owner: None,
-        },
-    ));
+    producer
+        .request_menu_open(
+            menu_source.clone(),
+            other_owner,
+            PopupMenuPopupRequest {
+                handle: menu.clone(),
+                entries: menu.entries(),
+                logical_position: Point::new(4.0, 5.0),
+                screen_position: PhysicalPosition::new(40, 50),
+                logical_width: 180.0,
+                native_owner: None,
+                is_submenu: true,
+            },
+        )
+        .expect("the fixture consumer is owned");
+    producer
+        .request_popup_open(PopupWindow::tooltip(
+            tooltip_source.clone(),
+            owner,
+            TooltipPopupRequest {
+                text: String::from("fixture.tooltip"),
+                style: crate::theme::Appearance::Dark.tooltip_style(),
+                logical_position: Point::new(6.0, 7.0),
+                screen_position: PhysicalPosition::new(60, 70),
+                logical_width: 80.0,
+                logical_height: 24.0,
+                native_owner: None,
+            },
+        ))
+        .expect("the fixture consumer is owned");
 
     // Models may change after publication; request content remains the snapshot
     // captured by the producer, while shared result handles retain their identity.
     handle.set_items(["fixture.replacement"]);
     menu.set_entries(Vec::new());
-    let snapshot = drain_popup_commands();
+    let snapshot = queue.drain();
     assert_eq!(snapshot.len(), 4);
     match &snapshot[0] {
         PopupCommand::Open {
@@ -96,6 +108,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
                     source_id,
                     owner_window_id,
                     request,
+                    ..
                 },
         } => {
             assert!(source_id.matches(&menu_source));
@@ -136,22 +149,205 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             assert!(expected.is_none());
         }
     }
-    assert!(drain_popup_commands().is_empty());
+    assert!(queue.drain().is_empty());
 }
 
 #[test]
 fn draining_detaches_the_snapshot_before_followup_publication() {
-    assert!(drain_popup_commands().is_empty());
+    let queue = PopupCommandQueue::new();
+    let producer = queue.producer();
+    assert!(queue.drain().is_empty());
     let first = PopupSourceId::new();
     let later = PopupSourceId::new();
-    request_popup_close(&first);
-    let snapshot = drain_popup_commands();
-    request_popup_close(&later);
+    producer
+        .request_popup_close(&first)
+        .expect("the fixture consumer is owned");
+    let snapshot = queue.drain();
+    producer
+        .request_popup_close(&later)
+        .expect("the fixture consumer is owned");
     assert!(
         matches!(&snapshot[..], [PopupCommand::Close { source_id }] if source_id.matches(&first))
     );
     assert!(
-        matches!(&drain_popup_commands()[..], [PopupCommand::Close { source_id }] if source_id.matches(&later))
+        matches!(&queue.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&later))
     );
-    assert!(drain_popup_commands().is_empty());
+    assert!(queue.drain().is_empty());
+}
+
+#[test]
+fn owned_queues_isolate_producers_and_drains_on_the_same_thread() {
+    let first = PopupCommandQueue::new();
+    let second = PopupCommandQueue::new();
+    let first_source = PopupSourceId::new();
+    let second_source = PopupSourceId::new();
+    first
+        .producer()
+        .publish(PopupCommand::Close {
+            source_id: first_source.clone(),
+        })
+        .expect("the first fixture queue is still owned");
+    second
+        .producer()
+        .publish(PopupCommand::Close {
+            source_id: second_source.clone(),
+        })
+        .expect("the second fixture queue is still owned");
+    assert!(
+        matches!(&first.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&first_source))
+    );
+    assert!(first.drain().is_empty());
+    assert!(
+        matches!(&second.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&second_source))
+    );
+    assert!(second.drain().is_empty());
+}
+
+#[test]
+fn cloned_producers_publish_after_a_detached_snapshot_without_holding_its_borrow() {
+    let queue = PopupCommandQueue::new();
+    let producer = queue.producer();
+    let clone = producer.clone();
+    let first = PopupSourceId::new();
+    let later = PopupSourceId::new();
+    producer
+        .publish(PopupCommand::Close {
+            source_id: first.clone(),
+        })
+        .expect("the fixture queue is still owned");
+    let snapshot = queue.drain();
+    for command in &snapshot {
+        assert!(matches!(command, PopupCommand::Close { source_id } if source_id.matches(&first)));
+        // Model a consumer callback while it processes the detached snapshot.
+        // Reentry here would panic if drain retained the queue's RefCell borrow.
+        clone
+            .publish(PopupCommand::Close {
+                source_id: later.clone(),
+            })
+            .expect("the fixture queue remains owned during snapshot processing");
+    }
+    assert_eq!(snapshot.len(), 1);
+    assert!(
+        matches!(&queue.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&later))
+    );
+    assert!(queue.drain().is_empty());
+}
+
+#[test]
+fn consumer_drop_releases_pending_storage_and_closes_every_producer() {
+    let queue = PopupCommandQueue::new();
+    let storage = Rc::downgrade(&queue.pending);
+    let producer = queue.producer();
+    let clone = producer.clone();
+    producer
+        .publish(PopupCommand::Close {
+            source_id: PopupSourceId::new(),
+        })
+        .expect("the fixture queue owns the pending payload");
+    drop(queue);
+    assert!(
+        storage.upgrade().is_none(),
+        "producers cannot retain pending storage after consumer drop"
+    );
+    for producer in [producer, clone] {
+        assert_eq!(
+            producer.publish(PopupCommand::Close {
+                source_id: PopupSourceId::new()
+            }),
+            Err(PopupQueueClosed)
+        );
+    }
+    assert!(storage.upgrade().is_none());
+}
+
+#[test]
+fn detached_prepared_payload_survives_consumer_drop_without_reviving_the_queue() {
+    let queue = PopupCommandQueue::new();
+    let producer = queue.producer();
+    let source = PopupSourceId::new();
+    let owner = WindowId::from_raw(43);
+    // Tooltip preparation needs no native window, GPU or input/clipboard service.
+    producer
+        .publish(PopupCommand::Open {
+            popup: PopupOpen::Prepared(Box::new(PopupWindow::tooltip(
+                source.clone(),
+                owner,
+                TooltipPopupRequest {
+                    text: String::from("fixture.detached"),
+                    style: crate::theme::Appearance::Dark.tooltip_style(),
+                    logical_position: Point::new(6.0, 7.0),
+                    screen_position: PhysicalPosition::new(60, 70),
+                    logical_width: 80.0,
+                    logical_height: 24.0,
+                    native_owner: None,
+                },
+            ))),
+        })
+        .expect("the fixture queue retains the prepared payload");
+    let snapshot = queue.drain();
+    drop(queue);
+    let [PopupCommand::Open { popup }] = <[_; 1]>::try_from(snapshot)
+        .unwrap_or_else(|_| panic!("the detached fixture contains exactly one open"))
+    else {
+        panic!("the detached fixture is a prepared open");
+    };
+    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let appearance = crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader();
+    let popup = popup.into_popup(&fonts, &appearance);
+    assert!(popup.source_matches(&source));
+    assert_eq!(popup.owner_window_id(), owner);
+    assert_eq!(
+        producer.publish(PopupCommand::Close { source_id: source }),
+        Err(PopupQueueClosed)
+    );
+}
+
+#[test]
+fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_consumer() {
+    let queue = PopupCommandQueue::new();
+    let storage = Rc::downgrade(&queue.pending);
+    let producer = queue.producer();
+    let source = PopupSourceId::new();
+    let owner = WindowId::from_raw(48);
+    let request = || PopupMenuPopupRequest {
+        handle: PopupMenuHandle::new([]),
+        entries: Vec::new(),
+        logical_position: Point::new(4.0, 5.0),
+        screen_position: PhysicalPosition::new(40, 50),
+        logical_width: 180.0,
+        native_owner: None,
+        is_submenu: false,
+    };
+    producer
+        .request_menu_open(source.clone(), owner, request())
+        .expect("the detached fixture's consumer is owned");
+    let snapshot = queue.drain();
+    // Leave another menu in storage: its captured producer must not form a
+    // reference cycle that keeps either the consumer or pending payload alive.
+    producer
+        .request_menu_open(PopupSourceId::new(), owner, request())
+        .expect("the pending fixture's consumer is owned");
+    drop(queue);
+    assert!(storage.upgrade().is_none());
+    let [
+        PopupCommand::Open {
+            popup:
+                PopupOpen::Menu {
+                    source_id,
+                    owner_window_id,
+                    request,
+                    producer: captured,
+                },
+        },
+    ] = <[_; 1]>::try_from(snapshot)
+        .unwrap_or_else(|_| panic!("the detached fixture contains one menu"))
+    else {
+        panic!("the detached payload is a typed menu");
+    };
+    assert!(source_id.matches(&source));
+    assert_eq!(owner_window_id, owner);
+    assert_eq!(request.logical_width, 180.0);
+    assert!(Weak::ptr_eq(&producer.pending, &captured.pending));
+    assert_eq!(captured.request_popup_close(&source), Err(PopupQueueClosed));
+    assert!(storage.upgrade().is_none());
 }

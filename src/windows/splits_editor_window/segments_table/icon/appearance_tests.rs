@@ -29,6 +29,7 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                     has_icon.then(|| image.clone()),
                     explicit,
                     super::super::SegmentIconMenuHandles {
+                        popups: livesplit_gui::PopupCommandQueue::new().producer(),
                         menu: PopupMenuHandle::new(Vec::new()),
                         source: PopupSourceId::new(),
                         row: target.clone(),

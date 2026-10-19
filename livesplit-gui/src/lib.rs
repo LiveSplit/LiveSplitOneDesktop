@@ -30,7 +30,7 @@ pub mod widgets;
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
 pub use application::{Application, ImeCursorArea, WindowDefinition, WindowKey, run_application};
-pub use popup_runtime::PopupSourceId;
+pub use popup_runtime::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed, PopupSourceId};
 pub use skia_safe;
 pub use text_layout::FontContext;
 pub use winit;

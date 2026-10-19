@@ -123,11 +123,13 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 ColorPickerHandle::new(color),
                 "module.色",
                 style(appearance),
+                &crate::PopupCommandQueue::new().producer(),
             );
             let mut reference = ColorPickerWidget::new_with_style(
                 ColorPickerHandle::new(color),
                 "module.色",
                 Appearance::Dark.color_picker_style(),
+                &crate::PopupCommandQueue::new().producer(),
             )
             .with_style(style(appearance));
             let measure = Widget::<()>::measure(&mut actual, &fonts, WIDTH as f32)
@@ -226,7 +228,12 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
             conversions: conversions.clone(),
             text: "module.converted",
         };
-        let widget = ColorPickerWidget::new_with_style(handle.clone(), label, style(appearance));
+        let widget = ColorPickerWidget::new_with_style(
+            handle.clone(),
+            label,
+            style(appearance),
+            &crate::PopupCommandQueue::new().producer(),
+        );
         assert_eq!(conversions.get(), 1);
         assert!(Rc::ptr_eq(&handle.0, &widget.handle.0));
         assert_eq!(widget.handle.get(), REPLACEMENT);
@@ -251,12 +258,18 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
             // color. This plain authored label deliberately does not reenter it.
             let _state = handle.0.borrow_mut();
             if explicit {
-                ColorPickerWidget::new_with_style(retained, "module.label", style(Appearance::Dark))
+                ColorPickerWidget::new_with_style(
+                    retained,
+                    "module.label",
+                    style(Appearance::Dark),
+                    &crate::PopupCommandQueue::new().producer(),
+                )
             } else {
                 ColorPickerWidget::new_with_style(
                     retained,
                     "module.label",
                     Appearance::Dark.color_picker_style(),
+                    &crate::PopupCommandQueue::new().producer(),
                 )
                 .with_style(style(Appearance::Dark))
             }

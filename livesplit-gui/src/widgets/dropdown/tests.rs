@@ -3,6 +3,7 @@
 //! These fixtures own independent models, CPU fonts and surfaces. They compare
 //! the explicit constructor with the fluent replacement path without publishing
 //! preferences, opening popups or changing native focus and source identity.
+//! Accessibility-close cases publish only to their explicitly owned fixture queues.
 
 use super::*;
 use crate::theme::Appearance;
@@ -15,6 +16,45 @@ const HEIGHT: i32 = 100;
 const ROW_BYTES: usize = WIDTH as usize * 4;
 const INSET: f32 = 8.0;
 const ITEMS: [&str; 3] = ["module.first", "module.選択", "module.last"];
+
+#[test]
+fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_drop() {
+    use crate::popup_runtime::{PopupCommand, PopupCommandQueue};
+
+    let commands = PopupCommandQueue::new();
+    let independent = PopupCommandQueue::new();
+    let mut widget = DropdownWidget::new_with_style(
+        DropdownHandle::new(ITEMS, Some(1)),
+        "fixture.placeholder",
+        Appearance::Dark.dropdown_style(),
+        &commands.producer(),
+    );
+    // This identity is consumed only by the widget; no native accessibility
+    // adapter or window is constructed for a source-specific close request.
+    let blur = ActionRequest {
+        action: Action::Blur,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: accesskit::NodeId(1),
+        data: None,
+    };
+    widget.focused = true;
+    widget.focus_visible = true;
+    widget.pressed = true;
+    let update = Widget::<()>::handle_accessibility_action(&mut widget, &[], &blur);
+    assert!(update.needs_redraw);
+    assert!(!widget.focused && !widget.focus_visible && !widget.pressed);
+    assert!(matches!(
+        &commands.drain()[..],
+        [PopupCommand::Close { .. }]
+    ));
+    assert!(independent.drain().is_empty());
+    drop(commands);
+    widget.focused = true;
+    let update = Widget::<()>::handle_accessibility_action(&mut widget, &[], &blur);
+    assert!(update.needs_redraw);
+    assert!(!widget.focused && !widget.focus_visible && !widget.pressed);
+    assert!(independent.drain().is_empty());
+}
 
 fn custom_style(appearance: Appearance) -> DropdownStyle {
     let mut style = appearance.dropdown_style();
@@ -113,11 +153,13 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 custom_style(appearance),
+                &crate::PopupCommandQueue::new().producer(),
             );
             let mut reference = DropdownWidget::new_with_style(
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 Appearance::Dark.dropdown_style(),
+                &crate::PopupCommandQueue::new().producer(),
             )
             .with_style(custom_style(appearance));
             let measure = Widget::<()>::measure(&mut actual, &fonts, WIDTH as f32 - INSET * 2.0)
@@ -209,7 +251,12 @@ fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
     for appearance in [Appearance::Dark, Appearance::Light] {
         let handle = DropdownHandle::new(ITEMS, Some(0));
         let placeholder = ChangingPlaceholder(handle.clone());
-        let widget = DropdownWidget::new_with_style(handle, placeholder, custom_style(appearance));
+        let widget = DropdownWidget::new_with_style(
+            handle,
+            placeholder,
+            custom_style(appearance),
+            &crate::PopupCommandQueue::new().producer(),
+        );
         assert_eq!(widget.handle.selected_index(), Some(1));
         assert_eq!(widget.placeholder, "module.placeholder");
         assert!(widget.layout.is_none());
@@ -225,6 +272,7 @@ fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
         handle.clone(),
         "module.placeholder",
         custom_style(Appearance::Dark),
+        &crate::PopupCommandQueue::new().producer(),
     );
     // A fixed logical rectangle makes retention independent of host font metrics.
     let bounds = Rect::from_xywh(INSET, INSET, 300.0, 42.0);

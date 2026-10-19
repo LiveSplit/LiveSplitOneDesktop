@@ -28,11 +28,16 @@ use crate::rendering::RenderContext;
 impl<A: Application> Runner<A> {
     pub(super) fn new(
         context: RenderContext,
-        mut app: A,
+        app: A,
         frame_wake_scheduler: FrameWakeScheduler,
         text_input_menu_labels: crate::text_input::TextInputContextMenuLabelsHandle,
         appearance: crate::theme::AppearanceHandle,
+        popups: crate::PopupCommandQueue,
     ) -> GuiResult<Self> {
+        // Fonts can fail before Runner owns the fields. Preserve the same
+        // application-before-consumer destruction order on this error path.
+        let popup_commands = popups;
+        let mut app = app;
         let manager = skia_safe::FontMgr::new();
         let _typeface = manager
             .legacy_make_typeface(None, skia_safe::FontStyle::default())
@@ -53,6 +58,7 @@ impl<A: Application> Runner<A> {
             fonts,
             text_input_menu_labels,
             appearance,
+            popup_commands,
         })
     }
 

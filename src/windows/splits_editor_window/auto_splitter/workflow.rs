@@ -234,6 +234,7 @@ impl SplitsEditorWindow {
                 &self.auto_splitter_settings,
                 self.language.clone(),
                 self.appearance.get(),
+                &self.popups,
             ),
         );
     }

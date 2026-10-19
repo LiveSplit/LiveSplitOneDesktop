@@ -17,7 +17,7 @@ use winit::{
     window::{Window, WindowId},
 };
 
-use super::{PopupSourceId, PopupUpdate, geometry::rect_contains};
+use super::{PopupCommandProducer, PopupSourceId, PopupUpdate, geometry::rect_contains};
 use crate::{
     theme::AppearanceHandle,
     widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuPopupRequest},
@@ -42,6 +42,9 @@ pub(super) struct MenuPopup {
     // Tooltip requests snapshot this owner's appearance when they are built.
     // The runtime supplies the same owner to the separate menu paint boundary.
     appearance: AppearanceHandle,
+    // Descendants stay attached to the queue that opened this menu. The weak
+    // producer cannot retain queued content or prolong the consumer's lifetime.
+    producer: PopupCommandProducer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -67,6 +70,7 @@ impl MenuPopup {
         request: PopupMenuPopupRequest,
         fonts: Option<FontContext>,
         appearance: AppearanceHandle,
+        producer: PopupCommandProducer,
     ) -> Self {
         Self {
             screen_position: request.screen_position,
@@ -83,6 +87,7 @@ impl MenuPopup {
             scale_factor: 1.0,
             fonts,
             appearance,
+            producer,
         }
     }
 

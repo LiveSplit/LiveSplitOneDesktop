@@ -148,6 +148,7 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
                 startup_hardware_acceleration: true,
             },
             appearance,
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         )
     };
     let mut retained = build(owner.get());
@@ -214,6 +215,7 @@ fn section_headings_capture_styles_without_changing_labels_or_geometry() {
             Table::with_style(appearance.table_style()),
             Column::new(),
             appearance,
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         )
     };
     let mut owner = LiveAppearance::new(Appearance::Dark);

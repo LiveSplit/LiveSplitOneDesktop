@@ -81,6 +81,9 @@ fn splits_editor_main_area(
         )
 }
 
+// This boundary selects independent feature handles; keep its explicit popup
+// producer separate from editor-domain state and captured appearance.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_active_side_panel(
     kind: SplitsEditorSidePanelKind,
     buttons: SegmentActionHandles,
@@ -89,6 +92,7 @@ pub(super) fn build_active_side_panel(
     auto_splitter_actions: WidgetSlotHandle<SplitsEditorAction>,
     language: &LanguageHandle,
     appearance: Appearance,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> Padding<SplitsEditorAction> {
     match kind {
         SplitsEditorSidePanelKind::Segments => splits_editor_action_column(
@@ -97,6 +101,7 @@ pub(super) fn build_active_side_panel(
             cleaning_menu,
             language,
             appearance,
+            popups,
         ),
         SplitsEditorSidePanelKind::Variables => variables_action_column(language, appearance),
         SplitsEditorSidePanelKind::AutoSplitter => Padding::new(
@@ -143,6 +148,7 @@ fn splits_editor_action_column(
     cleaning_menu: PopupMenuHandle,
     language: &LanguageHandle,
     appearance: Appearance,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> Padding<SplitsEditorAction> {
     Padding::new(
         Insets {
@@ -197,6 +203,7 @@ fn splits_editor_action_column(
                 PopupSourceId::new(),
                 language,
                 appearance,
+                popups,
             ))
             .push(popup_side_button(
                 SplitsEditorCommand::OpenCleaningMenu,
@@ -204,6 +211,7 @@ fn splits_editor_action_column(
                 PopupSourceId::new(),
                 language,
                 appearance,
+                popups,
             )),
     )
 }
@@ -355,6 +363,7 @@ fn popup_side_button(
     popup_source_id: PopupSourceId,
     language: &LanguageHandle,
     appearance: Appearance,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> PopupSideButtonWidget {
     PopupSideButtonWidget::new(
         side_button(action.clone(), language, appearance),
@@ -362,6 +371,7 @@ fn popup_side_button(
         popup_menu,
         popup_source_id,
         260.0,
+        popups,
     )
 }
 
@@ -393,6 +403,7 @@ pub(super) const SPLITS_EDITOR_SIDE_BUTTON_WIDTH: f32 = 160.0;
 // tooltip timing, icon sizing, accessibility labels, and popup anchoring are
 // fixed once for every menu-like button in the app.
 struct PopupSideButtonWidget {
+    popups: livesplit_gui::PopupCommandProducer,
     button: ButtonWidget<SplitsEditorAction>,
     // The splits editor uses the same "button that opens a popup menu" chrome
     // for both Comparisons and Cleaning. Keeping the triggering action here
@@ -412,8 +423,10 @@ impl PopupSideButtonWidget {
         popup_menu: PopupMenuHandle,
         popup_source_id: PopupSourceId,
         logical_width: f64,
+        popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
         Self {
+            popups: popups.clone(),
             button,
             open_action,
             popup_menu,
@@ -436,6 +449,7 @@ impl PopupSideButtonWidget {
             self.popup_menu.clone(),
             position,
             self.logical_width,
+            &self.popups,
         )
     }
 }

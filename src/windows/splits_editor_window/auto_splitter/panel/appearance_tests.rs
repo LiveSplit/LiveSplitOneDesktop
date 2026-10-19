@@ -49,8 +49,12 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
     let fonts = FontContext::new(FontMgr::new());
     const AUTHORED: &str = "  module: <tag> 選択  ";
     for appearance in [Appearance::Dark, Appearance::Light] {
-        let mut actual =
-            build_auto_splitter_setting_label(AUTHORED, Some("module.help"), appearance);
+        let mut actual = build_auto_splitter_setting_label(
+            AUTHORED,
+            Some("module.help"),
+            appearance,
+            &livesplit_gui::PopupCommandQueue::new().producer(),
+        );
         let mut reference = Column::new().push(TextBlockWidget::new(
             AUTHORED,
             TextBlockStyle {
@@ -66,8 +70,13 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             (3, FONT_SIZE_BODY),
             (u32::MAX, FONT_SIZE_BODY),
         ] {
-            let mut actual =
-                build_auto_splitter_setting_title_header(AUTHORED, None, level, appearance);
+            let mut actual = build_auto_splitter_setting_title_header(
+                AUTHORED,
+                None,
+                level,
+                appearance,
+                &livesplit_gui::PopupCommandQueue::new().producer(),
+            );
             let mut reference = Padding::new(
                 Insets {
                     top: if level == 0 { 4.0 } else { 0.0 },

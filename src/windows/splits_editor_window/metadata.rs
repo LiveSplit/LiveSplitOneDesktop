@@ -83,6 +83,7 @@ pub(super) fn build_splits_editor_metadata_section(
     inputs: MetadataInputHandles,
     lang: Lang,
     appearance: Appearance,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> Row<SplitsEditorAction> {
     Row::new()
         .spacing(16.0)
@@ -94,6 +95,7 @@ pub(super) fn build_splits_editor_metadata_section(
                 game_icon_menu_source,
                 lang,
                 appearance,
+                popups,
             ),
             160.0,
             160.0,
@@ -102,9 +104,13 @@ pub(super) fn build_splits_editor_metadata_section(
             Flexible::new(
                 Column::new()
                     .spacing(12.0)
-                    .push(metadata_input_row(inputs.game_name, inputs.offset))
+                    .push(metadata_input_row(inputs.game_name, inputs.offset, popups))
                     .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0))
-                    .push(metadata_input_row(inputs.category_name, inputs.attempts)),
+                    .push(metadata_input_row(
+                        inputs.category_name,
+                        inputs.attempts,
+                        popups,
+                    )),
             )
             .grow(1.0)
             .min_height(160.0),
@@ -114,9 +120,12 @@ pub(super) fn build_splits_editor_metadata_section(
 fn metadata_input_row(
     left: TextInputHandle<MetadataFieldChrome>,
     right: TextInputHandle<MetadataFieldChrome>,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> Table<SplitsEditorAction> {
-    Table::with_style(metadata_input_row_table_style())
-        .push_row(TextInputWidget::new(left), TextInputWidget::new(right))
+    Table::with_style(metadata_input_row_table_style()).push_row(
+        TextInputWidget::new(left, popups),
+        TextInputWidget::new(right, popups),
+    )
 }
 
 fn game_icon_card(
@@ -125,6 +134,7 @@ fn game_icon_card(
     popup_source_id: PopupSourceId,
     lang: Lang,
     appearance: Appearance,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> GameIconCardWidget {
     let card = if let Some(game_icon) = game_icon {
         Card::with_style(
@@ -149,7 +159,7 @@ fn game_icon_card(
         )
     };
 
-    GameIconCardWidget::new(card, popup_menu, popup_source_id)
+    GameIconCardWidget::new(card, popup_menu, popup_source_id, popups)
 }
 
 struct GameIconCardWidget {
@@ -158,6 +168,7 @@ struct GameIconCardWidget {
     popup_source_id: PopupSourceId,
     bounds: Rect,
     hovered: bool,
+    popups: livesplit_gui::PopupCommandProducer,
 }
 
 impl GameIconCardWidget {
@@ -165,6 +176,7 @@ impl GameIconCardWidget {
         card: Card<SplitsEditorAction>,
         popup_menu: PopupMenuHandle,
         popup_source_id: PopupSourceId,
+        popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
         Self {
             card,
@@ -172,6 +184,7 @@ impl GameIconCardWidget {
             popup_source_id,
             bounds: Rect::from_xywh(0.0, 0.0, 0.0, 0.0),
             hovered: false,
+            popups: popups.clone(),
         }
     }
 
@@ -215,6 +228,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
                     self.popup_menu.clone(),
                     position,
                     180.0,
+                    &self.popups,
                 );
             }
             _ => {}

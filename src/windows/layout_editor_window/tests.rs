@@ -41,6 +41,7 @@ fn window_with_appearance(
         Some(fonts.clone()),
         language.reader(),
         LiveAppearance::new(appearance).reader(),
+        &livesplit_gui::PopupCommandQueue::new().producer(),
     )
 }
 

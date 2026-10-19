@@ -205,6 +205,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             &settings,
             crate::localization::LiveLanguage::new(lang).reader(),
             livesplit_gui::theme::Appearance::Dark,
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         );
         panel
             .layout(&fonts, bounds)
@@ -252,6 +253,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         &settings,
         crate::localization::LiveLanguage::new(Lang::German).reader(),
         livesplit_gui::theme::Appearance::Dark,
+        &livesplit_gui::PopupCommandQueue::new().producer(),
     );
     panel
         .layout(&fonts, bounds)

@@ -112,6 +112,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
             target.clone(),
             language.reader(),
             reader,
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         )
     };
     let mut owner = LiveAppearance::new(Appearance::Dark);

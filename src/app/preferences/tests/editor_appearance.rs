@@ -169,6 +169,7 @@ fn layout_editor_with_reader(
         Some(fonts.clone()),
         language,
         appearance,
+        &livesplit_gui::PopupCommandQueue::new().producer(),
     )
 }
 

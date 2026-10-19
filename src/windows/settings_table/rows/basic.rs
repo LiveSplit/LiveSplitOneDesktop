@@ -22,7 +22,10 @@ pub(super) fn build_text_row<Message: 'static>(
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let handle = setting_text_input_handle(value, "", kind, row.appearance);
     (
-        row.widgets(setting_value_cell(TextInputWidget::new(handle.clone()))),
+        row.widgets(setting_value_cell(TextInputWidget::new(
+            handle.clone(),
+            row.popups,
+        ))),
         Some(SettingBinding::Text {
             index: row.index,
             kind,
@@ -47,6 +50,7 @@ pub(super) fn build_hotkey_row<Message: 'static>(
                 HotkeyButtonWidget::new(handle.clone(), appearance.clone()),
                 tr(Label::HotkeyButtonTooltip, lang),
                 row.appearance.tooltip_style(),
+                row.popups,
             ))
             .grow(1.0),
         )
@@ -85,7 +89,7 @@ pub(super) fn build_optional_string_row<Message: Clone + 'static>(
             .with_message(apply_message),
         );
     control = control.push(ToggleVisibility::new(
-        Flexible::new(TextInputWidget::new(handle.clone())).grow(1.0),
+        Flexible::new(TextInputWidget::new(handle.clone(), row.popups)).grow(1.0),
         enabled.clone(),
     ));
     (
@@ -137,6 +141,7 @@ pub(super) fn build_comparison_row<Message: Clone + 'static>(
             handle.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
+            row.popups,
         ))),
         Some(SettingBinding::Comparison {
             index: row.index,
@@ -166,6 +171,7 @@ pub(super) fn build_custom_variable_row<Message: 'static>(
                     ),
                     tr(Label::CustomVariableNoneAvailableTooltip, lang),
                     row.appearance.tooltip_style(),
+                    row.popups,
                 ))
                 .horizontal(HorizontalAlign::Center),
             )),
@@ -196,6 +202,7 @@ pub(super) fn build_custom_variable_row<Message: 'static>(
             handle.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
+            row.popups,
         ))),
         Some(SettingBinding::CustomVariable {
             index: row.index,
@@ -230,7 +237,7 @@ pub(super) fn build_optional_uint_row<Message: Clone + 'static>(
             .with_message(apply_message),
         );
     control = control.push(ToggleVisibility::new(
-        Flexible::new(TextInputWidget::new(handle.clone())).grow(1.0),
+        Flexible::new(TextInputWidget::new(handle.clone(), row.popups)).grow(1.0),
         enabled.clone(),
     ));
     (
@@ -255,6 +262,7 @@ pub(super) fn build_dropdown_row<Message: 'static>(
             handle.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
+            row.popups,
         ))),
         Some(SettingBinding::Dropdown {
             index: row.index,

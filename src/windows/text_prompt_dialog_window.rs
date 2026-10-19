@@ -60,6 +60,7 @@ impl TextPromptDialogWindow {
         config: TextPromptDialogConfig,
         language: LanguageHandle,
         appearance: Appearance,
+        popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
         let input = TextInputHandle::new(
             TextPromptFieldChrome {
@@ -83,6 +84,7 @@ impl TextPromptDialogWindow {
                 input,
                 language,
                 appearance,
+                popups,
             ),
             initial_focus_applied: false,
             opened_at: Instant::now(),
@@ -278,6 +280,7 @@ fn text_prompt_dialog_root(
     input: TextInputHandle<TextPromptFieldChrome>,
     language: LanguageHandle,
     appearance: Appearance,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> DialogScaffold<TextPromptDialogAction> {
     DialogScaffold::new(
         Column::new()
@@ -286,7 +289,7 @@ fn text_prompt_dialog_root(
                 description,
                 appearance.muted_text_style(),
             ))
-            .push(TextInputWidget::new(input))
+            .push(TextInputWidget::new(input, popups))
             .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0)),
         Align::new(
             Row::new()
@@ -334,6 +337,7 @@ mod tests {
             },
             language.reader(),
             Appearance::Dark,
+            &livesplit_gui::PopupCommandQueue::new().producer(),
         );
         prompt.input.with_field_mut(|field| {
             field.input.select_all();

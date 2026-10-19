@@ -312,6 +312,7 @@ impl LayoutEditorWindow {
             self.add_component_menu.clone(),
             cursor_position,
             244.0,
+            &self.popups,
         )
     }
 }

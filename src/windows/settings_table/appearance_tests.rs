@@ -273,7 +273,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
                 (),
                 None,
                 Lang::English,
-                &SettingsUiContext::default(),
+                &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),
                 // This fixture isolates live buttons while keeping surrounding
                 // chrome fixed; snapshot/rebuild behavior has separate coverage.
                 SettingsPanelAppearance {

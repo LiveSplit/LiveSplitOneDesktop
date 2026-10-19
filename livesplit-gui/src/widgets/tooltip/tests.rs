@@ -1,8 +1,8 @@
 //! Windowless tooltip construction, child forwarding and deadline compatibility.
 //!
 //! Fixtures own CPU fonts/surfaces and UI-thread observations. They settle hover
-//! clocks explicitly, publish no preferences or popup effects and create no native
-//! windows. Native request ownership and focus policy belong to the runtime.
+//! clocks explicitly and create no native windows. Publication tests own their
+//! queues; paint fixtures need no live consumer. Native focus belongs to the runtime.
 
 use super::*;
 use crate::{
@@ -34,6 +34,36 @@ const MESSAGE: u8 = 7;
 
 fn bounds() -> Rect {
     Rect::from_xywh(INSET, INSET, CHILD_WIDTH, CHILD_HEIGHT)
+}
+
+#[test]
+fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_drop() {
+    use crate::popup_runtime::{PopupCommand, PopupCommandQueue};
+
+    let commands = PopupCommandQueue::new();
+    let independent = PopupCommandQueue::new();
+    let mut tooltip = TooltipWidget::new_with_style(
+        crate::widgets::Spacer::new(0.0),
+        "fixture.tooltip",
+        Appearance::Dark.tooltip_style(),
+        &commands.producer(),
+    );
+    // Emulate a visible request without creating a native popup or owner window.
+    tooltip.popup_visible = true;
+    let update = Widget::<()>::handle_event(&mut tooltip, WidgetEvent::CursorLeft);
+    assert!(update.needs_redraw);
+    assert!(!tooltip.popup_visible);
+    assert!(matches!(
+        &commands.drain()[..],
+        [PopupCommand::Close { .. }]
+    ));
+    assert!(independent.drain().is_empty());
+    drop(commands);
+    tooltip.popup_visible = true;
+    let update = Widget::<()>::handle_event(&mut tooltip, WidgetEvent::Focused(false));
+    assert!(update.needs_redraw);
+    assert!(!tooltip.popup_visible);
+    assert!(independent.drain().is_empty());
 }
 
 fn style(appearance: Appearance) -> TooltipStyle {
@@ -134,12 +164,17 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
     };
     for appearance in [Appearance::Dark, Appearance::Light] {
         for text in ["", "module.説明 module.long-help module.additional-help"] {
-            let mut actual =
-                TooltipWidget::new_with_style(child(appearance), text, style(appearance));
+            let mut actual = TooltipWidget::new_with_style(
+                child(appearance),
+                text,
+                style(appearance),
+                &crate::PopupCommandQueue::new().producer(),
+            );
             let mut reference = TooltipWidget::new_with_style(
                 child(appearance),
                 text,
                 Appearance::Dark.tooltip_style(),
+                &crate::PopupCommandQueue::new().producer(),
             )
             .with_style(style(appearance));
             let measure = actual
@@ -250,6 +285,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
         },
         "module.help",
         style(Appearance::Dark),
+        &crate::PopupCommandQueue::new().producer(),
     );
     widget
         .measure(&fonts, WIDTH as f32)
@@ -329,7 +365,12 @@ fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
             child_drops: drops.clone(),
             conversions: conversions.clone(),
         };
-        let widget = TooltipWidget::new_with_style(child, text, style(appearance));
+        let widget = TooltipWidget::new_with_style(
+            child,
+            text,
+            style(appearance),
+            &crate::PopupCommandQueue::new().producer(),
+        );
         assert_eq!(conversions.get(), 1);
         assert_eq!(drops.get(), 0);
         assert_eq!(widget.text, "module.help");

@@ -270,17 +270,17 @@ pub(super) fn build_layout_background_row<Message: 'static>(
         .push(font_option_row(
             row,
             tr(Label::Brightness, lang),
-            TextInputWidget::new(brightness_handle.clone()),
+            TextInputWidget::new(brightness_handle.clone(), row.popups),
         ))
         .push(font_option_row(
             row,
             tr(Label::Opacity, lang),
-            TextInputWidget::new(opacity_handle.clone()),
+            TextInputWidget::new(opacity_handle.clone(), row.popups),
         ))
         .push(font_option_row(
             row,
             tr(Label::Blur, lang),
-            TextInputWidget::new(blur_handle.clone()),
+            TextInputWidget::new(blur_handle.clone(), row.popups),
         ));
 
     let control = Column::new()

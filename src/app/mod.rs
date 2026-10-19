@@ -35,10 +35,11 @@ mod workflow;
 pub fn run() -> GuiResult<()> {
     // One admission domain covers startup and every editor using the same
     // managed installation directory. Reopened editors receive clones.
-    let app = LiveSplitOne::new(PreparationGate::new());
+    let popup_commands = livesplit_gui::PopupCommandQueue::new();
+    let app = LiveSplitOne::new(PreparationGate::new(), popup_commands.producer());
     let text_input_menu_labels = app.ui_state.text_input_menu_labels.clone();
     let appearance = app.ui_state.appearance.reader();
-    run_application(app, text_input_menu_labels, appearance)
+    run_application(app, text_input_menu_labels, appearance, popup_commands)
 }
 
 // Each application owns its live selection, including previews that have not
@@ -60,7 +61,7 @@ struct AppUiState {
 }
 
 // AppBootstrap keeps startup sequencing in one place: load config, derive the
-// UI state, apply that state to the current process globals, then construct the
+// UI state, publish the derived UI readers, then construct the
 // timer and layout from the persisted configuration.
 struct AppBootstrap {
     config: SharedConfig,
@@ -92,10 +93,11 @@ struct LiveSplitOne {
     // Unavailable during application construction; the runtime supplies its
     // validated font context before window callbacks. Clones stay on the UI thread.
     fonts: Option<livesplit_gui::FontContext>,
+    popups: livesplit_gui::PopupCommandProducer,
 }
 
 impl LiveSplitOne {
-    fn new(preparation: PreparationGate) -> Self {
+    fn new(preparation: PreparationGate, popups: livesplit_gui::PopupCommandProducer) -> Self {
         let bootstrap = AppBootstrap::load();
         let language = bootstrap.ui_state.language.reader();
         let automatic_language = bootstrap.ui_state.automatic_language.clone();
@@ -119,6 +121,7 @@ impl LiveSplitOne {
                     live: language,
                     automatic: automatic_language,
                 },
+                &popups,
             )),
             splits_editor: None,
             layout_editor: None,
@@ -129,6 +132,7 @@ impl LiveSplitOne {
             global_redraw_requested: false,
             next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
             fonts: None,
+            popups,
         }
     }
 }

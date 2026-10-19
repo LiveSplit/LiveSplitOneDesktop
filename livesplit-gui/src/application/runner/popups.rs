@@ -21,7 +21,7 @@ use super::super::{
 };
 use super::popup_lifecycle::{self, ClosingPopup};
 use super::{popup_focus, popup_input};
-use crate::popup_runtime::{PopupCommand, drain_popup_commands};
+use crate::popup_runtime::PopupCommand;
 
 // The close protocol owns collection/traversal order; native IDs, content-specific
 // child notification and hiding stay on the same UI-thread PopupState as before.
@@ -50,7 +50,7 @@ impl<A: Application> Runner<A> {
         &mut self,
         event_loop: &dyn ActiveEventLoop,
     ) -> GuiResult<()> {
-        for command in drain_popup_commands() {
+        for command in self.popup_commands.drain() {
             match command {
                 PopupCommand::Open { popup } => {
                     let mut popup = popup.into_popup(&self.fonts, &self.appearance);

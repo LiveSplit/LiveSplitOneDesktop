@@ -1,14 +1,20 @@
 //! Explicit menu tooltip font inputs and logical/desktop placement contracts.
 //!
 //! These tests shape embedded text but create no native popup or owner. Font
-//! absence is explicit and cannot be filled by another runtime's manager.
+//! absence is explicit and cannot be filled by another runtime's manager. Synthetic
+//! owner IDs never reach native APIs; descendant effects use owned fixture queues.
 
 use super::*;
 use crate::FontContext;
+use crate::popup_runtime::commands::{PopupCommand, PopupCommandQueue, PopupOpen};
 use crate::theme::{Appearance, AppearanceHandle, LiveAppearance};
 use crate::widgets::PopupMenuHandle;
 
-fn menu(fonts: Option<FontContext>, appearance: AppearanceHandle) -> MenuPopup {
+fn menu(
+    fonts: Option<FontContext>,
+    appearance: AppearanceHandle,
+    producer: crate::popup_runtime::PopupCommandProducer,
+) -> MenuPopup {
     let entries = vec![PopupMenuEntry::action(7, "fixture.action")];
     MenuPopup::new(
         PopupMenuPopupRequest {
@@ -22,16 +28,23 @@ fn menu(fonts: Option<FontContext>, appearance: AppearanceHandle) -> MenuPopup {
         },
         fonts,
         appearance,
+        producer,
     )
 }
 
 #[test]
 fn omitted_fonts_keep_tooltip_measurement_unavailable() {
+    let queue = PopupCommandQueue::new();
     let _other_menu = menu(
         Some(FontContext::new(skia_safe::FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
     );
-    let without_fonts = menu(None, LiveAppearance::new(Appearance::Dark).reader());
+    let without_fonts = menu(
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
     assert!(
         without_fonts
             .tooltip_request(MenuTooltipTarget::Entry(0), "fixture.tooltip")
@@ -41,9 +54,11 @@ fn omitted_fonts_keep_tooltip_measurement_unavailable() {
 
 #[test]
 fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() {
+    let queue = PopupCommandQueue::new();
     let menu = menu(
         Some(FontContext::new(skia_safe::FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
     );
     let (first_source, short) = menu
         .tooltip_request(MenuTooltipTarget::Entry(0), "short")
@@ -76,9 +91,10 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
 
 #[test]
 fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
+    let queue = PopupCommandQueue::new();
     let fonts = FontContext::new(skia_safe::FontMgr::new());
     let mut owner = LiveAppearance::new(Appearance::Dark);
-    let popup = menu(Some(fonts.clone()), owner.reader());
+    let popup = menu(Some(fonts.clone()), owner.reader(), queue.producer());
     let (original_source, original) = popup
         .tooltip_request(MenuTooltipTarget::Entry(0), "fixture.tooltip")
         .expect("the supplied fonts measure the fixture tooltip");
@@ -116,7 +132,11 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
         );
     }
     owner.set(Appearance::Light);
-    let independent = menu(Some(fonts), LiveAppearance::new(Appearance::Dark).reader());
+    let independent = menu(
+        Some(fonts),
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
     let (_, request) = independent
         .tooltip_request(MenuTooltipTarget::Entry(0), "fixture.tooltip")
         .expect("the independent menu has its own explicit inputs");
@@ -126,4 +146,129 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
         .tooltip_request(MenuTooltipTarget::Entry(0), "fixture.tooltip")
         .expect("a retained menu reader outlives its publisher");
     assert_eq!(retained.style.text, Appearance::Light.tooltip_style().text);
+}
+
+#[test]
+fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
+    let queue = PopupCommandQueue::new();
+    let independent = PopupCommandQueue::new();
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let mut parent = menu(None, appearance.reader(), queue.producer());
+    parent.request.entries = vec![PopupMenuEntry::submenu(
+        "fixture.parent",
+        [PopupMenuEntry::submenu(
+            "fixture.child",
+            [PopupMenuEntry::action(9, "fixture.grandchild")],
+        )],
+    )];
+    // These IDs distinguish parent/child requests without creating native windows.
+    let parent_owner = winit::window::WindowId::from_raw(44);
+    let child_owner = winit::window::WindowId::from_raw(45);
+    parent.window_id = Some(parent_owner);
+    assert!(parent.open_submenu(0));
+    let source = parent
+        .child_source_id
+        .clone()
+        .expect("the child was requested");
+    assert!(
+        !parent.open_submenu(0),
+        "an unchanged child is not requested twice"
+    );
+    assert!(parent.close_child_popup());
+    assert!(!parent.close_child_popup());
+    let snapshot = queue.drain();
+    let [
+        PopupCommand::Open {
+            popup:
+                PopupOpen::Menu {
+                    source_id,
+                    owner_window_id,
+                    request,
+                    producer,
+                },
+        },
+        PopupCommand::Close { source_id: closed },
+    ] = <[_; 2]>::try_from(snapshot)
+        .unwrap_or_else(|_| panic!("the fixture requests one child, then its close"))
+    else {
+        panic!("submenu open must precede its matching close");
+    };
+    assert!(source_id.matches(&source));
+    assert!(closed.matches(&source));
+    assert_eq!(owner_window_id, parent_owner);
+    assert!(request.is_submenu);
+    assert_eq!(request.logical_width, parent.request.logical_width);
+    assert!(request.entries == parent.submenu_entries(0).expect("the row is a submenu").0);
+    let mut child = MenuPopup::new(*request, None, appearance.reader(), producer);
+    drop(parent);
+    child.window_id = Some(child_owner);
+    assert!(child.open_submenu(0));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Open {
+        popup: PopupOpen::Menu { owner_window_id, request, .. }
+    }] if *owner_window_id == child_owner && request.is_submenu));
+    assert!(independent.drain().is_empty());
+    assert!(queue.drain().is_empty());
+}
+
+#[test]
+fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
+    let queue = PopupCommandQueue::new();
+    let independent = PopupCommandQueue::new();
+    let mut popup = menu(
+        Some(FontContext::new(skia_safe::FontMgr::new())),
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
+    popup.request.entries[0] =
+        PopupMenuEntry::action(7, "fixture.action").with_tooltip("fixture.tooltip");
+    let owner = winit::window::WindowId::from_raw(46);
+    popup.window_id = Some(owner);
+    popup.hovered_index = Some(0);
+    assert!(popup.sync_tooltip());
+    let source = popup
+        .tooltip_source_id
+        .clone()
+        .expect("the tooltip was requested");
+    assert!(
+        !popup.sync_tooltip(),
+        "the same tooltip is not requested twice"
+    );
+    assert!(popup.close_tooltip());
+    assert!(!popup.close_tooltip());
+    let snapshot = queue.drain();
+    assert!(matches!(&snapshot[..], [PopupCommand::Open {
+        popup: PopupOpen::Prepared(tooltip)
+    }, PopupCommand::Close { source_id }]
+        if tooltip.source_matches(&source) && tooltip.owner_window_id() == owner
+            && source_id.matches(&source)));
+    assert!(independent.drain().is_empty());
+    assert!(queue.drain().is_empty());
+}
+
+#[test]
+fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
+    let queue = PopupCommandQueue::new();
+    let mut popup = menu(
+        Some(FontContext::new(skia_safe::FontMgr::new())),
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
+    popup.request.entries[0] = PopupMenuEntry::submenu(
+        "fixture.parent",
+        [PopupMenuEntry::action(9, "fixture.child")],
+    )
+    .with_tooltip("fixture.tooltip");
+    popup.window_id = Some(winit::window::WindowId::from_raw(47));
+    popup.hovered_index = Some(0);
+    assert!(popup.open_submenu(0));
+    assert!(popup.sync_tooltip());
+    drop(queue);
+    assert!(popup.close_child_popup());
+    assert!(popup.close_tooltip());
+    assert!(!popup.open_submenu(0));
+    assert!(!popup.sync_tooltip());
+    assert!(popup.child_source_id.is_none());
+    assert!(popup.open_submenu_index.is_none());
+    assert!(popup.tooltip_source_id.is_none());
+    assert!(popup.open_tooltip_target.is_none());
 }

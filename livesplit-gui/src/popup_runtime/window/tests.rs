@@ -28,6 +28,7 @@ use super::*;
 use crate::widgets::{ColorPickerHandle, ColorValue};
 use crate::{
     platform::popup::{PopupRole as Role, x11_popup_role},
+    popup_runtime::commands::PopupCommandQueue,
     text_input::TextInputContextMenuState,
     widgets::{DropdownHandle, DropdownStyle, PopupMenuHandle, TextInputContextMenuActionSink},
 };
@@ -114,6 +115,8 @@ impl Fixture {
                 },
                 None,
                 crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
+                // Local focus/geometry fixtures publish no descendant effects.
+                PopupCommandQueue::new().producer(),
             ),
             Self::ContextMenu => PopupWindow::text_input_context_menu(
                 source,
@@ -139,6 +142,7 @@ impl Fixture {
                     logical_width: LOGICAL_WIDTH,
                     native_owner: None,
                 },
+                PopupCommandQueue::new().producer(),
             ),
             Self::Tooltip => PopupWindow::tooltip(
                 source,

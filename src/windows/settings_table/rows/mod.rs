@@ -36,6 +36,7 @@ pub(super) struct SettingRowWidgets<Message> {
 /// live button readers, fonts and dynamic run options remain separate inputs.
 #[derive(Clone, Copy)]
 struct SettingRow<'a> {
+    popups: &'a livesplit_gui::PopupCommandProducer,
     index: usize,
     label: &'a str,
     tooltip: &'a str,
@@ -52,6 +53,7 @@ pub(super) fn build_setting_row<Message: Clone + 'static>(
     appearance: &SettingsPanelAppearance<'_>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let row = SettingRow {
+        popups: context.popups,
         index,
         label: field.text.as_ref(),
         tooltip: field.tooltip.as_ref(),
@@ -176,6 +178,7 @@ fn dropdown_only_variant<Message: 'static>(
             kind.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
+            row.popups,
         ))
         .grow(1.0),
         kind,
@@ -199,6 +202,7 @@ fn dropdown_trailing_variant<Message: 'static>(
                     kind.clone(),
                     tr(Label::SelectOption, lang),
                     row.appearance.dropdown_style(),
+                    row.popups,
                 ))
                 .grow(1.0),
             )
@@ -212,7 +216,12 @@ impl SettingRow<'_> {
     fn color_picker(self, handle: ColorPickerHandle, label: &str) -> ColorPickerWidget {
         // Color controls retain their request style through popup opening; the
         // runtime supplies separate live paint inputs to the popup's own content.
-        ColorPickerWidget::new_with_style(handle, label, self.appearance.color_picker_style())
+        ColorPickerWidget::new_with_style(
+            handle,
+            label,
+            self.appearance.color_picker_style(),
+            self.popups,
+        )
     }
 
     fn widgets<Message: 'static>(
@@ -224,6 +233,7 @@ impl SettingRow<'_> {
                 self.label.to_owned(),
                 self.tooltip.to_owned(),
                 self.appearance,
+                self.popups,
             )),
             value: Box::new(value),
         }
@@ -234,7 +244,8 @@ fn setting_label_cell<Message: 'static>(
     label: String,
     tooltip: String,
     appearance: Appearance,
-) -> impl Widget<Message> {
+    popups: &livesplit_gui::PopupCommandProducer,
+) -> TooltipLabel<Message> {
     let label = Align::new(TextBlockWidget::new(label, appearance.body_text_style()))
         .vertical(VerticalAlign::Center);
     if tooltip.is_empty() {
@@ -244,6 +255,7 @@ fn setting_label_cell<Message: 'static>(
             label,
             tooltip,
             appearance.tooltip_style(),
+            popups,
         ))
     }
 }

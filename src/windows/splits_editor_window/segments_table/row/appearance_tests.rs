@@ -49,6 +49,7 @@ fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<Seg
         selected,
         TableRowInputs::Segment(inputs),
         super::super::SegmentIconMenuHandles {
+            popups: livesplit_gui::PopupCommandQueue::new().producer(),
             menu: PopupMenuHandle::new(Vec::new()),
             source: PopupSourceId::new(),
             row: Rc::new(RefCell::new(None)),

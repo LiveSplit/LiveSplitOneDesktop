@@ -11,7 +11,7 @@ use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 use super::*;
 use crate::{
     icons::PLUS_ICON,
-    popup_runtime::commands::PopupOpen,
+    popup_runtime::commands::{PopupCommandQueue, PopupOpen},
     text_input::{TextInputContextMenuState, test_context_menu_labels},
     theme::{AppearanceHandle, LiveAppearance},
     widgets::{
@@ -58,6 +58,8 @@ fn menu(is_submenu: bool) -> PopupWindow {
         },
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
+        // Painting cannot publish requests; this fixture needs no live consumer.
+        PopupCommandQueue::new().producer(),
     )
 }
 
