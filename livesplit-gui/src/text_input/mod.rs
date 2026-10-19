@@ -7,7 +7,9 @@
 mod context_menu_labels;
 mod controller;
 mod field;
+mod geometry;
 mod layout;
+mod paragraph;
 mod render;
 mod text;
 
@@ -23,5 +25,6 @@ pub use field::{
     TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, TextInputSuggestion,
 };
 pub use layout::{TextInputHit, TextInputLayout};
-pub use render::{draw_text_input, measure_text_input_height};
+pub use paragraph::measure_text_input_height;
+pub use render::draw_text_input;
 pub use text::normalize_paste_text;

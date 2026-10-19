@@ -1,0 +1,300 @@
+//! Windowless geometry contracts for text controls, trailing units and IME paint.
+//!
+//! Fixtures supply logical bounds and fonts. Native event delivery is outside
+//! these tests; focus and caret visibility may change paint without shifting the
+//! hit targets or the matching IME anchor. Canvas clip/save state must survive.
+
+use super::*;
+use crate::text_input::{TextInputSingleLineAlign, TextInputSpinButtons, TextInputSpinDirection};
+
+// Logical pixels; fractional origins exercise independent control-edge snapping.
+const OUTER: (f32, f32, f32, f32) = (10.25, 20.25, 200.0, 40.0);
+const SURFACE_SIZE: (i32, i32) = (320, 160);
+
+fn style() -> TextInputStyle {
+    let mut style = crate::theme::Appearance::Dark.text_input_style(12.0);
+    style.padding_x = 8.0;
+    style.padding_y = 4.0;
+    style.border_width = 1.0;
+    style.focused_border_width = 4.0;
+    style
+}
+
+fn props() -> TextInputProps<'static> {
+    TextInputProps {
+        label: "",
+        placeholder: "",
+        inline_preview: None,
+        trailing_text: "",
+        spin_buttons: None,
+        suggestion_button: false,
+        trailing_button_width: 0.0,
+        outer_rect: Rect::from_xywh(OUTER.0, OUTER.1, OUTER.2, OUTER.3),
+        focused: false,
+        caret_visible: false,
+    }
+}
+
+fn rasterize(
+    fonts: &FontContext,
+    input: &mut TextInput,
+    style: &TextInputStyle,
+    props: TextInputProps<'_>,
+) -> (TextInputLayout, Vec<u8>) {
+    let mut surface = skia_safe::surfaces::raster_n32_premul(SURFACE_SIZE)
+        .expect("the bounded text-input fixture surface allocates");
+    let canvas = surface.canvas();
+    canvas.clear(Color::TRANSPARENT);
+    canvas.clip_rect(
+        Rect::from_wh(SURFACE_SIZE.0 as f32, SURFACE_SIZE.1 as f32),
+        None,
+        true,
+    );
+    let save_count = canvas.save_count();
+    let clip_bounds = canvas.local_clip_bounds();
+    let layout = draw_text_input(canvas, fonts, input, style, props);
+    assert_eq!(canvas.save_count(), save_count);
+    assert_eq!(canvas.local_clip_bounds(), clip_bounds);
+    let pixels = surface
+        .peek_pixels()
+        .expect("the CPU fixture exposes pixels")
+        .bytes()
+        .expect("the CPU fixture has readable backing storage")
+        .to_vec();
+    (layout, pixels)
+}
+
+#[test]
+fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry() {
+    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let mut input = TextInput::new("short".to_owned(), false);
+    let style = style();
+    let mut spinner = props();
+    spinner.spin_buttons = Some(TextInputSpinButtons {
+        increment_enabled: true,
+        decrement_enabled: true,
+    });
+    let (idle, _) = rasterize(&fonts, &mut input, &style, spinner);
+    let (focused, _) = rasterize(
+        &fonts,
+        &mut input,
+        &style,
+        TextInputProps {
+            focused: true,
+            ..spinner
+        },
+    );
+    // With a 12px font and 4px vertical padding, each control section is 26px:
+    // a 20px button plus the 6px gap. Text keeps its separate 8px side padding.
+    assert_eq!(
+        idle.text_bounds(),
+        Rect::from_xywh(44.25, 24.25, 132.0, 32.0)
+    );
+    assert_eq!(focused.text_bounds(), idle.text_bounds());
+    for (position, direction) in [
+        (
+            Point::new(10.0, 24.0),
+            Some(TextInputSpinDirection::Decrement),
+        ),
+        (
+            Point::new(36.0, 56.0),
+            Some(TextInputSpinDirection::Decrement),
+        ),
+        (Point::new(37.0, 30.0), None),
+        (Point::new(183.0, 30.0), None),
+        (
+            Point::new(184.0, 24.0),
+            Some(TextInputSpinDirection::Increment),
+        ),
+        (
+            Point::new(210.0, 56.0),
+            Some(TextInputSpinDirection::Increment),
+        ),
+        (Point::new(211.0, 30.0), None),
+    ] {
+        assert!(idle.spin_hit_test(position) == direction);
+        assert!(focused.spin_hit_test(position) == direction);
+    }
+
+    let suggestion = TextInputProps {
+        suggestion_button: true,
+        trailing_button_width: 24.0,
+        ..props()
+    };
+    let (idle, _) = rasterize(&fonts, &mut input, &style, suggestion);
+    let (focused, _) = rasterize(
+        &fonts,
+        &mut input,
+        &style,
+        TextInputProps {
+            focused: true,
+            ..suggestion
+        },
+    );
+    assert_eq!(
+        idle.text_bounds(),
+        Rect::from_xywh(18.25, 24.25, 134.0, 32.0)
+    );
+    assert_eq!(focused.text_bounds(), idle.text_bounds());
+    for (position, expected) in [
+        (Point::new(183.0, 30.0), false),
+        (Point::new(184.0, 24.0), true),
+        (Point::new(210.0, 56.0), true),
+        (Point::new(211.0, 30.0), false),
+    ] {
+        assert_eq!(idle.suggestion_button_hit_test(position), expected);
+        assert_eq!(focused.suggestion_button_hit_test(position), expected);
+    }
+}
+
+#[test]
+fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
+    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let mut input = TextInput::new("12".to_owned(), false);
+    let mut style = style();
+    style.single_line_text_align = TextInputSingleLineAlign::End;
+    let props = TextInputProps {
+        focused: true,
+        trailing_text: "ms",
+        ..props()
+    };
+    style.reserve_trailing_text_space = true;
+    let (reserved, _) = rasterize(&fonts, &mut input, &style, props);
+    style.reserve_trailing_text_space = false;
+    let (overlay, _) = rasterize(&fonts, &mut input, &style, props);
+    assert!(reserved.text_bounds().right < overlay.text_bounds().right);
+    assert_eq!(reserved.text_bounds().left, overlay.text_bounds().left);
+    let reserved_caret = reserved.ime_cursor_area().expect("the field has a caret");
+    let overlay_caret = overlay.ime_cursor_area().expect("the field has a caret");
+    assert_eq!(reserved_caret.position, overlay_caret.position);
+    assert_eq!(reserved_caret.size, overlay_caret.size);
+    assert!(overlay_caret.position.x + overlay_caret.size.0 <= reserved.text_bounds().right + 1.0);
+}
+
+#[test]
+fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mapping() {
+    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let style = style();
+    for multiline in [false, true] {
+        for composition in [None, Some(("あ", (0, 0))), Some(("あい", (0, 3)))] {
+            let mut input =
+                TextInput::new("long prefix with several words é中".to_owned(), multiline);
+            if let Some((text, cursor)) = composition {
+                let end = input.text().len();
+                input.set_selection(end - "中".len(), end);
+                input.set_preedit(text.to_owned(), Some(cursor));
+            }
+            let text = input.text().to_owned();
+            let selection = input.selection_range();
+            let props = TextInputProps {
+                focused: true,
+                outer_rect: Rect::from_xywh(10.0, 10.0, 100.0, 120.0),
+                ..props()
+            };
+            let (hidden, hidden_pixels) = rasterize(&fonts, &mut input, &style, props);
+            let scroll = input.horizontal_scroll();
+            let (shown, shown_pixels) = rasterize(
+                &fonts,
+                &mut input,
+                &style,
+                TextInputProps {
+                    caret_visible: true,
+                    ..props
+                },
+            );
+            let hidden_area = hidden
+                .ime_cursor_area()
+                .expect("the input has an IME anchor");
+            let shown_area = shown
+                .ime_cursor_area()
+                .expect("the input has an IME anchor");
+            assert_eq!(hidden_area.position, shown_area.position);
+            assert_eq!(hidden_area.size, shown_area.size);
+            assert_eq!(input.horizontal_scroll(), scroll);
+            assert_eq!(input.text(), text);
+            assert_eq!(input.selection_range(), selection);
+            if multiline {
+                assert_eq!(scroll, 0.0)
+            } else {
+                assert!(scroll > 0.0)
+            };
+            // Active clauses suppress the caret; a collapsed preedit cursor is
+            // always painted. Ordinary insertion points alone follow the blink.
+            assert_eq!(hidden_pixels == shown_pixels, composition.is_some());
+            let display = input.display_text();
+            for y in (10..130).step_by(10) {
+                for x in (10..110).step_by(5) {
+                    let point = Point::new(x as f32, y as f32);
+                    let before = hidden.hit_test(&input, point);
+                    let after = shown.hit_test(&input, point);
+                    assert_eq!(before.display_index, after.display_index);
+                    assert_eq!(before.text_index, after.text_index);
+                    assert!(display.is_char_boundary(after.display_index));
+                    assert!(input.text().is_char_boundary(after.text_index));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_unchanged() {
+    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let style = style();
+    for width in [40.0, 200.0] {
+        for label in ["", "fixture.項目"] {
+            for text in ["", "value"] {
+                let mut input = TextInput::new(text.to_owned(), false);
+                let props = TextInputProps {
+                    label,
+                    placeholder: "fixture.β",
+                    focused: true,
+                    suggestion_button: true,
+                    outer_rect: Rect::from_xywh(10.0, 10.0, width, 100.0),
+                    ..props()
+                };
+                let (without, without_pixels) = rasterize(&fonts, &mut input, &style, props);
+                let (preview, preview_pixels) = rasterize(
+                    &fonts,
+                    &mut input,
+                    &style,
+                    TextInputProps {
+                        inline_preview: Some(".completion"),
+                        ..props
+                    },
+                );
+                assert_eq!(without.text_bounds(), preview.text_bounds());
+                let before = without.ime_cursor_area().expect("the field has an anchor");
+                let after = preview.ime_cursor_area().expect("the field has an anchor");
+                assert_eq!(before.position, after.position);
+                assert_eq!(before.size, after.size);
+                assert_eq!(input.text(), text);
+                if label.is_empty() {
+                    assert_eq!(
+                        without.text_bounds().top,
+                        props.outer_rect.top + style.padding_y
+                    );
+                } else {
+                    assert!(without.text_bounds().top > props.outer_rect.top + style.padding_y);
+                }
+                if text.is_empty() {
+                    // An empty value paints its placeholder rather than a completion.
+                    assert_eq!(preview_pixels, without_pixels);
+                } else if width == 200.0 {
+                    assert_ne!(preview_pixels, without_pixels);
+                }
+                for x in 10..(10 + width as i32) {
+                    let point = Point::new(x as f32, without.text_bounds().top + 5.0);
+                    assert_eq!(
+                        without.hit_test(&input, point).text_index,
+                        preview.hit_test(&input, point).text_index
+                    );
+                    assert_eq!(
+                        without.suggestion_button_hit_test(point),
+                        preview.suggestion_button_hit_test(point)
+                    );
+                }
+            }
+        }
+    }
+}
