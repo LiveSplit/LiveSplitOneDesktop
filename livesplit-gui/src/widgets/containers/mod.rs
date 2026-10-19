@@ -4,6 +4,8 @@
 //! One file per widget, plus the code they share:
 //!
 //! * [`child_dispatch`]: event, focus and accessibility routing for multi-child containers.
+//! * [`child_measurement`]: borrowed validation of cached child measurement inputs.
+//! * [`layout_cache`]: shared validity, bounds and measurement-input publication.
 //! * [`flex_layout`] and [`table_layout`]: the two Taffy-based layout engines and their caches.
 //! * [`geometry`]: tiny rectangle and measurement helpers used by both engines.
 //!
@@ -13,10 +15,12 @@
 mod align;
 mod card;
 mod child_dispatch;
+mod child_measurement;
 mod column;
 mod flex_layout;
 mod flexible;
 mod geometry;
+mod layout_cache;
 mod padding;
 mod row;
 mod scroll_panel;
@@ -25,6 +29,11 @@ mod spacer;
 mod table;
 mod table_layout;
 mod wrap;
+
+#[cfg(test)]
+mod layout_tests;
+#[cfg(test)]
+mod routing_tests;
 
 pub use crate::style_model::TableStyle;
 pub use align::{Align, HorizontalAlign, VerticalAlign};

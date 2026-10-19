@@ -1,25 +1,16 @@
 //! A vertical flex container that stacks its children top to bottom.
 //!
 //! Child rectangles come from [`super::flex_layout`]. The container retains
-//! measurement, event selection and aggregation, using [`super::child_dispatch`] for
-//! shared routing operations.
+//! measurement and placement; [`super::child_dispatch`] owns common event selection
+//! and child queries. Native focus and scheduling belong to the runtime.
 
 use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Rect};
-use winit::{
-    cursor::CursorIcon,
-    keyboard::{Key, ModifiersState, NamedKey},
-};
+use winit::cursor::CursorIcon;
 
 use super::{
-    child_dispatch::{
-        advance_focus_in_children, append_accessibility_children, clear_focus_in_children,
-        dispatch_focus_to_children, dispatch_keyboard_to_focused_child,
-        dispatch_mouse_input_to_children, focus_first_in_children, focus_last_in_children,
-        handle_tab_key, merge_updates, route_accessibility_action,
-        should_dispatch_tab_to_focused_child,
-    },
+    child_dispatch::{self, ChildEventRouter},
     flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
 };
 use crate::{
@@ -28,17 +19,12 @@ use crate::{
 };
 
 pub struct Column<Message> {
-    // FIXME: Column, Row, Table, Overlay-style containers, and several wrapper
-    // widgets all repeat child focus traversal, keyboard dispatch, mouse
-    // dispatch, accessibility routing, frame deadline aggregation, and focused
-    // rect lookup. Introduce a `WidgetList` / `ChildList` helper that owns these
-    // common child-collection behaviors so new containers do not copy another
-    // implementation and subtly miss one event path.
+    // Placement owns the collection; child_dispatch owns its routing/query policy.
     children: Vec<Box<dyn Widget<Message>>>,
     spacing: f32,
     rect: Rect,
     layout_cache: FlexLayoutCache,
-    modifiers: ModifiersState,
+    event_router: ChildEventRouter,
 }
 
 impl<Message> Default for Column<Message> {
@@ -54,7 +40,7 @@ impl<Message> Column<Message> {
             spacing: 0.0,
             rect: Rect::new_empty(),
             layout_cache: FlexLayoutCache::default(),
-            modifiers: ModifiersState::default(),
+            event_router: ChildEventRouter::default(),
         }
     }
 
@@ -74,40 +60,7 @@ impl<Message> Column<Message> {
 
 impl<Message> Widget<Message> for Column<Message> {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
-        match &event {
-            WidgetEvent::ModifiersChanged(modifiers) => {
-                self.modifiers = *modifiers;
-                merge_updates(
-                    self.children
-                        .iter_mut()
-                        .map(|child| child.handle_event(event.clone())),
-                )
-            }
-            WidgetEvent::KeyboardInput(key_event)
-                if key_event.state == winit::event::ElementState::Pressed
-                    && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
-            {
-                handle_tab_key(
-                    &mut self.children,
-                    event,
-                    self.modifiers.contains(ModifiersState::SHIFT),
-                )
-            }
-            WidgetEvent::KeyboardInput(_) => {
-                dispatch_keyboard_to_focused_child(&mut self.children, event)
-            }
-            WidgetEvent::MouseInput { state, button, .. } => {
-                dispatch_mouse_input_to_children(&mut self.children, event.clone(), *state, *button)
-            }
-            WidgetEvent::Focused(focused) => {
-                WidgetUpdate::redraw_if(dispatch_focus_to_children(&mut self.children, *focused))
-            }
-            _ => merge_updates(
-                self.children
-                    .iter_mut()
-                    .map(|child| child.handle_event(event.clone())),
-            ),
-        }
+        self.event_router.dispatch(&mut self.children, event)
     }
 
     fn append_accessibility(
@@ -116,7 +69,7 @@ impl<Message> Widget<Message> for Column<Message> {
         path: &mut Vec<usize>,
         nodes: &mut Vec<NodeId>,
     ) {
-        append_accessibility_children(&self.children, builder, path, nodes);
+        child_dispatch::append_accessibility_children(&self.children, builder, path, nodes);
     }
 
     fn handle_accessibility_action(
@@ -124,38 +77,35 @@ impl<Message> Widget<Message> for Column<Message> {
         path: &[usize],
         request: &ActionRequest,
     ) -> WidgetUpdate<Message> {
-        route_accessibility_action(&mut self.children, path, request)
+        child_dispatch::route_accessibility_action(&mut self.children, path, request)
     }
 
     fn has_focus(&self) -> bool {
-        self.children.iter().any(|child| child.has_focus())
+        child_dispatch::has_focus_in_children(&self.children)
     }
 
     fn clear_focus(&mut self) -> bool {
-        clear_focus_in_children(&mut self.children)
+        child_dispatch::clear_focus_in_children(&mut self.children)
     }
 
     fn focus_first(&mut self) -> bool {
-        focus_first_in_children(&mut self.children)
+        child_dispatch::focus_first_in_children(&mut self.children)
     }
 
     fn focus_last(&mut self) -> bool {
-        focus_last_in_children(&mut self.children)
+        child_dispatch::focus_last_in_children(&mut self.children)
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        advance_focus_in_children(&mut self.children, backwards)
+        child_dispatch::advance_focus_in_children(&mut self.children, backwards)
     }
 
     fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
-        should_dispatch_tab_to_focused_child(&self.children, backwards)
+        child_dispatch::should_dispatch_tab_to_focused_child(&self.children, backwards)
     }
 
     fn frame_request(&self) -> FrameRequest {
-        self.children
-            .iter()
-            .map(|child| child.frame_request())
-            .fold(FrameRequest::default(), FrameRequest::merge)
+        child_dispatch::frame_request_in_children(&self.children)
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
@@ -190,7 +140,7 @@ impl<Message> Widget<Message> for Column<Message> {
             },
         )?;
 
-        for (child, child_rect) in self.children.iter_mut().zip(child_rects) {
+        for (child, &child_rect) in self.children.iter_mut().zip(child_rects) {
             child.layout(fonts, child_rect)?;
         }
 
@@ -205,26 +155,18 @@ impl<Message> Widget<Message> for Column<Message> {
     }
 
     fn ime_allowed(&self) -> bool {
-        self.children.iter().any(|child| child.ime_allowed())
+        child_dispatch::ime_allowed_in_children(&self.children)
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
-        self.children
-            .iter()
-            .find_map(|child| child.ime_cursor_area())
+        child_dispatch::ime_cursor_area_in_children(&self.children)
     }
 
     fn focused_rect(&self) -> Option<Rect> {
-        self.children.iter().find_map(|child| child.focused_rect())
+        child_dispatch::focused_rect_in_children(&self.children)
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        self.children
-            .iter()
-            .find_map(|child| {
-                let icon = child.cursor_icon();
-                (icon != CursorIcon::Default).then_some(icon)
-            })
-            .unwrap_or(CursorIcon::Default)
+        child_dispatch::cursor_icon_in_children(&self.children)
     }
 }

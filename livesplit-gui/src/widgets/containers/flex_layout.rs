@@ -5,6 +5,8 @@
 //! The cache is keyed on the container rectangle, the flex kind and every child's flex
 //! properties; on a hit the children are still re-measured (at the widths recorded in the
 //! cache) so a child whose size changed invalidates the layout.
+//! Output slices borrow only the cache, allowing callers to lay out children
+//! without copying geometry. This module does not dispatch widget events or paint.
 
 use crate::FontContext;
 use skia_safe::Rect;
@@ -13,13 +15,10 @@ use taffy::prelude::{
     percent, zero,
 };
 
-use super::{
-    align::VerticalAlign,
-    geometry::{rect_matches, widget_measure_matches},
-};
+use super::{align::VerticalAlign, child_measurement::ChildMeasurement, layout_cache::LayoutCache};
 use crate::{
     GuiResult,
-    widgets::{FlexProperties, Widget, WidgetMeasure, WrapLayoutStyle},
+    widgets::{FlexProperties, Widget, WrapLayoutStyle},
 };
 
 #[derive(Clone, Copy)]
@@ -53,52 +52,35 @@ enum FlexLayoutKindKey {
 
 #[derive(Default)]
 pub(super) struct FlexLayoutCache {
-    valid: bool,
-    rect: Rect,
-    kind: Option<FlexLayoutKindKey>,
+    inputs: LayoutCache<FlexLayoutKey>,
     child_rects: Vec<Rect>,
-    child_available_widths: Vec<f32>,
-    child_measures: Vec<WidgetMeasure>,
+}
+
+struct FlexLayoutKey {
+    kind: FlexLayoutKindKey,
     child_flex: Vec<FlexProperties>,
 }
 
-pub(super) fn compute_flex_child_rects<Message>(
-    cache: &mut FlexLayoutCache,
+pub(super) fn compute_flex_child_rects<'cache, Message>(
+    cache: &'cache mut FlexLayoutCache,
     children: &mut [Box<dyn Widget<Message>>],
     fonts: &FontContext,
     rect: Rect,
     kind: FlexKind,
-) -> GuiResult<Vec<Rect>> {
-    // FIXME: Flex and table layout caches below solve the same problem with
-    // separate invalidation logic: decide whether child flex/style/measures are
-    // unchanged and reuse rects. A shared layout-cache primitive would make
-    // focus scrolling and relayout bugs easier to diagnose because every
-    // container would invalidate on the same set of inputs.
-    if flex_layout_cache_matches(cache, children, rect, kind) {
-        let cached_rects = cache.child_rects.clone();
-        let cached_available_widths = cache.child_available_widths.clone();
-        let cached_measures = cache.child_measures.clone();
-
-        let mut cache_still_valid = true;
-        for (child, (available_width, cached_measure)) in children
-            .iter_mut()
-            .zip(cached_available_widths.into_iter().zip(cached_measures))
-        {
-            let measure = child.measure(fonts, available_width)?;
-            if !widget_measure_matches(measure, cached_measure) {
-                cache_still_valid = false;
-                break;
-            }
-        }
-
-        if cache_still_valid {
-            return Ok(cached_rects);
-        }
+) -> GuiResult<&'cache [Rect]> {
+    if cache
+        .inputs
+        .matches(children, fonts, rect, |key, children| {
+            flex_layout_key_matches(key, children, kind)
+        })?
+    {
+        // Children cannot access this private cache. Keep its geometry in place
+        // while remeasuring, then lend it without allocating a result snapshot.
+        return Ok(&cache.child_rects);
     }
 
     let mut tree = TaffyTree::<usize>::new();
-    let mut measured_available_widths = vec![0.0; children.len()];
-    let mut measured_sizes = vec![WidgetMeasure::default(); children.len()];
+    let mut measured_sizes = vec![ChildMeasurement::default(); children.len()];
     let mut measured_children = vec![false; children.len()];
     let child_nodes = children
         .iter()
@@ -143,8 +125,7 @@ pub(super) fn compute_flex_child_rects<Message>(
 
                     match children[index].measure(fonts, available_width) {
                         Ok(measure) => {
-                            measured_available_widths[index] = available_width;
-                            measured_sizes[index] = measure;
+                            measured_sizes[index] = ChildMeasurement::new(available_width, measure);
                             measured_children[index] = true;
                             taffy::geometry::Size {
                                 width: known_dimensions.width.unwrap_or(measure.width),
@@ -162,7 +143,7 @@ pub(super) fn compute_flex_child_rects<Message>(
     )?;
 
     if let Some(error) = measure_error {
-        cache.valid = false;
+        cache.inputs.invalidate();
         return Err(error);
     }
 
@@ -172,8 +153,10 @@ pub(super) fn compute_flex_child_rects<Message>(
         }
 
         let available_width = rect.width().max(0.0);
-        measured_available_widths[index] = available_width;
-        measured_sizes[index] = children[index].measure(fonts, available_width)?;
+        measured_sizes[index] = ChildMeasurement::new(
+            available_width,
+            children[index].measure(fonts, available_width)?,
+        );
     }
 
     let child_rects = child_nodes
@@ -189,36 +172,29 @@ pub(super) fn compute_flex_child_rects<Message>(
         })
         .collect::<GuiResult<Vec<_>>>()?;
 
-    cache.valid = true;
-    cache.rect = rect;
-    cache.kind = Some(flex_layout_kind_key(kind));
-    cache.child_rects = child_rects.clone();
-    cache.child_available_widths = measured_available_widths;
-    cache.child_measures = measured_sizes;
-    cache.child_flex = children
-        .iter()
-        .map(|child| child.flex_properties())
-        .collect();
+    let key = FlexLayoutKey {
+        kind: flex_layout_kind_key(kind),
+        child_flex: children
+            .iter()
+            .map(|child| child.flex_properties())
+            .collect(),
+    };
+    cache.child_rects = child_rects;
+    cache.inputs.publish(rect, key, measured_sizes);
 
-    Ok(child_rects)
+    Ok(&cache.child_rects)
 }
 
-fn flex_layout_cache_matches<Message>(
-    cache: &FlexLayoutCache,
+fn flex_layout_key_matches<Message>(
+    key: &FlexLayoutKey,
     children: &[Box<dyn Widget<Message>>],
-    rect: Rect,
     kind: FlexKind,
 ) -> bool {
-    cache.valid
-        && cache.kind == Some(flex_layout_kind_key(kind))
-        && rect_matches(cache.rect, rect)
-        && cache.child_rects.len() == children.len()
-        && cache.child_available_widths.len() == children.len()
-        && cache.child_measures.len() == children.len()
-        && cache.child_flex.len() == children.len()
+    key.kind == flex_layout_kind_key(kind)
+        && key.child_flex.len() == children.len()
         && children
             .iter()
-            .zip(&cache.child_flex)
+            .zip(&key.child_flex)
             .all(|(child, cached_flex)| {
                 flex_properties_match(child.flex_properties(), *cached_flex)
             })

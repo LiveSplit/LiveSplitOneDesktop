@@ -117,6 +117,28 @@ impl<Message> WidgetUpdate<Message> {
     }
 }
 
+/// Combine every update in child order, retaining the first message while still
+/// collecting redraw requests from later children. Iteration must not stop when
+/// a message appears because later callbacks can publish their own visible state.
+pub(crate) fn merge_updates<Message>(
+    updates: impl IntoIterator<Item = WidgetUpdate<Message>>,
+) -> WidgetUpdate<Message> {
+    let mut needs_redraw = false;
+    let mut message = None;
+
+    for update in updates {
+        needs_redraw |= update.needs_redraw;
+        if message.is_none() {
+            message = update.message;
+        }
+    }
+
+    WidgetUpdate {
+        needs_redraw,
+        message,
+    }
+}
+
 pub trait Widget<Message = ()> {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message>;
 

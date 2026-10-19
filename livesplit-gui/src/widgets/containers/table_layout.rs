@@ -7,52 +7,56 @@
 //!
 //! Children must be consecutive label/value pairs with an even length; this module
 //! computes rectangles but does not lay out or draw widgets.
+//! Returned geometry borrows only the cache, not children, so placement can use
+//! those slices directly. Row painting reads the same stored rectangles.
 
 use crate::FontContext;
 use skia_safe::Rect;
 use taffy::prelude::{AvailableSpace, Display, FromLength, Style, TaffyTree, auto, length, zero};
 
-use super::geometry::{rect_matches, widget_measure_matches};
+use super::{child_measurement::ChildMeasurement, layout_cache::LayoutCache};
 use crate::{
     GuiResult,
     style_model::TableStyle,
-    widgets::{Insets, Widget, WidgetMeasure},
+    widgets::{Insets, Widget},
 };
 
 #[derive(Default)]
 pub(super) struct TableLayoutCache {
-    valid: bool,
-    rect: Rect,
-    style: Option<TableStyle>,
+    inputs: LayoutCache<TableStyle>,
     row_rects: Vec<Rect>,
     child_rects: Vec<Rect>,
-    child_available_widths: Vec<f32>,
-    child_measures: Vec<WidgetMeasure>,
 }
 
-pub(super) fn compute_table_layout<Message>(
-    cache: &mut TableLayoutCache,
+impl TableLayoutCache {
+    // The cache is the sole geometry owner. Painting may still use the last
+    // completed geometry if a subsequent layout attempt returns an error.
+    pub(super) fn row_rects(&self) -> &[Rect] {
+        &self.row_rects
+    }
+}
+
+pub(super) fn compute_table_layout<'cache, Message>(
+    cache: &'cache mut TableLayoutCache,
     children: &mut [Box<dyn Widget<Message>>],
     fonts: &FontContext,
     rect: Rect,
     style: &TableStyle,
-) -> GuiResult<(Vec<Rect>, Vec<Rect>)> {
-    if table_layout_cache_matches(cache, children, fonts, rect, style)? {
-        return Ok((cache.row_rects.clone(), cache.child_rects.clone()));
+) -> GuiResult<(&'cache [Rect], &'cache [Rect])> {
+    if cache.inputs.matches(children, fonts, rect, |cached, _| {
+        table_style_matches(cached, style)
+    })? {
+        return Ok((&cache.row_rects, &cache.child_rects));
     }
 
-    let (row_heights, child_available_widths, child_measures) =
+    let (row_heights, child_measures) =
         measure_table_layout_inputs(children, fonts, rect.width(), style)?;
 
     if row_heights.is_empty() {
-        cache.valid = true;
-        cache.rect = rect;
-        cache.style = Some(style.clone());
         cache.row_rects.clear();
         cache.child_rects.clear();
-        cache.child_available_widths = child_available_widths;
-        cache.child_measures = child_measures;
-        return Ok((Vec::new(), Vec::new()));
+        cache.inputs.publish(rect, style.clone(), child_measures);
+        return Ok((&cache.row_rects, &cache.child_rects));
     }
 
     let mut tree = TaffyTree::<usize>::new();
@@ -82,51 +86,11 @@ pub(super) fn compute_table_layout<Message>(
         child_rects.push(right_rect);
     }
 
-    cache.valid = true;
-    cache.rect = rect;
-    cache.style = Some(style.clone());
-    cache.row_rects = row_rects.clone();
-    cache.child_rects = child_rects.clone();
-    cache.child_available_widths = child_available_widths;
-    cache.child_measures = child_measures;
+    cache.row_rects = row_rects;
+    cache.child_rects = child_rects;
+    cache.inputs.publish(rect, style.clone(), child_measures);
 
-    Ok((row_rects, child_rects))
-}
-
-fn table_layout_cache_matches<Message>(
-    cache: &mut TableLayoutCache,
-    children: &mut [Box<dyn Widget<Message>>],
-    fonts: &FontContext,
-    rect: Rect,
-    style: &TableStyle,
-) -> GuiResult<bool> {
-    if !cache.valid
-        || !rect_matches(cache.rect, rect)
-        || cache
-            .style
-            .as_ref()
-            .is_none_or(|cached| !table_style_matches(cached, style))
-        || cache.child_rects.len() != children.len()
-        || cache.child_available_widths.len() != children.len()
-        || cache.child_measures.len() != children.len()
-    {
-        return Ok(false);
-    }
-
-    for (child, (available_width, cached_measure)) in children.iter_mut().zip(
-        cache
-            .child_available_widths
-            .iter()
-            .copied()
-            .zip(cache.child_measures.iter().copied()),
-    ) {
-        let measure = child.measure(fonts, available_width)?;
-        if !widget_measure_matches(measure, cached_measure) {
-            return Ok(false);
-        }
-    }
-
-    Ok(true)
+    Ok((&cache.row_rects, &cache.child_rects))
 }
 
 fn measure_table_layout_inputs<Message>(
@@ -134,19 +98,16 @@ fn measure_table_layout_inputs<Message>(
     fonts: &FontContext,
     available_width: f32,
     style: &TableStyle,
-) -> GuiResult<(Vec<f32>, Vec<f32>, Vec<WidgetMeasure>)> {
+) -> GuiResult<(Vec<f32>, Vec<ChildMeasurement>)> {
     let [left_width, right_width] = table_inner_widths(available_width, style);
     let mut row_heights = Vec::with_capacity(children.len() / 2);
-    let mut child_available_widths = Vec::with_capacity(children.len());
     let mut child_measures = Vec::with_capacity(children.len());
 
     for row_index in 0..(children.len() / 2) {
         let left = children[row_index * 2].measure(fonts, left_width)?;
         let right = children[row_index * 2 + 1].measure(fonts, right_width)?;
-        child_available_widths.push(left_width);
-        child_measures.push(left);
-        child_available_widths.push(right_width);
-        child_measures.push(right);
+        child_measures.push(ChildMeasurement::new(left_width, left));
+        child_measures.push(ChildMeasurement::new(right_width, right));
         row_heights.push(
             style.min_row_height.max(
                 (left.height + style.left_cell_padding.top + style.left_cell_padding.bottom).max(
@@ -156,7 +117,7 @@ fn measure_table_layout_inputs<Message>(
         );
     }
 
-    Ok((row_heights, child_available_widths, child_measures))
+    Ok((row_heights, child_measures))
 }
 
 fn table_style_matches(left: &TableStyle, right: &TableStyle) -> bool {

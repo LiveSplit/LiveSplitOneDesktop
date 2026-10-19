@@ -2,35 +2,114 @@
 //! ([`super::column::Column`], [`super::row::Row`], [`super::table::Table`],
 //! [`super::wrap::Wrap`]).
 //!
-//! Routing helpers borrow child slices; [`merge_updates`] combines updates in
-//! iteration order, preserving the first message. Containers remain responsible for
-//! choosing the appropriate routing policy.
+//! Each container retains its children and placement; its event router owns only
+//! modifier state and borrows the slice for each dispatch. Collection queries
+//! preserve child order and short-circuiting. This module does not own geometry,
+//! native focus or frame scheduling, and callers must not reenter slice mutation.
 
 use accesskit::{Action, ActionRequest, NodeId};
-use winit::event::MouseButton;
-
-use crate::{
-    AccessibilityBuilder,
-    widgets::{Widget, WidgetEvent, WidgetUpdate},
+use winit::{
+    cursor::CursorIcon,
+    event::MouseButton,
+    keyboard::{Key, ModifiersState, NamedKey},
 };
 
-pub(super) fn merge_updates<Message>(
-    updates: impl IntoIterator<Item = WidgetUpdate<Message>>,
-) -> WidgetUpdate<Message> {
-    let mut needs_redraw = false;
-    let mut message = None;
+use crate::{
+    AccessibilityBuilder, FrameRequest, ImeCursorArea,
+    widgets::{Widget, WidgetEvent, WidgetUpdate, merge_updates},
+};
+use skia_safe::Rect;
 
-    for update in updates {
-        needs_redraw |= update.needs_redraw;
-        if message.is_none() {
-            message = update.message;
+#[derive(Default)]
+pub(super) struct ChildEventRouter {
+    modifiers: ModifiersState,
+}
+
+impl ChildEventRouter {
+    /// Select the common collection policy without taking ownership of children.
+    /// Modifier events still reach every child; only pressed Tab traverses, and
+    /// ordinary keyboard events go to the first focused child. Pointer refresh
+    /// remains a broadcast so layout changes update every child's hover state.
+    pub(super) fn dispatch<Message>(
+        &mut self,
+        children: &mut [Box<dyn Widget<Message>>],
+        event: WidgetEvent<'_>,
+    ) -> WidgetUpdate<Message> {
+        match &event {
+            WidgetEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = *modifiers;
+                merge_updates(
+                    children
+                        .iter_mut()
+                        .map(|child| child.handle_event(event.clone())),
+                )
+            }
+            WidgetEvent::KeyboardInput(key_event)
+                if key_event.state == winit::event::ElementState::Pressed
+                    && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
+            {
+                handle_tab_key(
+                    children,
+                    event,
+                    self.modifiers.contains(ModifiersState::SHIFT),
+                )
+            }
+            WidgetEvent::KeyboardInput(_) => dispatch_keyboard_to_focused_child(children, event),
+            WidgetEvent::MouseInput { state, button, .. } => {
+                dispatch_mouse_input_to_children(children, event.clone(), *state, *button)
+            }
+            WidgetEvent::Focused(focused) => {
+                WidgetUpdate::redraw_if(dispatch_focus_to_children(children, *focused))
+            }
+            _ => merge_updates(
+                children
+                    .iter_mut()
+                    .map(|child| child.handle_event(event.clone())),
+            ),
         }
     }
+}
 
-    WidgetUpdate {
-        needs_redraw,
-        message,
-    }
+pub(super) fn has_focus_in_children<Message>(children: &[Box<dyn Widget<Message>>]) -> bool {
+    children.iter().any(|child| child.has_focus())
+}
+
+pub(super) fn frame_request_in_children<Message>(
+    children: &[Box<dyn Widget<Message>>],
+) -> FrameRequest {
+    // Animation and the earliest independent deadline both survive aggregation.
+    children
+        .iter()
+        .map(|child| child.frame_request())
+        .fold(FrameRequest::default(), FrameRequest::merge)
+}
+
+pub(super) fn ime_allowed_in_children<Message>(children: &[Box<dyn Widget<Message>>]) -> bool {
+    children.iter().any(|child| child.ime_allowed())
+}
+
+pub(super) fn ime_cursor_area_in_children<Message>(
+    children: &[Box<dyn Widget<Message>>],
+) -> Option<ImeCursorArea> {
+    children.iter().find_map(|child| child.ime_cursor_area())
+}
+
+pub(super) fn focused_rect_in_children<Message>(
+    children: &[Box<dyn Widget<Message>>],
+) -> Option<Rect> {
+    children.iter().find_map(|child| child.focused_rect())
+}
+
+pub(super) fn cursor_icon_in_children<Message>(
+    children: &[Box<dyn Widget<Message>>],
+) -> CursorIcon {
+    children
+        .iter()
+        .find_map(|child| {
+            let icon = child.cursor_icon();
+            (icon != CursorIcon::Default).then_some(icon)
+        })
+        .unwrap_or(CursorIcon::Default)
 }
 
 pub(super) fn append_accessibility_children<Message>(

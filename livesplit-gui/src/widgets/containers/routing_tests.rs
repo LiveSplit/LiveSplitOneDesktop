@@ -1,0 +1,493 @@
+//! Windowless collection-routing contracts through the actual container widgets.
+//!
+//! Each probe owns UI-thread state shared only with its test. Assertions observe
+//! focus, delivered actions, accessibility paths, frame requests and hover after
+//! layout; they do not pin the private sequence of helper queries. CPU surfaces
+//! supply a Canvas for render's pointer refresh without native input or windows.
+
+use super::{Column, Row, Table, Wrap};
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    theme::Appearance,
+    widgets::{RenderState, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle},
+};
+use accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
+use skia_safe::{Contains, FontMgr, Point, Rect, surfaces};
+use std::{
+    cell::RefCell,
+    io,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+use winit::{
+    cursor::CursorIcon,
+    event::{ElementState, Ime, KeyEvent},
+    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
+    window::ImeHint,
+};
+
+// Logical pixels: two horizontal controls fit comfortably, while growing the
+// preceding row moves a later control away from a stationary pointer.
+const CONTROL_WIDTH: f32 = 40.0;
+const CONTROL_HEIGHT: f32 = 20.0;
+const VIEWPORT: f32 = 200.0;
+const SURFACE_SIDE: i32 = 256;
+const ROW_GAP: f32 = 6.0;
+const HEIGHT_CHANGE: f32 = 60.0;
+// Distinct deadlines exercise animation + earliest-deadline aggregation.
+const EARLY: Duration = Duration::from_millis(10);
+const LATE: Duration = Duration::from_millis(30);
+
+struct State {
+    focused: bool,
+    focusable: bool,
+    accept_tab: bool,
+    tabs: usize,
+    commits: usize,
+    redraw: bool,
+    hovered: bool,
+    rect: Rect,
+    height: f32,
+    request: FrameRequest,
+    ime: bool,
+}
+
+#[derive(Clone)]
+struct Control {
+    id: usize,
+    state: Rc<RefCell<State>>,
+}
+
+impl Control {
+    fn new(id: usize) -> Self {
+        Self {
+            id,
+            state: Rc::new(RefCell::new(State {
+                focused: false,
+                focusable: true,
+                accept_tab: false,
+                tabs: 0,
+                commits: 0,
+                redraw: false,
+                hovered: false,
+                rect: Rect::new_empty(),
+                height: CONTROL_HEIGHT,
+                request: FrameRequest::default(),
+                ime: false,
+            })),
+        }
+    }
+}
+
+impl Widget<usize> for Control {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<usize> {
+        let mut state = self.state.borrow_mut();
+        match event {
+            WidgetEvent::KeyboardInput(key) => {
+                if key.state == ElementState::Pressed
+                    && key.logical_key == Key::Named(NamedKey::Tab)
+                {
+                    state.tabs += 1;
+                }
+                WidgetUpdate::with_message(self.id)
+            }
+            WidgetEvent::Ime(Ime::Commit(_)) => {
+                state.commits += 1;
+                WidgetUpdate {
+                    needs_redraw: state.redraw,
+                    message: Some(self.id),
+                }
+            }
+            WidgetEvent::PointerPosition { position } => {
+                let hovered = state.rect.contains(position);
+                let changed = state.hovered != hovered;
+                state.hovered = hovered;
+                WidgetUpdate::redraw_if(changed)
+            }
+            WidgetEvent::CursorLeft => {
+                let changed = state.hovered;
+                state.hovered = false;
+                WidgetUpdate::redraw_if(changed)
+            }
+            _ => WidgetUpdate::none(),
+        }
+    }
+
+    fn has_focus(&self) -> bool {
+        self.state.borrow().focused
+    }
+    fn clear_focus(&mut self) -> bool {
+        let mut state = self.state.borrow_mut();
+        let changed = state.focused;
+        state.focused = false;
+        changed
+    }
+    fn focus_first(&mut self) -> bool {
+        let mut state = self.state.borrow_mut();
+        if !state.focusable {
+            return false;
+        }
+        state.focused = true;
+        true
+    }
+    fn should_dispatch_tab_to_focused_child(&self, _: bool) -> bool {
+        self.state.borrow().accept_tab
+    }
+    fn frame_request(&self) -> FrameRequest {
+        self.state.borrow().request
+    }
+    fn measure(&mut self, _: &FontContext, _: f32) -> GuiResult<WidgetMeasure> {
+        Ok(WidgetMeasure {
+            width: CONTROL_WIDTH,
+            height: self.state.borrow().height,
+        })
+    }
+    fn layout(&mut self, _: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.state.borrow_mut().rect = rect;
+        Ok(())
+    }
+    fn ime_allowed(&self) -> bool {
+        let state = self.state.borrow();
+        state.focused && state.ime
+    }
+    fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
+        let state = self.state.borrow();
+        (state.focused && state.ime).then_some(ImeCursorArea {
+            position: Point::new(state.rect.left, state.rect.top),
+            size: (state.rect.width(), state.rect.height()),
+            hint: ImeHint::SENSITIVE_DATA,
+        })
+    }
+    fn focused_rect(&self) -> Option<Rect> {
+        let state = self.state.borrow();
+        state.focused.then_some(state.rect)
+    }
+    fn cursor_icon(&self) -> CursorIcon {
+        if !self.state.borrow().hovered {
+            CursorIcon::Default
+        } else if self.id == 0 {
+            CursorIcon::Pointer
+        } else {
+            CursorIcon::Crosshair
+        }
+    }
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        let focused = self.state.borrow().focused;
+        let mut node = Node::new(Role::Button);
+        node.set_label(format!("control.{}", self.id));
+        let id = builder.push_node(path, node, Vec::new());
+        if focused {
+            builder.set_focus(id);
+        }
+        nodes.push(id);
+    }
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<usize> {
+        assert!(
+            path.is_empty(),
+            "the fixture leaf consumes its entire route"
+        );
+        match request.action {
+            Action::Focus => {
+                let changed = !self.has_focus();
+                self.state.borrow_mut().focused = true;
+                WidgetUpdate::redraw_if(changed)
+            }
+            Action::Click => WidgetUpdate::with_message(self.id),
+            _ => WidgetUpdate::none(),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Column,
+    Row,
+    Wrap,
+    Table,
+}
+const KINDS: [Kind; 4] = [Kind::Column, Kind::Row, Kind::Wrap, Kind::Table];
+
+fn container(kind: Kind, controls: &[Control; 4]) -> Box<dyn Widget<usize>> {
+    match kind {
+        Kind::Column => Box::new(
+            controls
+                .iter()
+                .fold(Column::new(), |parent, child| parent.push(child.clone())),
+        ),
+        Kind::Row => Box::new(
+            controls
+                .iter()
+                .fold(Row::new(), |parent, child| parent.push(child.clone())),
+        ),
+        Kind::Wrap => Box::new(
+            controls
+                .iter()
+                .fold(Wrap::new(WrapLayoutStyle::default()), |parent, child| {
+                    parent.push(child.clone())
+                }),
+        ),
+        Kind::Table => Box::new(
+            Table::with_style(Appearance::Dark.table_style())
+                .push_row(controls[0].clone(), controls[1].clone())
+                .push_row(controls[2].clone(), controls[3].clone()),
+        ),
+    }
+}
+
+fn key(name: NamedKey, state: ElementState) -> KeyEvent {
+    KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        logical_key: Key::Named(name),
+        text: None,
+        location: KeyLocation::Standard,
+        state,
+        repeat: false,
+        key_without_modifiers: Key::Named(name),
+        text_with_all_modifiers: None,
+    }
+}
+
+fn focused(controls: &[Control]) -> Vec<usize> {
+    controls
+        .iter()
+        .filter(|control| control.has_focus())
+        .map(|control| control.id)
+        .collect()
+}
+
+#[test]
+fn containers_traverse_tab_skip_unfocusable_children_and_forward_consumed_tab() {
+    let tab = key(NamedKey::Tab, ElementState::Pressed);
+    for kind in KINDS {
+        let controls = std::array::from_fn(Control::new);
+        controls[1].state.borrow_mut().focusable = false;
+        let mut parent = container(kind, &controls);
+        for next in [0, 2, 3, 0] {
+            assert!(
+                parent
+                    .handle_event(WidgetEvent::KeyboardInput(&tab))
+                    .needs_redraw
+            );
+            assert_eq!(focused(&controls), [next]);
+        }
+        parent.handle_event(WidgetEvent::ModifiersChanged(ModifiersState::SHIFT));
+        for next in [3, 2, 0, 3] {
+            parent.handle_event(WidgetEvent::KeyboardInput(&tab));
+            assert_eq!(focused(&controls), [next]);
+        }
+        parent.handle_event(WidgetEvent::ModifiersChanged(ModifiersState::empty()));
+        parent.clear_focus();
+        assert!(parent.focus_first());
+        controls[0].state.borrow_mut().accept_tab = true;
+        let update = parent.handle_event(WidgetEvent::KeyboardInput(&tab));
+        assert_eq!(update.message, Some(0));
+        assert_eq!(focused(&controls), [0]);
+        assert_eq!(controls[0].state.borrow().tabs, 1);
+        // Released Tab and ordinary keys are forwarded rather than traversing.
+        let released = key(NamedKey::Tab, ElementState::Released);
+        assert_eq!(
+            parent
+                .handle_event(WidgetEvent::KeyboardInput(&released))
+                .message,
+            Some(0)
+        );
+        let enter = key(NamedKey::Enter, ElementState::Pressed);
+        assert_eq!(
+            parent
+                .handle_event(WidgetEvent::KeyboardInput(&enter))
+                .message,
+            Some(0)
+        );
+        assert!(
+            parent
+                .handle_event(WidgetEvent::Focused(false))
+                .needs_redraw
+        );
+        assert!(focused(&controls).is_empty());
+        assert!(
+            !parent
+                .handle_event(WidgetEvent::Focused(false))
+                .needs_redraw
+        );
+    }
+}
+
+#[test]
+fn broadcast_keeps_first_message_and_collects_later_redraw_and_effects() {
+    for kind in KINDS {
+        let controls = std::array::from_fn(Control::new);
+        controls[3].state.borrow_mut().redraw = true;
+        let mut parent = container(kind, &controls);
+        let update = parent.handle_event(WidgetEvent::Ime(Ime::Commit("module.value".into())));
+        assert_eq!(update.message, Some(0));
+        assert!(update.needs_redraw);
+        assert!(
+            controls
+                .iter()
+                .all(|control| control.state.borrow().commits == 1)
+        );
+    }
+}
+
+#[test]
+fn accessibility_paths_focus_and_actions_survive_container_routing() {
+    for kind in KINDS {
+        let controls = std::array::from_fn(Control::new);
+        let mut parent = container(kind, &controls);
+        assert!(parent.focus_first());
+        // A nonempty caller prefix must survive appending the collection.
+        let prefix = vec![KINDS.len()];
+        let mut path = prefix.clone();
+        let mut nodes = Vec::new();
+        let mut builder = AccessibilityBuilder::new("", Rect::from_wh(VIEWPORT, VIEWPORT));
+        parent.append_accessibility(&mut builder, &mut path, &mut nodes);
+        assert_eq!(path, prefix);
+        let (_, paths) = builder.finish(nodes).into_parts();
+        for index in 0..controls.len() {
+            assert!(paths.values().any(|path| *path == [prefix[0], index]));
+        }
+        let selected = 2;
+        let target_node = *paths
+            .iter()
+            .find(|(_, path)| **path == [prefix[0], selected])
+            .expect("the fixture publishes every control path")
+            .0;
+        let mut request = ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node,
+            data: None,
+        };
+        assert!(
+            parent
+                .handle_accessibility_action(&[selected], &request)
+                .needs_redraw
+        );
+        assert_eq!(focused(&controls), [selected]);
+        request.action = Action::Click;
+        assert_eq!(
+            parent
+                .handle_accessibility_action(&[selected], &request)
+                .message,
+            Some(selected)
+        );
+        assert!(
+            parent
+                .handle_accessibility_action(&[controls.len()], &request)
+                .message
+                .is_none()
+        );
+        assert_eq!(focused(&controls), [selected]);
+    }
+}
+
+#[test]
+fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_order() -> GuiResult<()>
+{
+    let fonts = FontContext::new(FontMgr::new());
+    let now = Instant::now();
+    for kind in KINDS {
+        let controls = std::array::from_fn(Control::new);
+        controls[0].state.borrow_mut().request = FrameRequest::animation();
+        controls[1].state.borrow_mut().request = FrameRequest::deadline(Some(now + LATE));
+        controls[3].state.borrow_mut().request = FrameRequest::deadline(Some(now + EARLY));
+        controls[2].state.borrow_mut().ime = true;
+        let mut parent = container(kind, &controls);
+        parent.layout(&fonts, Rect::from_wh(VIEWPORT, VIEWPORT))?;
+        controls[2].clone().focus_first();
+        assert_eq!(
+            parent.frame_request(),
+            FrameRequest {
+                animation: true,
+                deadline: Some(now + EARLY)
+            }
+        );
+        assert!(parent.ime_allowed());
+        let area = parent
+            .ime_cursor_area()
+            .expect("the focused fixture control enables IME");
+        assert_eq!(area.hint, ImeHint::SENSITIVE_DATA);
+        assert_eq!(
+            area.position,
+            Point::new(
+                controls[2].state.borrow().rect.left,
+                controls[2].state.borrow().rect.top
+            )
+        );
+        assert_eq!(parent.focused_rect(), Some(controls[2].state.borrow().rect));
+        controls[3].state.borrow_mut().hovered = true;
+        assert_eq!(parent.cursor_icon(), CursorIcon::Crosshair);
+        controls[0].state.borrow_mut().hovered = true;
+        assert_eq!(parent.cursor_icon(), CursorIcon::Pointer);
+        parent.clear_focus();
+        assert!(!parent.ime_allowed());
+        assert!(parent.ime_cursor_area().is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiResult<()> {
+    let fonts = FontContext::new(FontMgr::new());
+    let controls: [Control; 4] = std::array::from_fn(Control::new);
+    let mut parent = Column::new()
+        .spacing(ROW_GAP)
+        .push(
+            Row::new()
+                .push(controls[0].clone())
+                .push(controls[1].clone()),
+        )
+        .push(
+            Wrap::new(WrapLayoutStyle::default())
+                .push(controls[2].clone())
+                .push(controls[3].clone()),
+        );
+    let tab = key(NamedKey::Tab, ElementState::Pressed);
+    for next in [0, 1, 2, 3, 0] {
+        parent.handle_event(WidgetEvent::KeyboardInput(&tab));
+        assert_eq!(focused(&controls), [next]);
+    }
+    let mut surface = surfaces::raster_n32_premul((SURFACE_SIDE, SURFACE_SIDE))
+        .ok_or_else(|| io::Error::other("pointer fixture allocation failed"))?;
+    parent.render(
+        surface.canvas(),
+        &fonts,
+        VIEWPORT,
+        VIEWPORT,
+        RenderState::default(),
+    )?;
+    let point = controls[2].state.borrow().rect.center();
+    let state = RenderState {
+        caret_visible: false,
+        pointer_position: Some(point),
+    };
+    parent.render(surface.canvas(), &fonts, VIEWPORT, VIEWPORT, state)?;
+    assert!(controls[2].state.borrow().hovered);
+    controls[0].state.borrow_mut().height += HEIGHT_CHANGE;
+    parent.render(surface.canvas(), &fonts, VIEWPORT, VIEWPORT, state)?;
+    assert!(!controls[2].state.borrow().hovered);
+    assert!(controls[0].state.borrow().hovered);
+    assert_eq!(parent.cursor_icon(), CursorIcon::Pointer);
+    parent.render(
+        surface.canvas(),
+        &fonts,
+        VIEWPORT,
+        VIEWPORT,
+        RenderState::default(),
+    )?;
+    assert!(
+        controls
+            .iter()
+            .all(|control| !control.state.borrow().hovered)
+    );
+    Ok(())
+}

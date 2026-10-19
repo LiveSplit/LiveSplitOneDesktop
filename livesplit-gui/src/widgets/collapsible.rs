@@ -23,7 +23,7 @@ use crate::{
 
 use super::{
     ButtonProps, ButtonStyle, ButtonVisualState, IconStyle, IconWidget, Insets, Widget,
-    WidgetEvent, WidgetMeasure, WidgetUpdate, draw_button,
+    WidgetEvent, WidgetMeasure, WidgetUpdate, draw_button, merge_updates,
 };
 
 #[derive(Clone)]
@@ -551,25 +551,6 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         } else {
             CursorIcon::Default
         }
-    }
-}
-
-fn merge_updates<Message>(
-    updates: impl IntoIterator<Item = WidgetUpdate<Message>>,
-) -> WidgetUpdate<Message> {
-    let mut needs_redraw = false;
-    let mut message = None;
-
-    for update in updates {
-        needs_redraw |= update.needs_redraw;
-        if message.is_none() {
-            message = update.message;
-        }
-    }
-
-    WidgetUpdate {
-        needs_redraw,
-        message,
     }
 }
 
