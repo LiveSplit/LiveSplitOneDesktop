@@ -1,0 +1,186 @@
+//! Explicit palette and style contracts without a window or mutable preferences.
+//!
+//! Expected colors and dimensions are fixed UI values, independent of factory
+//! implementation. Interleaving both choices must neither alter snapshots nor
+//! affect one another. Fonts and rendering are not exercised.
+
+use super::*;
+
+#[test]
+fn table_styles_preserve_both_palettes_grid_metrics_and_captured_styles() {
+    fn contract(style: &TableStyle) -> ([Color; 3], [f32; 11]) {
+        (
+            [style.odd_fill, style.even_fill, style.border],
+            [
+                style.border_width,
+                style.left_cell_padding.left,
+                style.left_cell_padding.right,
+                style.left_cell_padding.top,
+                style.left_cell_padding.bottom,
+                style.right_cell_padding.left,
+                style.right_cell_padding.right,
+                style.right_cell_padding.top,
+                style.right_cell_padding.bottom,
+                style.min_row_height,
+                style.right_column_width,
+            ],
+        )
+    }
+    // Fixed logical-pixel contract of the original table default, independent of
+    // implementation constants. Both explicit choices must work in one process.
+    let geometry = [1.0, 8.0, 4.0, 4.0, 4.0, 4.0, 8.0, 4.0, 4.0, 30.0, 300.0];
+    let retained = Appearance::Light.table_style();
+    let captured = contract(&retained);
+    for (appearance, colors) in [
+        (
+            Appearance::Dark,
+            [rgb(18, 18, 18), rgb(11, 11, 11), rgb(64, 64, 64)],
+        ),
+        (
+            Appearance::Light,
+            [rgb(231, 237, 245), rgb(217, 224, 234), rgb(184, 188, 194)],
+        ),
+        (
+            Appearance::Dark,
+            [rgb(18, 18, 18), rgb(11, 11, 11), rgb(64, 64, 64)],
+        ),
+    ] {
+        assert_eq!(contract(&appearance.table_style()), (colors, geometry));
+        assert_eq!(contract(&retained), captured);
+    }
+}
+
+#[test]
+fn explicit_colors_keep_both_palettes_independent() {
+    // Include roles with intentionally different semantics: the best-segment
+    // highlight changes with appearance, while selected text/highlights do not.
+    // These expectations are paint roles, not samples of process-current state.
+    type ColorCase = (fn(Appearance) -> Color, Color, Color);
+    let cases: &[ColorCase] = &[
+        (Appearance::text_color, rgb(238, 238, 238), rgb(32, 39, 51)),
+        (Appearance::selected_text_color, Color::WHITE, Color::WHITE),
+        (
+            Appearance::panel_background_color,
+            rgb(23, 23, 23),
+            rgb(238, 241, 246),
+        ),
+        (
+            Appearance::input_fill_color,
+            rgb(11, 11, 12),
+            rgb(245, 247, 251),
+        ),
+        (
+            Appearance::best_segment_color,
+            rgb(255, 213, 0),
+            rgb(210, 148, 0),
+        ),
+        (
+            Appearance::best_segment_selected_color,
+            rgb(255, 213, 0),
+            rgb(255, 213, 0),
+        ),
+        (
+            Appearance::segmented_fill_top_color,
+            rgb(28, 28, 28),
+            rgb(245, 247, 251),
+        ),
+    ];
+    for &(color, dark, light) in cases {
+        assert_eq!(color(Appearance::Light), light);
+        assert_eq!(color(Appearance::Dark), dark);
+        assert_eq!(color(Appearance::Light), light);
+    }
+}
+
+#[test]
+fn explicit_style_families_and_composition_use_only_the_requested_palette() {
+    for (appearance, text, background, fill, border, muted, input) in [
+        (
+            Appearance::Dark,
+            rgb(238, 238, 238),
+            rgb(23, 23, 23),
+            rgb(26, 26, 26),
+            rgb(64, 64, 64),
+            argb(178, 238, 238, 238),
+            rgb(11, 11, 12),
+        ),
+        (
+            Appearance::Light,
+            rgb(32, 39, 51),
+            rgb(238, 241, 246),
+            rgb(228, 232, 239),
+            rgb(184, 188, 194),
+            rgb(58, 71, 92),
+            rgb(245, 247, 251),
+        ),
+    ] {
+        assert_eq!(appearance.panel_style().background, background);
+        assert_eq!(appearance.panel_style().fill, fill);
+        assert_eq!(appearance.dialog_scroll_style().fill, background);
+        assert_eq!(appearance.card_style().border, border);
+        assert_eq!(appearance.dialog_footer_style().fill, background);
+        assert_eq!(appearance.button_style().colors.text, text);
+        assert_eq!(appearance.dialog_button_style().colors.text, text);
+        assert_eq!(appearance.link_style().colors.text, rgb(50, 114, 241));
+        assert_eq!(appearance.icon_button_style().colors.text, text);
+        assert_eq!(appearance.dropdown_style().colors.fill, input);
+        assert_eq!(appearance.toggle_style().colors.label, text);
+        assert_eq!(
+            appearance.text_input_style(FONT_SIZE_TEXT_BOX).colors.text,
+            text
+        );
+        assert_eq!(
+            appearance.heading_text_style(FONT_SIZE_WINDOW_TITLE).color,
+            text
+        );
+        assert_eq!(appearance.body_text_style().color, text);
+        assert_eq!(appearance.muted_text_style().color, muted);
+        assert_eq!(appearance.segmented_control_style().colors.text, text);
+        assert_eq!(appearance.selectable_list_style().colors.border, border);
+        assert_eq!(appearance.tooltip_style().background, fill);
+        assert_eq!(appearance.color_picker_style().colors.input_fill, input);
+    }
+}
+
+#[test]
+fn explicit_style_snapshots_keep_geometry_and_supplied_font_sizes() {
+    let light = Appearance::Light;
+    let dark = Appearance::Dark;
+    let retained = light.button_style();
+    let other = dark.button_style();
+    assert_ne!(retained.colors.text, other.colors.text);
+    assert_eq!(retained.colors.text, rgb(32, 39, 51));
+
+    // Dimensions are logical pixels. Appearance changes color, while these
+    // layout choices and the caller's font-size bits must remain independent.
+    for appearance in [light, dark, light] {
+        let button = appearance.button_style();
+        assert_eq!((button.min_width, button.min_height), (132.0, 40.0));
+        let dialog = appearance.dialog_button_style();
+        assert_eq!((dialog.min_width, dialog.min_height), (88.0, 32.0));
+        assert_eq!(appearance.icon_button_style().min_width, 40.0);
+        let scroll = appearance.dialog_scroll_style();
+        assert_eq!(scroll.viewport_padding, 0.0);
+        assert_eq!(scroll.scrollbar_width, 10.0);
+        assert_eq!(scroll.scrollbar_gutter, 0.0);
+        assert_eq!(appearance.segmented_control_style().min_height, 30.0);
+        assert_eq!(appearance.color_picker_style().popup_width, 272.0);
+        for size in [
+            FONT_SIZE_HIDDEN,
+            FONT_SIZE_BODY,
+            FONT_SIZE_TEXT_BOX,
+            FONT_SIZE_WINDOW_TITLE,
+            -0.0,
+        ] {
+            assert_eq!(
+                appearance.text_input_style(size).text_font_size.to_bits(),
+                size.to_bits()
+            );
+            assert_eq!(
+                appearance.heading_text_style(size).font_size.to_bits(),
+                size.to_bits()
+            );
+        }
+    }
+    assert_eq!(retained.colors.text, rgb(32, 39, 51));
+}

@@ -3,8 +3,8 @@
 //! Per-control modules own only their existing data contracts and pure operations.
 //! They must not import theme, widgets, text-input behavior or application/runtime
 //! state. The module stays private; controls re-export the original public paths.
-//! Themed Default implementations belong to theme/defaults so palette policy does
-//! not create an upward dependency from this lower vocabulary.
+//! Appearance-dependent styles require explicit construction; this vocabulary has
+//! no themed defaults that could select a palette or introduce an upward dependency.
 
 mod button;
 mod card;
@@ -15,6 +15,7 @@ mod link;
 mod panel;
 mod segmented_control;
 mod selectable_list;
+mod table;
 mod text_block;
 mod text_input;
 mod toggle;
@@ -29,6 +30,7 @@ pub use link::{LinkColors, LinkStyle};
 pub use panel::PanelStyle;
 pub use segmented_control::{SegmentedControlColors, SegmentedControlStyle};
 pub use selectable_list::{SelectableListColors, SelectableListStyle};
+pub use table::TableStyle;
 pub use text_block::{TextBlockAlign, TextBlockStyle};
 pub use text_input::{TextInputColors, TextInputSingleLineAlign, TextInputStyle};
 pub use toggle::{ToggleColors, ToggleStyle};

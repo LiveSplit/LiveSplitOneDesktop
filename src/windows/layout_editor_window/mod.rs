@@ -3,6 +3,9 @@
 //! live in child modules; SharedLayout owns preview/commit/discard storage. Callers
 //! supply live language, keep handles on the UI thread and retain the shared timer
 //! used for comparison/custom-variable options while the layout editor is open.
+//! The outer tree captures styles from the supplied appearance reader, while its
+//! icons read live colors. The same reader reaches rebuilt settings rows;
+//! refreshing settings retains the outer tree and its focus.
 
 use livesplit_core::{
     SharedTimer, layout::editor::State as LayoutEditorState, settings::ImageCache,
@@ -10,6 +13,7 @@ use livesplit_core::{
 use livesplit_gui::{
     FontContext, PopupSourceId,
     skia_safe::Point,
+    theme::AppearanceHandle,
     widgets::{
         ButtonData, ButtonEnabledHandle, Column, PopupMenuEntry, PopupMenuHandle,
         SegmentedControlHandle, SelectableListHandle, SelectableListItem, Table, WidgetSlotHandle,
@@ -68,6 +72,9 @@ pub struct LayoutEditorWindow {
     // lets font settings use the runtime's families during that initial rebuild.
     fonts: Option<FontContext>,
     language: LanguageHandle,
+    // Row reconstruction must keep the originating appearance owner. The reader
+    // has no callbacks/native resources and preserves the existing drop order.
+    appearance: AppearanceHandle,
 }
 
 #[derive(Clone)]
@@ -90,13 +97,14 @@ impl ActionRailHandles {
 }
 
 impl LayoutEditorWindow {
-    /// Open an editor with live application language and its runtime's fonts, or
+    /// Open with live language/appearance and runtime fonts, or
     /// retain configured families before font initialization. Keep it on the UI thread.
     pub fn new(
         shared_layout: SharedLayout,
         timer: SharedTimer,
         fonts: Option<FontContext>,
         language: LanguageHandle,
+        appearance: AppearanceHandle,
     ) -> Self {
         shared_layout.open_editor();
         let action_buttons = ActionRailHandles::new();
@@ -109,13 +117,17 @@ impl LayoutEditorWindow {
             ],
             0,
         );
-        let settings_panel = WidgetSlotHandle::new(Table::new());
+        // Root assembly needs a slot before rebuild_root populates it. Capture
+        // the same owner for its empty border without changing editor open order.
+        let settings_panel =
+            WidgetSlotHandle::new(Table::with_style(appearance.get().table_style()));
         let root = layout_editor_root(
             action_buttons.clone(),
             component_list.clone(),
             settings_tab.clone(),
             settings_panel.clone(),
             language.clone(),
+            appearance.clone(),
         );
 
         let mut window = Self {
@@ -140,6 +152,7 @@ impl LayoutEditorWindow {
             cursor_position: None,
             fonts,
             language,
+            appearance,
         };
         window.rebuild_root();
         window

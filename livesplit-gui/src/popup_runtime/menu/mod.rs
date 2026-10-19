@@ -18,7 +18,10 @@ use winit::{
 };
 
 use super::{PopupSourceId, PopupUpdate, geometry::rect_contains};
-use crate::widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuPopupRequest};
+use crate::{
+    theme::AppearanceHandle,
+    widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuPopupRequest},
+};
 
 pub(super) struct MenuPopup {
     pub(super) request: PopupMenuPopupRequest,
@@ -36,6 +39,9 @@ pub(super) struct MenuPopup {
     // Descendant tooltips measure with this menu's runtime, without acquiring
     // fonts from an unrelated loop. None explicitly disables tooltip measurement.
     fonts: Option<FontContext>,
+    // Tooltip requests snapshot this owner's appearance when they are built.
+    // The runtime supplies the same owner to the separate menu paint boundary.
+    appearance: AppearanceHandle,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -57,7 +63,11 @@ pub(super) enum MenuTooltipTarget {
 }
 
 impl MenuPopup {
-    pub(super) fn new(request: PopupMenuPopupRequest, fonts: Option<FontContext>) -> Self {
+    pub(super) fn new(
+        request: PopupMenuPopupRequest,
+        fonts: Option<FontContext>,
+        appearance: AppearanceHandle,
+    ) -> Self {
         Self {
             screen_position: request.screen_position,
             request,
@@ -72,6 +82,7 @@ impl MenuPopup {
             monitor_bounds: None,
             scale_factor: 1.0,
             fonts,
+            appearance,
         }
     }
 

@@ -1,7 +1,8 @@
 //! About-window content, source-link actions and cached logo drawing.
 //!
 //! Native link launching and icon decoding belong to platform services. Callers
-//! supply a live language handle and retain UI-thread event/layout routing. This
+//! supply a live language handle and captured appearance, retaining UI-thread
+//! event/layout routing. Styles stay construction snapshots. This
 //! widget owns its Skia image; source-link errors remain a separate workflow issue.
 
 use livesplit_gui::FrameRequest;
@@ -12,7 +13,7 @@ use livesplit_gui::{
         AlphaType, Canvas, ColorType, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, Rect,
         SamplingOptions, images,
     },
-    theme::{body_text_style, dialog_button_style, heading_text_style, link_style},
+    theme::Appearance,
     widgets::{
         Align, ButtonData, ButtonWidget, Column, DialogScaffold, HorizontalAlign, LinkWidget, Row,
         TextBlockStyle, TextBlockWidget, VerticalAlign, Widget, WidgetEvent, WidgetMeasure,
@@ -44,9 +45,9 @@ pub struct AboutWindow {
 }
 
 impl AboutWindow {
-    pub fn new(language: LanguageHandle) -> Self {
+    pub fn new(language: LanguageHandle, appearance: Appearance) -> Self {
         Self {
-            root: about_root(language.clone()),
+            root: about_root(language.clone(), appearance),
             initial_focus_applied: false,
             language,
         }
@@ -198,19 +199,24 @@ impl ButtonData for AboutAction {
     }
 }
 
-fn about_root(language: LanguageHandle) -> DialogScaffold<AboutAction> {
+fn about_root(language: LanguageHandle, appearance: Appearance) -> DialogScaffold<AboutAction> {
     DialogScaffold::new(
-        about_body(&language),
+        about_body(&language, appearance),
         Align::new(Row::new().push(ButtonWidget::with_style(
             AboutAction::Close(language),
-            dialog_button_style(),
+            appearance.dialog_button_style(),
         )))
         .horizontal(HorizontalAlign::End)
         .vertical(VerticalAlign::Center),
+        appearance.dialog_scroll_style(),
+        appearance.dialog_footer_style(),
     )
 }
 
-fn about_body(language: &LanguageHandle) -> impl Widget<AboutAction> + use<> {
+fn about_body(
+    language: &LanguageHandle,
+    appearance: Appearance,
+) -> impl Widget<AboutAction> + use<> {
     // Informational text is a construction-time snapshot, while actionable
     // labels remain live. Retaining the tree also retains focus and decoded art.
     let lang = language.get();
@@ -225,7 +231,7 @@ fn about_body(language: &LanguageHandle) -> impl Widget<AboutAction> + use<> {
                     resolve(Label::MainWindowTitle, lang),
                     TextBlockStyle {
                         bold_hint: true,
-                        ..heading_text_style(24.0)
+                        ..appearance.heading_text_style(24.0)
                     },
                 )),
         )
@@ -233,7 +239,7 @@ fn about_body(language: &LanguageHandle) -> impl Widget<AboutAction> + use<> {
             Align::new(LinkWidget::with_style(
                 AboutAction::OpenRepositoryVersion(language.clone()),
                 {
-                    let mut style = link_style();
+                    let mut style = appearance.link_style();
                     style.font_size = 12.0;
                     style
                 },
@@ -244,14 +250,14 @@ fn about_body(language: &LanguageHandle) -> impl Widget<AboutAction> + use<> {
             resolve(Label::AboutDescription, lang),
             TextBlockStyle {
                 wrap: true,
-                ..body_text_style()
+                ..appearance.body_text_style()
             },
         ))
         .push(
             Align::new(LinkWidget::with_style(
                 AboutAction::OpenRepositorySource(language.clone()),
                 {
-                    let mut style = link_style();
+                    let mut style = appearance.link_style();
                     style.font_size = 12.0;
                     style
                 },

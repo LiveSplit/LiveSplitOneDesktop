@@ -40,8 +40,9 @@ pub use main_window::MainWindow;
 pub(crate) use main_window::MainWindowLanguageInputs;
 pub use message_dialog_window::MessageDialogWindow;
 pub use settings_window::SettingsWindow;
-pub(crate) use settings_window::SettingsWindowLanguageInputs;
+pub(crate) use settings_window::{SettingsWindowLanguageInputs, SettingsWindowThemeInputs};
 pub use splits_editor_window::SplitsEditorWindow;
+pub(crate) use splits_editor_window::SplitsEditorWindowUiInputs;
 pub use text_prompt_dialog_window::TextPromptDialogWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);

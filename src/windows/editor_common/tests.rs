@@ -1,0 +1,127 @@
+//! Shared CPU fixtures for retained editor-tab painting and keyboard routing.
+//!
+//! These helpers exercise real widget trees without native windows or preference
+//! publication. Callers own the matching tab handle and synchronize editor state
+//! after local keyboard delivery; native focus and accessibility are separate.
+
+use super::*;
+use livesplit_gui::{
+    FontContext,
+    skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces},
+    widgets::{RenderState, WidgetEvent},
+    winit::{
+        event::{ElementState, KeyEvent},
+        keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+    },
+};
+
+// A roomy logical viewport keeps both editors' tabs visible without native sizing.
+const WIDTH: i32 = 1000;
+const HEIGHT: i32 = 700;
+// Sample inside the fill, away from the focused border, rounded corner and glyphs.
+const FILL_INSET: f32 = 4.0;
+// Canvas translation may round gradient interpolation by one channel value.
+const COLOR_ROUNDING_TOLERANCE: u8 = 1;
+// Readback is one tightly packed RGBA pixel, independent of native N32 order.
+const PIXEL_BYTES: usize = 4;
+
+pub(in crate::windows) fn focus_tabs<Message>(
+    root: &mut impl Widget<Message>,
+    tabs: &SegmentedControlHandle,
+    fonts: &FontContext,
+) {
+    root.layout(fonts, Rect::from_wh(WIDTH as f32, HEIGHT as f32))
+        .expect("the CPU editor tree lays out");
+    assert_eq!(tabs.selected(), 0);
+    assert!(root.focus_first());
+    // All keyboard fields are public in the locked winit revision. Probe the
+    // actual forward focus order: only the tabs can change this shared selection.
+    let right = KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        key_without_modifiers: Key::Named(NamedKey::ArrowRight),
+        logical_key: Key::Named(NamedKey::ArrowRight),
+        text: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+    };
+    loop {
+        root.handle_event(WidgetEvent::KeyboardInput(&right));
+        if tabs.selected() == 1 {
+            assert!(root.has_focus());
+            return;
+        }
+        assert!(
+            root.advance_focus_within(false),
+            "tabs are keyboard reachable"
+        );
+    }
+}
+
+fn pixel(canvas: &Canvas, x: i32, y: i32) -> [u8; 4] {
+    assert!((0..WIDTH).contains(&x) && (0..HEIGHT).contains(&y));
+    let mut rgba = [0; PIXEL_BYTES];
+    assert!(canvas.read_pixels(
+        &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul, None),
+        &mut rgba,
+        PIXEL_BYTES,
+        (x, y),
+    ));
+    rgba
+}
+
+pub(in crate::windows) fn assert_tab_paint<Message>(
+    root: &mut impl Widget<Message>,
+    tabs: &SegmentedControlHandle,
+    fonts: &FontContext,
+    appearance: Appearance,
+) -> (Rect, Vec<[u8; 4]>) {
+    let mut actual = surfaces::raster_n32_premul((WIDTH, HEIGHT))
+        .expect("the small CPU editor surface can be allocated");
+    actual.canvas().clear(Color::TRANSPARENT);
+    root.render(
+        actual.canvas(),
+        fonts,
+        WIDTH as f32,
+        HEIGHT as f32,
+        RenderState::default(),
+    )
+    .expect("the editor renders on a CPU surface");
+    let rect = root.focused_rect().expect("the tabs retain focus");
+    assert_eq!(rect.height(), editor_tabs_style(appearance).min_height);
+
+    // Render the expected supplied style independently of the application tree,
+    // with the same geometry and selection. No global palette is changed.
+    let mut reference = surfaces::raster_n32_premul((WIDTH, HEIGHT))
+        .expect("the small reference surface can be allocated");
+    reference.canvas().clear(Color::TRANSPARENT);
+    let mut control = SegmentedControlWidget::new_with_style(
+        tabs.clone(),
+        Appearance::Dark.segmented_control_style(),
+    )
+    .with_style(editor_tabs_style(appearance));
+    <SegmentedControlWidget as Widget<()>>::focus_first(&mut control);
+    <SegmentedControlWidget as Widget<()>>::layout(&mut control, fonts, rect)
+        .expect("the reference tab control lays out");
+    <SegmentedControlWidget as Widget<()>>::draw(&mut control, reference.canvas(), fonts, false)
+        .expect("the reference tab control draws");
+    let count = tabs.items().len();
+    let mut samples = Vec::with_capacity(count);
+    for index in 0..count {
+        let x =
+            (rect.left + rect.width() * index as f32 / count as f32 + FILL_INSET).floor() as i32;
+        let y = (rect.top + FILL_INSET).floor() as i32;
+        let observed = pixel(actual.canvas(), x, y);
+        let expected = pixel(reference.canvas(), x, y);
+        assert!(
+            observed
+                .into_iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(b) <= COLOR_ROUNDING_TOLERANCE),
+            "segment {index} uses its captured appearance: {observed:?} vs {expected:?}"
+        );
+        samples.push(observed);
+    }
+    (rect, samples)
+}

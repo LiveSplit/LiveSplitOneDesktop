@@ -1,0 +1,19 @@
+//! Table colors, padding and sizing shared by widgets and their layout engine.
+//!
+//! This data lives apart from the widget so layout can depend on the style without
+//! depending on the widget that uses the layout engine. It owns no palette selection,
+//! rendering or layout behavior; callers supply styles and preserve field semantics.
+
+use super::Insets;
+
+#[derive(Clone)]
+pub struct TableStyle {
+    pub odd_fill: skia_safe::Color,
+    pub even_fill: skia_safe::Color,
+    pub border: skia_safe::Color,
+    pub border_width: f32,
+    pub left_cell_padding: Insets,
+    pub right_cell_padding: Insets,
+    pub min_row_height: f32,
+    pub right_column_width: f32,
+}

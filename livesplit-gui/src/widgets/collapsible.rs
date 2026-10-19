@@ -8,7 +8,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::FontContext;
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, Color, Contains, Point, Rect};
+use skia_safe::{Canvas, Contains, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
@@ -61,25 +61,6 @@ pub struct CollapsibleSectionStyle {
     pub content_padding: Insets,
 }
 
-impl Default for CollapsibleSectionStyle {
-    fn default() -> Self {
-        let mut button_style = crate::theme::button_style();
-        button_style.min_width = 0.0;
-
-        Self {
-            button_style,
-            icon_style: IconStyle {
-                size: 16.0,
-                color: Color::WHITE,
-                stroke_width: 2.5,
-                absolute_stroke_width: true,
-            },
-            header_spacing: 8.0,
-            content_padding: Insets::default(),
-        }
-    }
-}
-
 pub struct CollapsibleSection<Message> {
     label: String,
     handle: CollapsibleHandle,
@@ -99,25 +80,6 @@ pub struct CollapsibleSection<Message> {
 }
 
 impl<Message> CollapsibleSection<Message> {
-    pub fn new<H, C>(
-        label: impl Into<String>,
-        handle: CollapsibleHandle,
-        header: H,
-        content: C,
-    ) -> Self
-    where
-        H: Widget<Message> + 'static,
-        C: Widget<Message> + 'static,
-    {
-        Self::with_style(
-            label,
-            handle,
-            header,
-            content,
-            CollapsibleSectionStyle::default(),
-        )
-    }
-
     pub fn with_style<H, C>(
         label: impl Into<String>,
         handle: CollapsibleHandle,

@@ -25,14 +25,11 @@ use winit::{
 
 use super::*;
 #[cfg(target_os = "windows")]
-use crate::widgets::{ColorPickerHandle, ColorPickerStyle, ColorValue};
+use crate::widgets::{ColorPickerHandle, ColorValue};
 use crate::{
     platform::popup::{PopupRole as Role, x11_popup_role},
     text_input::TextInputContextMenuState,
-    widgets::{
-        DropdownHandle, DropdownStyle, PopupMenuHandle, TextInputContextMenuActionSink,
-        TooltipStyle,
-    },
+    widgets::{DropdownHandle, DropdownStyle, PopupMenuHandle, TextInputContextMenuActionSink},
 };
 
 // Distinct logical/desktop coordinates make an accidental coordinate-space swap
@@ -91,7 +88,7 @@ impl Fixture {
                     // depending on font initialization or shaping.
                     style: DropdownStyle {
                         popup_item_height: 1.0,
-                        ..DropdownStyle::default()
+                        ..crate::theme::Appearance::Dark.dropdown_style()
                     },
                     items: Vec::new(),
                     selected: None,
@@ -101,6 +98,7 @@ impl Fixture {
                     native_owner: None,
                 },
                 None,
+                crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
             ),
             Self::Menu | Self::Submenu => PopupWindow::menu(
                 source,
@@ -115,6 +113,7 @@ impl Fixture {
                     is_submenu: matches!(self, Self::Submenu),
                 },
                 None,
+                crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
             ),
             Self::ContextMenu => PopupWindow::text_input_context_menu(
                 source,
@@ -134,7 +133,7 @@ impl Fixture {
                 owner,
                 ColorPickerPopupRequest {
                     handle: ColorPickerHandle::new(ColorValue::new(0.25, 0.5, 0.75, 1.0)),
-                    style: ColorPickerStyle::default(),
+                    style: crate::theme::Appearance::Dark.color_picker_style(),
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
@@ -146,7 +145,7 @@ impl Fixture {
                 owner,
                 TooltipPopupRequest {
                     text: String::new(),
-                    style: TooltipStyle::default(),
+                    style: crate::theme::Appearance::Dark.tooltip_style(),
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,

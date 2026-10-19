@@ -24,4 +24,4 @@ pub(crate) use commands::{
 };
 pub use source::PopupSourceId;
 pub(crate) use update::PopupUpdate;
-pub(crate) use window::PopupWindow;
+pub(crate) use window::{PopupPaintInputs, PopupWindow};

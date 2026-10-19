@@ -24,11 +24,11 @@ use super::{
     },
     geometry::inset_rect,
     table_layout::{TableLayoutCache, compute_table_layout, measure_table_row_heights},
-    table_style::TableStyle,
 };
 use crate::{
     AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_rect_stroke,
+    style_model::TableStyle,
     widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
 };
 
@@ -42,10 +42,6 @@ pub struct Table<Message> {
 }
 
 impl<Message> Table<Message> {
-    pub fn new() -> Self {
-        Self::with_style(TableStyle::default())
-    }
-
     pub fn with_style(style: TableStyle) -> Self {
         Self {
             style,
@@ -74,12 +70,6 @@ impl<Message> Table<Message> {
         self.children.push(label);
         self.children.push(value);
         self
-    }
-}
-
-impl<Message> Default for Table<Message> {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

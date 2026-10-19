@@ -1,8 +1,8 @@
 //! Scrollable dialog-body and footer composition with widget keyboard routing.
 //!
-//! Callers supply localized content and handle emitted messages; native dialog
-//! ownership and close policy remain with the runtime/application. Keep children
-//! and replacement handles on the UI thread and borrow caller-owned fonts.
+//! Callers supply localized content and captured styles, and handle emitted messages.
+//! Native dialog ownership and close policy remain with the runtime/application.
+//! Keep children and replacement handles on the UI thread and borrow caller-owned fonts.
 
 use crate::FrameRequest;
 
@@ -15,11 +15,11 @@ use winit::{
     keyboard::{Key, NamedKey},
 };
 
-use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea, theme};
+use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea};
 
 use super::{
-    Card, Column, Flexible, ScrollPanel, Widget, WidgetEvent, WidgetMeasure, WidgetSlot,
-    WidgetSlotHandle, WidgetUpdate,
+    Card, CardStyle, Column, Flexible, PanelStyle, ScrollPanel, Widget, WidgetEvent, WidgetMeasure,
+    WidgetSlot, WidgetSlotHandle, WidgetUpdate,
 };
 
 pub struct DialogScaffold<Message> {
@@ -28,21 +28,26 @@ pub struct DialogScaffold<Message> {
 }
 
 impl<Message: 'static> DialogScaffold<Message> {
+    /// Retains the supplied body/footer styles with the widget tree. Selecting or
+    /// refreshing appearance belongs to the caller, so composing a dialog cannot
+    /// accidentally observe a different application's preference.
     pub fn new(
         content: impl Widget<Message> + 'static,
         footer: impl Widget<Message> + 'static,
+        scroll_style: PanelStyle,
+        footer_style: CardStyle,
     ) -> Self {
         let footer = WidgetSlotHandle::new(footer);
         Self {
             footer: footer.clone(),
             root: Column::new()
                 .push(
-                    Flexible::new(ScrollPanel::new(theme::dialog_scroll_style(), content))
+                    Flexible::new(ScrollPanel::new(scroll_style, content))
                         .grow(1.0)
                         .shrink(1.0)
                         .min_height(0.0),
                 )
-                .push(dialog_footer(WidgetSlot::new(footer))),
+                .push(dialog_footer(WidgetSlot::new(footer), footer_style)),
         }
     }
 
@@ -51,8 +56,12 @@ impl<Message: 'static> DialogScaffold<Message> {
     }
 }
 
-pub fn dialog_footer<Message>(content: impl Widget<Message> + 'static) -> Card<Message> {
-    Card::with_style(content, theme::dialog_footer_style())
+/// Wraps footer content in caller-supplied chrome without selecting a palette.
+pub fn dialog_footer<Message>(
+    content: impl Widget<Message> + 'static,
+    style: CardStyle,
+) -> Card<Message> {
+    Card::with_style(content, style)
 }
 
 impl<Message> Widget<Message> for DialogScaffold<Message> {

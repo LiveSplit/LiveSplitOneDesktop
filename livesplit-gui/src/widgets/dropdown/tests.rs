@@ -1,0 +1,259 @@
+//! Windowless dropdown constructor compatibility and captured-style behavior.
+//!
+//! These fixtures own independent models, CPU fonts and surfaces. They compare
+//! the explicit constructor with the fluent replacement path without publishing
+//! preferences, opening popups or changing native focus and source identity.
+
+use super::*;
+use crate::theme::Appearance;
+use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
+use winit::keyboard::{KeyLocation, NativeKeyCode, PhysicalKey};
+
+// Bounded logical viewport for authored Unicode values and custom control metrics.
+const WIDTH: i32 = 480;
+const HEIGHT: i32 = 100;
+const ROW_BYTES: usize = WIDTH as usize * 4;
+const INSET: f32 = 8.0;
+const ITEMS: [&str; 3] = ["module.first", "module.選択", "module.last"];
+
+fn custom_style(appearance: Appearance) -> DropdownStyle {
+    let mut style = appearance.dropdown_style();
+    // Logical-pixel metrics distinguish supplied styles from themed defaults.
+    style.padding_x = 13.0;
+    style.padding_y = 7.0;
+    style.min_width = 180.0;
+    style.min_height = 42.0;
+    style.indicator_size = 11.0;
+    style.indicator_gap = 9.0;
+    style.border_width = 1.5;
+    style.focused_border_width = 2.5;
+    style
+}
+
+fn paint(widget: &mut DropdownWidget, fonts: &FontContext) -> Vec<u8> {
+    let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
+        .expect("the bounded dropdown CPU surface allocates");
+    surface.canvas().clear(Color::TRANSPARENT);
+    Widget::<()>::draw(widget, surface.canvas(), fonts, false).expect("the dropdown draws on CPU");
+    let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
+    assert!(surface.canvas().read_pixels(
+        &ImageInfo::new(
+            (WIDTH, HEIGHT),
+            ColorType::RGBA8888,
+            AlphaType::Premul,
+            None,
+        ),
+        &mut pixels,
+        ROW_BYTES,
+        (0, 0),
+    ));
+    pixels
+}
+
+fn tree(widget: &DropdownWidget) -> accesskit::TreeUpdate {
+    let mut builder =
+        AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
+    let mut nodes = Vec::new();
+    Widget::<()>::append_accessibility(widget, &mut builder, &mut Vec::new(), &mut nodes);
+    builder.finish(nodes).into_parts().0
+}
+
+fn assert_same(actual: &mut DropdownWidget, reference: &mut DropdownWidget, fonts: &FontContext) {
+    assert!(
+        paint(actual, fonts) == paint(reference, fonts),
+        "dropdown paint matches the fluent replacement path"
+    );
+    assert_eq!(
+        actual.handle.selected_index(),
+        reference.handle.selected_index()
+    );
+    assert_eq!(actual.placeholder, reference.placeholder);
+    assert_eq!(
+        Widget::<()>::focused_rect(actual),
+        Widget::<()>::focused_rect(reference)
+    );
+    assert_eq!(
+        Widget::<()>::cursor_icon(actual),
+        Widget::<()>::cursor_icon(reference)
+    );
+    assert!(!Widget::<()>::frame_request(actual).animation);
+    let actual_tree = tree(actual);
+    let reference_tree = tree(reference);
+    assert_eq!(actual_tree.focus, reference_tree.focus);
+    assert_eq!(actual_tree.nodes.len(), reference_tree.nodes.len());
+    for ((_, actual), (_, expected)) in actual_tree.nodes.iter().zip(&reference_tree.nodes) {
+        assert_eq!(actual.role(), expected.role());
+        assert_eq!(actual.bounds(), expected.bounds());
+        assert_eq!(actual.value(), expected.value());
+        assert_eq!(actual.placeholder(), expected.placeholder());
+        assert_eq!(actual.has_popup(), expected.has_popup());
+        assert_eq!(actual.is_expanded(), expected.is_expanded());
+    }
+}
+
+fn key(key: NamedKey) -> winit::event::KeyEvent {
+    winit::event::KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        logical_key: Key::Named(key),
+        text: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        key_without_modifiers: Key::Named(key),
+        text_with_all_modifiers: None,
+    }
+}
+
+#[test]
+fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
+    let fonts = FontContext::new(FontMgr::new());
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        for (items, selected) in [(&ITEMS[..], None), (&ITEMS[..], Some(1)), (&[][..], None)] {
+            let mut actual = DropdownWidget::new_with_style(
+                DropdownHandle::new(items.iter().copied(), selected),
+                "module.placeholder",
+                custom_style(appearance),
+            );
+            let mut reference = DropdownWidget::new_with_style(
+                DropdownHandle::new(items.iter().copied(), selected),
+                "module.placeholder",
+                Appearance::Dark.dropdown_style(),
+            )
+            .with_style(custom_style(appearance));
+            let measure = Widget::<()>::measure(&mut actual, &fonts, WIDTH as f32 - INSET * 2.0)
+                .expect("the explicit dropdown measures");
+            let expected =
+                Widget::<()>::measure(&mut reference, &fonts, WIDTH as f32 - INSET * 2.0)
+                    .expect("the replacement dropdown measures");
+            assert_eq!(
+                (measure.width, measure.height),
+                (expected.width, expected.height)
+            );
+            let bounds = Rect::from_xywh(INSET, INSET, measure.width, measure.height);
+            for widget in [&mut actual, &mut reference] {
+                Widget::<()>::layout(widget, &fonts, bounds).expect("the dropdown lays out");
+            }
+            assert_same(&mut actual, &mut reference, &fonts);
+            for widget in [&mut actual, &mut reference] {
+                let update = Widget::<()>::handle_event(
+                    widget,
+                    WidgetEvent::PointerPosition {
+                        position: Point::new(INSET + 1.0, INSET + 1.0),
+                    },
+                );
+                assert!(update.needs_redraw && update.message.is_none());
+                assert!(Widget::<()>::focus_first(widget));
+            }
+            assert_same(&mut actual, &mut reference, &fonts);
+            for named in [
+                NamedKey::ArrowDown,
+                NamedKey::ArrowUp,
+                NamedKey::End,
+                NamedKey::Home,
+            ] {
+                let key = key(named);
+                let actual_update =
+                    Widget::<()>::handle_event(&mut actual, WidgetEvent::KeyboardInput(&key));
+                let expected_update =
+                    Widget::<()>::handle_event(&mut reference, WidgetEvent::KeyboardInput(&key));
+                assert_eq!(actual_update.needs_redraw, expected_update.needs_redraw);
+                assert!(actual_update.message.is_none() && expected_update.message.is_none());
+                assert_same(&mut actual, &mut reference, &fonts);
+            }
+            for widget in [&mut actual, &mut reference] {
+                let target_node = tree(widget)
+                    .nodes
+                    .into_iter()
+                    .find(|(_, node)| node.role() == Role::ComboBox)
+                    .map(|(id, _)| id)
+                    .expect("the laid-out dropdown exposes its accessible node");
+                let update = Widget::<()>::handle_accessibility_action(
+                    widget,
+                    &[],
+                    &ActionRequest {
+                        action: Action::SetValue,
+                        target_tree: accesskit::TreeId::ROOT,
+                        target_node,
+                        data: Some(ActionData::Value(ITEMS[1].into())),
+                    },
+                );
+                assert!(update.message.is_none());
+                assert_eq!(
+                    widget.handle.selected_index(),
+                    (!items.is_empty()).then_some(1)
+                );
+            }
+            assert_same(&mut actual, &mut reference, &fonts);
+            for widget in [&mut actual, &mut reference] {
+                widget.handle.set_items(["module.changed"]);
+                widget.handle.set_selected(Some(0));
+            }
+            assert_same(&mut actual, &mut reference, &fonts);
+        }
+    }
+}
+
+struct ChangingPlaceholder(DropdownHandle);
+
+impl From<ChangingPlaceholder> for String {
+    fn from(placeholder: ChangingPlaceholder) -> Self {
+        // Caller conversion may reenter the model. Constructors must neither
+        // borrow it across conversion nor cache a stale selection before it.
+        placeholder.0.set_selected(Some(1));
+        "module.placeholder".to_owned()
+    }
+}
+
+#[test]
+fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let handle = DropdownHandle::new(ITEMS, Some(0));
+        let placeholder = ChangingPlaceholder(handle.clone());
+        let widget = DropdownWidget::new_with_style(handle, placeholder, custom_style(appearance));
+        assert_eq!(widget.handle.selected_index(), Some(1));
+        assert_eq!(widget.placeholder, "module.placeholder");
+        assert!(widget.layout.is_none());
+        assert!(!widget.focused && !widget.focus_visible && !widget.hovered && !widget.pressed);
+    }
+}
+
+#[test]
+fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
+    let fonts = FontContext::new(FontMgr::new());
+    let handle = DropdownHandle::new(ITEMS, Some(1));
+    let mut widget = DropdownWidget::new_with_style(
+        handle.clone(),
+        "module.placeholder",
+        custom_style(Appearance::Dark),
+    );
+    // A fixed logical rectangle makes retention independent of host font metrics.
+    let bounds = Rect::from_xywh(INSET, INSET, 300.0, 42.0);
+    Widget::<()>::layout(&mut widget, &fonts, bounds).expect("the dropdown lays out");
+    Widget::<()>::focus_first(&mut widget);
+    Widget::<()>::handle_event(
+        &mut widget,
+        WidgetEvent::PointerPosition {
+            position: Point::new(INSET + 1.0, INSET + 1.0),
+        },
+    );
+    widget.pressed = true;
+    let layout = widget.layout.expect("the mounted dropdown retains layout");
+    let cursor = widget.cursor_position;
+    widget = widget
+        .with_style(custom_style(Appearance::Light))
+        .placeholder("module.replacement");
+    let retained = widget.layout.expect("the fluent builders preserve layout");
+    assert_eq!(retained.rect, layout.rect);
+    assert_eq!(retained.text_rect, layout.text_rect);
+    assert_eq!(retained.indicator_rect, layout.indicator_rect);
+    assert_eq!(widget.cursor_position, cursor);
+    assert_eq!(Widget::<()>::focused_rect(&widget), Some(bounds));
+    assert!(widget.focused && widget.focus_visible && widget.hovered && widget.pressed);
+    assert_eq!(widget.placeholder, "module.replacement");
+    assert_eq!(
+        widget.style.colors.fill,
+        Appearance::Light.dropdown_style().colors.fill
+    );
+    handle.set_selected(Some(2));
+    assert_eq!(widget.handle.selected_index(), Some(2));
+}

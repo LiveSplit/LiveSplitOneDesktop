@@ -171,6 +171,7 @@ impl SplitsEditorWindow {
                             widget,
                             &settings_map,
                             self.language.get(),
+                            self.appearance.get(),
                         ));
                     }
                 }
@@ -180,6 +181,7 @@ impl SplitsEditorWindow {
                     widget,
                     &settings_map,
                     self.language.get(),
+                    self.appearance.get(),
                 ));
             }
         }
@@ -225,10 +227,13 @@ impl SplitsEditorWindow {
     pub(in crate::windows::splits_editor_window) fn refresh_auto_splitter_settings_panel(
         &mut self,
     ) {
+        // Replacement captures the owner's current panel styles. Existing text
+        // models retain their own styles and editing history through this call.
         self.auto_splitter_settings.settings_panel.set_child(
             build_auto_splitter_settings_panel_content(
                 &self.auto_splitter_settings,
                 self.language.clone(),
+                self.appearance.get(),
             ),
         );
     }

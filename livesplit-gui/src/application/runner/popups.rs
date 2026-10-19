@@ -53,7 +53,7 @@ impl<A: Application> Runner<A> {
         for command in drain_popup_commands() {
             match command {
                 PopupCommand::Open { popup } => {
-                    let mut popup = popup.into_popup(&self.fonts);
+                    let mut popup = popup.into_popup(&self.fonts, &self.appearance);
                     self.close_popup_if_owner(popup.owner_window_id());
                     let parent_window_handle =
                         self.raw_window_handle_for_window_id(popup.owner_window_id());

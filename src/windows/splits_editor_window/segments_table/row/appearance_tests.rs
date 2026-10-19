@@ -1,0 +1,189 @@
+//! CPU row paint and retained interaction state with explicit owner publishers.
+//!
+//! Fixtures use real core snapshots and input models, without native events or
+//! global preferences. Reference paint isolates the row background from its
+//! unchanged child controls; the caller lays out each retained row only once.
+
+use super::super::appearance_tests::{draw, layout, rasterize};
+use super::*;
+use crate::{
+    localization::LiveLanguage,
+    windows::splits_editor_window::{RunEditorStateExt, segment_row_input_handles_from_values},
+};
+use livesplit_core::{Lang, Run, RunEditor, Segment, settings::ImageCache};
+use livesplit_gui::{
+    PopupSourceId,
+    skia_safe::{Color, FontMgr},
+    theme::{Appearance, LiveAppearance},
+    widgets::PopupMenuHandle,
+};
+use std::{cell::RefCell, rc::Rc};
+
+// Original minimum columns plus one comparison, at the original 30px row height.
+const BOUNDS: Rect = Rect {
+    left: 0.0,
+    top: 0.0,
+    right: 682.0,
+    bottom: 30.0,
+};
+
+fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<SegmentCellChrome>) {
+    let mut run = Run::new();
+    run.push_segment(Segment::new("start"));
+    run.push_segment(Segment::new("editable segment"));
+    let editor = RunEditor::new(run).expect("two segments form a valid run");
+    let state = editor.state(&mut ImageCache::new(), Lang::Japanese);
+    let segment = state.segments().nth(1).expect("the second segment exists");
+    let selected = SelectedSegmentHandle::new(vec![SelectionState::NotSelected; 2]);
+    let inputs = segment_row_input_handles_from_values(segment, selected.clone(), &reader);
+    let name = inputs.name.clone();
+    let (row, _) = SegmentsTableRowWidget::new(
+        SegmentsTableRowData {
+            target: EditorRowTarget::Segment(1),
+            is_indented: true,
+            starts_new_section: false,
+            has_explicit_icon: true,
+            icon: None,
+        },
+        false,
+        selected,
+        TableRowInputs::Segment(inputs),
+        super::super::SegmentIconMenuHandles {
+            menu: PopupMenuHandle::new(Vec::new()),
+            source: PopupSourceId::new(),
+            row: Rc::new(RefCell::new(None)),
+        },
+        LiveLanguage::new(Lang::Japanese).reader(),
+        reader,
+    );
+    (row, name)
+}
+
+#[test]
+fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
+    let fonts = FontContext::new(FontMgr::new());
+    for captured in [Appearance::Dark, Appearance::Light] {
+        let mut owner = LiveAppearance::new(captured);
+        let (mut row, _) = row(owner.reader());
+        layout(&mut row, &fonts, BOUNDS);
+        for appearance in [Appearance::Dark, Appearance::Light, captured] {
+            owner.set(appearance);
+            for selection in [
+                SelectionState::NotSelected,
+                SelectionState::Selected,
+                SelectionState::Active,
+            ] {
+                row.selected_segment
+                    .set_states(vec![SelectionState::NotSelected, selection.clone()]);
+                for (hovered, even, section) in [
+                    (false, false, false),
+                    (false, true, false),
+                    (true, false, false),
+                    (true, true, false),
+                    (false, false, true),
+                    (false, true, true),
+                    (true, false, true),
+                    (true, true, true),
+                ] {
+                    row.hovered = hovered;
+                    row.even = even;
+                    row.row.starts_new_section = section;
+                    // The four original backgrounds define priority independently
+                    // of parity/section; active and selected share one gradient.
+                    let (top, bottom) = match (selection.is_selected_or_active(), hovered, even) {
+                        (true, true, _) => (
+                            appearance.selected_row_hover_top_color(),
+                            appearance.selected_row_hover_bottom_color(),
+                        ),
+                        (true, false, _) => (
+                            appearance.selected_row_top_color(),
+                            appearance.selected_row_bottom_color(),
+                        ),
+                        (false, true, _) => (appearance.hover_row_color(), Color::TRANSPARENT),
+                        (false, false, true) => (appearance.light_row_color(), Color::TRANSPARENT),
+                        (false, false, false) => (appearance.dark_row_color(), Color::TRANSPARENT),
+                    };
+                    let reference = rasterize(|canvas| {
+                        if selection.is_selected_or_active() {
+                            draw_vertical_gradient_rect(canvas, BOUNDS, top, bottom);
+                        } else {
+                            let mut paint = Paint::default();
+                            paint.set_anti_alias(true);
+                            paint.set_color(top);
+                            canvas.draw_rect(BOUNDS, &paint);
+                        }
+                        if section {
+                            let mut paint = Paint::default();
+                            // Original divider alpha on the 0..255 opacity scale.
+                            paint.set_color(appearance.text_color().with_a(70));
+                            canvas.draw_line((0.0, 0.0), (682.0, 0.0), &paint);
+                        }
+                        row.content
+                            .draw(canvas, &fonts, false)
+                            .expect("the unchanged cells draw");
+                    });
+                    assert_eq!(draw(&mut row, &fonts), reference);
+                    assert_eq!(row.rect, BOUNDS);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn publication_preserves_row_gestures_focus_drafts_and_independent_owner_lifetimes() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut owner = LiveAppearance::new(Appearance::Dark);
+    let other = LiveAppearance::new(Appearance::Light);
+    let (mut row, name) = row(owner.reader());
+    let (mut independent, _) = self::row(other.reader());
+    layout(&mut row, &fonts, BOUNDS);
+    layout(&mut independent, &fonts, BOUNDS);
+    let independent_pixels = draw(&mut independent, &fonts);
+    assert!(row.focus_first());
+    name.with_field_mut(|field| {
+        field.input.set_text_and_reset_history(String::new());
+        field.input.insert_text("uncommitted draft");
+        field.input.set_selection(2, 6);
+        *field.data.pending_value.borrow_mut() = Some("queued value".into());
+    });
+    let position = Point::new(100.0, 15.0);
+    let update = row.handle_event(WidgetEvent::PointerPosition { position });
+    assert!(update.message.is_none());
+    let update = row.handle_event(WidgetEvent::ModifiersChanged(ModifiersState::SHIFT));
+    assert!(update.message.is_none());
+    row.pressed = true;
+    let focus = row.focused_rect();
+    let frame = row.frame_request();
+    let dark = draw(&mut row, &fonts);
+    owner.set(Appearance::Light);
+    let light = draw(&mut row, &fonts);
+    assert_ne!(dark, light);
+    owner.set(Appearance::Dark);
+    assert_eq!(draw(&mut row, &fonts), dark);
+    owner.set(Appearance::Light);
+    drop(owner);
+    drop(other);
+    assert_eq!(draw(&mut row, &fonts), light);
+    assert_eq!(draw(&mut independent, &fonts), independent_pixels);
+    assert!(row.hovered && row.pressed && row.has_focus());
+    assert_eq!(row.rect, BOUNDS);
+    assert_eq!(row.cursor_position, position);
+    assert_eq!(row.modifiers, ModifiersState::SHIFT);
+    assert_eq!(row.focused_rect(), focus);
+    assert_eq!(row.frame_request(), frame);
+    assert!(matches!(
+        row.selection_action(),
+        SplitsEditorCommand::SelectSegmentRange(1)
+    ));
+    name.with_field_mut(|field| {
+        assert_eq!(field.input.text(), "uncommitted draft");
+        assert_eq!(field.input.selected_text().as_deref(), Some("comm"));
+        assert_eq!(
+            field.data.pending_value.borrow().as_deref(),
+            Some("queued value")
+        );
+        assert!(field.input.undo());
+        assert_eq!(field.input.text(), "");
+    });
+}

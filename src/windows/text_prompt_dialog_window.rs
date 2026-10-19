@@ -1,7 +1,8 @@
 //! Text-prompt dialog content, editing and submit/cancel routing.
 //!
-//! The application supplies ownership, localized text, live language and native
-//! theme; native resources belong to the runtime. UI-thread callbacks preserve input
+//! The application supplies ownership, localized text, live language, captured
+//! appearance and native theme; native resources belong to the runtime. Styles stay
+//! construction snapshots. UI-thread callbacks preserve input
 //! focus, activation suppression and the prompt's default/cancel semantics.
 
 use livesplit_gui::FrameRequest;
@@ -13,7 +14,7 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     skia_safe::{Canvas, Rect},
     text_input::{TextInput, TextInputStyle},
-    theme::{FONT_SIZE_TEXT_BOX, dialog_button_style, muted_text_style, text_input_style},
+    theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
         Align, ButtonData, ButtonWidget, Column, DialogScaffold, Flexible, HorizontalAlign, Row,
         Spacer, TextBlockWidget, TextInputChrome, TextInputHandle, TextInputWidget, VerticalAlign,
@@ -58,12 +59,13 @@ impl TextPromptDialogWindow {
         owner: WindowKey,
         config: TextPromptDialogConfig,
         language: LanguageHandle,
+        appearance: Appearance,
     ) -> Self {
         let input = TextInputHandle::new(
             TextPromptFieldChrome {
                 label: config.label,
                 placeholder: config.placeholder,
-                style: text_input_style(FONT_SIZE_TEXT_BOX),
+                style: appearance.text_input_style(FONT_SIZE_TEXT_BOX),
             },
             config.default_value,
             false,
@@ -80,6 +82,7 @@ impl TextPromptDialogWindow {
                 config.confirm_label,
                 input,
                 language,
+                appearance,
             ),
             initial_focus_applied: false,
             opened_at: Instant::now(),
@@ -274,11 +277,15 @@ fn text_prompt_dialog_root(
     confirm_label: String,
     input: TextInputHandle<TextPromptFieldChrome>,
     language: LanguageHandle,
+    appearance: Appearance,
 ) -> DialogScaffold<TextPromptDialogAction> {
     DialogScaffold::new(
         Column::new()
             .spacing(12.0)
-            .push(TextBlockWidget::new(description, muted_text_style()))
+            .push(TextBlockWidget::new(
+                description,
+                appearance.muted_text_style(),
+            ))
             .push(TextInputWidget::new(input))
             .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0)),
         Align::new(
@@ -286,15 +293,17 @@ fn text_prompt_dialog_root(
                 .spacing(12.0)
                 .push(ButtonWidget::with_style(
                     TextPromptDialogAction::Confirm(confirm_label),
-                    dialog_button_style(),
+                    appearance.dialog_button_style(),
                 ))
                 .push(ButtonWidget::with_style(
                     TextPromptDialogAction::Cancel(language),
-                    dialog_button_style(),
+                    appearance.dialog_button_style(),
                 )),
         )
         .horizontal(HorizontalAlign::End)
         .vertical(VerticalAlign::Center),
+        appearance.dialog_scroll_style(),
+        appearance.dialog_footer_style(),
     )
 }
 
@@ -324,6 +333,7 @@ mod tests {
                 submit: TextPromptSubmit::AddVariable,
             },
             language.reader(),
+            Appearance::Dark,
         );
         prompt.input.with_field_mut(|field| {
             field.input.select_all();

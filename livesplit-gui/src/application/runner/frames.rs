@@ -283,7 +283,10 @@ impl<A: Application> Runner<A> {
                         width,
                         height,
                         caret_visible,
-                        &self.text_input_menu_labels,
+                        crate::popup_runtime::PopupPaintInputs {
+                            appearance: self.appearance.get(),
+                            text_input_menu_labels: &self.text_input_menu_labels,
+                        },
                     )
                     .map(|()| None)
             })?;

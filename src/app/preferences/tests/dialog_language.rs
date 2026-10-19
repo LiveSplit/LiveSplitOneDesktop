@@ -210,7 +210,10 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         },
     );
     let prompt = WindowKey::new(app.next_dialog_key - 1);
-    let mut about = AboutWindow::new(app.ui_state.language.reader());
+    let mut about = AboutWindow::new(
+        app.ui_state.language.reader(),
+        app.ui_state.appearance.get(),
+    );
     about.handle_event(WidgetEvent::Focused(true));
     let initial_about = tree(&mut about, &fonts);
     let mut other = application(Config::default());

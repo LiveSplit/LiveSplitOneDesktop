@@ -1,6 +1,7 @@
 //! Message/confirmation dialog content and its keyboard/button lifecycle.
 //!
-//! The application supplies ownership, text, live language and native theme.
+//! The application supplies ownership, text, live language, captured appearance
+//! and native theme. Styles remain construction snapshots; language labels stay live.
 //! Native window management remains in the runtime. Callbacks stay on the UI thread
 //! and retain initial activation suppression and default/cancel button semantics.
 
@@ -13,7 +14,7 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     icons::{CIRCLE_QUESTION_MARK_ICON, CIRCLE_X_ICON},
     skia_safe::{Canvas, Rect},
-    theme::{body_text_style, dialog_button_style, text_color},
+    theme::Appearance,
     widgets::{
         Align, ButtonData, ButtonWidget, Column, DialogScaffold, Flexible, HorizontalAlign,
         IconStyle, IconWidget, Row, Spacer, TextBlockStyle, TextBlockWidget, VerticalAlign, Widget,
@@ -71,6 +72,7 @@ impl MessageDialogWindow {
         description: String,
         kind: MessageDialogKind,
         language: LanguageHandle,
+        appearance: Appearance,
     ) -> Self {
         Self::new(
             key,
@@ -84,6 +86,7 @@ impl MessageDialogWindow {
                 cancel_button: Some(0),
             },
             language,
+            appearance,
         )
     }
 
@@ -92,6 +95,7 @@ impl MessageDialogWindow {
         owner: WindowKey,
         config: QuestionDialogConfig,
         language: LanguageHandle,
+        appearance: Appearance,
     ) -> Self {
         Self::new(
             key,
@@ -105,6 +109,7 @@ impl MessageDialogWindow {
                 cancel_button: config.cancel_button,
             },
             language,
+            appearance,
         )
     }
 
@@ -113,6 +118,7 @@ impl MessageDialogWindow {
         owner: WindowKey,
         config: DialogWindowConfig,
         language: LanguageHandle,
+        appearance: Appearance,
     ) -> Self {
         Self {
             key,
@@ -121,7 +127,13 @@ impl MessageDialogWindow {
             buttons: config.buttons.clone(),
             default_button: config.default_button,
             cancel_button: config.cancel_button,
-            root: message_dialog_root(config.description, config.kind, &config.buttons, language),
+            root: message_dialog_root(
+                config.description,
+                config.kind,
+                &config.buttons,
+                language,
+                appearance,
+            ),
             initial_focus_applied: false,
             opened_at: Instant::now(),
         }
@@ -280,6 +292,7 @@ fn message_dialog_root(
     kind: MessageDialogKind,
     buttons: &[DialogButtonConfig],
     language: LanguageHandle,
+    appearance: Appearance,
 ) -> DialogScaffold<DialogButtonAction> {
     let footer =
         buttons
@@ -292,13 +305,13 @@ fn message_dialog_root(
                         label: button.label,
                         language: language.clone(),
                     },
-                    dialog_button_style(),
+                    appearance.dialog_button_style(),
                 ))
             });
 
     DialogScaffold::new(
         Column::new().push(
-            Flexible::new(message_dialog_body(description, kind))
+            Flexible::new(message_dialog_body(description, kind, appearance))
                 .grow(1.0)
                 .shrink(1.0)
                 .min_height(0.0),
@@ -306,18 +319,21 @@ fn message_dialog_root(
         Align::new(footer)
             .horizontal(HorizontalAlign::End)
             .vertical(VerticalAlign::Center),
+        appearance.dialog_scroll_style(),
+        appearance.dialog_footer_style(),
     )
 }
 
 fn message_dialog_body(
     description: String,
     kind: MessageDialogKind,
+    appearance: Appearance,
 ) -> impl Widget<DialogButtonAction> {
     let content = TextBlockWidget::new(
         description,
         TextBlockStyle {
             wrap: true,
-            ..body_text_style()
+            ..appearance.body_text_style()
         },
     );
 
@@ -331,7 +347,7 @@ fn message_dialog_body(
         Row::new()
             .spacing(14.0)
             .vertical_align(VerticalAlign::Start)
-            .push(question_icon())
+            .push(question_icon(appearance))
             .push(Flexible::new(content).grow(1.0).shrink(1.0).min_width(0.0))
     } else {
         // Informational dialogs intentionally stay visually lightweight. Errors
@@ -358,12 +374,12 @@ fn error_icon() -> IconWidget {
         })
 }
 
-fn question_icon() -> IconWidget {
+fn question_icon(appearance: Appearance) -> IconWidget {
     IconWidget::from_definition(&CIRCLE_QUESTION_MARK_ICON)
         .expect("question dialog icon definition should be valid")
         .with_style(IconStyle {
             size: 28.0,
-            color: text_color(),
+            color: appearance.text_color(),
             stroke_width: 2.0,
             absolute_stroke_width: true,
         })

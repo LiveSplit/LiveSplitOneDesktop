@@ -1,10 +1,12 @@
 //! Owns the existing auto-splitter text chrome and handle constructors.
 //! Settings conversion, runtime writes and row layout stay elsewhere. Callers
-//! supply content, placeholders and resolved language and keep handles on the UI
-//! thread. These constructors do not choose preferences or write runtime settings.
+//! supply content, placeholders, resolved language and captured appearance, keeping
+//! handles on the UI thread. Existing models retain that style during value sync
+//! and panel replacement; constructors do not select preferences or write settings.
 
 use livesplit_gui::{
     text_input::{TextInput, TextInputStyle},
+    theme::Appearance,
     widgets::{TextInputChrome, TextInputHandle},
 };
 
@@ -35,21 +37,24 @@ impl TextInputChrome for AutoSplitterSettingTextChrome {
 pub(in crate::windows::splits_editor_window) fn auto_splitter_setting_text_input_handle(
     text: String,
     lang: Lang,
+    appearance: Appearance,
 ) -> TextInputHandle<AutoSplitterSettingTextChrome> {
     auto_splitter_compact_text_input_handle(
         resolve(Label::AutoSplitterDefaultPlaceholder, lang),
         text,
+        appearance,
     )
 }
 
 pub(in crate::windows::splits_editor_window) fn auto_splitter_compact_text_input_handle(
     placeholder: impl Into<String>,
     text: String,
+    appearance: Appearance,
 ) -> TextInputHandle<AutoSplitterSettingTextChrome> {
     TextInputHandle::new(
         AutoSplitterSettingTextChrome {
             placeholder: placeholder.into(),
-            style: auto_splitter_path_input_style(),
+            style: auto_splitter_path_input_style(appearance),
         },
         text,
         false,

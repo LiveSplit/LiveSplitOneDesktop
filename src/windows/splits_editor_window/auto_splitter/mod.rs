@@ -8,7 +8,10 @@ use std::{path::PathBuf, sync::Arc};
 use livesplit_core::auto_splitting::settings::{
     Map as AutoSplitterSettingsMap, Widget as AutoSplitterSettingsWidget,
 };
-use livesplit_gui::widgets::{ButtonEnabledHandle, Card, Column, WidgetSlot, WidgetSlotHandle};
+use livesplit_gui::{
+    theme::Appearance,
+    widgets::{ButtonEnabledHandle, Card, Column, WidgetSlot, WidgetSlotHandle},
+};
 
 use super::SplitsEditorAction;
 pub(super) use binding::AutoSplitterSettingBinding;
@@ -88,11 +91,13 @@ impl AutoSplitterSettingsSyncResult {
 pub(super) fn build_auto_splitter_editor_content(
     settings_panel: WidgetSlotHandle<SplitsEditorAction>,
     catalog: &super::catalog::AutoSplitterSelection,
+    appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
     super::build_scrollable_splits_editor_tab(
         Column::new()
             .spacing(16.0)
             .push(catalog.build())
             .push(WidgetSlot::new(settings_panel)),
+        appearance,
     )
 }

@@ -4,10 +4,7 @@
 //! Each test uses its own UI-thread queue and consumes its complete snapshot.
 
 use super::*;
-use crate::widgets::{
-    DropdownHandle, DropdownStyle, PopupMenuEntry, PopupMenuHandle, TooltipPopupRequest,
-    TooltipStyle,
-};
+use crate::widgets::{DropdownHandle, PopupMenuEntry, PopupMenuHandle, TooltipPopupRequest};
 use skia_safe::Point;
 use winit::dpi::PhysicalPosition;
 
@@ -26,7 +23,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         owner,
         DropdownPopupRequest {
             handle: handle.clone(),
-            style: DropdownStyle::default(),
+            style: crate::theme::Appearance::Dark.dropdown_style(),
             items: handle.items(),
             selected: handle.selected_index(),
             logical_position: Point::new(2.0, 3.0),
@@ -55,7 +52,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         owner,
         TooltipPopupRequest {
             text: String::from("fixture.tooltip"),
-            style: TooltipStyle::default(),
+            style: crate::theme::Appearance::Dark.tooltip_style(),
             logical_position: Point::new(6.0, 7.0),
             screen_position: PhysicalPosition::new(60, 70),
             logical_width: 80.0,
@@ -121,6 +118,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
     ));
 
     let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let appearance = crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader();
     let expected = [
         Some((&dropdown_source, owner)),
         None,
@@ -129,7 +127,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
     ];
     for (command, expected) in snapshot.into_iter().zip(expected) {
         if let PopupCommand::Open { popup } = command {
-            let popup = popup.into_popup(&fonts);
+            let popup = popup.into_popup(&fonts, &appearance);
             let (source, owner) =
                 expected.expect("each fixture open has an expected source and owner");
             assert!(popup.source_matches(source));

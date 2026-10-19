@@ -37,7 +37,8 @@ pub fn run() -> GuiResult<()> {
     // managed installation directory. Reopened editors receive clones.
     let app = LiveSplitOne::new(PreparationGate::new());
     let text_input_menu_labels = app.ui_state.text_input_menu_labels.clone();
-    run_application(app, text_input_menu_labels)
+    let appearance = app.ui_state.appearance.reader();
+    run_application(app, text_input_menu_labels, appearance)
 }
 
 // Each application owns its live selection, including previews that have not
@@ -53,6 +54,9 @@ struct AppUiState {
     system_theme: Option<Theme>,
     startup_hardware_acceleration: bool,
     text_input_menu_labels: livesplit_gui::text_input::TextInputContextMenuLabelsHandle,
+    // Only this preference owner publishes. Runtime readers retain the derived
+    // value without retaining the application or its window resources.
+    appearance: livesplit_gui::theme::LiveAppearance,
 }
 
 // AppBootstrap keeps startup sequencing in one place: load config, derive the

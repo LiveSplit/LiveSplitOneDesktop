@@ -6,6 +6,8 @@
 //! child widgets receive localized labels and caller-provided content, and retain
 //! their UI-thread handles for value extraction.
 //! Callers resolve Automatic before assembly; rows never choose a language.
+//! Custom hotkey/image buttons retain the caller's appearance reader for live
+//! painting; ordinary row styles capture the caller's resolved appearance.
 
 mod background;
 mod binding;
@@ -19,6 +21,11 @@ mod signature;
 mod text;
 mod toggle_visibility;
 mod tooltip_label;
+
+#[cfg(test)]
+mod appearance_tests;
+#[cfg(test)]
+mod snapshot_tests;
 
 use livesplit_core::{
     Lang, TimingMethod,
@@ -44,10 +51,7 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     skia_safe::{Canvas, Color, Paint, Point, Rect},
     text_input::{TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStyle},
-    theme::{
-        FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, body_text_style, dropdown_style, muted_text_color,
-        muted_text_style, text_color, text_input_style, toggle_style, tooltip_style,
-    },
+    theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN},
     widgets::{
         Align, ButtonProps, ButtonVisualState, ColorPickerHandle, ColorPickerWidget, ColorValue,
         Column, DropdownHandle, DropdownWidget, Flexible, HorizontalAlign, IconStyle, IconWidget,
@@ -67,7 +71,7 @@ use crate::{
     localization::{Label, resolve},
 };
 
-use super::editor_common::{TRASH_ICON, compact_editor_footer_button_style};
+use super::editor_common::TRASH_ICON;
 use dropdown_selection_visibility::DropdownSelectionVisibility;
 use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
 use image_select_button::{ImageSelectButtonHandle, ImageSelectButtonWidget};
@@ -83,6 +87,25 @@ pub(super) use text::{SettingTextChrome, TextSettingKind};
 pub(super) struct BuiltSettingsPanel<Message> {
     pub(super) panel: Table<Message>,
     pub(super) bindings: Vec<SettingBinding>,
+}
+
+/// Row styles are snapshots, while custom buttons already observe live colors.
+/// Keep both inputs explicit so a row rebuild cannot freeze those buttons or make
+/// cached controls change during painting. This borrows no window or runtime.
+pub(super) struct SettingsPanelAppearance<'a> {
+    captured: Appearance,
+    live: &'a AppearanceHandle,
+}
+
+impl<'a> SettingsPanelAppearance<'a> {
+    /// Sample once before row construction; readers cloned into live buttons
+    /// continue observing their owner independently of this captured value.
+    pub(super) fn capture(live: &'a AppearanceHandle) -> Self {
+        Self {
+            captured: live.get(),
+            live,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -106,18 +129,19 @@ pub(super) fn build_settings_panel<Message: Clone + 'static>(
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
     lang: Lang,
     context: &SettingsUiContext<'_>,
+    appearance: SettingsPanelAppearance<'_>,
 ) -> BuiltSettingsPanel<Message> {
     let mut bindings = Vec::new();
-    let mut content = Table::new();
+    let mut content = Table::with_style(appearance.captured.table_style());
 
     if description.fields.is_empty() {
         content = content.push_row(
             Align::new(TextBlockWidget::new(
                 tr(Label::NoSettingsAvailable, lang),
-                value_text_style(),
+                value_text_style(appearance.captured),
             ))
             .vertical(VerticalAlign::Center),
-            empty_setting_value_cell(),
+            empty_setting_value_cell(appearance.captured),
         );
     } else {
         for (index, field) in description.fields.iter().enumerate() {
@@ -128,6 +152,7 @@ pub(super) fn build_settings_panel<Message: Clone + 'static>(
                 hotkey_display_resolver.clone(),
                 lang,
                 context,
+                &appearance,
             );
             content = content.push_row_boxed(row.label, row.value);
             if let Some(binding) = binding {

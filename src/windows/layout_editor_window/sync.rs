@@ -15,7 +15,8 @@ use super::{
     menu::build_add_component_menu_entries,
 };
 use crate::windows::settings_table::{
-    SettingsPanelSignature, SettingsUiContext, build_settings_panel, settings_panel_signature,
+    SettingsPanelAppearance, SettingsPanelSignature, SettingsUiContext, build_settings_panel,
+    settings_panel_signature,
 };
 
 impl LayoutEditorWindow {
@@ -54,6 +55,7 @@ impl LayoutEditorWindow {
                 custom_variables: &self.add_component_custom_variables,
                 fonts: self.fonts.as_ref(),
             },
+            SettingsPanelAppearance::capture(&self.appearance),
         );
         self.setting_bindings = settings_panel.bindings;
         self.settings_panel.set_child(settings_panel.panel);

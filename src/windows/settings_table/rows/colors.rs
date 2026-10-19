@@ -13,21 +13,19 @@ use super::super::background::{
 };
 use super::super::text::setting_text_input_handle;
 use super::super::{
-    ColorPickerHandle, ColorPickerWidget, Column, DropdownHandle, DropdownSelectionVisibility,
+    AppearanceHandle, ColorPickerHandle, Column, DropdownHandle, DropdownSelectionVisibility,
     Flexible, ImageId, ImageSelectButtonHandle, ImageSelectButtonWidget, Label, Lang, Row,
     SettingBinding, SettingsColor, SettingsDeltaGradient, SettingsGradient,
     SettingsLayoutBackground, SettingsListGradient, TextInputWidget, TextSettingKind, ToggleHandle,
-    ToggleVisibility, ToggleWidget, VerticalAlign, toggle_style, tr,
+    ToggleVisibility, ToggleWidget, VerticalAlign, tr,
 };
 use super::{
-    SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant, font_option_row,
-    setting_row_widgets, setting_value_cell,
+    SettingRow, SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant,
+    font_option_row, setting_value_cell,
 };
 
 pub(super) fn build_gradient_row<Message: 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: SettingsGradient,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
@@ -47,34 +45,33 @@ pub(super) fn build_gradient_row<Message: 'static>(
 
     let control = Column::new()
         .spacing(0.0)
-        .push(dropdown_only_variant(lang, kind.clone(), &[0]))
+        .push(dropdown_only_variant(row, lang, kind.clone(), &[0]))
         .push(dropdown_trailing_variant(
+            row,
             lang,
             kind.clone(),
             &[1],
-            ColorPickerWidget::new(primary_handle.clone(), tr(Label::GradientColor, lang)),
+            row.color_picker(primary_handle.clone(), tr(Label::GradientColor, lang)),
         ))
         .push(dropdown_trailing_variant(
+            row,
             lang,
             kind.clone(),
             &[2, 3],
             Row::new()
                 .spacing(10.0)
                 .vertical_align(VerticalAlign::Center)
-                .push(ColorPickerWidget::new(
-                    primary_handle.clone(),
-                    tr(Label::GradientColor, lang),
-                ))
-                .push(ColorPickerWidget::new(
+                .push(row.color_picker(primary_handle.clone(), tr(Label::GradientColor, lang)))
+                .push(row.color_picker(
                     secondary_handle.clone(),
                     tr(Label::GradientSecondaryColor, lang),
                 )),
         ));
 
     (
-        setting_row_widgets(label, tooltip, setting_value_cell(control)),
+        row.widgets(setting_value_cell(control)),
         Some(SettingBinding::Gradient {
-            index,
+            index: row.index,
             kind,
             primary: primary_handle,
             secondary: secondary_handle,
@@ -83,9 +80,7 @@ pub(super) fn build_gradient_row<Message: 'static>(
 }
 
 pub(super) fn build_list_gradient_row<Message: 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: SettingsListGradient,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
@@ -99,37 +94,39 @@ pub(super) fn build_list_gradient_row<Message: 'static>(
 
     let control = Column::new()
         .spacing(0.0)
-        .push(dropdown_only_variant(lang, kind.clone(), &[0]))
+        .push(dropdown_only_variant(row, lang, kind.clone(), &[0]))
         .push(dropdown_trailing_variant(
+            row,
             lang,
             kind.clone(),
             &[1],
-            ColorPickerWidget::new(
+            row.color_picker(
                 primary_handle.clone(),
                 tr(Label::ListGradientPrimaryColor, lang),
             ),
         ))
         .push(dropdown_trailing_variant(
+            row,
             lang,
             kind.clone(),
             &[2, 3, 4],
             Row::new()
                 .spacing(10.0)
                 .vertical_align(VerticalAlign::Center)
-                .push(ColorPickerWidget::new(
+                .push(row.color_picker(
                     primary_handle.clone(),
                     tr(Label::ListGradientPrimaryColor, lang),
                 ))
-                .push(ColorPickerWidget::new(
+                .push(row.color_picker(
                     secondary_handle.clone(),
                     tr(Label::ListGradientSecondaryColor, lang),
                 )),
         ));
 
     (
-        setting_row_widgets(label, tooltip, setting_value_cell(control)),
+        row.widgets(setting_value_cell(control)),
         Some(SettingBinding::ListGradient {
-            index,
+            index: row.index,
             kind,
             primary: primary_handle,
             secondary: secondary_handle,
@@ -138,9 +135,7 @@ pub(super) fn build_list_gradient_row<Message: 'static>(
 }
 
 pub(super) fn build_delta_gradient_row<Message: 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: SettingsDeltaGradient,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
@@ -154,37 +149,44 @@ pub(super) fn build_delta_gradient_row<Message: 'static>(
 
     let control = Column::new()
         .spacing(0.0)
-        .push(dropdown_only_variant(lang, kind.clone(), &[0, 4, 5, 6]))
+        .push(dropdown_only_variant(
+            row,
+            lang,
+            kind.clone(),
+            &[0, 4, 5, 6],
+        ))
         .push(dropdown_trailing_variant(
+            row,
             lang,
             kind.clone(),
             &[1],
-            ColorPickerWidget::new(
+            row.color_picker(
                 primary_handle.clone(),
                 tr(Label::DeltaGradientPrimaryColor, lang),
             ),
         ))
         .push(dropdown_trailing_variant(
+            row,
             lang,
             kind.clone(),
             &[2, 3],
             Row::new()
                 .spacing(10.0)
                 .vertical_align(VerticalAlign::Center)
-                .push(ColorPickerWidget::new(
+                .push(row.color_picker(
                     primary_handle.clone(),
                     tr(Label::DeltaGradientPrimaryColor, lang),
                 ))
-                .push(ColorPickerWidget::new(
+                .push(row.color_picker(
                     secondary_handle.clone(),
                     tr(Label::DeltaGradientSecondaryColor, lang),
                 )),
         ));
 
     (
-        setting_row_widgets(label, tooltip, setting_value_cell(control)),
+        row.widgets(setting_value_cell(control)),
         Some(SettingBinding::DeltaGradient {
-            index,
+            index: row.index,
             kind,
             primary: primary_handle,
             secondary: secondary_handle,
@@ -193,11 +195,10 @@ pub(super) fn build_delta_gradient_row<Message: 'static>(
 }
 
 pub(super) fn build_layout_background_row<Message: 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: SettingsLayoutBackground<ImageId>,
     lang: Lang,
+    appearance: &AppearanceHandle,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let kind = DropdownHandle::new(
         LayoutBackgroundSettingKind::labels(lang),
@@ -211,64 +212,73 @@ pub(super) fn build_layout_background_row<Message: 'static>(
         layout_background_percentage(value, LayoutBackgroundPercentageField::Brightness),
         "",
         TextSettingKind::UInt,
+        row.appearance,
     );
     let opacity_handle = setting_text_input_handle(
         layout_background_percentage(value, LayoutBackgroundPercentageField::Opacity),
         "",
         TextSettingKind::UInt,
+        row.appearance,
     );
     let blur_handle = setting_text_input_handle(
         layout_background_percentage(value, LayoutBackgroundPercentageField::Blur),
         "",
         TextSettingKind::UInt,
+        row.appearance,
     );
 
     let top_row = Column::new()
         .spacing(0.0)
-        .push(dropdown_only_variant(lang, kind.clone(), &[0]))
+        .push(dropdown_only_variant(row, lang, kind.clone(), &[0]))
         .push(dropdown_trailing_variant(
+            row,
             lang,
             kind.clone(),
             &[1],
-            ColorPickerWidget::new(
+            row.color_picker(
                 primary_handle.clone(),
                 tr(Label::BackgroundPrimaryColor, lang),
             ),
         ))
         .push(dropdown_trailing_variant(
+            row,
             lang,
             kind.clone(),
             &[2, 3],
             Row::new()
                 .spacing(10.0)
                 .vertical_align(VerticalAlign::Center)
-                .push(ColorPickerWidget::new(
+                .push(row.color_picker(
                     primary_handle.clone(),
                     tr(Label::BackgroundPrimaryColor, lang),
                 ))
-                .push(ColorPickerWidget::new(
+                .push(row.color_picker(
                     secondary_handle.clone(),
                     tr(Label::BackgroundSecondaryColor, lang),
                 )),
         ))
         .push(dropdown_trailing_variant(
+            row,
             lang,
             kind.clone(),
             &[4],
-            ImageSelectButtonWidget::new(image_handle.clone(), lang),
+            ImageSelectButtonWidget::new(image_handle.clone(), lang, appearance.clone()),
         ));
 
     let image_controls = Column::new()
         .spacing(6.0)
         .push(font_option_row(
+            row,
             tr(Label::Brightness, lang),
             TextInputWidget::new(brightness_handle.clone()),
         ))
         .push(font_option_row(
+            row,
             tr(Label::Opacity, lang),
             TextInputWidget::new(opacity_handle.clone()),
         ))
         .push(font_option_row(
+            row,
             tr(Label::Blur, lang),
             TextInputWidget::new(blur_handle.clone()),
         ));
@@ -283,9 +293,9 @@ pub(super) fn build_layout_background_row<Message: 'static>(
         ));
 
     (
-        setting_row_widgets(label, tooltip, setting_value_cell(control)),
+        row.widgets(setting_value_cell(control)),
         Some(SettingBinding::LayoutBackground {
-            index,
+            index: row.index,
             kind,
             primary: primary_handle,
             secondary: secondary_handle,
@@ -298,9 +308,7 @@ pub(super) fn build_layout_background_row<Message: 'static>(
 }
 
 pub(super) fn build_color_row<Message: Clone + 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: Option<SettingsColor>,
     optional: bool,
     apply_message: Message,
@@ -314,30 +322,34 @@ pub(super) fn build_color_row<Message: Clone + 'static>(
             .spacing(10.0)
             .vertical_align(VerticalAlign::Center)
             .push(
-                ToggleWidget::<Message>::new("", enabled.clone())
-                    .with_style(toggle_style())
-                    .with_message(apply_message),
+                ToggleWidget::<Message>::new_with_style(
+                    "",
+                    enabled.clone(),
+                    row.appearance.toggle_style(),
+                )
+                .with_message(apply_message),
             );
         control = control.push(ToggleVisibility::new(
-            Flexible::new(ColorPickerWidget::new(handle.clone(), label)).grow(1.0),
+            Flexible::new(row.color_picker(handle.clone(), row.label)).grow(1.0),
             enabled.clone(),
         ));
         (
-            setting_row_widgets(label, tooltip, setting_value_cell(control)),
+            row.widgets(setting_value_cell(control)),
             Some(SettingBinding::OptionalColor {
-                index,
+                index: row.index,
                 enabled,
                 handle,
             }),
         )
     } else {
         (
-            setting_row_widgets(
-                label,
-                tooltip,
-                setting_value_cell(ColorPickerWidget::new(handle.clone(), label)),
-            ),
-            Some(SettingBinding::Color { index, handle }),
+            row.widgets(setting_value_cell(
+                row.color_picker(handle.clone(), row.label),
+            )),
+            Some(SettingBinding::Color {
+                index: row.index,
+                handle,
+            }),
         )
     }
 }

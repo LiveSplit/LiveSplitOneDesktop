@@ -32,24 +32,28 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
             "game.placeholder",
             "original.game".into(),
             false,
+            Appearance::Dark,
         ),
         category_name: metadata_text_input_handle(
             "field.category",
             "category.placeholder",
             "  authored.カテゴリー  ".into(),
             false,
+            Appearance::Dark,
         ),
         offset: metadata_text_input_handle(
             "field.offset",
             "offset.placeholder",
             "0:00".into(),
             true,
+            Appearance::Dark,
         ),
         attempts: metadata_text_input_handle(
             "field.attempts",
             "attempts.placeholder",
             "17".into(),
             true,
+            Appearance::Dark,
         ),
     };
     const DRAFT: &str = "  uncommitted.ゲーム <tag>  ";
@@ -68,6 +72,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                 PopupSourceId::new(),
                 inputs.clone(),
                 lang,
+                Appearance::Dark,
             );
             let tree = content_tree(&mut content, &fonts);
             assert_eq!(
@@ -111,6 +116,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
     let rows = [variable_row_input_handles_from_values(
         NAME,
         "original.value",
+        Appearance::Dark,
     )];
     rows[0].value.with_field_mut(|field| {
         field.input.select_all();
@@ -120,6 +126,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
         let mut empty = build_variables_editor_content(
             &[],
             crate::localization::LiveLanguage::new(lang).reader(),
+            &livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
         );
         let empty_tree = content_tree(&mut empty, &fonts);
         assert!(
@@ -131,6 +138,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
         let mut content = build_variables_editor_content(
             &rows,
             crate::localization::LiveLanguage::new(lang).reader(),
+            &livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
         );
         let tree = content_tree(&mut content, &fonts);
         assert!(

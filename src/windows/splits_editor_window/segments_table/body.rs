@@ -4,11 +4,14 @@
 //! presentation row positions are kept separate from those semantic identities.
 //! The caller's UI-thread language reader travels with emitted widget actions;
 //! cloning it occurs only during construction or event delivery, never drawing.
+//! The owner appearance reader travels to row construction/painting only, not
+//! event routing; cloning it is bounded by the number of constructed rows.
 
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Point, Rect},
+    theme::AppearanceHandle,
     widgets::{
         Column, Widget, WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate,
     },
@@ -52,6 +55,7 @@ impl SegmentsTableBodyWidget {
         selected_segment: SelectedSegmentHandle,
         segment_icon_menu: super::SegmentIconMenuHandles,
         language: LanguageHandle,
+        appearance: AppearanceHandle,
     ) -> Self {
         let mut root = Column::new().spacing(0.0);
         let mut row_handles = Vec::with_capacity(data.rows.len());
@@ -73,6 +77,7 @@ impl SegmentsTableBodyWidget {
                 },
                 segment_icon_menu.clone(),
                 language.clone(),
+                appearance.clone(),
             );
             let row_handle = WidgetSlotHandle::new(row_widget);
             root = root.push(WidgetSlot::new(row_handle.clone()));

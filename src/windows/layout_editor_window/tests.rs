@@ -8,6 +8,7 @@ use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
 use livesplit_gui::{
     accesskit::{Action, ActionRequest, Role, TreeId},
     skia_safe::FontMgr,
+    theme::{Appearance, LiveAppearance},
     winit::dpi::LogicalSize,
 };
 
@@ -18,6 +19,14 @@ use crate::{
 };
 
 pub(super) fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEditorWindow {
+    window_with_appearance(language, fonts, Appearance::Dark)
+}
+
+fn window_with_appearance(
+    language: &LiveLanguage,
+    fonts: &FontContext,
+    appearance: Appearance,
+) -> LayoutEditorWindow {
     let mut run = Run::new();
     run.push_segment(Segment::new("fixture.segment"));
     let timer = Timer::new(run)
@@ -31,7 +40,70 @@ pub(super) fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEdit
         timer,
         Some(fonts.clone()),
         language.reader(),
+        LiveAppearance::new(appearance).reader(),
     )
+}
+
+#[test]
+fn tab_colors_capture_the_owner_and_retain_keyboard_selection_and_focus() {
+    use crate::windows::editor_common::tests::{assert_tab_paint, focus_tabs};
+    use livesplit_gui::{theme::LiveAppearance, widgets::WidgetUpdate};
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::English);
+    let mut appearance = LiveAppearance::new(Appearance::Dark);
+    let mut editor = window_with_appearance(&language, &fonts, appearance.get());
+    focus_tabs(&mut editor.root, &editor.settings_tab, &fonts);
+    editor.apply_non_action_update(WidgetUpdate::none(), true);
+    let captured = assert_tab_paint(
+        &mut editor.root,
+        &editor.settings_tab,
+        &fonts,
+        Appearance::Dark,
+    );
+    appearance.set(Appearance::Light);
+    editor.theme_changed();
+    assert_eq!(editor.settings_tab.selected(), 1);
+    assert_eq!(
+        assert_tab_paint(
+            &mut editor.root,
+            &editor.settings_tab,
+            &fonts,
+            Appearance::Dark
+        ),
+        captured
+    );
+    let mut fresh = window_with_appearance(&language, &fonts, appearance.get());
+    focus_tabs(&mut fresh.root, &fresh.settings_tab, &fonts);
+    fresh.apply_non_action_update(WidgetUpdate::none(), true);
+    let light = assert_tab_paint(
+        &mut fresh.root,
+        &fresh.settings_tab,
+        &fonts,
+        Appearance::Light,
+    );
+    assert_eq!(captured.0, light.0);
+    assert_ne!(captured.1, light.1);
+    appearance.set(Appearance::Dark);
+    fresh.theme_changed();
+    assert_eq!(fresh.settings_tab.selected(), 1);
+    assert_eq!(
+        assert_tab_paint(
+            &mut fresh.root,
+            &fresh.settings_tab,
+            &fonts,
+            Appearance::Light
+        ),
+        light
+    );
+    assert_eq!(
+        assert_tab_paint(
+            &mut editor.root,
+            &editor.settings_tab,
+            &fonts,
+            Appearance::Dark
+        ),
+        captured
+    );
 }
 
 #[test]

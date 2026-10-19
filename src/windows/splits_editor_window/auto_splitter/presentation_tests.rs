@@ -102,7 +102,11 @@ fn filter_projection_uses_supplied_language_and_preserves_authored_and_technical
 #[test]
 fn file_input_construction_preserves_text_and_uses_the_supplied_placeholder_language() {
     for &lang in SUPPORTED_LANGUAGES {
-        let input = auto_splitter_setting_text_input_handle("  fixture.dat  ".into(), lang);
+        let input = auto_splitter_setting_text_input_handle(
+            "  fixture.dat  ".into(),
+            lang,
+            livesplit_gui::theme::Appearance::Dark,
+        );
         input.with_field_mut(|field| {
             assert_eq!(
                 field.data.placeholder(),
@@ -126,9 +130,16 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
     let nested_heading = CollapsibleHandle::new(true);
     let choice = DropdownHandle::new(["module.選択A", "module.β"], None);
     let toggle = ToggleHandle::new(true);
-    let file = auto_splitter_setting_text_input_handle("fixture.dat".into(), Lang::English);
-    let text =
-        auto_splitter_compact_text_input_handle("module.placeholder", "  module.value  ".into());
+    let file = auto_splitter_setting_text_input_handle(
+        "fixture.dat".into(),
+        Lang::English,
+        livesplit_gui::theme::Appearance::Dark,
+    );
+    let text = auto_splitter_compact_text_input_handle(
+        "module.placeholder",
+        "  module.value  ".into(),
+        livesplit_gui::theme::Appearance::Dark,
+    );
     let mut settings = AutoSplitterSettingsEditor::new(Some("fixture.wasm".into()));
     settings.bindings = vec![
         AutoSplitterSettingBinding::Title {
@@ -193,6 +204,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         let mut panel = build_auto_splitter_settings_panel_content(
             &settings,
             crate::localization::LiveLanguage::new(lang).reader(),
+            livesplit_gui::theme::Appearance::Dark,
         );
         panel
             .layout(&fonts, bounds)
@@ -239,6 +251,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
     let mut panel = build_auto_splitter_settings_panel_content(
         &settings,
         crate::localization::LiveLanguage::new(Lang::German).reader(),
+        livesplit_gui::theme::Appearance::Dark,
     );
     panel
         .layout(&fonts, bounds)

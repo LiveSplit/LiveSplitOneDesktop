@@ -1,0 +1,342 @@
+//! Windowless tooltip construction, child forwarding and deadline compatibility.
+//!
+//! Fixtures own CPU fonts/surfaces and UI-thread observations. They settle hover
+//! clocks explicitly, publish no preferences or popup effects and create no native
+//! windows. Native request ownership and focus policy belong to the runtime.
+
+use super::*;
+use crate::{
+    theme::Appearance,
+    widgets::{ToggleHandle, ToggleWidget},
+};
+use accesskit::{Action, ActionRequest, Role};
+use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
+use std::{cell::Cell, rc::Rc};
+use winit::{
+    event::ElementState,
+    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+};
+
+// Bounded logical viewport and child bounds keep paint fixtures small and avoid
+// platform-dependent preferred child sizes changing their placement.
+const WIDTH: i32 = 480;
+const HEIGHT: i32 = 100;
+const ROW_BYTES: usize = WIDTH as usize * 4;
+const INSET: f32 = 8.0;
+const CHILD_WIDTH: f32 = 300.0;
+const CHILD_HEIGHT: f32 = 42.0;
+// Distinct delays expose accidental default substitution and deadline ordering.
+const HOVER_DELAY: Duration = Duration::from_millis(80);
+const SHORT_DELAY: Duration = Duration::from_millis(20);
+const CHILD_DELAY: Duration = Duration::from_millis(10);
+const LATE_CHILD_DELAY: Duration = Duration::from_millis(200);
+const MESSAGE: u8 = 7;
+
+fn bounds() -> Rect {
+    Rect::from_xywh(INSET, INSET, CHILD_WIDTH, CHILD_HEIGHT)
+}
+
+fn style(appearance: Appearance) -> TooltipStyle {
+    let mut style = appearance.tooltip_style();
+    // Logical-pixel metrics exercise captured tooltip measurement and wrapping.
+    style.delay = HOVER_DELAY;
+    style.font_size = 17.0;
+    style.max_width = 230.0;
+    style.padding_x = 13.0;
+    style.padding_y = 7.0;
+    style.offset_y = 9.0;
+    style
+}
+
+fn child(appearance: Appearance) -> ToggleWidget<u8> {
+    let mut style = appearance.toggle_style();
+    // Child activation is synchronous; hover deadlines remain the only clock in
+    // these paint comparisons, so no sleep or native frame event is necessary.
+    style.animation_duration = Duration::ZERO;
+    ToggleWidget::new_with_style("module.選択", ToggleHandle::new(false), style)
+        .with_message(MESSAGE)
+}
+
+fn paint(widget: &mut TooltipWidget<u8>, fonts: &FontContext) -> Vec<u8> {
+    let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
+        .expect("the bounded tooltip child CPU surface allocates");
+    surface.canvas().clear(Color::TRANSPARENT);
+    widget
+        .draw(surface.canvas(), fonts, false)
+        .expect("the tooltip child draws on CPU");
+    let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
+    assert!(surface.canvas().read_pixels(
+        &ImageInfo::new(
+            (WIDTH, HEIGHT),
+            ColorType::RGBA8888,
+            AlphaType::Premul,
+            None
+        ),
+        &mut pixels,
+        ROW_BYTES,
+        (0, 0),
+    ));
+    pixels
+}
+
+fn tree(widget: &TooltipWidget<u8>) -> accesskit::TreeUpdate {
+    let mut builder =
+        AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
+    let mut nodes = Vec::new();
+    widget.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+    builder.finish(nodes).into_parts().0
+}
+
+fn assert_same(
+    actual: &mut TooltipWidget<u8>,
+    reference: &mut TooltipWidget<u8>,
+    fonts: &FontContext,
+) {
+    assert!(
+        paint(actual, fonts) == paint(reference, fonts),
+        "tooltip child paint matches the fluent replacement path"
+    );
+    assert_eq!(actual.popup_size, reference.popup_size);
+    assert_eq!(actual.rect, reference.rect);
+    assert_eq!(actual.text, reference.text);
+    assert_eq!(actual.style.background, reference.style.background);
+    assert_eq!(actual.style.border, reference.style.border);
+    assert_eq!(actual.style.text, reference.style.text);
+    assert_eq!(actual.style.offset_y, reference.style.offset_y);
+    assert_eq!(actual.frame_request(), reference.frame_request());
+    assert_eq!(actual.has_focus(), reference.has_focus());
+    assert_eq!(actual.focused_rect(), reference.focused_rect());
+    assert_eq!(actual.cursor_icon(), reference.cursor_icon());
+    let actual_tree = tree(actual);
+    let reference_tree = tree(reference);
+    assert_eq!(actual_tree.focus, reference_tree.focus);
+    assert_eq!(actual_tree.nodes.len(), reference_tree.nodes.len());
+    for ((_, actual), (_, expected)) in actual_tree.nodes.iter().zip(&reference_tree.nodes) {
+        assert_eq!(actual.role(), expected.role());
+        assert_eq!(actual.bounds(), expected.bounds());
+        assert_eq!(actual.label(), expected.label());
+        assert_eq!(actual.toggled(), expected.toggled());
+    }
+}
+
+#[test]
+fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadlines() {
+    let fonts = FontContext::new(FontMgr::new());
+    let key = winit::event::KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        logical_key: Key::Named(NamedKey::Enter),
+        text: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        key_without_modifiers: Key::Named(NamedKey::Enter),
+        text_with_all_modifiers: None,
+    };
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        for text in ["", "module.説明 module.long-help module.additional-help"] {
+            let mut actual =
+                TooltipWidget::new_with_style(child(appearance), text, style(appearance));
+            let mut reference = TooltipWidget::new_with_style(
+                child(appearance),
+                text,
+                Appearance::Dark.tooltip_style(),
+            )
+            .with_style(style(appearance));
+            let measure = actual
+                .measure(&fonts, WIDTH as f32)
+                .expect("the explicit tooltip measures");
+            let expected = reference
+                .measure(&fonts, WIDTH as f32)
+                .expect("the replacement tooltip measures");
+            assert_eq!(
+                (measure.width, measure.height),
+                (expected.width, expected.height)
+            );
+            for widget in [&mut actual, &mut reference] {
+                widget
+                    .layout(&fonts, bounds())
+                    .expect("the tooltip child lays out");
+                assert!(
+                    !widget.hovered && !widget.popup_visible && widget.hover_started_at.is_none()
+                );
+                assert_eq!(widget.frame_request(), FrameRequest::default());
+            }
+            assert_same(&mut actual, &mut reference, &fonts);
+            let now = Instant::now();
+            for widget in [&mut actual, &mut reference] {
+                let update = widget.handle_event(WidgetEvent::PointerPosition {
+                    position: Point::new(10.0, 10.0),
+                });
+                assert!(
+                    update.message.is_none() && widget.hovered && widget.hover_started_at.is_some()
+                );
+                // Align clocks after real pointer forwarding without sleeping or
+                // manufacturing a frame event that requires a native window.
+                widget.start_hover(now);
+                assert_eq!(
+                    widget.frame_request(),
+                    FrameRequest::deadline(Some(now + HOVER_DELAY))
+                );
+                assert!(widget.focus_first());
+                let update = widget.handle_event(WidgetEvent::KeyboardInput(&key));
+                assert_eq!(update.message, Some(MESSAGE));
+                assert!(update.needs_redraw);
+            }
+            assert_same(&mut actual, &mut reference, &fonts);
+            for widget in [&mut actual, &mut reference] {
+                let target_node = tree(widget)
+                    .nodes
+                    .into_iter()
+                    .find(|(_, node)| node.role() == Role::Switch)
+                    .map(|(id, _)| id)
+                    .expect("the tooltip forwards the child's accessible switch");
+                let update = widget.handle_accessibility_action(
+                    &[],
+                    &ActionRequest {
+                        action: Action::Click,
+                        target_tree: accesskit::TreeId::ROOT,
+                        target_node,
+                        data: None,
+                    },
+                );
+                assert_eq!(update.message, Some(MESSAGE));
+                widget.handle_event(WidgetEvent::CursorLeft);
+                assert!(
+                    !widget.hovered && !widget.popup_visible && widget.hover_started_at.is_none()
+                );
+                assert_eq!(widget.frame_request(), FrameRequest::default());
+            }
+            assert_same(&mut actual, &mut reference, &fonts);
+        }
+    }
+}
+
+// These observations are owned by the fixture on one UI thread. The child keeps
+// only Cell handles, with no reference back to its wrapper or strong cycle.
+struct ObservedChild {
+    frame: Rc<Cell<FrameRequest>>,
+    drops: Rc<Cell<usize>>,
+}
+
+impl Widget for ObservedChild {
+    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<()> {
+        WidgetUpdate::none()
+    }
+
+    fn frame_request(&self) -> FrameRequest {
+        self.frame.get()
+    }
+}
+
+impl Drop for ObservedChild {
+    fn drop(&mut self) {
+        self.drops.set(self.drops.get() + 1);
+    }
+}
+
+#[test]
+fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadlines() {
+    let fonts = FontContext::new(FontMgr::new());
+    let now = Instant::now();
+    let frame = Rc::new(Cell::new(FrameRequest {
+        animation: true,
+        deadline: Some(now + LATE_CHILD_DELAY),
+    }));
+    let drops = Rc::new(Cell::new(0));
+    let mut widget = TooltipWidget::new_with_style(
+        ObservedChild {
+            frame: frame.clone(),
+            drops: drops.clone(),
+        },
+        "module.help",
+        style(Appearance::Dark),
+    );
+    widget
+        .measure(&fonts, WIDTH as f32)
+        .expect("the tooltip measures");
+    widget
+        .layout(&fonts, bounds())
+        .expect("the tooltip lays out");
+    widget.handle_event(WidgetEvent::PointerPosition {
+        position: Point::new(10.0, 10.0),
+    });
+    widget.start_hover(now);
+    let child = std::ptr::from_ref(widget.child.as_ref());
+    let popup_size = widget.popup_size;
+    widget = widget
+        .with_style(style(Appearance::Light))
+        .with_delay(SHORT_DELAY);
+    assert!(std::ptr::eq(child, widget.child.as_ref()));
+    assert_eq!(drops.get(), 0);
+    assert_eq!(widget.rect, bounds());
+    assert_eq!(widget.popup_size, popup_size);
+    assert_eq!(widget.text, "module.help");
+    assert!(widget.hovered && !widget.popup_visible);
+    assert_eq!(widget.hover_started_at, Some(now));
+    assert_eq!(
+        widget.frame_request(),
+        FrameRequest {
+            animation: true,
+            deadline: Some(now + SHORT_DELAY)
+        }
+    );
+    frame.set(FrameRequest {
+        animation: true,
+        deadline: Some(now + CHILD_DELAY),
+    });
+    assert_eq!(widget.frame_request(), frame.get());
+    widget = widget.with_delay(Duration::ZERO);
+    assert_eq!(
+        widget.frame_request(),
+        FrameRequest {
+            animation: true,
+            deadline: Some(now)
+        }
+    );
+    widget.handle_event(WidgetEvent::CursorLeft);
+    assert_eq!(widget.frame_request(), frame.get());
+    drop(widget);
+    assert_eq!(drops.get(), 1);
+}
+
+struct ObservedText {
+    child_drops: Rc<Cell<usize>>,
+    conversions: Rc<Cell<usize>>,
+}
+
+impl From<ObservedText> for String {
+    fn from(text: ObservedText) -> Self {
+        assert_eq!(
+            text.child_drops.get(),
+            0,
+            "the child remains owned during caller conversion"
+        );
+        text.conversions.set(text.conversions.get() + 1);
+        "module.help".to_owned()
+    }
+}
+
+#[test]
+fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let drops = Rc::new(Cell::new(0));
+        let conversions = Rc::new(Cell::new(0));
+        let child = ObservedChild {
+            frame: Rc::new(Cell::new(FrameRequest::default())),
+            drops: drops.clone(),
+        };
+        let text = ObservedText {
+            child_drops: drops.clone(),
+            conversions: conversions.clone(),
+        };
+        let widget = TooltipWidget::new_with_style(child, text, style(appearance));
+        assert_eq!(conversions.get(), 1);
+        assert_eq!(drops.get(), 0);
+        assert_eq!(widget.text, "module.help");
+        assert!(widget.rect.is_empty() && widget.popup_size == (0.0, 0.0));
+        assert!(!widget.hovered && !widget.popup_visible && widget.hover_started_at.is_none());
+        assert_eq!(widget.frame_request(), FrameRequest::default());
+        drop(widget);
+        assert_eq!(drops.get(), 1);
+    }
+}

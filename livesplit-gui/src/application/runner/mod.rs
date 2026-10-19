@@ -31,6 +31,7 @@ impl<A: Application> Runner<A> {
         mut app: A,
         frame_wake_scheduler: FrameWakeScheduler,
         text_input_menu_labels: crate::text_input::TextInputContextMenuLabelsHandle,
+        appearance: crate::theme::AppearanceHandle,
     ) -> GuiResult<Self> {
         let manager = skia_safe::FontMgr::new();
         let _typeface = manager
@@ -51,6 +52,7 @@ impl<A: Application> Runner<A> {
             pending_popup_focus_updates: Vec::new(),
             fonts,
             text_input_menu_labels,
+            appearance,
         })
     }
 

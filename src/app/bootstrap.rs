@@ -1,7 +1,7 @@
 //! Owns the existing startup load sequence and its returned application dependencies.
 //! Window construction remains in the parent and preference publication in its own
 //! module. Callers load once before creating the shell; config-derived appearance
-//! is published before the configured timer and layout are constructed.
+//! belongs to its returned UI state before the timer and layout are constructed.
 
 use livesplit_core::Timer;
 
@@ -28,7 +28,6 @@ impl AppBootstrap {
             localization::language_from_locale(observed.as_deref())
         });
         let ui_state = config.read(|config| AppUiState::from_config(config, automatic_language));
-        ui_state.publish_appearance();
 
         // File/default operations use saved preferences, independently of the live
         // selection that settings can preview later. Resolve Automatic at this

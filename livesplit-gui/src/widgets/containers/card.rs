@@ -29,13 +29,6 @@ pub struct Card<Message> {
 }
 
 impl<Message> Card<Message> {
-    pub fn new<W>(child: W) -> Self
-    where
-        W: Widget<Message> + 'static,
-    {
-        Self::with_style(child, CardStyle::default())
-    }
-
     pub fn with_style<W>(child: W, style: CardStyle) -> Self
     where
         W: Widget<Message> + 'static,

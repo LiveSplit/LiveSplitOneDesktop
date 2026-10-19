@@ -4,6 +4,8 @@
 //! handles and button callbacks stay on the UI thread with caller-supplied fonts
 //! and resolved language. Embedding windows rebuild row configuration on language
 //! changes; this widget never chooses a language or observes global preferences.
+//! Its caller's appearance reader supplies live button styles at the existing
+//! measure/draw boundary; selection/error transport does not depend on appearance.
 
 use super::*;
 use crate::localization::{Label, resolve};
@@ -68,20 +70,26 @@ pub(super) struct ImageSelectButtonWidget {
     rect: Rect,
     cursor_position: Point,
     lang: Lang,
+    appearance: AppearanceHandle,
 }
 
 impl ImageSelectButtonWidget {
-    pub(super) fn new(handle: ImageSelectButtonHandle, lang: Lang) -> Self {
+    pub(super) fn new(
+        handle: ImageSelectButtonHandle,
+        lang: Lang,
+        appearance: AppearanceHandle,
+    ) -> Self {
         Self {
             handle,
             rect: Rect::new_empty(),
             cursor_position: Point::new(-1.0, -1.0),
             lang,
+            appearance,
         }
     }
 
     fn style(&self) -> livesplit_gui::widgets::ButtonStyle {
-        let mut style = compact_editor_footer_button_style();
+        let mut style = self.appearance.get().dialog_button_style();
         style.min_width = 150.0;
         style.min_height = 22.0;
         style.font_size = 16.0;
@@ -220,12 +228,17 @@ mod tests {
 
     use super::*;
     use crate::localization::SUPPORTED_LANGUAGES;
+    use livesplit_gui::theme::LiveAppearance;
 
     #[test]
     fn supplied_language_labels_follow_image_state_and_preserve_error_delivery() {
         for &lang in SUPPORTED_LANGUAGES {
             let handle = ImageSelectButtonHandle::new(ImageId::default());
-            let widget = ImageSelectButtonWidget::new(handle.clone(), lang);
+            let widget = ImageSelectButtonWidget::new(
+                handle.clone(),
+                lang,
+                LiveAppearance::new(Appearance::Dark).reader(),
+            );
             assert_eq!(widget.label(), resolve(Label::ChooseImage, lang));
             // The model identifies encoded bytes without decoding them. This
             // fixture only exercises selection transport, never image drawing.

@@ -57,10 +57,6 @@ pub struct LinkWidget<T> {
 }
 
 impl<T> LinkWidget<T> {
-    pub fn new(data: T) -> Self {
-        Self::with_style(data, LinkStyle::default())
-    }
-
     pub fn with_style(data: T, style: LinkStyle) -> Self {
         Self {
             data,

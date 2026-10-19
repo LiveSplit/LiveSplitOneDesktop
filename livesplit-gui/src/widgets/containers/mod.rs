@@ -24,9 +24,9 @@ mod scroll_viewport;
 mod spacer;
 mod table;
 mod table_layout;
-mod table_style;
 mod wrap;
 
+pub use crate::style_model::TableStyle;
 pub use align::{Align, HorizontalAlign, VerticalAlign};
 pub use card::{Card, CardStyle};
 pub use column::Column;
@@ -37,5 +37,4 @@ pub use scroll_panel::ScrollPanel;
 pub use scroll_viewport::ScrollViewport;
 pub use spacer::Spacer;
 pub use table::Table;
-pub use table_style::TableStyle;
 pub use wrap::Wrap;

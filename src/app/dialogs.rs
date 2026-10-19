@@ -20,10 +20,22 @@ impl LiveSplitOne {
         kind: MessageDialogKind,
     ) {
         let language = self.ui_state.language.reader();
+        // These dialogs retain their widget styles until closed. Capture one
+        // resolved choice for the entire tree; live labels keep their separate
+        // reader, and native theme continues to follow the window definition.
+        let appearance = self.ui_state.appearance.get();
         self.open_dialog_window(
             owner,
             move |key, owner, title, description, kind| {
-                MessageDialogWindow::message(key, owner, title, description, kind, language)
+                MessageDialogWindow::message(
+                    key,
+                    owner,
+                    title,
+                    description,
+                    kind,
+                    language,
+                    appearance,
+                )
             },
             title,
             description,
@@ -36,10 +48,17 @@ impl LiveSplitOne {
         let description = config.description.clone();
         let config_for_builder = config.clone();
         let language = self.ui_state.language.reader();
+        let appearance = self.ui_state.appearance.get();
         self.open_dialog_window(
             owner,
             move |key, owner, _, _, _| {
-                MessageDialogWindow::question(key, owner, config_for_builder.clone(), language)
+                MessageDialogWindow::question(
+                    key,
+                    owner,
+                    config_for_builder.clone(),
+                    language,
+                    appearance,
+                )
             },
             title,
             description,
@@ -70,6 +89,7 @@ impl LiveSplitOne {
                 owner,
                 config,
                 self.ui_state.language.reader(),
+                self.ui_state.appearance.get(),
             )),
         );
         self.sync_main_window_dialog_state();

@@ -5,6 +5,8 @@
 //! and resolved language for table headings; authored comparison names stay exact.
 //! The table's comparison cells and scrolling geometry share editor-specific state
 //! rather than exposing those domain dependencies through generic GUI controls.
+//! Appearance snapshots configure captured text/scrollbars; retained owner readers
+//! serve existing live header, viewport and row paint without owning preferences.
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -15,7 +17,7 @@ use livesplit_core::{
 use livesplit_gui::{
     PopupSourceId,
     skia_safe::{Color, Image as SkiaImage},
-    theme::panel_style,
+    theme::{Appearance, AppearanceHandle},
     widgets::{Insets, PanelStyle, PopupMenuHandle, TextInputHandle},
 };
 
@@ -33,6 +35,9 @@ mod header;
 mod icon;
 mod row;
 mod scroll;
+
+#[cfg(test)]
+mod appearance_tests;
 
 // This module intentionally owns the entire custom segment-table stack:
 // header, rows, icon/comparison cells, and the nested scroll panel that keeps
@@ -84,6 +89,7 @@ pub(super) fn build_segments_table(
     group_names: &[TextInputHandle<SegmentCellChrome>],
     handles: SegmentsTableHandles,
     language: LanguageHandle,
+    appearance: AppearanceHandle,
 ) -> HorizontalScrollPanel<SplitsEditorAction> {
     let SegmentsTableHandles {
         hovered_row,
@@ -126,6 +132,7 @@ pub(super) fn build_segments_table(
         comparison_header_menu_source,
         comparison_header_menu_name,
         language.clone(),
+        appearance.clone(),
     );
     let table = SegmentsTableBodyWidget::new(
         &data,
@@ -141,13 +148,15 @@ pub(super) fn build_segments_table(
             row: segment_icon_menu_row,
         },
         language,
+        appearance.clone(),
     );
 
     HorizontalScrollPanel::new(
-        segments_table_scroll_style(),
+        segments_table_scroll_style(appearance.get()),
         segments_table_content_width(state.comparison_names.len()),
         header,
         table,
+        appearance,
     )
 }
 
@@ -168,8 +177,8 @@ fn segments_table_content_width(comparison_count: usize) -> f32 {
     52.0 + 180.0 + 110.0 + 110.0 + 110.0 + 120.0 * comparison_count as f32
 }
 
-fn segments_table_scroll_style() -> PanelStyle {
-    let mut style = panel_style();
+fn segments_table_scroll_style(appearance: Appearance) -> PanelStyle {
+    let mut style = appearance.panel_style();
     style.viewport_padding = 0.0;
     style.content_padding = Insets::default();
     style.scrollbar_gutter = 0.0;

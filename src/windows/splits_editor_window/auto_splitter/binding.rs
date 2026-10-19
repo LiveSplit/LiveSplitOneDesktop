@@ -3,6 +3,8 @@
 //! by key, replace bindings when the kind changes, and keep all handles on the UI
 //! thread. New bindings receive resolved language for application placeholders;
 //! module-authored descriptions and defaults retain their original meaning.
+//! Text styles capture the supplied appearance only for new bindings; in-place
+//! synchronization retains existing models and their editing history.
 
 use livesplit_core::Lang;
 use livesplit_core::auto_splitting::settings::{
@@ -10,7 +12,10 @@ use livesplit_core::auto_splitting::settings::{
     Value as AutoSplitterSettingValue, Widget as AutoSplitterSettingsWidget,
     WidgetKind as AutoSplitterSettingsWidgetKind,
 };
-use livesplit_gui::widgets::{CollapsibleHandle, DropdownHandle, TextInputHandle, ToggleHandle};
+use livesplit_gui::{
+    theme::Appearance,
+    widgets::{CollapsibleHandle, DropdownHandle, TextInputHandle, ToggleHandle},
+};
 
 use super::super::sync_text_input;
 use super::{
@@ -66,6 +71,7 @@ impl AutoSplitterSettingBinding {
         widget: &AutoSplitterSettingsWidget,
         settings_map: &AutoSplitterSettingsMap,
         lang: Lang,
+        appearance: Appearance,
     ) -> Self {
         match &widget.kind {
             AutoSplitterSettingsWidgetKind::Title { heading_level } => Self::Title {
@@ -127,6 +133,7 @@ impl AutoSplitterSettingBinding {
                         .and_then(AutoSplitterSettingValue::as_string)
                         .unwrap_or(default_value)
                         .to_string(),
+                    appearance,
                 ),
             },
             AutoSplitterSettingsWidgetKind::FileSelect { filters } => Self::FileSelect {
@@ -137,6 +144,7 @@ impl AutoSplitterSettingBinding {
                 handle: auto_splitter_setting_text_input_handle(
                     auto_splitter_file_setting_display_value(settings_map.get(&widget.key)),
                     lang,
+                    appearance,
                 ),
             },
         }

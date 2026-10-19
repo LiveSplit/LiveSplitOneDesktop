@@ -1,15 +1,20 @@
 //! Splits-editor visual configuration shared by its feature controls.
 //!
-//! These pure factories select colors and metrics, not editing or workflow state.
-//! Callers construct styles on the UI thread using the current appearance policy.
+//! These factories select colors and metrics, not editing or workflow state.
+//! Callers supply resolved appearance at each control's existing construction
+//! boundary. These factories neither resolve preferences nor own editing state.
 
 use super::*;
 
 pub(super) const SPLITS_EDITOR_TAB_VERTICAL_PADDING: f32 = 12.0;
 
-pub(super) fn splits_editor_body_style() -> livesplit_gui::widgets::CardStyle {
+/// Capture the shell's palette without changing the metadata/body layout metrics.
+/// Inner feature content chooses its own reconstruction and style observations.
+pub(super) fn splits_editor_body_style(
+    appearance: Appearance,
+) -> livesplit_gui::widgets::CardStyle {
     livesplit_gui::widgets::CardStyle {
-        fill: panel_background_color(),
+        fill: appearance.panel_background_color(),
         border: Color::TRANSPARENT,
         shadow: Color::TRANSPARENT,
         border_radius: 0.0,
@@ -24,18 +29,20 @@ pub(super) fn splits_editor_body_style() -> livesplit_gui::widgets::CardStyle {
     }
 }
 
-pub(super) fn variables_table_style() -> TableStyle {
+pub(super) fn variables_table_style(appearance: Appearance) -> TableStyle {
     TableStyle {
         min_row_height: 36.0,
         right_column_width: 360.0,
-        ..TableStyle::default()
+        ..appearance.table_style()
     }
 }
 
-pub(super) fn auto_splitter_tab_panel_style() -> livesplit_gui::widgets::CardStyle {
-    let mut style = card_style();
-    style.fill = dark_row_color();
-    style.border = border_color();
+pub(super) fn auto_splitter_tab_panel_style(
+    appearance: Appearance,
+) -> livesplit_gui::widgets::CardStyle {
+    let mut style = appearance.card_style();
+    style.fill = appearance.dark_row_color();
+    style.border = appearance.border_color();
     style.shadow = Color::TRANSPARENT;
     style.border_radius = 0.0;
     style.border_width = 1.0;
@@ -56,8 +63,10 @@ pub(super) fn auto_splitter_tab_panel_style() -> livesplit_gui::widgets::CardSty
     style
 }
 
-pub(super) fn auto_splitter_setting_section_style() -> CollapsibleSectionStyle {
-    let mut button = button_style();
+pub(super) fn auto_splitter_setting_section_style(
+    appearance: Appearance,
+) -> CollapsibleSectionStyle {
+    let mut button = appearance.button_style();
     // Section headers are structural labels inside an already-framed editor
     // panel, so they should behave like disclosure rows rather than like
     // standalone call-to-action buttons. Keeping the hover / focus behavior but
@@ -71,10 +80,10 @@ pub(super) fn auto_splitter_setting_section_style() -> CollapsibleSectionStyle {
     button.border_radius = 4.0;
     button.colors.fill_top = Color::TRANSPARENT;
     button.colors.fill_bottom = Color::TRANSPARENT;
-    button.colors.hover_fill_top = light_row_color();
-    button.colors.hover_fill_bottom = light_row_color();
-    button.colors.pressed_fill_top = hover_row_color();
-    button.colors.pressed_fill_bottom = hover_row_color();
+    button.colors.hover_fill_top = appearance.light_row_color();
+    button.colors.hover_fill_bottom = appearance.light_row_color();
+    button.colors.pressed_fill_top = appearance.hover_row_color();
+    button.colors.pressed_fill_bottom = appearance.hover_row_color();
     button.colors.disabled_fill_top = Color::TRANSPARENT;
     button.colors.disabled_fill_bottom = Color::TRANSPARENT;
     button.colors.border = Color::TRANSPARENT;
@@ -83,7 +92,7 @@ pub(super) fn auto_splitter_setting_section_style() -> CollapsibleSectionStyle {
         button_style: button,
         icon_style: IconStyle {
             size: 16.0,
-            color: text_color(),
+            color: appearance.text_color(),
             stroke_width: 2.5,
             absolute_stroke_width: true,
         },
@@ -96,16 +105,16 @@ pub(super) fn auto_splitter_setting_section_style() -> CollapsibleSectionStyle {
     }
 }
 
-pub(super) fn splits_editor_tab_scroll_style() -> PanelStyle {
-    let mut style = panel_style();
+pub(super) fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelStyle {
+    let mut style = appearance.panel_style();
     // Match the surrounding editor body so adding scrollability does not create
     // a second nested "panel" look. This wrapper should only contribute
     // viewport clipping and scrollbar behavior. The actual visual panel is the
     // child content itself (for example the Auto Splitter card), so adding
     // wrapper padding here creates a double-inset effect that makes the tab
     // look like it has mysterious empty space above and to the right.
-    style.background = panel_background_color();
-    style.fill = panel_background_color();
+    style.background = appearance.panel_background_color();
+    style.fill = appearance.panel_background_color();
     style.shadow = Color::TRANSPARENT;
     style.viewport_padding = 0.0;
     // Keep the top / bottom breathing room as part of the scrollable content
@@ -150,16 +159,18 @@ pub(super) fn metadata_input_row_table_style() -> TableStyle {
     }
 }
 
-pub(super) fn splits_editor_side_button_style() -> livesplit_gui::widgets::ButtonStyle {
-    let mut style = button_style();
+pub(super) fn splits_editor_side_button_style(
+    appearance: Appearance,
+) -> livesplit_gui::widgets::ButtonStyle {
+    let mut style = appearance.button_style();
     style.font_size = FONT_SIZE_CONTROL;
     style.min_width = super::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
     style.min_height = 30.0;
     style
 }
 
-pub(super) fn segment_cell_input_style(align_end: bool) -> TextInputStyle {
-    let mut style = text_input_style(FONT_SIZE_CONTROL);
+pub(super) fn segment_cell_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
+    let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
     style.label_font_size = livesplit_gui::theme::FONT_SIZE_HIDDEN;
     style.padding_x = 8.0;
     style.padding_y = 4.0;
@@ -181,8 +192,8 @@ pub(super) fn segment_cell_input_style(align_end: bool) -> TextInputStyle {
     style
 }
 
-pub(super) fn metadata_text_input_style(align_end: bool) -> TextInputStyle {
-    let mut style = text_input_style(FONT_SIZE_TEXT_BOX);
+pub(super) fn metadata_text_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
+    let mut style = appearance.text_input_style(FONT_SIZE_TEXT_BOX);
     style.single_line_text_align = if align_end {
         livesplit_gui::text_input::TextInputSingleLineAlign::End
     } else {
@@ -191,8 +202,8 @@ pub(super) fn metadata_text_input_style(align_end: bool) -> TextInputStyle {
     style
 }
 
-pub(super) fn variable_value_input_style() -> TextInputStyle {
-    let mut style = text_input_style(FONT_SIZE_CONTROL);
+pub(super) fn variable_value_input_style(appearance: Appearance) -> TextInputStyle {
+    let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 10.0;
     style.padding_y = 4.0;
@@ -200,8 +211,8 @@ pub(super) fn variable_value_input_style() -> TextInputStyle {
     style
 }
 
-pub(super) fn auto_splitter_path_input_style() -> TextInputStyle {
-    let mut style = text_input_style(FONT_SIZE_CONTROL);
+pub(super) fn auto_splitter_path_input_style(appearance: Appearance) -> TextInputStyle {
+    let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
     // These file/path fields already sit in an explicit row with their own
     // surrounding labels and an adjacent action button. Hiding the inner label
     // and using compact vertical padding keeps them aligned with the 32 px
@@ -213,16 +224,18 @@ pub(super) fn auto_splitter_path_input_style() -> TextInputStyle {
     style
 }
 
-pub(super) fn metadata_icon_card_style() -> livesplit_gui::widgets::CardStyle {
-    let mut style = card_style();
+pub(super) fn metadata_icon_card_style(
+    appearance: Appearance,
+) -> livesplit_gui::widgets::CardStyle {
+    let mut style = appearance.card_style();
     style.padding = livesplit_gui::widgets::Insets::all(12.0);
     style
 }
 
-pub(super) fn no_game_icon_text_style() -> TextBlockStyle {
+pub(super) fn no_game_icon_text_style(appearance: Appearance) -> TextBlockStyle {
     TextBlockStyle {
         wrap: true,
         align: TextBlockAlign::Center,
-        ..muted_text_style()
+        ..appearance.muted_text_style()
     }
 }

@@ -2,6 +2,10 @@
 //!
 //! Editor synchronization and mutations remain in feature modules. Callers supply
 //! UI-thread handles and fonts; these widgets retain logical layout and input policy.
+//! Persistent body/footer chrome captures the same appearance as the outer tabs;
+//! reconstructing inner feature content does not replace this shell.
+//! Action rails capture caller-supplied appearance only when their owner replaces
+//! them; ordinary edits retain the widgets and their keyboard focus.
 
 use super::*;
 use livesplit_gui::FrameRequest;
@@ -19,6 +23,7 @@ pub(super) fn splits_editor_root(
     timing_tabs: SegmentedControlHandle,
     confirm_enabled: ButtonEnabledHandle,
     language: &LanguageHandle,
+    appearance: Appearance,
 ) -> Column<SplitsEditorAction> {
     Column::new()
         .push(
@@ -31,24 +36,26 @@ pub(super) fn splits_editor_root(
                             action_panel,
                             editor_panel,
                             timing_tabs,
+                            appearance,
                         ))
                         .grow(1.0)
                         .shrink(1.0)
                         .min_height(0.0),
                     ),
-                splits_editor_body_style(),
+                splits_editor_body_style(appearance),
             ))
             .grow(1.0)
             .shrink(1.0)
             .min_height(0.0),
         )
-        .push(splits_editor_footer(confirm_enabled, language))
+        .push(splits_editor_footer(confirm_enabled, language, appearance))
 }
 
 fn splits_editor_main_area(
     action_panel: WidgetSlotHandle<SplitsEditorAction>,
     editor_panel: WidgetSlotHandle<SplitsEditorAction>,
     timing_tabs: SegmentedControlHandle,
+    appearance: Appearance,
 ) -> Row<SplitsEditorAction> {
     Row::new()
         .spacing(16.0)
@@ -57,7 +64,10 @@ fn splits_editor_main_area(
         .push(
             Flexible::new(
                 Column::new()
-                    .push(SegmentedControlWidget::new(timing_tabs).with_style(editor_tabs_style()))
+                    .push(SegmentedControlWidget::new_with_style(
+                        timing_tabs,
+                        editor_tabs_style(appearance),
+                    ))
                     .push(
                         Flexible::new(WidgetSlot::new(editor_panel))
                             .grow(1.0)
@@ -78,12 +88,17 @@ pub(super) fn build_active_side_panel(
     cleaning_menu: PopupMenuHandle,
     auto_splitter_actions: WidgetSlotHandle<SplitsEditorAction>,
     language: &LanguageHandle,
+    appearance: Appearance,
 ) -> Padding<SplitsEditorAction> {
     match kind {
-        SplitsEditorSidePanelKind::Segments => {
-            splits_editor_action_column(buttons, comparisons_menu, cleaning_menu, language)
-        }
-        SplitsEditorSidePanelKind::Variables => variables_action_column(language),
+        SplitsEditorSidePanelKind::Segments => splits_editor_action_column(
+            buttons,
+            comparisons_menu,
+            cleaning_menu,
+            language,
+            appearance,
+        ),
+        SplitsEditorSidePanelKind::Variables => variables_action_column(language, appearance),
         SplitsEditorSidePanelKind::AutoSplitter => Padding::new(
             Insets {
                 top: 30.0,
@@ -97,6 +112,7 @@ pub(super) fn build_active_side_panel(
 fn splits_editor_footer(
     confirm_enabled: ButtonEnabledHandle,
     language: &LanguageHandle,
+    appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
     Card::with_style(
         Align::new(
@@ -105,25 +121,19 @@ fn splits_editor_footer(
                 .push(
                     ButtonWidget::with_style(
                         SplitsEditorCommand::ConfirmClose.with_language(language),
-                        compact_editor_footer_button_style(),
+                        appearance.dialog_button_style(),
                     )
                     .with_enabled_handle(confirm_enabled),
                 )
                 .push(ButtonWidget::with_style(
                     SplitsEditorCommand::CancelClose.with_language(language),
-                    compact_editor_footer_button_style(),
+                    appearance.dialog_button_style(),
                 )),
         )
         .horizontal(HorizontalAlign::End),
-        livesplit_gui::widgets::CardStyle {
-            fill: panel_background_color(),
-            border: Color::TRANSPARENT,
-            shadow: Color::TRANSPARENT,
-            border_radius: 0.0,
-            border_width: 0.0,
-            padding: Insets::symmetric(20.0, 16.0),
-            shadow_offset: Point::new(0.0, 0.0),
-        },
+        // The shared factory has the same original padding and flat chrome.
+        // Keep this ordinary Card/Column routing; dialog arrow policy is separate.
+        appearance.dialog_footer_style(),
     )
 }
 
@@ -132,6 +142,7 @@ fn splits_editor_action_column(
     comparisons_menu: PopupMenuHandle,
     cleaning_menu: PopupMenuHandle,
     language: &LanguageHandle,
+    appearance: Appearance,
 ) -> Padding<SplitsEditorAction> {
     Padding::new(
         Insets {
@@ -143,52 +154,64 @@ fn splits_editor_action_column(
             .push(side_button(
                 SplitsEditorCommand::InsertSegmentAbove,
                 language,
+                appearance,
             ))
             .push(side_button(
                 SplitsEditorCommand::InsertSegmentBelow,
                 language,
+                appearance,
             ))
             .push(enabled_side_button(
                 SplitsEditorCommand::RemoveSegments,
                 buttons.remove,
                 language,
+                appearance,
             ))
             .push(enabled_side_button(
                 SplitsEditorCommand::MoveSegmentsUp,
                 buttons.move_up,
                 language,
+                appearance,
             ))
             .push(enabled_side_button(
                 SplitsEditorCommand::MoveSegmentsDown,
                 buttons.move_down,
                 language,
+                appearance,
             ))
             .push(enabled_side_button(
                 SplitsEditorCommand::CreateGroup,
                 buttons.create_group,
                 language,
+                appearance,
             ))
             .push(enabled_side_button(
                 SplitsEditorCommand::RemoveGroup,
                 buttons.remove_group,
                 language,
+                appearance,
             ))
             .push(popup_side_button(
                 SplitsEditorCommand::OpenComparisonsMenu,
                 comparisons_menu,
                 PopupSourceId::new(),
                 language,
+                appearance,
             ))
             .push(popup_side_button(
                 SplitsEditorCommand::OpenCleaningMenu,
                 cleaning_menu,
                 PopupSourceId::new(),
                 language,
+                appearance,
             )),
     )
 }
 
-fn variables_action_column(language: &LanguageHandle) -> Padding<SplitsEditorAction> {
+fn variables_action_column(
+    language: &LanguageHandle,
+    appearance: Appearance,
+) -> Padding<SplitsEditorAction> {
     Padding::new(
         Insets {
             top: 30.0,
@@ -197,12 +220,14 @@ fn variables_action_column(language: &LanguageHandle) -> Padding<SplitsEditorAct
         Column::new().spacing(8.0).push(side_button(
             SplitsEditorCommand::OpenAddVariablePrompt,
             language,
+            appearance,
         )),
     )
 }
 
 pub(super) fn build_scrollable_splits_editor_tab(
     content: impl Widget<SplitsEditorAction> + 'static,
+    appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
     // The shared GUI layer now owns the nested-safe scroll viewport and the
     // adaptive scrollbar lane behavior. The splits editor only needs to choose
@@ -210,8 +235,8 @@ pub(super) fn build_scrollable_splits_editor_tab(
     // editor code focused on editing behavior rather than low-level scrolling
     // geometry.
     Card::with_style(
-        ScrollViewport::new(splits_editor_tab_scroll_style(), content),
-        auto_splitter_tab_panel_style(),
+        ScrollViewport::new(splits_editor_tab_scroll_style(appearance), content),
+        auto_splitter_tab_panel_style(appearance),
     )
 }
 
@@ -329,12 +354,10 @@ fn popup_side_button(
     popup_menu: PopupMenuHandle,
     popup_source_id: PopupSourceId,
     language: &LanguageHandle,
+    appearance: Appearance,
 ) -> PopupSideButtonWidget {
     PopupSideButtonWidget::new(
-        ButtonWidget::with_style(
-            action.clone().with_language(language),
-            splits_editor_side_button_style(),
-        ),
+        side_button(action.clone(), language, appearance),
         action,
         popup_menu,
         popup_source_id,
@@ -345,10 +368,11 @@ fn popup_side_button(
 fn side_button(
     action: SplitsEditorCommand,
     language: &LanguageHandle,
+    appearance: Appearance,
 ) -> ButtonWidget<SplitsEditorAction> {
     ButtonWidget::with_style(
         action.with_language(language),
-        splits_editor_side_button_style(),
+        splits_editor_side_button_style(appearance),
     )
 }
 
@@ -356,12 +380,9 @@ fn enabled_side_button(
     action: SplitsEditorCommand,
     enabled: ButtonEnabledHandle,
     language: &LanguageHandle,
+    appearance: Appearance,
 ) -> ButtonWidget<SplitsEditorAction> {
-    ButtonWidget::with_style(
-        action.with_language(language),
-        splits_editor_side_button_style(),
-    )
-    .with_enabled_handle(enabled)
+    side_button(action, language, appearance).with_enabled_handle(enabled)
 }
 
 pub(super) const SPLITS_EDITOR_SIDE_BUTTON_WIDTH: f32 = 160.0;

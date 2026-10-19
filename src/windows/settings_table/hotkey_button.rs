@@ -3,6 +3,8 @@
 //! This module does not register global hotkeys or apply settings. Embedding
 //! windows read selections and supply display resolution, fonts and messages;
 //! keep handle access and event dispatch on the UI thread.
+//! The supplied appearance reader preserves live colors without retaining the
+//! window or publishing preferences. Recording and selection share only the handle.
 
 use super::*;
 
@@ -60,18 +62,20 @@ pub(super) struct HotkeyButtonWidget {
     rect: Rect,
     cursor_position: Point,
     modifiers: ModifiersState,
+    appearance: AppearanceHandle,
 }
 
 impl HotkeyButtonWidget {
     const RECORDING_DOT_DIAMETER: f32 = 14.0;
     const RECORDING_COLOR: Color = Color::from_rgb(255, 0, 0);
 
-    pub(super) fn new(handle: HotkeyButtonHandle) -> Self {
+    pub(super) fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle) -> Self {
         Self {
             handle,
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
             modifiers: ModifiersState::default(),
+            appearance,
         }
     }
 
@@ -98,7 +102,9 @@ impl HotkeyButtonWidget {
     }
 
     fn button_style(&self) -> livesplit_gui::widgets::ButtonStyle {
-        let mut style = compact_editor_footer_button_style();
+        // Measurement and painting already observe the live button palette.
+        // Retaining a reader preserves that boundary without rebuilding rows.
+        let mut style = self.appearance.get().dialog_button_style();
         style.min_width = 132.0;
         style.min_height = 22.0;
         style.font_size = 16.0;
@@ -245,16 +251,18 @@ pub(super) struct HotkeyClearWidget {
     handle: HotkeyButtonHandle,
     rect: Rect,
     cursor_position: Point,
+    appearance: AppearanceHandle,
 }
 
 impl HotkeyClearWidget {
     const CLEAR_WIDTH: f32 = 20.0;
 
-    pub(super) fn new(handle: HotkeyButtonHandle) -> Self {
+    pub(super) fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle) -> Self {
         Self {
             handle,
             rect: Rect::new_empty(),
             cursor_position: Point::new(-1.0, -1.0),
+            appearance,
         }
     }
 
@@ -325,6 +333,7 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
                 fonts,
                 self.rect,
                 self.contains(self.cursor_position),
+                self.appearance.get(),
             );
         }
         Ok(())
@@ -351,19 +360,25 @@ fn draw_recording_dot(canvas: &Canvas, rect: Rect) {
     );
 }
 
-fn draw_hotkey_clear_icon(canvas: &Canvas, fonts: &FontContext, rect: Rect, hovered: bool) {
+fn draw_hotkey_clear_icon(
+    canvas: &Canvas,
+    fonts: &FontContext,
+    rect: Rect,
+    hovered: bool,
+    appearance: Appearance,
+) {
     let mut icon = IconWidget::from_definition(&TRASH_ICON)
         .expect("trash icon definition should be valid")
         .with_style(IconStyle {
             size: rect.width().min(rect.height()),
             color: if hovered {
-                text_color()
+                appearance.text_color()
             } else {
-                muted_text_color()
+                appearance.muted_text_color()
             },
             stroke_width: 2.5,
             // Scale the stroke with the icon when the available space shrinks.
-            ..IconStyle::default()
+            absolute_stroke_width: false,
         });
     let _ = <IconWidget as Widget<()>>::layout(&mut icon, fonts, rect);
     let _ = <IconWidget as Widget<()>>::draw(&mut icon, canvas, fonts, false);

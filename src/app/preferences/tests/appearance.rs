@@ -1,0 +1,94 @@
+//! Derived paint publication from in-memory preferences and system observations.
+//!
+//! Tests do not publish process-current appearance or create windows. Native-theme
+//! projections have separate coverage; these assertions concern resolved paint,
+//! restoration, independent readers and unchanged redraw admission under overrides.
+
+use super::*;
+use livesplit_gui::theme::Appearance;
+
+#[test]
+fn appearance_readers_follow_previews_observations_and_saved_restoration() {
+    for (yaml, expected) in [
+        ("general:\n  theme: automatic\n", Appearance::Dark),
+        ("general:\n  theme: dark\n", Appearance::Dark),
+        ("general:\n  theme: light\n", Appearance::Light),
+    ] {
+        let initial: Config = serde_yaml::from_str(yaml)
+            .expect("the in-memory fixture contains a valid persisted theme");
+        let state = AppUiState::from_config(
+            &initial,
+            localization::AutomaticLanguage::new(|| Lang::English),
+        );
+        assert_eq!(state.appearance.reader().get(), expected);
+    }
+    let saved: Config = serde_yaml::from_str("general:\n  theme: dark\n")
+        .expect("the in-memory fixture contains a persisted dark theme");
+    let mut state = AppUiState::from_config(
+        &saved,
+        localization::AutomaticLanguage::new(|| Lang::English),
+    );
+    let retained = state.appearance.reader();
+    assert_eq!(retained.get(), Appearance::Dark);
+    for (observed, automatic) in [
+        (None, Appearance::Dark),
+        (Some(Theme::Dark), Appearance::Dark),
+        (Some(Theme::Light), Appearance::Light),
+    ] {
+        state.sync_system_theme(observed);
+        for (selection, expected) in [
+            (ThemePreference::Automatic, automatic),
+            (ThemePreference::Dark, Appearance::Dark),
+            (ThemePreference::Light, Appearance::Light),
+        ] {
+            state.set_preferences(Some(Lang::German), selection);
+            assert_eq!(state.selected_theme(), selection);
+            assert_eq!(retained.get(), expected);
+            assert_eq!(state.appearance.reader().get(), expected);
+            assert_eq!(
+                localization::locale(state.language.reader().get()),
+                localization::locale(Lang::German)
+            );
+            state.restore_from_config(&saved);
+            assert_eq!(state.selected_theme(), ThemePreference::Dark);
+            assert_eq!(retained.get(), Appearance::Dark);
+            assert_eq!(state.system_theme, observed);
+        }
+    }
+}
+
+#[test]
+fn explicit_overrides_record_observations_without_redraw_or_cross_instance_publication() {
+    let saved: Config = serde_yaml::from_str("general:\n  theme: dark\n")
+        .expect("the in-memory fixture contains a persisted dark theme");
+    let mut first = application(saved);
+    let mut second = application(Config::default());
+    let first_reader = first.ui_state.appearance.reader();
+    let second_reader = second.ui_state.appearance.reader();
+    second
+        .ui_state
+        .set_preferences(None, ThemePreference::Light);
+    for observed in [
+        Some(Theme::Light),
+        Some(Theme::Dark),
+        None,
+        Some(Theme::Light),
+    ] {
+        // The real application entry point must record the latest observation
+        // without invoking refresh/global publication while an override is active.
+        first.sync_system_theme(observed);
+        assert!(!first.global_redraw_requested);
+        assert_eq!(first.ui_state.system_theme, observed);
+        assert_eq!(first_reader.get(), Appearance::Dark);
+        assert_eq!(second_reader.get(), Appearance::Light);
+    }
+    first
+        .ui_state
+        .set_preferences(None, ThemePreference::Automatic);
+    assert_eq!(first_reader.get(), Appearance::Light);
+    assert!(!first.ui_state.sync_system_theme(Some(Theme::Light)));
+    assert!(first.ui_state.sync_system_theme(Some(Theme::Dark)));
+    assert_eq!(first_reader.get(), Appearance::Dark);
+    assert_eq!(second_reader.get(), Appearance::Light);
+    assert!(!first.global_redraw_requested);
+}

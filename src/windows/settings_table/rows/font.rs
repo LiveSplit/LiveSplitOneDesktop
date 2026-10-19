@@ -11,16 +11,13 @@ use super::super::font::{
 };
 use super::super::{
     Column, DropdownHandle, DropdownWidget, Flexible, Label, Lang, Row, SettingBinding,
-    SettingsFont, ToggleHandle, ToggleVisibility, ToggleWidget, VerticalAlign, dropdown_style,
-    toggle_style, tr,
+    SettingsFont, ToggleHandle, ToggleVisibility, ToggleWidget, VerticalAlign, tr,
 };
-use super::{SettingRowWidgets, font_option_row, setting_row_widgets, setting_value_cell};
+use super::{SettingRow, SettingRowWidgets, font_option_row, setting_value_cell};
 use livesplit_gui::FontContext;
 
 pub(super) fn build_font_row<Message: Clone + 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: Option<&SettingsFont>,
     apply_message: Message,
     lang: Lang,
@@ -53,19 +50,31 @@ pub(super) fn build_font_row<Message: Clone + 'static>(
     let details = Column::new()
         .spacing(8.0)
         .push(font_option_row(
+            row,
             tr(Label::Style, lang),
-            DropdownWidget::new(style.clone(), tr(Label::SelectOption, lang))
-                .with_style(dropdown_style()),
+            DropdownWidget::new_with_style(
+                style.clone(),
+                tr(Label::SelectOption, lang),
+                row.appearance.dropdown_style(),
+            ),
         ))
         .push(font_option_row(
+            row,
             tr(Label::Weight, lang),
-            DropdownWidget::new(weight.clone(), tr(Label::SelectOption, lang))
-                .with_style(dropdown_style()),
+            DropdownWidget::new_with_style(
+                weight.clone(),
+                tr(Label::SelectOption, lang),
+                row.appearance.dropdown_style(),
+            ),
         ))
         .push(font_option_row(
+            row,
             tr(Label::Stretch, lang),
-            DropdownWidget::new(stretch.clone(), tr(Label::SelectOption, lang))
-                .with_style(dropdown_style()),
+            DropdownWidget::new_with_style(
+                stretch.clone(),
+                tr(Label::SelectOption, lang),
+                row.appearance.dropdown_style(),
+            ),
         ));
 
     let family_row = Row::new()
@@ -73,18 +82,22 @@ pub(super) fn build_font_row<Message: Clone + 'static>(
         .vertical_align(VerticalAlign::Center)
         .push(
             Flexible::new(
-                ToggleWidget::<Message>::new("", enabled.clone())
-                    .with_style(toggle_style())
-                    .with_message(apply_message),
+                ToggleWidget::<Message>::new_with_style(
+                    "",
+                    enabled.clone(),
+                    row.appearance.toggle_style(),
+                )
+                .with_message(apply_message),
             )
             .shrink(0.0)
             .min_width(56.0),
         )
         .push(ToggleVisibility::new(
-            Flexible::new(
-                DropdownWidget::new(family.clone(), tr(Label::FontFamilyPlaceholder, lang))
-                    .with_style(dropdown_style()),
-            )
+            Flexible::new(DropdownWidget::new_with_style(
+                family.clone(),
+                tr(Label::FontFamilyPlaceholder, lang),
+                row.appearance.dropdown_style(),
+            ))
             .grow(1.0),
             enabled.clone(),
         ));
@@ -98,9 +111,9 @@ pub(super) fn build_font_row<Message: Clone + 'static>(
         ));
 
     (
-        setting_row_widgets(label, tooltip, setting_value_cell(control)),
+        row.widgets(setting_value_cell(control)),
         Some(SettingBinding::Font {
-            index,
+            index: row.index,
             enabled,
             family,
             style,

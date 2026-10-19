@@ -1,13 +1,14 @@
 //! Text-setting chrome, numeric parsing/spinning and existing input styling.
 //!
-//! Rows supply text, placeholder and kind; bindings query changes/validation.
+//! Rows supply text, placeholder, kind and captured appearance; bindings query
+//! changes/validation. Chrome never samples preferences during painting.
 //! This module does not apply settings or create native windows. Handles remain
 //! on the UI thread, and integer parsing/spinning retains its original bounds and
 //! committed-text behavior.
 
 use super::{
-    FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInput, TextInputChrome, TextInputHandle,
-    TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value, text_input_style,
+    Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInput, TextInputChrome, TextInputHandle,
+    TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value,
 };
 
 #[derive(Clone)]
@@ -141,11 +142,12 @@ pub(super) fn setting_text_input_handle(
     value: String,
     placeholder: impl Into<String>,
     kind: TextSettingKind,
+    appearance: Appearance,
 ) -> TextInputHandle<SettingTextChrome> {
     TextInputHandle::new(
         SettingTextChrome {
             placeholder: placeholder.into(),
-            style: setting_text_input_style(kind),
+            style: setting_text_input_style(kind, appearance),
             kind,
         },
         value,
@@ -153,8 +155,8 @@ pub(super) fn setting_text_input_handle(
     )
 }
 
-fn setting_text_input_style(kind: TextSettingKind) -> TextInputStyle {
-    let mut style = text_input_style(FONT_SIZE_CONTROL);
+fn setting_text_input_style(kind: TextSettingKind, appearance: Appearance) -> TextInputStyle {
+    let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 10.0;
     style.padding_y = 4.0;

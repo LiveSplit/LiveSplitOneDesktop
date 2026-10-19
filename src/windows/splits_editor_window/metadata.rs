@@ -3,6 +3,8 @@
 //! Input handles and synchronization stay with the editor; segment and auto-splitter
 //! workflows are independent. Callers supply localized chrome, a resolved language
 //! for the icon placeholder and UI-thread fonts; shared field handles retain drafts.
+//! Field styles capture at model creation; the icon card captures the caller's
+//! appearance at view reconstruction, without altering those retained models.
 
 use super::*;
 use crate::localization::resolve;
@@ -80,12 +82,19 @@ pub(super) fn build_splits_editor_metadata_section(
     game_icon_menu_source: PopupSourceId,
     inputs: MetadataInputHandles,
     lang: Lang,
+    appearance: Appearance,
 ) -> Row<SplitsEditorAction> {
     Row::new()
         .spacing(16.0)
         .vertical_align(VerticalAlign::Start)
         .push(FixedSize::new(
-            game_icon_card(game_icon, game_icon_menu, game_icon_menu_source, lang),
+            game_icon_card(
+                game_icon,
+                game_icon_menu,
+                game_icon_menu_source,
+                lang,
+                appearance,
+            ),
             160.0,
             160.0,
         ))
@@ -115,6 +124,7 @@ fn game_icon_card(
     popup_menu: PopupMenuHandle,
     popup_source_id: PopupSourceId,
     lang: Lang,
+    appearance: Appearance,
 ) -> GameIconCardWidget {
     let card = if let Some(game_icon) = game_icon {
         Card::with_style(
@@ -125,17 +135,17 @@ fn game_icon_card(
             }))
             .horizontal(HorizontalAlign::Center)
             .vertical(VerticalAlign::Center),
-            metadata_icon_card_style(),
+            metadata_icon_card_style(appearance),
         )
     } else {
         Card::with_style(
             Align::new(TextBlockWidget::new(
                 resolve(Label::NoGameIcon, lang),
-                no_game_icon_text_style(),
+                no_game_icon_text_style(appearance),
             ))
             .horizontal(HorizontalAlign::Center)
             .vertical(VerticalAlign::Center),
-            metadata_icon_card_style(),
+            metadata_icon_card_style(appearance),
         )
     };
 
@@ -297,12 +307,13 @@ pub(super) fn metadata_text_input_handle(
     placeholder: &'static str,
     text: String,
     align_end: bool,
+    appearance: Appearance,
 ) -> TextInputHandle<MetadataFieldChrome> {
     metadata_text_input_handle_with_style(
         label,
         placeholder,
         text,
-        metadata_text_input_style(align_end),
+        metadata_text_input_style(align_end, appearance),
     )
 }
 

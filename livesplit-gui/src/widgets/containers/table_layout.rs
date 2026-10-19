@@ -12,12 +12,10 @@ use crate::FontContext;
 use skia_safe::Rect;
 use taffy::prelude::{AvailableSpace, Display, FromLength, Style, TaffyTree, auto, length, zero};
 
-use super::{
-    geometry::{rect_matches, widget_measure_matches},
-    table_style::TableStyle,
-};
+use super::geometry::{rect_matches, widget_measure_matches};
 use crate::{
     GuiResult,
+    style_model::TableStyle,
     widgets::{Insets, Widget, WidgetMeasure},
 };
 

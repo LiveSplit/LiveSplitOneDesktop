@@ -7,30 +7,24 @@
 
 use super::super::text::setting_text_input_handle;
 use super::super::{
-    Align, DropdownHandle, DropdownSettingKind, DropdownWidget, Flexible, HorizontalAlign, Hotkey,
-    HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget, HotkeyDisplayResolver, Label, Lang,
-    Row, SettingBinding, TextBlockAlign, TextBlockStyle, TextBlockWidget, TextInputWidget,
-    TextSettingKind, ToggleHandle, ToggleVisibility, ToggleWidget, TooltipWidget, Value,
-    VerticalAlign, dropdown_style, toggle_style, tooltip_style, tr,
+    Align, AppearanceHandle, DropdownHandle, DropdownSettingKind, DropdownWidget, Flexible,
+    HorizontalAlign, Hotkey, HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
+    HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlockAlign, TextBlockStyle,
+    TextBlockWidget, TextInputWidget, TextSettingKind, ToggleHandle, ToggleVisibility,
+    ToggleWidget, TooltipWidget, Value, VerticalAlign, tr,
 };
-use super::{SettingRowWidgets, setting_row_widgets, setting_value_cell, value_text_style};
+use super::{SettingRow, SettingRowWidgets, setting_value_cell, value_text_style};
 
 pub(super) fn build_text_row<Message: 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: String,
     kind: TextSettingKind,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let handle = setting_text_input_handle(value, "", kind);
+    let handle = setting_text_input_handle(value, "", kind, row.appearance);
     (
-        setting_row_widgets(
-            label,
-            tooltip,
-            setting_value_cell(TextInputWidget::new(handle.clone())),
-        ),
+        row.widgets(setting_value_cell(TextInputWidget::new(handle.clone()))),
         Some(SettingBinding::Text {
-            index,
+            index: row.index,
             kind,
             handle,
         }),
@@ -38,38 +32,36 @@ pub(super) fn build_text_row<Message: 'static>(
 }
 
 pub(super) fn build_hotkey_row<Message: 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: Option<Hotkey>,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
     lang: Lang,
+    appearance: &AppearanceHandle,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let handle = HotkeyButtonHandle::new(value, hotkey_display_resolver);
     let control = Row::new()
         .spacing(10.0)
         .vertical_align(VerticalAlign::Center)
         .push(
-            Flexible::new(
-                TooltipWidget::new(
-                    HotkeyButtonWidget::new(handle.clone()),
-                    tr(Label::HotkeyButtonTooltip, lang),
-                )
-                .with_style(tooltip_style()),
-            )
+            Flexible::new(TooltipWidget::new_with_style(
+                HotkeyButtonWidget::new(handle.clone(), appearance.clone()),
+                tr(Label::HotkeyButtonTooltip, lang),
+                row.appearance.tooltip_style(),
+            ))
             .grow(1.0),
         )
-        .push(HotkeyClearWidget::new(handle.clone()));
+        .push(HotkeyClearWidget::new(handle.clone(), appearance.clone()));
     (
-        setting_row_widgets(label, tooltip, setting_value_cell(control)),
-        Some(SettingBinding::Hotkey { index, handle }),
+        row.widgets(setting_value_cell(control)),
+        Some(SettingBinding::Hotkey {
+            index: row.index,
+            handle,
+        }),
     )
 }
 
 pub(super) fn build_optional_string_row<Message: Clone + 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: Option<&str>,
     apply_message: Message,
     lang: Lang,
@@ -79,23 +71,27 @@ pub(super) fn build_optional_string_row<Message: Clone + 'static>(
         value.unwrap_or_default().to_owned(),
         tr(Label::Automatic, lang),
         TextSettingKind::String,
+        row.appearance,
     );
     let mut control = Row::new()
         .spacing(10.0)
         .vertical_align(VerticalAlign::Center)
         .push(
-            ToggleWidget::<Message>::new("", enabled.clone())
-                .with_style(toggle_style())
-                .with_message(apply_message),
+            ToggleWidget::<Message>::new_with_style(
+                "",
+                enabled.clone(),
+                row.appearance.toggle_style(),
+            )
+            .with_message(apply_message),
         );
     control = control.push(ToggleVisibility::new(
         Flexible::new(TextInputWidget::new(handle.clone())).grow(1.0),
         enabled.clone(),
     ));
     (
-        setting_row_widgets(label, tooltip, setting_value_cell(control)),
+        row.widgets(setting_value_cell(control)),
         Some(SettingBinding::OptionalString {
-            index,
+            index: row.index,
             enabled,
             handle,
         }),
@@ -103,9 +99,7 @@ pub(super) fn build_optional_string_row<Message: Clone + 'static>(
 }
 
 pub(super) fn build_comparison_row<Message: Clone + 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: Option<&str>,
     comparisons: &[String],
     lang: Lang,
@@ -139,16 +133,13 @@ pub(super) fn build_comparison_row<Message: Clone + 'static>(
     };
     let handle = DropdownHandle::new(items, selected_index);
     (
-        setting_row_widgets(
-            label,
-            tooltip,
-            setting_value_cell(
-                DropdownWidget::new(handle.clone(), tr(Label::SelectOption, lang))
-                    .with_style(dropdown_style()),
-            ),
-        ),
+        row.widgets(setting_value_cell(DropdownWidget::new_with_style(
+            handle.clone(),
+            tr(Label::SelectOption, lang),
+            row.appearance.dropdown_style(),
+        ))),
         Some(SettingBinding::Comparison {
-            index,
+            index: row.index,
             handle,
             values,
         }),
@@ -156,36 +147,28 @@ pub(super) fn build_comparison_row<Message: Clone + 'static>(
 }
 
 pub(super) fn build_custom_variable_row<Message: 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: &str,
     custom_variables: &[String],
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     if custom_variables.is_empty() {
         return (
-            setting_row_widgets(
-                label,
-                tooltip,
-                setting_value_cell(
-                    Align::new(
-                        TooltipWidget::new(
-                            TextBlockWidget::new(
-                                tr(Label::CustomVariableNoneAvailable, lang),
-                                TextBlockStyle {
-                                    wrap: true,
-                                    align: TextBlockAlign::Center,
-                                    ..value_text_style()
-                                },
-                            ),
-                            tr(Label::CustomVariableNoneAvailableTooltip, lang),
-                        )
-                        .with_style(tooltip_style()),
-                    )
-                    .horizontal(HorizontalAlign::Center),
-                ),
-            ),
+            row.widgets(setting_value_cell(
+                Align::new(TooltipWidget::new_with_style(
+                    TextBlockWidget::new(
+                        tr(Label::CustomVariableNoneAvailable, lang),
+                        TextBlockStyle {
+                            wrap: true,
+                            align: TextBlockAlign::Center,
+                            ..value_text_style(row.appearance)
+                        },
+                    ),
+                    tr(Label::CustomVariableNoneAvailableTooltip, lang),
+                    row.appearance.tooltip_style(),
+                ))
+                .horizontal(HorizontalAlign::Center),
+            )),
             None,
         );
     }
@@ -209,16 +192,13 @@ pub(super) fn build_custom_variable_row<Message: 'static>(
     let selected_index = values.iter().position(|candidate| candidate == value);
     let handle = DropdownHandle::new(items, selected_index.or(Some(0)));
     (
-        setting_row_widgets(
-            label,
-            tooltip,
-            setting_value_cell(
-                DropdownWidget::new(handle.clone(), tr(Label::SelectOption, lang))
-                    .with_style(dropdown_style()),
-            ),
-        ),
+        row.widgets(setting_value_cell(DropdownWidget::new_with_style(
+            handle.clone(),
+            tr(Label::SelectOption, lang),
+            row.appearance.dropdown_style(),
+        ))),
         Some(SettingBinding::CustomVariable {
-            index,
+            index: row.index,
             handle,
             values,
         }),
@@ -226,9 +206,7 @@ pub(super) fn build_custom_variable_row<Message: 'static>(
 }
 
 pub(super) fn build_optional_uint_row<Message: Clone + 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: Option<u64>,
     apply_message: Message,
     lang: Lang,
@@ -238,23 +216,27 @@ pub(super) fn build_optional_uint_row<Message: Clone + 'static>(
         value.map(|value| value.to_string()).unwrap_or_default(),
         tr(Label::Automatic, lang),
         TextSettingKind::UInt,
+        row.appearance,
     );
     let mut control = Row::new()
         .spacing(10.0)
         .vertical_align(VerticalAlign::Center)
         .push(
-            ToggleWidget::<Message>::new("", enabled.clone())
-                .with_style(toggle_style())
-                .with_message(apply_message),
+            ToggleWidget::<Message>::new_with_style(
+                "",
+                enabled.clone(),
+                row.appearance.toggle_style(),
+            )
+            .with_message(apply_message),
         );
     control = control.push(ToggleVisibility::new(
         Flexible::new(TextInputWidget::new(handle.clone())).grow(1.0),
         enabled.clone(),
     ));
     (
-        setting_row_widgets(label, tooltip, setting_value_cell(control)),
+        row.widgets(setting_value_cell(control)),
         Some(SettingBinding::OptionalUInt {
-            index,
+            index: row.index,
             enabled,
             handle,
         }),
@@ -262,25 +244,20 @@ pub(super) fn build_optional_uint_row<Message: Clone + 'static>(
 }
 
 pub(super) fn build_dropdown_row<Message: 'static>(
-    label: &str,
-    tooltip: &str,
-    index: usize,
+    row: SettingRow<'_>,
     value: &Value,
     kind: DropdownSettingKind,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let handle = DropdownHandle::new(kind.labels(lang), kind.selected_index(value));
     (
-        setting_row_widgets(
-            label,
-            tooltip,
-            setting_value_cell(
-                DropdownWidget::new(handle.clone(), tr(Label::SelectOption, lang))
-                    .with_style(dropdown_style()),
-            ),
-        ),
+        row.widgets(setting_value_cell(DropdownWidget::new_with_style(
+            handle.clone(),
+            tr(Label::SelectOption, lang),
+            row.appearance.dropdown_style(),
+        ))),
         Some(SettingBinding::Dropdown {
-            index,
+            index: row.index,
             kind,
             handle,
         }),

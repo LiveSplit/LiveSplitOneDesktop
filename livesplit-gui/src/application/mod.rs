@@ -34,6 +34,7 @@ use crate::{
     popup_runtime::{PopupUpdate, PopupWindow},
     rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
+    theme::AppearanceHandle,
     wake::WakeHandle,
 };
 use accessibility_bridge::AccessibilityEventQueue;
@@ -270,12 +271,13 @@ pub trait Application {
     ) -> bool;
 }
 
-/// Run an application with its caller-owned, UI-thread menu-label context.
-/// Publish label changes through the handle before requesting UI refreshes;
-/// open and future text-input menus use the same context at paint time.
+/// Run an application with its caller-owned UI-thread menu labels and appearance.
+/// Publish changes before requesting UI refreshes. Open and future menu paint
+/// paths read this application's inputs; the runtime has no preference authority.
 pub fn run_application<A: Application + 'static>(
     mut app: A,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
+    appearance: AppearanceHandle,
 ) -> GuiResult<()> {
     let event_loop = EventLoop::builder().build()?;
     event_loop.set_control_flow(ControlFlow::Wait);
@@ -298,7 +300,13 @@ pub fn run_application<A: Application + 'static>(
     // Retain the returned guard in this scope; Windows owns the wake in its worker.
     let (frame_wake_scheduler, _retained_scheduler_wake) = start_frame_wake_scheduler(wake);
 
-    let runner = Runner::new(context, app, frame_wake_scheduler, text_input_menu_labels)?;
+    let runner = Runner::new(
+        context,
+        app,
+        frame_wake_scheduler,
+        text_input_menu_labels,
+        appearance,
+    )?;
 
     event_loop.run_app(runner)?;
 
@@ -320,6 +328,7 @@ struct Runner<A> {
     pending_popup_focus_updates: Vec<(WindowId, PopupUpdate)>,
     fonts: FontContext,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
+    appearance: AppearanceHandle,
 }
 
 // FIXME: `Runner` currently owns window creation/destruction, modal ownership,
