@@ -12,6 +12,7 @@ use std::{
 };
 
 use super::*;
+use crate::popup_runtime::PopupClose;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Id {
@@ -172,8 +173,8 @@ fn flags(update: PopupUpdate) -> Flags {
     (
         update.redraw_popup,
         update.redraw_owner,
-        update.should_close,
-        update.close_ancestors,
+        update.should_close(),
+        update.close == PopupClose::Hierarchy,
     )
 }
 
@@ -181,8 +182,12 @@ fn update(flags: Flags) -> PopupUpdate {
     PopupUpdate {
         redraw_popup: flags.0,
         redraw_owner: flags.1,
-        should_close: flags.2,
-        close_ancestors: flags.3,
+        close: match (flags.2, flags.3) {
+            (false, false) => PopupClose::None,
+            (true, false) => PopupClose::Subtree,
+            (true, true) => PopupClose::Hierarchy,
+            (false, true) => panic!("ancestor closure requires a closing fixture"),
+        },
     }
 }
 

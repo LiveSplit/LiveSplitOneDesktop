@@ -1,9 +1,9 @@
 //! Portable popup chrome, parent attributes and visibility operations.
 //!
 //! Callers own content, placement, focus and native windows on their UI thread.
-//! Parent/native handles must remain valid. Parent retention remains unresolved
-//! when bulk teardown releases ordinary-window storage before popup storage;
-//! this backend does not establish that lifetime safety.
+//! Parent/native handles must remain valid. The runtime retains immutable ancestry
+//! through child resource release; backend role destruction can be deferred until
+//! the event loop processes closure, independently of Rust ownership release.
 
 use winit::{
     raw_window_handle::RawWindowHandle,
@@ -35,6 +35,9 @@ pub(crate) fn apply_platform_popup_attributes(
     parent_window_handle: Option<RawWindowHandle>,
 ) -> WindowAttributes {
     if matches!(parent_window_handle, Some(RawWindowHandle::Wayland(_))) {
+        // SAFETY: The UI-thread runner retains the parent's owning ancestry guard
+        // before creation through child presentation/window release. The selected
+        // Wayland backend owns protocol-role destruction and event-loop ordering.
         unsafe { attributes.with_parent_window(parent_window_handle) }
     } else {
         attributes

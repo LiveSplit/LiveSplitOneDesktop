@@ -33,6 +33,56 @@ struct RemovedValue<'a> {
     dropped: &'a Cell<bool>,
 }
 
+#[test]
+fn taking_owner_closes_descendants_before_unpublishing_or_releasing_it() {
+    let trace = Trace::default();
+    let dropped = Cell::new(false);
+    let mut windows = HashMap::from([(
+        (),
+        RemovedValue {
+            trace: &trace,
+            dropped: &dropped,
+        },
+    )]);
+    let closed = Cell::new(false);
+    let removed = take(&mut windows, &(), |_| {
+        assert!(!dropped.get());
+        closed.set(true);
+    });
+    assert!(closed.get());
+    assert!(windows.is_empty());
+    assert!(!dropped.get());
+    drop(removed);
+    assert!(dropped.get());
+    assert!(
+        take(&mut windows, &(), |_| panic!(
+            "a missing owner has no descendants to close"
+        ))
+        .is_none()
+    );
+}
+
+#[test]
+fn failed_descendant_cleanup_keeps_owner_stored_and_alive() {
+    let trace = Trace::default();
+    let dropped = Cell::new(false);
+    let mut windows = HashMap::from([(
+        (),
+        RemovedValue {
+            trace: &trace,
+            dropped: &dropped,
+        },
+    )]);
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        take(&mut windows, &(), |_| {
+            panic!("injected descendant cleanup failure")
+        });
+    }));
+    assert!(outcome.is_err());
+    assert!(windows.contains_key(&()));
+    assert!(!dropped.get());
+}
+
 impl Drop for RemovedValue<'_> {
     fn drop(&mut self) {
         self.dropped.set(true);

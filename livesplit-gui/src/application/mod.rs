@@ -9,6 +9,7 @@
 
 mod accessibility_bridge;
 mod runner;
+mod window_lifetime;
 mod window_state;
 
 use crate::FontContext;
@@ -328,12 +329,7 @@ struct Runner<A> {
     app: A,
     windows: HashMap<WindowKey, WindowState>,
     window_ids: HashMap<WindowId, WindowKey>,
-    popups: Vec<PopupState>,
-    // Focus can legitimately bounce around within a popup hierarchy while it stays
-    // open, especially when moving between parent menus and submenus. We therefore
-    // defer popup close requests that come from blur/focus-loss style signals and
-    // only apply them after the hierarchy has had a chance to settle.
-    pending_popup_focus_updates: Vec<(WindowId, PopupUpdate)>,
+    popups: runner::PopupHierarchy<PopupState, PopupUpdate>,
     fonts: FontContext,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
     appearance: AppearanceHandle,
@@ -353,6 +349,9 @@ struct Runner<A> {
 struct PopupState {
     popup: PopupWindow,
     window_state: WindowState,
+    // Keep the entire native ancestry alive until this popup's presenter and
+    // own window references have been released, including failed construction.
+    lifetime: window_lifetime::WindowLifetime<dyn Window>,
 }
 
 impl PopupState {

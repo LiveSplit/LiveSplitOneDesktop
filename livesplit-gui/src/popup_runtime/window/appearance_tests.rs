@@ -12,8 +12,10 @@ use super::*;
 use crate::{
     icons::PLUS_ICON,
     popup_runtime::commands::{PopupCommandQueue, PopupOpen},
-    text_input::{TextInputContextMenuState, test_context_menu_labels},
-    theme::{AppearanceHandle, LiveAppearance},
+    text_input::{
+        TextInputContextMenuLabelsHandle, TextInputContextMenuState, test_context_menu_labels,
+    },
+    theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{
         DropdownHandle, PopupMenuButton, PopupMenuEntry, PopupMenuHandle,
         TextInputContextMenuActionSink,
@@ -90,7 +92,7 @@ fn pixels(
     appearance: &AppearanceHandle,
     labels: &TextInputContextMenuLabelsHandle,
 ) -> GuiResult<Vec<u8>> {
-    let size = popup.kind.logical_size();
+    let size = popup.kind.content().logical_size();
     let width = size.width.ceil() as i32;
     let height = size.height.ceil() as i32;
     let mut surface = surfaces::raster_n32_premul((width, height))
@@ -132,7 +134,7 @@ fn menu_and_submenu_paint_follow_their_owner_without_replacing_content() -> GuiR
     let independent = LiveAppearance::new(Appearance::Dark);
     for is_submenu in [false, true] {
         let mut existing = menu(is_submenu);
-        let size = existing.kind.logical_size();
+        let size = existing.kind.content().logical_size();
         let source = existing.source_id.clone();
         let before = pixels(&mut existing, &fonts, &reader, &labels)?;
         owner.set(Appearance::Light);
@@ -146,7 +148,7 @@ fn menu_and_submenu_paint_follow_their_owner_without_replacing_content() -> GuiR
             before,
             pixels(&mut existing, &fonts, &independent.reader(), &labels)?
         );
-        assert_eq!(existing.kind.logical_size(), size);
+        assert_eq!(existing.kind.content().logical_size(), size);
         assert!(existing.source_matches(&source));
         let PopupKind::Menu(content) = &existing.kind else {
             unreachable!()
@@ -170,7 +172,7 @@ fn text_menu_paint_uses_live_labels_and_appearance_for_existing_and_future_menus
     let labels = test_context_menu_labels();
     let original = labels.snapshot();
     let mut existing = text_menu();
-    let size = existing.kind.logical_size();
+    let size = existing.kind.content().logical_size();
     let before = pixels(&mut existing, &fonts, &reader, &labels)?;
     owner.set(Appearance::Light);
     let theme_only = pixels(&mut existing, &fonts, &reader, &labels)?;
@@ -194,7 +196,7 @@ fn text_menu_paint_uses_live_labels_and_appearance_for_existing_and_future_menus
             &test_context_menu_labels()
         )?
     );
-    assert_eq!(existing.kind.logical_size(), size);
+    assert_eq!(existing.kind.content().logical_size(), size);
     labels.set((*original).clone());
     assert_eq!(theme_only, pixels(&mut existing, &fonts, &reader, &labels)?);
     owner.set(Appearance::Dark);
@@ -237,7 +239,7 @@ fn typed_dropdown_open_binds_the_consumers_live_reader_before_initial_layout() -
     // separate paint-only value supplied for other kinds at this boundary.
     let paint_only = LiveAppearance::new(Appearance::Dark).reader();
     let light = pixels(&mut existing, &fonts, &paint_only, &labels)?;
-    let size = existing.kind.logical_size();
+    let size = existing.kind.content().logical_size();
     let mut newly_opened = dropdown_open(PopupSourceId::new()).into_popup(&fonts, &reader);
     assert_eq!(
         light,
@@ -246,7 +248,7 @@ fn typed_dropdown_open_binds_the_consumers_live_reader_before_initial_layout() -
     owner.set(Appearance::Dark);
     let dark = pixels(&mut existing, &fonts, &paint_only, &labels)?;
     assert_ne!(light, dark);
-    assert_eq!(existing.kind.logical_size(), size);
+    assert_eq!(existing.kind.content().logical_size(), size);
     assert!(existing.source_matches(&source));
     assert_eq!(existing.owner_window_id(), WindowId::from_raw(OWNER_TOKEN));
     let PopupKind::Dropdown(content) = &existing.kind else {

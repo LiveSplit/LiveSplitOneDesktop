@@ -10,7 +10,7 @@
 use std::{num::NonZeroIsize, num::NonZeroU32, ptr::NonNull};
 
 use winit::{
-    dpi::{LogicalPosition, Position},
+    dpi::{LogicalPosition, LogicalSize, Position},
     event::{ElementState, Ime, KeyEvent, WindowEvent},
     keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
     raw_window_handle::{
@@ -28,7 +28,7 @@ use super::*;
 use crate::widgets::{ColorPickerHandle, ColorValue};
 use crate::{
     platform::popup::{PopupRole as Role, x11_popup_role},
-    popup_runtime::commands::PopupCommandQueue,
+    popup_runtime::{PopupClose, commands::PopupCommandQueue},
     text_input::TextInputContextMenuState,
     widgets::{DropdownHandle, DropdownStyle, PopupMenuHandle, TextInputContextMenuActionSink},
 };
@@ -198,8 +198,8 @@ fn effects(update: PopupUpdate) -> Effects {
     (
         update.redraw_popup,
         update.redraw_owner,
-        update.should_close,
-        update.close_ancestors,
+        update.should_close(),
+        update.close == PopupClose::Hierarchy,
     )
 }
 
@@ -255,7 +255,7 @@ fn constructors_preserve_focus_participation_and_initial_owner_blur_suppression(
         let mut popup = fixture.make();
         assert_eq!(popup.wants_focus(), fixture.wants_focus(), "{fixture:?}");
         assert_eq!(
-            popup.suppress_next_owner_focus_loss,
+            matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
             fixture.wants_focus(),
             "{fixture:?}"
         );
@@ -265,7 +265,7 @@ fn constructors_preserve_focus_participation_and_initial_owner_blur_suppression(
             "{fixture:?}"
         );
         assert_eq!(
-            popup.suppress_next_owner_focus_loss,
+            matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
             fixture.wants_focus(),
             "owner focus gain consumed suppression for {fixture:?}"
         );
@@ -279,7 +279,7 @@ fn opened_handle_policy_preserves_first_owner_blur_contract() {
             let mut popup = fixture.make();
             popup.apply_opened_focus_policy(handle);
             assert_eq!(
-                popup.suppress_next_owner_focus_loss,
+                matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
                 fixture.wants_focus() && !clears_suppression,
                 "{fixture:?}, clears suppression: {clears_suppression}"
             );
@@ -292,7 +292,10 @@ fn opened_handle_policy_preserves_first_owner_blur_contract() {
                 },
                 "first owner blur for {fixture:?}"
             );
-            assert!(!popup.suppress_next_owner_focus_loss, "{fixture:?}");
+            assert!(
+                !matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
+                "{fixture:?}"
+            );
             assert_eq!(
                 effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
                 fixture.owner_blur(),
@@ -315,9 +318,15 @@ fn non_x11_or_failed_handle_does_not_rearm_consumed_owner_blur_suppression() {
                 NO_EFFECT,
                 "initial owner blur for {fixture:?}"
             );
-            assert!(!popup.suppress_next_owner_focus_loss, "{fixture:?}");
+            assert!(
+                !matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
+                "{fixture:?}"
+            );
             popup.apply_opened_focus_policy(handle);
-            assert!(!popup.suppress_next_owner_focus_loss, "{fixture:?}");
+            assert!(
+                !matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
+                "{fixture:?}"
+            );
             assert_eq!(
                 effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
                 fixture.owner_blur(),
@@ -523,7 +532,7 @@ fn color_picker_keyboard_focus_and_ime_commit_report_ordered_updates() {
         popup.handle_keyboard_input(&key_event(Key::Named(NamedKey::Tab), ElementState::Pressed));
     // Focusing normalizes the fixture's floating color to its formatted byte
     // channels. That quantization is unrelated to IME and not an oracle here.
-    assert!(focused.redraw_popup && !focused.should_close);
+    assert!(focused.redraw_popup && !focused.should_close());
     assert!(popup.ime_allowed());
     let modifiers = popup.handle_modifiers_changed(ModifiersState::CONTROL);
     let selected = popup.handle_keyboard_input(&key_event(

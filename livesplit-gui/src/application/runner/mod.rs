@@ -2,17 +2,23 @@
 //!
 //! Window, popup and frame methods are grouped in child modules, while storage
 //! stays in application. Callbacks coordinate wake publication and event dispatch.
-//! Bulk teardown releases ordinary-window storage before popup storage; native
-//! parent lifetime safety for that ordering remains unresolved.
+//! Bulk teardown releases popup descendants before ordinary-window storage, using
+//! the same resource-only operation as implicit runner destruction.
 
 mod frames;
 mod popup_focus;
+mod popup_hierarchy;
 mod popup_input;
 mod popup_lifecycle;
 mod popups;
 mod surface_storage;
 mod window_removal;
 mod windows;
+
+#[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
+mod native_lifetime;
+
+pub(super) use popup_hierarchy::PopupHierarchy;
 
 use crate::FontContext;
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
@@ -53,8 +59,7 @@ impl<A: Application> Runner<A> {
             app,
             windows: HashMap::new(),
             window_ids: HashMap::new(),
-            popups: Vec::new(),
-            pending_popup_focus_updates: Vec::new(),
+            popups: PopupHierarchy::new(),
             fonts,
             text_input_menu_labels,
             appearance,
@@ -84,11 +89,11 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
     }
 
     fn suspended(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        surface_storage::clear(&mut self.windows, &mut self.window_ids, &mut self.popups);
+        self.release_surfaces();
     }
 
     fn destroy_surfaces(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        surface_storage::clear(&mut self.windows, &mut self.window_ids, &mut self.popups);
+        self.release_surfaces();
     }
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
@@ -136,16 +141,11 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
                 .find(|popup| popup.id() == popup_window_id)
                 .map(|popup| popup.popup.handle_owner_event(&event))
                 .unwrap_or_else(PopupUpdate::none);
-            if matches!(event, WindowEvent::Focused(false)) && update.should_close {
+            if matches!(event, WindowEvent::Focused(false)) && update.should_close() {
                 // On Windows, owner blur can happen as part of popup hierarchy focus
                 // transfers, so treat it like popup blur and only close after focus
                 // has settled across the whole hierarchy.
-                popup_focus::defer(
-                    &mut self.pending_popup_focus_updates,
-                    popup_window_id,
-                    update,
-                );
-                self.frame_wake_scheduler.schedule(Some(Instant::now()));
+                self.defer_popup_focus_update(popup_window_id, update);
             } else {
                 self.apply_popup_update(popup_window_id, update);
             }

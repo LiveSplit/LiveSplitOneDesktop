@@ -1,15 +1,30 @@
 //! Popup-local redraw and closure requests consumed by the application runner.
 //!
-//! These flags preserve the existing protocol; they neither perform native effects
+//! These intents preserve the existing protocol; they neither perform native effects
 //! nor define hierarchy ordering. Callers must apply them at the runner's existing
 //! command and focus-resolution boundaries.
+
+/// Extent of a requested close, resolved against the runner's live hierarchy.
+///
+/// Keep this as one value: including ancestors is meaningful only when closing.
+/// It is local intent rather than a native effect; the runner may defer a blur
+/// request and discard it when interaction remains within the same hierarchy.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum PopupClose {
+    /// Retain the popup; independent redraw requests may still need processing.
+    #[default]
+    None,
+    /// Remove the requested popup and its descendants, retaining its ancestors.
+    Subtree,
+    /// Remove the root of the requested popup's hierarchy and all descendants.
+    Hierarchy,
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct PopupUpdate {
     pub redraw_popup: bool,
     pub redraw_owner: bool,
-    pub should_close: bool,
-    pub close_ancestors: bool,
+    pub close: PopupClose,
 }
 
 impl PopupUpdate {
@@ -17,8 +32,7 @@ impl PopupUpdate {
         Self {
             redraw_popup: false,
             redraw_owner: false,
-            should_close: false,
-            close_ancestors: false,
+            close: PopupClose::None,
         }
     }
 
@@ -26,8 +40,7 @@ impl PopupUpdate {
         Self {
             redraw_popup: true,
             redraw_owner: false,
-            should_close: false,
-            close_ancestors: false,
+            close: PopupClose::None,
         }
     }
 
@@ -35,8 +48,7 @@ impl PopupUpdate {
         Self {
             redraw_popup: false,
             redraw_owner: false,
-            should_close: true,
-            close_ancestors: false,
+            close: PopupClose::Subtree,
         }
     }
 
@@ -44,8 +56,7 @@ impl PopupUpdate {
         Self {
             redraw_popup: false,
             redraw_owner: true,
-            should_close: true,
-            close_ancestors: false,
+            close: PopupClose::Subtree,
         }
     }
 
@@ -53,8 +64,7 @@ impl PopupUpdate {
         Self {
             redraw_popup: false,
             redraw_owner: false,
-            should_close: true,
-            close_ancestors: true,
+            close: PopupClose::Hierarchy,
         }
     }
 
@@ -62,9 +72,14 @@ impl PopupUpdate {
         Self {
             redraw_popup: false,
             redraw_owner: true,
-            should_close: true,
-            close_ancestors: true,
+            close: PopupClose::Hierarchy,
         }
+    }
+
+    /// Whether this update can enter deferred blur resolution. Redraw requests
+    /// are independent and never imply closure, including owner reconciliation.
+    pub const fn should_close(self) -> bool {
+        !matches!(self.close, PopupClose::None)
     }
 }
 

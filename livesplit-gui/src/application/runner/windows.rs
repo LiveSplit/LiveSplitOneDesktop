@@ -42,9 +42,6 @@ impl<A: Application> Runner<A> {
         let existing_keys = self.windows.keys().copied().collect::<Vec<_>>();
         for key in existing_keys {
             if !desired_keys.contains(&key) {
-                if let Some(window) = self.windows.get(&key) {
-                    self.close_popup_if_owner(window.id());
-                }
                 self.remove_window(key);
                 self.app.on_window_closed(key);
             }
@@ -171,7 +168,9 @@ impl<A: Application> Runner<A> {
     }
 
     fn remove_window(&mut self, key: WindowKey) {
-        let removed = self.windows.remove(&key);
+        let removed = window_removal::take(&mut self.windows, &key, |window| {
+            self.popups.close_owned(window.id());
+        });
         window_removal::finish(
             self,
             removed,

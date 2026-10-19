@@ -8,8 +8,10 @@
 
 mod color_picker;
 mod commands;
+mod content;
 mod drawing;
 mod dropdown;
+mod focus;
 mod geometry;
 mod menu;
 mod source;
@@ -20,6 +22,7 @@ mod window;
 
 pub(crate) use commands::PopupCommand;
 pub use commands::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed};
+pub(crate) use content::PopupPaintInputs;
 pub use source::PopupSourceId;
-pub(crate) use update::PopupUpdate;
-pub(crate) use window::{PopupPaintInputs, PopupWindow};
+pub(crate) use update::{PopupClose, PopupUpdate};
+pub(crate) use window::PopupWindow;

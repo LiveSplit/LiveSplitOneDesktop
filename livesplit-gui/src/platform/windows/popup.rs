@@ -48,8 +48,10 @@ pub(crate) fn apply_platform_popup_attributes(
     native_owner: Option<PopupHandle>,
     parent_window_handle: Option<RawWindowHandle>,
 ) -> WindowAttributes {
-    // The runner retains the parent until all descendant popups have closed.
     let attributes = if matches!(parent_window_handle, Some(RawWindowHandle::Win32(_))) {
+        // SAFETY: The UI-thread runner acquires an owning parent/ancestry guard
+        // before creation and retains it until the child's presenter and window
+        // references have released, including construction failure and bulk Drop.
         unsafe { attributes.with_parent_window(parent_window_handle) }
     } else {
         attributes

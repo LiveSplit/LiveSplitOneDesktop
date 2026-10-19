@@ -64,6 +64,120 @@ fn update(tag: Tag, trace: &Trace) -> Update<'_> {
 }
 
 #[test]
+fn owned_snapshot_keeps_replacement_order_and_is_independent_of_live_cancellation() {
+    let trace = Trace::default();
+    let mut queue = DeferredPopupFocus::new();
+    queue.defer(Root, update(First, &trace));
+    queue.defer(Child, update(Second, &trace));
+    queue.defer(Root, update(Replacement, &trace));
+    let snapshot = queue.take_pending();
+    assert!(queue.is_empty());
+    queue.defer(Other, update(Fresh, &trace));
+    // Cancelling a staged ID cannot reach back into the detached batch. Native
+    // existence/interaction is still freshly decided when that batch resolves.
+    queue.cancel(Root);
+    snapshot.resolve(
+        &mut &trace,
+        |trace, id| {
+            trace.borrow_mut().push(Check(id));
+            id == Child
+        },
+        |trace, id, _update| trace.borrow_mut().push(Apply(id)),
+    );
+    assert_eq!(
+        *trace.borrow(),
+        [
+            Dropped(First),
+            Check(Child),
+            Dropped(Second),
+            Check(Root),
+            Apply(Root),
+            Dropped(Replacement),
+        ]
+    );
+    assert!(
+        queue
+            .iter()
+            .map(|(id, u)| (*id, u.tag))
+            .eq([(Other, Fresh)])
+    );
+    queue.cancel(Other);
+    assert!(queue.is_empty());
+    assert_eq!(trace.borrow().last(), Some(&Dropped(Fresh)));
+}
+
+#[test]
+fn owned_snapshot_observes_live_changes_and_leaves_callback_work_for_the_next_batch() {
+    struct QueuedContext<'a> {
+        trace: &'a Trace,
+        interacting: Option<Id>,
+        pending: DeferredPopupFocus<Id, Update<'a>>,
+    }
+
+    let trace = Trace::default();
+    let mut context = QueuedContext {
+        trace: &trace,
+        interacting: None,
+        pending: DeferredPopupFocus::new(),
+    };
+    context.pending.defer(Root, update(First, &trace));
+    context.pending.defer(Child, update(Skipped, &trace));
+    context.pending.defer(Other, update(Second, &trace));
+    let snapshot = context.pending.take_pending();
+    snapshot.resolve(
+        &mut context,
+        |context, id| {
+            context.trace.borrow_mut().push(Check(id));
+            context.interacting == Some(id)
+        },
+        |context, id, _update| {
+            context.trace.borrow_mut().push(Apply(id));
+            if id == Root {
+                context.interacting = Some(Child);
+                context.pending.defer(Missing, update(Fresh, context.trace));
+                context.trace.borrow_mut().push(Queued(Missing));
+            }
+        },
+    );
+    assert_eq!(
+        *trace.borrow(),
+        [
+            Check(Root),
+            Apply(Root),
+            Queued(Missing),
+            Dropped(First),
+            Check(Child),
+            Dropped(Skipped),
+            Check(Other),
+            Apply(Other),
+            Dropped(Second),
+        ]
+    );
+    assert!(
+        context
+            .pending
+            .iter()
+            .map(|(id, u)| (*id, u.tag))
+            .eq([(Missing, Fresh)])
+    );
+    trace.borrow_mut().clear();
+    let snapshot = context.pending.take_pending();
+    snapshot.resolve(
+        &mut context,
+        |context, id| {
+            context.trace.borrow_mut().push(Check(id));
+            false
+        },
+        |context, id, _update| context.trace.borrow_mut().push(Apply(id)),
+    );
+    assert_eq!(
+        *trace.borrow(),
+        [Check(Missing), Apply(Missing), Dropped(Fresh)]
+    );
+    assert!(context.pending.is_empty());
+}
+
+#[test]
 fn deferral_replaces_all_matching_updates_at_the_tail() {
     let trace = Trace::default();
     let mut pending = vec![

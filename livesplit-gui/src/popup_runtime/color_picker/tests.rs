@@ -79,7 +79,9 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
     };
     let update = picker.publish_context_menu(owner, request());
     assert!(update.redraw_popup);
-    assert!(!update.redraw_owner && !update.should_close && !update.close_ancestors);
+    assert!(
+        !update.redraw_owner && !update.should_close() && update.close != PopupClose::Hierarchy
+    );
     assert!(picker.preserve_selection_on_next_blur);
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open {
         popup: PopupOpen::Prepared(menu)
@@ -91,8 +93,8 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
     assert!(
         !update.redraw_popup
             && !update.redraw_owner
-            && !update.should_close
-            && !update.close_ancestors
+            && !update.should_close()
+            && update.close != PopupClose::Hierarchy
     );
     assert!(!picker.preserve_selection_on_next_blur);
     assert!(independent.drain().is_empty());

@@ -11,17 +11,17 @@ use winit::{
     event::{ButtonSource, Ime, KeyEvent, MouseScrollDelta, WindowEvent},
     event_loop::ActiveEventLoop,
     keyboard::ModifiersState,
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
+    raw_window_handle::HasWindowHandle,
     window::{ImeHint, Window, WindowId},
 };
 
 use super::super::{
     Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState,
-    window_state::sanitize_ime_cursor_area,
+    window_lifetime::WindowLifetime, window_state::sanitize_ime_cursor_area,
 };
-use super::popup_lifecycle::{self, ClosingPopup};
-use super::{popup_focus, popup_input};
-use crate::popup_runtime::PopupCommand;
+use super::popup_input;
+use super::popup_lifecycle::ClosingPopup;
+use crate::popup_runtime::{PopupClose, PopupCommand};
 
 // The close protocol owns collection/traversal order; native IDs, content-specific
 // child notification and hiding stay on the same UI-thread PopupState as before.
@@ -55,14 +55,30 @@ impl<A: Application> Runner<A> {
                 PopupCommand::Open { popup } => {
                     let mut popup = popup.into_popup(&self.fonts, &self.appearance);
                     self.close_popup_if_owner(popup.owner_window_id());
-                    let parent_window_handle =
-                        self.raw_window_handle_for_window_id(popup.owner_window_id());
+                    // A queued open can outlive its owner. Never attach cached raw
+                    // ownership to a missing parent or construct an orphan popup.
+                    let Some(parent) = self.parent_window_for_id(popup.owner_window_id()) else {
+                        continue;
+                    };
+                    let parent_window_handle = match parent.window().window_handle() {
+                        Ok(handle) => Some(handle.as_raw()),
+                        Err(error) => {
+                            eprintln!(
+                                "Cannot open popup for {:?}: parent handle unavailable: {error}",
+                                popup.owner_window_id()
+                            );
+                            continue;
+                        }
+                    };
                     let window: Rc<dyn Window> = event_loop
                         .create_window(
                             self.context
                                 .window_attributes(popup.definition(parent_window_handle)),
                         )?
                         .into();
+                    // Acquire before presentation can fail. On error/unwind this
+                    // guard releases the new window before its retained ancestry.
+                    let lifetime = WindowLifetime::new(window.clone(), Some(parent));
                     popup.on_window_opened(window.as_ref());
                     let mut window_state = WindowState::for_popup(&self.context, window)?;
                     window_state.sync_cursor_icon(popup.cursor_icon());
@@ -73,23 +89,17 @@ impl<A: Application> Runner<A> {
                     // Native styles and presentation resources are now ready.
                     // Show immediately; the first frame follows the same redraw
                     // and frame-admission path as every subsequent frame.
-                    self.popups.push(PopupState {
+                    let popup = self.popups.insert(PopupState {
                         popup,
                         window_state,
+                        lifetime,
                     });
-                    let popup = self.popups.last().unwrap();
                     popup.popup.show(popup.window_state.window.as_ref());
                     popup.window_state.request_redraw();
                 }
                 PopupCommand::Close { source_id } => {
-                    if let Some(window_id) = self
-                        .popups
-                        .iter()
-                        .find(|popup| popup.popup.source_matches(&source_id))
-                        .map(PopupState::id)
-                    {
-                        self.remove_popup_subtree(window_id);
-                    }
+                    self.popups
+                        .close_matching(|popup| popup.popup.source_matches(&source_id));
                 }
             }
         }
@@ -97,45 +107,46 @@ impl<A: Application> Runner<A> {
         Ok(())
     }
 
-    fn raw_window_handle_for_window_id(&self, window_id: WindowId) -> Option<RawWindowHandle> {
+    fn parent_window_for_id(&self, window_id: WindowId) -> Option<WindowLifetime<dyn Window>> {
         self.windows
             .values()
             .find(|window| window.id() == window_id)
-            .map(|window| window.window.as_ref())
+            .map(|window| WindowLifetime::new(window.window.clone(), None))
             .or_else(|| {
                 self.popups
                     .iter()
                     .find(|popup| popup.id() == window_id)
-                    .map(|popup| popup.window_state.window.as_ref())
+                    .map(|popup| popup.lifetime.clone())
             })
-            .and_then(|window| window.window_handle().ok().map(|handle| handle.as_raw()))
     }
 
     fn remove_popup_subtree(&mut self, window_id: WindowId) {
-        popup_lifecycle::remove_subtree(
-            &mut self.popups,
-            &mut self.pending_popup_focus_updates,
-            window_id,
-        );
+        self.popups.close(window_id, PopupClose::Subtree);
     }
 
     pub(super) fn close_popup_if_owner(&mut self, owner_window_id: WindowId) {
-        popup_lifecycle::close_if_owner(
-            &mut self.popups,
-            &mut self.pending_popup_focus_updates,
-            owner_window_id,
-        );
+        self.popups.close_owned(owner_window_id);
     }
 
     pub(super) fn process_pending_popup_focus_updates(&mut self) {
-        let pending = std::mem::take(&mut self.pending_popup_focus_updates);
+        let pending = self.popups.take_pending_focus();
 
-        popup_focus::resolve(
+        pending.resolve(
             self,
-            pending,
             Self::popup_hierarchy_has_interaction,
             Self::apply_popup_update,
         );
+    }
+
+    // Queue the replacement before sampling the immediate wake deadline. Both
+    // owner blur and popup blur must reach the same deferred-resolution boundary.
+    pub(super) fn defer_popup_focus_update(
+        &mut self,
+        popup_window_id: WindowId,
+        update: PopupUpdate,
+    ) {
+        self.popups.defer_focus(popup_window_id, update);
+        self.frame_wake_scheduler.schedule(Some(Instant::now()));
     }
 
     pub(super) fn sync_popup_ime_allowed(&mut self, window_id: WindowId) {
@@ -171,13 +182,8 @@ impl<A: Application> Runner<A> {
     }
 
     fn topmost_focusable_popup_descendant(&self, owner_window_id: WindowId) -> Option<WindowId> {
-        popup_input::topmost_focusable_descendant(
-            &self.popups,
-            owner_window_id,
-            PopupState::id,
-            |popup| popup.popup.owner_window_id(),
-            |popup| popup.popup.wants_focus(),
-        )
+        self.popups
+            .input_target(owner_window_id, |popup| popup.popup.wants_focus())
     }
 
     pub(super) fn forward_modifiers_to_popup(
@@ -262,13 +268,7 @@ impl<A: Application> Runner<A> {
 
     pub(super) fn apply_popup_update(&mut self, popup_window_id: WindowId, update: PopupUpdate) {
         let owner_window_id = self.top_level_owner_window_id(popup_window_id);
-        if update.should_close {
-            if update.close_ancestors {
-                self.remove_popup_hierarchy(popup_window_id);
-            } else {
-                self.remove_popup_subtree(popup_window_id);
-            }
-        }
+        self.popups.close(popup_window_id, update.close);
         let owner_window_needs_redraw = owner_window_id
             .and_then(|owner_window_id| self.window_ids.get(&owner_window_id).copied())
             .is_some_and(|owner_key| {
@@ -320,7 +320,7 @@ impl<A: Application> Runner<A> {
                     // Once focus comes back to this popup, any previously queued close
                     // for it is stale. This matters when moving between menus inside the
                     // same hierarchy where transient blur/focus ordering is noisy.
-                    popup_focus::cancel(&mut self.pending_popup_focus_updates, popup_window_id);
+                    self.popups.refocused(popup_window_id);
                 }
 
                 let update = self
@@ -329,13 +329,8 @@ impl<A: Application> Runner<A> {
                     .find(|popup| popup.id() == popup_window_id)
                     .map(|popup| popup.popup.handle_focused(focused))
                     .unwrap_or_else(PopupUpdate::none);
-                if !focused && update.should_close {
-                    popup_focus::defer(
-                        &mut self.pending_popup_focus_updates,
-                        popup_window_id,
-                        update,
-                    );
-                    self.frame_wake_scheduler.schedule(Some(Instant::now()));
+                if !focused && update.should_close() {
+                    self.defer_popup_focus_update(popup_window_id, update);
                 } else {
                     self.apply_popup_update(popup_window_id, update);
                 }
@@ -516,69 +511,24 @@ impl<A: Application> Runner<A> {
     }
 
     fn popup_hierarchy_has_interaction(&self, popup_window_id: WindowId) -> bool {
-        popup_focus::has_interaction(
-            self.popup_hierarchy_root_id(popup_window_id),
-            || {
-                self.top_level_owner_window_id(popup_window_id)
-                    .and_then(|owner_window_id| self.window_ids.get(&owner_window_id).copied())
+        self.popups.has_interaction(
+            popup_window_id,
+            |id| self.window_ids.contains_key(&id),
+            |owner_window_id| {
+                self.window_ids
+                    .get(&owner_window_id)
+                    .copied()
                     .and_then(|key| self.windows.get(&key))
                     .is_some_and(|window| window.window.has_focus())
             },
-            &self.popups,
-            |popup| self.popup_hierarchy_root_id(popup.id()),
             |popup| popup.window_state.window.has_focus(),
             |popup| popup.window_state.current_cursor_position.is_some(),
         )
     }
 
-    fn popup_hierarchy_root_id(&self, popup_window_id: WindowId) -> Option<WindowId> {
-        let mut current_popup_id = popup_window_id;
-
-        loop {
-            let owner_window_id = self
-                .popups
-                .iter()
-                .find(|popup| popup.id() == current_popup_id)
-                .map(|popup| popup.popup.owner_window_id())?;
-
-            if self.window_ids.contains_key(&owner_window_id) {
-                return Some(current_popup_id);
-            }
-
-            current_popup_id = owner_window_id;
-        }
-    }
-
     fn top_level_owner_window_id(&self, popup_window_id: WindowId) -> Option<WindowId> {
-        let mut current_popup_id = popup_window_id;
-
-        loop {
-            let owner_window_id = self
-                .popups
-                .iter()
-                .find(|popup| popup.id() == current_popup_id)
-                .map(|popup| popup.popup.owner_window_id())?;
-
-            if self.window_ids.contains_key(&owner_window_id) {
-                return Some(owner_window_id);
-            }
-
-            current_popup_id = owner_window_id;
-        }
-    }
-
-    fn remove_popup_hierarchy(&mut self, popup_window_id: WindowId) {
-        let mut current_popup_id = Some(popup_window_id);
-
-        while let Some(window_id) = current_popup_id {
-            let owner_window_id = self
-                .popups
-                .iter()
-                .find(|popup| popup.id() == window_id)
-                .map(|popup| popup.popup.owner_window_id());
-            self.remove_popup_subtree(window_id);
-            current_popup_id = owner_window_id
-                .filter(|owner| self.popups.iter().any(|popup| popup.id() == *owner));
-        }
+        self.popups
+            .root(popup_window_id, |id| self.window_ids.contains_key(&id))
+            .map(|root| root.owner_id)
     }
 }

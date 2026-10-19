@@ -1,25 +1,42 @@
-//! Existing bulk collection clearing for suspension and surface destruction.
+//! Shared descendant-before-owner resource release for native lifecycle boundaries.
 //!
-//! The caller supplies its UI-thread window/index/popup collections. This module
-//! does not own them, clear pending focus updates, run normal popup-close callbacks
-//! or implement implicit Runner destruction. Keep its observed clear order separate
-//! from native parent/resource lifetime: parent-first clearing does not establish
-//! safety, and the recorded bulk-lifecycle question remains unresolved.
+//! The caller supplies its UI-thread window/index collections and a popup-storage
+//! clearing callback, so it need not expose the hierarchy's private vector. The
+//! callback discards pending focus work and releases popup descendants without
+//! content hooks. Ordinary resources then release while the render context is
+//! still alive. Suspension, surface destruction and Runner Drop share this order;
+//! native event-loop destruction is still a backend responsibility.
 
+use super::super::Runner;
 use std::collections::HashMap;
 
 #[cfg(test)]
 mod tests;
 
-pub(super) fn clear<K, W, I, V, P>(
+pub(super) fn clear<K, W, I, V>(
     windows: &mut HashMap<K, W>,
     window_ids: &mut HashMap<I, V>,
-    popups: &mut Vec<P>,
+    clear_popups: impl FnOnce(),
 ) {
-    // Share the original sequence so the two native lifecycle callbacks cannot
-    // drift. These clears retain allocations and bypass normal closure; changing
-    // that behavior or using this for implicit Drop needs its own lifetime review.
+    // A native parent must not disappear while a child still owns presentation
+    // resources. Bulk release deliberately bypasses normal content/focus hooks.
+    clear_popups();
     windows.clear();
     window_ids.clear();
-    popups.clear();
+}
+
+impl<A> Runner<A> {
+    pub(super) fn release_surfaces(&mut self) {
+        clear(&mut self.windows, &mut self.window_ids, || {
+            self.popups.teardown()
+        });
+    }
+}
+
+impl<A> Drop for Runner<A> {
+    fn drop(&mut self) {
+        // Run before automatic field destruction can release context or owners.
+        // No application callback runs during this resource-only cleanup.
+        self.release_surfaces();
+    }
 }

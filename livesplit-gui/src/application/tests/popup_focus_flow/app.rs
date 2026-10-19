@@ -4,21 +4,25 @@
 //! content and all native operations stay in the real runner. Closing the desired
 //! owner lets failure/success cleanup use normal descendant-first removal.
 
-use super::*;
 use crate::FontContext;
+use crate::GuiResult;
+use crate::application::{Application, WindowKey};
 use crate::{AccessibilityTreeState, FrameRequest, ImeCursorArea, WindowDefinition};
 use skia_safe::{Canvas, Color, Point};
+use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalSize},
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
     keyboard::{Key, ModifiersState},
-    window::{Theme, WindowAttributes},
+    window::{Theme, Window, WindowAttributes},
 };
 
 // One stable logical owner key; physical native IDs are always obtained from
 // actual windows. Its dimensions leave room for both scripted menu entries.
-pub(super) const OWNER_KEY: WindowKey = WindowKey::new(1);
+pub(in crate::application) const OWNER_KEY: WindowKey = WindowKey::new(1);
+// A distinct logical window keeps the loop alive after accepting OWNER_KEY's close.
+const KEEPALIVE_KEY: WindowKey = WindowKey::new(2);
 const OWNER_SIZE: PhysicalSize<u32> = PhysicalSize::new(240, 200);
 
 #[derive(Debug, PartialEq)]
@@ -35,20 +39,24 @@ enum Owner {
     Closed,
 }
 
-pub(super) struct TraceApp {
+pub(in crate::application) struct TraceApp {
     owner: Owner,
+    // The lifetime harness keeps an independent ordinary window so accepting the
+    // tested owner's close does not exit before native Destroyed observations.
+    lifetime_test: bool,
     pub(super) effects: Vec<Effect>,
 }
 
 impl TraceApp {
-    pub(super) fn new() -> Self {
+    pub(in crate::application) fn new(lifetime_test: bool) -> Self {
         Self {
             owner: Owner::Open,
+            lifetime_test,
             effects: Vec::new(),
         }
     }
 
-    pub(super) fn close_owner(&mut self) {
+    pub(in crate::application) fn close_owner(&mut self) {
         self.owner = Owner::Closed;
     }
 }
@@ -58,7 +66,7 @@ impl Application for TraceApp {
         false
     }
     fn windows(&self) -> Vec<WindowDefinition> {
-        match self.owner {
+        let mut windows = match self.owner {
             Owner::Open => vec![WindowDefinition::new(
                 OWNER_KEY,
                 WindowAttributes::default()
@@ -66,7 +74,16 @@ impl Application for TraceApp {
                     .with_surface_size(OWNER_SIZE),
             )],
             Owner::Closed => Vec::new(),
+        };
+        if self.lifetime_test {
+            windows.push(WindowDefinition::new(
+                KEEPALIVE_KEY,
+                WindowAttributes::default()
+                    .with_title("")
+                    .with_surface_size(OWNER_SIZE),
+            ));
         }
+        windows
     }
     fn take_global_redraw_request(&mut self) -> bool {
         false
@@ -79,9 +96,13 @@ impl Application for TraceApp {
         Ok(())
     }
     fn on_window_close_requested(&mut self, _: WindowKey) -> bool {
-        false
+        self.lifetime_test
     }
-    fn on_window_closed(&mut self, _: WindowKey) {}
+    fn on_window_closed(&mut self, key: WindowKey) {
+        if self.lifetime_test && key == OWNER_KEY {
+            self.owner = Owner::Closed;
+        }
+    }
     fn on_window_focused(&mut self, _: WindowKey, focused: bool) -> bool {
         self.effects.push(Effect::Focus(focused));
         false

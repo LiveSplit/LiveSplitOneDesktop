@@ -36,7 +36,7 @@ impl<A: Application> Runner<A> {
         for key in self.windows.keys().copied() {
             self.request_window_redraw(key);
         }
-        for popup in &self.popups {
+        for popup in self.popups.iter() {
             popup.window_state.request_redraw();
         }
     }
@@ -133,7 +133,7 @@ impl<A: Application> Runner<A> {
             }
             window.queue_ready_redraw()?;
         }
-        for popup in &mut self.popups {
+        for popup in self.popups.iter_mut() {
             popup.window_state.queue_ready_redraw()?;
         }
         Ok(())
@@ -152,7 +152,7 @@ impl<A: Application> Runner<A> {
             }
         }
 
-        for popup in &self.popups {
+        for popup in self.popups.iter() {
             if popup.popup.ime_allowed()
                 && popup
                     .window_state

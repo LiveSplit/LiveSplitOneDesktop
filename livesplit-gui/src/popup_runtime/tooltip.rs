@@ -12,12 +12,50 @@ use winit::{
 
 use super::{
     PopupUpdate,
+    content::{PopupContent, PopupPaintInputs},
     drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
 };
 use crate::{GuiResult, widgets::TooltipPopupRequest};
 
 pub(super) struct TooltipPopup {
     pub(super) request: TooltipPopupRequest,
+}
+
+impl PopupContent for TooltipPopup {
+    fn logical_size(&self) -> winit::dpi::LogicalSize<f64> {
+        winit::dpi::LogicalSize::new(
+            self.request.logical_width.max(1.0),
+            self.request.logical_height.max(1.0),
+        )
+    }
+
+    fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
+        Self::handle_cursor_moved(self, position)
+    }
+
+    fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> PopupUpdate {
+        Self::handle_mouse_input(self, state, button)
+    }
+
+    fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
+        Self::handle_keyboard_input(self, event)
+    }
+
+    fn render(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        _caret_visible: bool,
+        _paint: PopupPaintInputs<'_>,
+    ) -> GuiResult<()> {
+        Self::render(self, canvas, fonts, width, height)
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        Self::cursor_icon(self)
+    }
 }
 
 impl TooltipPopup {
