@@ -33,7 +33,10 @@ use crate::{
 
 mod actions;
 mod auto_splitter;
+mod file_action;
 mod files;
+
+pub(crate) use file_action::{FileActionResult, finish_file_action};
 mod geometry;
 mod hotkeys;
 mod menu;
@@ -75,7 +78,6 @@ pub(crate) struct MainWindow {
     hotkey_focus: HotkeyFocus,
     always_on_top_suspended: bool,
     suppress_focus_loss_from_context_menu: bool,
-    pending_dialog: Option<(String, String)>,
     context_menu: PopupMenuHandle,
     context_menu_source: PopupSourceId,
     initial_resize_sync_pending: bool,
@@ -144,7 +146,6 @@ impl MainWindow {
             hotkey_focus: HotkeyFocus::new(),
             always_on_top_suspended: false,
             suppress_focus_loss_from_context_menu: false,
-            pending_dialog: None,
             context_menu: PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
             context_menu_source: PopupSourceId::new(),
             initial_resize_sync_pending: true,
@@ -180,10 +181,6 @@ impl MainWindow {
         // keeps that dependency explicit on MainWindow rather than teaching the
         // generic window trait about run-specific data.
         self.timer.clone()
-    }
-
-    fn queue_error_dialog(&mut self, title: &str, description: &str) {
-        self.pending_dialog = Some((title.to_owned(), description.to_owned()));
     }
 
     pub(crate) fn enable_background(&mut self, executor: livesplit_gui::BackgroundExecutor) {

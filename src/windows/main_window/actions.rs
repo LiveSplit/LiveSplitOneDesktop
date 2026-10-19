@@ -8,7 +8,7 @@ use livesplit_core::{
     event::{self, CommandSink},
 };
 
-use super::MainWindow;
+use super::{FileActionResult, MainWindow};
 use crate::windows::{MainWindowAction, MainWindowDialogState};
 
 impl MainWindow {
@@ -94,39 +94,42 @@ impl MainWindow {
         }
     }
 
-    pub(crate) fn perform_main_window_action(&mut self, action: MainWindowAction) -> bool {
+    pub(crate) fn perform_main_window_action(
+        &mut self,
+        action: MainWindowAction,
+    ) -> FileActionResult {
         match action {
             MainWindowAction::NewSplits => {
                 self.new_splits();
-                true
+                Ok(true)
             }
             MainWindowAction::OpenSplits => self.open_splits(),
             MainWindowAction::SaveSplits => self.save_splits(),
             MainWindowAction::NewLayout => {
                 self.new_layout();
-                true
+                Ok(true)
             }
             MainWindowAction::OpenLayout => self.open_layout(),
             MainWindowAction::SaveLayout => self.save_layout(),
             MainWindowAction::PreviousComparison => {
                 self.switch_to_previous_comparison();
-                true
+                Ok(true)
             }
             MainWindowAction::NextComparison => {
                 self.switch_to_next_comparison();
-                true
+                Ok(true)
             }
             MainWindowAction::SetComparison(comparison) => {
                 self.set_current_comparison(comparison);
-                true
+                Ok(true)
             }
             MainWindowAction::ToggleTimingMethod => {
                 self.toggle_timing_method();
-                true
+                Ok(true)
             }
             MainWindowAction::SetTimingMethod(timing_method) => {
                 self.set_current_timing_method(timing_method);
-                true
+                Ok(true)
             }
         }
     }
@@ -135,7 +138,7 @@ impl MainWindow {
         &mut self,
         update_times: bool,
         save_splits: bool,
-    ) -> event::Result {
+    ) -> (event::Result, FileActionResult) {
         let mut timer = self
             .timer
             .write()
@@ -152,10 +155,12 @@ impl MainWindow {
         // applied, so the native port does the same here. Saving the splits is
         // secondary to the actual timer mutation, so the timer event reported
         // back to queued callers reflects the real reset result.
-        if save_splits {
-            let _ = self.save_splits();
-        }
-        result
+        let saved = if save_splits {
+            self.save_splits()
+        } else {
+            Ok(false)
+        };
+        (result, saved)
     }
 
     pub(crate) fn replace_run(&mut self, run: Run) -> Result<(), String> {

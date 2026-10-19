@@ -3,7 +3,10 @@
 //! activation live in sibling implementations. Calls run on the UI thread; preserve
 //! lock scopes, live-settings capture, saved flags and resize publication order.
 
-use super::MainWindow;
+use super::{
+    MainWindow,
+    file_action::{FileActionError, FileActionResult},
+};
 use crate::{config::Config, file_dialog, localization::Label};
 
 impl MainWindow {
@@ -45,7 +48,7 @@ impl MainWindow {
         self.pending_programmatic_resize = Some(window_size);
     }
 
-    pub(super) fn open_splits(&mut self) -> bool {
+    pub(super) fn open_splits(&mut self) -> FileActionResult {
         let current_splits_path = self.config.read(Config::current_splits_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
@@ -55,7 +58,7 @@ impl MainWindow {
             current_splits_path.as_deref(),
         )
         .pick_file() else {
-            return false;
+            return Ok(false);
         };
 
         let result = {
@@ -82,23 +85,20 @@ impl MainWindow {
                     }
                 });
                 self.pending_programmatic_resize = Some(window_size);
-                true
+                Ok(true)
             }
             Ok(None) => {
                 self.load_run_auto_splitter_state();
-                true
+                Ok(true)
             }
-            Err(error) => {
-                self.queue_error_dialog(
-                    self.resolve(Label::OpenSplitsFailedTitle),
-                    &error.to_string(),
-                );
-                false
-            }
+            Err(error) => Err(FileActionError::new(
+                self.resolve(Label::OpenSplitsFailedTitle),
+                error,
+            )),
         }
     }
 
-    pub(super) fn open_layout(&mut self) -> bool {
+    pub(super) fn open_layout(&mut self) -> FileActionResult {
         let current_layout_path = self.config.read(Config::current_layout_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
@@ -108,7 +108,7 @@ impl MainWindow {
             current_layout_path.as_deref(),
         )
         .pick_file() else {
-            return false;
+            return Ok(false);
         };
 
         let result = {
@@ -129,19 +129,16 @@ impl MainWindow {
                     }
                 });
                 self.pending_programmatic_resize = Some(window_size);
-                true
+                Ok(true)
             }
-            Err(error) => {
-                self.queue_error_dialog(
-                    self.resolve(Label::OpenLayoutFailedTitle),
-                    &error.to_string(),
-                );
-                false
-            }
+            Err(error) => Err(FileActionError::new(
+                self.resolve(Label::OpenLayoutFailedTitle),
+                error,
+            )),
         }
     }
 
-    pub(super) fn save_splits(&mut self) -> bool {
+    pub(super) fn save_splits(&mut self) -> FileActionResult {
         if !self.config.read(Config::can_directly_save_splits) {
             return self.save_splits_as();
         }
@@ -155,18 +152,15 @@ impl MainWindow {
             self.config.update(|config| config.save_splits(&mut timer))
         };
         match result {
-            Ok(()) => true,
-            Err(error) => {
-                self.queue_error_dialog(
-                    self.resolve(Label::SaveSplitsFailedTitle),
-                    &error.to_string(),
-                );
-                false
-            }
+            Ok(()) => Ok(true),
+            Err(error) => Err(FileActionError::new(
+                self.resolve(Label::SaveSplitsFailedTitle),
+                error,
+            )),
         }
     }
 
-    pub(super) fn save_splits_as(&mut self) -> bool {
+    pub(super) fn save_splits_as(&mut self) -> FileActionResult {
         let current_splits_path = self.config.read(Config::current_splits_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
@@ -176,7 +170,7 @@ impl MainWindow {
             current_splits_path.as_deref(),
         )
         .save_file() else {
-            return false;
+            return Ok(false);
         };
 
         self.sync_live_auto_splitter_settings_into_timer();
@@ -189,18 +183,15 @@ impl MainWindow {
                 .update(|config| config.save_splits_as(&mut timer, path))
         };
         match result {
-            Ok(()) => true,
-            Err(error) => {
-                self.queue_error_dialog(
-                    self.resolve(Label::SaveSplitsFailedTitle),
-                    &error.to_string(),
-                );
-                false
-            }
+            Ok(()) => Ok(true),
+            Err(error) => Err(FileActionError::new(
+                self.resolve(Label::SaveSplitsFailedTitle),
+                error,
+            )),
         }
     }
 
-    pub(super) fn save_layout(&mut self) -> bool {
+    pub(super) fn save_layout(&mut self) -> FileActionResult {
         if !self.config.read(Config::can_directly_save_layout) {
             return self.save_layout_as();
         }
@@ -214,19 +205,16 @@ impl MainWindow {
         match result {
             Ok(()) => {
                 self.shared_layout.mark_as_saved();
-                true
+                Ok(true)
             }
-            Err(error) => {
-                self.queue_error_dialog(
-                    self.resolve(Label::SaveLayoutFailedTitle),
-                    &error.to_string(),
-                );
-                false
-            }
+            Err(error) => Err(FileActionError::new(
+                self.resolve(Label::SaveLayoutFailedTitle),
+                error,
+            )),
         }
     }
 
-    pub(super) fn save_layout_as(&mut self) -> bool {
+    pub(super) fn save_layout_as(&mut self) -> FileActionResult {
         let current_layout_path = self.config.read(Config::current_layout_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
@@ -236,7 +224,7 @@ impl MainWindow {
             current_layout_path.as_deref(),
         )
         .save_file() else {
-            return false;
+            return Ok(false);
         };
 
         let settings = self.shared_layout.settings();
@@ -252,15 +240,12 @@ impl MainWindow {
         match result {
             Ok(()) => {
                 self.shared_layout.mark_as_saved();
-                true
+                Ok(true)
             }
-            Err(error) => {
-                self.queue_error_dialog(
-                    self.resolve(Label::SaveLayoutFailedTitle),
-                    &error.to_string(),
-                );
-                false
-            }
+            Err(error) => Err(FileActionError::new(
+                self.resolve(Label::SaveLayoutFailedTitle),
+                error,
+            )),
         }
     }
 }

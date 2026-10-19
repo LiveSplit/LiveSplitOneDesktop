@@ -7,11 +7,13 @@
 use std::{path::PathBuf, sync::Arc};
 
 use livesplit_core::{Lang, Run, auto_splitting};
+use livesplit_gui::widgets::WidgetUpdate;
 
 use super::MainWindow;
 use crate::{
     localization::{Label, resolve},
     timer_command_sink::MainWindowCommandSink,
+    window_commands::{MainWindowCommand, MessageDialogKind},
     windows::catalog_error_text::catalog_error_text,
 };
 
@@ -151,7 +153,7 @@ impl MainWindow {
         }));
     }
 
-    pub(crate) fn on_background_work(&mut self) -> bool {
+    pub(crate) fn on_background_work(&mut self) -> WidgetUpdate<MainWindowCommand> {
         if self
             .catalog_warmup
             .as_mut()
@@ -165,7 +167,7 @@ impl MainWindow {
             .as_mut()
             .and_then(|task| task.take_result())
         else {
-            return false;
+            return WidgetUpdate::none();
         };
         self.auto_splitter_load = None;
         match result
@@ -182,10 +184,16 @@ impl MainWindow {
             }
             Err(error) => {
                 let (title, description) = load_error_dialog(&error, self.language.get());
-                self.queue_error_dialog(title, &description);
+                // Background results use the same owned command boundary as
+                // content events, without waiting for a future menu selection.
+                return WidgetUpdate::redraw_with(MainWindowCommand::OpenMessageDialog {
+                    title: title.to_owned(),
+                    description,
+                    kind: MessageDialogKind::Error,
+                });
             }
         }
-        true
+        WidgetUpdate::redraw()
     }
 
     pub(crate) fn clear_auto_splitter(&mut self) -> Result<(), String> {

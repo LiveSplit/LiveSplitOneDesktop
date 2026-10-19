@@ -4,6 +4,7 @@
 //! UI-thread callers preserve confirmation, reset-completion, event and save ordering.
 
 use livesplit_core::event;
+use livesplit_gui::widgets::WidgetUpdate;
 
 use super::LiveSplitOne;
 use crate::{
@@ -14,6 +15,7 @@ use crate::{
     windows::{
         DialogButtonConfig, DialogButtonLabel, MAIN_WINDOW_KEY, MainWindow, MainWindowAction,
         MainWindowDialogState, MainWindowWorkflow, MainWindowWorkflowState, QuestionDialogConfig,
+        finish_file_action,
     },
 };
 
@@ -26,9 +28,16 @@ impl LiveSplitOne {
     }
 
     pub(super) fn perform_main_window_action(&mut self, action: MainWindowAction) -> bool {
-        self.main_window
+        let result = self
+            .main_window
             .as_mut()
-            .is_some_and(|window| window.perform_main_window_action(action))
+            .map(|window| window.perform_main_window_action(action))
+            .unwrap_or(Ok(false));
+        // End the content borrow before constructing a modal owned by that same
+        // window. A failed save stops its workflow only after publishing its error.
+        finish_file_action(result, |command| {
+            self.global_redraw_requested |= self.apply_update(WidgetUpdate::redraw_with(command));
+        })
     }
 
     pub(super) fn complete_reset_request(
@@ -45,11 +54,16 @@ impl LiveSplitOne {
         let update_times = state.update_times.unwrap_or(true);
         let save_splits =
             state.workflow == MainWindowWorkflow::Reset && self.config.read(Config::save_on_reset);
-        let result = self
+        let (result, saved) = self
             .main_window
             .as_mut()
             .map(|window| window.perform_reset_action(update_times, save_splits))
-            .unwrap_or(Err(event::Error::Unsupported));
+            .unwrap_or((Err(event::Error::Unsupported), Ok(false)));
+        // Saving follows the timer mutation. Report persistence errors now, but
+        // keep the actual reset event as the queued caller's completion result.
+        finish_file_action(saved, |command| {
+            self.global_redraw_requested |= self.apply_update(WidgetUpdate::redraw_with(command));
+        });
         self.complete_reset_request(&state.reset_completion, result);
         result.is_ok()
     }

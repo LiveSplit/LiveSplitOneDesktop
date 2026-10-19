@@ -28,8 +28,8 @@ use livesplit_core::{
 pub use crate::platform::window_icon::with_main_window_icon;
 pub(crate) use about_window::AboutWindow;
 pub(crate) use layout_editor_window::LayoutEditorWindow;
-pub(crate) use main_window::MainWindow;
 pub(crate) use main_window::MainWindowLanguageInputs;
+pub(crate) use main_window::{MainWindow, finish_file_action};
 pub(crate) use message_dialog_window::MessageDialogWindow;
 pub(crate) use settings_window::SettingsWindow;
 pub(crate) use settings_window::{SettingsWindowLanguageInputs, SettingsWindowThemeInputs};
