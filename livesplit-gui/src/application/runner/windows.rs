@@ -9,6 +9,7 @@ use accesskit_xplat::Adapter as AccessKitAdapter;
 use skia_safe::Point;
 use std::{
     collections::{HashMap, HashSet},
+    io,
     rc::Rc,
     sync::Arc,
 };
@@ -153,8 +154,14 @@ impl<A: Application> Runner<A> {
                 state.window.focus_window();
             }
             state.request_redraw();
-            self.window_ids.insert(state.id(), definition.key);
-            self.windows.insert(definition.key, state);
+            // Reconciliation already excludes duplicate logical keys, and winit
+            // gives live windows unique IDs. Reject a violated invariant without
+            // replacing an existing owner or leaving either index half-published.
+            self.windows.insert(definition.key, state).map_err(|_| {
+                io::Error::other(
+                    "window registration requires unique logical and native identities",
+                )
+            })?;
         }
 
         self.sync_modal_window_states();
@@ -168,15 +175,12 @@ impl<A: Application> Runner<A> {
     }
 
     fn remove_window(&mut self, key: WindowKey) {
-        let removed = window_removal::take(&mut self.windows, &key, |window| {
+        let removed = self.windows.remove(&key, |window| {
             self.popups.close_owned(window.id());
         });
         window_removal::finish(
             self,
             removed,
-            |this, window| {
-                this.window_ids.remove(&window.id());
-            },
             |this, window| {
                 if let Some(owner) = window.owner {
                     let target = this.deepest_modal_blocker(owner).unwrap_or(owner);

@@ -8,28 +8,10 @@
 //! native event-loop destruction is still a backend responsibility.
 
 use super::super::Runner;
-use std::collections::HashMap;
-
-#[cfg(test)]
-mod tests;
-
-pub(super) fn clear<K, W, I, V>(
-    windows: &mut HashMap<K, W>,
-    window_ids: &mut HashMap<I, V>,
-    clear_popups: impl FnOnce(),
-) {
-    // A native parent must not disappear while a child still owns presentation
-    // resources. Bulk release deliberately bypasses normal content/focus hooks.
-    clear_popups();
-    windows.clear();
-    window_ids.clear();
-}
 
 impl<A> Runner<A> {
     pub(super) fn release_surfaces(&mut self) {
-        clear(&mut self.windows, &mut self.window_ids, || {
-            self.popups.teardown()
-        });
+        self.windows.clear(|| self.popups.teardown());
     }
 }
 

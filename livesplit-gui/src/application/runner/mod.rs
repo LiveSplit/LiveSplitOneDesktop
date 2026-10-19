@@ -22,7 +22,7 @@ pub(super) use popup_hierarchy::PopupHierarchy;
 
 use crate::FontContext;
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
-use std::{collections::HashMap, error::Error, io, sync::Arc, time::Instant};
+use std::{error::Error, io, sync::Arc, time::Instant};
 use winit::{
     application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop,
     window::WindowId,
@@ -57,8 +57,7 @@ impl<A: Application> Runner<A> {
             accessibility_events: Arc::default(),
             frame_wake_scheduler,
             app,
-            windows: HashMap::new(),
-            window_ids: HashMap::new(),
+            windows: super::window_registry::WindowRegistry::default(),
             popups: PopupHierarchy::new(),
             fonts,
             text_input_menu_labels,
@@ -151,7 +150,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             }
         }
 
-        let Some(&key) = self.window_ids.get(&window_id) else {
+        let Some(key) = self.windows.key_for_native(window_id) else {
             return;
         };
 
@@ -171,11 +170,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             // An editor can close and reopen with the same logical key while
             // a callback is queued. Never deliver the old window's action to
             // its replacement, whose node IDs may now describe other controls.
-            if !self
-                .windows
-                .get(&key)
-                .is_some_and(|window| window.id() == pending.window_id)
-            {
+            if !self.windows.is_current(key, pending.window_id) {
                 continue;
             }
             match pending.event {

@@ -10,13 +10,13 @@
 mod accessibility_bridge;
 mod runner;
 mod window_lifetime;
+mod window_registry;
 mod window_state;
 
 use crate::FontContext;
 use accesskit::ActionRequest;
 use skia_safe::{Canvas, Point};
 use std::{
-    collections::HashMap,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -327,8 +327,7 @@ struct Runner<A> {
     accessibility_events: Arc<AccessibilityEventQueue>,
     frame_wake_scheduler: FrameWakeScheduler,
     app: A,
-    windows: HashMap<WindowKey, WindowState>,
-    window_ids: HashMap<WindowId, WindowKey>,
+    windows: window_registry::WindowRegistry<WindowKey, WindowState>,
     popups: runner::PopupHierarchy<PopupState, PopupUpdate>,
     fonts: FontContext,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,

@@ -25,7 +25,7 @@ impl<A: Application> Runner<A> {
     }
 
     pub(super) fn request_any_window_redraw_by_id(&self, window_id: WindowId) {
-        if let Some(&key) = self.window_ids.get(&window_id) {
+        if let Some(key) = self.windows.key_for_native(window_id) {
             self.request_window_redraw(key);
         } else {
             self.request_popup_redraw(window_id);
@@ -121,7 +121,7 @@ impl<A: Application> Runner<A> {
         }
 
         self.request_due_caret_redraws(Instant::now());
-        for (&key, window) in &mut self.windows {
+        for (&key, window) in self.windows.iter_mut() {
             let request = self.app.window_frame_request(key);
             if request.animation
                 && window.can_render()
@@ -140,7 +140,7 @@ impl<A: Application> Runner<A> {
     }
 
     fn request_due_caret_redraws(&self, now: Instant) {
-        for (&key, window) in &self.windows {
+        for (&key, window) in self.windows.iter() {
             if !self.app.ime_allowed(key) {
                 continue;
             }

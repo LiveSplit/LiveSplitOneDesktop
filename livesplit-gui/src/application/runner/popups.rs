@@ -270,7 +270,7 @@ impl<A: Application> Runner<A> {
         let owner_window_id = self.top_level_owner_window_id(popup_window_id);
         self.popups.close(popup_window_id, update.close);
         let owner_window_needs_redraw = owner_window_id
-            .and_then(|owner_window_id| self.window_ids.get(&owner_window_id).copied())
+            .and_then(|owner_window_id| self.windows.key_for_native(owner_window_id))
             .is_some_and(|owner_key| {
                 // Popup-backed controls mutate shared handle state while the popup owns
                 // input. The owner window otherwise doesn't reconcile that state until
@@ -513,11 +513,10 @@ impl<A: Application> Runner<A> {
     fn popup_hierarchy_has_interaction(&self, popup_window_id: WindowId) -> bool {
         self.popups.has_interaction(
             popup_window_id,
-            |id| self.window_ids.contains_key(&id),
+            |id| self.windows.contains_native(id),
             |owner_window_id| {
-                self.window_ids
-                    .get(&owner_window_id)
-                    .copied()
+                self.windows
+                    .key_for_native(owner_window_id)
                     .and_then(|key| self.windows.get(&key))
                     .is_some_and(|window| window.window.has_focus())
             },
@@ -528,7 +527,7 @@ impl<A: Application> Runner<A> {
 
     fn top_level_owner_window_id(&self, popup_window_id: WindowId) -> Option<WindowId> {
         self.popups
-            .root(popup_window_id, |id| self.window_ids.contains_key(&id))
+            .root(popup_window_id, |id| self.windows.contains_native(id))
             .map(|root| root.owner_id)
     }
 }
