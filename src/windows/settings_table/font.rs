@@ -1,14 +1,76 @@
-//! Font option labels/index mappings and normalization of supplied family names.
+//! Retained font controls, value extraction and supplied family-name normalization.
 //!
-//! Rows own font controls and bindings apply the mappings; no widgets or windows
-//! are constructed here. Family lookup keeps an unavailable current family as an
-//! explicit option. Callers supply available families and language; this module
-//! does not discover fonts or look up a runtime. Family ordering and fixed
-//! style/weight/stretch label-to-index mappings are independent of the host.
+//! Rows own widget composition; this module constructs no widgets or windows.
+//! Callers supply available families and language on the UI thread; this module
+//! does not discover fonts or look up a runtime. Unavailable current families stay
+//! explicit options. Disabling the override preserves its selections, and fixed
+//! style/weight/stretch index mappings remain independent of the host.
 
-use super::{Label, Lang, SettingsFontStretch, SettingsFontStyle, SettingsFontWeight, tr};
+use super::{
+    DropdownHandle, Label, Lang, SettingsFont, SettingsFontStretch, SettingsFontStyle,
+    SettingsFontWeight, ToggleHandle, Value, tr,
+};
 
-pub(super) fn font_family_dropdown_items(
+/// Own font choices together so hiding the override cannot discard a draft or
+/// re-enumerate installed fonts. Enumeration remains a bounded construction cost;
+/// extraction only reads these retained handles, as it does for other settings.
+pub(in crate::windows) struct FontBinding {
+    pub(super) enabled: ToggleHandle,
+    pub(super) family: DropdownHandle,
+    pub(super) style: DropdownHandle,
+    pub(super) weight: DropdownHandle,
+    pub(super) stretch: DropdownHandle,
+}
+
+impl FontBinding {
+    pub(super) fn new(
+        value: Option<&SettingsFont>,
+        families: impl IntoIterator<Item = String>,
+        lang: Lang,
+    ) -> Self {
+        let enabled = ToggleHandle::new(value.is_some());
+        let font = value.cloned().unwrap_or_default();
+        let family_items = font_family_dropdown_items(&font.family, families);
+        let family = DropdownHandle::new(
+            family_items.iter().cloned(),
+            (!font.family.is_empty())
+                .then(|| family_items.iter().position(|item| item == &font.family))
+                .flatten(),
+        );
+        Self {
+            enabled,
+            family,
+            style: DropdownHandle::new(font_style_labels(lang), Some(font_style_index(font.style))),
+            weight: DropdownHandle::new(
+                font_weight_labels(lang),
+                Some(font_weight_index(font.weight)),
+            ),
+            stretch: DropdownHandle::new(
+                font_stretch_labels(lang),
+                Some(font_stretch_index(font.stretch)),
+            ),
+        }
+    }
+
+    pub(super) fn current_value(&self, current: &Value) -> Option<Value> {
+        let Value::Font(current) = current else {
+            return None;
+        };
+        if !self.enabled.get() {
+            current.is_some().then_some(Value::Font(None))
+        } else {
+            let next = SettingsFont {
+                family: self.family.selected_text().unwrap_or_default(),
+                style: font_style_from_index(self.style.selected_index()?)?,
+                weight: font_weight_from_index(self.weight.selected_index()?)?,
+                stretch: font_stretch_from_index(self.stretch.selected_index()?)?,
+            };
+            (current.as_ref() != Some(&next)).then_some(Value::Font(Some(next)))
+        }
+    }
+}
+
+fn font_family_dropdown_items(
     current_family: &str,
     families: impl IntoIterator<Item = String>,
 ) -> Vec<String> {
@@ -23,7 +85,7 @@ pub(super) fn font_family_dropdown_items(
     families
 }
 
-pub(super) fn font_style_labels(lang: Lang) -> Vec<&'static str> {
+fn font_style_labels(lang: Lang) -> Vec<&'static str> {
     vec![
         tr(Label::Normal, lang),
         tr(Label::Italic, lang),
@@ -31,7 +93,7 @@ pub(super) fn font_style_labels(lang: Lang) -> Vec<&'static str> {
     ]
 }
 
-pub(super) const fn font_style_index(style: SettingsFontStyle) -> usize {
+const fn font_style_index(style: SettingsFontStyle) -> usize {
     match style {
         SettingsFontStyle::Normal => 0,
         SettingsFontStyle::Italic => 1,
@@ -39,7 +101,7 @@ pub(super) const fn font_style_index(style: SettingsFontStyle) -> usize {
     }
 }
 
-pub(super) const fn font_style_from_index(index: usize) -> Option<SettingsFontStyle> {
+const fn font_style_from_index(index: usize) -> Option<SettingsFontStyle> {
     match index {
         0 => Some(SettingsFontStyle::Normal),
         1 => Some(SettingsFontStyle::Italic),
@@ -48,7 +110,7 @@ pub(super) const fn font_style_from_index(index: usize) -> Option<SettingsFontSt
     }
 }
 
-pub(super) fn font_weight_labels(lang: Lang) -> Vec<&'static str> {
+fn font_weight_labels(lang: Lang) -> Vec<&'static str> {
     vec![
         tr(Label::Thin, lang),
         tr(Label::ExtraLight, lang),
@@ -64,7 +126,7 @@ pub(super) fn font_weight_labels(lang: Lang) -> Vec<&'static str> {
     ]
 }
 
-pub(super) const fn font_weight_index(weight: SettingsFontWeight) -> usize {
+const fn font_weight_index(weight: SettingsFontWeight) -> usize {
     match weight {
         SettingsFontWeight::Thin => 0,
         SettingsFontWeight::ExtraLight => 1,
@@ -80,7 +142,7 @@ pub(super) const fn font_weight_index(weight: SettingsFontWeight) -> usize {
     }
 }
 
-pub(super) const fn font_weight_from_index(index: usize) -> Option<SettingsFontWeight> {
+const fn font_weight_from_index(index: usize) -> Option<SettingsFontWeight> {
     match index {
         0 => Some(SettingsFontWeight::Thin),
         1 => Some(SettingsFontWeight::ExtraLight),
@@ -97,7 +159,7 @@ pub(super) const fn font_weight_from_index(index: usize) -> Option<SettingsFontW
     }
 }
 
-pub(super) fn font_stretch_labels(lang: Lang) -> Vec<&'static str> {
+fn font_stretch_labels(lang: Lang) -> Vec<&'static str> {
     vec![
         tr(Label::UltraCondensed, lang),
         tr(Label::ExtraCondensed, lang),
@@ -111,7 +173,7 @@ pub(super) fn font_stretch_labels(lang: Lang) -> Vec<&'static str> {
     ]
 }
 
-pub(super) const fn font_stretch_index(stretch: SettingsFontStretch) -> usize {
+const fn font_stretch_index(stretch: SettingsFontStretch) -> usize {
     match stretch {
         SettingsFontStretch::UltraCondensed => 0,
         SettingsFontStretch::ExtraCondensed => 1,
@@ -125,7 +187,7 @@ pub(super) const fn font_stretch_index(stretch: SettingsFontStretch) -> usize {
     }
 }
 
-pub(super) const fn font_stretch_from_index(index: usize) -> Option<SettingsFontStretch> {
+const fn font_stretch_from_index(index: usize) -> Option<SettingsFontStretch> {
     match index {
         0 => Some(SettingsFontStretch::UltraCondensed),
         1 => Some(SettingsFontStretch::ExtraCondensed),

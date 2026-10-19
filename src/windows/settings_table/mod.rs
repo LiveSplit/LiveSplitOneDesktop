@@ -14,8 +14,11 @@ mod binding;
 mod dropdown;
 mod dropdown_selection_visibility;
 mod font;
+mod gradient;
 mod hotkey_button;
 mod image_select_button;
+mod layout_background;
+mod optional_text;
 mod rows;
 mod signature;
 mod text;
@@ -24,6 +27,10 @@ mod tooltip_label;
 
 #[cfg(test)]
 mod appearance_tests;
+#[cfg(test)]
+mod color_controller_tests;
+#[cfg(test)]
+mod optional_font_tests;
 #[cfg(test)]
 mod snapshot_tests;
 

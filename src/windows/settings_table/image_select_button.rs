@@ -259,4 +259,59 @@ mod tests {
             assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
         }
     }
+
+    #[test]
+    fn background_extraction_keeps_image_cache_publication_before_validation() {
+        use super::super::layout_background::LayoutBackgroundBinding;
+
+        let current = Value::LayoutBackground(SettingsLayoutBackground::Image(
+            SettingsBackgroundImage::default(),
+        ));
+        let control = LayoutBackgroundBinding::new(
+            SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
+            Lang::Japanese,
+            Appearance::Dark,
+        );
+        // Selection transport needs an identity, not image decoding or a chooser.
+        let image = SettingsImage::new(b"fixture.background".to_vec().into(), SettingsImage::LARGE);
+        control.image.set_selected_image(image.clone());
+        control.brightness.with_field_mut(|field| {
+            field.input.select_all();
+            field.input.insert_text("101");
+        });
+        let mut cache = ImageCache::new();
+        assert!(
+            control
+                .current_value(&Value::Bool(false), Some(&mut cache))
+                .is_none()
+        );
+        assert!(cache.lookup(image.id()).is_none());
+        assert!(control.current_value(&current, Some(&mut cache)).is_none());
+        assert!(cache.lookup(image.id()).is_some());
+        assert_eq!(control.image.image_id(), *image.id());
+        assert!(control.image.selected_image().is_some());
+    }
+
+    #[test]
+    fn background_errors_use_the_current_language_and_are_delivered_once() {
+        use super::super::layout_background::LayoutBackgroundBinding;
+
+        let control = LayoutBackgroundBinding::new(
+            SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
+            Lang::German,
+            Appearance::Dark,
+        );
+        for &lang in SUPPORTED_LANGUAGES {
+            const DESCRIPTION: &str = "fixture.error: 診断";
+            control.image.set_pending_error(DESCRIPTION.into());
+            assert_eq!(
+                control.take_dialog_error(lang),
+                Some((
+                    resolve(Label::FailedToOpenImageTitle, lang).into(),
+                    DESCRIPTION.into()
+                ))
+            );
+            assert!(control.take_dialog_error(lang).is_none());
+        }
+    }
 }

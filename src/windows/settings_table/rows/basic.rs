@@ -5,15 +5,19 @@
 //! native windows. Existing orphaned comparison/custom-variable options and optional
 //! control visibility are preserved so merely opening an editor cannot erase them.
 
+use super::super::optional_text::OptionalTextBinding;
 use super::super::text::setting_text_input_handle;
 use super::super::{
     Align, AppearanceHandle, DropdownHandle, DropdownSettingKind, DropdownWidget, Flexible,
     HorizontalAlign, Hotkey, HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
     HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlockAlign, TextBlockStyle,
-    TextBlockWidget, TextInputWidget, TextSettingKind, ToggleHandle, ToggleVisibility,
-    ToggleWidget, TooltipWidget, Value, VerticalAlign, tr,
+    TextBlockWidget, TextInputWidget, TextSettingKind, ToggleVisibility, ToggleWidget,
+    TooltipWidget, Value, VerticalAlign, tr,
 };
 use super::{SettingRow, SettingRowWidgets, setting_value_cell, value_text_style};
+
+// Logical pixels between the override toggle and its retained text field.
+const OPTIONAL_TEXT_GAP: f32 = 10.0;
 
 pub(super) fn build_text_row<Message: 'static>(
     row: SettingRow<'_>,
@@ -70,34 +74,38 @@ pub(super) fn build_optional_string_row<Message: Clone + 'static>(
     apply_message: Message,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let enabled = ToggleHandle::new(value.is_some());
-    let handle = setting_text_input_handle(
-        value.unwrap_or_default().to_owned(),
-        tr(Label::Automatic, lang),
-        TextSettingKind::String,
-        row.appearance,
-    );
-    let mut control = Row::new()
-        .spacing(10.0)
+    let control = OptionalTextBinding::string(value, tr(Label::Automatic, lang), row.appearance);
+    build_optional_text_row(row, control, apply_message)
+}
+
+// Both optional text kinds use the same widget nesting and visibility boundary.
+// Retain the text child when hidden so drafts, numeric chrome and focus traversal
+// still follow the original row rather than recreating controls on each toggle.
+fn build_optional_text_row<Message: Clone + 'static>(
+    row: SettingRow<'_>,
+    control: OptionalTextBinding,
+    apply_message: Message,
+) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+    let value = Row::new()
+        .spacing(OPTIONAL_TEXT_GAP)
         .vertical_align(VerticalAlign::Center)
         .push(
             ToggleWidget::<Message>::new_with_style(
                 "",
-                enabled.clone(),
+                control.enabled.clone(),
                 row.appearance.toggle_style(),
             )
             .with_message(apply_message),
-        );
-    control = control.push(ToggleVisibility::new(
-        Flexible::new(TextInputWidget::new(handle.clone(), row.popups)).grow(1.0),
-        enabled.clone(),
-    ));
+        )
+        .push(ToggleVisibility::new(
+            Flexible::new(TextInputWidget::new(control.handle.clone(), row.popups)).grow(1.0),
+            control.enabled.clone(),
+        ));
     (
-        row.widgets(setting_value_cell(control)),
-        Some(SettingBinding::OptionalString {
+        row.widgets(setting_value_cell(value)),
+        Some(SettingBinding::OptionalText {
             index: row.index,
-            enabled,
-            handle,
+            control,
         }),
     )
 }
@@ -218,36 +226,8 @@ pub(super) fn build_optional_uint_row<Message: Clone + 'static>(
     apply_message: Message,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let enabled = ToggleHandle::new(value.is_some());
-    let handle = setting_text_input_handle(
-        value.map(|value| value.to_string()).unwrap_or_default(),
-        tr(Label::Automatic, lang),
-        TextSettingKind::UInt,
-        row.appearance,
-    );
-    let mut control = Row::new()
-        .spacing(10.0)
-        .vertical_align(VerticalAlign::Center)
-        .push(
-            ToggleWidget::<Message>::new_with_style(
-                "",
-                enabled.clone(),
-                row.appearance.toggle_style(),
-            )
-            .with_message(apply_message),
-        );
-    control = control.push(ToggleVisibility::new(
-        Flexible::new(TextInputWidget::new(handle.clone(), row.popups)).grow(1.0),
-        enabled.clone(),
-    ));
-    (
-        row.widgets(setting_value_cell(control)),
-        Some(SettingBinding::OptionalUInt {
-            index: row.index,
-            enabled,
-            handle,
-        }),
-    )
+    let control = OptionalTextBinding::uint(value, tr(Label::Automatic, lang), row.appearance);
+    build_optional_text_row(row, control, apply_message)
 }
 
 pub(super) fn build_dropdown_row<Message: 'static>(

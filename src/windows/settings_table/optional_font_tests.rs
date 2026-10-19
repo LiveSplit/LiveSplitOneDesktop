@@ -1,0 +1,254 @@
+//! Optional-setting drafts, font choices and real retained-row keyboard contracts.
+//!
+//! Fixtures assemble tables with explicit language/appearance and CPU fonts. They
+//! never discover fonts for the font selector, open a popup or use native windows.
+//! Assertions cover values and visible focus targets, not private callback order.
+
+use super::*;
+use crate::localization::SUPPORTED_LANGUAGES;
+use livesplit_gui::{accesskit::Role, skia_safe::FontMgr, theme::LiveAppearance};
+
+fn description(value: Value) -> SettingsDescription {
+    SettingsDescription::with_fields(vec![Field::new("fixture".into(), "".into(), value)])
+}
+
+fn build(value: Value, lang: Lang, appearance: Appearance) -> BuiltSettingsPanel<()> {
+    build_settings_panel(
+        &description(value),
+        (),
+        None,
+        lang,
+        &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),
+        SettingsPanelAppearance::capture(&LiveAppearance::new(appearance).reader()),
+    )
+}
+
+fn edit(handle: &TextInputHandle<SettingTextChrome>, text: &str) {
+    handle.with_field_mut(|field| {
+        field.input.select_all();
+        field.input.insert_text(text);
+    });
+}
+
+#[test]
+fn optional_strings_keep_empty_and_unicode_drafts_distinct_from_disabled() {
+    let panel = build(Value::OptionalString(None), Lang::German, Appearance::Dark);
+    let binding = &panel.bindings[0];
+    let SettingBinding::OptionalText { control, .. } = binding else {
+        panic!("the optional string fixture has text controls");
+    };
+    let absent = description(Value::OptionalString(None));
+    for text in ["", "  ", "é 中文 draft"] {
+        edit(&control.handle, text);
+        assert!(binding.current_value(&absent, None).is_none());
+        control.enabled.set(true);
+        let expected = Value::OptionalString(Some(text.into()));
+        assert!(binding.current_value(&absent, None) == Some(expected.clone()));
+        assert!(
+            binding
+                .current_value(&description(expected.clone()), None)
+                .is_none()
+        );
+        assert!(!binding.has_invalid_input(&absent));
+        control.enabled.set(false);
+        assert!(
+            binding.current_value(&description(expected), None)
+                == Some(Value::OptionalString(None))
+        );
+        assert_eq!(control.handle.text(), text);
+    }
+    control.enabled.set(true);
+    assert!(
+        binding
+            .current_value(&description(Value::Bool(false)), None)
+            .is_none()
+    );
+}
+
+#[test]
+fn optional_unsigned_validation_ignores_hidden_drafts_and_preserves_numeric_bounds() {
+    let panel = build(
+        Value::OptionalUInt(Some(42)),
+        Lang::German,
+        Appearance::Dark,
+    );
+    let binding = &panel.bindings[0];
+    let SettingBinding::OptionalText { control, .. } = binding else {
+        panic!("the optional unsigned fixture has text controls");
+    };
+    let initial = description(Value::OptionalUInt(Some(42)));
+    for text in ["", "-1", "18446744073709551616", "1.5"] {
+        edit(&control.handle, text);
+        assert!(binding.has_invalid_input(&initial));
+        assert!(binding.current_value(&initial, None).is_none());
+        control.enabled.set(false);
+        assert!(!binding.has_invalid_input(&initial));
+        assert!(binding.current_value(&initial, None) == Some(Value::OptionalUInt(None)));
+        control.enabled.set(true);
+        assert_eq!(control.handle.text(), text);
+    }
+    for (text, value) in [(" 0 ", 0), ("18446744073709551615", u64::MAX)] {
+        edit(&control.handle, text);
+        assert!(!binding.has_invalid_input(&initial));
+        assert!(binding.current_value(&initial, None) == Some(Value::OptionalUInt(Some(value))));
+        assert!(
+            binding
+                .current_value(&description(Value::OptionalUInt(Some(value))), None)
+                .is_none()
+        );
+        control.handle.with_field_mut(|field| {
+            let direction = if value == 0 {
+                TextInputSpinDirection::Decrement
+            } else {
+                TextInputSpinDirection::Increment
+            };
+            assert!(!field.data.apply_spin(&mut field.input, direction));
+        });
+        assert_eq!(control.handle.text(), text);
+    }
+}
+
+#[test]
+fn font_choices_retain_unavailable_families_and_drafts_across_override_toggles() {
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut expected = SettingsFont {
+            family: "fixture.unavailable".into(),
+            ..Default::default()
+        };
+        let initial = description(Value::Font(Some(expected.clone())));
+        let panel = build(initial.fields[0].value.clone(), lang, Appearance::Dark);
+        let binding = &panel.bindings[0];
+        let SettingBinding::Font { control, .. } = binding else {
+            panic!("the font fixture has font controls");
+        };
+        assert_eq!(control.family.items(), ["fixture.unavailable"]);
+        assert!(binding.current_value(&initial, None).is_none());
+        for (handle, index) in [
+            (&control.style, 2),
+            (&control.weight, 9),
+            (&control.stretch, 6),
+        ] {
+            handle.set_selected(Some(index));
+        }
+        expected.style = SettingsFontStyle::Oblique;
+        expected.weight = SettingsFontWeight::Black;
+        expected.stretch = SettingsFontStretch::Expanded;
+        assert!(binding.current_value(&initial, None) == Some(Value::Font(Some(expected.clone()))));
+        control.enabled.set(false);
+        assert!(binding.current_value(&initial, None) == Some(Value::Font(None)));
+        control.enabled.set(true);
+        assert!(
+            binding
+                .current_value(&description(Value::Font(Some(expected.clone()))), None)
+                .is_none()
+        );
+        control.style.set_selected(None);
+        assert!(binding.current_value(&initial, None).is_none());
+        control.style.set_selected(Some(2));
+        control.family.set_selected(None);
+        expected.family.clear();
+        assert!(binding.current_value(&initial, None) == Some(Value::Font(Some(expected))));
+        assert!(
+            binding
+                .current_value(&description(Value::Bool(false)), None)
+                .is_none()
+        );
+    }
+}
+
+fn tree(
+    panel: &mut Table<()>,
+    fonts: &FontContext,
+    width: f32,
+) -> livesplit_gui::accesskit::TreeUpdate {
+    // Logical client bounds cover compact and wide settings hosts without windows.
+    let bounds = Rect::from_wh(width, 600.0);
+    panel.layout(fonts, bounds).expect("CPU rows lay out");
+    let mut builder = AccessibilityBuilder::new("fixture", bounds);
+    let mut nodes = Vec::new();
+    panel.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+    builder.finish(nodes).into_parts().0
+}
+
+fn override_toggle(binding: &SettingBinding) -> ToggleHandle {
+    match binding {
+        SettingBinding::OptionalText { control, .. } => control.enabled.clone(),
+        SettingBinding::Font { control, .. } => control.enabled.clone(),
+        _ => panic!("fixtures contain only optional text and font controls"),
+    }
+}
+
+#[test]
+fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_language() {
+    let fonts = FontContext::new(FontMgr::new());
+    for &lang in SUPPORTED_LANGUAGES {
+        for appearance in [Appearance::Dark, Appearance::Light] {
+            for initial in [
+                Value::OptionalString(None),
+                Value::OptionalUInt(None),
+                Value::Font(None),
+            ] {
+                let mut retained = build(initial.clone(), lang, appearance);
+                let enabled = override_toggle(&retained.bindings[0]);
+                for width in [360.0, 800.0] {
+                    for show in [false, true, false, true] {
+                        retained.panel.clear_focus();
+                        enabled.set(show);
+                        let snapshot = tree(&mut retained.panel, &fonts, width);
+                        let controls: Vec<_> = snapshot
+                            .nodes
+                            .iter()
+                            .filter(|(_, node)| {
+                                matches!(
+                                    node.role(),
+                                    Role::Switch | Role::TextInput | Role::ComboBox
+                                )
+                            })
+                            .collect();
+                        let font = matches!(initial, Value::Font(_));
+                        let visible_children = if font { 4 } else { 1 };
+                        assert_eq!(controls.len(), 1 + if show { visible_children } else { 0 });
+                        assert_eq!(controls[0].1.role(), Role::Switch);
+                        for (_, node) in controls.iter().skip(1) {
+                            assert_eq!(
+                                node.role(),
+                                if font {
+                                    Role::ComboBox
+                                } else {
+                                    Role::TextInput
+                                }
+                            );
+                        }
+                        // An enabled empty unsigned draft is invalid and cannot
+                        // be serialized as Some. Compare the same visible draft,
+                        // not a None value that would construct a disabled row.
+                        let mut fresh = build(initial.clone(), lang, appearance);
+                        override_toggle(&fresh.bindings[0]).set(show);
+                        tree(&mut fresh.panel, &fonts, width);
+                        let actual = retained
+                            .panel
+                            .measure(&fonts, width)
+                            .expect("retained rows measure");
+                        let expected = fresh
+                            .panel
+                            .measure(&fonts, width)
+                            .expect("fresh rows measure");
+                        assert_eq!(
+                            (actual.width, actual.height),
+                            (expected.width, expected.height),
+                            "language {}, font {font}, visible {show}, width {width}",
+                            crate::localization::locale(lang),
+                        );
+                        assert!(retained.panel.focus_first());
+                        for (index, (id, _)) in controls.iter().enumerate() {
+                            assert_eq!(tree(&mut retained.panel, &fonts, width).focus, *id);
+                            if index + 1 < controls.len() {
+                                assert!(retained.panel.advance_focus_within(false));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

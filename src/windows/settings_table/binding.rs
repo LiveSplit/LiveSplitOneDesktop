@@ -5,24 +5,20 @@
 //! surface localized errors; this module owns no window workflow. Background-image
 //! extraction retains its existing optional image-cache side effect.
 
-use super::background::{
-    LayoutBackgroundControlValues, LayoutBackgroundSettingKind, delta_gradient_value_from_controls,
-    gradient_value_from_controls, layout_background_value_from_controls,
-    list_gradient_value_from_controls, parse_percentage_text, settings_color_from_color_value,
-};
-use super::font::{font_stretch_from_index, font_style_from_index, font_weight_from_index};
+use super::background::settings_color_from_color_value;
+use super::font::FontBinding;
+use super::gradient::GradientBinding;
+use super::layout_background::LayoutBackgroundBinding;
+use super::optional_text::OptionalTextBinding;
 use super::{
-    ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache,
-    ImageSelectButtonHandle, Label, Lang, ModifiersState, SettingTextChrome, SettingsDescription,
-    SettingsFont, TextInputHandle, TextSettingKind, ToggleHandle, Value, hotkey_from_key_event, tr,
+    ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache, Lang,
+    ModifiersState, SettingTextChrome, SettingsDescription, TextInputHandle, TextSettingKind,
+    ToggleHandle, Value, hotkey_from_key_event,
 };
 
-// FIXME: `SettingBinding` is doing schema decoding, widget ownership, value
-// extraction, and per-setting validation in one enum. It made the initial
-// reusable table practical, but adding every new `Value` variant requires
-// touching row construction, binding storage, extraction, visibility, and error
-// reporting in lockstep. Introduce a typed row/controller abstraction so each
-// setting kind owns its own controls and can be tested without a giant match.
+// Keep the closed setting vocabulary here, while compound controls own their
+// retained choices and extraction. Primitive handles need no additional controller
+// layer; embedding windows remain responsible for applying changes and errors.
 pub(in crate::windows) enum SettingBinding {
     Bool {
         index: usize,
@@ -33,10 +29,9 @@ pub(in crate::windows) enum SettingBinding {
         kind: TextSettingKind,
         handle: TextInputHandle<SettingTextChrome>,
     },
-    OptionalString {
+    OptionalText {
         index: usize,
-        enabled: ToggleHandle,
-        handle: TextInputHandle<SettingTextChrome>,
+        control: OptionalTextBinding,
     },
     Comparison {
         index: usize,
@@ -48,46 +43,17 @@ pub(in crate::windows) enum SettingBinding {
         handle: DropdownHandle,
         values: Vec<String>,
     },
-    OptionalUInt {
-        index: usize,
-        enabled: ToggleHandle,
-        handle: TextInputHandle<SettingTextChrome>,
-    },
     Font {
         index: usize,
-        enabled: ToggleHandle,
-        family: DropdownHandle,
-        style: DropdownHandle,
-        weight: DropdownHandle,
-        stretch: DropdownHandle,
+        control: FontBinding,
     },
     Gradient {
         index: usize,
-        kind: DropdownHandle,
-        primary: ColorPickerHandle,
-        secondary: ColorPickerHandle,
-    },
-    ListGradient {
-        index: usize,
-        kind: DropdownHandle,
-        primary: ColorPickerHandle,
-        secondary: ColorPickerHandle,
-    },
-    DeltaGradient {
-        index: usize,
-        kind: DropdownHandle,
-        primary: ColorPickerHandle,
-        secondary: ColorPickerHandle,
+        control: GradientBinding,
     },
     LayoutBackground {
         index: usize,
-        kind: DropdownHandle,
-        primary: ColorPickerHandle,
-        secondary: ColorPickerHandle,
-        image: ImageSelectButtonHandle,
-        brightness: TextInputHandle<SettingTextChrome>,
-        opacity: TextInputHandle<SettingTextChrome>,
-        blur: TextInputHandle<SettingTextChrome>,
+        control: LayoutBackgroundBinding,
     },
     Dropdown {
         index: usize,
@@ -114,14 +80,11 @@ impl SettingBinding {
         match self {
             Self::Bool { index, .. }
             | Self::Text { index, .. }
-            | Self::OptionalString { index, .. }
+            | Self::OptionalText { index, .. }
             | Self::Comparison { index, .. }
             | Self::CustomVariable { index, .. }
-            | Self::OptionalUInt { index, .. }
             | Self::Font { index, .. }
             | Self::Gradient { index, .. }
-            | Self::ListGradient { index, .. }
-            | Self::DeltaGradient { index, .. }
             | Self::LayoutBackground { index, .. }
             | Self::Dropdown { index, .. }
             | Self::Color { index, .. }
@@ -145,20 +108,7 @@ impl SettingBinding {
                 _ => None,
             },
             Self::Text { kind, handle, .. } => kind.current_value(&field.value, handle),
-            Self::OptionalString {
-                enabled, handle, ..
-            } => match &field.value {
-                Value::OptionalString(current) => {
-                    if !enabled.get() {
-                        current.is_some().then_some(Value::OptionalString(None))
-                    } else {
-                        let next = handle.text();
-                        (current.as_ref() != Some(&next))
-                            .then_some(Value::OptionalString(Some(next)))
-                    }
-                }
-                _ => None,
-            },
+            Self::OptionalText { control, .. } => control.current_value(&field.value),
             Self::Comparison { handle, values, .. } => match &field.value {
                 Value::OptionalString(current) => {
                     let next = values.get(handle.selected_index()?)?.clone();
@@ -173,121 +123,11 @@ impl SettingBinding {
                 }
                 _ => None,
             },
-            Self::OptionalUInt {
-                enabled, handle, ..
-            } => match &field.value {
-                Value::OptionalUInt(current) => {
-                    if !enabled.get() {
-                        current.is_some().then_some(Value::OptionalUInt(None))
-                    } else {
-                        handle
-                            .text()
-                            .trim()
-                            .parse::<u64>()
-                            .ok()
-                            .filter(|next| current != &Some(*next))
-                            .map(|next| Value::OptionalUInt(Some(next)))
-                    }
-                }
-                _ => None,
-            },
-            Self::Font {
-                enabled,
-                family,
-                style,
-                weight,
-                stretch,
-                ..
-            } => match &field.value {
-                Value::Font(current) => {
-                    if !enabled.get() {
-                        current.is_some().then_some(Value::Font(None))
-                    } else {
-                        let next = SettingsFont {
-                            family: family.selected_text().unwrap_or_default(),
-                            style: font_style_from_index(style.selected_index()?)?,
-                            weight: font_weight_from_index(weight.selected_index()?)?,
-                            stretch: font_stretch_from_index(stretch.selected_index()?)?,
-                        };
-                        (current.as_ref() != Some(&next)).then_some(Value::Font(Some(next)))
-                    }
-                }
-                _ => None,
-            },
-            Self::Gradient {
-                kind,
-                primary,
-                secondary,
-                ..
-            } => match &field.value {
-                Value::Gradient(current) => {
-                    let next = gradient_value_from_controls(
-                        kind.selected_index()?,
-                        primary.get(),
-                        secondary.get(),
-                    )?;
-                    (next != *current).then_some(Value::Gradient(next))
-                }
-                _ => None,
-            },
-            Self::ListGradient {
-                kind,
-                primary,
-                secondary,
-                ..
-            } => match &field.value {
-                Value::ListGradient(current) => {
-                    let next = list_gradient_value_from_controls(
-                        kind.selected_index()?,
-                        primary.get(),
-                        secondary.get(),
-                    )?;
-                    (next != *current).then_some(Value::ListGradient(next))
-                }
-                _ => None,
-            },
-            Self::DeltaGradient {
-                kind,
-                primary,
-                secondary,
-                ..
-            } => match &field.value {
-                Value::DeltaGradient(current) => {
-                    let next = delta_gradient_value_from_controls(
-                        kind.selected_index()?,
-                        primary.get(),
-                        secondary.get(),
-                    )?;
-                    (next != *current).then_some(Value::DeltaGradient(next))
-                }
-                _ => None,
-            },
-            Self::LayoutBackground {
-                kind,
-                primary,
-                secondary,
-                image,
-                brightness,
-                opacity,
-                blur,
-                ..
-            } => match &field.value {
-                Value::LayoutBackground(current) => {
-                    let next =
-                        layout_background_value_from_controls(LayoutBackgroundControlValues {
-                            selected_kind: kind.selected_index()?,
-                            primary: primary.get(),
-                            secondary: secondary.get(),
-                            image,
-                            brightness: &brightness.text(),
-                            opacity: &opacity.text(),
-                            blur: &blur.text(),
-                            image_cache,
-                        })?;
-                    (next != *current).then_some(Value::LayoutBackground(next))
-                }
-                _ => None,
-            },
+            Self::Font { control, .. } => control.current_value(&field.value),
+            Self::Gradient { control, .. } => control.current_value(&field.value),
+            Self::LayoutBackground { control, .. } => {
+                control.current_value(&field.value, image_cache)
+            }
             Self::Dropdown { kind, handle, .. } => {
                 kind.selected_index(&field.value)?;
                 let next_value = kind.value_from_selected(handle.selected_index()?)?;
@@ -333,25 +173,8 @@ impl SettingBinding {
             Self::Text { kind, handle, .. } => kind.has_invalid_input(&field.value, handle),
             Self::Comparison { .. } => false,
             Self::CustomVariable { .. } => false,
-            Self::OptionalUInt {
-                enabled, handle, ..
-            } => enabled.get() && handle.text().trim().parse::<u64>().is_err(),
-            Self::LayoutBackground {
-                kind,
-                brightness,
-                opacity,
-                blur,
-                ..
-            } => {
-                kind.selected_index().is_some_and(|selected| {
-                    matches!(
-                        LayoutBackgroundSettingKind::from_index(selected),
-                        Some(LayoutBackgroundSettingKind::Image)
-                    )
-                }) && [brightness.text(), opacity.text(), blur.text()]
-                    .into_iter()
-                    .any(|text| parse_percentage_text(&text).is_none())
-            }
+            Self::OptionalText { control, .. } => control.has_invalid_input(),
+            Self::LayoutBackground { control, .. } => control.has_invalid_input(),
             _ => false,
         }
     }
@@ -362,12 +185,7 @@ impl SettingBinding {
 
     pub(in crate::windows) fn take_dialog_error(&self, lang: Lang) -> Option<(String, String)> {
         match self {
-            Self::LayoutBackground { image, .. } => image.take_pending_error().map(|description| {
-                (
-                    tr(Label::FailedToOpenImageTitle, lang).to_owned(),
-                    description,
-                )
-            }),
+            Self::LayoutBackground { control, .. } => control.take_dialog_error(lang),
             _ => None,
         }
     }

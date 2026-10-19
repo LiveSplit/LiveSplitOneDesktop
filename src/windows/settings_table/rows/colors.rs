@@ -1,81 +1,154 @@
 //! Color, gradient and layout-background control-tree construction.
 //!
-//! Conversion/index policy lives in background; bindings retain handles for later
-//! extraction. This module does not load images, apply settings or own dialogs.
-//! Caller language and apply messages, variant ordering and visibility-index lists
-//! retain their existing semantics; embedding windows own language selection.
+//! Controllers own retained handles, conversion and validation; the row owns only
+//! composition and visibility. Callers supply language, appearance and messages.
+//! Variant tables preserve each family's ordering, labels and visible controls;
+//! hidden controls remain mounted so editing one variant does not erase another.
 
 use super::super::background::{
-    DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundPercentageField,
-    LayoutBackgroundSettingKind, ListGradientSettingKind, color_value_from_settings_color,
-    delta_gradient_color_handles, gradient_color_handles, layout_background_color_handles,
-    layout_background_image_id, layout_background_percentage, list_gradient_color_handles,
+    DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
+    ListGradientSettingKind, color_value_from_settings_color,
 };
-use super::super::text::setting_text_input_handle;
+use super::super::gradient::{GradientBinding, GradientControls};
+use super::super::layout_background::LayoutBackgroundBinding;
 use super::super::{
-    AppearanceHandle, ColorPickerHandle, Column, DropdownHandle, DropdownSelectionVisibility,
-    Flexible, ImageId, ImageSelectButtonHandle, ImageSelectButtonWidget, Label, Lang, Row,
-    SettingBinding, SettingsColor, SettingsDeltaGradient, SettingsGradient,
-    SettingsLayoutBackground, SettingsListGradient, TextInputWidget, TextSettingKind, ToggleHandle,
-    ToggleVisibility, ToggleWidget, VerticalAlign, tr,
+    AppearanceHandle, ColorPickerHandle, Column, DropdownSelectionVisibility, Flexible, ImageId,
+    ImageSelectButtonWidget, Label, Lang, Row, SettingBinding, SettingsColor,
+    SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground, SettingsListGradient,
+    TextInputWidget, ToggleHandle, ToggleVisibility, ToggleWidget, VerticalAlign, tr,
 };
 use super::{
     SettingRow, SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant,
     font_option_row, setting_value_cell,
 };
 
+// Logical-pixel gaps preserve the established color-pair and image detail rows.
+const COLOR_PAIR_GAP: f32 = 10.0;
+const IMAGE_OPTION_GAP: f32 = 6.0;
+const IMAGE_SECTION_GAP: f32 = 8.0;
+
+struct GradientRowVariants {
+    dropdown_only: &'static [usize],
+    single_color: &'static [usize],
+    color_pair: &'static [usize],
+    primary_label: Label,
+    secondary_label: Label,
+}
+
+const GRADIENT_VARIANTS: GradientRowVariants = GradientRowVariants {
+    dropdown_only: &[GradientSettingKind::Transparent.index()],
+    single_color: &[GradientSettingKind::Plain.index()],
+    color_pair: &[
+        GradientSettingKind::Vertical.index(),
+        GradientSettingKind::Horizontal.index(),
+    ],
+    primary_label: Label::GradientColor,
+    secondary_label: Label::GradientSecondaryColor,
+};
+const LIST_GRADIENT_VARIANTS: GradientRowVariants = GradientRowVariants {
+    dropdown_only: &[ListGradientSettingKind::Transparent.index()],
+    single_color: &[ListGradientSettingKind::Plain.index()],
+    color_pair: &[
+        ListGradientSettingKind::Vertical.index(),
+        ListGradientSettingKind::Horizontal.index(),
+        ListGradientSettingKind::Alternating.index(),
+    ],
+    primary_label: Label::ListGradientPrimaryColor,
+    secondary_label: Label::ListGradientSecondaryColor,
+};
+const DELTA_GRADIENT_VARIANTS: GradientRowVariants = GradientRowVariants {
+    dropdown_only: &[
+        DeltaGradientSettingKind::Transparent.index(),
+        DeltaGradientSettingKind::DeltaPlain.index(),
+        DeltaGradientSettingKind::DeltaVertical.index(),
+        DeltaGradientSettingKind::DeltaHorizontal.index(),
+    ],
+    single_color: &[DeltaGradientSettingKind::Plain.index()],
+    color_pair: &[
+        DeltaGradientSettingKind::Vertical.index(),
+        DeltaGradientSettingKind::Horizontal.index(),
+    ],
+    primary_label: Label::DeltaGradientPrimaryColor,
+    secondary_label: Label::DeltaGradientSecondaryColor,
+};
+const BACKGROUND_VARIANTS: GradientRowVariants = GradientRowVariants {
+    dropdown_only: &[LayoutBackgroundSettingKind::Transparent.index()],
+    single_color: &[LayoutBackgroundSettingKind::Plain.index()],
+    color_pair: &[
+        LayoutBackgroundSettingKind::Vertical.index(),
+        LayoutBackgroundSettingKind::Horizontal.index(),
+    ],
+    primary_label: Label::BackgroundPrimaryColor,
+    secondary_label: Label::BackgroundSecondaryColor,
+};
+const IMAGE_VARIANT: &[usize] = &[LayoutBackgroundSettingKind::Image.index()];
+
+fn gradient_variant_rows<Message: 'static>(
+    row: SettingRow<'_>,
+    lang: Lang,
+    controls: &GradientControls,
+    variants: &GradientRowVariants,
+) -> Column<Message> {
+    // Keep the same three retained subtrees and their order. Sharing composition
+    // must not add a wrapper or replace controls when the dropdown changes: both
+    // accessibility paths and focus navigation depend on the existing tree.
+    Column::new()
+        .spacing(0.0)
+        .push(dropdown_only_variant(
+            row,
+            lang,
+            controls.kind.clone(),
+            variants.dropdown_only,
+        ))
+        .push(dropdown_trailing_variant(
+            row,
+            lang,
+            controls.kind.clone(),
+            variants.single_color,
+            row.color_picker(controls.primary.clone(), tr(variants.primary_label, lang)),
+        ))
+        .push(dropdown_trailing_variant(
+            row,
+            lang,
+            controls.kind.clone(),
+            variants.color_pair,
+            Row::new()
+                .spacing(COLOR_PAIR_GAP)
+                .vertical_align(VerticalAlign::Center)
+                .push(row.color_picker(controls.primary.clone(), tr(variants.primary_label, lang)))
+                .push(row.color_picker(
+                    controls.secondary.clone(),
+                    tr(variants.secondary_label, lang),
+                )),
+        ))
+}
+
+fn build_gradient<Message: 'static>(
+    row: SettingRow<'_>,
+    control: GradientBinding,
+    variants: &GradientRowVariants,
+    lang: Lang,
+) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+    let widgets = gradient_variant_rows(row, lang, &control.controls, variants);
+    (
+        row.widgets(setting_value_cell(widgets)),
+        Some(SettingBinding::Gradient {
+            index: row.index,
+            control,
+        }),
+    )
+}
+
 pub(super) fn build_gradient_row<Message: 'static>(
     row: SettingRow<'_>,
     value: SettingsGradient,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    // FIXME: The gradient, list-gradient, delta-gradient, and layout-background
-    // builders below are structurally the same: one dropdown chooses a variant
-    // and optional trailing color/image controls become visible for that
-    // variant. Replace this family of hand-written builders with a data-driven
-    // "variant + trailing controls" helper so layout, accessibility labels, and
-    // visibility rules cannot drift between the four setting types.
-    let kind = DropdownHandle::new(
-        GradientSettingKind::labels(lang),
-        Some(GradientSettingKind::from_gradient(value).index()),
-    );
-    let (primary, secondary) = gradient_color_handles(value);
-    let primary_handle = ColorPickerHandle::new(primary);
-    let secondary_handle = ColorPickerHandle::new(secondary);
-
-    let control = Column::new()
-        .spacing(0.0)
-        .push(dropdown_only_variant(row, lang, kind.clone(), &[0]))
-        .push(dropdown_trailing_variant(
-            row,
-            lang,
-            kind.clone(),
-            &[1],
-            row.color_picker(primary_handle.clone(), tr(Label::GradientColor, lang)),
-        ))
-        .push(dropdown_trailing_variant(
-            row,
-            lang,
-            kind.clone(),
-            &[2, 3],
-            Row::new()
-                .spacing(10.0)
-                .vertical_align(VerticalAlign::Center)
-                .push(row.color_picker(primary_handle.clone(), tr(Label::GradientColor, lang)))
-                .push(row.color_picker(
-                    secondary_handle.clone(),
-                    tr(Label::GradientSecondaryColor, lang),
-                )),
-        ));
-
-    (
-        row.widgets(setting_value_cell(control)),
-        Some(SettingBinding::Gradient {
-            index: row.index,
-            kind,
-            primary: primary_handle,
-            secondary: secondary_handle,
-        }),
+    build_gradient(
+        row,
+        GradientBinding::gradient(value, lang),
+        &GRADIENT_VARIANTS,
+        lang,
     )
 }
 
@@ -84,53 +157,11 @@ pub(super) fn build_list_gradient_row<Message: 'static>(
     value: SettingsListGradient,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let kind = DropdownHandle::new(
-        ListGradientSettingKind::labels(lang),
-        Some(ListGradientSettingKind::from_gradient(value).index()),
-    );
-    let (primary, secondary) = list_gradient_color_handles(value);
-    let primary_handle = ColorPickerHandle::new(primary);
-    let secondary_handle = ColorPickerHandle::new(secondary);
-
-    let control = Column::new()
-        .spacing(0.0)
-        .push(dropdown_only_variant(row, lang, kind.clone(), &[0]))
-        .push(dropdown_trailing_variant(
-            row,
-            lang,
-            kind.clone(),
-            &[1],
-            row.color_picker(
-                primary_handle.clone(),
-                tr(Label::ListGradientPrimaryColor, lang),
-            ),
-        ))
-        .push(dropdown_trailing_variant(
-            row,
-            lang,
-            kind.clone(),
-            &[2, 3, 4],
-            Row::new()
-                .spacing(10.0)
-                .vertical_align(VerticalAlign::Center)
-                .push(row.color_picker(
-                    primary_handle.clone(),
-                    tr(Label::ListGradientPrimaryColor, lang),
-                ))
-                .push(row.color_picker(
-                    secondary_handle.clone(),
-                    tr(Label::ListGradientSecondaryColor, lang),
-                )),
-        ));
-
-    (
-        row.widgets(setting_value_cell(control)),
-        Some(SettingBinding::ListGradient {
-            index: row.index,
-            kind,
-            primary: primary_handle,
-            secondary: secondary_handle,
-        }),
+    build_gradient(
+        row,
+        GradientBinding::list(value, lang),
+        &LIST_GRADIENT_VARIANTS,
+        lang,
     )
 }
 
@@ -139,58 +170,11 @@ pub(super) fn build_delta_gradient_row<Message: 'static>(
     value: SettingsDeltaGradient,
     lang: Lang,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let kind = DropdownHandle::new(
-        DeltaGradientSettingKind::labels(lang),
-        Some(DeltaGradientSettingKind::from_gradient(value).index()),
-    );
-    let (primary, secondary) = delta_gradient_color_handles(value);
-    let primary_handle = ColorPickerHandle::new(primary);
-    let secondary_handle = ColorPickerHandle::new(secondary);
-
-    let control = Column::new()
-        .spacing(0.0)
-        .push(dropdown_only_variant(
-            row,
-            lang,
-            kind.clone(),
-            &[0, 4, 5, 6],
-        ))
-        .push(dropdown_trailing_variant(
-            row,
-            lang,
-            kind.clone(),
-            &[1],
-            row.color_picker(
-                primary_handle.clone(),
-                tr(Label::DeltaGradientPrimaryColor, lang),
-            ),
-        ))
-        .push(dropdown_trailing_variant(
-            row,
-            lang,
-            kind.clone(),
-            &[2, 3],
-            Row::new()
-                .spacing(10.0)
-                .vertical_align(VerticalAlign::Center)
-                .push(row.color_picker(
-                    primary_handle.clone(),
-                    tr(Label::DeltaGradientPrimaryColor, lang),
-                ))
-                .push(row.color_picker(
-                    secondary_handle.clone(),
-                    tr(Label::DeltaGradientSecondaryColor, lang),
-                )),
-        ));
-
-    (
-        row.widgets(setting_value_cell(control)),
-        Some(SettingBinding::DeltaGradient {
-            index: row.index,
-            kind,
-            primary: primary_handle,
-            secondary: secondary_handle,
-        }),
+    build_gradient(
+        row,
+        GradientBinding::delta(value, lang),
+        &DELTA_GRADIENT_VARIANTS,
+        lang,
     )
 }
 
@@ -200,109 +184,45 @@ pub(super) fn build_layout_background_row<Message: 'static>(
     lang: Lang,
     appearance: &AppearanceHandle,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
-    let kind = DropdownHandle::new(
-        LayoutBackgroundSettingKind::labels(lang),
-        Some(LayoutBackgroundSettingKind::from_background(value).index()),
-    );
-    let (primary, secondary) = layout_background_color_handles(value);
-    let primary_handle = ColorPickerHandle::new(primary);
-    let secondary_handle = ColorPickerHandle::new(secondary);
-    let image_handle = ImageSelectButtonHandle::new(layout_background_image_id(value));
-    let brightness_handle = setting_text_input_handle(
-        layout_background_percentage(value, LayoutBackgroundPercentageField::Brightness),
-        "",
-        TextSettingKind::UInt,
-        row.appearance,
-    );
-    let opacity_handle = setting_text_input_handle(
-        layout_background_percentage(value, LayoutBackgroundPercentageField::Opacity),
-        "",
-        TextSettingKind::UInt,
-        row.appearance,
-    );
-    let blur_handle = setting_text_input_handle(
-        layout_background_percentage(value, LayoutBackgroundPercentageField::Blur),
-        "",
-        TextSettingKind::UInt,
-        row.appearance,
-    );
-
-    let top_row = Column::new()
-        .spacing(0.0)
-        .push(dropdown_only_variant(row, lang, kind.clone(), &[0]))
-        .push(dropdown_trailing_variant(
+    let control = LayoutBackgroundBinding::new(value, lang, row.appearance);
+    let top_row = gradient_variant_rows(row, lang, &control.colors, &BACKGROUND_VARIANTS).push(
+        dropdown_trailing_variant(
             row,
             lang,
-            kind.clone(),
-            &[1],
-            row.color_picker(
-                primary_handle.clone(),
-                tr(Label::BackgroundPrimaryColor, lang),
-            ),
-        ))
-        .push(dropdown_trailing_variant(
-            row,
-            lang,
-            kind.clone(),
-            &[2, 3],
-            Row::new()
-                .spacing(10.0)
-                .vertical_align(VerticalAlign::Center)
-                .push(row.color_picker(
-                    primary_handle.clone(),
-                    tr(Label::BackgroundPrimaryColor, lang),
-                ))
-                .push(row.color_picker(
-                    secondary_handle.clone(),
-                    tr(Label::BackgroundSecondaryColor, lang),
-                )),
-        ))
-        .push(dropdown_trailing_variant(
-            row,
-            lang,
-            kind.clone(),
-            &[4],
-            ImageSelectButtonWidget::new(image_handle.clone(), lang, appearance.clone()),
-        ));
-
+            control.colors.kind.clone(),
+            IMAGE_VARIANT,
+            ImageSelectButtonWidget::new(control.image.clone(), lang, appearance.clone()),
+        ),
+    );
     let image_controls = Column::new()
-        .spacing(6.0)
+        .spacing(IMAGE_OPTION_GAP)
         .push(font_option_row(
             row,
             tr(Label::Brightness, lang),
-            TextInputWidget::new(brightness_handle.clone(), row.popups),
+            TextInputWidget::new(control.brightness.clone(), row.popups),
         ))
         .push(font_option_row(
             row,
             tr(Label::Opacity, lang),
-            TextInputWidget::new(opacity_handle.clone(), row.popups),
+            TextInputWidget::new(control.opacity.clone(), row.popups),
         ))
         .push(font_option_row(
             row,
             tr(Label::Blur, lang),
-            TextInputWidget::new(blur_handle.clone(), row.popups),
+            TextInputWidget::new(control.blur.clone(), row.popups),
         ));
-
-    let control = Column::new()
-        .spacing(8.0)
-        .push(top_row)
-        .push(DropdownSelectionVisibility::new(
+    let widgets = Column::new().spacing(IMAGE_SECTION_GAP).push(top_row).push(
+        DropdownSelectionVisibility::new(
             image_controls,
-            kind.clone(),
-            &[4],
-        ));
-
+            control.colors.kind.clone(),
+            IMAGE_VARIANT,
+        ),
+    );
     (
-        row.widgets(setting_value_cell(control)),
+        row.widgets(setting_value_cell(widgets)),
         Some(SettingBinding::LayoutBackground {
             index: row.index,
-            kind,
-            primary: primary_handle,
-            secondary: secondary_handle,
-            image: image_handle,
-            brightness: brightness_handle,
-            opacity: opacity_handle,
-            blur: blur_handle,
+            control,
         }),
     )
 }

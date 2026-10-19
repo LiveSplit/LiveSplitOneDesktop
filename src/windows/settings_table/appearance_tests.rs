@@ -320,11 +320,11 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
                 }
                 [
                     SettingBinding::LayoutBackground {
-                        index: 0, image, ..
+                        index: 0, control, ..
                     },
                 ] => {
-                    assert!(image.image_id().is_empty());
-                    assert!(image.selected_image().is_none());
+                    assert!(control.image.image_id().is_empty());
+                    assert!(control.image.selected_image().is_none());
                 }
                 [SettingBinding::Bool { index: 0, handle }] => assert!(handle.get()),
                 _ => panic!("row assembly must preserve the fixture binding and index"),
