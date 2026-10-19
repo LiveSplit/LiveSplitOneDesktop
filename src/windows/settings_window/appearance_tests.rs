@@ -11,6 +11,7 @@ use livesplit_gui::{
     theme::LiveAppearance,
     widgets::WidgetMeasure,
 };
+use livesplit_gui::{theme::Appearance, widgets::Table};
 
 // A logical viewport fits all general controls and isolated section headings.
 const WIDTH: i32 = 520;

@@ -19,7 +19,7 @@ use livesplit_gui::{
     },
 };
 
-use super::{SettingsWindowAction, general_label_cell};
+use super::{SettingsWindowAction, view::general_label_cell};
 use crate::{
     localization::{Label, resolve},
     the_run::TheRunSettings,
