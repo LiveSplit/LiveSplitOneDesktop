@@ -1,0 +1,164 @@
+//! Windowless timing decisions and runtime wake ownership.
+//!
+//! Explicit instants and instance-owned state check fallback, content/caret work,
+//! idle disarming and phase reset. Only the ownership case creates the existing
+//! backend worker, with no deadline, display, GPU or process-global callback.
+
+use super::*;
+use crate::{platform::pacing::start_frame_wake_scheduler, wake::WakeHandle};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
+// Positive synthetic offsets avoid sleeping and subtraction from Instant's epoch.
+const STEP: Duration = Duration::from_secs(1);
+// Independent oracle for the established 60 Hz software fallback.
+const EXPECTED_SOFTWARE_INTERVAL: Duration = Duration::from_nanos(16_666_666);
+// Existing caret calculations use f32 seconds. Permit sub-microsecond conversion
+// rounding while requiring the original visible/hidden phases and future wakes.
+const CARET_ROUNDING: Duration = Duration::from_micros(1);
+
+#[test]
+fn native_and_dirty_frames_keep_independent_content_and_caret_work() {
+    let base = Instant::now();
+    let mut timing = WindowFrameClock::new(base);
+    timing.record_rendered_frame(base, true);
+    let now = base + STEP;
+    let fallback = base + EXPECTED_SOFTWARE_INTERVAL;
+    for native in [false, true] {
+        for dirty in [false, true] {
+            for renderable in [false, true] {
+                let pending = Cell::new(dirty);
+                let animation =
+                    timing.animation_deadline(true, || renderable, &pending, || native, now);
+                assert_eq!(
+                    animation,
+                    (!native && !dirty && renderable).then_some(fallback)
+                );
+                assert_eq!(
+                    pending.get(),
+                    dirty,
+                    "selecting a deadline never acknowledges a frame"
+                );
+                for (content, caret) in [
+                    (None, None),
+                    (Some(now), None),
+                    (None, Some(now)),
+                    (Some(now + STEP), Some(now)),
+                ] {
+                    let deadline = FrameClock::window_deadline(
+                        FrameRequest {
+                            animation: true,
+                            deadline: content,
+                        },
+                        animation,
+                        caret,
+                    );
+                    assert_eq!(
+                        deadline,
+                        [content, animation, caret].into_iter().flatten().min()
+                    );
+                    if native || dirty || !renderable {
+                        assert_eq!(deadline, content.into_iter().chain(caret).min());
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn deadline_publication_selects_earliest_work_and_disarms_when_idle() {
+    let now = Instant::now();
+    let selected = Cell::new(None);
+    let flow = publish_deadline(
+        [now + STEP, now, now + STEP + STEP].into_iter(),
+        |deadline| selected.set(deadline),
+    );
+    assert_eq!(selected.get(), Some(now));
+    assert_eq!(flow, frame_control_flow(Some(now)));
+    assert_eq!(
+        publish_deadline(std::iter::empty(), |deadline| selected.set(deadline)),
+        ControlFlow::Wait
+    );
+    assert_eq!(
+        selected.get(),
+        None,
+        "idle must cancel the previously selected deadline"
+    );
+}
+
+#[test]
+fn caret_phase_reset_keeps_last_drawn_history_and_isolated_window_timing() {
+    let base = Instant::now();
+    let mut timing = WindowFrameClock::new(base);
+    let other = WindowFrameClock::new(base);
+    assert!(
+        !timing.caret_changed_at(base),
+        "no redraw is needed before a caret was drawn"
+    );
+    timing.record_rendered_frame(base, true);
+    for (offset, visible, next) in [(200, true, 600), (700, false, 1100), (1200, true, 1700)] {
+        let now = base + Duration::from_millis(offset);
+        assert_eq!(timing.caret_is_visible_at(now), visible);
+        assert_eq!(timing.caret_changed_at(now), !visible);
+        let expected = base + Duration::from_millis(next);
+        let actual = timing.next_caret_toggle_at(now);
+        assert!(actual > now);
+        assert!(actual.max(expected).duration_since(actual.min(expected)) <= CARET_ROUNDING);
+    }
+    let reset_at = base + Duration::from_millis(700);
+    timing.reset_caret_blink(reset_at);
+    assert!(timing.caret_is_visible_at(reset_at));
+    assert!(!other.caret_is_visible_at(reset_at));
+    assert_eq!(timing.last_rendered_caret_visible(), Some(true));
+    assert_eq!(timing.last_presented_at(), Some(base));
+}
+
+#[test]
+fn idle_content_does_not_sample_the_animation_clock() {
+    assert_eq!(
+        FrameClock::animation_time(false, || panic!("idle content has no animation time")),
+        None
+    );
+    let admitted_at = Instant::now();
+    assert_eq!(
+        FrameClock::animation_time(true, || admitted_at),
+        Some(admitted_at)
+    );
+}
+
+struct CallbackDrop(Arc<AtomicUsize>);
+
+impl Drop for CallbackDrop {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn frame_clock_drop_retains_the_backends_original_wake_owner() {
+    let drops = Arc::new(AtomicUsize::new(0));
+    let wakes = Arc::new(AtomicUsize::new(0));
+    {
+        let probe = CallbackDrop(drops.clone());
+        let callback_wakes = wakes.clone();
+        let wake = WakeHandle::from_callback(move || {
+            let _keep_alive = &probe;
+            callback_wakes.fetch_add(1, Ordering::SeqCst);
+        });
+        let (scheduler, _retained_wake) = start_frame_wake_scheduler(wake);
+        {
+            let clock = FrameClock::new(scheduler);
+            assert_eq!(clock.control_flow(std::iter::empty()), ControlFlow::Wait);
+            assert_eq!(drops.load(Ordering::SeqCst), 0);
+        }
+        assert_eq!(
+            drops.load(Ordering::SeqCst),
+            usize::from(cfg!(target_os = "windows"))
+        );
+    }
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    assert_eq!(wakes.load(Ordering::SeqCst), 0);
+}

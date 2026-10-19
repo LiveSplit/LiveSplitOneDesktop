@@ -8,6 +8,8 @@
 use std::{cell::RefCell, error::Error, io, time::Duration};
 
 use super::*;
+use crate::application::frame_clock::animation_deadline;
+use std::time::Instant;
 
 // Any nonzero size admits the native minimization observation. These dimensions
 // are physical pixels; no native window is allocated at this size.

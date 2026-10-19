@@ -13,6 +13,7 @@ mod popup_hierarchy;
 mod popup_input;
 mod popup_lifecycle;
 mod popups;
+mod scheduling;
 mod surface_storage;
 mod window_removal;
 mod windows;
@@ -30,7 +31,9 @@ use winit::{
     window::WindowId,
 };
 
-use super::{Application, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner};
+use super::{
+    Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
+};
 use crate::rendering::RenderContext;
 
 impl<A: Application> Runner<A> {
@@ -57,7 +60,7 @@ impl<A: Application> Runner<A> {
         Ok(Self {
             context,
             accessibility_events: Arc::default(),
-            frame_wake_scheduler,
+            frame_clock: FrameClock::new(frame_wake_scheduler),
             app,
             windows: super::window_registry::WindowRegistry::default(),
             popups: PopupHierarchy::new(),

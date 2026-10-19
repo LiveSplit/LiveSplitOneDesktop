@@ -9,6 +9,7 @@
 
 mod accessibility_bridge;
 mod content_dispatch;
+mod frame_clock;
 mod window_content;
 pub use content_dispatch::{
     dispatch_accessibility_action, dispatch_popup_state_changed, dispatch_window_event,
@@ -21,7 +22,7 @@ mod window_state;
 
 use crate::FontContext;
 use skia_safe::Point;
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 use winit::{
     event_loop::{ControlFlow, EventLoop},
     window::{ImeHint, Theme, Window, WindowAttributes, WindowButtons, WindowId, WindowLevel},
@@ -37,12 +38,8 @@ use crate::{
     wake::WakeHandle,
 };
 use accessibility_bridge::AccessibilityEventQueue;
+use frame_clock::FrameClock;
 use window_state::WindowState;
-
-// A synthetic clock is only a fallback for platforms without native pacing or
-// while the Windows compositor clock is unavailable. Both GPU and native
-// software presentation otherwise follow display/compositor readiness.
-const SOFTWARE_FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 
 #[cfg(all(test, target_os = "windows"))]
 pub(crate) mod tests;
@@ -257,7 +254,7 @@ pub fn run_application<A: Application + 'static>(
 struct Runner<A> {
     context: RenderContext,
     accessibility_events: Arc<AccessibilityEventQueue>,
-    frame_wake_scheduler: FrameWakeScheduler,
+    frame_clock: FrameClock,
     app: A,
     windows: window_registry::WindowRegistry<WindowKey, WindowState>,
     popups: runner::PopupHierarchy<PopupState, PopupUpdate>,
@@ -269,13 +266,10 @@ struct Runner<A> {
     popup_commands: PopupCommandQueue,
 }
 
-// FIXME: `Runner` currently owns window creation/destruction, modal ownership,
-// popup hierarchy rules, accessibility adapters, rendering surfaces, platform
-// window attributes, and frame scheduling. That makes changes in one subsystem
-// risky because every concern shares the same event-handling loop. Split this
-// into focused services (window registry, popup manager, presenter, accessibility
-// bridge, frame clock) and let this type coordinate them rather than implement
-// all of them directly.
+// The runner coordinates explicit owners for native storage, popup hierarchy,
+// presentation, accessibility delivery and frame timing. Native creation and
+// application callback sequencing stay at this event-loop boundary rather than
+// being hidden behind a general-purpose runtime service/context.
 
 struct PopupState {
     popup: PopupWindow,

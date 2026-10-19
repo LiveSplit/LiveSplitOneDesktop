@@ -148,7 +148,7 @@ impl<A: Application> Runner<A> {
         update: PopupUpdate,
     ) {
         self.popups.defer_focus(popup_window_id, update);
-        self.frame_wake_scheduler.schedule(Some(Instant::now()));
+        self.frame_clock.defer_update(Instant::now());
     }
 
     pub(super) fn sync_popup_ime_allowed(&mut self, window_id: WindowId) {
