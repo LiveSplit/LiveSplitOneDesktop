@@ -7,8 +7,9 @@
 use super::LiveSplitOne;
 use crate::{
     localization,
+    window_commands::DialogContinuation,
     windows::{
-        AppCommand, DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
+        DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
         SPLITS_EDITOR_WINDOW_KEY, SumOfBestCleaningDecision,
     },
 };
@@ -80,19 +81,19 @@ impl LiveSplitOne {
                 buttons: vec![
                     DialogButtonConfig::new(
                         DialogButtonLabel::Yes,
-                        Some(AppCommand::RespondSumOfBestCleaning(
+                        Some(DialogContinuation::RespondSumOfBestCleaning(
                             SumOfBestCleaningDecision::Apply,
                         )),
                     ),
                     DialogButtonConfig::new(
                         DialogButtonLabel::No,
-                        Some(AppCommand::RespondSumOfBestCleaning(
+                        Some(DialogContinuation::RespondSumOfBestCleaning(
                             SumOfBestCleaningDecision::Skip,
                         )),
                     ),
                     DialogButtonConfig::new(
                         DialogButtonLabel::Cancel,
-                        Some(AppCommand::RespondSumOfBestCleaning(
+                        Some(DialogContinuation::RespondSumOfBestCleaning(
                             SumOfBestCleaningDecision::Cancel,
                         )),
                     ),

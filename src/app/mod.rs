@@ -19,7 +19,6 @@ use crate::{
     windows::{
         AboutWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow, MainWindow,
         MainWindowLanguageInputs, SettingsWindow, SplitsEditorWindow, SumOfBestCleaningState,
-        WindowWidget,
     },
 };
 
@@ -29,6 +28,7 @@ mod cleaning;
 mod commands;
 mod dialogs;
 mod preferences;
+mod window_dispatch;
 mod window_lifecycle;
 mod workflow;
 
@@ -86,7 +86,7 @@ struct LiveSplitOne {
     layout_editor: Option<LayoutEditorWindow>,
     settings_window: Option<SettingsWindow>,
     about_window: Option<AboutWindow>,
-    dialogs: HashMap<WindowKey, Box<dyn WindowWidget>>,
+    dialogs: HashMap<WindowKey, Box<dyn window_dispatch::RoutedWindow>>,
     sum_of_best_cleaning: Option<SumOfBestCleaningState>,
     global_redraw_requested: bool,
     next_dialog_key: u64,

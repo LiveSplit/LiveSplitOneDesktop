@@ -15,10 +15,15 @@ use livesplit_gui::{
 
 use super::*;
 use crate::{
+    app::window_dispatch::{RoutedWindow, WindowCommand},
     localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
+    window_commands::{
+        AboutWindowCommand, DialogContinuation, MessageDialogCommand, SumOfBestCleaningDecision,
+        TextPromptCommand,
+    },
     windows::{
-        ABOUT_WINDOW_KEY, AboutWindow, AppCommand, DialogButtonConfig, DialogButtonLabel,
-        QuestionDialogConfig, SETTINGS_WINDOW_KEY, TextPromptDialogConfig, TextPromptSubmit,
+        AboutWindow, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
+        TextPromptDialogConfig, TextPromptSubmit, WindowWidget,
     },
 };
 
@@ -27,7 +32,7 @@ const DIALOG_WIDTH: f32 = 420.0;
 const DIALOG_HEIGHT: f32 = 200.0;
 type Tree = (TreeUpdate, HashMap<NodeId, Vec<usize>>);
 
-fn tree(window: &mut dyn WindowWidget, fonts: &FontContext) -> Tree {
+fn tree(window: &mut dyn WindowContent, fonts: &FontContext) -> Tree {
     let title = window.definition(None).attributes.title;
     let state: AccessibilityTreeState = window
         .accessibility_tree(&title, fonts, DIALOG_WIDTH, DIALOG_HEIGHT)
@@ -52,14 +57,14 @@ fn node(tree: &TreeUpdate, role: Role, label: &str) -> NodeId {
 }
 
 fn action(
-    window: &mut dyn WindowWidget,
+    window: &mut dyn RoutedWindow,
     tree: &Tree,
     target: NodeId,
     action: Action,
     data: Option<ActionData>,
-) -> Option<AppCommand> {
+) -> Option<WindowCommand> {
     window
-        .handle_accessibility_action(
+        .dispatch_accessibility_action(
             &tree.1[&target],
             &ActionRequest {
                 action,
@@ -81,9 +86,16 @@ fn question() -> QuestionDialogConfig {
             DialogButtonLabel::Cancel,
         ]
         .into_iter()
-        .zip([MAIN_WINDOW_KEY, ABOUT_WINDOW_KEY, SETTINGS_WINDOW_KEY])
-        .map(|(label, target)| {
-            DialogButtonConfig::new(label, Some(AppCommand::CloseWindow(target)))
+        .zip([
+            SumOfBestCleaningDecision::Apply,
+            SumOfBestCleaningDecision::Skip,
+            SumOfBestCleaningDecision::Cancel,
+        ])
+        .map(|(label, decision)| {
+            DialogButtonConfig::new(
+                label,
+                Some(DialogContinuation::RespondSumOfBestCleaning(decision)),
+            )
         })
         .collect(),
         default_button: 1,
@@ -159,15 +171,15 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
             // Every translated row still routes its own index to the configured
             // continuation; accessibility clicks avoid activation timing/OS input.
             for (label, expected) in [Label::Yes, Label::No, Label::Cancel].into_iter().zip([
-                MAIN_WINDOW_KEY,
-                ABOUT_WINDOW_KEY,
-                SETTINGS_WINDOW_KEY,
+                SumOfBestCleaningDecision::Apply,
+                SumOfBestCleaningDecision::Skip,
+                SumOfBestCleaningDecision::Cancel,
             ]) {
                 let target = node(&current.0, Role::Button, resolve(label, lang));
                 assert!(
                     matches!(action(dialog.as_mut(), &current, target, Action::Click, None),
-                    Some(AppCommand::DialogButtonPressed { dialog, next: Some(next) })
-                    if dialog == key && matches!(*next, AppCommand::CloseWindow(target) if target == expected))
+                    Some(WindowCommand::MessageDialog(MessageDialogCommand { dialog, next: Some(DialogContinuation::RespondSumOfBestCleaning(decision)) }))
+                    if dialog == key && decision == expected)
                 );
             }
         }
@@ -230,7 +242,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     );
     let input = node(&initial.0, Role::TextInput, "fixture.input");
     let dialog = app.dialogs.get_mut(&prompt).expect("prompt remains open");
-    dialog.handle_event(WidgetEvent::Focused(true));
+    dialog.dispatch_event(WidgetEvent::Focused(true));
     assert!(
         action(
             dialog.as_mut(),
@@ -265,13 +277,13 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         let confirm = node(&current.0, Role::Button, "fixture.confirm");
         assert!(
             matches!(action(dialog.as_mut(), &current, confirm, Action::Click, None),
-            Some(AppCommand::SubmitTextPrompt { dialog, submit: TextPromptSubmit::AddVariable, text })
+            Some(WindowCommand::TextPrompt(TextPromptCommand::Submit { dialog, submit: TextPromptSubmit::AddVariable, text }))
             if dialog == prompt && text == "fixture.edited")
         );
         let cancel = node(&current.0, Role::Button, resolve(Label::Cancel, lang));
         assert!(
             matches!(action(dialog.as_mut(), &current, cancel, Action::Click, None),
-            Some(AppCommand::CloseWindow(key)) if key == prompt)
+            Some(WindowCommand::TextPrompt(TextPromptCommand::Close(key))) if key == prompt)
         );
 
         let about_tree = tree(&mut about, &fonts);
@@ -307,7 +319,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         let close = node(&about_tree.0, Role::Button, resolve(Label::Ok, lang));
         assert!(matches!(
             action(&mut about, &about_tree, close, Action::Click, None),
-            Some(AppCommand::CloseWindow(ABOUT_WINDOW_KEY))
+            Some(WindowCommand::About(AboutWindowCommand::Close))
         ));
         let independent = tree(
             other

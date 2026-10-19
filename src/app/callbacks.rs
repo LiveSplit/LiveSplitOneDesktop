@@ -23,7 +23,7 @@ use crate::{
     timer_command_sink::PendingMainWindowCommand,
     windows::{
         LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, MainWindowWorkflow,
-        MainWindowWorkflowState, WindowWidget,
+        MainWindowWorkflowState, WindowContent,
     },
 };
 
@@ -312,7 +312,7 @@ impl Application for LiveSplitOne {
     ) -> bool {
         let update = self
             .window_mut(key)
-            .map(|window| window.handle_accessibility_action(path, &request))
+            .map(|window| window.dispatch_accessibility_action(path, &request))
             .unwrap_or_else(WidgetUpdate::none);
         self.apply_update(update)
     }

@@ -5,7 +5,6 @@
 //! acyclic owner links while routing these contracts on the UI thread.
 
 use livesplit_gui::FrameRequest;
-use std::path::PathBuf;
 
 mod about_window;
 mod catalog_error_text;
@@ -27,11 +26,9 @@ use livesplit_gui::{
 };
 
 use livesplit_core::{
-    HotkeyConfig, Lang, Run, TimingMethod,
+    Lang, Run,
     run::editor::cleaning::{CleanUp as SumOfBestCleanUp, SumOfBestCleaner},
 };
-
-use crate::{appearance::ThemePreference, timer_command_sink::ResetRequestCompletion};
 
 pub use crate::platform::window_icon::with_main_window_icon;
 pub use about_window::AboutWindow;
@@ -52,59 +49,11 @@ pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
 pub const ABOUT_WINDOW_KEY: WindowKey = WindowKey::new(5);
 pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
 
-#[derive(Clone, PartialEq, Eq)]
-pub enum MainWindowAction {
-    NewSplits,
-    OpenSplits,
-    SaveSplits,
-    NewLayout,
-    OpenLayout,
-    SaveLayout,
-    PreviousComparison,
-    NextComparison,
-    SetComparison(String),
-    ToggleTimingMethod,
-    SetTimingMethod(TimingMethod),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum MainWindowWorkflow {
-    Reset,
-    NewSplits,
-    OpenSplits,
-    NewLayout,
-    OpenLayout,
-    Exit,
-}
-
-#[derive(Clone, Copy, Default)]
-pub struct MainWindowDialogState {
-    pub current_attempt_has_new_best_times: bool,
-    pub splits_modified: bool,
-    pub layout_modified: bool,
-}
-
-#[derive(Clone)]
-pub struct MainWindowWorkflowState {
-    pub workflow: MainWindowWorkflow,
-    pub update_times: Option<bool>,
-    pub reset_performed: bool,
-    pub reset_completion: Option<ResetRequestCompletion>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum MessageDialogKind {
-    Info,
-    Error,
-    Question,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum SumOfBestCleaningDecision {
-    Apply,
-    Skip,
-    Cancel,
-}
+pub use crate::window_commands::{
+    DialogButtonConfig, DialogButtonLabel, MainWindowAction, MainWindowDialogState,
+    MainWindowWorkflow, MainWindowWorkflowState, MessageDialogKind, QuestionDialogConfig,
+    SumOfBestCleaningDecision, TextPromptDialogConfig, TextPromptSubmit,
+};
 
 #[derive(Default)]
 pub struct SumOfBestCleaningState {
@@ -136,149 +85,15 @@ impl SumOfBestCleaningState {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum DialogButtonLabel {
-    Ok,
-    Yes,
-    No,
-    Cancel,
-}
-
-impl DialogButtonLabel {
-    pub fn resolve(self, lang: livesplit_core::Lang) -> &'static str {
-        match self {
-            Self::Ok => crate::localization::resolve(crate::localization::Label::Ok, lang),
-            Self::Yes => crate::localization::resolve(crate::localization::Label::Yes, lang),
-            Self::No => crate::localization::resolve(crate::localization::Label::No, lang),
-            Self::Cancel => crate::localization::resolve(crate::localization::Label::Cancel, lang),
-        }
-    }
-}
-
-#[derive(Clone)]
-pub struct DialogButtonConfig {
-    pub label: DialogButtonLabel,
-    pub command: Option<Box<AppCommand>>,
-}
-
-impl DialogButtonConfig {
-    pub fn new(label: DialogButtonLabel, command: Option<AppCommand>) -> Self {
-        Self {
-            label,
-            command: command.map(Box::new),
-        }
-    }
-}
-
-#[derive(Clone)]
-pub struct QuestionDialogConfig {
-    pub title: String,
-    pub description: String,
-    pub buttons: Vec<DialogButtonConfig>,
-    pub default_button: usize,
-    pub cancel_button: Option<usize>,
-}
-
-#[derive(Clone)]
-pub enum TextPromptSubmit {
-    Add,
-    AddVariable,
-    Import { run: Box<Run> },
-    GenerateGoal,
-    Copy,
-    RenameComparison { old_name: String },
-}
-
-#[derive(Clone)]
-pub struct TextPromptDialogConfig {
-    pub title: String,
-    pub description: String,
-    pub label: String,
-    pub placeholder: String,
-    pub default_value: String,
-    pub confirm_label: String,
-    pub submit: TextPromptSubmit,
-}
-
-// FIXME: `AppCommand` is both the application router and the command vocabulary
-// for concrete windows/workflows. It is intentionally generic enough for
-// `WindowWidget`, but the result is that dialog control flow, main-window file
-// workflows, settings previews, and splits-editor cleanup actions all share one
-// enum. Consider making `WindowWidget` generic over its command type, or route
-// through typed per-window command enums that the app shell translates at the
-// ownership boundary.
-#[derive(Clone)]
-pub enum AppCommand {
-    OpenWindow(WindowKey),
-    CloseWindow(WindowKey),
-    DialogButtonPressed {
-        dialog: WindowKey,
-        next: Option<Box<AppCommand>>,
-    },
-    BeginMainWindowWorkflow(MainWindowWorkflow),
-    CancelMainWindowWorkflow(MainWindowWorkflowState),
-    ConfirmMainWindowReset(MainWindowWorkflowState),
-    ConfirmMainWindowSaveSplits {
-        state: MainWindowWorkflowState,
-        save: bool,
-    },
-    ConfirmMainWindowSaveLayout {
-        state: MainWindowWorkflowState,
-        save: bool,
-    },
-    OpenMessageDialog {
-        owner: WindowKey,
-        title: String,
-        description: String,
-        kind: MessageDialogKind,
-    },
-    OpenTextPromptDialog {
-        owner: WindowKey,
-        config: TextPromptDialogConfig,
-    },
-    BeginSumOfBestCleaning,
-    RespondSumOfBestCleaning(SumOfBestCleaningDecision),
-    SubmitTextPrompt {
-        dialog: WindowKey,
-        submit: TextPromptSubmit,
-        text: String,
-    },
-    CloseLayoutEditor {
-        apply: bool,
-    },
-    CloseSplitsEditor {
-        run: Option<Box<Run>>,
-        auto_splitter_path: Option<PathBuf>,
-    },
-    ApplySplitsEditorAutoSplitterSelection {
-        auto_splitter_path: Option<PathBuf>,
-    },
-    PreviewUiPreferences {
-        lang: Option<Lang>,
-        theme: ThemePreference,
-    },
-    ApplySettings {
-        hotkeys: HotkeyConfig,
-        lang: Option<Lang>,
-        theme: ThemePreference,
-        always_on_top: bool,
-        save_on_reset: bool,
-        hardware_acceleration: bool,
-        the_run: crate::the_run::TheRunSettings,
-    },
-}
-
-pub trait WindowWidget {
+/// Command-independent window presentation and input queries.
+///
+/// Content stays on the UI thread; callers supply live theme/font inputs and
+/// finish mutable borrows before applying effects that can close the window.
+pub(crate) trait WindowContent {
     /// Describe the window using the application's live native-theme input.
     /// `None` follows the OS; undecorated content may retain its native default.
     /// Callers resupply the value on enumeration rather than caching a preview.
     fn definition(&self, theme: Option<Theme>) -> WindowDefinition;
-
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand>;
-
-    fn popup_state_changed(&mut self) -> WidgetUpdate<AppCommand> {
-        WidgetUpdate::none()
-    }
 
     fn frame_request(&self) -> FrameRequest {
         FrameRequest::default()
@@ -318,12 +133,24 @@ pub trait WindowWidget {
         _width: f32,
         _height: f32,
     ) -> GuiResult<AccessibilityTreeState>;
+}
+
+/// Window-local event results, kept typed until the application ownership boundary.
+/// Presentation queries do not need to know which commands this content produces.
+pub(crate) trait WindowWidget: WindowContent {
+    type Command;
+
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Self::Command>;
+
+    fn popup_state_changed(&mut self) -> WidgetUpdate<Self::Command> {
+        WidgetUpdate::none()
+    }
 
     fn handle_accessibility_action(
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<AppCommand>;
+    ) -> WidgetUpdate<Self::Command>;
 }
 
 #[cfg(test)]

@@ -13,8 +13,12 @@ use livesplit_gui::{
 
 use super::*;
 use crate::windows::{
-    ABOUT_WINDOW_KEY, AppCommand, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
+    ABOUT_WINDOW_KEY, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
     TextPromptDialogConfig, TextPromptSubmit,
+};
+use crate::{
+    app::window_dispatch::RoutedWindow,
+    window_commands::{AuxiliaryWindow, MainWindowCommand},
 };
 
 // A fixed logical viewport exercises body and footer together; it is not a
@@ -65,8 +69,8 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
             },
         ),
         Dialog::About => {
-            app.apply_update(WidgetUpdate::with_message(AppCommand::OpenWindow(
-                ABOUT_WINDOW_KEY,
+            app.apply_update(WidgetUpdate::with_message(MainWindowCommand::OpenWindow(
+                AuxiliaryWindow::About,
             )));
             return ABOUT_WINDOW_KEY;
         }
@@ -74,7 +78,7 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
     WindowKey::new(app.next_dialog_key - 1)
 }
 
-fn window(app: &mut LiveSplitOne, key: WindowKey) -> &mut dyn WindowWidget {
+fn window(app: &mut LiveSplitOne, key: WindowKey) -> &mut dyn RoutedWindow {
     if key == ABOUT_WINDOW_KEY {
         app.about_window.as_mut().expect("About has been opened")
     } else {
@@ -88,7 +92,7 @@ fn window(app: &mut LiveSplitOne, key: WindowKey) -> &mut dyn WindowWidget {
 // Shared with editor-shell fixtures because their scroll/footer chrome has the
 // same contract. Compare repeated renders locally, not against platform goldens.
 pub(super) fn paint(
-    window: &mut dyn WindowWidget,
+    window: &mut dyn WindowContent,
     fonts: &FontContext,
     appearance: Appearance,
 ) -> Vec<u8> {
@@ -148,7 +152,7 @@ fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_
             .set_preferences(Some(Lang::English), ThemePreference::Light);
         let old = open(&mut first, dialog);
         let independent = open(&mut other, dialog);
-        window(&mut first, old).handle_event(WidgetEvent::Focused(true));
+        window(&mut first, old).dispatch_event(WidgetEvent::Focused(true));
         let captured = paint(window(&mut first, old), &fonts, Appearance::Dark);
         let light = paint(window(&mut other, independent), &fonts, Appearance::Light);
         assert_ne!(captured, light);

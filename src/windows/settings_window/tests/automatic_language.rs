@@ -53,7 +53,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             window
                 .handle_action(SettingsWindowAction::ConfirmClose(detected))
                 .message,
-            Some(AppCommand::ApplySettings { lang: None, .. })
+            Some(SettingsWindowCommand::ApplySettings { lang: None, .. })
         ));
         window
             .general_language
@@ -63,7 +63,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             .handle_action(SettingsWindowAction::ConfirmClose(detected))
             .message
         {
-            Some(AppCommand::ApplySettings { lang: selected, .. }) => {
+            Some(SettingsWindowCommand::ApplySettings { lang: selected, .. }) => {
                 assert_eq!(get_locale_opt(selected), Some(locale(detected)))
             }
             _ => panic!("explicit matching language is retained by Apply"),
@@ -72,7 +72,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             window
                 .handle_action(SettingsWindowAction::CancelClose(detected))
                 .message,
-            Some(AppCommand::CloseWindow(SETTINGS_WINDOW_KEY))
+            Some(SettingsWindowCommand::Close)
         ));
         assert_eq!(get_locale_opt(window.preview_language), Some("en"));
         let reopened = SettingsWindow::new(

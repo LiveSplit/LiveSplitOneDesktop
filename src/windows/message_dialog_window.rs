@@ -30,10 +30,10 @@ use livesplit_gui::{
 };
 
 use super::{
-    AppCommand, DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
+    DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig, WindowContent,
     WindowWidget, with_main_window_icon,
 };
-use crate::localization::LanguageHandle;
+use crate::{localization::LanguageHandle, window_commands::MessageDialogCommand};
 
 pub struct MessageDialogWindow {
     // FIXME: Message dialogs and text-prompt dialogs duplicate the same OS
@@ -139,8 +139,8 @@ impl MessageDialogWindow {
         }
     }
 
-    fn activate_button(&self, index: usize) -> WidgetUpdate<AppCommand> {
-        WidgetUpdate::redraw_with(AppCommand::DialogButtonPressed {
+    fn activate_button(&self, index: usize) -> WidgetUpdate<MessageDialogCommand> {
+        WidgetUpdate::redraw_with(MessageDialogCommand {
             dialog: self.key,
             next: self
                 .buttons
@@ -154,7 +154,7 @@ impl MessageDialogWindow {
     }
 }
 
-impl WindowWidget for MessageDialogWindow {
+impl WindowContent for MessageDialogWindow {
     fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
         WindowDefinition::new(
             self.key,
@@ -168,49 +168,6 @@ impl WindowWidget for MessageDialogWindow {
         )
         .dialog(self.owner)
         .theme(theme)
-    }
-
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand> {
-        match &event {
-            WidgetEvent::Focused(true) if !self.initial_focus_applied => {
-                self.initial_focus_applied = true;
-                return WidgetUpdate::redraw_if(self.root.focus_first());
-            }
-            WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
-                // Winit reports Space as a character. Suppress it too so the
-                // key that opened the dialog cannot immediately activate it.
-                if self.suppress_initial_activation()
-                    && matches!(
-                        key_event.logical_key.as_ref(),
-                        Key::Named(NamedKey::Enter | NamedKey::Escape) | Key::Character(" ")
-                    )
-                {
-                    return WidgetUpdate::none();
-                }
-
-                match key_event.logical_key {
-                    Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
-                        return self.activate_button(self.default_button);
-                    }
-                    Key::Named(NamedKey::Escape) => {
-                        if let Some(index) = self.cancel_button {
-                            return self.activate_button(index);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            _ => {}
-        }
-
-        let update = self.root.handle_event(event);
-        if let Some(action) = update.message {
-            if self.suppress_initial_activation() {
-                return WidgetUpdate::none();
-            }
-            return self.activate_button(action.index);
-        }
-        update.map_message(|_| unreachable!("dialog buttons are handled above"))
     }
 
     fn frame_request(&self) -> FrameRequest {
@@ -259,12 +216,59 @@ impl WindowWidget for MessageDialogWindow {
             .append_accessibility(&mut builder, &mut path, &mut nodes);
         Ok(builder.finish(nodes))
     }
+}
+
+impl WindowWidget for MessageDialogWindow {
+    type Command = MessageDialogCommand;
+
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<MessageDialogCommand> {
+        match &event {
+            WidgetEvent::Focused(true) if !self.initial_focus_applied => {
+                self.initial_focus_applied = true;
+                return WidgetUpdate::redraw_if(self.root.focus_first());
+            }
+            WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+                // Winit reports Space as a character. Suppress it too so the
+                // key that opened the dialog cannot immediately activate it.
+                if self.suppress_initial_activation()
+                    && matches!(
+                        key_event.logical_key.as_ref(),
+                        Key::Named(NamedKey::Enter | NamedKey::Escape) | Key::Character(" ")
+                    )
+                {
+                    return WidgetUpdate::none();
+                }
+
+                match key_event.logical_key {
+                    Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
+                        return self.activate_button(self.default_button);
+                    }
+                    Key::Named(NamedKey::Escape) => {
+                        if let Some(index) = self.cancel_button {
+                            return self.activate_button(index);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+
+        let update = self.root.handle_event(event);
+        if let Some(action) = update.message {
+            if self.suppress_initial_activation() {
+                return WidgetUpdate::none();
+            }
+            return self.activate_button(action.index);
+        }
+        update.map_message(|_| unreachable!("dialog buttons are handled above"))
+    }
 
     fn handle_accessibility_action(
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<AppCommand> {
+    ) -> WidgetUpdate<MessageDialogCommand> {
         let update = self.root.handle_accessibility_action(path, request);
         if let Some(action) = update.message {
             return self.activate_button(action.index);

@@ -13,7 +13,7 @@ use crate::{
     platform::input::{
         apply_global_hotkey_mode, focused_hotkey as platform_focused_hotkey, global_hotkeys_active,
     },
-    windows::AppCommand,
+    window_commands::MainWindowCommand,
 };
 
 impl MainWindow {
@@ -35,7 +35,7 @@ impl MainWindow {
     pub(super) fn handle_focused_timer_hotkey(
         &mut self,
         event: &livesplit_gui::winit::event::KeyEvent,
-    ) -> WidgetUpdate<AppCommand> {
+    ) -> WidgetUpdate<MainWindowCommand> {
         let Some(hotkey) = self.focused_hotkey(event) else {
             return WidgetUpdate::none();
         };

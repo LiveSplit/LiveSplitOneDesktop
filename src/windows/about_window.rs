@@ -32,9 +32,12 @@ use crate::{
     app_icon,
     localization::{Label, LanguageHandle, resolve},
     platform::browser::open_source_link as open_in_browser,
+    window_commands::AboutWindowCommand,
 };
 
-use super::{ABOUT_WINDOW_KEY, AppCommand, MAIN_WINDOW_KEY, WindowWidget, with_main_window_icon};
+use super::{
+    ABOUT_WINDOW_KEY, MAIN_WINDOW_KEY, WindowContent, WindowWidget, with_main_window_icon,
+};
 
 const SOURCE_URL: &str = "https://github.com/LiveSplit/LiveSplitOne";
 
@@ -53,12 +56,12 @@ impl AboutWindow {
         }
     }
 
-    fn close_update(&self) -> WidgetUpdate<AppCommand> {
-        WidgetUpdate::redraw_with(AppCommand::CloseWindow(ABOUT_WINDOW_KEY))
+    fn close_update(&self) -> WidgetUpdate<AboutWindowCommand> {
+        WidgetUpdate::redraw_with(AboutWindowCommand::Close)
     }
 }
 
-impl WindowWidget for AboutWindow {
+impl WindowContent for AboutWindow {
     fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
         WindowDefinition::new(
             ABOUT_WINDOW_KEY,
@@ -76,40 +79,6 @@ impl WindowWidget for AboutWindow {
         )
         .dialog(MAIN_WINDOW_KEY)
         .theme(theme)
-    }
-
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand> {
-        match &event {
-            WidgetEvent::Focused(true) if !self.initial_focus_applied => {
-                self.initial_focus_applied = true;
-                // The About body starts with informational links. Focusing the
-                // footer first makes the default action the non-destructive OK
-                // button while still keeping the links reachable via Tab.
-                return WidgetUpdate::redraw_if(self.root.focus_last());
-            }
-            WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
-                if matches!(key_event.logical_key, Key::Named(NamedKey::Escape)) {
-                    return self.close_update();
-                }
-            }
-            _ => {}
-        }
-
-        let update = self.root.handle_event(event);
-        if let Some(action) = update.message {
-            return match action {
-                AboutAction::Close(_) => self.close_update(),
-                AboutAction::OpenRepositoryVersion(_) | AboutAction::OpenRepositorySource(_) => {
-                    let _ = open_in_browser(SOURCE_URL);
-                    WidgetUpdate::redraw()
-                }
-            };
-        }
-
-        WidgetUpdate {
-            needs_redraw: update.needs_redraw,
-            message: None,
-        }
     }
 
     fn frame_request(&self) -> FrameRequest {
@@ -158,12 +127,50 @@ impl WindowWidget for AboutWindow {
             .append_accessibility(&mut builder, &mut path, &mut nodes);
         Ok(builder.finish(nodes))
     }
+}
+
+impl WindowWidget for AboutWindow {
+    type Command = AboutWindowCommand;
+
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AboutWindowCommand> {
+        match &event {
+            WidgetEvent::Focused(true) if !self.initial_focus_applied => {
+                self.initial_focus_applied = true;
+                // The About body starts with informational links. Focusing the
+                // footer first makes the default action the non-destructive OK
+                // button while still keeping the links reachable via Tab.
+                return WidgetUpdate::redraw_if(self.root.focus_last());
+            }
+            WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+                if matches!(key_event.logical_key, Key::Named(NamedKey::Escape)) {
+                    return self.close_update();
+                }
+            }
+            _ => {}
+        }
+
+        let update = self.root.handle_event(event);
+        if let Some(action) = update.message {
+            return match action {
+                AboutAction::Close(_) => self.close_update(),
+                AboutAction::OpenRepositoryVersion(_) | AboutAction::OpenRepositorySource(_) => {
+                    let _ = open_in_browser(SOURCE_URL);
+                    WidgetUpdate::redraw()
+                }
+            };
+        }
+
+        WidgetUpdate {
+            needs_redraw: update.needs_redraw,
+            message: None,
+        }
+    }
 
     fn handle_accessibility_action(
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<AppCommand> {
+    ) -> WidgetUpdate<AboutWindowCommand> {
         let update = self.root.handle_accessibility_action(path, request);
         if let Some(action) = update.message {
             return match action {

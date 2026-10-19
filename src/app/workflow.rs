@@ -10,10 +10,10 @@ use crate::{
     config::Config,
     localization,
     timer_command_sink::ResetRequestCompletion,
+    window_commands::DialogContinuation,
     windows::{
-        AppCommand, DialogButtonConfig, DialogButtonLabel, MAIN_WINDOW_KEY, MainWindow,
-        MainWindowAction, MainWindowDialogState, MainWindowWorkflow, MainWindowWorkflowState,
-        QuestionDialogConfig,
+        DialogButtonConfig, DialogButtonLabel, MAIN_WINDOW_KEY, MainWindow, MainWindowAction,
+        MainWindowDialogState, MainWindowWorkflow, MainWindowWorkflowState, QuestionDialogConfig,
     },
 };
 
@@ -100,14 +100,17 @@ impl LiveSplitOne {
                 vec![
                     DialogButtonConfig::new(
                         DialogButtonLabel::Yes,
-                        Some(AppCommand::ConfirmMainWindowSaveLayout {
+                        Some(DialogContinuation::ConfirmMainWindowSaveLayout {
                             state: state.clone(),
                             save: true,
                         }),
                     ),
                     DialogButtonConfig::new(
                         DialogButtonLabel::No,
-                        Some(AppCommand::ConfirmMainWindowSaveLayout { state, save: false }),
+                        Some(DialogContinuation::ConfirmMainWindowSaveLayout {
+                            state,
+                            save: false,
+                        }),
                     ),
                     DialogButtonConfig::new(DialogButtonLabel::Cancel, None),
                 ],
@@ -165,7 +168,7 @@ impl LiveSplitOne {
     ) {
         // FIXME: The save-before-reset/open/close flows are state machines, but
         // they are encoded as a chain of `continue_*` methods plus follow-up
-        // `AppCommand`s. That matches the original port closely, yet it makes
+        // `DialogContinuation`s. That matches the original port closely, yet it makes
         // it difficult to see which dialogs belong to which workflow and which
         // side effects have already happened. Replace this with explicit
         // workflow objects (or a tiny state-machine enum per workflow) that can
@@ -182,7 +185,7 @@ impl LiveSplitOne {
                 vec![
                     DialogButtonConfig::new(
                         DialogButtonLabel::Yes,
-                        Some(AppCommand::ConfirmMainWindowReset(
+                        Some(DialogContinuation::ConfirmMainWindowReset(
                             MainWindowWorkflowState {
                                 update_times: Some(true),
                                 ..initial_state.clone()
@@ -191,7 +194,7 @@ impl LiveSplitOne {
                     ),
                     DialogButtonConfig::new(
                         DialogButtonLabel::No,
-                        Some(AppCommand::ConfirmMainWindowReset(
+                        Some(DialogContinuation::ConfirmMainWindowReset(
                             MainWindowWorkflowState {
                                 update_times: Some(false),
                                 ..initial_state.clone()
@@ -200,7 +203,9 @@ impl LiveSplitOne {
                     ),
                     DialogButtonConfig::new(
                         DialogButtonLabel::Cancel,
-                        Some(AppCommand::CancelMainWindowWorkflow(initial_state.clone())),
+                        Some(DialogContinuation::CancelMainWindowWorkflow(
+                            initial_state.clone(),
+                        )),
                     ),
                 ],
             );
@@ -228,14 +233,17 @@ impl LiveSplitOne {
                 vec![
                     DialogButtonConfig::new(
                         DialogButtonLabel::Yes,
-                        Some(AppCommand::ConfirmMainWindowSaveSplits {
+                        Some(DialogContinuation::ConfirmMainWindowSaveSplits {
                             state: state.clone(),
                             save: true,
                         }),
                     ),
                     DialogButtonConfig::new(
                         DialogButtonLabel::No,
-                        Some(AppCommand::ConfirmMainWindowSaveSplits { state, save: false }),
+                        Some(DialogContinuation::ConfirmMainWindowSaveSplits {
+                            state,
+                            save: false,
+                        }),
                     ),
                     DialogButtonConfig::new(DialogButtonLabel::Cancel, None),
                 ],

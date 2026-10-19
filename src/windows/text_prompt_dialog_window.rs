@@ -29,10 +29,13 @@ use livesplit_gui::{
     },
 };
 
-use crate::localization::{Label, LanguageHandle, resolve};
+use crate::{
+    localization::{Label, LanguageHandle, resolve},
+    window_commands::TextPromptCommand,
+};
 
 use super::{
-    AppCommand, TextPromptDialogConfig, TextPromptSubmit, WindowWidget, with_main_window_icon,
+    TextPromptDialogConfig, TextPromptSubmit, WindowContent, WindowWidget, with_main_window_icon,
 };
 
 pub struct TextPromptDialogWindow {
@@ -91,8 +94,8 @@ impl TextPromptDialogWindow {
         }
     }
 
-    fn submit_update(&self) -> WidgetUpdate<AppCommand> {
-        WidgetUpdate::redraw_with(AppCommand::SubmitTextPrompt {
+    fn submit_update(&self) -> WidgetUpdate<TextPromptCommand> {
+        WidgetUpdate::redraw_with(TextPromptCommand::Submit {
             dialog: self.key,
             submit: self.submit.clone(),
             text: self.input.text(),
@@ -104,7 +107,7 @@ impl TextPromptDialogWindow {
     }
 }
 
-impl WindowWidget for TextPromptDialogWindow {
+impl WindowContent for TextPromptDialogWindow {
     fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
         WindowDefinition::new(
             self.key,
@@ -118,53 +121,6 @@ impl WindowWidget for TextPromptDialogWindow {
         )
         .dialog(self.owner)
         .theme(theme)
-    }
-
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand> {
-        match &event {
-            WidgetEvent::Focused(true) if !self.initial_focus_applied => {
-                self.initial_focus_applied = true;
-                return WidgetUpdate::redraw_if(self.root.focus_first());
-            }
-            WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
-                // Winit reports Space as a character. Suppress it too so the
-                // key that opened the dialog cannot immediately activate it.
-                if self.suppress_initial_activation()
-                    && matches!(
-                        key_event.logical_key.as_ref(),
-                        Key::Named(NamedKey::Enter | NamedKey::Escape) | Key::Character(" ")
-                    )
-                {
-                    return WidgetUpdate::none();
-                }
-
-                match key_event.logical_key {
-                    Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
-                        return self.submit_update();
-                    }
-                    Key::Named(NamedKey::Escape) => {
-                        return WidgetUpdate::redraw_with(AppCommand::CloseWindow(self.key));
-                    }
-                    _ => {}
-                }
-            }
-            _ => {}
-        }
-
-        let update = self.root.handle_event(event);
-        match update.message {
-            Some(TextPromptDialogAction::Confirm(_)) if self.suppress_initial_activation() => {
-                WidgetUpdate::none()
-            }
-            Some(TextPromptDialogAction::Confirm(_)) => self.submit_update(),
-            Some(TextPromptDialogAction::Cancel(_)) => {
-                if self.suppress_initial_activation() {
-                    return WidgetUpdate::none();
-                }
-                WidgetUpdate::redraw_with(AppCommand::CloseWindow(self.key))
-            }
-            None => update.map_message(|_| unreachable!("text prompt actions are handled above")),
-        }
     }
 
     fn frame_request(&self) -> FrameRequest {
@@ -219,17 +175,68 @@ impl WindowWidget for TextPromptDialogWindow {
             .append_accessibility(&mut builder, &mut path, &mut nodes);
         Ok(builder.finish(nodes))
     }
+}
+
+impl WindowWidget for TextPromptDialogWindow {
+    type Command = TextPromptCommand;
+
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<TextPromptCommand> {
+        match &event {
+            WidgetEvent::Focused(true) if !self.initial_focus_applied => {
+                self.initial_focus_applied = true;
+                return WidgetUpdate::redraw_if(self.root.focus_first());
+            }
+            WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+                // Winit reports Space as a character. Suppress it too so the
+                // key that opened the dialog cannot immediately activate it.
+                if self.suppress_initial_activation()
+                    && matches!(
+                        key_event.logical_key.as_ref(),
+                        Key::Named(NamedKey::Enter | NamedKey::Escape) | Key::Character(" ")
+                    )
+                {
+                    return WidgetUpdate::none();
+                }
+
+                match key_event.logical_key {
+                    Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
+                        return self.submit_update();
+                    }
+                    Key::Named(NamedKey::Escape) => {
+                        return WidgetUpdate::redraw_with(TextPromptCommand::Close(self.key));
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+
+        let update = self.root.handle_event(event);
+        match update.message {
+            Some(TextPromptDialogAction::Confirm(_)) if self.suppress_initial_activation() => {
+                WidgetUpdate::none()
+            }
+            Some(TextPromptDialogAction::Confirm(_)) => self.submit_update(),
+            Some(TextPromptDialogAction::Cancel(_)) => {
+                if self.suppress_initial_activation() {
+                    return WidgetUpdate::none();
+                }
+                WidgetUpdate::redraw_with(TextPromptCommand::Close(self.key))
+            }
+            None => update.map_message(|_| unreachable!("text prompt actions are handled above")),
+        }
+    }
 
     fn handle_accessibility_action(
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<AppCommand> {
+    ) -> WidgetUpdate<TextPromptCommand> {
         let update = self.root.handle_accessibility_action(path, request);
         match update.message {
             Some(TextPromptDialogAction::Confirm(_)) => self.submit_update(),
             Some(TextPromptDialogAction::Cancel(_)) => {
-                WidgetUpdate::redraw_with(AppCommand::CloseWindow(self.key))
+                WidgetUpdate::redraw_with(TextPromptCommand::Close(self.key))
             }
             None => update.map_message(|_| unreachable!("text prompt actions are handled above")),
         }

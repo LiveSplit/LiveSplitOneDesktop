@@ -15,7 +15,8 @@ use livesplit_gui::{
 use super::*;
 use crate::{
     localization::{LiveLanguage, SUPPORTED_LANGUAGES},
-    windows::{AppCommand, WindowWidget},
+    window_commands::LayoutEditorWindowCommand,
+    windows::{WindowContent, WindowWidget},
 };
 
 pub(super) fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEditorWindow {
@@ -205,7 +206,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
                 },
             );
             assert!(
-                matches!(update.message, Some(AppCommand::CloseLayoutEditor { apply: actual }) if actual == apply)
+                matches!(update.message, Some(LayoutEditorWindowCommand::Close { apply: actual }) if actual == apply)
             );
         }
         assert_eq!(

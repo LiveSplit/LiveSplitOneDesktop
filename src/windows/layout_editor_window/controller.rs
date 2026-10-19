@@ -6,14 +6,14 @@
 use livesplit_gui::widgets::WidgetUpdate;
 
 use super::{LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult};
-use crate::windows::{AppCommand, LAYOUT_EDITOR_WINDOW_KEY, MessageDialogKind};
+use crate::{window_commands::LayoutEditorWindowCommand, windows::MessageDialogKind};
 
 impl LayoutEditorWindow {
     pub(super) fn apply_non_action_update(
         &mut self,
-        update: WidgetUpdate<AppCommand>,
+        update: WidgetUpdate<LayoutEditorWindowCommand>,
         sync_settings: bool,
-    ) -> WidgetUpdate<AppCommand> {
+    ) -> WidgetUpdate<LayoutEditorWindowCommand> {
         let selection_changed = self.sync_editor_from_selection();
         let tab_changed = self.sync_settings_tab_from_handle();
 
@@ -49,16 +49,17 @@ impl LayoutEditorWindow {
 
     fn with_pending_dialog_message(
         &self,
-        update: WidgetUpdate<AppCommand>,
-    ) -> WidgetUpdate<AppCommand> {
+        update: WidgetUpdate<LayoutEditorWindowCommand>,
+    ) -> WidgetUpdate<LayoutEditorWindowCommand> {
         let message = self
             .take_pending_dialog_request()
-            .map(|(title, description)| AppCommand::OpenMessageDialog {
-                owner: LAYOUT_EDITOR_WINDOW_KEY,
-                title,
-                description,
-                kind: MessageDialogKind::Error,
-            })
+            .map(
+                |(title, description)| LayoutEditorWindowCommand::OpenMessageDialog {
+                    title,
+                    description,
+                    kind: MessageDialogKind::Error,
+                },
+            )
             .or(update.message);
         WidgetUpdate {
             needs_redraw: update.needs_redraw,
@@ -66,7 +67,10 @@ impl LayoutEditorWindow {
         }
     }
 
-    pub(super) fn handle_action(&mut self, action: LayoutEditorAction) -> WidgetUpdate<AppCommand> {
+    pub(super) fn handle_action(
+        &mut self,
+        action: LayoutEditorAction,
+    ) -> WidgetUpdate<LayoutEditorWindowCommand> {
         match action.command {
             LayoutEditorCommand::OpenAddComponentMenu => WidgetUpdate::none(),
             LayoutEditorCommand::MoveComponentTo(index) => {
@@ -116,10 +120,10 @@ impl LayoutEditorWindow {
                 self.with_pending_dialog_message(WidgetUpdate::redraw_if(settings_sync.changed()))
             }
             LayoutEditorCommand::ConfirmClose => {
-                WidgetUpdate::redraw_with(AppCommand::CloseLayoutEditor { apply: true })
+                WidgetUpdate::redraw_with(LayoutEditorWindowCommand::Close { apply: true })
             }
             LayoutEditorCommand::CancelClose => {
-                WidgetUpdate::redraw_with(AppCommand::CloseLayoutEditor { apply: false })
+                WidgetUpdate::redraw_with(LayoutEditorWindowCommand::Close { apply: false })
             }
         }
     }

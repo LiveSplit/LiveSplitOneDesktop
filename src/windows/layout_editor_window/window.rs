@@ -1,4 +1,4 @@
-//! Owns the complete existing WindowWidget implementation for the layout editor.
+//! Owns layout-editor presentation queries and typed window-event results.
 //! Controller, synchronization and popup policies stay in sibling implementations.
 //! UI-thread callbacks drain popup actions at their existing entry points; settings
 //! synchronization keeps its original input/render/accessibility order. IME delegation
@@ -20,10 +20,11 @@ use livesplit_gui::{
 use super::{LayoutEditorCommand, LayoutEditorWindow};
 use crate::{
     localization::{Label, resolve},
-    windows::{AppCommand, LAYOUT_EDITOR_WINDOW_KEY, WindowWidget, with_main_window_icon},
+    window_commands::LayoutEditorWindowCommand,
+    windows::{LAYOUT_EDITOR_WINDOW_KEY, WindowContent, WindowWidget, with_main_window_icon},
 };
 
-impl WindowWidget for LayoutEditorWindow {
+impl WindowContent for LayoutEditorWindow {
     fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
         WindowDefinition::new(
             LAYOUT_EDITOR_WINDOW_KEY,
@@ -36,52 +37,6 @@ impl WindowWidget for LayoutEditorWindow {
             ),
         )
         .theme(theme)
-    }
-
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<AppCommand> {
-        self.apply_pending_popup_actions();
-
-        let sync_settings = !matches!(
-            event,
-            WidgetEvent::CursorMoved { .. }
-                | WidgetEvent::CursorLeft
-                | WidgetEvent::MouseInput { .. }
-                | WidgetEvent::MouseWheel(_)
-        );
-
-        match &event {
-            WidgetEvent::CursorMoved { position, .. } => {
-                self.cursor_position = Some(*position);
-            }
-            WidgetEvent::CursorLeft => {
-                self.cursor_position = None;
-            }
-            _ => {}
-        }
-
-        let mouse_input_window = match &event {
-            WidgetEvent::MouseInput { window, .. } => Some(*window),
-            _ => None,
-        };
-        let update = self.root.handle_event(event);
-
-        if let Some(action) = update.message {
-            return if action.command == LayoutEditorCommand::OpenAddComponentMenu {
-                WidgetUpdate::redraw_if(
-                    mouse_input_window.is_some_and(|window| self.open_add_component_menu(window)),
-                )
-            } else {
-                self.handle_action(action)
-            };
-        }
-
-        self.apply_non_action_update(
-            WidgetUpdate {
-                needs_redraw: update.needs_redraw,
-                message: None,
-            },
-            sync_settings,
-        )
     }
 
     fn frame_request(&self) -> FrameRequest {
@@ -135,11 +90,69 @@ impl WindowWidget for LayoutEditorWindow {
         Ok(builder.finish(nodes))
     }
 
+    fn theme_changed(&mut self) {
+        self.settings_tab.set_items([
+            resolve(Label::Layout, self.language.get()),
+            resolve(Label::Component, self.language.get()),
+        ]);
+        self.rebuild_root();
+    }
+}
+
+impl WindowWidget for LayoutEditorWindow {
+    type Command = LayoutEditorWindowCommand;
+
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<LayoutEditorWindowCommand> {
+        self.apply_pending_popup_actions();
+
+        let sync_settings = !matches!(
+            event,
+            WidgetEvent::CursorMoved { .. }
+                | WidgetEvent::CursorLeft
+                | WidgetEvent::MouseInput { .. }
+                | WidgetEvent::MouseWheel(_)
+        );
+
+        match &event {
+            WidgetEvent::CursorMoved { position, .. } => {
+                self.cursor_position = Some(*position);
+            }
+            WidgetEvent::CursorLeft => {
+                self.cursor_position = None;
+            }
+            _ => {}
+        }
+
+        let mouse_input_window = match &event {
+            WidgetEvent::MouseInput { window, .. } => Some(*window),
+            _ => None,
+        };
+        let update = self.root.handle_event(event);
+
+        if let Some(action) = update.message {
+            return if action.command == LayoutEditorCommand::OpenAddComponentMenu {
+                WidgetUpdate::redraw_if(
+                    mouse_input_window.is_some_and(|window| self.open_add_component_menu(window)),
+                )
+            } else {
+                self.handle_action(action)
+            };
+        }
+
+        self.apply_non_action_update(
+            WidgetUpdate {
+                needs_redraw: update.needs_redraw,
+                message: None,
+            },
+            sync_settings,
+        )
+    }
+
     fn handle_accessibility_action(
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<AppCommand> {
+    ) -> WidgetUpdate<LayoutEditorWindowCommand> {
         self.apply_pending_popup_actions();
         let update = self.root.handle_accessibility_action(path, request);
         if let Some(action) = update.message {
@@ -153,13 +166,5 @@ impl WindowWidget for LayoutEditorWindow {
             },
             true,
         )
-    }
-
-    fn theme_changed(&mut self) {
-        self.settings_tab.set_items([
-            resolve(Label::Layout, self.language.get()),
-            resolve(Label::Component, self.language.get()),
-        ]);
-        self.rebuild_root();
     }
 }

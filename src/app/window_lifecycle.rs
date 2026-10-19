@@ -8,10 +8,10 @@ use livesplit_gui::{
     widgets::{WidgetEvent, WidgetUpdate},
 };
 
-use super::LiveSplitOne;
+use super::{LiveSplitOne, window_dispatch::RoutedWindow};
 use crate::windows::{
     ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
-    SPLITS_EDITOR_WINDOW_KEY, WindowWidget,
+    SPLITS_EDITOR_WINDOW_KEY,
 };
 
 impl LiveSplitOne {
@@ -26,28 +26,28 @@ impl LiveSplitOne {
         }
     }
 
-    pub(super) fn window(&self, key: WindowKey) -> Option<&(dyn WindowWidget + '_)> {
+    pub(super) fn window(&self, key: WindowKey) -> Option<&(dyn RoutedWindow + '_)> {
         match key {
             MAIN_WINDOW_KEY => self
                 .main_window
                 .as_ref()
-                .map(|window| window as &dyn WindowWidget),
+                .map(|window| window as &dyn RoutedWindow),
             SPLITS_EDITOR_WINDOW_KEY => self
                 .splits_editor
                 .as_ref()
-                .map(|window| window as &dyn WindowWidget),
+                .map(|window| window as &dyn RoutedWindow),
             LAYOUT_EDITOR_WINDOW_KEY => self
                 .layout_editor
                 .as_ref()
-                .map(|window| window as &dyn WindowWidget),
+                .map(|window| window as &dyn RoutedWindow),
             SETTINGS_WINDOW_KEY => self
                 .settings_window
                 .as_ref()
-                .map(|window| window as &dyn WindowWidget),
+                .map(|window| window as &dyn RoutedWindow),
             ABOUT_WINDOW_KEY => self
                 .about_window
                 .as_ref()
-                .map(|window| window as &dyn WindowWidget),
+                .map(|window| window as &dyn RoutedWindow),
             _ => {
                 let window = self.dialogs.get(&key)?;
                 Some(window.as_ref())
@@ -82,28 +82,28 @@ impl LiveSplitOne {
         }
     }
 
-    pub(super) fn window_mut(&mut self, key: WindowKey) -> Option<&mut (dyn WindowWidget + '_)> {
+    pub(super) fn window_mut(&mut self, key: WindowKey) -> Option<&mut (dyn RoutedWindow + '_)> {
         match key {
             MAIN_WINDOW_KEY => self
                 .main_window
                 .as_mut()
-                .map(|window| window as &mut dyn WindowWidget),
+                .map(|window| window as &mut dyn RoutedWindow),
             SPLITS_EDITOR_WINDOW_KEY => self
                 .splits_editor
                 .as_mut()
-                .map(|window| window as &mut dyn WindowWidget),
+                .map(|window| window as &mut dyn RoutedWindow),
             LAYOUT_EDITOR_WINDOW_KEY => self
                 .layout_editor
                 .as_mut()
-                .map(|window| window as &mut dyn WindowWidget),
+                .map(|window| window as &mut dyn RoutedWindow),
             SETTINGS_WINDOW_KEY => self
                 .settings_window
                 .as_mut()
-                .map(|window| window as &mut dyn WindowWidget),
+                .map(|window| window as &mut dyn RoutedWindow),
             ABOUT_WINDOW_KEY => self
                 .about_window
                 .as_mut()
-                .map(|window| window as &mut dyn WindowWidget),
+                .map(|window| window as &mut dyn RoutedWindow),
             _ => {
                 let window = self.dialogs.get_mut(&key)?;
                 Some(window.as_mut())
@@ -208,7 +208,7 @@ impl LiveSplitOne {
     pub(super) fn dispatch_window_event(&mut self, key: WindowKey, event: WidgetEvent<'_>) -> bool {
         let update = self
             .window_mut(key)
-            .map(|window| window.handle_event(event))
+            .map(|window| window.dispatch_event(event))
             .unwrap_or_else(WidgetUpdate::none);
         self.apply_update(update)
     }
@@ -216,7 +216,7 @@ impl LiveSplitOne {
     pub(super) fn dispatch_popup_state_changed(&mut self, key: WindowKey) -> bool {
         let update = self
             .window_mut(key)
-            .map(WindowWidget::popup_state_changed)
+            .map(RoutedWindow::dispatch_popup_state_changed)
             .unwrap_or_else(WidgetUpdate::none);
         self.apply_update(update)
     }

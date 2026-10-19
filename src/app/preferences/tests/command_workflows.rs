@@ -1,0 +1,194 @@
+//! Windowless dialog decisions crossing the typed application boundary.
+//!
+//! Real content supplies actions; instance-local fixtures observe reset completion,
+//! failed-save guards and prompt validation without persistence or native windows.
+//! The absent main window makes save actions fail before reaching any file dialog.
+
+use std::{
+    future::Future,
+    pin::Pin,
+    task::{Context, Poll, Waker},
+};
+
+use livesplit_core::{Run, Segment, event};
+use livesplit_gui::{
+    FontContext,
+    accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
+    skia_safe::FontMgr,
+    widgets::WidgetUpdate,
+};
+
+use super::{window_commands::activate, *};
+use crate::{
+    localization::Label,
+    timer_command_sink::ResetRequestCompletion,
+    window_commands::{
+        DialogButtonConfig, DialogButtonLabel, DialogContinuation, MainWindowWorkflow,
+        MainWindowWorkflowState, QuestionDialogConfig, SplitsEditorWindowCommand,
+        TextPromptDialogConfig, TextPromptSubmit,
+    },
+    windows::SPLITS_EDITOR_WINDOW_KEY,
+};
+
+// Text-prompt logical bounds match its production definition; no surface is used.
+const PROMPT_WIDTH: f32 = 420.0;
+const PROMPT_HEIGHT: f32 = 200.0;
+
+fn completion_result(completion: &mut ResetRequestCompletion) -> Poll<event::Result> {
+    Pin::new(completion).poll(&mut Context::from_waker(Waker::noop()))
+}
+
+fn workflow(completion: ResetRequestCompletion) -> MainWindowWorkflowState {
+    MainWindowWorkflowState {
+        workflow: MainWindowWorkflow::Exit,
+        update_times: Some(false),
+        reset_performed: false,
+        reset_completion: Some(completion),
+    }
+}
+
+fn question(
+    app: &mut LiveSplitOne,
+    label: DialogButtonLabel,
+    next: DialogContinuation,
+) -> WindowKey {
+    let owner = add_dialog(app);
+    app.open_question_dialog(
+        owner,
+        QuestionDialogConfig {
+            title: "fixture.question".into(),
+            description: "fixture.description".into(),
+            buttons: vec![DialogButtonConfig::new(label, Some(next))],
+            default_button: 0,
+            cancel_button: Some(0),
+        },
+    );
+    WindowKey::new(app.next_dialog_key - 1)
+}
+
+#[test]
+fn cancelling_a_workflow_dismisses_its_question_and_completes_the_reset_request() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut app = application(Config::default());
+    let mut completion = ResetRequestCompletion::default();
+    let dialog = question(
+        &mut app,
+        DialogButtonLabel::Cancel,
+        DialogContinuation::CancelMainWindowWorkflow(workflow(completion.clone())),
+    );
+    assert!(completion_result(&mut completion).is_pending());
+    activate(&mut app, &fonts, dialog, Label::Cancel);
+    assert!(!app.has_window(dialog));
+    assert!(matches!(
+        completion_result(&mut completion),
+        Poll::Ready(Err(event::Error::RunnerDecidedAgainstReset))
+    ));
+}
+
+#[test]
+fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
+    let fonts = FontContext::new(FontMgr::new());
+    for save_layout in [false, true] {
+        let mut app = application(Config::default());
+        let mut completion = ResetRequestCompletion::default();
+        let state = workflow(completion.clone());
+        let continuation = if save_layout {
+            DialogContinuation::ConfirmMainWindowSaveLayout { state, save: true }
+        } else {
+            DialogContinuation::ConfirmMainWindowSaveSplits { state, save: true }
+        };
+        let dialog = question(&mut app, DialogButtonLabel::Yes, continuation);
+        activate(&mut app, &fonts, dialog, Label::Yes);
+        assert!(!app.has_window(dialog));
+        // A reset without the main window completes with Unsupported. Pending
+        // therefore establishes that the failed save never reached the reset.
+        assert!(completion_result(&mut completion).is_pending());
+        assert!(!app.global_redraw_requested);
+    }
+}
+
+fn set_prompt_value(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowKey, value: &str) {
+    let (tree, paths) = app
+        .window_mut(key)
+        .expect("the prompt remains open after a validation failure")
+        .accessibility_tree("fixture", fonts, PROMPT_WIDTH, PROMPT_HEIGHT)
+        .expect("the real text input lays out without a native surface")
+        .into_parts();
+    let input = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::TextInput)
+        .expect("the prompt has one text input")
+        .0;
+    app.on_accessibility_action(
+        key,
+        &paths[&input],
+        ActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: input,
+            data: Some(ActionData::Value(value.into())),
+        },
+    );
+}
+
+#[test]
+fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut app = application(Config::default());
+    let mut run = Run::new();
+    run.push_segment(Segment::new("fixture.segment"));
+    open_editor(&mut app, run);
+    let existing = app
+        .splits_editor
+        .as_ref()
+        .expect("the fixture opened the editor")
+        .run()
+        .comparisons()
+        .next()
+        .expect("a run always exposes its built-in comparison")
+        .to_owned();
+    app.apply_update(WidgetUpdate::with_message(
+        SplitsEditorWindowCommand::OpenTextPromptDialog {
+            config: TextPromptDialogConfig {
+                title: "fixture.prompt".into(),
+                description: "fixture.description".into(),
+                label: "fixture.input".into(),
+                placeholder: String::new(),
+                default_value: existing,
+                confirm_label: localization::resolve(Label::Add, app.ui_state.effective_language())
+                    .into(),
+                submit: TextPromptSubmit::Add,
+            },
+        },
+    ));
+    let prompt = WindowKey::new(app.next_dialog_key - 1);
+    assert_eq!(
+        app.window_owner.get(&prompt),
+        Some(&SPLITS_EDITOR_WINDOW_KEY)
+    );
+    activate(&mut app, &fonts, prompt, Label::Add);
+    let error = WindowKey::new(app.next_dialog_key - 1);
+    assert_ne!(error, prompt);
+    assert!(app.has_window(prompt));
+    assert_eq!(app.window_owner.get(&error), Some(&prompt));
+    activate(&mut app, &fonts, error, Label::Ok);
+    assert!(!app.has_window(error));
+    assert!(app.has_window(prompt));
+
+    const NEW_COMPARISON: &str = "fixture.new-comparison";
+    set_prompt_value(&mut app, &fonts, prompt, NEW_COMPARISON);
+    activate(&mut app, &fonts, prompt, Label::Add);
+    assert!(!app.has_window(prompt));
+    assert!(app.dialogs.is_empty());
+    assert!(app.window_owner.is_empty());
+    assert!(app.owned_windows.is_empty());
+    assert!(
+        app.splits_editor
+            .as_ref()
+            .expect("submitting a comparison retains its editor")
+            .run()
+            .comparisons()
+            .any(|name| name == NEW_COMPARISON)
+    );
+}

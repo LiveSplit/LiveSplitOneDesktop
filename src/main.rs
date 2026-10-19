@@ -15,6 +15,7 @@ mod shared_layout;
 mod skia_renderer;
 mod the_run;
 mod timer_command_sink;
+mod window_commands;
 mod windows;
 
 fn main() -> livesplit_gui::GuiResult<()> {

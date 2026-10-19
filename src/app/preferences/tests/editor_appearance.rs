@@ -21,7 +21,10 @@ use super::{
 };
 use crate::{
     localization::{Label, LanguageHandle, resolve},
-    windows::{AppCommand, LayoutEditorWindow, SETTINGS_WINDOW_KEY},
+    window_commands::{
+        AuxiliaryWindow, LayoutEditorWindowCommand, MainWindowCommand, SettingsWindowCommand,
+    },
+    windows::{LayoutEditorWindow, WindowWidget},
 };
 
 // The timer layout needs an initial size even though these tests never render
@@ -31,8 +34,8 @@ const TIMER_SIZE: LogicalSize<f64> = LogicalSize::new(300.0, 500.0);
 const PIXEL_BYTES: usize = 4;
 
 fn open_settings(app: &mut LiveSplitOne) {
-    app.apply_update(WidgetUpdate::with_message(AppCommand::OpenWindow(
-        SETTINGS_WINDOW_KEY,
+    app.apply_update(WidgetUpdate::with_message(MainWindowCommand::OpenWindow(
+        AuxiliaryWindow::Settings,
     )));
 }
 
@@ -80,7 +83,7 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
                 }
             )
             .message,
-        Some(AppCommand::ApplySettings {
+        Some(SettingsWindowCommand::ApplySettings {
             theme: ThemePreference::Dark,
             ..
         })
@@ -228,7 +231,7 @@ fn layout_shell_keeps_its_construction_styles_and_focus_when_settings_refresh() 
         editor
             .handle_accessibility_action(&current_paths[&cancel], &request(Action::Click))
             .message,
-        Some(AppCommand::CloseLayoutEditor { apply: false })
+        Some(LayoutEditorWindowCommand::Close { apply: false })
     ));
     let mut fresh = layout_editor(
         first.ui_state.language.reader(),
@@ -427,7 +430,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         editor
             .handle_accessibility_action(&current_paths[&cancel], &request(Action::Click))
             .message,
-        Some(AppCommand::CloseLayoutEditor { apply: false })
+        Some(LayoutEditorWindowCommand::Close { apply: false })
     ));
     app.ui_state.restore_from_config(&Config::default());
     // Publication updates only live icons; the normal refresh callback captures
