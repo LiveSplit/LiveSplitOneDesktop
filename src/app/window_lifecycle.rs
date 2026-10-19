@@ -192,11 +192,7 @@ impl LiveSplitOne {
             _ => {
                 self.dialogs.remove(&key);
                 if direct_owner == Some(SPLITS_EDITOR_WINDOW_KEY)
-                    && self
-                        .sum_of_best_cleaning
-                        .as_ref()
-                        .and_then(|state| state.current.as_ref())
-                        .is_some()
+                    && self.sum_of_best_cleaning.is_some()
                 {
                     self.sum_of_best_cleaning = None;
                 }

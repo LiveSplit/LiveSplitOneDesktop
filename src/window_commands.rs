@@ -12,9 +12,12 @@ use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
 use livesplit_gui::WindowKey;
 
 use crate::{
-    appearance::ThemePreference, the_run::TheRunSettings,
+    appearance::ThemePreference, run_workflow::WorkflowStep, the_run::TheRunSettings,
     timer_command_sink::ResetRequestCompletion,
 };
+
+pub use crate::cleaning_workflow::SumOfBestCleaningDecision;
+pub use crate::run_workflow::{MainWindowDialogState, MainWindowWorkflow};
 
 /// Presentation severity for an application-owned message dialog.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,36 +85,12 @@ pub enum MainWindowAction {
     SetTimingMethod(TimingMethod),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum MainWindowWorkflow {
-    Reset,
-    NewSplits,
-    OpenSplits,
-    NewLayout,
-    OpenLayout,
-    Exit,
-}
-
-#[derive(Clone, Copy, Default)]
-pub struct MainWindowDialogState {
-    pub current_attempt_has_new_best_times: bool,
-    pub splits_modified: bool,
-    pub layout_modified: bool,
-}
-
+/// Application-owned delivery data stays outside the pure workflow. Dialogs
+/// echo this value after closing, without resolving completion or doing I/O.
 #[derive(Clone)]
-pub struct MainWindowWorkflowState {
-    pub workflow: MainWindowWorkflow,
-    pub update_times: Option<bool>,
-    pub reset_performed: bool,
-    pub reset_completion: Option<ResetRequestCompletion>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum SumOfBestCleaningDecision {
-    Apply,
-    Skip,
-    Cancel,
+pub struct MainWindowWorkflowResponse {
+    pub(crate) step: WorkflowStep,
+    pub(crate) reset_completion: Option<ResetRequestCompletion>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -225,16 +204,7 @@ pub(crate) enum SplitsEditorWindowCommand {
 /// buttons from applying unrelated preferences or issuing arbitrary window effects.
 #[derive(Clone)]
 pub enum DialogContinuation {
-    CancelMainWindowWorkflow(MainWindowWorkflowState),
-    ConfirmMainWindowReset(MainWindowWorkflowState),
-    ConfirmMainWindowSaveSplits {
-        state: MainWindowWorkflowState,
-        save: bool,
-    },
-    ConfirmMainWindowSaveLayout {
-        state: MainWindowWorkflowState,
-        save: bool,
-    },
+    ContinueMainWindowWorkflow(MainWindowWorkflowResponse),
     RespondSumOfBestCleaning(SumOfBestCleaningDecision),
 }
 

@@ -21,10 +21,11 @@ use livesplit_gui::{
 use super::{window_commands::activate, *};
 use crate::{
     localization::Label,
+    run_workflow::{MainWindowDialogState, WorkflowAnswer, WorkflowQuestion, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
     window_commands::{
         DialogButtonConfig, DialogButtonLabel, DialogContinuation, MainWindowWorkflow,
-        MainWindowWorkflowState, QuestionDialogConfig, SplitsEditorWindowCommand,
+        MainWindowWorkflowResponse, QuestionDialogConfig, SplitsEditorWindowCommand,
         TextPromptDialogConfig, TextPromptSubmit,
     },
     windows::SPLITS_EDITOR_WINDOW_KEY,
@@ -38,13 +39,11 @@ fn completion_result(completion: &mut ResetRequestCompletion) -> Poll<event::Res
     Pin::new(completion).poll(&mut Context::from_waker(Waker::noop()))
 }
 
-fn workflow(completion: ResetRequestCompletion) -> MainWindowWorkflowState {
-    MainWindowWorkflowState {
-        workflow: MainWindowWorkflow::Exit,
-        update_times: Some(false),
-        reset_performed: false,
+fn workflow(step: WorkflowStep, completion: ResetRequestCompletion) -> DialogContinuation {
+    DialogContinuation::ContinueMainWindowWorkflow(MainWindowWorkflowResponse {
+        step,
         reset_completion: Some(completion),
-    }
+    })
 }
 
 fn question(
@@ -74,7 +73,7 @@ fn cancelling_a_workflow_dismisses_its_question_and_completes_the_reset_request(
     let dialog = question(
         &mut app,
         DialogButtonLabel::Cancel,
-        DialogContinuation::CancelMainWindowWorkflow(workflow(completion.clone())),
+        workflow(WorkflowStep::CancelReset, completion.clone()),
     );
     assert!(completion_result(&mut completion).is_pending());
     activate(&mut app, &fonts, dialog, Label::Cancel);
@@ -91,12 +90,20 @@ fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
     for save_layout in [false, true] {
         let mut app = application(Config::default());
         let mut completion = ResetRequestCompletion::default();
-        let state = workflow(completion.clone());
-        let continuation = if save_layout {
-            DialogContinuation::ConfirmMainWindowSaveLayout { state, save: true }
-        } else {
-            DialogContinuation::ConfirmMainWindowSaveSplits { state, save: true }
+        let WorkflowStep::CheckSplits(prepared) =
+            MainWindowWorkflow::Exit.begin(Some(false), MainWindowDialogState::default())
+        else {
+            panic!("the explicit reset choice skips confirmation");
         };
+        let workflow_question = if save_layout {
+            WorkflowQuestion::SaveLayout(prepared)
+        } else {
+            WorkflowQuestion::SaveSplits(prepared)
+        };
+        let continuation = workflow(
+            workflow_question.answer(WorkflowAnswer::Yes),
+            completion.clone(),
+        );
         let dialog = question(&mut app, DialogButtonLabel::Yes, continuation);
         activate(&mut app, &fonts, dialog, Label::Yes);
         assert!(!app.has_window(dialog));
@@ -105,6 +112,55 @@ fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
         assert!(completion_result(&mut completion).is_pending());
         assert!(!app.global_redraw_requested);
     }
+}
+
+#[test]
+fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
+    let fonts = FontContext::new(FontMgr::new());
+    for save_layout in [false, true] {
+        let mut app = application(Config::default());
+        let mut completion = ResetRequestCompletion::default();
+        let WorkflowStep::CheckSplits(prepared) =
+            MainWindowWorkflow::Exit.begin(Some(false), MainWindowDialogState::default())
+        else {
+            panic!("the explicit reset choice skips confirmation");
+        };
+        let workflow_question = if save_layout {
+            WorkflowQuestion::SaveLayout(prepared)
+        } else {
+            WorkflowQuestion::SaveSplits(prepared)
+        };
+        let dialog = question(
+            &mut app,
+            DialogButtonLabel::No,
+            workflow(
+                workflow_question.answer(WorkflowAnswer::No),
+                completion.clone(),
+            ),
+        );
+        activate(&mut app, &fonts, dialog, Label::No);
+        assert!(!app.has_window(dialog));
+        assert!(app.global_redraw_requested);
+        // The absent main window rejects the reset. That exact event, rather
+        // than a file-save result, must reach the queued request's completion.
+        assert!(matches!(
+            completion_result(&mut completion),
+            Poll::Ready(Err(event::Error::Unsupported))
+        ));
+    }
+}
+
+#[test]
+fn queued_reset_without_confirmation_completes_without_spurious_redraw() {
+    let mut app = application(Config::default());
+    let mut completion = ResetRequestCompletion::default();
+    app.begin_main_window_reset(Some(false), completion.clone());
+    assert!(matches!(
+        completion_result(&mut completion),
+        Poll::Ready(Err(event::Error::Unsupported))
+    ));
+    assert!(app.dialogs.is_empty());
+    assert!(!app.global_redraw_requested);
 }
 
 fn set_prompt_value(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowKey, value: &str) {

@@ -12,13 +12,14 @@ use livesplit_gui::{GuiResult, WindowKey, run_application, winit::window::Theme}
 use crate::{
     appearance::ThemePreference,
     auto_splitter_catalog::PreparationGate,
+    cleaning_workflow::CleaningPrompt,
     config::SharedConfig,
     localization::{AutomaticLanguage, LiveLanguage},
     shared_layout::SharedLayout,
     timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
     windows::{
         AboutWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow, MainWindow,
-        MainWindowLanguageInputs, SettingsWindow, SplitsEditorWindow, SumOfBestCleaningState,
+        MainWindowLanguageInputs, SettingsWindow, SplitsEditorWindow,
     },
 };
 
@@ -87,7 +88,9 @@ struct LiveSplitOne {
     settings_window: Option<SettingsWindow>,
     about_window: Option<AboutWindow>,
     dialogs: HashMap<WindowKey, Box<dyn window_dispatch::RoutedWindow>>,
-    sum_of_best_cleaning: Option<SumOfBestCleaningState>,
+    // Stored only while a real question awaits its response. The prompt owns
+    // its replay position and token; dropping it cancels future cleaning work.
+    sum_of_best_cleaning: Option<CleaningPrompt>,
     global_redraw_requested: bool,
     next_dialog_key: u64,
     // Unavailable during application construction; the runtime supplies its

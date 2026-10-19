@@ -10,9 +10,7 @@ use crate::{
         DialogContinuation, MessageDialogCommand, MessageDialogKind, TextPromptCommand,
         TextPromptSubmit,
     },
-    windows::MainWindowAction,
 };
-use livesplit_core::event;
 
 impl LiveSplitOne {
     pub(super) fn handle_message_dialog_command(&mut self, command: MessageDialogCommand) {
@@ -40,35 +38,8 @@ impl LiveSplitOne {
 
     fn handle_dialog_continuation(&mut self, command: DialogContinuation) {
         match command {
-            DialogContinuation::CancelMainWindowWorkflow(state) => {
-                self.complete_reset_request(
-                    &state.reset_completion,
-                    Err(event::Error::RunnerDecidedAgainstReset),
-                );
-            }
-            DialogContinuation::ConfirmMainWindowReset(state) => {
-                self.continue_main_window_workflow_after_reset(state);
-            }
-            DialogContinuation::ConfirmMainWindowSaveSplits { state, save } => {
-                if save {
-                    // Saving the current splits file must happen before any
-                    // workflow-owned reset occurs. The reset itself is
-                    // centralized in `continue_main_window_workflow_after_layout`
-                    // so every reset-capable workflow finishes all required
-                    // confirmations before the timer is actually mutated.
-                    if !self.perform_main_window_action(MainWindowAction::SaveSplits) {
-                        return;
-                    }
-                }
-                self.global_redraw_requested = true;
-                self.continue_main_window_workflow_after_splits(state);
-            }
-            DialogContinuation::ConfirmMainWindowSaveLayout { state, save } => {
-                if save && !self.perform_main_window_action(MainWindowAction::SaveLayout) {
-                    return;
-                }
-                self.global_redraw_requested = true;
-                self.continue_main_window_workflow_after_layout(state);
+            DialogContinuation::ContinueMainWindowWorkflow(response) => {
+                self.continue_main_window_workflow(response);
             }
             DialogContinuation::RespondSumOfBestCleaning(decision) => {
                 self.advance_sum_of_best_cleaning(Some(decision));

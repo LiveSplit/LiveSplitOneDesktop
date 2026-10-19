@@ -17,7 +17,7 @@ use crate::{
     timer_command_sink::PendingMainWindowCommand,
     windows::{
         LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, MainWindowWorkflow,
-        MainWindowWorkflowState, WindowContent,
+        WindowContent,
     },
 };
 
@@ -89,12 +89,7 @@ impl Application for LiveSplitOne {
                     completion,
                 } => {
                     if !self.window_has_open_dialog(MAIN_WINDOW_KEY) {
-                        self.begin_main_window_workflow_state(MainWindowWorkflowState {
-                            workflow: MainWindowWorkflow::Reset,
-                            update_times: save_attempt,
-                            reset_performed: false,
-                            reset_completion: Some(completion),
-                        });
+                        self.begin_main_window_reset(save_attempt, completion);
                     }
                 }
                 PendingMainWindowCommand::PreviousComparison => {
