@@ -1,0 +1,129 @@
+//! Windowless row navigation and interaction outcomes with ragged cell counts.
+//!
+//! Probe widgets expose focus and hover only. No run model, native window,
+//! synthetic platform key event, popup or GPU participates in these contracts.
+
+use super::*;
+use crate::{skia_safe::FontMgr, widgets::Row};
+use std::{cell::Cell, rc::Rc};
+
+// Logical pixels, matching the fixed-height rows used by the fixture's layout.
+const ROW_HEIGHT: f32 = 30.0;
+
+struct CellWidget {
+    focused: bool,
+}
+
+impl Widget<usize> for CellWidget {
+    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<usize> {
+        WidgetUpdate::none()
+    }
+    fn has_focus(&self) -> bool {
+        self.focused
+    }
+    fn clear_focus(&mut self) -> bool {
+        std::mem::take(&mut self.focused)
+    }
+    fn focus_first(&mut self) -> bool {
+        !std::mem::replace(&mut self.focused, true)
+    }
+    fn focus_last(&mut self) -> bool {
+        self.focus_first()
+    }
+    fn measure(&mut self, _fonts: &FontContext, width: f32) -> GuiResult<WidgetMeasure> {
+        Ok(WidgetMeasure {
+            width,
+            height: ROW_HEIGHT,
+        })
+    }
+}
+
+#[derive(Clone, Default)]
+struct Interaction {
+    hovered: Rc<Cell<Option<usize>>>,
+    focused: Rc<Cell<Option<usize>>>,
+}
+
+impl TableBodyInteraction<usize> for Interaction {
+    fn hovered_row_changed(&self, row: Option<usize>) {
+        self.hovered.set(row);
+    }
+    fn row_focused(&self, row: usize) {
+        self.focused.set(Some(row));
+    }
+    fn select_row(&self, row: usize) -> usize {
+        row
+    }
+}
+
+fn row(count: usize) -> EditableTableRow<usize> {
+    let mut widget = Row::new();
+    let mut cells = Vec::new();
+    for _ in 0..count {
+        let cell = WidgetSlotHandle::new(CellWidget { focused: false });
+        widget = widget.push(WidgetSlot::new(cell.clone()));
+        cells.push(cell);
+    }
+    EditableTableRow::new(WidgetSlotHandle::new(widget), cells)
+        .expect("the row fixture supplies at least one cell")
+}
+
+#[test]
+fn vertical_navigation_clamps_to_short_rows_without_wrapping_at_edges() {
+    let mut body =
+        EditableTableBody::new(ROW_HEIGHT, [row(3), row(1), row(2)], Interaction::default());
+    assert!(body.cell_handles[0][2].focus_first());
+    assert_eq!(body.move_focus_vertical(false), Some(1));
+    assert_eq!(body.focused_cell(), Some((1, 0)));
+    assert!(!body.cell_handles[0][2].has_focus());
+    assert_eq!(body.move_focus_vertical(false), Some(2));
+    assert_eq!(body.focused_cell(), Some((2, 0)));
+    assert_eq!(body.move_focus_vertical(false), None);
+    assert_eq!(body.focused_cell(), Some((2, 0)));
+    assert_eq!(body.move_focus_vertical(true), Some(1));
+    assert_eq!(body.move_focus_vertical(true), Some(0));
+    assert_eq!(body.move_focus_vertical(true), None);
+    assert_eq!(body.focused_cell(), Some((0, 0)));
+}
+
+#[test]
+fn focus_and_hover_report_row_positions_without_consuming_idle_frames() {
+    let interaction = Interaction::default();
+    let mut body = EditableTableBody::new(ROW_HEIGHT, [row(2), row(1)], interaction.clone());
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_xywh(10.0, 20.0, 200.0, ROW_HEIGHT * 2.0);
+    body.layout(&fonts, bounds).expect("the CPU table lays out");
+    assert!(body.focus_first());
+    assert_eq!(interaction.focused.get(), Some(0));
+    assert!(body.advance_focus_within(false));
+    assert_eq!(interaction.focused.get(), Some(0));
+    assert!(body.advance_focus_within(false));
+    assert_eq!(interaction.focused.get(), Some(1));
+    for (position, expected) in [
+        (Point::new(20.0, 25.0), Some(0)),
+        (Point::new(20.0, 55.0), Some(1)),
+        (Point::new(bounds.right, 55.0), None),
+        (Point::new(20.0, bounds.bottom), None),
+    ] {
+        body.handle_event(WidgetEvent::PointerPosition { position });
+        assert_eq!(interaction.hovered.get(), expected);
+    }
+    body.handle_event(WidgetEvent::CursorLeft);
+    assert_eq!(interaction.hovered.get(), None);
+    assert_eq!(body.frame_request(), FrameRequest::default());
+    assert!(body.clear_focus());
+    assert!(body.focus_last());
+    assert_eq!(interaction.focused.get(), Some(1));
+}
+
+#[test]
+fn empty_tables_are_inert_and_empty_cell_rows_are_rejected() {
+    assert!(
+        EditableTableRow::new(WidgetSlotHandle::new(Row::<usize>::new()), Vec::new()).is_none()
+    );
+    let mut body = EditableTableBody::new(ROW_HEIGHT, [], Interaction::default());
+    assert!(!body.focus_first());
+    assert!(!body.focus_last());
+    assert_eq!(body.move_focus_vertical(false), None);
+    assert_eq!(body.frame_request(), FrameRequest::default());
+}

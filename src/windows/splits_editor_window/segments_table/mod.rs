@@ -3,8 +3,8 @@
 //! module only publishes their existing actions. Callers supply UI-thread-confined
 //! handles indexed by the semantic segment/group identities in the core snapshot
 //! and resolved language for table headings; authored comparison names stay exact.
-//! The table's comparison cells and scrolling geometry share editor-specific state
-//! rather than exposing those domain dependencies through generic GUI controls.
+//! Row composition, comparison dragging and semantic selection stay here; generic
+//! navigation and viewport mechanics receive cells and explicit policy inputs.
 //! Appearance snapshots configure captured text/scrollbars; retained owner readers
 //! serve existing live header, viewport and row paint without owning preferences.
 
@@ -18,7 +18,10 @@ use livesplit_gui::{
     PopupSourceId,
     skia_safe::{Color, Image as SkiaImage},
     theme::{Appearance, AppearanceHandle},
-    widgets::{Insets, PanelStyle, PopupMenuHandle, TextInputHandle},
+    widgets::{
+        Insets, PanelStyle, PopupMenuHandle, TableViewport, TableViewportColors, TextInputHandle,
+        Widget,
+    },
 };
 
 use super::{
@@ -26,26 +29,20 @@ use super::{
     SelectedSegmentHandle, SplitsEditorAction, decode_cached_icon,
 };
 use crate::localization::LanguageHandle;
-use body::SegmentsTableBodyWidget;
 use header::segments_table_header;
-pub(super) use scroll::HorizontalScrollPanel;
 
 mod body;
 mod header;
 mod icon;
 mod row;
-mod scroll;
 
 #[cfg(test)]
 mod appearance_tests;
 
-// This module intentionally owns the entire custom segment-table stack:
-// header, rows, icon/comparison cells, and the nested scroll panel that keeps
-// the header fixed while the body scrolls. Keeping those widgets together makes
-// the window shell responsible for choosing the active tab and building it.
-// These widgets share editor-specific row identity, comparison-cell state and
-// scrolling geometry, so they remain together rather than coupling generic GUI
-// controls to the editor's domain model.
+// Keep semantic row identities and comparison-cell construction together: the
+// window shell chooses the active tab, while this assembly translates domain
+// handles into generic navigation/scrolling inputs. The generic widgets never
+// need to know whether a position represents a segment or a group heading.
 
 #[derive(Clone)]
 struct SegmentsTableData {
@@ -92,7 +89,7 @@ pub(super) fn build_segments_table(
     handles: SegmentsTableHandles,
     language: LanguageHandle,
     appearance: AppearanceHandle,
-) -> HorizontalScrollPanel<SplitsEditorAction> {
+) -> impl Widget<SplitsEditorAction> + use<> {
     let SegmentsTableHandles {
         popups,
         hovered_row,
@@ -138,7 +135,7 @@ pub(super) fn build_segments_table(
         appearance.clone(),
         &popups,
     );
-    let table = SegmentsTableBodyWidget::new(
+    let table = body::build(
         &data,
         SegmentsTableInputs {
             segments: row_inputs,
@@ -156,12 +153,18 @@ pub(super) fn build_segments_table(
         appearance.clone(),
     );
 
-    HorizontalScrollPanel::new(
+    TableViewport::new(
         segments_table_scroll_style(appearance.get()),
         segments_table_content_width(state.comparison_names.len()),
         header,
         table,
-        appearance,
+        move || {
+            let appearance = appearance.get();
+            TableViewportColors {
+                fill: appearance.dark_row_color(),
+                border: appearance.border_color(),
+            }
+        },
     )
 }
 

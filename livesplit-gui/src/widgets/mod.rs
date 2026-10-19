@@ -38,8 +38,9 @@ pub use color_picker::{
     PREDEFINED_COLORS, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv,
 };
 pub use containers::{
-    Align, Card, CardStyle, Column, Flexible, HorizontalAlign, Padding, Row, ScrollPanel,
-    ScrollViewport, Spacer, Table, TableStyle, VerticalAlign, Wrap,
+    Align, Card, CardStyle, Column, EditableTableBody, EditableTableRow, Flexible, HorizontalAlign,
+    Padding, Row, ScrollPanel, ScrollViewport, Spacer, Table, TableBodyInteraction, TableStyle,
+    TableViewport, TableViewportColors, VerticalAlign, Wrap,
 };
 pub use dialog_scaffold::{DialogScaffold, dialog_footer};
 pub(crate) use dropdown::DropdownPopupRequest;
