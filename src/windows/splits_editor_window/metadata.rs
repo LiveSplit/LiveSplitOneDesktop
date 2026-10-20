@@ -1,7 +1,7 @@
 //! Metadata input chrome, game-icon card and the editor's metadata row layout.
 //!
-//! Input handles and synchronization stay with the editor; segment and auto-splitter
-//! workflows are independent. Callers supply localized chrome, a resolved language
+//! The metadata component owns retained inputs and synchronization; segment and
+//! auto-splitter workflows are independent. Callers supply localized chrome, a resolved language
 //! for the icon placeholder and UI-thread fonts; shared field handles retain drafts.
 //! Field styles capture at model creation; the icon card captures the caller's
 //! appearance at view reconstruction, without altering those retained models.
@@ -398,4 +398,71 @@ pub(super) fn build_game_icon_menu_entries(has_game_icon: bool, lang: Lang) -> V
     }
 
     entries
+}
+
+/// Retained metadata drafts, validation and game-icon popup ownership.
+/// The controller supplies the domain editor/snapshot; this state never owns a window.
+pub(super) struct MetadataEditor {
+    pub(super) game_icon_menu: PopupMenuHandle,
+    pub(super) game_icon_menu_source: PopupSourceId,
+    pub(super) game_name: TextInputHandle<MetadataFieldChrome>,
+    pub(super) category_name: TextInputHandle<MetadataFieldChrome>,
+    pub(super) offset: TextInputHandle<MetadataFieldChrome>,
+    pub(super) attempts: TextInputHandle<MetadataFieldChrome>,
+}
+
+impl MetadataEditor {
+    pub(super) fn sync_metadata_inputs_from_editor(&self, state: &RunEditorState) {
+        sync_metadata_text_input(&self.game_name, &state.game);
+        sync_metadata_text_input(&self.category_name, &state.category);
+        sync_metadata_text_input(&self.offset, &state.offset);
+        sync_metadata_text_input(&self.attempts, &state.attempts.to_string());
+    }
+
+    pub(super) fn sync_editor_from_metadata_inputs(
+        &self,
+        editor: &mut RunEditor,
+        state: &RunEditorState,
+        lang: Lang,
+    ) -> bool {
+        let mut changed = false;
+
+        let game_name = self.game_name.text();
+        if game_name != state.game {
+            editor.set_game_name(game_name);
+            changed = true;
+        }
+
+        let category_name = self.category_name.text();
+        if category_name != state.category {
+            editor.set_category_name(category_name);
+            changed = true;
+        }
+
+        let offset = self.offset.text();
+        if offset == state.offset {
+            set_metadata_input_invalid(&self.offset, false);
+        } else {
+            let valid = editor.parse_and_set_offset(&offset, lang).is_ok();
+            set_metadata_input_invalid(&self.offset, !valid);
+            if valid {
+                set_metadata_input_stored_value(&self.offset, &offset);
+                changed = true;
+            }
+        }
+
+        let attempts = self.attempts.text();
+        if attempts == state.attempts.to_string() {
+            set_metadata_input_invalid(&self.attempts, false);
+        } else {
+            let valid = editor.parse_and_set_attempt_count(&attempts).is_ok();
+            set_metadata_input_invalid(&self.attempts, !valid);
+            if valid {
+                set_metadata_input_stored_value(&self.attempts, &attempts);
+                changed = true;
+            }
+        }
+
+        changed
+    }
 }
