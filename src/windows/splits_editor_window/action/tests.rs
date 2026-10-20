@@ -13,53 +13,84 @@ fn live_button_data_keeps_command_identity_and_tracks_only_its_own_reader() {
     let mut language = LiveLanguage::new(Lang::English);
     let independent = LiveLanguage::new(Lang::Japanese);
     let cases = [
-        (SplitsEditorCommand::CreateGroup, Label::CreateGroup),
-        (SplitsEditorCommand::RemoveGroup, Label::RemoveGroup),
-        (SplitsEditorCommand::ChooseAutoSplitter, Label::Open),
         (
-            SplitsEditorCommand::LoadAutoSplitterCatalog,
-            Label::LoadAutoSplitterCatalog,
+            SplitsEditorCommand::Segments(SegmentCommand::CreateGroup),
+            Label::CreateGroup,
         ),
         (
-            SplitsEditorCommand::DownloadAutoSplitter,
-            Label::ActivateAutoSplitter,
+            SplitsEditorCommand::Segments(SegmentCommand::RemoveGroup),
+            Label::RemoveGroup,
         ),
         (
-            SplitsEditorCommand::DeactivateAutoSplitter,
-            Label::DeactivateAutoSplitter,
-        ),
-        (
-            SplitsEditorCommand::AutoSplitterWebsite,
-            Label::AutoSplitterWebsite,
-        ),
-        (
-            SplitsEditorCommand::CancelAutoSplitterDownload,
-            Label::Cancel,
-        ),
-        (
-            SplitsEditorCommand::ChooseAutoSplitterSettingFile("  module.key 設定  ".into()),
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitter),
             Label::Open,
         ),
         (
-            SplitsEditorCommand::ResetAutoSplitterSettings,
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::LoadAutoSplitterCatalog),
+            Label::LoadAutoSplitterCatalog,
+        ),
+        (
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::DownloadAutoSplitter),
+            Label::ActivateAutoSplitter,
+        ),
+        (
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::DeactivateAutoSplitter),
+            Label::DeactivateAutoSplitter,
+        ),
+        (
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::AutoSplitterWebsite),
+            Label::AutoSplitterWebsite,
+        ),
+        (
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::CancelAutoSplitterDownload),
+            Label::Cancel,
+        ),
+        (
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitterSettingFile(
+                "  module.key 設定  ".into(),
+            )),
+            Label::Open,
+        ),
+        (
+            SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ResetAutoSplitterSettings),
             Label::ResetToDefaults,
         ),
         (
-            SplitsEditorCommand::OpenComparisonsMenu,
+            SplitsEditorCommand::Comparisons(ComparisonsCommand::OpenComparisonsMenu),
             Label::ComparisonsMenu,
         ),
-        (SplitsEditorCommand::OpenCleaningMenu, Label::CleaningMenu),
         (
-            SplitsEditorCommand::OpenAddVariablePrompt,
+            SplitsEditorCommand::Comparisons(ComparisonsCommand::OpenCleaningMenu),
+            Label::CleaningMenu,
+        ),
+        (
+            SplitsEditorCommand::Variables(VariablesCommand::OpenAddVariablePrompt),
             Label::AddVariable,
         ),
-        (SplitsEditorCommand::InsertSegmentAbove, Label::InsertAbove),
-        (SplitsEditorCommand::InsertSegmentBelow, Label::InsertBelow),
-        (SplitsEditorCommand::RemoveSegments, Label::RemoveSegment),
-        (SplitsEditorCommand::MoveSegmentsUp, Label::MoveUp),
-        (SplitsEditorCommand::MoveSegmentsDown, Label::MoveDown),
         (
-            SplitsEditorCommand::RemoveCustomVariable("  authored.変数  ".into()),
+            SplitsEditorCommand::Segments(SegmentCommand::InsertSegmentAbove),
+            Label::InsertAbove,
+        ),
+        (
+            SplitsEditorCommand::Segments(SegmentCommand::InsertSegmentBelow),
+            Label::InsertBelow,
+        ),
+        (
+            SplitsEditorCommand::Segments(SegmentCommand::RemoveSegments),
+            Label::RemoveSegment,
+        ),
+        (
+            SplitsEditorCommand::Segments(SegmentCommand::MoveSegmentsUp),
+            Label::MoveUp,
+        ),
+        (
+            SplitsEditorCommand::Segments(SegmentCommand::MoveSegmentsDown),
+            Label::MoveDown,
+        ),
+        (
+            SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(
+                "  authored.変数  ".into(),
+            )),
             Label::Delete,
         ),
         (SplitsEditorCommand::ConfirmClose, Label::Ok),

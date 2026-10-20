@@ -184,47 +184,47 @@ fn splits_editor_action_column(
         Column::new()
             .spacing(8.0)
             .push(side_button(
-                SplitsEditorCommand::InsertSegmentAbove,
+                SplitsEditorCommand::Segments(SegmentCommand::InsertSegmentAbove),
                 language,
                 appearance,
             ))
             .push(side_button(
-                SplitsEditorCommand::InsertSegmentBelow,
+                SplitsEditorCommand::Segments(SegmentCommand::InsertSegmentBelow),
                 language,
                 appearance,
             ))
             .push(enabled_side_button(
-                SplitsEditorCommand::RemoveSegments,
+                SplitsEditorCommand::Segments(SegmentCommand::RemoveSegments),
                 buttons.remove,
                 language,
                 appearance,
             ))
             .push(enabled_side_button(
-                SplitsEditorCommand::MoveSegmentsUp,
+                SplitsEditorCommand::Segments(SegmentCommand::MoveSegmentsUp),
                 buttons.move_up,
                 language,
                 appearance,
             ))
             .push(enabled_side_button(
-                SplitsEditorCommand::MoveSegmentsDown,
+                SplitsEditorCommand::Segments(SegmentCommand::MoveSegmentsDown),
                 buttons.move_down,
                 language,
                 appearance,
             ))
             .push(enabled_side_button(
-                SplitsEditorCommand::CreateGroup,
+                SplitsEditorCommand::Segments(SegmentCommand::CreateGroup),
                 buttons.create_group,
                 language,
                 appearance,
             ))
             .push(enabled_side_button(
-                SplitsEditorCommand::RemoveGroup,
+                SplitsEditorCommand::Segments(SegmentCommand::RemoveGroup),
                 buttons.remove_group,
                 language,
                 appearance,
             ))
             .push(popup_side_button(
-                SplitsEditorCommand::OpenComparisonsMenu,
+                SplitsEditorCommand::Comparisons(ComparisonsCommand::OpenComparisonsMenu),
                 comparisons_menu.0,
                 comparisons_menu.1,
                 language,
@@ -232,7 +232,7 @@ fn splits_editor_action_column(
                 popups,
             ))
             .push(popup_side_button(
-                SplitsEditorCommand::OpenCleaningMenu,
+                SplitsEditorCommand::Comparisons(ComparisonsCommand::OpenCleaningMenu),
                 cleaning_menu.0,
                 cleaning_menu.1,
                 language,
@@ -252,7 +252,7 @@ fn variables_action_column(
             ..Insets::default()
         },
         Column::new().spacing(8.0).push(side_button(
-            SplitsEditorCommand::OpenAddVariablePrompt,
+            SplitsEditorCommand::Variables(VariablesCommand::OpenAddVariablePrompt),
             language,
             appearance,
         )),

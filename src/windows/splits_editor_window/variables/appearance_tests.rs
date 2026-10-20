@@ -114,7 +114,10 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
                 );
                 assert_eq!(widget.frame_request(), FrameRequest::default());
                 assert!(
-                    widget.action.command == SplitsEditorCommand::RemoveCustomVariable(NAME.into())
+                    widget.action.command
+                        == SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(
+                            NAME.into()
+                        ))
                 );
                 assert_eq!(
                     pixels(|canvas| independent

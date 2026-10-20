@@ -175,7 +175,7 @@ fn publication_preserves_row_gestures_focus_drafts_and_independent_owner_lifetim
     assert_eq!(row.frame_request(), frame);
     assert!(matches!(
         row.selection_action(),
-        SplitsEditorCommand::SelectSegmentRange(1)
+        SplitsEditorCommand::Segments(SegmentCommand::SelectSegmentRange(1))
     ));
     name.with_field_mut(|field| {
         assert_eq!(field.input.text(), "uncommitted draft");

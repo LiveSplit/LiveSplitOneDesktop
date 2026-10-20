@@ -139,7 +139,9 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
             assert!(matches!(
                 editor.auto_splitter.catalog.actions_state.as_ref(),
                 Some(CatalogActions {
-                    primary: Some(SplitsEditorCommand::DeactivateAutoSplitter),
+                    primary: Some(SplitsEditorCommand::AutoSplitter(
+                        AutoSplitterCommand::DeactivateAutoSplitter
+                    )),
                     enabled: true,
                     website: false,
                 })

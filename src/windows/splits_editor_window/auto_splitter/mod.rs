@@ -3,6 +3,9 @@
 //! view builders. Callers keep widget handles on the UI thread and associate live
 //! settings with the selected module through the existing workflow below.
 
+mod command;
+pub(super) use command::AutoSplitterCommand;
+
 use std::{path::PathBuf, sync::Arc};
 
 use livesplit_core::auto_splitting::settings::{

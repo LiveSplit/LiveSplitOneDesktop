@@ -291,8 +291,10 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                 }
                 if retry {
                     reference = reference.push(ButtonWidget::with_style(
-                        SplitsEditorCommand::LoadAutoSplitterCatalog
-                            .with_language(&editor.language),
+                        SplitsEditorCommand::AutoSplitter(
+                            AutoSplitterCommand::LoadAutoSplitterCatalog,
+                        )
+                        .with_language(&editor.language),
                         appearance.dialog_button_style(),
                     ));
                 }
@@ -367,7 +369,8 @@ fn local_reference(
             )
             .push(
                 Flexible::new(ButtonWidget::with_style(
-                    SplitsEditorCommand::ChooseAutoSplitter.with_language(&editor.language),
+                    SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitter)
+                        .with_language(&editor.language),
                     captured.dialog_button_style(),
                 ))
                 .shrink(0.0),
@@ -489,7 +492,8 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
             });
     }
     let (tree, paths) = content_tree(&controls).into_parts();
-    let action = SplitsEditorCommand::ChooseAutoSplitter.with_language(&editor.language);
+    let action = SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitter)
+        .with_language(&editor.language);
     let (id, _) = tree
         .nodes
         .iter()
@@ -506,7 +510,9 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
     );
     assert!(
         update.message.map(|action| action.command)
-            == Some(SplitsEditorCommand::ChooseAutoSplitter)
+            == Some(SplitsEditorCommand::AutoSplitter(
+                AutoSplitterCommand::ChooseAutoSplitter
+            ))
     );
     let retained = draw_content(&mut controls, &fonts);
     drop(owner);
