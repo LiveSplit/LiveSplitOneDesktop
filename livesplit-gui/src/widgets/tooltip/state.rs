@@ -57,8 +57,12 @@ impl State {
         }
     }
 
+    fn has_measured_text(&self) -> bool {
+        !self.text.is_empty() && self.popup_size.0 > 0.0 && self.popup_size.1 > 0.0
+    }
+
     fn popup_request(&self, window: &dyn Window) -> Option<TooltipPopupRequest> {
-        if self.text.is_empty() || self.popup_size.0 <= 0.0 || self.popup_size.1 <= 0.0 {
+        if !self.has_measured_text() {
             return None;
         }
 
@@ -197,12 +201,19 @@ impl State {
     }
 
     pub(crate) fn frame_request(&self) -> FrameRequest {
-        FrameRequest::deadline(if self.hovered && !self.popup_visible {
-            self.hover_started_at
-                .map(|started_at| started_at + self.style.delay)
-        } else {
-            None
-        })
+        // Only schedule work that can produce a popup. Otherwise an elapsed
+        // hover deadline would rearm the event loop immediately forever while
+        // popup_request keeps rejecting absent or not-yet-measured help. Keep
+        // the hover start so measurement can resume the same delay without
+        // requiring another pointer event.
+        FrameRequest::deadline(
+            if self.hovered && !self.popup_visible && self.has_measured_text() {
+                self.hover_started_at
+                    .map(|started_at| started_at + self.style.delay)
+            } else {
+                None
+            },
+        )
     }
 
     pub(crate) fn measure(&mut self, fonts: &FontContext) {
@@ -229,11 +240,97 @@ fn point_in_rect(rect: Rect, point: Point) -> bool {
 
 #[cfg(test)]
 mod tests {
-    //! Cache invalidation uses explicit text, style and immutable font owners.
-    //! These tests need only CPU font shaping, never popup windows or a clock.
+    //! Cache invalidation and idle scheduling use explicit text, style and font
+    //! owners. CPU shaping and supplied hover instants need no native windows.
 
     use crate::{PopupCommandQueue, theme::Appearance, widgets::tooltip::state::*};
     use skia_safe::FontMgr;
+    use std::time::Duration;
+
+    // A past hover deadline reproduces immediate event-loop rearming without
+    // sleeping or needing a native Frame event.
+    const ELAPSED_HOVER: Duration = Duration::from_secs(1);
+    // Logical-pixel bounds provide an interior pointer target without native layout.
+    const TARGET_WIDTH: f32 = 40.0;
+    const TARGET_HEIGHT: f32 = 20.0;
+
+    #[test]
+    fn empty_or_unmeasured_help_keeps_an_elapsed_hover_idle() {
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let now = Instant::now();
+        let started = now - ELAPSED_HOVER;
+
+        for appearance in [Appearance::Dark, Appearance::Light] {
+            for delay in [Duration::ZERO, appearance.tooltip_style().delay] {
+                for text in ["", "fixture.help"] {
+                    let mut style = appearance.tooltip_style();
+                    style.delay = delay;
+                    let mut state = State::new(text, style, &commands.producer());
+                    state.rect = Rect::from_wh(TARGET_WIDTH, TARGET_HEIGHT);
+                    state.handle_event(Event::PointerPosition {
+                        position: state.rect.center(),
+                    });
+                    state.start_hover(started);
+
+                    assert_eq!(state.frame_request(), FrameRequest::default());
+                    state.measure(&fonts);
+                    let expected =
+                        FrameRequest::deadline((!text.is_empty()).then_some(started + delay));
+                    assert_eq!(state.frame_request(), expected);
+                    assert_eq!(state.frame_request(), expected);
+                }
+            }
+        }
+
+        assert!(commands.drain().is_empty());
+    }
+
+    #[test]
+    fn changing_hovered_help_waits_for_measurement_and_rearms_after_leaving() {
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let started = Instant::now() - ELAPSED_HOVER;
+
+        for appearance in [Appearance::Dark, Appearance::Light] {
+            let style = appearance.tooltip_style();
+            let delay = style.delay;
+            let mut state = State::new("fixture.initial", style, &commands.producer());
+            state.rect = Rect::from_wh(TARGET_WIDTH, TARGET_HEIGHT);
+            let pointer = Event::PointerPosition {
+                position: state.rect.center(),
+            };
+            state.handle_event(pointer.clone());
+            state.start_hover(started);
+            state.measure(&fonts);
+            assert_eq!(
+                state.frame_request(),
+                FrameRequest::deadline(Some(started + delay))
+            );
+
+            state.set_text("");
+            assert_eq!(state.frame_request(), FrameRequest::default());
+            state.measure(&fonts);
+            assert_eq!(state.frame_request(), FrameRequest::default());
+
+            state.set_text("fixture.replacement");
+            assert_eq!(state.frame_request(), FrameRequest::default());
+            state.measure(&fonts);
+            assert_eq!(
+                state.frame_request(),
+                FrameRequest::deadline(Some(started + delay))
+            );
+            state.handle_event(Event::CursorLeft);
+            assert_eq!(state.frame_request(), FrameRequest::default());
+
+            let before = Instant::now();
+            state.handle_event(pointer);
+            let deadline = state.frame_request().deadline.unwrap();
+            assert!(deadline >= before + delay && deadline <= Instant::now() + delay);
+            state.handle_event(Event::Focused(false));
+            assert_eq!(state.frame_request(), FrameRequest::default());
+        }
+    }
 
     #[test]
     fn help_measurement_tracks_text_style_and_font_resources() {

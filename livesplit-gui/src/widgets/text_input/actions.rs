@@ -77,14 +77,9 @@ impl State {
     }
 
     pub(crate) fn frame_request(&self) -> FrameRequest {
-        // Ordinary input regions have no help target. They must remain idle
-        // even when the pointer happens to overlap an empty placeholder rect.
-        let help = if self.help.text.is_empty() {
-            FrameRequest::default()
-        } else {
-            self.help.frame_request()
-        };
-        help.merge(FrameRequest::deadline(self.pending_suggestions))
+        self.help
+            .frame_request()
+            .merge(FrameRequest::deadline(self.pending_suggestions))
     }
 }
 

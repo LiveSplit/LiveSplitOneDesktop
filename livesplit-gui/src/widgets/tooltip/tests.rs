@@ -217,7 +217,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 widget.state.start_hover(now);
                 assert_eq!(
                     widget.frame_request(),
-                    FrameRequest::deadline(Some(now + HOVER_DELAY))
+                    FrameRequest::deadline((!text.is_empty()).then_some(now + HOVER_DELAY))
                 );
                 assert!(widget.focus_first());
                 let update = widget.handle_event(Event::KeyboardInput(&key));
@@ -341,6 +341,10 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
             deadline: Some(now)
         }
     );
+    widget.state.set_text("");
+    assert_eq!(widget.frame_request(), frame.get());
+    widget.measure(&fonts, WIDTH as f32).unwrap();
+    assert_eq!(widget.frame_request(), frame.get());
     widget.handle_event(Event::CursorLeft);
     assert_eq!(widget.frame_request(), frame.get());
     drop(widget);
