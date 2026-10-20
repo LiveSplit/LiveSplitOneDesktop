@@ -1,0 +1,34 @@
+//! Windowless conversion and notation contracts shared by picker consumers.
+//!
+//! Only color values participate; fonts, canvas surfaces and native services stay
+//! outside these tests. Floating conversions allow single-precision roundoff.
+
+use super::*;
+
+#[test]
+fn rgb_hsv_roundtrips_and_hex_notation_preserve_rgb_and_separate_alpha() {
+    const EPSILON: f32 = 0.00001;
+    for color in [
+        ColorValue::new(0.0, 0.0, 0.0, 0.5),
+        ColorValue::new(1.0, 1.0, 1.0, 0.25),
+        ColorValue::new(1.0, 0.0, 0.0, 0.75),
+        ColorValue::new(0.2, 0.6, 0.4, 0.8),
+    ] {
+        let (h, s, v) = rgb_to_hsv(color);
+        let (r, g, b) = hsv_to_rgb(h, s, v);
+        assert!((r - color.r).abs() < EPSILON);
+        assert!((g - color.g).abs() < EPSILON);
+        assert!((b - color.b).abs() < EPSILON);
+    }
+    assert_eq!(hsv_to_rgb(-60.0, 1.0, 1.0), hsv_to_rgb(300.0, 1.0, 1.0));
+    assert_eq!(hsv_to_rgb(360.0, 1.0, 1.0), hsv_to_rgb(0.0, 1.0, 1.0));
+    let color = ColorValue::new(1.0, 0.5, 0.0, 0.25);
+    assert_eq!(format_hex(color), "#FF8000");
+    assert_eq!(parse_hex(" #abc "), parse_hex("#AABBCC"));
+    assert_eq!(color.with_alpha(2.0).a, 1.0);
+    assert_eq!(color.with_alpha(-1.0).a, 0.0);
+    assert_eq!(
+        color.with_rgb(-1.0, 2.0, 0.5),
+        ColorValue::new(0.0, 1.0, 0.5, 0.25)
+    );
+}

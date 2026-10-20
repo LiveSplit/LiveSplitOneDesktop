@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::{FrameRequest, theme::Appearance};
-use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
+use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
 use std::cell::Cell;
 
 // Bounded logical viewport and fractional button metrics expose snapping, border

@@ -6,7 +6,10 @@
 //! Caller-authored request colors remain snapshots; only the text-input defaults
 //! identified by the helper may follow the supplied resolved appearance.
 
+use super::inputs::color_picker_text_input_style;
 use super::*;
+use crate::theme::Appearance;
+use skia_safe::Color;
 
 #[test]
 fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
