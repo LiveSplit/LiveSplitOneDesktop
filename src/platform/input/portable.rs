@@ -17,6 +17,10 @@ impl HotkeyFocus {
 
     pub fn set_focus(&mut self, _focused: bool, _change: impl FnOnce(GlobalHotkeyMode)) {}
 
+    /// A new facility retains the core backend's activation policy here, just
+    /// as it does for ordinary focus changes; only Windows switches global hooks.
+    pub fn reapply(&self, _change: impl FnOnce(GlobalHotkeyMode)) {}
+
     pub fn context_menu_opened(&self, _opened: bool, _suppression: &mut bool) {}
 }
 

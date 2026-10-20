@@ -54,6 +54,28 @@ fn windows_focus_updates_registration_and_context_menu_suppression() {
     assert!(suppression);
 }
 
+#[test]
+fn windows_hotkey_retry_restores_registration_without_changing_timer_focus() {
+    let mut focus = windows::HotkeyFocus::new();
+
+    // Startup failure may be retried before the timer ever receives focus.
+    focus.reapply(|mode| assert!(mode.active));
+
+    for focused in [true, false] {
+        focus.set_focus(focused, |_| {});
+
+        // Settings applies while the timer is unfocused. No later timer blur
+        // is guaranteed if the user goes straight from Settings into a game.
+        for _ in 0..2 {
+            focus.reapply(|mode| assert_eq!(mode.active, !focused));
+        }
+
+        let mut suppression = false;
+        focus.context_menu_opened(true, &mut suppression);
+        assert_eq!(suppression, focused);
+    }
+}
+
 #[derive(Debug, Eq, PartialEq)]
 enum Query {
     Activation,
@@ -94,6 +116,8 @@ fn portable_policy_skips_registration_activation_and_resolution() {
         focus.set_focus(focused, |_| {
             panic!("portable focus must not register hotkeys")
         });
+
+        focus.reapply(|_| panic!("portable retry must not change activation"));
 
         for opened in [false, true] {
             for previous in [false, true] {

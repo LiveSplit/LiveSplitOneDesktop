@@ -97,8 +97,12 @@ impl MainWindow {
             // using the existing owned error dialog without saving bad bindings.
             let system = HotkeySystem::with_config(self.command_sink.clone(), config)
                 .map_err(|error| error.to_string())?;
-            self.hotkey_system = Some(Arc::new(Mutex::new(system)));
-            self.set_focus_state(true);
+            let system = self.hotkey_system.insert(Arc::new(Mutex::new(system)));
+            // Recreating the facility must not manufacture a timer-focus event.
+            // In particular, applying from Settings must leave Windows global
+            // hooks active when the timer's last observed focus was elsewhere.
+            self.hotkey_focus
+                .reapply(|mode| apply_global_hotkey_mode(system, mode));
             Ok(())
         }
     }
