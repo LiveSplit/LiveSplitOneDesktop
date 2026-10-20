@@ -10,6 +10,72 @@ use super::inputs::color_picker_text_input_style;
 use crate::theme::Appearance;
 use skia_safe::Color;
 
+// Construction uses the Windows clipboard's empty wrapper; the test never opens
+// a clipboard or window. Other hosts keep their pure field-model coverage.
+#[cfg(target_os = "windows")]
+#[test]
+fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::GuiResult<()> {
+    use super::*;
+    let queue = crate::PopupCommandQueue::new();
+    let style = Appearance::Dark.color_picker_style();
+    let width = style.popup_width;
+    let original = ColorValue::new(0.0, 0.0, 1.0, 1.0);
+    let mut picker = ColorPickerPopup::new(
+        ColorPickerPopupRequest {
+            color: original,
+            style,
+            logical_position: Point::new(0.0, 0.0),
+            screen_position: PhysicalPosition::new(0, 0),
+            logical_width: f64::from(width),
+            native_owner: None,
+        },
+        queue.producer(),
+    );
+    let height = picker.popup_height() as f32;
+    let point = picker.geometry().input_rect(0, width, height).center();
+    let mut surface =
+        skia_safe::surfaces::raster_n32_premul((width.ceil() as i32, height.ceil() as i32))
+            .ok_or_else(|| std::io::Error::other("picker result fixture allocation failed"))?;
+    picker.render(
+        surface.canvas(),
+        &FontContext::new(skia_safe::FontMgr::new()),
+        width,
+        height,
+        true,
+        Appearance::Dark,
+    )?;
+    picker.handle_cursor_moved(point);
+    picker.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
+    picker.handle_mouse_input(ElementState::Released, MouseButton::Left);
+    for action in [
+        TextInputContextMenuAction::SelectAll,
+        TextInputContextMenuAction::Delete,
+    ] {
+        let result = crate::PopupResult::new(
+            picker.context_menu_source_id.clone(),
+            crate::PopupValue::TextInput(action),
+        );
+        assert!(picker.handle_result(&result).redraw_popup);
+    }
+    assert!(matches!(
+        picker.inputs.edited_color(original),
+        ColorInputEdit::Invalid
+    ));
+    assert_eq!(
+        picker.current_color(),
+        original,
+        "invalid text keeps the current color"
+    );
+    let update = picker.handle_ime(Ime::Commit("#FF0000".into()));
+    assert_eq!(
+        update.result,
+        Some(crate::PopupValue::Color(ColorValue::new(
+            1.0, 0.0, 0.0, 1.0
+        )))
+    );
+    Ok(())
+}
+
 #[test]
 fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
     let mut captured = Appearance::Dark.color_picker_style();
@@ -55,13 +121,12 @@ fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
 fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_on_success() {
     use super::*;
     use crate::popup_runtime::commands::{PopupCommand, PopupCommandQueue, PopupOpen};
-    use crate::widgets::ColorPickerHandle;
 
     let queue = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
     let mut picker = ColorPickerPopup::new(
         ColorPickerPopupRequest {
-            handle: ColorPickerHandle::new(ColorValue::new(0.25, 0.5, 0.75, 1.0)),
+            color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
             style: Appearance::Dark.color_picker_style(),
             logical_position: Point::new(2.0, 3.0),
             screen_position: PhysicalPosition::new(20, 30),
@@ -74,7 +139,6 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
     let owner = WindowId::from_raw(49);
     let request = || TextInputContextMenuPopupRequest {
         initial_selection: crate::widgets::PopupMenuInitialSelection::None,
-        action_sink: TextInputContextMenuActionSink::new(),
         state: TextInputContextMenuState::default(),
         logical_position: Point::new(4.0, 5.0),
         screen_position: PhysicalPosition::new(40, 50),

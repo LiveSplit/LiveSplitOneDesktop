@@ -69,7 +69,6 @@ fn grid_keyboard_focus_marks_only_the_enabled_target_and_follows_arrow_keys() {
             for (index, &rect) in rects.iter().enumerate() {
                 assert_eq!(changed_in_rect(&baseline, &focused, rect), index == target);
             }
-            assert_eq!(menu.request.handle.take_selected_action(), None);
             assert!(queue.drain().is_empty());
         }
     }
@@ -89,7 +88,6 @@ fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() 
         let mut keyboard =
             MenuPopup::new(pointer.request, None, pointer.appearance, pointer.producer);
         assert_ne!(baseline, pixels(&mut keyboard, &fonts, appearance));
-        assert_eq!(keyboard.request.handle.take_selected_action(), None);
         assert!(queue.drain().is_empty());
     }
 }
@@ -127,7 +125,6 @@ fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
                 assert!(changed_in_half(&unfocused, &preview, rect, focused));
                 assert!(!changed_in_half(&unfocused, &preview, rect, untouched));
                 assert!(menu.request.entries == original);
-                assert_eq!(menu.request.handle.take_selected_action(), None);
                 assert!(queue.drain().is_empty());
             }
         }

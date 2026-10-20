@@ -9,7 +9,6 @@ use crate::FontContext;
 use crate::popup_runtime::commands::{PopupCommand, PopupCommandQueue, PopupOpen};
 use crate::popup_runtime::menu::tests::{grid_menu, key};
 use crate::theme::{Appearance, AppearanceHandle, LiveAppearance};
-use crate::widgets::PopupMenuHandle;
 use winit::keyboard::NamedKey;
 
 #[test]
@@ -54,7 +53,6 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
     popup.handle_keyboard_input(&key(NamedKey::ArrowDown));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
     assert!(popup.open_tooltip_target.is_none() && popup.tooltip_source_id.is_none());
-    assert_eq!(popup.request.handle.take_selected_action(), None);
 }
 
 fn menu(
@@ -65,7 +63,6 @@ fn menu(
     let entries = vec![PopupMenuEntry::action(7, "fixture.action")];
     MenuPopup::new(
         PopupMenuPopupRequest {
-            handle: PopupMenuHandle::new(entries.clone()),
             entries,
             logical_position: Point::new(5.0, 6.0),
             screen_position: PhysicalPosition::new(-200, 350),

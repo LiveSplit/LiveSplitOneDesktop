@@ -72,10 +72,8 @@ pub use selectable_list::{
 pub use text_block::{
     TextBlockAlign, TextBlockStyle, TextBlockWidget, draw_text_block, measure_text_block,
 };
+pub(crate) use text_input_widget::TextInputContextMenuPopupRequest;
 pub use text_input_widget::{TextInputChrome, TextInputHandle, TextInputWidget};
-pub(crate) use text_input_widget::{
-    TextInputContextMenuActionSink, TextInputContextMenuPopupRequest,
-};
 pub use toggle::{ToggleColors, ToggleHandle, ToggleStyle, ToggleWidget};
 pub(crate) use tooltip::TooltipPopupRequest;
 pub use tooltip::{TooltipStyle, TooltipWidget};

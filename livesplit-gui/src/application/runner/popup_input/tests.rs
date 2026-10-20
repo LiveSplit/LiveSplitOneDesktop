@@ -180,6 +180,7 @@ fn flags(update: PopupUpdate) -> Flags {
 
 fn update(flags: Flags) -> PopupUpdate {
     PopupUpdate {
+        result: None,
         redraw_popup: flags.0,
         redraw_owner: flags.1,
         close: match (flags.2, flags.3) {

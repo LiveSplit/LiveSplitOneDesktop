@@ -27,7 +27,6 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             dropdown_source.clone(),
             owner,
             DropdownPopupRequest {
-                handle: handle.clone(),
                 style: crate::theme::Appearance::Dark.dropdown_style(),
                 items: handle.items(),
                 selected: handle.selected_index(),
@@ -47,7 +46,6 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             menu_source.clone(),
             other_owner,
             PopupMenuPopupRequest {
-                handle: menu.clone(),
                 entries: menu.entries(),
                 logical_position: Point::new(4.0, 5.0),
                 screen_position: PhysicalPosition::new(40, 50),
@@ -75,7 +73,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         .expect("the fixture consumer is owned");
 
     // Models may change after publication; request content remains the snapshot
-    // captured by the producer, while shared result handles retain their identity.
+    // captured by the producer, independently of later owner configuration.
     handle.set_items(["fixture.replacement"]);
     menu.set_entries(Vec::new());
     let snapshot = queue.drain();
@@ -311,7 +309,6 @@ fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_cons
     let source = PopupSourceId::new();
     let owner = WindowId::from_raw(48);
     let request = || PopupMenuPopupRequest {
-        handle: PopupMenuHandle::new([]),
         entries: Vec::new(),
         logical_position: Point::new(4.0, 5.0),
         screen_position: PhysicalPosition::new(40, 50),

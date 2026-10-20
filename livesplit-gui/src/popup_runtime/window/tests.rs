@@ -25,12 +25,12 @@ use winit::{
 
 use super::*;
 #[cfg(target_os = "windows")]
-use crate::widgets::{ColorPickerHandle, ColorValue};
+use crate::widgets::ColorValue;
 use crate::{
     platform::popup::{PopupRole as Role, x11_popup_role},
     popup_runtime::{PopupClose, commands::PopupCommandQueue},
     text_input::TextInputContextMenuState,
-    widgets::{DropdownHandle, DropdownStyle, PopupMenuHandle, TextInputContextMenuActionSink},
+    widgets::DropdownStyle,
 };
 
 // Distinct logical/desktop coordinates make an accidental coordinate-space swap
@@ -84,7 +84,6 @@ impl Fixture {
                 source,
                 owner,
                 DropdownPopupRequest {
-                    handle: DropdownHandle::new(Vec::<String>::new(), None),
                     // A one-pixel row preserves the empty fixture's height without
                     // depending on font initialization or shaping.
                     style: DropdownStyle {
@@ -105,7 +104,6 @@ impl Fixture {
                 source,
                 owner,
                 PopupMenuPopupRequest {
-                    handle: PopupMenuHandle::new(Vec::new()),
                     entries: Vec::new(),
                     logical_position,
                     screen_position: SCREEN_POSITION,
@@ -124,7 +122,6 @@ impl Fixture {
                 owner,
                 TextInputContextMenuPopupRequest {
                     initial_selection: crate::widgets::PopupMenuInitialSelection::None,
-                    action_sink: TextInputContextMenuActionSink::new(),
                     state: TextInputContextMenuState::default(),
                     logical_position,
                     screen_position: SCREEN_POSITION,
@@ -137,7 +134,7 @@ impl Fixture {
                 source,
                 owner,
                 ColorPickerPopupRequest {
-                    handle: ColorPickerHandle::new(ColorValue::new(0.25, 0.5, 0.75, 1.0)),
+                    color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
                     style: crate::theme::Appearance::Dark.color_picker_style(),
                     logical_position,
                     screen_position: SCREEN_POSITION,
@@ -583,11 +580,6 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
         icon: None,
         tooltip: Some(""),
     });
-    assert!(
-        menu.request
-            .handle
-            .set_entries(menu.request.entries.clone())
-    );
     menu.open_submenu_index = Some(ENTRY_INDEX);
     menu.child_source_id = Some(old_child.source_id.clone());
     menu.open_tooltip_target = Some(MenuTooltipTarget::Entry(ENTRY_INDEX));

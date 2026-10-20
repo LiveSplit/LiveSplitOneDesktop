@@ -1,7 +1,7 @@
 //! Owns layout-editor presentation queries and typed window-event results.
 //! Controller, synchronization and popup policies stay in sibling implementations.
-//! UI-thread callbacks drain popup actions at their entry points; settings
-//! synchronization runs at the same input/render/accessibility points. IME delegation
+//! UI-thread input callbacks apply popup results and synchronize settings before
+//! painting. Rendering and accessibility queries do not consume results. IME delegation
 //! and theme refresh remain with the window.
 
 use livesplit_gui::{
@@ -46,8 +46,6 @@ impl WindowContent for LayoutEditorWindow {
         width: f32,
         height: f32,
     ) -> GuiResult<AccessibilityTreeState> {
-        self.apply_pending_popup_actions();
-        self.apply_pending_setting_controls();
         self.root
             .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
         let mut builder =
@@ -73,8 +71,6 @@ impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
         height: f32,
         render_state: livesplit_gui::widgets::RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
-        self.apply_pending_popup_actions();
-        self.apply_pending_setting_controls();
         self.root
             .render(canvas, fonts, width, height, render_state)
             .map(|()| None)
@@ -105,7 +101,11 @@ impl WindowWidget for LayoutEditorWindow {
     type Command = LayoutEditorWindowCommand;
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<LayoutEditorWindowCommand> {
-        self.apply_pending_popup_actions();
+        if let WidgetEvent::PopupResult(result) = &event
+            && self.apply_popup_result(result)
+        {
+            return WidgetUpdate::redraw();
+        }
 
         let sync_settings = !matches!(
             event,
@@ -156,7 +156,6 @@ impl WindowWidget for LayoutEditorWindow {
         path: &[usize],
         request: &ActionRequest,
     ) -> WidgetUpdate<LayoutEditorWindowCommand> {
-        self.apply_pending_popup_actions();
         let update = self.root.handle_accessibility_action(path, request);
         if let Some(action) = update.message {
             return self.handle_action(action);

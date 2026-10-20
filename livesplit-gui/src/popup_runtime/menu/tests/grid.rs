@@ -26,9 +26,9 @@ fn arrows_follow_grid_geometry_then_return_to_surrounding_menu_rows() {
     ] {
         let update = menu.handle_keyboard_input(&key(named));
         assert!(!update.should_close() && !update.redraw_owner);
+        assert_eq!(update.result, None);
         assert_eq!(menu.keyboard_index(), Some(row));
         assert_eq!(menu.keyboard_grid_button(0), button, "{named:?}");
-        assert_eq!(menu.request.handle.take_selected_action(), None);
         assert!(queue.drain().is_empty());
     }
 }
@@ -46,11 +46,10 @@ fn every_enabled_grid_button_can_be_focused_and_activated_with_enter() {
             menu.handle_keyboard_input(&key(NamedKey::ArrowDown));
         }
         assert_eq!(menu.keyboard_grid_button(0), Some(target));
-        assert_eq!(menu.request.handle.take_selected_action(), None);
         let update = menu.handle_keyboard_input(&key(NamedKey::Enter));
         assert_eq!(update.close, PopupClose::Hierarchy);
         assert!(update.redraw_owner);
-        assert_eq!(menu.request.handle.take_selected_action(), Some(target));
+        assert_eq!(update.result, Some(crate::PopupValue::Menu(target)));
         assert!(queue.drain().is_empty());
     }
 }
@@ -71,7 +70,6 @@ fn disabled_buttons_are_skipped_and_entry_uses_the_directional_enabled_edge() {
     ] {
         menu.handle_keyboard_input(&key(named));
         assert_eq!(menu.keyboard_grid_button(0), button, "{named:?}");
-        assert_eq!(menu.request.handle.take_selected_action(), None);
     }
     for enabled in [&[][..], &[false; 6][..]] {
         let mut menu = grid_menu(&queue, enabled, 3);
@@ -157,7 +155,6 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
         menu.handle_keyboard_input(&key(NamedKey::Escape)).close,
         PopupClose::Subtree
     );
-    assert_eq!(menu.request.handle.take_selected_action(), None);
     let PopupMenuEntry::ButtonGrid { columns, buttons } = &menu.request.entries[0] else {
         panic!("the fixture starts with a grid");
     };
@@ -173,10 +170,9 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
             .handle_keyboard_input(&key(NamedKey::Enter))
             .should_close()
     );
-    assert_eq!(menu.request.handle.take_selected_action(), None);
     menu.handle_cursor_moved(rects[2].center());
     let update = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
     assert_eq!(update.close, PopupClose::Hierarchy);
-    assert_eq!(menu.request.handle.take_selected_action(), Some(2));
+    assert_eq!(update.result, Some(crate::PopupValue::Menu(2)));
     assert!(queue.drain().is_empty());
 }

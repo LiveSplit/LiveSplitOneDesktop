@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct PopupSourceId(Rc<()>);
 
 impl PopupSourceId {
@@ -13,7 +13,7 @@ impl PopupSourceId {
         Self(Rc::new(()))
     }
 
-    pub(super) fn matches(&self, other: &Self) -> bool {
+    pub(crate) fn matches(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
     }
 }

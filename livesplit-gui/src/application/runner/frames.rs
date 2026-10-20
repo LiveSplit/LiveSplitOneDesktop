@@ -156,18 +156,6 @@ impl<A: Application> Runner<A> {
             return Ok(());
         }
         let fonts = self.fonts.clone();
-        let pre_update =
-            if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) {
-                popup.popup.prepare_render()
-            } else {
-                return Ok(());
-            };
-        self.apply_popup_update(window_id, pre_update);
-
-        let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
-            return Ok(());
-        };
-
         popup
             .window_state
             .render(|canvas, width, height, caret_visible| {

@@ -25,7 +25,6 @@ const OWNER_SIZE: PhysicalSize<u32> = PhysicalSize::new(240, 200);
 #[derive(Debug, PartialEq)]
 pub(super) enum Effect {
     ContextMenu,
-    Popup,
     Focus(bool),
     Keyboard(Key),
     Modifiers(ModifiersState),
@@ -43,6 +42,8 @@ pub(in crate::application) struct TraceApp {
     // tested owner's close does not exit before native Destroyed observations.
     lifetime_test: bool,
     pub(super) effects: Vec<Effect>,
+    pub(super) results: Vec<crate::PopupResult>,
+    pub(super) color_target: Option<(crate::PopupSourceId, crate::widgets::ColorPickerHandle)>,
 }
 
 impl TraceApp {
@@ -51,6 +52,8 @@ impl TraceApp {
             owner: Owner::Open,
             lifetime_test,
             effects: Vec::new(),
+            results: Vec::new(),
+            color_target: None,
         }
     }
 
@@ -162,8 +165,13 @@ impl crate::WindowContent for TraceApp {
         }
         crate::widgets::WidgetUpdate::none()
     }
-    fn popup_state_changed(&mut self) -> crate::widgets::WidgetUpdate<()> {
-        self.effects.push(Effect::Popup);
+    fn popup_result(&mut self, result: &crate::PopupResult) -> crate::widgets::WidgetUpdate<()> {
+        if let Some((source, handle)) = &self.color_target
+            && let Some(crate::PopupValue::Color(color)) = result.for_source(source)
+        {
+            handle.set(color);
+        }
+        self.results.push(result.clone());
         crate::widgets::WidgetUpdate::none()
     }
     fn handle_accessibility_action(

@@ -98,7 +98,7 @@ impl WindowContent for Borrowed<'_> {
     fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<Command> {
         self.update()
     }
-    fn popup_state_changed(&mut self) -> WidgetUpdate<Command> {
+    fn popup_result(&mut self, _result: &crate::PopupResult) -> WidgetUpdate<Command> {
         self.update()
     }
     fn handle_accessibility_action(
@@ -180,7 +180,11 @@ const INPUTS: [Input; 3] = [Input::Event, Input::Popup, Input::Accessibility];
 fn deliver(app: &mut App, key: WindowKey, input: Input) -> bool {
     match input {
         Input::Event => dispatch_window_event(app, key, WidgetEvent::Focused(true)),
-        Input::Popup => dispatch_popup_state_changed(app, key),
+        Input::Popup => dispatch_popup_result(
+            app,
+            key,
+            &crate::PopupResult::new(crate::PopupSourceId::new(), crate::PopupValue::Menu(0)),
+        ),
         Input::Accessibility => dispatch_accessibility_action(
             app,
             key,

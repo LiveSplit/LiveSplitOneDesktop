@@ -22,14 +22,21 @@ pub(crate) enum PopupClose {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct PopupUpdate {
+    pub result: Option<crate::PopupValue>,
     pub redraw_popup: bool,
     pub redraw_owner: bool,
     pub close: PopupClose,
 }
 
 impl PopupUpdate {
+    /// Publish one bounded result; hover, dismissal and redraw alone publish none.
+    pub const fn with_result(mut self, result: crate::PopupValue) -> Self {
+        self.result = Some(result);
+        self
+    }
     pub const fn none() -> Self {
         Self {
+            result: None,
             redraw_popup: false,
             redraw_owner: false,
             close: PopupClose::None,
@@ -38,6 +45,7 @@ impl PopupUpdate {
 
     pub const fn redraw_popup() -> Self {
         Self {
+            result: None,
             redraw_popup: true,
             redraw_owner: false,
             close: PopupClose::None,
@@ -46,6 +54,7 @@ impl PopupUpdate {
 
     pub const fn close() -> Self {
         Self {
+            result: None,
             redraw_popup: false,
             redraw_owner: false,
             close: PopupClose::Subtree,
@@ -54,6 +63,7 @@ impl PopupUpdate {
 
     pub const fn close_with_owner_redraw() -> Self {
         Self {
+            result: None,
             redraw_popup: false,
             redraw_owner: true,
             close: PopupClose::Subtree,
@@ -62,6 +72,7 @@ impl PopupUpdate {
 
     pub const fn close_hierarchy() -> Self {
         Self {
+            result: None,
             redraw_popup: false,
             redraw_owner: false,
             close: PopupClose::Hierarchy,
@@ -70,6 +81,7 @@ impl PopupUpdate {
 
     pub const fn close_hierarchy_with_owner_redraw() -> Self {
         Self {
+            result: None,
             redraw_popup: false,
             redraw_owner: true,
             close: PopupClose::Hierarchy,

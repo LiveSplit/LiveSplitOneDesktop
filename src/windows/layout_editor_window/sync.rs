@@ -171,14 +171,6 @@ impl LayoutEditorWindow {
         }
         self.shared_layout.mark_editor_modified();
     }
-
-    pub(super) fn apply_pending_setting_controls(&mut self) -> bool {
-        let settings_sync = self.sync_settings_from_controls();
-        if settings_sync.needs_rebuild() {
-            self.rebuild_root();
-        }
-        settings_sync.changed()
-    }
 }
 
 fn current_settings_description(

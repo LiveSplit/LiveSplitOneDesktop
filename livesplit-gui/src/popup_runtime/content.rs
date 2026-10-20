@@ -60,12 +60,6 @@ pub(super) trait PopupContent {
         PopupUpdate::none()
     }
 
-    /// Apply pending content work at the existing pre-paint boundary. Returning
-    /// no effect must not turn an idle popup into a continuous redraw source.
-    fn before_render(&mut self) -> PopupUpdate {
-        PopupUpdate::none()
-    }
-
     fn render(
         &mut self,
         canvas: &Canvas,

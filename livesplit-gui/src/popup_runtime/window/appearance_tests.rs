@@ -16,10 +16,7 @@ use crate::{
         TextInputContextMenuLabelsHandle, TextInputContextMenuState, test_context_menu_labels,
     },
     theme::{Appearance, AppearanceHandle, LiveAppearance},
-    widgets::{
-        DropdownHandle, PopupMenuButton, PopupMenuEntry, PopupMenuHandle,
-        TextInputContextMenuActionSink,
-    },
+    widgets::{PopupMenuButton, PopupMenuEntry},
 };
 
 // Logical pixels: enough width for a two-button grid and the usual text gutter.
@@ -50,7 +47,6 @@ fn menu(is_submenu: bool) -> PopupWindow {
         PopupSourceId::new(),
         WindowId::from_raw(OWNER_TOKEN),
         PopupMenuPopupRequest {
-            handle: PopupMenuHandle::new(entries.clone()),
             entries,
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
@@ -72,7 +68,6 @@ fn text_menu() -> PopupWindow {
         WindowId::from_raw(OWNER_TOKEN),
         TextInputContextMenuPopupRequest {
             initial_selection: crate::widgets::PopupMenuInitialSelection::None,
-            action_sink: TextInputContextMenuActionSink::new(),
             state: TextInputContextMenuState {
                 can_cut: false,
                 can_copy: true,
@@ -215,7 +210,6 @@ fn dropdown_open(source_id: PopupSourceId) -> PopupOpen {
         source_id,
         owner_window_id: WindowId::from_raw(OWNER_TOKEN),
         request: Box::new(DropdownPopupRequest {
-            handle: DropdownHandle::new(items.clone(), Some(ITEM_COUNT - 1)),
             style: Appearance::Dark.dropdown_style(),
             items,
             selected: Some(ITEM_COUNT - 1),
@@ -261,8 +255,8 @@ fn typed_dropdown_open_binds_the_consumers_live_reader_before_initial_layout() -
         Appearance::Dark.dropdown_style().colors.popup_fill
     );
     assert_eq!(
-        content.request.handle.selected_index(),
-        content.request.selected
+        content.request.selected,
+        Some(content.request.items.len() - 1)
     );
     owner.set(Appearance::Light);
     assert_eq!(light, pixels(&mut existing, &fonts, &paint_only, &labels)?);

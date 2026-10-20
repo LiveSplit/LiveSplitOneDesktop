@@ -12,7 +12,7 @@ mod content_dispatch;
 mod frame_clock;
 mod window_content;
 pub use content_dispatch::{
-    dispatch_accessibility_action, dispatch_popup_state_changed, dispatch_window_event,
+    dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event,
 };
 pub use window_content::{WindowContent, WindowPresentation};
 mod runner;

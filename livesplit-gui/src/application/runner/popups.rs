@@ -270,17 +270,33 @@ impl<A: Application> Runner<A> {
 
     pub(super) fn apply_popup_update(&mut self, popup_window_id: WindowId, update: PopupUpdate) {
         let owner_window_id = self.top_level_owner_window_id(popup_window_id);
-        self.popups.close(popup_window_id, update.close);
-        let owner_window_needs_redraw = owner_window_id
-            .and_then(|owner_window_id| self.windows.key_for_native(owner_window_id))
-            .is_some_and(|owner_key| {
-                // Popup-backed controls mutate shared handle state while the popup owns
-                // input. The owner window otherwise doesn't reconcile that state until
-                // another input event arrives, which delays previews such as the
-                // settings dialog's language/theme updates. Trigger the owner-side
-                // reconciliation as soon as the popup commit closes.
-                content_dispatch::dispatch_popup_state_changed(&mut self.app, owner_key)
-            });
+        // Capture only committed values before closure. Menu descendants share
+        // the root opener, while a text menu belongs to its immediate picker.
+        // These short borrows end before close hooks or application commands can
+        // remove windows. Cloning an identity costs no allocation and occurs only
+        // for a result, never for hover or ordinary redraw updates.
+        let result_target = update.result.and_then(|value| {
+            let target_id = if matches!(value, crate::PopupValue::Menu(_)) {
+                self.popups
+                    .root(popup_window_id, |id| {
+                        self.windows.key_for_native(id).is_some()
+                    })?
+                    .popup_id
+            } else {
+                popup_window_id
+            };
+            let popup = self.popups.iter().find(|popup| popup.id() == target_id)?;
+            Some((
+                popup.popup.owner_window_id(),
+                crate::PopupResult::new(popup.popup.source_id().clone(), value),
+            ))
+        });
+        let owner_window_needs_redraw = super::popup_delivery::close_then_deliver(
+            self,
+            result_target,
+            |this| this.popups.close(popup_window_id, update.close),
+            |this, (owner, result)| this.deliver_popup_result(owner, &result),
+        );
         if update.redraw_popup {
             self.request_popup_redraw(popup_window_id);
         }
@@ -288,6 +304,18 @@ impl<A: Application> Runner<A> {
             && let Some(owner_window_id) = owner_window_id
         {
             self.request_any_window_redraw_by_id(owner_window_id);
+        }
+    }
+
+    fn deliver_popup_result(&mut self, owner: WindowId, result: &crate::PopupResult) -> bool {
+        if let Some(key) = self.windows.key_for_native(owner) {
+            content_dispatch::dispatch_popup_result(&mut self.app, key, result)
+        } else if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == owner) {
+            let next = popup.popup.handle_result(result);
+            self.apply_popup_update(owner, next);
+            false
+        } else {
+            false
         }
     }
 

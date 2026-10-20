@@ -6,6 +6,39 @@
 //! lifecycles remain outside these fixtures.
 
 use super::*;
+
+#[test]
+fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
+    let queue = crate::PopupCommandQueue::new();
+    let original = ColorValue::from_rgb8(20, 40, 80);
+    let replacement = ColorValue::from_rgb8(80, 40, 20);
+    let handle = ColorPickerHandle::new(original);
+    let mut widget = ColorPickerWidget::new_with_style(
+        handle.clone(),
+        "fixture.color",
+        crate::theme::Appearance::Dark.color_picker_style(),
+        &queue.producer(),
+    );
+    let unrelated = crate::PopupResult::new(
+        crate::PopupSourceId::new(),
+        crate::PopupValue::Color(replacement),
+    );
+    assert!(
+        !Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&unrelated)).needs_redraw
+    );
+    assert_eq!(handle.get(), original);
+    let result = crate::PopupResult::new(
+        widget.popup_source_id.clone(),
+        crate::PopupValue::Color(replacement),
+    );
+    assert!(
+        Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&result)).needs_redraw
+    );
+    assert_eq!(handle.get(), replacement);
+    assert!(
+        !Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&result)).needs_redraw
+    );
+}
 use crate::{FrameRequest, theme::Appearance};
 use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
 use std::cell::Cell;

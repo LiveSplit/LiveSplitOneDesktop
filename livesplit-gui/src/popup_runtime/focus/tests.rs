@@ -96,6 +96,7 @@ fn local_blur_fallback_preserves_claimed_closes_and_their_redraws() {
             ),
         ] {
             let update = PopupUpdate {
+                result: None,
                 redraw_popup: true,
                 redraw_owner: true,
                 close,
@@ -117,6 +118,7 @@ fn local_blur_fallback_preserves_claimed_closes_and_their_redraws() {
     ] {
         for close in [PopupClose::None, PopupClose::Subtree, PopupClose::Hierarchy] {
             let update = PopupUpdate {
+                result: None,
                 redraw_popup: true,
                 redraw_owner: true,
                 close,

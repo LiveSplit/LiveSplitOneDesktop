@@ -6,6 +6,33 @@
 //! Accessibility-close cases publish only to their explicitly owned fixture queues.
 
 use super::*;
+
+#[test]
+fn popup_result_updates_only_its_opener_without_follow_up_input() {
+    let queue = crate::PopupCommandQueue::new();
+    let model = DropdownHandle::new(["first", "second"], Some(0));
+    let mut widget = DropdownWidget::new_with_style(
+        model.clone(),
+        "",
+        crate::theme::Appearance::Dark.dropdown_style(),
+        &queue.producer(),
+    );
+    for (source, expected, redraw) in [
+        (crate::PopupSourceId::new(), Some(0), false),
+        (widget.popup_source_id.clone(), Some(1), true),
+    ] {
+        let result = crate::PopupResult::new(source, crate::PopupValue::Dropdown(1));
+        let update = Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&result));
+        assert_eq!(model.selected_index(), expected);
+        assert_eq!(update.needs_redraw, redraw);
+    }
+    let stale = crate::PopupResult::new(
+        widget.popup_source_id.clone(),
+        crate::PopupValue::Dropdown(usize::MAX),
+    );
+    Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&stale));
+    assert_eq!(model.selected_index(), None);
+}
 use crate::theme::Appearance;
 use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
 use winit::keyboard::{KeyLocation, NativeKeyCode, PhysicalKey};

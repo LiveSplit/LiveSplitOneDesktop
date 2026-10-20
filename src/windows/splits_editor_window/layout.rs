@@ -113,8 +113,8 @@ fn splits_editor_main_area(
 pub(super) fn build_active_side_panel(
     kind: SplitsEditorSidePanelKind,
     buttons: SegmentActionHandles,
-    comparisons_menu: PopupMenuHandle,
-    cleaning_menu: PopupMenuHandle,
+    comparisons_menu: (PopupMenuHandle, PopupSourceId),
+    cleaning_menu: (PopupMenuHandle, PopupSourceId),
     auto_splitter_actions: WidgetSlotHandle<SplitsEditorAction>,
     language: &LanguageHandle,
     appearance: Appearance,
@@ -170,8 +170,8 @@ fn splits_editor_footer(
 
 fn splits_editor_action_column(
     buttons: SegmentActionHandles,
-    comparisons_menu: PopupMenuHandle,
-    cleaning_menu: PopupMenuHandle,
+    comparisons_menu: (PopupMenuHandle, PopupSourceId),
+    cleaning_menu: (PopupMenuHandle, PopupSourceId),
     language: &LanguageHandle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
@@ -225,16 +225,16 @@ fn splits_editor_action_column(
             ))
             .push(popup_side_button(
                 SplitsEditorCommand::OpenComparisonsMenu,
-                comparisons_menu,
-                PopupSourceId::new(),
+                comparisons_menu.0,
+                comparisons_menu.1,
                 language,
                 appearance,
                 popups,
             ))
             .push(popup_side_button(
                 SplitsEditorCommand::OpenCleaningMenu,
-                cleaning_menu,
-                PopupSourceId::new(),
+                cleaning_menu.0,
+                cleaning_menu.1,
                 language,
                 appearance,
                 popups,

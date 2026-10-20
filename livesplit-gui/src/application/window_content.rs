@@ -58,9 +58,9 @@ pub trait WindowContent: WindowPresentation {
     type Command;
     /// Handle input or an admitted frame without applying application commands.
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Self::Command>;
-    /// Reconcile popup-backed control handles after popup state is published.
-    fn popup_state_changed(&mut self) -> WidgetUpdate<Self::Command> {
-        WidgetUpdate::none()
+    /// Deliver a committed result after popup closure, independently of focus.
+    fn popup_result(&mut self, result: &crate::PopupResult) -> WidgetUpdate<Self::Command> {
+        self.handle_event(WidgetEvent::PopupResult(result))
     }
     /// Route a resolved content path. The runtime rejects stale native instances
     /// before calling this method; missing local targets must be harmless.
@@ -122,8 +122,8 @@ impl<T: WindowContent + ?Sized> WindowContent for &mut T {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Self::Command> {
         (**self).handle_event(event)
     }
-    fn popup_state_changed(&mut self) -> WidgetUpdate<Self::Command> {
-        (**self).popup_state_changed()
+    fn popup_result(&mut self, result: &crate::PopupResult) -> WidgetUpdate<Self::Command> {
+        (**self).popup_result(result)
     }
     fn handle_accessibility_action(
         &mut self,

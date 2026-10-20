@@ -295,13 +295,17 @@ impl LayoutEditorWindow {
         self.rebuild_root();
     }
 
-    pub(super) fn apply_pending_popup_actions(&mut self) {
-        while let Some(action_id) = self.add_component_menu.take_selected_action() {
-            let Some(action) = AddComponentMenuAction::from_id(action_id) else {
-                continue;
-            };
-            self.apply_add_component_action(action);
-        }
+    pub(super) fn apply_popup_result(&mut self, result: &livesplit_gui::PopupResult) -> bool {
+        let Some(livesplit_gui::PopupValue::Menu(id)) =
+            result.for_source(&self.add_component_menu_source)
+        else {
+            return false;
+        };
+        let Some(action) = AddComponentMenuAction::from_id(id) else {
+            return false;
+        };
+        self.apply_add_component_action(action);
+        true
     }
 
     pub(super) fn open_add_component_menu(&mut self, window: &dyn Window, keyboard: bool) -> bool {

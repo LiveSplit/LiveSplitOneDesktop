@@ -4,7 +4,7 @@
 //! The runner owns native hierarchy teardown and deferred focus resolution. Pointer
 //! positions are popup-local logical units; stored screen positions are physical.
 //! Keyboard row selection never opens descendants; Right/Enter explicitly enter
-//! submenus. Toggle focus is a draft until Enter commits it through the menu handle.
+//! submenus. Toggle focus is a draft until Enter returns it to the opener.
 
 mod children;
 mod grid_navigation;
@@ -258,8 +258,7 @@ impl MenuPopup {
             return PopupUpdate::none();
         }
 
-        self.request.handle.set_selected_action(id);
-        PopupUpdate::close_hierarchy_with_owner_redraw()
+        PopupUpdate::close_hierarchy_with_owner_redraw().with_result(crate::PopupValue::Menu(id))
     }
 
     pub(super) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
@@ -332,8 +331,8 @@ impl MenuPopup {
                 if !enabled {
                     return PopupUpdate::none();
                 }
-                self.request.handle.set_selected_action(id);
                 PopupUpdate::close_hierarchy_with_owner_redraw()
+                    .with_result(crate::PopupValue::Menu(id))
             }
             _ => PopupUpdate::none(),
         }
@@ -582,8 +581,8 @@ impl MenuPopup {
         if !button.enabled {
             return PopupUpdate::none();
         }
-        self.request.handle.set_selected_action(button.id);
         PopupUpdate::close_hierarchy_with_owner_redraw()
+            .with_result(crate::PopupValue::Menu(button.id))
     }
 
     fn toggle_side_at(&self, index: usize, point: Point) -> Option<MenuToggleSide> {
@@ -613,11 +612,12 @@ impl MenuPopup {
         else {
             return PopupUpdate::none();
         };
-        self.request.handle.set_selected_action(match side {
+        let action = match side {
             MenuToggleSide::Left => *left_id,
             MenuToggleSide::Right => *right_id,
-        });
+        };
         PopupUpdate::close_hierarchy_with_owner_redraw()
+            .with_result(crate::PopupValue::Menu(action))
     }
 
     fn toggle_selected_side(&self, index: usize) -> Option<MenuToggleSide> {

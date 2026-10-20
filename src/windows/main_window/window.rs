@@ -161,7 +161,9 @@ impl WindowWidget for MainWindow {
     type Command = MainWindowCommand;
 
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<MainWindowCommand> {
-        if let Some(update) = self.apply_pending_popup_actions() {
+        if let WidgetEvent::PopupResult(result) = &event
+            && let Some(update) = self.apply_popup_result(result)
+        {
             self.suppress_focus_loss_from_context_menu = false;
             return update;
         }

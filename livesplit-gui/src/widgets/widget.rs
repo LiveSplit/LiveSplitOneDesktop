@@ -23,6 +23,8 @@ use super::WidgetMeasure;
 
 #[derive(Clone)]
 pub enum WidgetEvent<'a> {
+    /// A result for its source, delivered independently of current keyboard focus.
+    PopupResult(&'a crate::PopupResult),
     Focused(bool),
     ModifiersChanged(ModifiersState),
     CursorMoved {

@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::theme::{Appearance, LiveAppearance};
-use crate::widgets::{DropdownHandle, DropdownStyle};
+use crate::widgets::DropdownStyle;
 use skia_safe::{AlphaType, ColorType, ImageInfo};
 use winit::dpi::PhysicalPosition;
 
@@ -22,7 +22,7 @@ fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
     );
-    let original = popup.request.handle.selected_index();
+    let original = popup.request.selected;
     for (initial, direction, expected) in [
         (Some(ITEM_COUNT - 1), RowDirection::Next, 0),
         (Some(0), RowDirection::Previous, ITEM_COUNT - 1),
@@ -37,11 +37,11 @@ fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
         let metrics = popup.metrics();
         let rect = popup.item_rect_with_metrics(expected, popup.content_width(WIDTH), &metrics);
         assert!(rect.top >= 0.0 && rect.bottom <= metrics.viewport_height);
-        assert_eq!(popup.request.handle.selected_index(), original);
+        assert_eq!(popup.request.selected, original);
     }
     popup.active_index = Some(0);
-    assert!(popup.commit_active_selection());
-    assert_eq!(popup.request.handle.selected_index(), Some(0));
+    assert_eq!(popup.commit_active_selection(), Some(0));
+    assert_eq!(popup.request.selected, original);
     popup.request.items.clear();
     popup.active_index = None;
     popup.hovered_index = Some(3);
@@ -53,7 +53,6 @@ fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
 fn request(text: &str) -> DropdownPopupRequest {
     let items = vec![String::from(text); ITEM_COUNT];
     DropdownPopupRequest {
-        handle: DropdownHandle::new(items.clone(), Some(ITEM_COUNT - 1)),
         style: DropdownStyle {
             popup_item_height: ROW_HEIGHT,
             ..Appearance::Dark.dropdown_style()
@@ -87,8 +86,7 @@ fn omitted_fonts_preserve_fixed_rows_and_initial_selection_visibility() {
         Some(ITEM_COUNT - 1)
     );
     assert!(popup.move_active(RowDirection::Previous));
-    assert!(popup.commit_active_selection());
-    assert_eq!(popup.request.handle.selected_index(), Some(ITEM_COUNT - 2));
+    assert_eq!(popup.commit_active_selection(), Some(ITEM_COUNT - 2));
 }
 
 #[test]
@@ -165,7 +163,6 @@ fn live_scrollbar_appearance_preserves_captured_rows_selection_and_dragging() ->
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let reader = owner.reader();
     let mut popup = DropdownPopup::new(request("fixture.row"), Some(fonts.clone()), reader.clone());
-    let handle = popup.request.handle.clone();
     let captured_colors = popup.request.style.colors;
     let before = pixels(&mut popup, &fonts)?;
     let scroll_offset = popup.scroll_offset;
@@ -187,7 +184,7 @@ fn live_scrollbar_appearance_preserves_captured_rows_selection_and_dragging() ->
         popup.request.style.colors.popup_selected_fill,
         captured_colors.popup_selected_fill
     );
-    assert_eq!(handle.selected_index(), Some(ITEM_COUNT - 1));
+    assert_eq!(popup.request.selected, Some(ITEM_COUNT - 1));
     let mut opened = DropdownPopup::new(request("fixture.row"), Some(fonts.clone()), reader);
     assert_eq!(preview, pixels(&mut opened, &fonts)?);
     let mut independent = DropdownPopup::new(
@@ -213,6 +210,6 @@ fn live_scrollbar_appearance_preserves_captured_rows_selection_and_dragging() ->
     assert_eq!(popup.scroll_offset, 0.0);
     popup.handle_mouse_input(ElementState::Released, MouseButton::Left);
     assert!(popup.scrollbar_drag_thumb_offset_y.is_none());
-    assert_eq!(handle.selected_index(), Some(ITEM_COUNT - 1));
+    assert_eq!(popup.request.selected, Some(ITEM_COUNT - 1));
     Ok(())
 }

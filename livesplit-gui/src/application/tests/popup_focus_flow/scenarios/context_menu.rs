@@ -132,10 +132,11 @@ pub(super) fn check(
         "direct Menu request retained a duplicate deferred opening",
     )?;
     let handle = PopupMenuHandle::new([PopupMenuEntry::action(FIRST_ACTION, "fixture.action")]);
+    let source = PopupSourceId::new();
     require(
         invocation.open(
             &handle,
-            PopupSourceId::new(),
+            source.clone(),
             POPUP_WIDTH,
             &runner.popup_commands.producer(),
         ),
@@ -144,7 +145,13 @@ pub(super) fn check(
     runner.sync_popup(event_loop)?;
     key(runner, event_loop, owner, NamedKey::Enter)?;
     require(
-        handle.take_selected_action() == Some(FIRST_ACTION) && runner.popups.is_empty(),
+        runner
+            .app
+            .results
+            .last()
+            .and_then(|result| result.for_source(&source))
+            == Some(crate::PopupValue::Menu(FIRST_ACTION))
+            && runner.popups.is_empty(),
         "keyboard-opened icon menu did not start on its first action",
     )?;
     runner.app.effects.clear();
