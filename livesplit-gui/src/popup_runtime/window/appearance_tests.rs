@@ -57,6 +57,7 @@ fn menu(is_submenu: bool) -> PopupWindow {
             logical_width: POPUP_WIDTH,
             native_owner: None,
             is_submenu,
+            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
         },
         None,
         LiveAppearance::new(Appearance::Dark).reader(),

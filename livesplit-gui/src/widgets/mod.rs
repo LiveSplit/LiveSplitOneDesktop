@@ -58,8 +58,8 @@ pub use panel::{
     Insets, PanelStyle, ScrollablePanelLayout, compute_scrollable_panel_layout,
     compute_scrollable_panel_layout_in_rect, draw_panel,
 };
-pub(crate) use popup_menu::PopupMenuPopupRequest;
 pub use popup_menu::{PopupMenuButton, PopupMenuEntry, PopupMenuHandle, open_popup_menu};
+pub(crate) use popup_menu::{PopupMenuInitialSelection, PopupMenuPopupRequest};
 pub use segmented_control::{
     SegmentedControlColors, SegmentedControlHandle, SegmentedControlStyle, SegmentedControlWidget,
 };

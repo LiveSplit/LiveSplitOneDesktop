@@ -54,6 +54,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
                 logical_width: 180.0,
                 native_owner: None,
                 is_submenu: true,
+                initial_selection: crate::widgets::PopupMenuInitialSelection::None,
             },
         )
         .expect("the fixture consumer is owned");
@@ -317,6 +318,7 @@ fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_cons
         logical_width: 180.0,
         native_owner: None,
         is_submenu: false,
+        initial_selection: crate::widgets::PopupMenuInitialSelection::None,
     };
     producer
         .request_menu_open(source.clone(), owner, request())

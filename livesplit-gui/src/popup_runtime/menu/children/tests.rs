@@ -7,8 +7,55 @@
 use super::*;
 use crate::FontContext;
 use crate::popup_runtime::commands::{PopupCommand, PopupCommandQueue, PopupOpen};
+use crate::popup_runtime::menu::tests::{grid_menu, key};
 use crate::theme::{Appearance, AppearanceHandle, LiveAppearance};
 use crate::widgets::PopupMenuHandle;
+use winit::keyboard::NamedKey;
+
+#[test]
+fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
+    let queue = PopupCommandQueue::new();
+    let mut popup = grid_menu(&queue, &[true, false, true], 3);
+    popup.fonts = Some(FontContext::new(skia_safe::FontMgr::new()));
+    popup.handle_keyboard_input(&key(NamedKey::Home));
+    assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::GridButton(0, 0)));
+    let first = popup
+        .tooltip_source_id
+        .clone()
+        .expect("Home opens the focused control's tooltip");
+    assert!(
+        matches!(&queue.drain()[..], [PopupCommand::Open { popup: PopupOpen::Prepared(tooltip) }]
+        if tooltip.source_matches(&first))
+    );
+    for _ in 0..2 {
+        assert!(
+            !popup
+                .handle_keyboard_input(&key(NamedKey::ArrowLeft))
+                .redraw_popup
+        );
+        assert!(
+            popup
+                .tooltip_source_id
+                .as_ref()
+                .is_some_and(|source| source.matches(&first))
+        );
+        assert!(
+            queue.drain().is_empty(),
+            "unchanged focus must retain its tooltip window"
+        );
+    }
+    popup.handle_keyboard_input(&key(NamedKey::ArrowRight));
+    assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::GridButton(0, 2)));
+    assert!(
+        matches!(&queue.drain()[..], [PopupCommand::Close { source_id }, PopupCommand::Open {
+        popup: PopupOpen::Prepared(tooltip)
+    }] if source_id.matches(&first) && !tooltip.source_matches(&first))
+    );
+    popup.handle_keyboard_input(&key(NamedKey::ArrowDown));
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
+    assert!(popup.open_tooltip_target.is_none() && popup.tooltip_source_id.is_none());
+    assert_eq!(popup.request.handle.take_selected_action(), None);
+}
 
 fn menu(
     fonts: Option<FontContext>,
@@ -25,6 +72,7 @@ fn menu(
             logical_width: 200.0,
             native_owner: None,
             is_submenu: false,
+            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
         },
         fonts,
         appearance,
@@ -165,13 +213,13 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     let parent_owner = winit::window::WindowId::from_raw(44);
     let child_owner = winit::window::WindowId::from_raw(45);
     parent.window_id = Some(parent_owner);
-    assert!(parent.open_submenu(0));
+    assert!(parent.open_submenu(0, PopupMenuInitialSelection::None));
     let source = parent
         .child_source_id
         .clone()
         .expect("the child was requested");
     assert!(
-        !parent.open_submenu(0),
+        !parent.open_submenu(0, PopupMenuInitialSelection::None),
         "an unchanged child is not requested twice"
     );
     assert!(parent.close_child_popup());
@@ -202,7 +250,7 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     let mut child = MenuPopup::new(*request, None, appearance.reader(), producer);
     drop(parent);
     child.window_id = Some(child_owner);
-    assert!(child.open_submenu(0));
+    assert!(child.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Open {
         popup: PopupOpen::Menu { owner_window_id, request, .. }
     }] if *owner_window_id == child_owner && request.is_submenu));
@@ -260,12 +308,12 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
     .with_tooltip("fixture.tooltip");
     popup.window_id = Some(winit::window::WindowId::from_raw(47));
     popup.hovered_index = Some(0);
-    assert!(popup.open_submenu(0));
+    assert!(popup.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(popup.sync_tooltip());
     drop(queue);
     assert!(popup.close_child_popup());
     assert!(popup.close_tooltip());
-    assert!(!popup.open_submenu(0));
+    assert!(!popup.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(!popup.sync_tooltip());
     assert!(popup.child_source_id.is_none());
     assert!(popup.open_submenu_index.is_none());

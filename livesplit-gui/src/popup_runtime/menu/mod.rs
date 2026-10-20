@@ -3,8 +3,11 @@
 //! Child popup requests and placement live in children; painting lives in render.
 //! The runner owns native hierarchy teardown and deferred focus resolution. Pointer
 //! positions are popup-local logical units; stored screen positions are physical.
+//! Keyboard row selection never opens descendants; Right/Enter explicitly enter
+//! submenus. Toggle focus is a draft until Enter commits it through the menu handle.
 
 mod children;
+mod grid_navigation;
 mod render;
 
 #[cfg(test)]
@@ -28,13 +31,13 @@ use super::{
 use crate::{
     list_navigation::{RowDirection, wrapping_matching_row},
     theme::AppearanceHandle,
-    widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuPopupRequest},
+    widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest},
 };
 
 pub(super) struct MenuPopup {
     pub(super) request: PopupMenuPopupRequest,
     hovered_index: Option<usize>,
-    active_index: Option<usize>,
+    keyboard_selection: Option<KeyboardSelection>,
     cursor_position: Point,
     pub(super) open_submenu_index: Option<usize>,
     pub(super) child_source_id: Option<PopupSourceId>,
@@ -93,10 +96,29 @@ impl PopupContent for MenuPopup {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MenuToggleSide {
     Left,
     Right,
+}
+
+// A composite control's focused cell must travel with its row. Keeping them in
+// one target prevents a toggle draft or grid action from leaking into another row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeyboardSelection {
+    Entry(usize),
+    Toggle { index: usize, side: MenuToggleSide },
+    GridButton { index: usize, button: usize },
+}
+
+impl KeyboardSelection {
+    fn index(self) -> usize {
+        match self {
+            Self::Entry(index) | Self::Toggle { index, .. } | Self::GridButton { index, .. } => {
+                index
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,11 +140,15 @@ impl MenuPopup {
         appearance: AppearanceHandle,
         producer: PopupCommandProducer,
     ) -> Self {
-        Self {
+        let select_first = matches!(
+            request.initial_selection,
+            PopupMenuInitialSelection::FirstSelectable
+        );
+        let mut menu = Self {
             screen_position: request.screen_position,
             request,
             hovered_index: None,
-            active_index: None,
+            keyboard_selection: None,
             cursor_position: Point::new(0.0, 0.0),
             open_submenu_index: None,
             child_source_id: None,
@@ -134,7 +160,11 @@ impl MenuPopup {
             fonts,
             appearance,
             producer,
+        };
+        if select_first {
+            menu.select_keyboard_entry(first_selectable_index(&menu.request.entries));
         }
+        menu
     }
 
     pub(super) fn on_window_opened(&mut self, window: &dyn Window) {
@@ -179,12 +209,12 @@ impl MenuPopup {
             hovered_index.and_then(|index| self.hover_detail_at(index, position));
         let changed = hovered_index != self.hovered_index
             || previous_hover_detail != next_hover_detail
-            || self.active_index.is_some();
+            || self.keyboard_selection.is_some();
         self.hovered_index = hovered_index;
         if hovered_index.is_some() {
-            self.active_index = None;
+            self.keyboard_selection = None;
         }
-        let submenu_changed = self.sync_submenu();
+        let submenu_changed = self.sync_hover_submenu();
         let tooltip_changed = self.sync_tooltip();
         PopupUpdate::from(changed || submenu_changed || tooltip_changed)
     }
@@ -216,7 +246,7 @@ impl MenuPopup {
             return self.activate_toggle(index, side);
         }
 
-        if self.open_submenu(index) {
+        if self.open_submenu(index, PopupMenuInitialSelection::None) {
             return PopupUpdate::redraw_popup();
         }
 
@@ -241,73 +271,59 @@ impl MenuPopup {
             Key::Named(NamedKey::Escape) => PopupUpdate::close(),
             Key::Named(NamedKey::ArrowDown) => {
                 let changed = self.move_active(RowDirection::Next);
-                let submenu_changed = self.sync_submenu();
+                let submenu_changed = self.close_child_popup();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
             Key::Named(NamedKey::ArrowUp) => {
                 let changed = self.move_active(RowDirection::Previous);
-                let submenu_changed = self.sync_submenu();
+                let submenu_changed = self.close_child_popup();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
             Key::Named(NamedKey::Home) => {
-                let changed = self.active_index != first_selectable_index(&self.request.entries)
-                    || self.hovered_index.is_some();
-                self.active_index = first_selectable_index(&self.request.entries);
-                self.hovered_index = None;
-                let submenu_changed = self.sync_submenu();
+                let changed =
+                    self.select_keyboard_entry(first_selectable_index(&self.request.entries));
+                let submenu_changed = self.close_child_popup();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
             Key::Named(NamedKey::End) => {
-                let changed = self.active_index != last_selectable_index(&self.request.entries)
-                    || self.hovered_index.is_some();
-                self.active_index = last_selectable_index(&self.request.entries);
-                self.hovered_index = None;
-                let submenu_changed = self.sync_submenu();
+                let changed = self.select_keyboard_edge(
+                    last_selectable_index(&self.request.entries),
+                    RowDirection::Previous,
+                );
+                let submenu_changed = self.close_child_popup();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
-            Key::Named(NamedKey::ArrowRight) => {
-                let Some(index) = self.selected_entry() else {
-                    return PopupUpdate::none();
-                };
-                self.close_tooltip();
-                if matches!(
-                    self.request.entries.get(index),
-                    Some(PopupMenuEntry::Toggle { .. })
-                ) {
-                    self.activate_toggle(index, MenuToggleSide::Right)
-                } else {
-                    PopupUpdate::from(self.open_submenu(index))
-                }
-            }
-            Key::Named(NamedKey::ArrowLeft) => {
-                self.close_tooltip();
-                if let Some(index) = self.selected_entry()
-                    && matches!(
-                        self.request.entries.get(index),
-                        Some(PopupMenuEntry::Toggle { .. })
-                    )
-                {
-                    return self.activate_toggle(index, MenuToggleSide::Left);
-                }
-                if self.request.is_submenu {
-                    PopupUpdate::close()
-                } else {
-                    PopupUpdate::from(self.close_child_popup())
-                }
-            }
+            Key::Named(NamedKey::ArrowRight) => self.navigate_horizontal(MenuToggleSide::Right),
+            Key::Named(NamedKey::ArrowLeft) => self.navigate_horizontal(MenuToggleSide::Left),
             Key::Named(NamedKey::Enter) => {
                 let Some(index) = self.selected_entry() else {
                     return PopupUpdate::close();
                 };
                 self.close_tooltip();
-                if let Some(side) = self.toggle_selected_side(index) {
+                if let Some(side) = self
+                    .keyboard_toggle_side(index)
+                    .or_else(|| self.toggle_selected_side(index))
+                {
                     return self.activate_toggle(index, side);
                 }
-                if self.open_submenu(index) {
+                if let Some(button) = self.keyboard_grid_button(index) {
+                    return self.activate_action_grid_button(index, button);
+                }
+                if matches!(
+                    self.request.entries.get(index),
+                    Some(PopupMenuEntry::ButtonGrid { .. })
+                ) {
+                    return self
+                        .action_grid_button_at(index, self.cursor_position)
+                        .map_or_else(PopupUpdate::none, |button| {
+                            self.activate_action_grid_button(index, button)
+                        });
+                }
+                if self.open_submenu(index, PopupMenuInitialSelection::FirstSelectable) {
                     return PopupUpdate::redraw_popup();
                 }
                 let Some((id, enabled)) = self.entry_action(index) else {
@@ -321,6 +337,57 @@ impl MenuPopup {
             }
             _ => PopupUpdate::none(),
         }
+    }
+
+    fn navigate_horizontal(&mut self, side: MenuToggleSide) -> PopupUpdate {
+        let index = self.selected_entry();
+        if let Some(index) = index
+            && let Some(PopupMenuEntry::ButtonGrid { columns, buttons }) =
+                self.request.entries.get(index)
+        {
+            let current = self
+                .keyboard_grid_button(index)
+                .or_else(|| {
+                    self.action_grid_button_at(index, self.cursor_position)
+                        .filter(|&button| buttons[button].enabled)
+                })
+                .or_else(|| grid_navigation::enabled_edge(buttons, RowDirection::Next));
+            let direction = match side {
+                MenuToggleSide::Left => RowDirection::Previous,
+                MenuToggleSide::Right => RowDirection::Next,
+            };
+            let next = current.map(|button| KeyboardSelection::GridButton {
+                index,
+                button: grid_navigation::horizontal_neighbor(buttons, *columns, button, direction)
+                    .unwrap_or(button),
+            });
+            let changed = self.set_keyboard_selection(next);
+            // Keep the existing tooltip at a clamped edge. Repeated arrow keys
+            // must not destroy/recreate a native window for an unchanged target.
+            let tooltip_changed = self.sync_tooltip();
+            return PopupUpdate::from(changed || tooltip_changed);
+        }
+        let tooltip_changed = self.close_tooltip();
+        if let Some(index) = index
+            && self.toggle_selected_side(index).is_some()
+        {
+            // Arrow keys only move focus between the two choices. The persisted
+            // selection and owner action stay untouched until Enter, so Escape
+            // can dismiss the menu without changing the timing method.
+            let next = Some(KeyboardSelection::Toggle { index, side });
+            let changed = self.keyboard_selection != next || self.hovered_index.is_some();
+            self.keyboard_selection = next;
+            self.hovered_index = None;
+            return PopupUpdate::from(changed || tooltip_changed);
+        }
+        let changed = match side {
+            MenuToggleSide::Right => index.is_some_and(|index| {
+                self.open_submenu(index, PopupMenuInitialSelection::FirstSelectable)
+            }),
+            MenuToggleSide::Left if self.request.is_submenu => return PopupUpdate::close(),
+            MenuToggleSide::Left => self.close_child_popup(),
+        };
+        PopupUpdate::from(changed || tooltip_changed)
     }
 
     pub(super) fn cursor_icon(&self) -> CursorIcon {
@@ -402,15 +469,70 @@ impl MenuPopup {
     }
 
     fn move_active(&mut self, direction: RowDirection) -> bool {
-        let next = next_selectable_index(&self.request.entries, self.active_index, direction);
-        let changed = next != self.active_index || self.hovered_index.is_some();
-        self.active_index = next;
+        if let Some(KeyboardSelection::GridButton { index, button }) = self.keyboard_selection
+            && let Some(PopupMenuEntry::ButtonGrid { columns, buttons }) =
+                self.request.entries.get(index)
+            && let Some(button) =
+                grid_navigation::vertical_neighbor(buttons, *columns, button, direction)
+        {
+            return self
+                .set_keyboard_selection(Some(KeyboardSelection::GridButton { index, button }));
+        }
+        let next = next_selectable_index(&self.request.entries, self.keyboard_index(), direction);
+        self.select_keyboard_edge(next, direction)
+    }
+
+    fn select_keyboard_entry(&mut self, index: Option<usize>) -> bool {
+        self.select_keyboard_edge(index, RowDirection::Next)
+    }
+
+    fn select_keyboard_edge(&mut self, index: Option<usize>, direction: RowDirection) -> bool {
+        let next = index.and_then(|index| match self.request.entries.get(index) {
+            Some(PopupMenuEntry::ButtonGrid { buttons, .. }) => {
+                grid_navigation::enabled_edge(buttons, direction)
+                    .map(|button| KeyboardSelection::GridButton { index, button })
+            }
+            _ => Some(match self.toggle_selected_side(index) {
+                Some(side) => KeyboardSelection::Toggle { index, side },
+                None => KeyboardSelection::Entry(index),
+            }),
+        });
+        self.set_keyboard_selection(next)
+    }
+
+    fn set_keyboard_selection(&mut self, next: Option<KeyboardSelection>) -> bool {
+        let changed = next != self.keyboard_selection || self.hovered_index.is_some();
+        self.keyboard_selection = next;
         self.hovered_index = None;
         changed
     }
 
+    fn keyboard_index(&self) -> Option<usize> {
+        self.keyboard_selection.map(KeyboardSelection::index)
+    }
+
+    fn keyboard_toggle_side(&self, index: usize) -> Option<MenuToggleSide> {
+        match self.keyboard_selection {
+            Some(KeyboardSelection::Toggle {
+                index: active,
+                side,
+            }) if self.hovered_index.is_none() && active == index => Some(side),
+            Some(_) | None => None,
+        }
+    }
+
+    fn keyboard_grid_button(&self, index: usize) -> Option<usize> {
+        match self.keyboard_selection {
+            Some(KeyboardSelection::GridButton {
+                index: active,
+                button,
+            }) if self.hovered_index.is_none() && active == index => Some(button),
+            Some(_) | None => None,
+        }
+    }
+
     fn selected_entry(&self) -> Option<usize> {
-        self.hovered_index.or(self.active_index)
+        self.hovered_index.or_else(|| self.keyboard_index())
     }
 
     fn submenu_entries(&self, index: usize) -> Option<(&[PopupMenuEntry], bool)> {
@@ -539,6 +661,9 @@ fn last_selectable_index(entries: &[PopupMenuEntry]) -> Option<usize> {
 }
 
 fn is_selectable_entry(entry: &PopupMenuEntry) -> bool {
+    if let PopupMenuEntry::ButtonGrid { buttons, .. } = entry {
+        return buttons.iter().any(|button| button.enabled);
+    }
     matches!(
         entry,
         PopupMenuEntry::Action { enabled: true, .. }
@@ -552,12 +677,16 @@ fn next_selectable_index(
     current: Option<usize>,
     direction: RowDirection,
 ) -> Option<usize> {
-    // With no eligible active row, menus historically step from the first one:
-    // Down reaches the second selectable row, while Up wraps to the last. Keep
-    // that policy here rather than imposing it on other list consumers.
-    let current = current
-        .filter(|&index| entries.get(index).is_some_and(is_selectable_entry))
-        .or_else(|| first_selectable_index(entries))?;
+    // Starting selection enters at the requested edge; only an existing eligible
+    // row is stepped past. Otherwise the first Down would skip the first item.
+    let Some(current) =
+        current.filter(|&index| entries.get(index).is_some_and(is_selectable_entry))
+    else {
+        return match direction {
+            RowDirection::Next => first_selectable_index(entries),
+            RowDirection::Previous => last_selectable_index(entries),
+        };
+    };
     wrapping_matching_row(entries, current, direction, is_selectable_entry)
 }
 

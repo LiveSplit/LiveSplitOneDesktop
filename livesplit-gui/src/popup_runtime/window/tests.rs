@@ -112,6 +112,7 @@ impl Fixture {
                     logical_width: LOGICAL_WIDTH,
                     native_owner: None,
                     is_submenu: matches!(self, Self::Submenu),
+                    initial_selection: crate::widgets::PopupMenuInitialSelection::None,
                 },
                 None,
                 crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
