@@ -22,6 +22,7 @@ use winit::dpi::PhysicalPosition;
 
 mod chrome;
 mod context_menu;
+mod input;
 mod secret_visibility;
 mod suggestions;
 #[cfg(test)]
