@@ -22,6 +22,7 @@ pub(super) use text::{
 };
 
 mod binding;
+pub(super) mod catalog;
 mod file_dialogs;
 mod panel;
 mod text;
@@ -90,7 +91,7 @@ impl AutoSplitterSettingsSyncResult {
 
 pub(super) fn build_auto_splitter_editor_content(
     settings_panel: WidgetSlotHandle<SplitsEditorAction>,
-    catalog: &super::catalog::AutoSplitterSelection,
+    catalog: &catalog::AutoSplitterSelection,
     appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
     super::build_scrollable_splits_editor_tab(
