@@ -1,0 +1,105 @@
+//! Popup creation attributes, protocol placement and initial native focus policy.
+//!
+//! Content supplies lazy geometry/focus/role inputs; this module owns no content,
+//! window, hierarchy or suppression state. Callers preserve UI-thread creation
+//! order and attach native parents separately. Raw handles are classified only;
+//! synthetic tokens are safe here but must never reach native parent attachment.
+//! This boundary does not establish parent lifetime safety during bulk teardown.
+
+use winit::{
+    dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
+    raw_window_handle::{HandleError, RawWindowHandle},
+    window::{
+        WindowAnchor, WindowAttributes, WindowConstraintAdjustment, WindowGravity, WindowLevel,
+        WindowPositioner, WindowType,
+    },
+};
+
+use super::{
+    popup_backend::popup_initially_visible,
+    popup_role::{self, PopupRole},
+};
+
+#[cfg(test)]
+mod tests;
+
+/// Construct attributes before native parent attachment, preserving input laziness.
+///
+/// Focus and size are queried once in that order. Anchored parents query logical
+/// position; other parents query physical position. Only a native X11 build with
+/// an X11 parent queries the role. Static callbacks retain the old branch-specific
+/// content reads without making the lower platform layer depend on popup content.
+pub(crate) fn popup_definition_attributes(
+    parent_window_handle: Option<RawWindowHandle>,
+    wants_focus: impl FnOnce() -> bool,
+    logical_size: impl FnOnce() -> LogicalSize<f64>,
+    logical_position: impl FnOnce() -> LogicalPosition<f64>,
+    screen_position: impl FnOnce() -> PhysicalPosition<i32>,
+    role: impl FnOnce() -> PopupRole,
+) -> WindowAttributes {
+    let is_wayland_popup = matches!(parent_window_handle, Some(RawWindowHandle::Wayland(_)));
+    let is_anchored_popup = matches!(
+        parent_window_handle,
+        Some(RawWindowHandle::Wayland(_) | RawWindowHandle::Win32(_))
+    );
+    let attributes = WindowAttributes::default()
+        .with_title("")
+        .with_decorations(false)
+        .with_resizable(false)
+        // The previous Wayland fork never requested xdg_popup.grab. New
+        // winit versions interpret `active` as a grab request, so opt out
+        // there to preserve owner-routed keyboard/IME input (forwarded by
+        // Runner) and avoid introducing compositor grab/serial requirements.
+        .with_active(wants_focus() && !is_wayland_popup)
+        .with_transparent(true)
+        // Wayland maps popup surfaces through the configure lifecycle;
+        // Windows finishes native styles before show() makes them visible.
+        .with_visible(popup_initially_visible())
+        .with_window_level(WindowLevel::AlwaysOnTop)
+        .with_surface_size(logical_size());
+    let attributes = if is_anchored_popup {
+        let position = logical_position();
+        let zero = LogicalPosition::new(0.0, 0.0);
+        let (anchor_position, offset, constraints) = if is_wayland_popup {
+            // Preserve the old fork's xdg_positioner requests exactly: a
+            // 1x1 anchor at the content origin, the requested position as
+            // an offset, and no compositor flip/slide adjustments. Applying
+            // Windows placement policy here would change Linux edge cases.
+            (zero, position, WindowConstraintAdjustment::empty())
+        } else {
+            (
+                position,
+                zero,
+                WindowConstraintAdjustment::FLIP_X
+                    | WindowConstraintAdjustment::FLIP_Y
+                    | WindowConstraintAdjustment::SLIDE_X
+                    | WindowConstraintAdjustment::SLIDE_Y,
+            )
+        };
+        attributes
+            .with_window_type(WindowType::Popup)
+            .with_positioner(WindowPositioner::new(
+                WindowAnchor::TopLeft,
+                (anchor_position.into(), LogicalSize::new(1.0, 1.0).into()),
+                offset.into(),
+                WindowGravity::BottomRight,
+                constraints,
+            ))
+    } else {
+        // X11 does not implement WindowType::Popup; retain desktop placement.
+        attributes.with_position(screen_position())
+    };
+
+    popup_role::apply(attributes, role, parent_window_handle)
+}
+
+/// Decide from the existing observation; errors/other protocols preserve state.
+pub(crate) fn clears_owner_blur_suppression(handle: Result<RawWindowHandle, HandleError>) -> bool {
+    // X11 does not support `with_active` or native WindowType::Popup,
+    // so mapping a menu can leave keyboard focus on its owner. The
+    // first owner blur can therefore be a real application switch,
+    // not a focus handoff to the menu. Let Runner defer and resolve it
+    // against the hierarchy's native focus, rather than discarding it.
+    // Keep the existing suppression on Wayland and Windows unchanged.
+    handle.is_ok_and(|handle| matches!(handle, RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)))
+}

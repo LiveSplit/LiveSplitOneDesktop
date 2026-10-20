@@ -1,0 +1,514 @@
+//! Application language tables, explicit selection inputs and GUI label projections.
+//!
+//! Production OS observation belongs to platform/locale and composition injects its
+//! lazy application-owned result. Table and label projections require resolved Lang;
+//! selection owners resolve Automatic before calling them, without UI side effects.
+//! Application preference propagation owns publication to GUI label contexts.
+
+mod automatic_language;
+mod brazilian_portuguese;
+mod chinese_simplified;
+mod chinese_traditional;
+mod dutch;
+mod english;
+mod french;
+mod german;
+mod italian;
+mod japanese;
+mod korean;
+mod live_language;
+mod polish;
+mod portuguese;
+mod russian;
+mod spanish;
+
+use livesplit_core::Lang;
+
+pub use automatic_language::{AutomaticLanguage, language_from_locale};
+pub use live_language::{LanguageHandle, LiveLanguage};
+
+pub const SUPPORTED_LANGUAGES: &[Lang] = &[
+    Lang::English,
+    Lang::Dutch,
+    Lang::French,
+    Lang::German,
+    Lang::Italian,
+    Lang::Portuguese,
+    Lang::Polish,
+    Lang::Russian,
+    Lang::Spanish,
+    Lang::BrazilianPortuguese,
+    Lang::ChineseSimplified,
+    Lang::ChineseTraditional,
+    Lang::Japanese,
+    Lang::Korean,
+];
+
+/// Build display choices in a resolved language; selection indices remain separate.
+pub fn dropdown_items_for(lang: Lang) -> Vec<String> {
+    let mut items = Vec::with_capacity(SUPPORTED_LANGUAGES.len() + 1);
+    items.push(resolve(Label::Automatic, lang).to_owned());
+    items.extend(
+        SUPPORTED_LANGUAGES
+            .iter()
+            .map(|lang| lang.name().to_owned()),
+    );
+    items
+}
+
+pub fn dropdown_selected_index(lang: Option<Lang>) -> Option<usize> {
+    match lang {
+        None => Some(0),
+        Some(lang) => SUPPORTED_LANGUAGES
+            .iter()
+            .position(|candidate| locale(*candidate) == locale(lang))
+            .map(|index| index + 1),
+    }
+}
+
+pub fn dropdown_lang(selected: Option<usize>) -> Option<Lang> {
+    match selected {
+        Some(0) | None => None,
+        Some(index) => SUPPORTED_LANGUAGES.get(index.saturating_sub(1)).copied(),
+    }
+}
+
+pub fn get_locale_opt(lang: Option<Lang>) -> Option<&'static str> {
+    lang.map(locale)
+}
+
+pub fn from_locale_opt(locale: Option<&str>) -> Option<Lang> {
+    locale.map(Lang::parse_locale)
+}
+
+pub const fn locale(lang: Lang) -> &'static str {
+    match lang {
+        Lang::ChineseSimplified => "zh-Hans",
+        Lang::ChineseTraditional => "zh-Hant",
+        Lang::Dutch => "nl",
+        Lang::French => "fr",
+        Lang::German => "de",
+        Lang::Italian => "it",
+        Lang::Japanese => "ja",
+        Lang::Korean => "ko",
+        Lang::Polish => "pl",
+        Lang::Portuguese => "pt",
+        Lang::BrazilianPortuguese => "pt-BR",
+        Lang::Russian => "ru",
+        Lang::Spanish => "es",
+        Lang::English => "en",
+    }
+}
+
+// FIXME: Every language module repeats the same `Label -> &str` match. That is
+// good for compile-time coverage today, but it is also a lot of duplicate code
+// and makes consistency checks such as ellipsis usage or hotkey-name wording
+// manual. Move the source strings into typed translation tables or generated
+// modules, while preserving the important property that adding a new `Label`
+// fails the build until every language provides a translation.
+#[derive(Clone, Copy)]
+pub enum Label {
+    ActivateAutoSplitter,
+    DeactivateAutoSplitter,
+    AutoSplitterWebsite,
+    UseLocalAutoSplitter,
+    LocalAutoSplitterDescription,
+    AutoSplitterUsingCached,
+    AutoSplitterWebsiteFailed,
+    LoadAutoSplitterCatalog,
+    LoadingAutoSplitterCatalog,
+    InstallingAutoSplitter,
+    NoCompatibleAutoSplitters,
+    AutoSplitterCatalogFailed,
+    InvalidAutoSplitterDownload,
+    AutoSplitterDataDirectoryUnavailable,
+    InvalidAutoSplitterCatalog,
+    AutoSplitter,
+    ChooseAutoSplitterTitle,
+    WebAssemblyModules,
+    AutoSplitterPathPlaceholder,
+    AutoSplitterDefaultPlaceholder,
+    ResetToDefaults,
+    ApplySplitsFailedTitle,
+    AutoSplitterFailedTitle,
+    LoadConfiguredAutoSplitterFailed,
+    LoadSelectedAutoSplitterFailed,
+    UnloadAutoSplitterFailed,
+    EmptySplitsError,
+    SelectOption,
+    FileTypePattern,
+    AudioFiles,
+    VideoFiles,
+    TextFiles,
+    FontFiles,
+    Files,
+    CreateGroup,
+    RemoveGroup,
+    SubsplitDisplayModeFlat,
+    SubsplitDisplayModeCurrentGroupExpanded,
+    SubsplitDisplayModeAllGroupsExpanded,
+
+    Ok,
+    Cancel,
+    Yes,
+    No,
+    Cut,
+    Copy,
+    Paste,
+    Delete,
+    SelectAll,
+    Settings,
+    Language,
+    LanguageDescription,
+    Theme,
+    ThemeDescription,
+    ThemeLightMode,
+    ThemeDarkMode,
+    AlwaysOnTop,
+    AlwaysOnTopDescription,
+    SaveOnReset,
+    SaveOnResetDescription,
+    TheRunGgIntegration,
+    TheRunGgIntegrationDescription,
+    TheRunGgUploadKey,
+    TheRunGgUploadKeyDescription,
+    TheRunGgLiveTracking,
+    TheRunGgLiveTrackingDescription,
+    TheRunGgStatsUploading,
+    TheRunGgStatsUploadingDescription,
+    TheRunGgSetup,
+    TheRunGgSetupFailed,
+    ShowText,
+    HideText,
+    HardwareAcceleration,
+    HardwareAccelerationDescription,
+    RestartRequired,
+    GeneralHeading,
+    HotkeysHeading,
+    InvalidHotkeyTitle,
+    InvalidHotkeyDescription,
+    HotkeyAlreadyInUseDescription,
+    ApplyHotkeysFailedTitle,
+    MainWindowTitle,
+    About,
+    AboutVersionPrefix,
+    AboutDescription,
+    AboutViewSource,
+    SettingsWindowTitle,
+    LayoutEditorTitle,
+    SplitsEditorTitle,
+    EditWhileRunningError,
+    StartTimer,
+    Split,
+    Pause,
+    Resume,
+    UndoSplit,
+    Reset,
+    UndoAllPauses,
+    SkipSplit,
+    CompareAgainst,
+    RealTime,
+    GameTime,
+    Variables,
+    AddVariable,
+    NoVariables,
+    AddVariablePrompt,
+    CustomVariableTooltip,
+    Splits,
+    Layout,
+    Edit,
+    New,
+    Open,
+    Save,
+    SaveAs,
+    OpenSplitsTitle,
+    OpenLayoutTitle,
+    SaveSplitsTitle,
+    SaveLayoutTitle,
+    OpenSplitsFailedTitle,
+    OpenLayoutFailedTitle,
+    SaveSplitsFailedTitle,
+    SaveLayoutFailedTitle,
+    UpdateTimesQuestionTitle,
+    UpdateTimesQuestionDescription,
+    SaveSplitsQuestionTitle,
+    SaveSplitsQuestionDescription,
+    SaveLayoutQuestionTitle,
+    SaveLayoutQuestionDescription,
+    LiveSplitSplits,
+    LiveSplitLayouts,
+    LiveSplitOneLayouts,
+    AllFiles,
+    Exit,
+    AddComponent,
+    MoveComponent,
+    RemoveComponent,
+    DuplicateComponent,
+    MoveComponentUp,
+    MoveComponentDown,
+    ApplySettingsControls,
+    Component,
+    Primary,
+    Timers,
+    TimeAnalysis,
+    LayoutStructure,
+    Title,
+    Graph,
+    CurrentComparison,
+    CustomVariableNoneAvailable,
+    CustomVariableNoneAvailableTooltip,
+    Text,
+    Timer,
+    DetailedTimer,
+    SegmentTime,
+    TotalPlaytime,
+    CurrentPace,
+    Delta,
+    PbChance,
+    PossibleTimeSave,
+    PreviousSegment,
+    SumOfBest,
+    Row,
+    Column,
+    Carousel,
+    BlankSpace,
+    Separator,
+    Rename,
+    RenameComparison,
+    CopyComparison,
+    RemoveComparison,
+    InsertAbove,
+    InsertBelow,
+    RemoveSegment,
+    MoveUp,
+    MoveDown,
+    ComparisonsMenu,
+    CleaningMenu,
+    AddComparison,
+    AddComparisonDescription,
+    ImportComparison,
+    ImportComparisonDescription,
+    GenerateGoalComparison,
+    GenerateGoalComparisonDescription,
+    CopyComparisonDescription,
+    ClearOnlyHistory,
+    ClearOnlyHistoryDescription,
+    ClearAllTimes,
+    ClearAllTimesDescription,
+    CleanSumOfBest,
+    CleanSumOfBestDescription,
+    SetSegmentIcon,
+    RemoveSegmentIcon,
+    SetIcon,
+    RemoveIcon,
+    AddComparisonPrompt,
+    ComparisonAddError,
+    ImportComparisonPrompt,
+    GenerateGoalComparisonPrompt,
+    GenerateGoalComparisonError,
+    CopyComparisonPrompt,
+    CopyComparisonError,
+    NothingToCleanUp,
+    CleanPrompt,
+    Add,
+    Import,
+    Generate,
+    CopyAction,
+    ChooseGameIconTitle,
+    ChooseSegmentIconTitle,
+    NoGameIcon,
+    Current,
+    ComparisonNameInvalidOrExists,
+    Game,
+    GameName,
+    Category,
+    CategoryName,
+    StartTimerAt,
+    Attempts,
+    NewName,
+    ComparisonName,
+    NoSettingsAvailable,
+    HotkeyButtonTooltip,
+    Automatic,
+    Auto,
+    Left,
+    Center,
+    Style,
+    Weight,
+    Stretch,
+    Brightness,
+    Opacity,
+    Blur,
+    Normal,
+    Italic,
+    Oblique,
+    Thin,
+    ExtraLight,
+    Light,
+    SemiLight,
+    Medium,
+    SemiBold,
+    Bold,
+    ExtraBold,
+    Black,
+    ExtraBlack,
+    UltraCondensed,
+    ExtraCondensed,
+    Condensed,
+    SemiCondensed,
+    SemiExpanded,
+    Expanded,
+    ExtraExpanded,
+    UltraExpanded,
+    Transparent,
+    Plain,
+    Vertical,
+    Horizontal,
+    Alternating,
+    Image,
+    Seconds,
+    Tenths,
+    Hundredths,
+    Milliseconds,
+    Time,
+    Variable,
+    Empty,
+    ComparisonTime,
+    ComparisonSegmentTime,
+    DontUpdate,
+    DeltaOrSplitTime,
+    SegmentDelta,
+    SegmentDeltaOrSegmentTime,
+    OnStartingSegment,
+    Contextual,
+    OnEndingSegment,
+    FontFamilyPlaceholder,
+    GradientColor,
+    GradientSecondaryColor,
+    ListGradientPrimaryColor,
+    ListGradientSecondaryColor,
+    DeltaGradientPrimaryColor,
+    DeltaGradientSecondaryColor,
+    BackgroundPrimaryColor,
+    BackgroundSecondaryColor,
+    ChooseImage,
+    ChangeImage,
+    FailedToOpenImageTitle,
+    ChooseBackgroundImageTitle,
+    DeltaPlain,
+    DeltaVertical,
+    DeltaHorizontal,
+    SplitTime,
+    BestSegment,
+    SegmentName,
+    Icon,
+    IconDisplayModeHidden,
+    IconDisplayModeBothRows,
+    IconDisplayModeFirstRow,
+    CopySuffix,
+}
+
+/// Look up a label in exactly the supplied table, without observing UI or OS state.
+pub fn resolve(label: Label, lang: Lang) -> &'static str {
+    match lang {
+        Lang::BrazilianPortuguese => brazilian_portuguese::resolve(label),
+        Lang::ChineseSimplified => chinese_simplified::resolve(label),
+        Lang::ChineseTraditional => chinese_traditional::resolve(label),
+        Lang::Dutch => dutch::resolve(label),
+        Lang::French => french::resolve(label),
+        Lang::German => german::resolve(label),
+        Lang::Italian => italian::resolve(label),
+        Lang::Japanese => japanese::resolve(label),
+        Lang::Korean => korean::resolve(label),
+        Lang::Polish => polish::resolve(label),
+        Lang::Portuguese => portuguese::resolve(label),
+        Lang::Russian => russian::resolve(label),
+        Lang::Spanish => spanish::resolve(label),
+        Lang::English => english::resolve(label),
+    }
+}
+
+/// Project every standard editing action from the supplied resolved language.
+/// Resolving labels does not change the current application language or GUI context.
+pub fn text_input_context_menu_labels(
+    lang: Lang,
+) -> livesplit_gui::text_input::TextInputContextMenuLabels {
+    livesplit_gui::text_input::TextInputContextMenuLabels {
+        cut: resolve(Label::Cut, lang).to_owned(),
+        copy: resolve(Label::Copy, lang).to_owned(),
+        paste: resolve(Label::Paste, lang).to_owned(),
+        delete: resolve(Label::Delete, lang).to_owned(),
+        select_all: resolve(Label::SelectAll, lang).to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use livesplit_core::TimeSpan;
+
+    #[test]
+    fn language_choices_keep_automatic_separate_from_resolved_display_language() {
+        for &display_language in SUPPORTED_LANGUAGES {
+            let choices = dropdown_items_for(display_language);
+            assert_eq!(choices.len(), SUPPORTED_LANGUAGES.len() + 1);
+            assert_eq!(choices[0], resolve(Label::Automatic, display_language));
+            assert_eq!(dropdown_selected_index(None), Some(0));
+            assert!(dropdown_lang(Some(0)).is_none());
+            for (index, &selected_language) in SUPPORTED_LANGUAGES.iter().enumerate() {
+                let selected_index = Some(index + 1);
+                assert_eq!(choices[index + 1], selected_language.name());
+                assert_eq!(
+                    dropdown_selected_index(Some(selected_language)),
+                    selected_index
+                );
+                assert_eq!(
+                    get_locale_opt(dropdown_lang(selected_index)),
+                    Some(locale(selected_language))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn file_filter_templates_preserve_the_format_placeholder_in_every_language() {
+        for &lang in SUPPORTED_LANGUAGES {
+            let template = resolve(Label::FileTypePattern, lang);
+            assert_eq!(
+                template.matches("{type}").count(),
+                1,
+                "{}: {template}",
+                locale(lang)
+            );
+            assert!(!template.replace("{type}", "").contains(['{', '}']));
+        }
+    }
+
+    #[test]
+    fn automatic_test_locale_is_english() {
+        let automatic = AutomaticLanguage::new(|| language_from_locale(Some("en")));
+        assert_eq!(locale(automatic.resolve(None)), "en");
+        assert_eq!(locale(automatic.resolve(None)), "en");
+        assert_eq!(
+            resolve(Label::CreateGroup, automatic.resolve(None)),
+            "Create Group"
+        );
+        assert_eq!(
+            TimeSpan::parse_opt_with_lang("12.5", automatic.resolve(None)).unwrap(),
+            Some(TimeSpan::from_seconds(12.5))
+        );
+    }
+
+    #[test]
+    fn explicit_locale_still_controls_labels_and_decimal_parsing() {
+        assert_eq!(
+            resolve(Label::CreateGroup, Lang::German),
+            "Gruppe erstellen"
+        );
+        assert_eq!(
+            TimeSpan::parse_opt_with_lang("12,5", Lang::German).unwrap(),
+            Some(TimeSpan::from_seconds(12.5))
+        );
+        assert!(TimeSpan::parse_opt_with_lang("12.5", Lang::German).is_err());
+    }
+}

@@ -1,0 +1,420 @@
+//! Timer command adapters, deferred main-window commands and reset completion.
+//!
+//! Immediate timer mutations retain their command-sink semantics; application
+//! workflows drain queued commands on the UI thread. Queue clones share one
+//! originating wake target, bound once after runtime startup. Publish commands
+//! and release the queue lock before notifying; workers never access UI state.
+
+use std::{
+    borrow::Cow,
+    future::{Ready, ready},
+    pin::Pin,
+    sync::{
+        Arc, Mutex, OnceLock, RwLockReadGuard,
+        atomic::{AtomicBool, Ordering},
+    },
+    task::{Context, Poll, Waker},
+};
+
+use livesplit_core::{
+    SharedTimer, StoredAutoSplitterSettings, TimeSpan, Timer, TimingMethod,
+    event::{self, CommandSink, TimerQuery},
+};
+use livesplit_gui::WakeHandle;
+
+#[derive(Default)]
+struct ResetCompletionState {
+    result: Option<event::Result>,
+    waker: Option<Waker>,
+}
+
+#[derive(Clone, Default)]
+pub struct ResetRequestCompletion(Arc<Mutex<ResetCompletionState>>);
+
+#[derive(Clone, Default)]
+pub struct MainWindowCommandBlocker(Arc<AtomicBool>);
+
+impl MainWindowCommandBlocker {
+    pub fn set_blocked(&self, blocked: bool) {
+        self.0.store(blocked, Ordering::Relaxed);
+    }
+
+    pub fn is_blocked(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+impl ResetRequestCompletion {
+    pub fn complete(&self, result: event::Result) {
+        if let Ok(mut state) = self.0.lock()
+            && state.result.is_none()
+        {
+            state.result = Some(result);
+            if let Some(waker) = state.waker.take() {
+                waker.wake();
+            }
+        }
+    }
+}
+
+impl Future for ResetRequestCompletion {
+    type Output = event::Result;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let mut state = self
+            .0
+            .lock()
+            .expect("reset completion lock should not be poisoned");
+        if let Some(result) = state.result.take() {
+            Poll::Ready(result)
+        } else {
+            state.waker = Some(cx.waker().clone());
+            Poll::Pending
+        }
+    }
+}
+
+#[derive(Clone)]
+pub enum PendingMainWindowCommand {
+    Reset {
+        save_attempt: Option<bool>,
+        completion: ResetRequestCompletion,
+    },
+    PreviousComparison,
+    NextComparison,
+    SetComparison(String),
+    ToggleTimingMethod,
+    SetTimingMethod(TimingMethod),
+}
+
+#[derive(Clone, Default)]
+pub struct PendingMainWindowCommandQueue(Arc<PendingMainWindowCommands>);
+
+#[derive(Default)]
+struct PendingMainWindowCommands {
+    commands: Mutex<Vec<PendingMainWindowCommand>>,
+    // The queue exists before the event loop. Bind its target once rather than
+    // redirecting late producers when another application starts. This cell is
+    // instance-owned and never stores widget state or a background executor.
+    wake: OnceLock<WakeHandle>,
+}
+
+impl PendingMainWindowCommandQueue {
+    /// Attach the originating runtime and notify any commands queued at startup.
+    /// Rebinding is rejected so retained producers cannot target another loop.
+    pub fn bind_wake(&self, wake: WakeHandle) {
+        if self.0.wake.set(wake.clone()).is_err() {
+            eprintln!("Main-window command queue already has a runtime wake target");
+            return;
+        }
+        let needs_wake = match self.0.commands.lock() {
+            Ok(commands) => !commands.is_empty(),
+            Err(error) => {
+                eprintln!("Failed to inspect startup main-window commands: {error}");
+                // Also notify the consumer on failure so it can report its own
+                // failed drain rather than silently leaving the queue asleep.
+                true
+            }
+        };
+        // Publish the target before checking the queue: a racing push either
+        // appears in this check or sees the installed handle itself. Both paths
+        // release the command lock before invoking a possibly reentrant effect.
+        if needs_wake {
+            wake.wake();
+        }
+    }
+
+    pub fn push(&self, command: PendingMainWindowCommand) {
+        match self.0.commands.lock() {
+            Ok(mut commands) => commands.push(command),
+            Err(error) => eprintln!("Failed to queue a main-window command: {error}"),
+        }
+        if let Some(wake) = self.0.wake.get() {
+            wake.wake();
+        }
+    }
+
+    pub fn drain(&self) -> Vec<PendingMainWindowCommand> {
+        match self.0.commands.lock() {
+            Ok(mut commands) => commands.drain(..).collect(),
+            Err(error) => {
+                eprintln!("Failed to drain main-window commands: {error}");
+                Vec::new()
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod queue_tests;
+
+#[derive(Clone)]
+pub struct MainWindowCommandSink {
+    timer: SharedTimer,
+    pending_commands: PendingMainWindowCommandQueue,
+    command_blocker: MainWindowCommandBlocker,
+    activation_blocker: Option<MainWindowCommandBlocker>,
+    the_run: crate::the_run::TheRunIntegration,
+}
+
+impl MainWindowCommandSink {
+    pub fn new(
+        timer: SharedTimer,
+        pending_commands: PendingMainWindowCommandQueue,
+        command_blocker: MainWindowCommandBlocker,
+    ) -> Self {
+        Self {
+            timer,
+            pending_commands,
+            command_blocker,
+            activation_blocker: None,
+            the_run: crate::the_run::TheRunIntegration::default(),
+        }
+    }
+
+    pub fn the_run(&self) -> &crate::the_run::TheRunIntegration {
+        &self.the_run
+    }
+
+    /// A separately gated sink for a candidate runtime. Its lifetime is
+    /// independent of dialog blocking: closing an editor must not inadvertently
+    /// enable a module whose background compilation was cancelled.
+    pub fn deferred(&self) -> (Self, MainWindowCommandBlocker) {
+        let blocker = MainWindowCommandBlocker::default();
+        blocker.set_blocked(true);
+        let mut sink = self.clone();
+        sink.activation_blocker = Some(blocker.clone());
+        (sink, blocker)
+    }
+
+    fn is_blocked(&self) -> bool {
+        self.command_blocker.is_blocked()
+            || self
+                .activation_blocker
+                .as_ref()
+                .is_some_and(MainWindowCommandBlocker::is_blocked)
+    }
+
+    fn ready_timer_command(
+        &self,
+        action: impl FnOnce(&mut Timer) -> event::Result,
+    ) -> Ready<event::Result> {
+        // CommandSink futures are allowed to be dropped immediately by callers
+        // such as hotkeys or the auto splitter. The timer mutation therefore
+        // needs to happen before we hand the future back, otherwise dropping
+        // the future would silently drop the command as well.
+        let result = if self.is_blocked() {
+            Err(event::Error::Busy)
+        } else {
+            let mut timer = self.timer.write().unwrap();
+            let result = action(&mut timer);
+            if let Ok(event) = result {
+                self.the_run.handle_event(event, &timer);
+            }
+            result
+        };
+        ready(result)
+    }
+
+    fn ready_pending_command(
+        &self,
+        command: PendingMainWindowCommand,
+        event: event::Event,
+    ) -> Ready<event::Result> {
+        let result = if self.is_blocked() {
+            Err(event::Error::Busy)
+        } else {
+            self.pending_commands.push(command);
+            Ok(event)
+        };
+        ready(result)
+    }
+}
+
+impl CommandSink for MainWindowCommandSink {
+    fn start(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::start)
+    }
+
+    fn split(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::split)
+    }
+
+    fn split_or_start(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::split_or_start)
+    }
+
+    fn reset(&self, save_attempt: Option<bool>) -> impl Future<Output = event::Result> + 'static {
+        let completion = ResetRequestCompletion::default();
+        if self.is_blocked() {
+            completion.complete(Err(event::Error::Busy));
+        } else {
+            // Reset has to go back through the app workflow so dialogs such as
+            // "Update Times?" can run before the timer is actually modified.
+            self.pending_commands.push(PendingMainWindowCommand::Reset {
+                save_attempt,
+                completion: completion.clone(),
+            });
+        }
+        completion
+    }
+
+    fn undo_split(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::undo_split)
+    }
+
+    fn skip_split(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::skip_split)
+    }
+
+    fn toggle_pause_or_start(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::toggle_pause_or_start)
+    }
+
+    fn pause(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::pause)
+    }
+
+    fn resume(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::resume)
+    }
+
+    fn undo_all_pauses(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::undo_all_pauses)
+    }
+
+    fn switch_to_previous_comparison(&self) -> impl Future<Output = event::Result> + 'static {
+        // Comparison and timing-method changes also flow through the app so the
+        // config stays in sync no matter whether they came from a menu or a hotkey.
+        self.ready_pending_command(
+            PendingMainWindowCommand::PreviousComparison,
+            event::Event::ComparisonChanged,
+        )
+    }
+
+    fn switch_to_next_comparison(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_pending_command(
+            PendingMainWindowCommand::NextComparison,
+            event::Event::ComparisonChanged,
+        )
+    }
+
+    fn set_current_comparison(
+        &self,
+        comparison: Cow<str>,
+    ) -> impl Future<Output = event::Result> + 'static {
+        self.ready_pending_command(
+            PendingMainWindowCommand::SetComparison(comparison.into_owned()),
+            event::Event::ComparisonChanged,
+        )
+    }
+
+    fn toggle_timing_method(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_pending_command(
+            PendingMainWindowCommand::ToggleTimingMethod,
+            event::Event::TimingMethodChanged,
+        )
+    }
+
+    fn set_current_timing_method(
+        &self,
+        method: TimingMethod,
+    ) -> impl Future<Output = event::Result> + 'static {
+        self.ready_pending_command(
+            PendingMainWindowCommand::SetTimingMethod(method),
+            event::Event::TimingMethodChanged,
+        )
+    }
+
+    fn initialize_game_time(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::initialize_game_time)
+    }
+
+    fn set_game_time(&self, time: TimeSpan) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(|timer| timer.set_game_time(time))
+    }
+
+    fn pause_game_time(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::pause_game_time)
+    }
+
+    fn resume_game_time(&self) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(Timer::resume_game_time)
+    }
+
+    fn set_loading_times(&self, time: TimeSpan) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(|timer| timer.set_loading_times(time))
+    }
+
+    fn set_custom_variable(
+        &self,
+        name: Cow<str>,
+        value: Cow<str>,
+    ) -> impl Future<Output = event::Result> + 'static {
+        let name = name.into_owned();
+        let value = value.into_owned();
+        self.ready_timer_command(|timer| {
+            timer.set_custom_variable(name, value);
+            Ok(event::Event::CustomVariableSet)
+        })
+    }
+
+    fn set_auto_splitter_settings(
+        &self,
+        settings: StoredAutoSplitterSettings,
+    ) -> impl Future<Output = event::Result> + 'static {
+        self.ready_timer_command(move |timer| {
+            timer.set_stored_auto_splitter_settings(&settings);
+            Ok(event::Event::AutoSplitterSettingsChanged)
+        })
+    }
+}
+
+impl TimerQuery for MainWindowCommandSink {
+    type Guard<'a> = RwLockReadGuard<'a, Timer>;
+
+    fn get_timer(&self) -> Self::Guard<'_> {
+        self.timer
+            .read()
+            .expect("timer lock should not be poisoned")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_candidate_stays_blocked_when_the_editor_closes() {
+        let mut run = livesplit_core::Run::new();
+        run.push_segment(livesplit_core::Segment::new("Test"));
+        let timer = Timer::new(run).unwrap().into_shared();
+        let dialogs = MainWindowCommandBlocker::default();
+        let sink = MainWindowCommandSink::new(
+            timer.clone(),
+            PendingMainWindowCommandQueue::default(),
+            dialogs.clone(),
+        );
+        let (candidate, activation) = sink.deferred();
+        dialogs.set_blocked(true);
+        dialogs.set_blocked(false);
+        drop(candidate.start());
+        assert_eq!(
+            timer.read().unwrap().current_phase(),
+            livesplit_core::TimerPhase::NotRunning
+        );
+        activation.set_blocked(false);
+        dialogs.set_blocked(true);
+        drop(candidate.start());
+        assert_eq!(
+            timer.read().unwrap().current_phase(),
+            livesplit_core::TimerPhase::NotRunning
+        );
+        dialogs.set_blocked(false);
+        drop(candidate.start());
+        assert_eq!(
+            timer.read().unwrap().current_phase(),
+            livesplit_core::TimerPhase::Running
+        );
+    }
+}

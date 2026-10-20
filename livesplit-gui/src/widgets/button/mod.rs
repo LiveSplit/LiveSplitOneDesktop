@@ -1,0 +1,772 @@
+//! Button interaction, accessibility, layout and painting.
+//!
+//! Callers supply content and style data. Palette policy and the shared style
+//! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
+
+pub use crate::style_model::{ButtonColors, ButtonStyle};
+
+use std::{cell::RefCell, rc::Rc};
+
+use crate::FontContext;
+use accesskit::{Action, ActionRequest, Node, NodeId, Role};
+use skia_safe::{Canvas, Color, Paint, Point, Rect};
+use winit::{
+    cursor::CursorIcon,
+    event::{ElementState, MouseButton},
+    keyboard::{Key, NamedKey},
+};
+
+use crate::{
+    AccessibilityBuilder,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect},
+};
+
+use super::{
+    Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+    text::{build_paragraph_aligned, measure_text},
+};
+
+pub trait ButtonData {
+    fn label(&self) -> &str;
+}
+
+pub struct ButtonEnabledHandle(Rc<RefCell<bool>>);
+
+impl Clone for ButtonEnabledHandle {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl ButtonEnabledHandle {
+    pub fn new(enabled: bool) -> Self {
+        Self(Rc::new(RefCell::new(enabled)))
+    }
+
+    pub fn get(&self) -> bool {
+        *self.0.borrow()
+    }
+
+    pub fn set(&self, enabled: bool) -> bool {
+        let mut current = self.0.borrow_mut();
+        if *current == enabled {
+            return false;
+        }
+        *current = enabled;
+        true
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct ButtonVisualState {
+    pub hovered: bool,
+    pub pressed: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct ButtonProps<'a> {
+    pub label: &'a str,
+    pub rect: Rect,
+    pub state: ButtonVisualState,
+    pub enabled: bool,
+    pub focused: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct ButtonLayout {
+    rect: Rect,
+}
+
+impl ButtonLayout {
+    pub fn rect(&self) -> Rect {
+        self.rect
+    }
+
+    pub fn contains(&self, point: Point) -> bool {
+        point.x >= self.rect.left
+            && point.x <= self.rect.right
+            && point.y >= self.rect.top
+            && point.y <= self.rect.bottom
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct ButtonResponse {
+    pub changed: bool,
+    pub clicked: bool,
+}
+
+pub struct ButtonWidget<T> {
+    data: T,
+    style: ButtonStyle,
+    content: Option<Box<dyn Widget<T>>>,
+    layout: Option<ButtonLayout>,
+    cursor_position: Point,
+    enabled: bool,
+    enabled_handle: Option<ButtonEnabledHandle>,
+    hovered: bool,
+    pressed: bool,
+    focused: bool,
+    focus_visible: bool,
+    wrap_label: bool,
+    opens_menu: bool,
+}
+
+impl<T> ButtonWidget<T> {
+    pub fn with_style(data: T, style: ButtonStyle) -> Self {
+        Self {
+            data,
+            style,
+            content: None,
+            layout: None,
+            cursor_position: Point::new(0.0, 0.0),
+            enabled: true,
+            enabled_handle: None,
+            hovered: false,
+            pressed: false,
+            focused: false,
+            focus_visible: false,
+            wrap_label: false,
+            opens_menu: false,
+        }
+    }
+
+    pub fn with_enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        if !enabled {
+            self.hovered = false;
+            self.pressed = false;
+            self.focused = false;
+            self.focus_visible = false;
+        }
+        self
+    }
+
+    pub fn with_enabled_handle(mut self, enabled_handle: ButtonEnabledHandle) -> Self {
+        self.enabled_handle = Some(enabled_handle);
+        self
+    }
+
+    pub fn with_content<W>(mut self, content: W) -> Self
+    where
+        W: Widget<T> + 'static,
+    {
+        self.content = Some(Box::new(content));
+        self
+    }
+
+    /// Wrap the current label within the measured width and grow vertically to
+    /// fit it. Each line is centered; padding, enabled colors and the accessible
+    /// name still come from the button. Custom content owns its own text layout.
+    ///
+    /// This is opt-in because unconstrained buttons retain their intrinsic width.
+    /// A fixed-width action column can instead accommodate longer translations
+    /// without widening neighboring controls or clipping a second line.
+    pub fn wrap_label(mut self) -> Self {
+        self.wrap_label = true;
+        self
+    }
+
+    /// A focused menu button treats the platform context-menu request as its
+    /// ordinary activation. Opt-in keeps destructive/plain buttons unaffected.
+    pub fn opens_menu(mut self) -> Self {
+        self.opens_menu = true;
+        self
+    }
+
+    pub fn data(&self) -> &T {
+        &self.data
+    }
+
+    fn is_enabled(&self) -> bool {
+        self.enabled_handle
+            .as_ref()
+            .map_or(self.enabled, ButtonEnabledHandle::get)
+    }
+
+    fn sync_enabled_state(&mut self) -> bool {
+        if self.is_enabled() {
+            return false;
+        }
+
+        let changed = self.hovered || self.pressed || self.focused || self.focus_visible;
+        self.hovered = false;
+        self.pressed = false;
+        self.focused = false;
+        self.focus_visible = false;
+        changed
+    }
+
+    pub fn visual_state(&self) -> ButtonVisualState {
+        ButtonVisualState {
+            hovered: self.hovered || self.focus_visible,
+            pressed: self.pressed && self.hovered,
+        }
+    }
+
+    pub fn style(&self) -> &ButtonStyle {
+        &self.style
+    }
+
+    pub fn sync_hover(&mut self, layout: Option<&ButtonLayout>, point: Point) -> bool {
+        let hovered = layout.is_some_and(|layout| layout.contains(point));
+        let changed = self.hovered != hovered;
+        self.hovered = hovered;
+        changed
+    }
+
+    pub fn handle_mouse_input(
+        &mut self,
+        layout: Option<&ButtonLayout>,
+        point: Point,
+        state: ElementState,
+        button: MouseButton,
+    ) -> ButtonResponse {
+        if button != MouseButton::Left {
+            return ButtonResponse::default();
+        }
+
+        let hovered = layout.is_some_and(|layout| layout.contains(point));
+
+        match state {
+            ElementState::Pressed => {
+                let changed = self.hovered != hovered || self.pressed != hovered;
+                self.hovered = hovered;
+                self.pressed = hovered;
+                ButtonResponse {
+                    changed,
+                    clicked: false,
+                }
+            }
+            ElementState::Released => {
+                let clicked = self.pressed && hovered;
+                let changed = self.hovered != hovered || self.pressed;
+                self.hovered = hovered;
+                self.pressed = false;
+                ButtonResponse { changed, clicked }
+            }
+        }
+    }
+}
+
+impl<T> Widget<T> for ButtonWidget<T>
+where
+    T: ButtonData + Clone,
+{
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<T> {
+        let enabled = self.is_enabled();
+        match event {
+            WidgetEvent::Focused(focused) => {
+                if !enabled {
+                    let changed =
+                        self.focused || self.focus_visible || self.pressed || self.hovered;
+                    self.focused = false;
+                    self.focus_visible = false;
+                    self.pressed = false;
+                    self.hovered = false;
+                    return WidgetUpdate::redraw_if(changed);
+                }
+                if !focused {
+                    let changed = self.focused || self.focus_visible || self.pressed;
+                    self.focused = false;
+                    self.focus_visible = false;
+                    self.pressed = false;
+                    return WidgetUpdate::redraw_if(changed);
+                }
+                WidgetUpdate::none()
+            }
+            WidgetEvent::CursorMoved { position, .. }
+            | WidgetEvent::PointerPosition { position } => {
+                self.cursor_position = position;
+                if !enabled {
+                    let changed = self.hovered || self.pressed;
+                    self.hovered = false;
+                    self.pressed = false;
+                    return WidgetUpdate::redraw_if(changed);
+                }
+                let layout = self.layout;
+                WidgetUpdate::redraw_if(self.sync_hover(layout.as_ref(), position))
+            }
+            WidgetEvent::CursorLeft => {
+                self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
+                let changed = self.hovered || self.pressed;
+                self.hovered = false;
+                self.pressed = false;
+                WidgetUpdate::redraw_if(changed)
+            }
+            WidgetEvent::MouseInput {
+                state,
+                button,
+                position,
+                ..
+            } => {
+                self.cursor_position =
+                    position.unwrap_or(Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY));
+                if !enabled {
+                    let changed = self.hovered || self.pressed || self.focus_visible;
+                    self.hovered = false;
+                    self.pressed = false;
+                    self.focus_visible = false;
+                    return WidgetUpdate::redraw_if(changed);
+                }
+                let layout = self.layout;
+                let response =
+                    self.handle_mouse_input(layout.as_ref(), self.cursor_position, state, button);
+                if state == ElementState::Pressed {
+                    self.focused = self.hovered;
+                    self.focus_visible = false;
+                }
+                if response.clicked {
+                    self.focused = true;
+                    self.focus_visible = false;
+                    WidgetUpdate::redraw_with(self.data.clone())
+                } else {
+                    WidgetUpdate::redraw_if(response.changed || state == ElementState::Pressed)
+                }
+            }
+            WidgetEvent::KeyboardInput(event)
+                if enabled
+                    && self.focused
+                    && event.state == ElementState::Pressed
+                    && is_activation_key(event.logical_key.as_ref()) =>
+            {
+                self.pressed = false;
+                WidgetUpdate::redraw_with(self.data.clone())
+            }
+            WidgetEvent::ContextMenu { .. } if enabled && self.focused && self.opens_menu => {
+                WidgetUpdate::redraw_with(self.data.clone())
+            }
+            _ => WidgetUpdate::none(),
+        }
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        let Some(layout) = self.layout else {
+            return;
+        };
+        if !is_accessible_rect(layout.rect()) {
+            return;
+        }
+
+        let mut node = Node::new(Role::Button);
+        node.set_label(self.data.label());
+        node.set_bounds(rect_to_accesskit(layout.rect()));
+        if self.opens_menu {
+            node.set_has_popup(accesskit::HasPopup::Menu);
+        }
+        if self.is_enabled() {
+            node.add_action(Action::Click);
+            node.add_action(Action::Focus);
+        }
+        let node_id = builder.push_node(path, node, Vec::new());
+        if self.is_enabled() && self.focused {
+            builder.set_focus(node_id);
+        }
+        nodes.push(node_id);
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<T> {
+        if !self.is_enabled() {
+            return WidgetUpdate::none();
+        }
+        if !path.is_empty() {
+            return WidgetUpdate::none();
+        }
+
+        match request.action {
+            Action::Click => WidgetUpdate::redraw_with(self.data.clone()),
+            Action::Focus => {
+                let changed = !self.focused || !self.focus_visible;
+                self.focused = true;
+                self.focus_visible = true;
+                self.pressed = false;
+                WidgetUpdate::redraw_if(changed)
+            }
+            Action::Blur => {
+                let changed = self.focused || self.focus_visible || self.pressed;
+                self.focused = false;
+                self.focus_visible = false;
+                self.pressed = false;
+                WidgetUpdate::redraw_if(changed)
+            }
+            _ => WidgetUpdate::none(),
+        }
+    }
+
+    fn has_focus(&self) -> bool {
+        self.is_enabled() && self.focused
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        let changed = self.focused || self.focus_visible || self.pressed;
+        self.focused = false;
+        self.focus_visible = false;
+        self.pressed = false;
+        changed
+    }
+
+    fn focus_first(&mut self) -> bool {
+        if !self.is_enabled() {
+            return false;
+        }
+        let changed = !self.focused || !self.focus_visible;
+        self.focused = true;
+        self.focus_visible = true;
+        self.pressed = false;
+        changed
+    }
+
+    fn focus_last(&mut self) -> bool {
+        if !self.is_enabled() {
+            return false;
+        }
+        let changed = !self.focused || !self.focus_visible;
+        self.focused = true;
+        self.focus_visible = true;
+        self.pressed = false;
+        changed
+    }
+
+    fn measure(
+        &mut self,
+        fonts: &FontContext,
+        available_width: f32,
+    ) -> crate::GuiResult<WidgetMeasure> {
+        let _ = self.sync_enabled_state();
+        if let Some(content) = self.content.as_mut() {
+            let content_width = (available_width - self.style.padding_x * 2.0).max(0.0);
+            let measure = content.measure(fonts, content_width)?;
+            Ok(WidgetMeasure {
+                width: (measure.width + self.style.padding_x * 2.0).max(self.style.min_width),
+                height: (measure.height + self.style.padding_y * 2.0).max(self.style.min_height),
+            })
+        } else {
+            Ok(measure_button_with_width(
+                fonts,
+                &self.style,
+                self.data.label(),
+                self.wrap_label.then_some(available_width),
+            ))
+        }
+    }
+
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
+        let _ = self.sync_enabled_state();
+        self.layout = Some(ButtonLayout { rect });
+
+        if let Some(content) = self.content.as_mut() {
+            let content_bounds = Rect::from_xywh(
+                rect.left + self.style.padding_x,
+                rect.top + self.style.padding_y,
+                (rect.width() - self.style.padding_x * 2.0).max(0.0),
+                (rect.height() - self.style.padding_y * 2.0).max(0.0),
+            );
+            let measure = content.measure(fonts, content_bounds.width())?;
+            let content_width = measure.width.min(content_bounds.width()).max(0.0);
+            let content_height = measure.height.min(content_bounds.height()).max(0.0);
+            let content_rect = Rect::from_xywh(
+                content_bounds.left + ((content_bounds.width() - content_width) * 0.5).max(0.0),
+                content_bounds.top + ((content_bounds.height() - content_height) * 0.5).max(0.0),
+                content_width,
+                content_height,
+            );
+            content.layout(fonts, content_rect)?;
+        }
+
+        Ok(())
+    }
+
+    fn draw(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        _caret_visible: bool,
+    ) -> crate::GuiResult<()> {
+        let _ = self.sync_enabled_state();
+        if let Some(layout) = self.layout {
+            let props = ButtonProps {
+                label: self.data.label(),
+                rect: layout.rect(),
+                state: self.visual_state(),
+                enabled: self.is_enabled(),
+                focused: self.focus_visible,
+            };
+
+            if let Some(content) = self.content.as_mut() {
+                self.layout = Some(draw_button_background(canvas, &self.style, props));
+                content.draw(canvas, fonts, false)?;
+            } else {
+                self.layout = Some(draw_button_with_wrapping(
+                    canvas,
+                    fonts,
+                    &self.style,
+                    props,
+                    self.wrap_label,
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.layout
+            .filter(|_| self.focused)
+            .map(|layout| layout.rect())
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        if self.is_enabled()
+            && self
+                .layout
+                .as_ref()
+                .is_some_and(|layout| layout.contains(self.cursor_position))
+        {
+            CursorIcon::Pointer
+        } else {
+            CursorIcon::Default
+        }
+    }
+}
+
+pub fn draw_button(
+    canvas: &Canvas,
+    fonts: &FontContext,
+    style: &ButtonStyle,
+    props: ButtonProps<'_>,
+) -> ButtonLayout {
+    draw_button_with_wrapping(canvas, fonts, style, props, false)
+}
+
+fn draw_button_with_wrapping(
+    canvas: &Canvas,
+    fonts: &FontContext,
+    style: &ButtonStyle,
+    props: ButtonProps<'_>,
+    wrap_label: bool,
+) -> ButtonLayout {
+    let layout = draw_button_background(canvas, style, props);
+
+    let paragraph = build_paragraph_aligned(
+        fonts,
+        props.label,
+        style.font_size,
+        style.font_families,
+        if props.enabled {
+            style.colors.text
+        } else {
+            style.colors.disabled_text
+        },
+        (props.rect.width() - style.padding_x * 2.0).max(1.0),
+        false,
+        false,
+        if wrap_label {
+            skia_safe::textlayout::TextAlign::Center
+        } else {
+            skia_safe::textlayout::TextAlign::Left
+        },
+    );
+    let text_x = props.rect.left
+        + style.padding_x
+        + if wrap_label {
+            0.0
+        } else {
+            (((props.rect.width() - style.padding_x * 2.0) - paragraph.longest_line()) * 0.5)
+                .max(0.0)
+        };
+    let text_y = props.rect.top + ((props.rect.height() - paragraph.height()) * 0.5).max(0.0);
+    paragraph.paint(canvas, Point::new(text_x, text_y));
+
+    layout
+}
+
+fn draw_button_background(
+    canvas: &Canvas,
+    style: &ButtonStyle,
+    props: ButtonProps<'_>,
+) -> ButtonLayout {
+    let (fill_top, fill_bottom) = if !props.enabled {
+        (
+            style.colors.disabled_fill_top,
+            style.colors.disabled_fill_bottom,
+        )
+    } else if props.state.pressed {
+        (
+            style.colors.pressed_fill_top,
+            style.colors.pressed_fill_bottom,
+        )
+    } else if props.state.hovered {
+        (style.colors.hover_fill_top, style.colors.hover_fill_bottom)
+    } else {
+        (style.colors.fill_top, style.colors.fill_bottom)
+    };
+
+    draw_vertical_gradient_rounded(
+        canvas,
+        props.rect,
+        style.border_radius,
+        fill_top,
+        fill_bottom,
+    );
+
+    let mut border = Paint::default();
+    border.set_anti_alias(true);
+    border.set_style(skia_safe::paint::Style::Stroke);
+    border.set_stroke_width(if props.focused {
+        style.focused_border_width
+    } else {
+        style.border_width
+    });
+    border.set_color(if props.focused {
+        style.colors.focused_border
+    } else {
+        style.colors.border
+    });
+    draw_round_rect_stroke(
+        canvas,
+        props.rect,
+        style.border_radius,
+        if props.focused {
+            style.focused_border_width
+        } else {
+            style.border_width
+        },
+        &border,
+    );
+
+    ButtonLayout { rect: props.rect }
+}
+
+fn draw_vertical_gradient_rounded(
+    canvas: &Canvas,
+    rect: Rect,
+    radius: f32,
+    top: Color,
+    bottom: Color,
+) {
+    let save_count = canvas.save();
+    canvas.clip_rrect(
+        skia_safe::RRect::new_rect_xy(rect, radius, radius),
+        None,
+        true,
+    );
+    draw_vertical_gradient_rect(canvas, rect, top, bottom);
+    canvas.restore_to_count(save_count);
+}
+
+pub fn measure_button(fonts: &FontContext, style: &ButtonStyle, label: &str) -> WidgetMeasure {
+    measure_button_with_width(fonts, style, label, None)
+}
+
+fn measure_button_with_width(
+    fonts: &FontContext,
+    style: &ButtonStyle,
+    label: &str,
+    width: Option<f32>,
+) -> WidgetMeasure {
+    let text = measure_text(
+        fonts,
+        label,
+        style.font_size,
+        style.font_families,
+        width.map_or(100_000.0, |width| (width - style.padding_x * 2.0).max(1.0)),
+        false,
+        false,
+    );
+
+    WidgetMeasure {
+        width: (text.width + style.padding_x * 2.0).max(style.min_width),
+        height: (text.height + style.padding_y * 2.0).max(style.min_height),
+    }
+}
+
+fn is_activation_key(key: Key<&str>) -> bool {
+    matches!(key, Key::Named(NamedKey::Enter) | Key::Character(" "))
+}
+
+#[cfg(test)]
+mod wrapping_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widgets::RenderState;
+    use winit::cursor::CursorIcon;
+
+    #[derive(Clone)]
+    struct Action;
+    impl ButtonData for Action {
+        fn label(&self) -> &str {
+            "Test"
+        }
+    }
+
+    #[test]
+    fn render_restores_hover_after_replacement_and_enable_changes() {
+        let fonts = FontContext::new(skia_safe::FontMgr::new());
+        let mut surface = skia_safe::surfaces::raster_n32_premul((160, 40)).unwrap();
+        let enabled = ButtonEnabledHandle::new(true);
+        let frame = RenderState {
+            pointer_position: Some(Point::new(80.0, 20.0)),
+            caret_visible: false,
+        };
+        for _ in 0..3 {
+            // No CursorMoved is sent, just as when an async completion replaces
+            // Activate with Deactivate beneath a stationary mouse.
+            let mut button =
+                ButtonWidget::with_style(Action, crate::theme::Appearance::Dark.button_style())
+                    .with_enabled_handle(enabled.clone());
+            assert!(!button.visual_state().hovered);
+            button
+                .render(surface.canvas(), &fonts, 160.0, 40.0, frame)
+                .unwrap();
+            assert!(button.visual_state().hovered);
+            assert_eq!(button.cursor_icon(), CursorIcon::Pointer);
+            enabled.set(false);
+            button
+                .render(surface.canvas(), &fonts, 160.0, 40.0, frame)
+                .unwrap();
+            assert!(!button.visual_state().hovered);
+            enabled.set(true);
+            button
+                .render(surface.canvas(), &fonts, 160.0, 40.0, frame)
+                .unwrap();
+            assert!(button.visual_state().hovered);
+            // Leaving must clear both the highlight and the hand cursor.
+            button
+                .render(
+                    surface.canvas(),
+                    &fonts,
+                    160.0,
+                    40.0,
+                    RenderState::default(),
+                )
+                .unwrap();
+            assert!(!button.visual_state().hovered);
+            assert_eq!(button.cursor_icon(), CursorIcon::Default);
+        }
+    }
+}
+
+#[cfg(test)]
+mod drawing_tests {
+    //! Golden-pixel check for this control's gradient painting.
+    #[test]
+    fn vertical_gradient_matches_raster_baseline() -> std::io::Result<()> {
+        crate::drawing::tests::assert_gradient_pixels(
+            |canvas, rect, top, bottom, _| {
+                super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
+            },
+            true,
+        )
+    }
+}

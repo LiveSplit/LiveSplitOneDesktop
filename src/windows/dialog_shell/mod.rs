@@ -1,0 +1,270 @@
+//! Shared dialog-window definition, presentation and activation routing.
+//!
+//! Content supplies its retained scaffold, title and typed responses; application
+//! workflows own their effects and the runtime owns native windows. Callers keep
+//! content on the UI thread, provide unique owner/key identities and choose focus
+//! and activation policy explicitly. Keyboard/button activation is guarded where
+//! requested, while accessibility actions retain their immediate response path.
+
+use std::{
+    borrow::Cow,
+    time::{Duration, Instant},
+};
+
+use livesplit_gui::{
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
+    WindowDefinition, WindowKey,
+    accesskit::ActionRequest,
+    skia_safe::{Canvas, Rect},
+    widgets::{DialogScaffold, Widget, WidgetEvent, WidgetUpdate},
+    winit::{
+        cursor::CursorIcon,
+        dpi::LogicalSize,
+        event::ElementState,
+        keyboard::{Key, NamedKey},
+        window::{Theme, WindowAttributes},
+    },
+};
+
+use super::{WindowContent, WindowWidget, with_main_window_icon};
+
+// Ignore the opening key/click for the established 150 ms interval. This prevents
+// a reset/confirmation shortcut from immediately accepting its new dialog too.
+const INITIAL_ACTIVATION_SUPPRESSION: Duration = Duration::from_millis(150);
+
+#[cfg(test)]
+mod tests;
+
+/// Content-specific title and responses, independent of native window resources.
+/// An absent default/cancel response leaves the event with the retained scaffold.
+pub trait DialogContent {
+    type Action: 'static;
+    type Command;
+
+    fn title(&self) -> Cow<'_, str>;
+    fn default_command(&self, key: WindowKey) -> Option<Self::Command>;
+    fn cancel_command(&self, key: WindowKey) -> Option<Self::Command>;
+    fn activate(&self, key: WindowKey, action: Self::Action) -> WidgetUpdate<Self::Command>;
+}
+
+#[derive(Clone, Copy)]
+pub struct DialogGeometry {
+    pub initial: LogicalSize<f64>,
+    pub minimum: LogicalSize<f64>,
+}
+
+pub enum InitialFocus {
+    First,
+    Last,
+}
+
+pub enum ActivationPolicy {
+    Guarded,
+    Immediate,
+}
+
+pub struct DialogInteraction {
+    pub focus: InitialFocus,
+    pub activation: ActivationPolicy,
+}
+
+enum ActivationGate {
+    Guarded { opened_at: Instant },
+    Immediate,
+}
+
+impl ActivationGate {
+    fn suppressed(&self, now: &mut impl FnMut() -> Instant) -> bool {
+        match self {
+            Self::Guarded { opened_at } => {
+                now().duration_since(*opened_at) < INITIAL_ACTIVATION_SUPPRESSION
+            }
+            Self::Immediate => false,
+        }
+    }
+}
+
+/// Owns the retained body/footer and their shared window protocol. Content is
+/// statically dispatched, so message-free events allocate no routing envelope.
+pub struct DialogWindow<C: DialogContent> {
+    key: WindowKey,
+    owner: WindowKey,
+    geometry: DialogGeometry,
+    content: C,
+    root: DialogScaffold<C::Action>,
+    // None means the first native focus has already been handled. Later focus
+    // notifications must not restart traversal or steal the user's input focus.
+    initial_focus: Option<InitialFocus>,
+    activation: ActivationGate,
+}
+
+impl<C: DialogContent> DialogWindow<C> {
+    pub fn with_content(
+        key: WindowKey,
+        owner: WindowKey,
+        geometry: DialogGeometry,
+        interaction: DialogInteraction,
+        content: C,
+        root: DialogScaffold<C::Action>,
+    ) -> Self {
+        Self {
+            key,
+            owner,
+            geometry,
+            content,
+            root,
+            initial_focus: Some(interaction.focus),
+            activation: match interaction.activation {
+                ActivationPolicy::Guarded => ActivationGate::Guarded {
+                    opened_at: Instant::now(),
+                },
+                ActivationPolicy::Immediate => ActivationGate::Immediate,
+            },
+        }
+    }
+
+    #[cfg(test)]
+    pub fn content(&self) -> &C {
+        &self.content
+    }
+
+    fn handle_event_with_clock(
+        &mut self,
+        event: WidgetEvent<'_>,
+        mut now: impl FnMut() -> Instant,
+    ) -> WidgetUpdate<C::Command> {
+        if matches!(&event, WidgetEvent::Focused(true))
+            && let Some(focus) = self.initial_focus.take()
+        {
+            let changed = match focus {
+                InitialFocus::First => self.root.focus_first(),
+                InitialFocus::Last => self.root.focus_last(),
+            };
+            return WidgetUpdate::redraw_if(changed);
+        }
+        match &event {
+            WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+                // Winit reports Space as a character. Suppress it too so the
+                // key that opened the dialog cannot immediately activate it.
+                if self.activation.suppressed(&mut now)
+                    && matches!(
+                        key_event.logical_key.as_ref(),
+                        Key::Named(NamedKey::Enter | NamedKey::Escape) | Key::Character(" ")
+                    )
+                {
+                    return WidgetUpdate::none();
+                }
+                let command = match key_event.logical_key {
+                    Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
+                        self.content.default_command(self.key)
+                    }
+                    Key::Named(NamedKey::Escape) => self.content.cancel_command(self.key),
+                    _ => None,
+                };
+                if let Some(command) = command {
+                    return WidgetUpdate::redraw_with(command);
+                }
+            }
+            _ => {}
+        }
+
+        let update = self.root.handle_event(event);
+        match update.message {
+            Some(_) if self.activation.suppressed(&mut now) => WidgetUpdate::none(),
+            Some(action) => self.content.activate(self.key, action),
+            None => WidgetUpdate {
+                needs_redraw: update.needs_redraw,
+                message: None,
+            },
+        }
+    }
+}
+
+impl<C: DialogContent> WindowContent for DialogWindow<C> {
+    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
+        WindowDefinition::new(
+            self.key,
+            with_main_window_icon(
+                WindowAttributes::default()
+                    .with_title(self.content.title().into_owned())
+                    .with_resizable(false)
+                    .with_surface_size(self.geometry.initial)
+                    .with_min_surface_size(self.geometry.minimum),
+            ),
+        )
+        .dialog(self.owner)
+        .theme(theme)
+    }
+
+    fn accessibility_tree(
+        &mut self,
+        title: &str,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+    ) -> GuiResult<AccessibilityTreeState> {
+        let bounds = Rect::from_xywh(0.0, 0.0, width, height);
+        self.root.layout(fonts, bounds)?;
+        let mut builder = AccessibilityBuilder::new(title, bounds);
+        let mut nodes = Vec::new();
+        self.root
+            .append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+        Ok(builder.finish(nodes))
+    }
+}
+
+impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
+    fn frame_request(&self) -> FrameRequest {
+        self.root.frame_request()
+    }
+    fn render(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        state: livesplit_gui::widgets::RenderState,
+    ) -> GuiResult<Option<LogicalSize<f64>>> {
+        self.root
+            .render(canvas, fonts, width, height, state)
+            .map(|()| None)
+    }
+    fn ime_allowed(&self) -> bool {
+        // Text prompt dialogs own a real OS window. If the window boundary does
+        // not surface the focused text field's IME state, the application keeps
+        // native IME disabled for that dialog even though the inner
+        // `TextInputWidget` is ready to handle `WidgetEvent::Ime` updates.
+        // Forwarding the scaffold's state here fixes all prompt-style dialogs,
+        // including "Add Variable", without duplicating input-specific logic.
+        self.root.ime_allowed()
+    }
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        self.root.ime_cursor_area()
+    }
+    fn cursor_icon(&self) -> CursorIcon {
+        self.root.cursor_icon()
+    }
+}
+
+impl<C: DialogContent> WindowWidget for DialogWindow<C> {
+    type Command = C::Command;
+
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<C::Command> {
+        self.handle_event_with_clock(event, Instant::now)
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<C::Command> {
+        let update = self.root.handle_accessibility_action(path, request);
+        match update.message {
+            Some(action) => self.content.activate(self.key, action),
+            None => WidgetUpdate {
+                needs_redraw: update.needs_redraw,
+                message: None,
+            },
+        }
+    }
+}

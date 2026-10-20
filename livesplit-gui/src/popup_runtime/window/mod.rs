@@ -1,0 +1,417 @@
+//! Popup identity, content dispatch and the existing window/focus policy.
+//!
+//! The application runner owns native windows, resolves deferred focus changes and
+//! closes hierarchies. This module preserves per-kind suppression and input routing.
+//! Nested content retains a non-owning producer for its originating command queue.
+//! Callers must keep native handles valid when creating a popup. Parent lifetime on
+//! teardown is retained by the runner through descendant resource release; native
+//! destruction and protocol-role ordering remain backend responsibilities.
+//!
+//! Platform backends construct attributes and classify native initial focus. Content
+//! supplies lazy inputs through the lower facade; this runtime owns state transitions.
+
+use crate::FontContext;
+use skia_safe::{Canvas, Point};
+use winit::{
+    cursor::CursorIcon,
+    dpi::PhysicalPosition,
+    event::{ButtonSource, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
+    keyboard::ModifiersState,
+    raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
+    window::{Window, WindowAttributes, WindowId},
+};
+
+use super::{
+    PopupCommandProducer, PopupSourceId, PopupUpdate,
+    color_picker::ColorPickerPopup,
+    content::{PopupContent, PopupPaintInputs},
+    dropdown::DropdownPopup,
+    focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
+    menu::MenuPopup,
+    text_input_context_menu::TextInputContextMenuPopup,
+    tooltip::TooltipPopup,
+};
+use crate::{
+    GuiResult, ImeCursorArea,
+    platform::popup::{
+        PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
+        clears_owner_blur_suppression, hide_popup_window, popup_definition_attributes,
+        popup_window_handle, show_popup_window,
+    },
+    theme::AppearanceHandle,
+    widgets::{
+        ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest,
+        TextInputContextMenuPopupRequest, TooltipPopupRequest,
+    },
+};
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod appearance_tests;
+
+pub(crate) struct PopupWindow {
+    source_id: PopupSourceId,
+    owner_window_id: WindowId,
+    kind: PopupKind,
+    native_handle: Option<PopupHandle>,
+    // Local policy reports intent to the hierarchy owner, which resolves deferred
+    // closure with live interaction checks. Parent-menu hover, submenu handoff and
+    // OS focus loss cannot be decided from this content's focus event alone.
+    focus: PopupFocus,
+}
+
+impl PopupWindow {
+    pub(crate) fn dropdown(
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: DropdownPopupRequest,
+        fonts: Option<FontContext>,
+        appearance: AppearanceHandle,
+    ) -> Self {
+        Self {
+            source_id,
+            owner_window_id,
+            kind: PopupKind::Dropdown(DropdownPopup::new(request, fonts, appearance)),
+            native_handle: None,
+            focus: PopupFocus::active(PopupFocusPolicy::ContentManaged),
+        }
+    }
+
+    pub(crate) fn tooltip(
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: TooltipPopupRequest,
+    ) -> Self {
+        Self {
+            source_id,
+            owner_window_id,
+            kind: PopupKind::Tooltip(TooltipPopup::new(request)),
+            native_handle: None,
+            focus: PopupFocus::Passive,
+        }
+    }
+
+    pub(crate) fn color_picker(
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: ColorPickerPopupRequest,
+        producer: PopupCommandProducer,
+    ) -> Self {
+        Self {
+            source_id,
+            owner_window_id,
+            kind: PopupKind::ColorPicker(Box::new(ColorPickerPopup::new(request, producer))),
+            native_handle: None,
+            focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
+        }
+    }
+
+    pub(crate) fn text_input_context_menu(
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: TextInputContextMenuPopupRequest,
+    ) -> Self {
+        Self {
+            source_id,
+            owner_window_id,
+            kind: PopupKind::TextInputContextMenu(TextInputContextMenuPopup::new(request)),
+            native_handle: None,
+            focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
+        }
+    }
+
+    pub(crate) fn menu(
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: PopupMenuPopupRequest,
+        fonts: Option<FontContext>,
+        appearance: AppearanceHandle,
+        producer: PopupCommandProducer,
+    ) -> Self {
+        let focus = PopupFocus::active(if request.is_submenu {
+            PopupFocusPolicy::Submenu
+        } else {
+            PopupFocusPolicy::ContentManaged
+        });
+        Self {
+            source_id,
+            owner_window_id,
+            kind: PopupKind::Menu(MenuPopup::new(request, fonts, appearance, producer)),
+            native_handle: None,
+            focus,
+        }
+    }
+
+    pub(crate) fn owner_window_id(&self) -> WindowId {
+        self.owner_window_id
+    }
+
+    pub(crate) fn source_id(&self) -> &PopupSourceId {
+        &self.source_id
+    }
+
+    /// Nested text menus deliver to the picker that owns the text controller.
+    /// Other popup kinds have no editable child controls and ignore the result.
+    pub(crate) fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
+        match &mut self.kind {
+            PopupKind::ColorPicker(picker) => picker.handle_result(result),
+            _ => PopupUpdate::none(),
+        }
+    }
+
+    pub(crate) fn source_matches(&self, source_id: &PopupSourceId) -> bool {
+        self.source_id.matches(source_id)
+    }
+
+    pub(crate) fn definition(
+        &self,
+        parent_window_handle: Option<RawWindowHandle>,
+    ) -> WindowAttributes {
+        let attributes = self.definition_attributes(parent_window_handle);
+        apply_platform_popup_attributes(attributes, self.kind.native_owner(), parent_window_handle)
+    }
+
+    /// Calculate placement before attaching a native parent. Keeping that boundary
+    /// explicit lets tests inspect handle variants without ever
+    /// passing their synthetic tokens to native attachment or window creation.
+    fn definition_attributes(
+        &self,
+        parent_window_handle: Option<RawWindowHandle>,
+    ) -> WindowAttributes {
+        popup_definition_attributes(
+            parent_window_handle,
+            || self.focus.wants_focus(),
+            || self.kind.content().logical_size(),
+            || skia_point_to_logical_position(self.kind.logical_position()),
+            || self.kind.screen_position(),
+            || self.kind.native_role(),
+        )
+    }
+
+    /// Apply only the initial-focus decision from the already-observed native
+    /// handle. Failure and other platforms must preserve consumed suppression;
+    /// assigning the constructor default here would swallow a later real blur.
+    fn apply_opened_focus_policy(&mut self, handle: Result<RawWindowHandle, HandleError>) {
+        self.focus
+            .observe_opened(clears_owner_blur_suppression(handle));
+    }
+
+    pub(crate) fn on_window_opened(&mut self, window: &dyn Window) {
+        self.apply_opened_focus_policy(window.window_handle().map(|handle| handle.as_raw()));
+        apply_popup_window_appearance(window, self.kind.border_radius());
+        self.native_handle = popup_window_handle(window);
+        self.kind.on_window_opened(window, self.native_handle);
+    }
+
+    pub(crate) fn show(&self, window: &dyn Window) {
+        show_popup_window(window, self.native_handle, self.focus.wants_focus());
+    }
+
+    pub(crate) fn child_closed(&mut self, child: &Self) {
+        if let PopupKind::Menu(menu) = &mut self.kind {
+            // Match the source, not native focus: replacing a submenu can have
+            // already recorded the new child by the time the old one closes.
+            // Focus may also stay on the owner (Wayland) or briefly return to
+            // it (Windows), neither of which tells us which child still exists.
+            if menu
+                .child_source_id
+                .as_ref()
+                .is_some_and(|id| child.source_matches(id))
+            {
+                menu.child_source_id = None;
+                menu.open_submenu_index = None;
+            }
+            if menu
+                .tooltip_source_id
+                .as_ref()
+                .is_some_and(|id| child.source_matches(id))
+            {
+                menu.tooltip_source_id = None;
+                menu.open_tooltip_target = None;
+            }
+        }
+    }
+
+    pub(crate) fn before_close(&self, window: &dyn Window) {
+        hide_popup_window(window, self.native_handle);
+    }
+
+    pub(crate) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
+        let update = self.kind.content_mut().handle_focused(focused);
+        self.focus.after_content_focus(focused, update)
+    }
+
+    pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
+        self.kind.content_mut().handle_cursor_moved(position)
+    }
+
+    pub(crate) fn handle_mouse_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+    ) -> PopupUpdate {
+        self.kind.content_mut().handle_mouse_input(state, button)
+    }
+
+    pub(crate) fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> PopupUpdate {
+        self.kind.content_mut().handle_mouse_wheel(delta)
+    }
+
+    pub(crate) fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) -> PopupUpdate {
+        self.kind.content_mut().handle_modifiers_changed(modifiers)
+    }
+
+    pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
+        self.kind.content_mut().handle_keyboard_input(event)
+    }
+
+    pub(crate) fn handle_ime(&mut self, event: Ime) -> PopupUpdate {
+        self.kind.content_mut().handle_ime(event)
+    }
+
+    pub(crate) fn handle_owner_event(&mut self, event: &winit::event::WindowEvent) -> PopupUpdate {
+        let input = match event {
+            winit::event::WindowEvent::Focused(false) => OwnerInput::FocusLost,
+            winit::event::WindowEvent::PointerButton {
+                state: ElementState::Pressed,
+                button: ButtonSource::Mouse(_),
+                ..
+            } => OwnerInput::MousePress,
+            _ => return PopupUpdate::none(),
+        };
+        self.focus.handle_owner_input(input)
+    }
+
+    pub(crate) fn render(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        caret_visible: bool,
+        paint: PopupPaintInputs<'_>,
+    ) -> GuiResult<()> {
+        self.kind
+            .content_mut()
+            .render(canvas, fonts, width, height, caret_visible, paint)
+    }
+
+    pub(crate) fn cursor_icon(&self) -> CursorIcon {
+        self.kind.content().cursor_icon()
+    }
+
+    pub(crate) fn wants_focus(&self) -> bool {
+        self.focus.wants_focus()
+    }
+
+    pub(crate) fn ime_allowed(&self) -> bool {
+        self.kind.content().ime_allowed()
+    }
+
+    pub(crate) fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
+        self.kind.content().ime_cursor_area()
+    }
+}
+
+// Concrete storage preserves inline content, the picker's existing allocation and
+// destruction order. Content dispatch borrows the common interface only here;
+// native lifecycle and dismissal classification remain explicit window policy.
+enum PopupKind {
+    ColorPicker(Box<ColorPickerPopup>),
+    Dropdown(DropdownPopup),
+    Menu(MenuPopup),
+    TextInputContextMenu(TextInputContextMenuPopup),
+    Tooltip(TooltipPopup),
+}
+
+impl PopupKind {
+    fn content(&self) -> &dyn PopupContent {
+        match self {
+            Self::ColorPicker(popup) => popup.as_ref(),
+            Self::Dropdown(popup) => popup,
+            Self::Menu(popup) => popup,
+            Self::TextInputContextMenu(popup) => popup,
+            Self::Tooltip(popup) => popup,
+        }
+    }
+
+    fn content_mut(&mut self) -> &mut dyn PopupContent {
+        match self {
+            Self::ColorPicker(popup) => popup.as_mut(),
+            Self::Dropdown(popup) => popup,
+            Self::Menu(popup) => popup,
+            Self::TextInputContextMenu(popup) => popup,
+            Self::Tooltip(popup) => popup,
+        }
+    }
+
+    // Translate concrete content only at the higher boundary. The backend owns
+    // parent/protocol classification and may skip this input entirely.
+    fn native_role(&self) -> PopupRole {
+        match self {
+            Self::Menu(_) | Self::TextInputContextMenu(_) => PopupRole::PopupMenu,
+            Self::Dropdown(_) | Self::ColorPicker(_) => PopupRole::Combo,
+            Self::Tooltip(_) => PopupRole::Tooltip,
+        }
+    }
+
+    fn on_window_opened(&mut self, window: &dyn Window, native_handle: Option<PopupHandle>) {
+        match self {
+            Self::ColorPicker(popup) => popup.on_window_opened(window, native_handle),
+            Self::Menu(popup) => popup.on_window_opened(window),
+            Self::Dropdown(_) | Self::TextInputContextMenu(_) | Self::Tooltip(_) => {}
+        }
+    }
+
+    fn screen_position(&self) -> PhysicalPosition<i32> {
+        match self {
+            Self::ColorPicker(popup) => popup.screen_position(),
+            Self::Dropdown(popup) => popup.request.screen_position,
+            Self::Menu(popup) => popup.request.screen_position,
+            Self::TextInputContextMenu(popup) => popup.request.screen_position,
+            Self::Tooltip(popup) => popup.request.screen_position,
+        }
+    }
+
+    fn logical_position(&self) -> Point {
+        match self {
+            Self::ColorPicker(popup) => popup.logical_position(),
+            Self::Dropdown(popup) => popup.request.logical_position,
+            Self::Menu(popup) => popup.request.logical_position,
+            Self::TextInputContextMenu(popup) => popup.request.logical_position,
+            Self::Tooltip(popup) => popup.request.logical_position,
+        }
+    }
+
+    fn native_owner(&self) -> Option<PopupHandle> {
+        // FIXME: `native_owner` is stored in every popup request type and then
+        // fanned back in here. That duplicates platform ownership plumbing with
+        // regular window/dialog creation. Popups should receive an owner handle
+        // from the popup manager once, while popup content stays platform-agnostic.
+        // The opaque token confines native interpretation to the backend, but
+        // content still stores ownership metadata instead of the popup manager.
+        match self {
+            Self::ColorPicker(popup) => popup.native_owner(),
+            Self::Dropdown(popup) => popup.request.native_owner,
+            Self::Menu(popup) => popup.request.native_owner,
+            Self::TextInputContextMenu(popup) => popup.request.native_owner,
+            Self::Tooltip(popup) => popup.request.native_owner,
+        }
+    }
+
+    fn border_radius(&self) -> f32 {
+        match self {
+            Self::ColorPicker(popup) => popup.border_radius(),
+            Self::Dropdown(popup) => popup.request.style.popup_border_radius,
+            Self::Menu(_) => 14.0,
+            Self::TextInputContextMenu(_) => 14.0,
+            Self::Tooltip(popup) => popup.request.style.border_radius,
+        }
+    }
+}
+
+fn skia_point_to_logical_position(position: Point) -> winit::dpi::LogicalPosition<f64> {
+    winit::dpi::LogicalPosition::new(position.x as f64, position.y as f64)
+}

@@ -1,0 +1,400 @@
+//! Windowless Settings preview, validation and apply/cancel regressions.
+//!
+//! These use real controls and instance-local inputs without native windows or
+//! persistence. Desktop event delivery has a separate ignored fixture.
+
+mod automatic_language;
+use super::*;
+use livesplit_gui::{
+    accesskit::{Role, Toggled},
+    theme::Appearance,
+};
+
+fn theme_inputs() -> SettingsWindowThemeInputs {
+    SettingsWindowThemeInputs {
+        selected: ThemePreference::Automatic,
+        appearance: livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
+    }
+}
+
+#[test]
+fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
+    use crate::localization::{SUPPORTED_LANGUAGES, get_locale_opt, locale};
+
+    // A tall logical viewport exposes every translated row for accessibility
+    // inspection, independently of the scroll position of a native window.
+    const VIEWPORT_WIDTH: f32 = 520.0;
+    const VIEWPORT_HEIGHT: f32 = 2000.0;
+    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut window = SettingsWindow::new(
+            HotkeyConfig::default(),
+            SettingsWindowLanguageInputs {
+                selected: None,
+                automatic: AutomaticLanguage::new(|| Lang::English),
+            },
+            theme_inputs(),
+            false,
+            false,
+            true,
+            None,
+            &livesplit_gui::PopupCommandQueue::new().producer(),
+        )
+        .with_the_run_settings(crate::the_run::TheRunSettings {
+            upload_key: "test-upload-key".to_owned(),
+            live_tracking: true,
+            stats_uploading: false,
+        });
+        window
+            .general_language
+            .set_selected(localization::dropdown_selected_index(Some(lang)));
+        assert!(window.sync_language_preview());
+        assert_eq!(get_locale_opt(window.preview_language), Some(locale(lang)));
+        assert_eq!(
+            window.general_language.items(),
+            localization::dropdown_items_for(lang)
+        );
+        let title = resolve(Label::SettingsWindowTitle, lang);
+        assert_eq!(window.definition(None).attributes.title, title);
+        let (tree, _) = window
+            .accessibility_tree(title, &fonts, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+            .expect("the in-memory settings tree lays out using embedded fonts")
+            .into_parts();
+        for label in [
+            Label::Language,
+            Label::Theme,
+            Label::TheRunGgUploadKey,
+            Label::TheRunGgLiveTracking,
+            Label::TheRunGgStatsUploading,
+            Label::Ok,
+            Label::Cancel,
+        ] {
+            assert!(
+                tree.nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(resolve(label, lang)))
+            );
+        }
+        match window
+            .handle_action(SettingsWindowAction::ConfirmClose(lang))
+            .message
+        {
+            Some(SettingsWindowCommand::ApplySettings { lang: selected, .. }) => {
+                assert_eq!(get_locale_opt(selected), Some(locale(lang)));
+            }
+            _ => panic!("valid settings produce an Apply command without applying it"),
+        }
+    }
+}
+
+#[test]
+fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state() {
+    use crate::localization::{get_locale_opt, locale};
+
+    let mut window = SettingsWindow::new(
+        HotkeyConfig::default(),
+        SettingsWindowLanguageInputs {
+            selected: None,
+            automatic: AutomaticLanguage::new(|| Lang::English),
+        },
+        theme_inputs(),
+        false,
+        false,
+        true,
+        None,
+        &livesplit_gui::PopupCommandQueue::new().producer(),
+    );
+    let resolved = window.effective_language();
+    let original_choices = window.general_language.items();
+    assert!(matches!(
+        window
+            .handle_action(SettingsWindowAction::ConfirmClose(resolved))
+            .message,
+        Some(SettingsWindowCommand::ApplySettings { lang: None, .. })
+    ));
+    window
+        .general_language
+        .set_selected(localization::dropdown_selected_index(Some(resolved)));
+    assert!(window.sync_language_preview());
+    assert_eq!(window.general_language.items(), original_choices);
+    assert_eq!(locale(window.effective_language()), locale(resolved));
+    match window
+        .handle_action(SettingsWindowAction::ConfirmClose(resolved))
+        .message
+    {
+        Some(SettingsWindowCommand::ApplySettings { lang: selected, .. }) => {
+            assert_eq!(get_locale_opt(selected), Some(locale(resolved)));
+        }
+        _ => panic!("an explicit matching language remains explicit in the Apply command"),
+    }
+    assert!(matches!(
+        window
+            .handle_action(SettingsWindowAction::CancelClose(resolved))
+            .message,
+        Some(SettingsWindowCommand::Close)
+    ));
+    assert!(window.preview_language.is_none());
+    assert!(window.original_language.is_none());
+}
+
+fn window(accelerated: bool) -> SettingsWindow {
+    SettingsWindow::new(
+        HotkeyConfig::default(),
+        SettingsWindowLanguageInputs {
+            selected: Some(Lang::English),
+            automatic: AutomaticLanguage::new(|| Lang::English),
+        },
+        theme_inputs(),
+        false,
+        false,
+        accelerated,
+        None,
+        &livesplit_gui::PopupCommandQueue::new().producer(),
+    )
+}
+
+#[test]
+fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
+    let key = "00000000-0000-0000-0000-000000000000";
+    let mut window = window(true).with_the_run_settings(crate::the_run::TheRunSettings {
+        upload_key: key.to_owned(),
+        live_tracking: true,
+        stats_uploading: true,
+    });
+    window.the_run.live_tracking.set(false);
+    window.preview_language = Some(Lang::German);
+    window.rebuild_root();
+    window.preview_language = Some(Lang::English);
+    window.rebuild_root();
+    let (tree, paths) = window
+        .accessibility_tree(
+            "Settings",
+            &FontContext::new(livesplit_gui::skia_safe::FontMgr::new()),
+            520.0,
+            2000.0,
+        )
+        .unwrap()
+        .into_parts();
+    let password = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::PasswordInput)
+        .unwrap();
+    assert_eq!(password.1.label(), Some("Upload Key"));
+    assert_eq!(password.1.value(), Some("●".repeat(key.len()).as_str()));
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, node)| node.role() == Role::Button && node.label() == Some("Show text"))
+    );
+    assert!(tree.nodes.iter().all(|(_, node)| node.value() != Some(key)));
+    let hotkeys_heading = tree
+        .nodes
+        .iter()
+        .position(|(_, node)| node.label() == Some("Hotkeys"))
+        .unwrap();
+    let integration_heading = tree
+        .nodes
+        .iter()
+        .position(|(_, node)| node.label() == Some("TheRun.gg Integration"))
+        .unwrap();
+    assert!(integration_heading > hotkeys_heading);
+    let (link_id, link) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::Link && node.label() == Some("Get Upload Key"))
+        .unwrap();
+    let input_bounds = password.1.bounds().unwrap();
+    let link_bounds = link.bounds().unwrap();
+    assert!((link_bounds.x0 - input_bounds.x1 - 6.0).abs() < 1.0);
+    assert!(((link_bounds.y0 + link_bounds.y1) - (input_bounds.y0 + input_bounds.y1)).abs() < 1.0);
+    // Exercise routing without actually opening the user's browser.
+    let request = ActionRequest {
+        action: livesplit_gui::accesskit::Action::Click,
+        target_tree: livesplit_gui::accesskit::TreeId::ROOT,
+        target_node: *link_id,
+        data: None,
+    };
+    assert!(matches!(
+        window
+            .root
+            .handle_accessibility_action(&paths[link_id], &request)
+            .message,
+        Some(SettingsWindowAction::OpenTheRunSetup(_))
+    ));
+    let Some(SettingsWindowCommand::ApplySettings { the_run, .. }) = window
+        .handle_action(SettingsWindowAction::ConfirmClose(
+            window.automatic_language.resolve(None),
+        ))
+        .message
+    else {
+        panic!("settings were not applied");
+    };
+    assert_eq!(the_run.upload_key, key);
+    assert!(!the_run.live_tracking);
+    assert!(the_run.stats_uploading);
+    window
+        .the_run
+        .key
+        .with_field_mut(|field| field.input.set_text_and_reset_history(String::new()));
+    window.apply_control_updates(true, None);
+    let (tree, _) = window
+        .accessibility_tree(
+            "Settings",
+            &FontContext::new(livesplit_gui::skia_safe::FontMgr::new()),
+            520.0,
+            2000.0,
+        )
+        .unwrap()
+        .into_parts();
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some("Live Tracking"))
+    );
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some("Stats Uploading"))
+    );
+    assert!(matches!(
+        window
+            .handle_action(SettingsWindowAction::CancelClose(
+                window.automatic_language.resolve(None)
+            ))
+            .message,
+        Some(SettingsWindowCommand::Close)
+    ));
+}
+
+#[test]
+fn renderer_preference_is_applied_only_on_confirmation() {
+    let mut window = window(true);
+    window.general_hardware_acceleration.set(false);
+    // Theme/language preview and rebuilding must neither apply the renderer
+    // choice nor discard the unconfirmed toggle state.
+    assert!(window.apply_control_updates(true, None).message.is_none());
+    window.rebuild_root();
+    assert!(!window.general_hardware_acceleration.get());
+    assert!(matches!(
+        window
+            .handle_action(SettingsWindowAction::ConfirmClose(
+                window.automatic_language.resolve(None)
+            ))
+            .message,
+        Some(SettingsWindowCommand::ApplySettings {
+            hardware_acceleration: false,
+            ..
+        })
+    ));
+    assert!(matches!(
+        window
+            .handle_action(SettingsWindowAction::CancelClose(
+                window.automatic_language.resolve(None)
+            ))
+            .message,
+        Some(SettingsWindowCommand::Close)
+    ));
+}
+
+#[test]
+fn restart_hint_tracks_startup_choice_across_reopening_and_rebuilding() {
+    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    for startup in [false, true] {
+        for saved in [false, true] {
+            let mut window = window(saved).with_startup_hardware_acceleration(startup);
+            for selected in [saved, !startup, startup] {
+                window.general_hardware_acceleration.set(selected);
+                window.apply_control_updates(true, None);
+                // Rebuilding for a theme/language change must preserve the
+                // startup baseline. Test both the live and rebuilt tree.
+                for rebuild in [false, true] {
+                    if rebuild {
+                        window.rebuild_root();
+                    }
+                    let (tree, _) = window
+                        .accessibility_tree("Settings", &fonts, 520.0, 1000.0)
+                        .unwrap()
+                        .into_parts();
+                    assert_eq!(
+                        tree.nodes
+                            .iter()
+                            .any(|(_, node)| node.label() == Some("Restart required")),
+                        cfg!(target_os = "windows") && selected != startup
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
+    let mut window = window(false);
+    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let (tree, _) = window
+        .accessibility_tree("Settings", &fonts, 520.0, 1000.0)
+        .unwrap()
+        .into_parts();
+    let switch = tree.nodes.iter().map(|(_, node)| node).find(|node| {
+        node.role() == Role::Switch && node.label() == Some("Use Hardware Acceleration")
+    });
+    assert_eq!(switch.is_some(), cfg!(target_os = "windows"));
+    if let Some(switch) = switch {
+        assert_eq!(switch.toggled(), Some(Toggled::False));
+    }
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some("Restart required"))
+    );
+}
+
+#[test]
+fn image_error_precedes_preview_and_survives_language_rebuilding_without_replay() {
+    for &lang in crate::localization::SUPPORTED_LANGUAGES {
+        let queue = livesplit_gui::PopupCommandQueue::new();
+        let mut window = SettingsWindow::new(
+            HotkeyConfig::default(),
+            SettingsWindowLanguageInputs {
+                selected: Some(Lang::English),
+                automatic: AutomaticLanguage::new(|| Lang::English),
+            },
+            theme_inputs(),
+            false,
+            false,
+            true,
+            None,
+            &queue.producer(),
+        );
+        window
+            .general_language
+            .set_selected(localization::dropdown_selected_index(Some(lang)));
+        window
+            .general_theme
+            .set_selected(Some(theme_dropdown_selected_index(ThemePreference::Light)));
+        let update = window.handle_action(SettingsWindowAction::ImageError {
+            lang: Lang::English,
+            description: "fixture.image: 診断".into(),
+        });
+        assert!(update.needs_redraw);
+        assert!(matches!(update.message,
+            Some(SettingsWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
+            if title == resolve(Label::FailedToOpenImageTitle, lang) && description == "fixture.image: 診断"));
+        assert_eq!(
+            localization::get_locale_opt(window.preview_language),
+            Some(localization::locale(lang))
+        );
+        assert_eq!(window.preview_theme, ThemePreference::Light);
+        assert!(window.apply_control_updates(false, None).message.is_none());
+        assert!(matches!(
+            window
+                .handle_action(SettingsWindowAction::CancelClose(lang))
+                .message,
+            Some(SettingsWindowCommand::Close)
+        ));
+    }
+}

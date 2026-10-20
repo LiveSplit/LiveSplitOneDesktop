@@ -1,0 +1,155 @@
+//! Color values, RGB/HSV conversion, hex notation and immutable picker swatches.
+//!
+//! Owns windowless color operations, not widget state, painting or preferences.
+//! Values keep their channel ranges and clamping; canvas conversion is a
+//! value operation and does not create a surface, font service or native resource.
+
+use skia_safe::Color;
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColorValue {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl ColorValue {
+    pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self {
+        Self { r, g, b, a }
+    }
+
+    pub const fn from_rgb8(r: u8, g: u8, b: u8) -> Self {
+        Self::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0)
+    }
+
+    pub fn to_skia_color(self) -> Color {
+        Color::from_argb(
+            (clamp_unit(self.a) * 255.0).round() as u8,
+            (clamp_unit(self.r) * 255.0).round() as u8,
+            (clamp_unit(self.g) * 255.0).round() as u8,
+            (clamp_unit(self.b) * 255.0).round() as u8,
+        )
+    }
+
+    pub fn with_rgb(self, r: f32, g: f32, b: f32) -> Self {
+        Self {
+            r: clamp_unit(r),
+            g: clamp_unit(g),
+            b: clamp_unit(b),
+            a: self.a,
+        }
+    }
+
+    pub fn with_alpha(self, a: f32) -> Self {
+        Self {
+            a: clamp_unit(a),
+            ..self
+        }
+    }
+}
+
+impl Default for ColorValue {
+    fn default() -> Self {
+        Self::new(1.0, 1.0, 1.0, 1.0)
+    }
+}
+
+// Swatches have no rendered names. Keep only color data here so a future
+// label cannot accidentally expose an untranslated English color name.
+pub const PREDEFINED_COLORS: [ColorValue; 21] = [
+    ColorValue::from_rgb8(244, 67, 54),
+    ColorValue::from_rgb8(233, 30, 99),
+    ColorValue::from_rgb8(156, 39, 176),
+    ColorValue::from_rgb8(103, 58, 183),
+    ColorValue::from_rgb8(63, 81, 181),
+    ColorValue::from_rgb8(33, 150, 243),
+    ColorValue::from_rgb8(3, 169, 244),
+    ColorValue::from_rgb8(0, 188, 212),
+    ColorValue::from_rgb8(0, 150, 136),
+    ColorValue::from_rgb8(76, 175, 80),
+    ColorValue::from_rgb8(139, 195, 74),
+    ColorValue::from_rgb8(205, 220, 57),
+    ColorValue::from_rgb8(255, 235, 59),
+    ColorValue::from_rgb8(255, 193, 7),
+    ColorValue::from_rgb8(255, 152, 0),
+    ColorValue::from_rgb8(255, 87, 34),
+    ColorValue::from_rgb8(121, 85, 72),
+    ColorValue::from_rgb8(158, 158, 158),
+    ColorValue::from_rgb8(96, 125, 139),
+    ColorValue::from_rgb8(0, 0, 0),
+    ColorValue::from_rgb8(255, 255, 255),
+];
+
+pub fn rgb_to_hsv(color: ColorValue) -> (f32, f32, f32) {
+    let max = color.r.max(color.g).max(color.b);
+    let min = color.r.min(color.g).min(color.b);
+    let delta = max - min;
+    let hue = if delta == 0.0 {
+        0.0
+    } else if max == color.r {
+        let section = (color.g - color.b) / delta;
+        60.0 * section.rem_euclid(6.0)
+    } else if max == color.g {
+        60.0 * (((color.b - color.r) / delta) + 2.0)
+    } else {
+        60.0 * (((color.r - color.g) / delta) + 4.0)
+    };
+    let saturation = if max == 0.0 { 0.0 } else { delta / max };
+    (hue, saturation, max)
+}
+
+pub fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
+    let hue = h.rem_euclid(360.0);
+    let c = clamp_unit(v) * clamp_unit(s);
+    let x = c * (1.0 - (((hue / 60.0) % 2.0) - 1.0).abs());
+    let m = clamp_unit(v) - c;
+    let (r, g, b) = if hue < 60.0 {
+        (c, x, 0.0)
+    } else if hue < 120.0 {
+        (x, c, 0.0)
+    } else if hue < 180.0 {
+        (0.0, c, x)
+    } else if hue < 240.0 {
+        (0.0, x, c)
+    } else if hue < 300.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    (r + m, g + m, b + m)
+}
+
+pub fn parse_hex(hex: &str) -> Option<(f32, f32, f32)> {
+    let hex = hex.trim().trim_start_matches('#');
+    let number = u32::from_str_radix(hex, 16).ok()?;
+    match hex.len() {
+        6 => Some((
+            ((number >> 16) & 0xff) as f32 / 255.0,
+            ((number >> 8) & 0xff) as f32 / 255.0,
+            (number & 0xff) as f32 / 255.0,
+        )),
+        3 => Some((
+            ((number >> 8) & 0xf) as f32 * 17.0 / 255.0,
+            ((number >> 4) & 0xf) as f32 * 17.0 / 255.0,
+            (number & 0xf) as f32 * 17.0 / 255.0,
+        )),
+        _ => None,
+    }
+}
+
+pub fn format_hex(color: ColorValue) -> String {
+    format!(
+        "#{:02X}{:02X}{:02X}",
+        (clamp_unit(color.r) * 255.0).round() as u8,
+        (clamp_unit(color.g) * 255.0).round() as u8,
+        (clamp_unit(color.b) * 255.0).round() as u8,
+    )
+}
+
+pub(crate) fn clamp_unit(value: f32) -> f32 {
+    value.clamp(0.0, 1.0)
+}

@@ -1,0 +1,55 @@
+//! Portable ordinary-window attributes, owner behavior and coordinate fallback.
+//!
+//! Owner, taskbar and native-modal operations are no-ops; this module does not
+//! emulate Windows ownership or change popup protocol rules. Callers retain windows
+//! on the UI thread and
+//! keep application modal/creation/visibility sequencing outside this backend.
+
+use super::super::window_geometry::fallback_surface_screen_position;
+use winit::{
+    dpi::PhysicalPosition,
+    window::{Window, WindowAttributes},
+};
+
+#[cfg(test)]
+mod tests;
+
+/// Portable targets supply no ordinary-window owner.
+///
+/// An uninhabited token keeps the common API typed without inventing native owner
+/// support. Logical ownership/modal sequencing remains the caller's responsibility.
+pub(crate) enum WindowOwner {}
+
+/// Keep portable softbuffer surfaces on their normal alpha-preserving path.
+pub(crate) fn presenter_uses_transparency(_requested: bool) -> bool {
+    false
+}
+
+pub(crate) fn native_owner_window(_window: &dyn Window) -> Option<WindowOwner> {
+    None
+}
+
+pub(crate) fn apply_platform_window_attributes(
+    attributes: WindowAttributes,
+    _owner: Option<WindowOwner>,
+    _show_in_taskbar: bool,
+) -> WindowAttributes {
+    attributes
+}
+
+/// Preserve the absence of native modal enablement on portable targets.
+///
+/// Neither callback is invoked: the old Windows-only loop also skipped registry
+/// iteration and modal graph lookup here. Callers supply both lazily so a no-op
+/// backend never adds per-window graph work or native observations.
+pub(crate) fn sync_modal_window_states<'window, K, I>(
+    _windows: impl FnOnce() -> I,
+    _enabled: impl FnMut(K) -> bool,
+) where
+    I: IntoIterator<Item = (K, &'window dyn Window)>,
+{
+}
+
+pub(crate) fn window_surface_screen_position(window: &dyn Window) -> PhysicalPosition<i32> {
+    fallback_surface_screen_position(window)
+}

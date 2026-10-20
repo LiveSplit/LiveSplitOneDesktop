@@ -1,0 +1,692 @@
+//! Menu model, action selection and popup request construction.
+//!
+//! The popup runtime handles menu content; the runner owns native windows/focus.
+//! Callers keep shared model and owner windows on the UI thread. Native owner
+//! observation follows platform/popup's selected backend, including portable skips.
+
+use std::{cell::RefCell, rc::Rc};
+
+mod action_map;
+pub use action_map::PopupMenuActionMap;
+
+use skia_safe::Point;
+use winit::{dpi::PhysicalPosition, window::Window};
+
+use crate::{
+    PopupCommandProducer,
+    platform::popup::{PopupHandle, popup_window_handle},
+    popup_runtime::PopupSourceId,
+    window_surface_screen_position,
+};
+
+use super::IconDefinition;
+
+#[derive(Clone, Copy)]
+pub struct PopupMenuButton {
+    pub id: usize,
+    pub icon: &'static IconDefinition,
+    pub enabled: bool,
+    pub tooltip: Option<&'static str>,
+    pub icon_stroke_width: Option<f32>,
+}
+
+impl PopupMenuButton {
+    pub const fn action(id: usize, icon: &'static IconDefinition) -> Self {
+        Self {
+            id,
+            icon,
+            enabled: true,
+            tooltip: None,
+            icon_stroke_width: None,
+        }
+    }
+
+    pub const fn disabled_action(id: usize, icon: &'static IconDefinition) -> Self {
+        Self {
+            id,
+            icon,
+            enabled: false,
+            tooltip: None,
+            icon_stroke_width: None,
+        }
+    }
+
+    pub const fn with_tooltip(mut self, tooltip: &'static str) -> Self {
+        self.tooltip = Some(tooltip);
+        self
+    }
+
+    pub const fn with_icon_stroke_width(mut self, stroke_width: f32) -> Self {
+        self.icon_stroke_width = Some(stroke_width);
+        self
+    }
+}
+
+#[derive(Clone)]
+pub enum PopupMenuEntry {
+    Action {
+        id: usize,
+        label: String,
+        enabled: bool,
+        active: bool,
+        dirty: bool,
+        icon: Option<&'static IconDefinition>,
+        tooltip: Option<&'static str>,
+    },
+    Submenu {
+        label: String,
+        entries: Vec<PopupMenuEntry>,
+        enabled: bool,
+        active: bool,
+        dirty: bool,
+        icon: Option<&'static IconDefinition>,
+        tooltip: Option<&'static str>,
+    },
+    Header {
+        label: String,
+    },
+    Toggle {
+        left_id: usize,
+        left_label: String,
+        right_id: usize,
+        right_label: String,
+        selected_right: bool,
+    },
+    ButtonGrid {
+        columns: usize,
+        buttons: Vec<PopupMenuButton>,
+    },
+    Separator,
+}
+
+impl PartialEq for PopupMenuEntry {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::Action {
+                    id: left_id,
+                    label: left_label,
+                    enabled: left_enabled,
+                    active: left_active,
+                    dirty: left_dirty,
+                    icon: left_icon,
+                    tooltip: left_tooltip,
+                },
+                Self::Action {
+                    id: right_id,
+                    label: right_label,
+                    enabled: right_enabled,
+                    active: right_active,
+                    dirty: right_dirty,
+                    icon: right_icon,
+                    tooltip: right_tooltip,
+                },
+            ) => {
+                left_id == right_id
+                    && left_label == right_label
+                    && left_enabled == right_enabled
+                    && left_active == right_active
+                    && left_dirty == right_dirty
+                    && same_icon(*left_icon, *right_icon)
+                    && left_tooltip == right_tooltip
+            }
+            (Self::Header { label: left_label }, Self::Header { label: right_label }) => {
+                left_label == right_label
+            }
+            (
+                Self::Toggle {
+                    left_id: left_left_id,
+                    left_label: left_left_label,
+                    right_id: left_right_id,
+                    right_label: left_right_label,
+                    selected_right: left_selected_right,
+                },
+                Self::Toggle {
+                    left_id: right_left_id,
+                    left_label: right_left_label,
+                    right_id: right_right_id,
+                    right_label: right_right_label,
+                    selected_right: right_selected_right,
+                },
+            ) => {
+                left_left_id == right_left_id
+                    && left_left_label == right_left_label
+                    && left_right_id == right_right_id
+                    && left_right_label == right_right_label
+                    && left_selected_right == right_selected_right
+            }
+            (
+                Self::ButtonGrid {
+                    columns: left_columns,
+                    buttons: left,
+                },
+                Self::ButtonGrid {
+                    columns: right_columns,
+                    buttons: right,
+                },
+            ) => {
+                left_columns == right_columns
+                    && left.len() == right.len()
+                    && left.iter().zip(right.iter()).all(|(left, right)| {
+                        left.id == right.id
+                            && left.enabled == right.enabled
+                            && left.tooltip == right.tooltip
+                            && left.icon_stroke_width == right.icon_stroke_width
+                            && std::ptr::eq(left.icon, right.icon)
+                    })
+            }
+            (
+                Self::Submenu {
+                    label: left_label,
+                    entries: left_entries,
+                    enabled: left_enabled,
+                    active: left_active,
+                    dirty: left_dirty,
+                    icon: left_icon,
+                    tooltip: left_tooltip,
+                },
+                Self::Submenu {
+                    label: right_label,
+                    entries: right_entries,
+                    enabled: right_enabled,
+                    active: right_active,
+                    dirty: right_dirty,
+                    icon: right_icon,
+                    tooltip: right_tooltip,
+                },
+            ) => {
+                left_label == right_label
+                    && left_entries == right_entries
+                    && left_enabled == right_enabled
+                    && left_active == right_active
+                    && left_dirty == right_dirty
+                    && same_icon(*left_icon, *right_icon)
+                    && left_tooltip == right_tooltip
+            }
+            (Self::Separator, Self::Separator) => true,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for PopupMenuEntry {}
+
+fn same_icon(
+    left: Option<&'static IconDefinition>,
+    right: Option<&'static IconDefinition>,
+) -> bool {
+    match (left, right) {
+        (Some(left), Some(right)) => std::ptr::eq(left, right),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+impl PopupMenuEntry {
+    pub fn action(id: usize, label: impl Into<String>) -> Self {
+        Self::Action {
+            id,
+            label: label.into(),
+            enabled: true,
+            active: false,
+            dirty: false,
+            icon: None,
+            tooltip: None,
+        }
+    }
+
+    pub fn disabled_action(id: usize, label: impl Into<String>) -> Self {
+        Self::Action {
+            id,
+            label: label.into(),
+            enabled: false,
+            active: false,
+            dirty: false,
+            icon: None,
+            tooltip: None,
+        }
+    }
+
+    pub fn submenu(
+        label: impl Into<String>,
+        entries: impl IntoIterator<Item = PopupMenuEntry>,
+    ) -> Self {
+        Self::Submenu {
+            label: label.into(),
+            entries: entries.into_iter().collect(),
+            enabled: true,
+            active: false,
+            dirty: false,
+            icon: None,
+            tooltip: None,
+        }
+    }
+
+    pub fn disabled_submenu(
+        label: impl Into<String>,
+        entries: impl IntoIterator<Item = PopupMenuEntry>,
+    ) -> Self {
+        Self::Submenu {
+            label: label.into(),
+            entries: entries.into_iter().collect(),
+            enabled: false,
+            active: false,
+            dirty: false,
+            icon: None,
+            tooltip: None,
+        }
+    }
+
+    pub fn header(label: impl Into<String>) -> Self {
+        Self::Header {
+            label: label.into(),
+        }
+    }
+
+    pub fn toggle(
+        left_id: usize,
+        left_label: impl Into<String>,
+        right_id: usize,
+        right_label: impl Into<String>,
+        selected_right: bool,
+    ) -> Self {
+        Self::Toggle {
+            left_id,
+            left_label: left_label.into(),
+            right_id,
+            right_label: right_label.into(),
+            selected_right,
+        }
+    }
+
+    pub fn button_row(buttons: impl IntoIterator<Item = PopupMenuButton>) -> Self {
+        let buttons = buttons.into_iter().collect::<Vec<_>>();
+        Self::ButtonGrid {
+            columns: buttons.len().max(1),
+            buttons,
+        }
+    }
+
+    pub fn button_grid(columns: usize, buttons: impl IntoIterator<Item = PopupMenuButton>) -> Self {
+        Self::ButtonGrid {
+            columns: columns.max(1),
+            buttons: buttons.into_iter().collect(),
+        }
+    }
+
+    pub fn with_active(self, active: bool) -> Self {
+        match self {
+            Self::Action {
+                id,
+                label,
+                enabled,
+                dirty,
+                icon,
+                tooltip,
+                ..
+            } => Self::Action {
+                id,
+                label,
+                enabled,
+                active,
+                dirty,
+                icon,
+                tooltip,
+            },
+            Self::Submenu {
+                label,
+                entries,
+                enabled,
+                dirty,
+                icon,
+                tooltip,
+                ..
+            } => Self::Submenu {
+                label,
+                entries,
+                enabled,
+                active,
+                dirty,
+                icon,
+                tooltip,
+            },
+            Self::Header { label } => Self::Header { label },
+            Self::Toggle {
+                left_id,
+                left_label,
+                right_id,
+                right_label,
+                selected_right,
+            } => Self::Toggle {
+                left_id,
+                left_label,
+                right_id,
+                right_label,
+                selected_right,
+            },
+            Self::ButtonGrid { columns, buttons } => Self::ButtonGrid { columns, buttons },
+            Self::Separator => Self::Separator,
+        }
+    }
+
+    pub fn with_icon(self, icon: &'static IconDefinition) -> Self {
+        match self {
+            Self::Action {
+                id,
+                label,
+                enabled,
+                active,
+                dirty,
+                tooltip,
+                ..
+            } => Self::Action {
+                id,
+                label,
+                enabled,
+                active,
+                dirty,
+                icon: Some(icon),
+                tooltip,
+            },
+            Self::Submenu {
+                label,
+                entries,
+                enabled,
+                active,
+                dirty,
+                tooltip,
+                ..
+            } => Self::Submenu {
+                label,
+                entries,
+                enabled,
+                active,
+                dirty,
+                icon: Some(icon),
+                tooltip,
+            },
+            Self::Header { label } => Self::Header { label },
+            Self::Toggle {
+                left_id,
+                left_label,
+                right_id,
+                right_label,
+                selected_right,
+            } => Self::Toggle {
+                left_id,
+                left_label,
+                right_id,
+                right_label,
+                selected_right,
+            },
+            Self::ButtonGrid { columns, buttons } => Self::ButtonGrid { columns, buttons },
+            Self::Separator => Self::Separator,
+        }
+    }
+
+    pub(crate) fn icon(&self) -> Option<&'static IconDefinition> {
+        match self {
+            Self::Action { icon, .. } | Self::Submenu { icon, .. } => *icon,
+            Self::Header { .. }
+            | Self::Toggle { .. }
+            | Self::ButtonGrid { .. }
+            | Self::Separator => None,
+        }
+    }
+
+    pub fn with_tooltip(self, tooltip: &'static str) -> Self {
+        match self {
+            Self::Action {
+                id,
+                label,
+                enabled,
+                active,
+                dirty,
+                icon,
+                ..
+            } => Self::Action {
+                id,
+                label,
+                enabled,
+                active,
+                dirty,
+                icon,
+                tooltip: Some(tooltip),
+            },
+            Self::Submenu {
+                label,
+                entries,
+                enabled,
+                active,
+                dirty,
+                icon,
+                ..
+            } => Self::Submenu {
+                label,
+                entries,
+                enabled,
+                active,
+                dirty,
+                icon,
+                tooltip: Some(tooltip),
+            },
+            Self::Header { label } => Self::Header { label },
+            Self::Toggle {
+                left_id,
+                left_label,
+                right_id,
+                right_label,
+                selected_right,
+            } => Self::Toggle {
+                left_id,
+                left_label,
+                right_id,
+                right_label,
+                selected_right,
+            },
+            Self::ButtonGrid { columns, buttons } => Self::ButtonGrid { columns, buttons },
+            Self::Separator => Self::Separator,
+        }
+    }
+
+    pub const fn separator() -> Self {
+        Self::Separator
+    }
+
+    pub fn with_dirty(self, dirty: bool) -> Self {
+        match self {
+            Self::Action {
+                id,
+                label,
+                enabled,
+                active,
+                icon,
+                tooltip,
+                ..
+            } => Self::Action {
+                id,
+                label,
+                enabled,
+                active,
+                dirty,
+                icon,
+                tooltip,
+            },
+            Self::Submenu {
+                label,
+                entries,
+                enabled,
+                active,
+                icon,
+                tooltip,
+                ..
+            } => Self::Submenu {
+                label,
+                entries,
+                enabled,
+                active,
+                dirty,
+                icon,
+                tooltip,
+            },
+            Self::Header { label } => Self::Header { label },
+            Self::Toggle {
+                left_id,
+                left_label,
+                right_id,
+                right_label,
+                selected_right,
+            } => Self::Toggle {
+                left_id,
+                left_label,
+                right_id,
+                right_label,
+                selected_right,
+            },
+            Self::ButtonGrid { columns, buttons } => Self::ButtonGrid { columns, buttons },
+            Self::Separator => Self::Separator,
+        }
+    }
+
+    pub(crate) const fn dirty(&self) -> bool {
+        match self {
+            Self::Action { dirty, .. } | Self::Submenu { dirty, .. } => *dirty,
+            Self::Header { .. }
+            | Self::Toggle { .. }
+            | Self::ButtonGrid { .. }
+            | Self::Separator => false,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct PopupMenuState {
+    entries: Vec<PopupMenuEntry>,
+}
+
+pub struct PopupMenuHandle(Rc<RefCell<PopupMenuState>>);
+
+impl Clone for PopupMenuHandle {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl PopupMenuHandle {
+    pub fn new<I>(entries: I) -> Self
+    where
+        I: IntoIterator<Item = PopupMenuEntry>,
+    {
+        Self(Rc::new(RefCell::new(PopupMenuState {
+            entries: entries.into_iter().collect(),
+        })))
+    }
+
+    pub fn entries(&self) -> Vec<PopupMenuEntry> {
+        self.0.borrow().entries.clone()
+    }
+
+    pub fn set_entries<I>(&self, entries: I) -> bool
+    where
+        I: IntoIterator<Item = PopupMenuEntry>,
+    {
+        let mut state = self.0.borrow_mut();
+        let entries = entries.into_iter().collect::<Vec<_>>();
+        if state.entries == entries {
+            return false;
+        }
+        state.entries = entries;
+        true
+    }
+
+    /// Open at the focused control's logical anchor, with its first enabled
+    /// target highlighted immediately. Pointer position is deliberately ignored.
+    pub fn open_from_keyboard(
+        &self,
+        window: &dyn Window,
+        source_id: PopupSourceId,
+        anchor: Point,
+        logical_width: f64,
+        popups: &PopupCommandProducer,
+    ) -> bool {
+        let Some(mut request) = popup_request(window, self.clone(), anchor, logical_width) else {
+            return false;
+        };
+        request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
+        publish_menu(window, source_id, request, popups)
+    }
+}
+
+/// Selection to establish before the menu's first paint. Pointer opening leaves
+/// rows unhighlighted; keyboard entry chooses the first enabled target without
+/// activating it or opening another descendant.
+#[derive(Clone, Copy)]
+pub(crate) enum PopupMenuInitialSelection {
+    None,
+    FirstSelectable,
+}
+
+#[derive(Clone)]
+pub(crate) struct PopupMenuPopupRequest {
+    pub entries: Vec<PopupMenuEntry>,
+    pub logical_position: Point,
+    pub screen_position: PhysicalPosition<i32>,
+    pub logical_width: f64,
+    pub native_owner: Option<PopupHandle>,
+    pub is_submenu: bool,
+    pub initial_selection: PopupMenuInitialSelection,
+}
+
+/// Capture the menu's current entries/owner geometry for this explicit producer.
+/// Returns whether the request was published, logging a closed consumer. This
+/// enqueues work only; the runtime keeps native focus/window policy.
+pub fn open_popup_menu(
+    window: &dyn Window,
+    source_id: PopupSourceId,
+    handle: PopupMenuHandle,
+    cursor_position: Point,
+    logical_width: f64,
+    popups: &PopupCommandProducer,
+) -> bool {
+    let Some(request) = popup_request(window, handle, cursor_position, logical_width) else {
+        return false;
+    };
+
+    publish_menu(window, source_id, request, popups)
+}
+
+fn publish_menu(
+    window: &dyn Window,
+    source_id: PopupSourceId,
+    request: PopupMenuPopupRequest,
+    popups: &PopupCommandProducer,
+) -> bool {
+    if let Err(error) = popups.request_menu_open(source_id, window.id(), request) {
+        eprintln!("Failed to request popup menu: {error}");
+        return false;
+    }
+    true
+}
+
+fn popup_request(
+    window: &dyn Window,
+    handle: PopupMenuHandle,
+    cursor_position: Point,
+    logical_width: f64,
+) -> Option<PopupMenuPopupRequest> {
+    let inner_position = window_surface_screen_position(window);
+    let scale_factor = window.scale_factor();
+
+    Some(PopupMenuPopupRequest {
+        entries: handle.entries(),
+        logical_position: cursor_position,
+        screen_position: PhysicalPosition::new(
+            inner_position.x + (cursor_position.x as f64 * scale_factor).round() as i32,
+            inner_position.y + (cursor_position.y as f64 * scale_factor).round() as i32,
+        ),
+        logical_width,
+        native_owner: popup_window_handle(window),
+        is_submenu: false,
+        initial_selection: PopupMenuInitialSelection::None,
+    })
+}

@@ -1,0 +1,823 @@
+//! Immutable palettes and appearance-specific factories for GUI style data.
+//!
+//! An explicit Appearance supplies every color used by its factories, including
+//! composed styles. Constructed styles retain those values; their owner chooses
+//! when to rebuild them. This module owns neither preference selection, concrete
+//! controls nor drawing. Callers choose styles explicitly; neither style defaults
+//! nor a process-current palette can select an appearance on their behalf.
+//!
+//! Independent owners can construct differently styled controls in one process:
+//! ```
+//! use livesplit_gui::{theme::Appearance, widgets::Table};
+//! let _dark: Table<()> = Table::with_style(Appearance::Dark.table_style());
+//! let _light: Table<()> = Table::with_style(Appearance::Light.table_style());
+//! ```
+//! Construction requires a supplied style:
+//! ```compile_fail
+//! use livesplit_gui::widgets::Table;
+//! let table: Table<()> = Table::new();
+//! ```
+
+mod live;
+
+pub use live::{AppearanceHandle, LiveAppearance};
+
+#[cfg(test)]
+mod tests;
+
+use crate::style_model::{
+    ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
+    DropdownStyle, Insets, LinkColors, LinkStyle, PanelStyle, SegmentedControlColors,
+    SegmentedControlStyle, SelectableListColors, SelectableListStyle, TableStyle, TextBlockStyle,
+    TextInputColors, TextInputSingleLineAlign, TextInputStyle, ToggleColors, ToggleStyle,
+    TooltipStyle,
+};
+use skia_safe::{Color, Point};
+
+pub const FONT_FAMILIES: &[&str] = &["Fira Sans", "sans-serif"];
+
+pub const FONT_SIZE_HIDDEN: f32 = 0.0;
+pub const FONT_SIZE_UTILITY: f32 = 12.0;
+pub const FONT_SIZE_MUTED: f32 = 13.0;
+pub const FONT_SIZE_BODY: f32 = 14.0;
+pub const FONT_SIZE_CONTROL: f32 = 15.0;
+pub const FONT_SIZE_MENU: f32 = 16.0;
+pub const FONT_SIZE_TEXT_BOX: f32 = 18.0;
+pub const FONT_SIZE_WINDOW_TITLE: f32 = 24.0;
+
+pub const COMPACT_CONTROL_RADIUS: f32 = 5.0;
+pub const COMPACT_CONTROL_BORDER_WIDTH: f32 = 1.0;
+pub const FOCUS_BORDER_WIDTH: f32 = 2.0;
+pub const COMPACT_CONTROL_MIN_HEIGHT: f32 = 40.0;
+pub const COMPACT_DROPDOWN_MIN_HEIGHT: f32 = 30.0;
+pub const COMPACT_CONTROL_PADDING_X: f32 = 8.0;
+pub const COMPACT_CONTROL_PADDING_Y: f32 = 5.0;
+
+// Logical pixels for the compact two-column grid's border and cell
+// spacing. Outer padding separates content from the border; inner padding forms
+// the column gutter. Vertical padding and row/column bounds remain independent.
+const TABLE_BORDER_WIDTH: f32 = 1.0;
+const TABLE_CELL_OUTER_PADDING: f32 = 8.0;
+const TABLE_CELL_INNER_PADDING: f32 = 4.0;
+const TABLE_CELL_VERTICAL_PADDING: f32 = 4.0;
+const TABLE_MIN_ROW_HEIGHT: f32 = 30.0;
+const TABLE_RIGHT_COLUMN_WIDTH: f32 = 300.0;
+
+/// A resolved paint choice, independent of native-window theme policy.
+///
+/// Color and style methods are pure: they neither observe preferences or the OS
+/// nor allocate or retain a current instance. Font sizes pass through unchanged;
+/// constructed styles remain snapshots when a caller selects another appearance.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Appearance {
+    #[default]
+    Dark,
+    Light,
+}
+
+struct ThemePalette {
+    text: Color,
+    selected_text: Color,
+    muted_text: Color,
+    link_text: Color,
+    link_hover_text: Color,
+    placeholder_text: Color,
+    border: Color,
+    focus_border: Color,
+    subtle_border: Color,
+    panel_background: Color,
+    panel_fill: Color,
+    input_fill: Color,
+    dark_row: Color,
+    light_row: Color,
+    hover_row: Color,
+    selected_row_top: Color,
+    selected_row_bottom: Color,
+    selected_row_hover_top: Color,
+    selected_row_hover_bottom: Color,
+    button_fill_top: Color,
+    button_fill_bottom: Color,
+    button_hover_fill_top: Color,
+    button_hover_fill_bottom: Color,
+    button_pressed_fill_top: Color,
+    button_pressed_fill_bottom: Color,
+    button_disabled_fill: Color,
+    button_disabled_text: Color,
+    scrollbar_thumb: Color,
+    dropdown_hover_fill: Color,
+    dropdown_pressed_fill: Color,
+    dropdown_popup_fill: Color,
+    dropdown_popup_border: Color,
+    dropdown_popup_shadow: Color,
+    panel_shadow: Color,
+    card_shadow: Color,
+    tooltip_shadow: Color,
+    toggle_track_off: Color,
+    toggle_track_on: Color,
+    toggle_track_hover: Color,
+    toggle_thumb: Color,
+    field_label: Color,
+    field_highlight: Color,
+    best_segment_selected: Color,
+    field_highlight_invalid: Color,
+    text_selection: Color,
+    unfocused_selection: Color,
+    color_button_outline: Color,
+    color_button_border: Color,
+    color_button_hover_border: Color,
+    color_button_pressed_border: Color,
+    color_picker_shadow: Color,
+    checker_light: Color,
+    checker_dark: Color,
+    slider_knob: Color,
+    cursor_outline: Color,
+}
+
+const fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color::from_rgb(r, g, b)
+}
+
+const fn argb(a: u8, r: u8, g: u8, b: u8) -> Color {
+    Color::from_argb(a, r, g, b)
+}
+
+static DARK_PALETTE: ThemePalette = ThemePalette {
+    text: rgb(238, 238, 238),
+    selected_text: rgb(255, 255, 255),
+    muted_text: argb(178, 238, 238, 238),
+    // Matches the LiveSplit One web accent for interactive links.
+    link_text: rgb(50, 114, 241),
+    link_hover_text: rgb(78, 136, 245),
+    placeholder_text: argb(170, 238, 238, 238),
+    border: rgb(64, 64, 64),
+    focus_border: rgb(176, 176, 176),
+    subtle_border: argb(64, 255, 255, 255),
+    panel_background: rgb(23, 23, 23),
+    panel_fill: rgb(26, 26, 26),
+    input_fill: rgb(11, 11, 12),
+    dark_row: rgb(11, 11, 11),
+    light_row: rgb(18, 18, 18),
+    hover_row: rgb(64, 64, 64),
+    selected_row_top: rgb(51, 115, 244),
+    selected_row_bottom: rgb(21, 53, 116),
+    selected_row_hover_top: rgb(107, 161, 247),
+    selected_row_hover_bottom: rgb(35, 81, 172),
+    button_fill_top: rgb(28, 28, 28),
+    button_fill_bottom: rgb(18, 18, 18),
+    button_hover_fill_top: rgb(36, 36, 36),
+    button_hover_fill_bottom: rgb(23, 23, 23),
+    button_pressed_fill_top: rgb(33, 33, 33),
+    button_pressed_fill_bottom: rgb(59, 59, 59),
+    button_disabled_fill: rgb(34, 34, 34),
+    button_disabled_text: rgb(102, 102, 102),
+    scrollbar_thumb: rgb(48, 48, 48),
+    dropdown_hover_fill: rgb(17, 17, 19),
+    dropdown_pressed_fill: rgb(8, 8, 9),
+    dropdown_popup_fill: rgb(16, 16, 18),
+    dropdown_popup_border: rgb(64, 64, 64),
+    dropdown_popup_shadow: argb(32, 0, 0, 0),
+    panel_shadow: argb(24, 0, 0, 0),
+    card_shadow: argb(18, 0, 0, 0),
+    tooltip_shadow: argb(48, 0, 0, 0),
+    toggle_track_off: argb(32, 255, 255, 255),
+    toggle_track_on: argb(96, 255, 255, 255),
+    toggle_track_hover: argb(64, 255, 255, 255),
+    toggle_thumb: rgb(255, 255, 255),
+    field_label: rgb(191, 191, 191),
+    field_highlight: rgb(255, 213, 0),
+    best_segment_selected: rgb(255, 213, 0),
+    field_highlight_invalid: rgb(255, 0, 0),
+    text_selection: rgb(5, 57, 163),
+    unfocused_selection: argb(120, 64, 64, 64),
+    color_button_outline: argb(26, 0, 0, 0),
+    color_button_border: Color::WHITE,
+    color_button_hover_border: Color::WHITE,
+    color_button_pressed_border: rgb(214, 214, 214),
+    color_picker_shadow: argb(44, 0, 0, 0),
+    checker_light: rgb(255, 255, 255),
+    checker_dark: rgb(160, 160, 160),
+    slider_knob: rgb(255, 255, 255),
+    cursor_outline: Color::BLACK,
+};
+
+static LIGHT_PALETTE: ThemePalette = ThemePalette {
+    text: rgb(32, 39, 51),
+    selected_text: rgb(255, 255, 255),
+    muted_text: rgb(58, 71, 92),
+    // Keep link affordance identical across appearances for recognizability.
+    link_text: rgb(50, 114, 241),
+    link_hover_text: rgb(34, 90, 210),
+    placeholder_text: argb(170, 32, 39, 51),
+    border: rgb(184, 188, 194),
+    focus_border: rgb(43, 52, 66),
+    subtle_border: rgb(142, 153, 170),
+    panel_background: rgb(238, 241, 246),
+    panel_fill: rgb(228, 232, 239),
+    input_fill: rgb(245, 247, 251),
+    dark_row: rgb(217, 224, 234),
+    light_row: rgb(231, 237, 245),
+    hover_row: rgb(195, 206, 221),
+    selected_row_top: rgb(75, 123, 225),
+    selected_row_bottom: rgb(47, 95, 202),
+    selected_row_hover_top: rgb(86, 136, 234),
+    selected_row_hover_bottom: rgb(55, 105, 211),
+    button_fill_top: rgb(245, 247, 251),
+    button_fill_bottom: rgb(219, 226, 236),
+    button_hover_fill_top: rgb(255, 255, 255),
+    button_hover_fill_bottom: rgb(232, 238, 247),
+    button_pressed_fill_top: rgb(207, 213, 221),
+    button_pressed_fill_bottom: rgb(180, 188, 200),
+    button_disabled_fill: rgb(229, 232, 237),
+    button_disabled_text: rgb(138, 144, 151),
+    scrollbar_thumb: rgb(188, 196, 209),
+    dropdown_hover_fill: rgb(255, 255, 255),
+    dropdown_pressed_fill: rgb(219, 226, 236),
+    dropdown_popup_fill: rgb(245, 247, 251),
+    dropdown_popup_border: rgb(184, 188, 194),
+    dropdown_popup_shadow: argb(28, 43, 52, 66),
+    panel_shadow: argb(22, 43, 52, 66),
+    card_shadow: argb(18, 43, 52, 66),
+    tooltip_shadow: argb(32, 43, 52, 66),
+    toggle_track_off: rgb(156, 168, 186),
+    toggle_track_on: rgb(61, 116, 224),
+    toggle_track_hover: rgb(143, 157, 177),
+    toggle_thumb: rgb(255, 255, 255),
+    field_label: rgb(95, 109, 131),
+    field_highlight: rgb(210, 148, 0),
+    best_segment_selected: rgb(255, 213, 0),
+    field_highlight_invalid: rgb(179, 38, 30),
+    text_selection: rgb(115, 152, 231),
+    unfocused_selection: argb(90, 142, 153, 170),
+    color_button_outline: argb(18, 43, 52, 66),
+    color_button_border: argb(64, 43, 52, 66),
+    color_button_hover_border: rgb(43, 52, 66),
+    color_button_pressed_border: rgb(95, 109, 131),
+    color_picker_shadow: argb(34, 43, 52, 66),
+    checker_light: rgb(255, 255, 255),
+    checker_dark: rgb(176, 184, 197),
+    slider_knob: rgb(255, 255, 255),
+    cursor_outline: rgb(32, 39, 51),
+};
+
+fn dark_palette() -> &'static ThemePalette {
+    &DARK_PALETTE
+}
+
+fn light_palette() -> &'static ThemePalette {
+    &LIGHT_PALETTE
+}
+
+impl Appearance {
+    fn palette(self) -> &'static ThemePalette {
+        match self {
+            Appearance::Dark => dark_palette(),
+            Appearance::Light => light_palette(),
+        }
+    }
+
+    pub fn text_color(self) -> Color {
+        self.palette().text
+    }
+
+    pub fn selected_text_color(self) -> Color {
+        self.palette().selected_text
+    }
+
+    pub fn muted_text_color(self) -> Color {
+        self.palette().muted_text
+    }
+
+    pub fn link_text_color(self) -> Color {
+        self.palette().link_text
+    }
+
+    pub fn link_hover_text_color(self) -> Color {
+        self.palette().link_hover_text
+    }
+
+    pub fn placeholder_text_color(self) -> Color {
+        self.palette().placeholder_text
+    }
+
+    pub fn border_color(self) -> Color {
+        self.palette().border
+    }
+
+    pub fn focus_border_color(self) -> Color {
+        self.palette().focus_border
+    }
+
+    pub fn subtle_border_color(self) -> Color {
+        self.palette().subtle_border
+    }
+
+    pub fn panel_background_color(self) -> Color {
+        self.palette().panel_background
+    }
+
+    pub fn panel_fill_color(self) -> Color {
+        self.palette().panel_fill
+    }
+
+    pub fn input_fill_color(self) -> Color {
+        self.palette().input_fill
+    }
+
+    pub fn dark_row_color(self) -> Color {
+        self.palette().dark_row
+    }
+
+    pub fn light_row_color(self) -> Color {
+        self.palette().light_row
+    }
+
+    pub fn hover_row_color(self) -> Color {
+        self.palette().hover_row
+    }
+
+    pub fn selected_row_top_color(self) -> Color {
+        self.palette().selected_row_top
+    }
+
+    pub fn selected_row_bottom_color(self) -> Color {
+        self.palette().selected_row_bottom
+    }
+
+    pub fn selected_row_hover_top_color(self) -> Color {
+        self.palette().selected_row_hover_top
+    }
+
+    pub fn selected_row_hover_bottom_color(self) -> Color {
+        self.palette().selected_row_hover_bottom
+    }
+
+    pub fn best_segment_color(self) -> Color {
+        self.palette().field_highlight
+    }
+
+    pub fn best_segment_selected_color(self) -> Color {
+        self.palette().best_segment_selected
+    }
+
+    pub fn button_fill_top_color(self) -> Color {
+        self.palette().button_fill_top
+    }
+
+    pub fn button_fill_bottom_color(self) -> Color {
+        self.palette().button_fill_bottom
+    }
+
+    pub fn button_hover_fill_top_color(self) -> Color {
+        self.palette().button_hover_fill_top
+    }
+
+    pub fn button_hover_fill_bottom_color(self) -> Color {
+        self.palette().button_hover_fill_bottom
+    }
+
+    pub fn button_pressed_fill_top_color(self) -> Color {
+        self.palette().button_pressed_fill_top
+    }
+
+    pub fn button_pressed_fill_bottom_color(self) -> Color {
+        self.palette().button_pressed_fill_bottom
+    }
+
+    pub fn button_disabled_fill_color(self) -> Color {
+        self.palette().button_disabled_fill
+    }
+
+    pub fn button_disabled_text_color(self) -> Color {
+        self.palette().button_disabled_text
+    }
+
+    pub fn segmented_fill_top_color(self) -> Color {
+        self.palette().button_fill_top
+    }
+
+    pub fn segmented_fill_bottom_color(self) -> Color {
+        self.palette().button_fill_bottom
+    }
+
+    pub fn segmented_hover_top_color(self) -> Color {
+        self.palette().button_hover_fill_top
+    }
+
+    pub fn segmented_hover_bottom_color(self) -> Color {
+        self.palette().button_hover_fill_bottom
+    }
+
+    pub fn segmented_selected_top_color(self) -> Color {
+        self.palette().button_pressed_fill_top
+    }
+
+    pub fn segmented_selected_bottom_color(self) -> Color {
+        self.palette().button_pressed_fill_bottom
+    }
+
+    /// Capture alternating row fills and grid metrics from one resolved choice.
+    /// The table retains these values until its owner reconstructs it; layout
+    /// and painting never need to select or observe an appearance themselves.
+    pub fn table_style(self) -> TableStyle {
+        TableStyle {
+            odd_fill: self.light_row_color(),
+            even_fill: self.dark_row_color(),
+            border: self.border_color(),
+            border_width: TABLE_BORDER_WIDTH,
+            left_cell_padding: Insets {
+                left: TABLE_CELL_OUTER_PADDING,
+                right: TABLE_CELL_INNER_PADDING,
+                top: TABLE_CELL_VERTICAL_PADDING,
+                bottom: TABLE_CELL_VERTICAL_PADDING,
+            },
+            right_cell_padding: Insets {
+                left: TABLE_CELL_INNER_PADDING,
+                right: TABLE_CELL_OUTER_PADDING,
+                top: TABLE_CELL_VERTICAL_PADDING,
+                bottom: TABLE_CELL_VERTICAL_PADDING,
+            },
+            min_row_height: TABLE_MIN_ROW_HEIGHT,
+            right_column_width: TABLE_RIGHT_COLUMN_WIDTH,
+        }
+    }
+
+    pub fn panel_style(self) -> PanelStyle {
+        let palette = self.palette();
+        PanelStyle {
+            background: self.panel_background_color(),
+            fill: self.panel_fill_color(),
+            shadow: palette.panel_shadow,
+            viewport_padding: 28.0,
+            content_padding: Insets::all(22.0),
+            border_radius: 8.0,
+            shadow_offset: Point::new(0.0, 6.0),
+            scrollbar_track: self.panel_background_color(),
+            scrollbar_thumb: palette.scrollbar_thumb,
+            scrollbar_width: 10.0,
+            scrollbar_margin: 8.0,
+            scrollbar_radius: 999.0,
+            scrollbar_min_thumb_height: 40.0,
+            scrollbar_gutter: 14.0,
+        }
+    }
+
+    pub fn dialog_scroll_style(self) -> PanelStyle {
+        PanelStyle {
+            background: self.panel_background_color(),
+            fill: self.panel_background_color(),
+            shadow: Color::TRANSPARENT,
+            viewport_padding: 0.0,
+            content_padding: Insets::symmetric(20.0, 20.0),
+            border_radius: 0.0,
+            shadow_offset: Point::new(0.0, 0.0),
+            scrollbar_margin: 0.0,
+            scrollbar_gutter: 0.0,
+            ..self.panel_style()
+        }
+    }
+
+    pub fn card_style(self) -> CardStyle {
+        let palette = self.palette();
+        CardStyle {
+            fill: self.panel_fill_color(),
+            border: self.border_color(),
+            shadow: palette.card_shadow,
+            border_radius: 6.0,
+            border_width: 1.0,
+            padding: Insets::all(14.0),
+            shadow_offset: Point::new(0.0, 4.0),
+        }
+    }
+
+    pub fn dialog_footer_style(self) -> CardStyle {
+        CardStyle {
+            fill: self.panel_background_color(),
+            border: Color::TRANSPARENT,
+            shadow: Color::TRANSPARENT,
+            border_radius: 0.0,
+            border_width: 0.0,
+            padding: Insets::symmetric(20.0, 16.0),
+            shadow_offset: Point::new(0.0, 0.0),
+        }
+    }
+
+    pub fn button_style(self) -> ButtonStyle {
+        ButtonStyle {
+            font_size: FONT_SIZE_CONTROL,
+            padding_x: COMPACT_CONTROL_PADDING_X,
+            padding_y: COMPACT_CONTROL_PADDING_Y,
+            border_radius: COMPACT_CONTROL_RADIUS,
+            border_width: COMPACT_CONTROL_BORDER_WIDTH,
+            focused_border_width: FOCUS_BORDER_WIDTH,
+            min_width: 132.0,
+            min_height: COMPACT_CONTROL_MIN_HEIGHT,
+            font_families: FONT_FAMILIES,
+            colors: ButtonColors {
+                fill_top: self.button_fill_top_color(),
+                fill_bottom: self.button_fill_bottom_color(),
+                hover_fill_top: self.button_hover_fill_top_color(),
+                hover_fill_bottom: self.button_hover_fill_bottom_color(),
+                pressed_fill_top: self.button_pressed_fill_top_color(),
+                pressed_fill_bottom: self.button_pressed_fill_bottom_color(),
+                disabled_fill_top: self.button_disabled_fill_color(),
+                disabled_fill_bottom: self.button_disabled_fill_color(),
+                border: self.border_color(),
+                focused_border: self.focus_border_color(),
+                text: self.text_color(),
+                disabled_text: self.button_disabled_text_color(),
+            },
+        }
+    }
+
+    pub fn dialog_button_style(self) -> ButtonStyle {
+        let mut style = self.button_style();
+        style.padding_x = 14.0;
+        style.padding_y = 4.0;
+        style.min_width = 88.0;
+        style.min_height = 32.0;
+        style
+    }
+
+    pub fn link_style(self) -> LinkStyle {
+        LinkStyle {
+            font_size: FONT_SIZE_CONTROL,
+            padding_x: 2.0,
+            padding_y: 1.0,
+            border_radius: COMPACT_CONTROL_RADIUS,
+            focused_border_width: FOCUS_BORDER_WIDTH,
+            min_width: 0.0,
+            min_height: 0.0,
+            font_families: FONT_FAMILIES,
+            colors: LinkColors {
+                text: self.link_text_color(),
+                hover_text: self.link_hover_text_color(),
+                disabled_text: self.button_disabled_text_color(),
+                focused_border: self.focus_border_color(),
+            },
+        }
+    }
+
+    pub fn icon_button_style(self) -> ButtonStyle {
+        ButtonStyle {
+            min_width: 40.0,
+            ..self.button_style()
+        }
+    }
+
+    pub fn dropdown_style(self) -> DropdownStyle {
+        let palette = self.palette();
+        DropdownStyle {
+            font_size: FONT_SIZE_CONTROL,
+            font_families: FONT_FAMILIES,
+            padding_x: 10.0,
+            padding_y: 6.0,
+            border_radius: COMPACT_CONTROL_RADIUS,
+            border_width: COMPACT_CONTROL_BORDER_WIDTH,
+            focused_border_width: FOCUS_BORDER_WIDTH,
+            min_width: 180.0,
+            min_height: COMPACT_DROPDOWN_MIN_HEIGHT,
+            indicator_size: 10.0,
+            indicator_gap: 10.0,
+            indicator_stroke_width: 2.0,
+            popup_border_radius: 6.0,
+            popup_border_width: 1.0,
+            popup_item_height: 30.0,
+            popup_item_padding_x: 10.0,
+            popup_shadow: palette.dropdown_popup_shadow,
+            popup_shadow_offset: Point::new(0.0, 4.0),
+            colors: DropdownColors {
+                fill: self.input_fill_color(),
+                hover_fill: palette.dropdown_hover_fill,
+                pressed_fill: palette.dropdown_pressed_fill,
+                border: self.subtle_border_color(),
+                focused_border: self.focus_border_color(),
+                text: self.text_color(),
+                placeholder: self.text_color(),
+                indicator: self.text_color(),
+                popup_fill: palette.dropdown_popup_fill,
+                popup_border: palette.dropdown_popup_border,
+                popup_hover_fill: self.hover_row_color(),
+                popup_selected_fill: self.selected_row_top_color(),
+            },
+        }
+    }
+
+    pub fn toggle_style(self) -> ToggleStyle {
+        let palette = self.palette();
+        ToggleStyle {
+            animation_duration: std::time::Duration::from_millis(140),
+            font_size: FONT_SIZE_CONTROL,
+            font_families: FONT_FAMILIES,
+            label_gap: 12.0,
+            track_width: 46.0,
+            track_height: 24.0,
+            border_width: 1.0,
+            focused_border_width: FOCUS_BORDER_WIDTH,
+            thumb_inset: 3.0,
+            colors: ToggleColors {
+                track_off: palette.toggle_track_off,
+                track_on: palette.toggle_track_on,
+                track_hover: palette.toggle_track_hover,
+                border: argb(0, 0, 0, 0),
+                focused_border: self.focus_border_color(),
+                thumb: palette.toggle_thumb,
+                label: self.text_color(),
+            },
+        }
+    }
+
+    pub fn text_input_style(self, text_font_size: f32) -> TextInputStyle {
+        let palette = self.palette();
+        TextInputStyle {
+            label_font_size: FONT_SIZE_BODY,
+            text_font_size,
+            padding_x: 10.0,
+            padding_y: 8.0,
+            border_radius: COMPACT_CONTROL_RADIUS,
+            border_width: 1.0,
+            focused_border_width: FOCUS_BORDER_WIDTH,
+            line_height_factor: 1.3,
+            caret_width: 1.0,
+            single_line_layout_width: 100_000.0,
+            single_line_scroll_padding: 8.0,
+            single_line_text_align: TextInputSingleLineAlign::Start,
+            reserve_trailing_text_space: true,
+            trailing_text_gap: 6.0,
+            font_families: FONT_FAMILIES,
+            invalid: false,
+            colors: TextInputColors {
+                fill: self.input_fill_color(),
+                border: self.subtle_border_color(),
+                focused_border: self.focus_border_color(),
+                invalid_border: palette.field_highlight_invalid,
+                label: palette.field_label,
+                text: self.text_color(),
+                invalid_text: palette.field_highlight_invalid,
+                placeholder: self.placeholder_text_color(),
+                selection: palette.text_selection,
+                unfocused_selection: palette.unfocused_selection,
+                preedit_text: self.text_color(),
+                preedit_background: palette.field_highlight,
+            },
+        }
+    }
+
+    pub fn heading_text_style(self, font_size: f32) -> TextBlockStyle {
+        TextBlockStyle {
+            font_size,
+            font_families: FONT_FAMILIES,
+            color: self.text_color(),
+            italic_hint: false,
+            bold_hint: false,
+            wrap: false,
+            align: crate::style_model::TextBlockAlign::Start,
+        }
+    }
+
+    pub fn body_text_style(self) -> TextBlockStyle {
+        TextBlockStyle {
+            font_size: FONT_SIZE_BODY,
+            font_families: FONT_FAMILIES,
+            color: self.text_color(),
+            italic_hint: false,
+            bold_hint: false,
+            wrap: true,
+            align: crate::style_model::TextBlockAlign::Start,
+        }
+    }
+
+    pub fn muted_text_style(self) -> TextBlockStyle {
+        TextBlockStyle {
+            font_size: FONT_SIZE_MUTED,
+            font_families: FONT_FAMILIES,
+            color: self.muted_text_color(),
+            italic_hint: false,
+            bold_hint: false,
+            wrap: true,
+            align: crate::style_model::TextBlockAlign::Start,
+        }
+    }
+
+    pub fn segmented_control_style(self) -> SegmentedControlStyle {
+        let button = self.button_style();
+        SegmentedControlStyle {
+            font_size: FONT_SIZE_CONTROL,
+            font_families: FONT_FAMILIES,
+            padding_x: 14.0,
+            border_radius: COMPACT_CONTROL_RADIUS,
+            bottom_border_radius: COMPACT_CONTROL_RADIUS,
+            draw_bottom_border: true,
+            border_width: 1.0,
+            focused_border_width: FOCUS_BORDER_WIDTH,
+            min_height: 30.0,
+            colors: SegmentedControlColors {
+                fill_top: button.colors.fill_top,
+                fill_bottom: button.colors.fill_bottom,
+                hover_fill_top: button.colors.hover_fill_top,
+                hover_fill_bottom: button.colors.hover_fill_bottom,
+                selected_fill_top: button.colors.pressed_fill_top,
+                selected_fill_bottom: button.colors.pressed_fill_bottom,
+                border: button.colors.border,
+                focused_border: button.colors.focused_border,
+                text: button.colors.text,
+                selected_text: button.colors.text,
+            },
+        }
+    }
+
+    pub fn selectable_list_style(self) -> SelectableListStyle {
+        let palette = self.palette();
+        SelectableListStyle {
+            font_size: FONT_SIZE_CONTROL,
+            font_families: FONT_FAMILIES,
+            row_height: 30.0,
+            padding_x: 8.0,
+            indent_width: 20.0,
+            border_width: 1.0,
+            focused_border_width: FOCUS_BORDER_WIDTH,
+            border_radius: 0.0,
+            colors: SelectableListColors {
+                border: self.border_color(),
+                focused_border: self.focus_border_color(),
+                shadow: palette.dropdown_popup_shadow,
+                odd_fill: self.light_row_color(),
+                even_fill: self.dark_row_color(),
+                hover_fill: self.hover_row_color(),
+                selected_fill_top: self.selected_row_top_color(),
+                selected_fill_bottom: self.selected_row_bottom_color(),
+                selected_hover_fill_top: self.selected_row_hover_top_color(),
+                selected_hover_fill_bottom: self.selected_row_hover_bottom_color(),
+                text: self.text_color(),
+                selected_text: self.selected_text_color(),
+                placeholder_text: self.placeholder_text_color(),
+            },
+        }
+    }
+
+    pub fn tooltip_style(self) -> TooltipStyle {
+        let palette = self.palette();
+        TooltipStyle {
+            delay: std::time::Duration::from_millis(450),
+            font_size: FONT_SIZE_BODY,
+            font_families: FONT_FAMILIES,
+            max_width: 280.0,
+            padding_x: 12.0,
+            padding_y: 10.0,
+            offset_y: 8.0,
+            border_radius: 12.0,
+            border_width: 1.0,
+            background: self.panel_fill_color(),
+            border: self.border_color(),
+            text: self.text_color(),
+            shadow_color: palette.tooltip_shadow,
+            shadow_offset: Point::new(0.0, 6.0),
+        }
+    }
+
+    pub fn color_picker_style(self) -> ColorPickerStyle {
+        let palette = self.palette();
+        ColorPickerStyle {
+            button_width: 42.0,
+            button_height: COMPACT_DROPDOWN_MIN_HEIGHT,
+            button_border_radius: 2.0,
+            button_border_width: 2.0,
+            popup_width: 272.0,
+            popup_padding: 10.0,
+            popup_border_radius: 16.0,
+            popup_border_width: 1.0,
+            popup_shadow: palette.color_picker_shadow,
+            popup_shadow_offset: Point::new(0.0, 8.0),
+            gradient_width: 225.0,
+            gradient_height: 125.0,
+            preview_size: 36.0,
+            slider_height: 18.0,
+            input_height: 28.0,
+            input_gap: 8.0,
+            section_gap: 10.0,
+            checker_size: 8.0,
+            swatch_size: 20.0,
+            swatch_gap: 12.0,
+            colors: ColorPickerColors {
+                button_outline: palette.color_button_outline,
+                button_border: palette.color_button_border,
+                button_hover_border: palette.color_button_hover_border,
+                button_pressed_border: palette.color_button_pressed_border,
+                button_focus_border: self.focus_border_color(),
+                popup_fill: self.panel_fill_color(),
+                popup_border: self.border_color(),
+                text: self.text_color(),
+                muted_text: self.muted_text_color(),
+                input_fill: self.input_fill_color(),
+                input_border: self.subtle_border_color(),
+                input_focus_border: self.focus_border_color(),
+                input_text: self.text_color(),
+                invalid_input_text: palette.field_highlight_invalid,
+                checker_light: palette.checker_light,
+                checker_dark: palette.checker_dark,
+                slider_knob: palette.slider_knob,
+                slider_knob_border: self.panel_fill_color(),
+                cursor_outline: palette.cursor_outline,
+            },
+        }
+    }
+}

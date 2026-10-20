@@ -1,0 +1,290 @@
+//! Text-input context-menu content, enabled actions, hit testing and painting.
+//!
+//! The request supplies editor capabilities; actions are returned in input updates.
+//! Paint callers supply
+//! a current immutable label snapshot and resolved appearance. Neither depends
+//! on process-current preferences. This module does not edit text or
+//! manage native focus, and pointer positions must be popup-local logical units.
+
+use crate::FontContext;
+use skia_safe::{Canvas, Color, Paint, Point, Rect};
+use winit::{
+    cursor::CursorIcon,
+    event::{ElementState, KeyEvent, MouseButton},
+    keyboard::{Key, NamedKey},
+};
+
+use super::{
+    PopupUpdate,
+    content::{PopupContent, PopupPaintInputs},
+    drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+    geometry::rect_contains,
+};
+use crate::{
+    GuiResult, text_input::TextInputContextMenuLabels, theme,
+    widgets::TextInputContextMenuPopupRequest,
+};
+
+pub(crate) struct TextInputContextMenuPopup {
+    pub(crate) request: TextInputContextMenuPopupRequest,
+    hovered_index: Option<usize>,
+    cursor_position: Point,
+}
+
+impl PopupContent for TextInputContextMenuPopup {
+    fn logical_size(&self) -> winit::dpi::LogicalSize<f64> {
+        winit::dpi::LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
+    }
+
+    fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
+        Self::handle_cursor_moved(self, position)
+    }
+
+    fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> PopupUpdate {
+        Self::handle_mouse_input(self, state, button)
+    }
+
+    fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
+        if event.state != ElementState::Pressed {
+            return PopupUpdate::none();
+        }
+        let items = self.items();
+        use crate::list_navigation::{RowDirection, wrapping_matching_row};
+        let edge = |direction| match direction {
+            RowDirection::Next => items.iter().position(|item| item.enabled),
+            RowDirection::Previous => items.iter().rposition(|item| item.enabled),
+        };
+        let next = match event.logical_key.as_ref() {
+            Key::Named(NamedKey::Escape) => return PopupUpdate::close(),
+            Key::Named(NamedKey::Enter) => {
+                if let Some(item) = self
+                    .hovered_index
+                    .and_then(|index| items.get(index))
+                    .filter(|item| item.enabled)
+                {
+                    return PopupUpdate::close_with_owner_redraw()
+                        .with_result(crate::PopupValue::TextInput(item.action));
+                }
+                return PopupUpdate::none();
+            }
+            Key::Named(NamedKey::Home) => edge(RowDirection::Next),
+            Key::Named(NamedKey::End) => edge(RowDirection::Previous),
+            Key::Named(NamedKey::ArrowDown | NamedKey::ArrowUp) => {
+                let direction = if event.logical_key == Key::Named(NamedKey::ArrowDown) {
+                    RowDirection::Next
+                } else {
+                    RowDirection::Previous
+                };
+                self.hovered_index.map_or_else(
+                    || edge(direction),
+                    |index| wrapping_matching_row(&items, index, direction, |item| item.enabled),
+                )
+            }
+            _ => return PopupUpdate::none(),
+        };
+        let changed = self.hovered_index != next;
+        self.hovered_index = next;
+        PopupUpdate::from(changed)
+    }
+
+    fn render(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        _caret_visible: bool,
+        paint: PopupPaintInputs<'_>,
+    ) -> GuiResult<()> {
+        let labels = paint.text_input_menu_labels.snapshot();
+        Self::render(
+            self,
+            canvas,
+            fonts,
+            width,
+            height,
+            &labels,
+            paint.appearance,
+        )
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        Self::cursor_icon(self)
+    }
+}
+
+impl TextInputContextMenuPopup {
+    pub(crate) fn new(request: TextInputContextMenuPopupRequest) -> Self {
+        let select_first = matches!(
+            request.initial_selection,
+            crate::widgets::PopupMenuInitialSelection::FirstSelectable
+        );
+        let mut popup = Self {
+            request,
+            hovered_index: None,
+            cursor_position: Point::new(0.0, 0.0),
+        };
+        if select_first {
+            popup.hovered_index = popup.items().iter().position(|item| item.enabled);
+        }
+        popup
+    }
+
+    pub(crate) fn popup_height(&self) -> f64 {
+        (self.items().len() as f64 * 34.0 + 12.0).max(1.0)
+    }
+
+    pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
+        self.cursor_position = position;
+        let hovered_index = self.hit_test(position);
+        let changed = hovered_index != self.hovered_index;
+        self.hovered_index = hovered_index;
+        PopupUpdate::from(changed)
+    }
+
+    pub(crate) fn handle_mouse_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+    ) -> PopupUpdate {
+        if state != ElementState::Pressed {
+            return PopupUpdate::none();
+        }
+
+        if button != MouseButton::Left {
+            return PopupUpdate::close();
+        }
+
+        let Some(index) = self.hit_test(self.cursor_position) else {
+            return PopupUpdate::close();
+        };
+
+        let items = self.items();
+        let item = &items[index];
+        if !item.enabled {
+            return PopupUpdate::close();
+        }
+
+        PopupUpdate::close_with_owner_redraw()
+            .with_result(crate::PopupValue::TextInput(item.action))
+    }
+
+    pub(crate) fn render(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        labels: &TextInputContextMenuLabels,
+        appearance: theme::Appearance,
+    ) -> GuiResult<()> {
+        canvas.clear(Color::TRANSPARENT);
+
+        let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+        draw_popup_shadow(
+            canvas,
+            Rect::from_xywh(
+                panel_rect.left,
+                panel_rect.top + 6.0,
+                panel_rect.width(),
+                panel_rect.height(),
+            ),
+            14.0,
+            Color::from_argb(36, 0, 0, 0),
+            true,
+        );
+
+        let mut fill = Paint::default();
+        fill.set_anti_alias(true);
+        fill.set_color(appearance.panel_fill_color());
+        draw_popup_panel_fill(canvas, panel_rect, 14.0, &fill);
+
+        draw_popup_border(
+            canvas,
+            panel_rect,
+            14.0,
+            1.0,
+            appearance.border_color(),
+            true,
+        );
+
+        for (index, item) in self.items().iter().enumerate() {
+            let item_rect = self.item_rect(index, width);
+            if self.hovered_index == Some(index) && item.enabled {
+                let mut hover_fill = Paint::default();
+                hover_fill.set_anti_alias(true);
+                hover_fill.set_color(appearance.hover_row_color());
+                canvas.draw_rect(item_rect, &hover_fill);
+            }
+
+            let paragraph = build_paragraph(
+                fonts,
+                labels.for_action(item.action),
+                14.0,
+                theme::FONT_FAMILIES,
+                if item.enabled {
+                    appearance.text_color()
+                } else {
+                    appearance.muted_text_color()
+                },
+                (width - 28.0).max(1.0),
+            );
+            let text_y = item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
+            paragraph.paint(canvas, Point::new(14.0, text_y));
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn cursor_icon(&self) -> CursorIcon {
+        CursorIcon::Pointer
+    }
+
+    fn items(&self) -> [TextInputContextMenuItem; 5] {
+        [
+            TextInputContextMenuItem {
+                action: crate::text_input::TextInputContextMenuAction::Cut,
+                enabled: self.request.state.can_cut,
+            },
+            TextInputContextMenuItem {
+                action: crate::text_input::TextInputContextMenuAction::Copy,
+                enabled: self.request.state.can_copy,
+            },
+            TextInputContextMenuItem {
+                action: crate::text_input::TextInputContextMenuAction::Paste,
+                enabled: self.request.state.can_paste,
+            },
+            TextInputContextMenuItem {
+                action: crate::text_input::TextInputContextMenuAction::Delete,
+                enabled: self.request.state.can_delete,
+            },
+            TextInputContextMenuItem {
+                action: crate::text_input::TextInputContextMenuAction::SelectAll,
+                enabled: self.request.state.can_select_all,
+            },
+        ]
+    }
+
+    fn item_rect(&self, index: usize, width: f32) -> Rect {
+        Rect::from_xywh(0.0, 6.0 + index as f32 * 34.0, width, 34.0)
+    }
+
+    fn hit_test(&self, point: Point) -> Option<usize> {
+        self.items().iter().enumerate().find_map(|(index, _)| {
+            rect_contains(
+                self.item_rect(index, self.request.logical_width as f32),
+                point,
+            )
+            .then_some(index)
+        })
+    }
+}
+
+#[derive(Clone)]
+struct TextInputContextMenuItem {
+    action: crate::text_input::TextInputContextMenuAction,
+    enabled: bool,
+}
+
+#[cfg(test)]
+mod tests;

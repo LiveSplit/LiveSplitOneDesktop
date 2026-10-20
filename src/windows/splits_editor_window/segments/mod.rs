@@ -1,0 +1,422 @@
+//! Segment editing state, validation, deferred commits and selection mirroring.
+//!
+//! The window shell coordinates this editor and side-action enablement. Custom
+//! table rendering and hit testing belong to the table widgets; callers keep
+//! row-local text buffers and their shared handles confined to the UI thread.
+//! Input models capture base styles at creation; best-time colors use their
+//! originating read-only appearance reader at the existing style callback.
+
+mod command;
+pub use command::{EditorRowTarget, SegmentCommand};
+
+use crate::{
+    localization::{Label, LanguageHandle, resolve},
+    windows::splits_editor_window::style::segment_cell_input_style,
+};
+use livesplit_core::{
+    Lang, RunEditor,
+    run::editor::{SegmentState as RunEditorSegment, SelectionState, State as RunEditorState},
+    settings::ImageCache,
+};
+use livesplit_gui::{
+    PopupSourceId,
+    skia_safe::Color,
+    text_input::{TextInput, TextInputStyle},
+    theme::AppearanceHandle,
+    widgets::{
+        ButtonEnabledHandle, PopupMenuEntry, PopupMenuHandle, TextInputChrome, TextInputHandle,
+    },
+};
+use std::{cell::RefCell, rc::Rc};
+
+mod editor;
+
+#[derive(Clone)]
+pub struct SegmentActionHandles {
+    pub remove: ButtonEnabledHandle,
+    pub create_group: ButtonEnabledHandle,
+    pub remove_group: ButtonEnabledHandle,
+    pub move_up: ButtonEnabledHandle,
+    pub move_down: ButtonEnabledHandle,
+}
+
+impl SegmentActionHandles {
+    pub fn new() -> Self {
+        Self {
+            remove: ButtonEnabledHandle::new(false),
+            create_group: ButtonEnabledHandle::new(false),
+            remove_group: ButtonEnabledHandle::new(false),
+            move_up: ButtonEnabledHandle::new(false),
+            move_down: ButtonEnabledHandle::new(false),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct SegmentRowInputHandles {
+    pub name: TextInputHandle<SegmentCellChrome>,
+    pub split_time: TextInputHandle<SegmentCellChrome>,
+    pub segment_time: TextInputHandle<SegmentCellChrome>,
+    pub best_segment_time: TextInputHandle<SegmentCellChrome>,
+    pub comparison_times: Vec<TextInputHandle<SegmentCellChrome>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SegmentCellKind {
+    GroupName,
+    Name,
+    SplitTime,
+    SegmentTime,
+    BestSegmentTime,
+    ComparisonTime(usize),
+}
+
+pub struct PendingSegmentCellCommit {
+    pub row_index: usize,
+    pub kind: SegmentCellKind,
+    pub value: String,
+}
+
+#[derive(Clone)]
+pub struct SelectedSegmentHandle {
+    states: Rc<RefCell<Vec<SelectionState>>>,
+    groups: Rc<RefCell<Vec<bool>>>,
+    focused_group: Rc<std::cell::Cell<Option<usize>>>,
+}
+
+#[derive(Clone, Default)]
+pub struct HoveredSegmentRowHandle(Rc<RefCell<Option<EditorRowTarget>>>);
+
+impl HoveredSegmentRowHandle {
+    pub fn get(&self) -> Option<EditorRowTarget> {
+        *self.0.borrow()
+    }
+
+    pub fn set(&self, index: Option<EditorRowTarget>) {
+        *self.0.borrow_mut() = index;
+    }
+}
+
+impl SelectedSegmentHandle {
+    pub fn is_group_selected(&self, index: usize) -> bool {
+        // Core already computes group selection. Keep drawing O(1) per row
+        // instead of rescanning all of a group's segments on every frame.
+        self.groups.borrow().get(index).copied().unwrap_or(false)
+    }
+
+    pub fn request_group_focus(&self, index: usize) {
+        self.focused_group.set(Some(index));
+    }
+
+    pub fn is_target_selected(&self, target: EditorRowTarget) -> bool {
+        match target {
+            EditorRowTarget::Segment(i) => self.selection_state(i).is_selected_or_active(),
+            EditorRowTarget::Group(i) => self.is_group_selected(i),
+        }
+    }
+
+    pub fn new(selection_states: Vec<SelectionState>) -> Self {
+        Self {
+            states: Rc::new(RefCell::new(selection_states)),
+            groups: Rc::new(RefCell::new(Vec::new())),
+            focused_group: Rc::new(std::cell::Cell::new(None)),
+        }
+    }
+
+    pub fn active_index(&self) -> Option<usize> {
+        self.states
+            .borrow()
+            .iter()
+            .position(|state| *state == SelectionState::Active)
+    }
+
+    pub fn selection_state(&self, index: usize) -> SelectionState {
+        self.states
+            .borrow()
+            .get(index)
+            .cloned()
+            .unwrap_or(SelectionState::NotSelected)
+    }
+
+    pub fn set_active_only(&self, index: usize) {
+        self.focused_group.set(None);
+        let mut states = self.states.borrow_mut();
+        for state in states.iter_mut() {
+            *state = SelectionState::NotSelected;
+        }
+        if let Some(state) = states.get_mut(index) {
+            *state = SelectionState::Active;
+        }
+    }
+
+    pub fn set_states(&self, selection_states: Vec<SelectionState>) {
+        *self.states.borrow_mut() = selection_states;
+    }
+}
+
+#[derive(Clone)]
+pub struct SegmentCellChrome {
+    pub style: TextInputStyle,
+    pub placeholder: String,
+    pub highlight_as_best_segment: bool,
+    pub invalid: bool,
+    pub kind: SegmentCellKind,
+    pub row_index: usize,
+    pub selected_segment: SelectedSegmentHandle,
+    pub stored_value: Rc<RefCell<String>>,
+    pub pending_value: Rc<RefCell<Option<String>>>,
+    // Only derived paint data is retained, never the application. Keep the reader
+    // after the editing state so its lifetime does not reorder existing teardown.
+    appearance: AppearanceHandle,
+}
+
+impl TextInputChrome for SegmentCellChrome {
+    fn label(&self) -> &str {
+        ""
+    }
+
+    fn placeholder(&self) -> &str {
+        &self.placeholder
+    }
+
+    fn style(&self, _input: &TextInput) -> TextInputStyle {
+        let mut style = self.style.clone();
+        style.invalid = self.invalid;
+        let selected = if self.kind == SegmentCellKind::GroupName {
+            self.selected_segment.is_group_selected(self.row_index)
+        } else {
+            self.selected_segment
+                .selection_state(self.row_index)
+                .is_selected_or_active()
+        };
+        if selected {
+            style.colors.text = Color::WHITE;
+        }
+        if self.highlight_as_best_segment {
+            // Highlight colors are live, independently of the cached input style.
+            // Non-highlighted cells need no appearance observation in this path.
+            let appearance = self.appearance.get();
+            style.colors.text = if selected {
+                appearance.best_segment_selected_color()
+            } else {
+                appearance.best_segment_color()
+            };
+        }
+        style
+    }
+
+    fn on_blur(&mut self, input: &mut TextInput) -> bool {
+        let current_text = input.text().to_owned();
+        if current_text == *self.stored_value.borrow() {
+            self.pending_value.borrow_mut().take();
+            self.invalid = false;
+            return false;
+        }
+
+        // Segment table edits should only be applied once the user leaves the
+        // field, so blur queues the pending value and the window consumes it on
+        // the next update.
+        *self.pending_value.borrow_mut() = Some(current_text);
+        false
+    }
+}
+
+pub fn segment_row_input_handles_from_values(
+    segment: &RunEditorSegment,
+    selected_segment: SelectedSegmentHandle,
+    appearance: &AppearanceHandle,
+) -> SegmentRowInputHandles {
+    // Borrow one read-only row snapshot so identity and its formatted values stay
+    // together without a growing list of interchangeable positional strings.
+    let row_index = segment.segment_index;
+    SegmentRowInputHandles {
+        name: segment_cell_input_handle(
+            segment.name.clone(),
+            false,
+            SegmentCellKind::Name,
+            row_index,
+            selected_segment.clone(),
+            false,
+            appearance,
+        ),
+        split_time: segment_cell_input_handle(
+            segment.split_time.clone(),
+            true,
+            SegmentCellKind::SplitTime,
+            row_index,
+            selected_segment.clone(),
+            false,
+            appearance,
+        ),
+        segment_time: segment_cell_input_handle(
+            segment.segment_time.clone(),
+            true,
+            SegmentCellKind::SegmentTime,
+            row_index,
+            selected_segment.clone(),
+            segment.segment_time == segment.best_segment_time,
+            appearance,
+        ),
+        best_segment_time: segment_cell_input_handle(
+            segment.best_segment_time.clone(),
+            true,
+            SegmentCellKind::BestSegmentTime,
+            row_index,
+            selected_segment.clone(),
+            false,
+            appearance,
+        ),
+        comparison_times: segment
+            .comparison_times
+            .iter()
+            .cloned()
+            .enumerate()
+            .map(|(comparison_index, time)| {
+                segment_cell_input_handle(
+                    time,
+                    true,
+                    SegmentCellKind::ComparisonTime(comparison_index),
+                    row_index,
+                    selected_segment.clone(),
+                    false,
+                    appearance,
+                )
+            })
+            .collect(),
+    }
+}
+
+fn segment_cell_input_handle(
+    text: String,
+    align_end: bool,
+    kind: SegmentCellKind,
+    row_index: usize,
+    selected_segment: SelectedSegmentHandle,
+    highlight_as_best_segment: bool,
+    appearance: &AppearanceHandle,
+) -> TextInputHandle<SegmentCellChrome> {
+    // Every cell owns the same cached chrome/editing state. A segment-time cell
+    // differs only in its initial best-time flag; later synchronization owns it.
+    TextInputHandle::new(
+        SegmentCellChrome {
+            placeholder: String::new(),
+            style: segment_cell_input_style(align_end, appearance.get()),
+            highlight_as_best_segment,
+            invalid: false,
+            kind,
+            row_index,
+            selected_segment,
+            stored_value: Rc::new(RefCell::new(text.clone())),
+            pending_value: Rc::new(RefCell::new(None)),
+            appearance: appearance.clone(),
+        },
+        text,
+        false,
+    )
+}
+
+#[derive(Clone, Copy)]
+pub enum SegmentIconMenuAction {
+    SetIcon,
+    RemoveIcon,
+}
+
+impl SegmentIconMenuAction {
+    pub const fn id(self) -> usize {
+        match self {
+            Self::SetIcon => 0,
+            Self::RemoveIcon => 1,
+        }
+    }
+
+    pub const fn from_id(id: usize) -> Option<Self> {
+        match id {
+            0 => Some(Self::SetIcon),
+            1 => Some(Self::RemoveIcon),
+            _ => None,
+        }
+    }
+}
+
+pub fn build_segment_icon_menu_entries(has_explicit_icon: bool, lang: Lang) -> Vec<PopupMenuEntry> {
+    vec![
+        PopupMenuEntry::action(
+            SegmentIconMenuAction::SetIcon.id(),
+            resolve(Label::SetSegmentIcon, lang),
+        ),
+        if has_explicit_icon {
+            PopupMenuEntry::action(
+                SegmentIconMenuAction::RemoveIcon.id(),
+                resolve(Label::RemoveSegmentIcon, lang),
+            )
+        } else {
+            PopupMenuEntry::disabled_action(
+                SegmentIconMenuAction::RemoveIcon.id(),
+                resolve(Label::RemoveSegmentIcon, lang),
+            )
+        },
+    ]
+}
+
+/// Retained segment/group models and popup identities. The table only receives
+/// their explicit handles; it cannot reach another feature or the window.
+pub struct SegmentsEditor {
+    pub hovered_segment_row: HoveredSegmentRowHandle,
+    pub action_buttons: SegmentActionHandles,
+    pub selected_segment: SelectedSegmentHandle,
+    pub segment_rows: Vec<SegmentRowInputHandles>,
+    pub group_names: Vec<TextInputHandle<SegmentCellChrome>>,
+    pub segment_icon_menu: PopupMenuHandle,
+    pub segment_icon_menu_source: PopupSourceId,
+    pub segment_icon_menu_row: Rc<RefCell<Option<EditorRowTarget>>>,
+}
+
+/// A stack-only edit session borrowing the core editor and image cache. It owns
+/// no window, callback or new model; the borrow ends before shell reconstruction.
+/// Keeping this scope explicit preserves the existing draft/selection ordering
+/// without granting the feature access to sibling components.
+pub struct SegmentsEdit<'a> {
+    state: &'a mut SegmentsEditor,
+    editor: &'a mut RunEditor,
+    image_cache: &'a mut ImageCache,
+    language: &'a LanguageHandle,
+    appearance: &'a AppearanceHandle,
+}
+
+impl SegmentsEditor {
+    pub fn icon_action(
+        &self,
+        result: &livesplit_gui::PopupResult,
+    ) -> Option<(SegmentIconMenuAction, EditorRowTarget)> {
+        let livesplit_gui::PopupValue::Menu(id) =
+            result.for_source(&self.segment_icon_menu_source)?
+        else {
+            return None;
+        };
+        let action = SegmentIconMenuAction::from_id(id)?;
+        let target = self.segment_icon_menu_row.borrow_mut().take()?;
+        Some((action, target))
+    }
+
+    pub fn edit<'a>(
+        &'a mut self,
+        editor: &'a mut RunEditor,
+        image_cache: &'a mut ImageCache,
+        language: &'a LanguageHandle,
+        appearance: &'a AppearanceHandle,
+    ) -> SegmentsEdit<'a> {
+        SegmentsEdit {
+            state: self,
+            editor,
+            image_cache,
+            language,
+            appearance,
+        }
+    }
+}
+
+impl SegmentsEdit<'_> {
+    fn editor_state(&mut self) -> RunEditorState {
+        self.editor.state(self.image_cache, self.language.get())
+    }
+}

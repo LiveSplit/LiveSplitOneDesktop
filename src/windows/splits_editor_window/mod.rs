@@ -1,0 +1,631 @@
+//! Run-editor content, widget state and its explicit runtime dependencies.
+//!
+//! The application owns persistence and native-window lifecycle and supplies the
+//! live native theme and read-only language/appearance readers. Callbacks and child
+//! modules stay on the UI thread; editor mutations and background auto-splitter adoption
+//! happen in a fixed order.
+//! Outer shell appearance is captured at construction; preference refresh keeps
+//! those widgets mounted while updating their shared labels and inner content.
+
+use crate::windows::splits_editor_window::util::RunEditorStateExt;
+use std::{
+    cell::RefCell,
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use livesplit_core::{
+    Run, RunEditor, SharedTimer, auto_splitting, run::editor::State as RunEditorState,
+    settings::ImageCache,
+};
+use livesplit_gui::{
+    PopupSourceId,
+    theme::AppearanceHandle,
+    widgets::{
+        Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, WidgetSlotHandle,
+        WidgetUpdate,
+    },
+    winit::keyboard::ModifiersState,
+};
+
+use crate::window_commands::SplitsEditorWindowCommand;
+
+use crate::{
+    config::SharedConfig,
+    localization::{Label, LanguageHandle, resolve},
+    timer_command_sink::MainWindowCommandSink,
+};
+
+mod action;
+mod auto_splitter;
+mod comparisons;
+mod controller;
+mod layout;
+mod metadata;
+#[cfg(test)]
+mod presentation_tests;
+mod segments;
+mod segments_table;
+mod style;
+mod util;
+mod variables;
+
+use crate::windows::splits_editor_window::{
+    action::SplitsEditorTab,
+    auto_splitter::{
+        AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor,
+        auto_splitter_compact_text_input_handle, build_auto_splitter_editor_content, catalog,
+    },
+    comparisons::{ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries},
+    layout::{EditorShell, build_active_side_panel, splits_editor_root},
+    metadata::{
+        MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
+        build_splits_editor_metadata_section, metadata_text_input_handle,
+    },
+    segments::{
+        HoveredSegmentRowHandle, SegmentActionHandles, SegmentsEdit, SegmentsEditor,
+        SelectedSegmentHandle, segment_row_input_handles_from_values,
+    },
+    segments_table::{SegmentsTableHandles, build_segments_table},
+};
+
+use crate::windows::splits_editor_window::{
+    util::{
+        decode_cached_icon, default_category_suggestions, permanent_custom_variables,
+        set_metadata_input_suggestions,
+    },
+    variables::{
+        VariablesEditor, build_variables_editor_content, variable_row_input_handles_from_values,
+    },
+};
+
+/// The run editor's UI inputs retain different observation boundaries: actionable
+/// labels follow the live language, while persistent shell chrome captures its colors.
+/// Metadata models capture appearance at construction and rebuilt cards sample it
+/// at their existing view reconstruction points.
+/// Neither input grants preference mutation or retains the application itself.
+pub struct SplitsEditorWindowUiInputs {
+    pub language: LanguageHandle,
+    pub appearance: AppearanceHandle,
+    pub popups: livesplit_gui::PopupCommandProducer,
+}
+
+pub struct SplitsEditorWindow {
+    popups: livesplit_gui::PopupCommandProducer,
+    auto_splitter: AutoSplitterEditor,
+    language: LanguageHandle,
+    shell: EditorShell,
+    editor: RunEditor,
+    image_cache: ImageCache,
+    segments: SegmentsEditor,
+    variables: VariablesEditor,
+    metadata: MetadataEditor,
+    comparisons: ComparisonsEditor,
+    config: SharedConfig,
+    // Read-only derived paint state; declared last so it drops last.
+    // The reader retains no application and schedules neither callbacks nor frames.
+    appearance: AppearanceHandle,
+}
+
+const AUTO_SPLITTER_SETTINGS_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const AUTO_SPLITTER_PATH_EDIT_DEBOUNCE: Duration = Duration::from_millis(350);
+
+impl SplitsEditorWindow {
+    /// Open with live language and captured shell appearance. Reader clones in
+    /// persistent controls cannot retain or mutate the application itself.
+    pub fn new(
+        run: Run,
+        auto_splitter_path: Option<PathBuf>,
+        active_auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
+        timer: SharedTimer,
+        config: SharedConfig,
+        preparation: crate::auto_splitter_catalog::PreparationGate,
+        ui: SplitsEditorWindowUiInputs,
+    ) -> Self {
+        let SplitsEditorWindowUiInputs {
+            language,
+            appearance,
+            popups,
+        } = ui;
+        let editor = RunEditor::new(run).expect("current run should open in the run editor");
+        let mut image_cache = ImageCache::new();
+        let initial_state = editor.state(&mut image_cache, language.get());
+        let active_tab = SplitsEditorTab::from_timing_method(initial_state.timing_method);
+        let action_buttons = SegmentActionHandles::new();
+        let action_panel = WidgetSlotHandle::new(Column::new());
+        let editor_panel = WidgetSlotHandle::new(Column::new());
+        let metadata_panel = WidgetSlotHandle::new(Column::new());
+        let game_icon_menu = PopupMenuHandle::new(build_game_icon_menu_entries(
+            decode_cached_icon(&image_cache, &initial_state.icon).is_some(),
+            language.get(),
+        ));
+        let segment_icon_menu = PopupMenuHandle::new(Vec::<PopupMenuEntry>::new());
+        let comparisons_menu = PopupMenuHandle::new(build_comparisons_menu_entries(language.get()));
+        let cleaning_menu = PopupMenuHandle::new(build_cleaning_menu_entries(language.get()));
+        let comparison_header_menu = PopupMenuHandle::new(Vec::<PopupMenuEntry>::new());
+        let timing_tabs = SegmentedControlHandle::new(
+            [
+                resolve(Label::RealTime, language.get()),
+                resolve(Label::GameTime, language.get()),
+                resolve(Label::Variables, language.get()),
+                resolve(Label::AutoSplitter, language.get()),
+            ],
+            active_tab.index(),
+        );
+        let hovered_segment_row = HoveredSegmentRowHandle::default();
+        let selected_segment = SelectedSegmentHandle::new(
+            initial_state
+                .segments()
+                .map(|segment| segment.selected.clone())
+                .collect(),
+        );
+        let segment_rows = initial_state
+            .segments()
+            .map(|segment| {
+                segment_row_input_handles_from_values(
+                    segment,
+                    selected_segment.clone(),
+                    &appearance,
+                )
+            })
+            .collect();
+        let variable_rows = permanent_custom_variables(&initial_state)
+            .into_iter()
+            .map(|(name, value)| {
+                variable_row_input_handles_from_values(&name, &value, appearance.get())
+            })
+            .collect();
+        let game_name = metadata_text_input_handle(
+            resolve(Label::Game, language.get()),
+            resolve(Label::GameName, language.get()),
+            initial_state.game.clone(),
+            false,
+            appearance.get(),
+        );
+        let category_name = metadata_text_input_handle(
+            resolve(Label::Category, language.get()),
+            resolve(Label::CategoryName, language.get()),
+            initial_state.category.clone(),
+            false,
+            appearance.get(),
+        );
+        set_metadata_input_suggestions(&category_name, default_category_suggestions());
+        let offset = metadata_text_input_handle(
+            resolve(Label::StartTimerAt, language.get()),
+            "0:00",
+            initial_state.offset.clone(),
+            true,
+            appearance.get(),
+        );
+        let attempts = metadata_text_input_handle(
+            resolve(Label::Attempts, language.get()),
+            "0",
+            initial_state.attempts.to_string(),
+            true,
+            appearance.get(),
+        );
+        let initial_auto_splitter_path = auto_splitter_path.clone();
+        let auto_splitter_path = auto_splitter_compact_text_input_handle(
+            resolve(Label::AutoSplitterPathPlaceholder, language.get()),
+            auto_splitter_path
+                .as_ref()
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            appearance.get(),
+        );
+        let catalog = catalog::AutoSplitterSelection::new(preparation);
+        let root = splits_editor_root(
+            action_panel.clone(),
+            editor_panel.clone(),
+            metadata_panel.clone(),
+            timing_tabs.clone(),
+            catalog.confirm_enabled.clone(),
+            &language,
+            appearance.get(),
+        );
+        let auto_splitter_settings = AutoSplitterSettingsEditor::new(initial_auto_splitter_path);
+
+        let auto_splitter_language = language.clone();
+        let auto_splitter_appearance = appearance.clone();
+        let auto_splitter_popups = popups.clone();
+        let mut window = Self {
+            popups,
+            language,
+            editor,
+            image_cache,
+            config,
+            appearance,
+            metadata: MetadataEditor {
+                game_icon_menu,
+                game_icon_menu_source: PopupSourceId::new(),
+                game_name,
+                category_name,
+                offset,
+                attempts,
+            },
+            variables: VariablesEditor { variable_rows },
+            segments: SegmentsEditor {
+                hovered_segment_row,
+                action_buttons,
+                selected_segment,
+                segment_rows,
+                group_names: Vec::new(),
+                segment_icon_menu,
+                segment_icon_menu_source: PopupSourceId::new(),
+                segment_icon_menu_row: Rc::new(RefCell::new(None)),
+            },
+            auto_splitter: AutoSplitterEditor {
+                catalog,
+                auto_splitter_path,
+                active_auto_splitting_runtime,
+                timer,
+                auto_splitter_settings,
+                next_auto_splitter_settings_poll_at: Instant::now(),
+                auto_splitter_path_edit_deadline: None,
+                language: auto_splitter_language,
+                appearance: auto_splitter_appearance,
+                popups: auto_splitter_popups,
+            },
+            comparisons: ComparisonsEditor {
+                comparisons_menu,
+                comparisons_menu_source: PopupSourceId::new(),
+                cleaning_menu,
+                cleaning_menu_source: PopupSourceId::new(),
+                comparison_header_menu,
+                comparison_header_menu_source: PopupSourceId::new(),
+                comparison_header_menu_name: Rc::new(RefCell::new(None)),
+            },
+            shell: EditorShell {
+                root,
+                active_tab,
+                active_side_panel: None,
+                modifiers: ModifiersState::default(),
+                action_panel,
+                editor_panel,
+                metadata_panel,
+                timing_tabs,
+            },
+        };
+        let _ = window
+            .auto_splitter_edit()
+            .sync_auto_splitter_settings_from_runtime();
+        window
+            .auto_splitter_edit()
+            .refresh_auto_splitter_settings_panel();
+        window.rebuild_root();
+        window
+    }
+
+    // Only the segment component and its core dependencies enter this borrow;
+    // the session cannot reach shell state or another feature's retained models.
+    fn segments_edit(&mut self) -> SegmentsEdit<'_> {
+        self.segments.edit(
+            &mut self.editor,
+            &mut self.image_cache,
+            &self.language,
+            &self.appearance,
+        )
+    }
+
+    fn auto_splitter_edit(&mut self) -> AutoSplitterEdit<'_> {
+        self.auto_splitter.edit(&mut self.editor)
+    }
+
+    pub fn enable_background(
+        &mut self,
+        executor: livesplit_gui::BackgroundExecutor,
+        sink: MainWindowCommandSink,
+        service: crate::auto_splitter_catalog::CatalogService,
+    ) {
+        let game = self.metadata.game_name.text();
+        self.auto_splitter_edit()
+            .enable_background(executor, sink, service, game);
+    }
+
+    pub fn take_background_result(
+        &mut self,
+    ) -> (
+        bool,
+        Option<crate::auto_splitter_catalog::PreparedAutoSplitter>,
+    ) {
+        self.auto_splitter_edit().take_background_result()
+    }
+
+    pub fn adopt_auto_splitter(
+        &mut self,
+        runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
+    ) {
+        self.auto_splitter_edit().adopt_auto_splitter(runtime);
+    }
+
+    pub fn prepare_auto_splitter_path(&mut self, path: PathBuf) {
+        self.auto_splitter_edit().prepare_auto_splitter_path(path);
+    }
+
+    pub fn apply_live_auto_splitter_selection(&mut self, path: Option<PathBuf>) -> bool {
+        self.auto_splitter_edit()
+            .apply_live_auto_splitter_selection(path)
+    }
+
+    fn resolve(&self, label: Label) -> &'static str {
+        resolve(label, self.language.get())
+    }
+
+    fn rebuild_root(&mut self) {
+        let state = self.editor_state();
+        self.metadata.sync_metadata_inputs_from_editor(&state);
+        self.segments_edit().sync_segment_inputs_from_editor(&state);
+        self.variables
+            .sync_variable_inputs_from_editor(&state, self.appearance.get());
+        self.segments_edit()
+            .sync_selection_state_from_editor(&state);
+        self.rebuild_content(&state);
+    }
+
+    // Language/theme changes only replace widget chrome. Keep that operation
+    // separate from syncing editor values, which can overwrite a field's draft
+    // text before the user commits it.
+    fn rebuild_content(&mut self, state: &RunEditorState) {
+        let game_icon = decode_cached_icon(&self.image_cache, &state.icon);
+        let _ = self
+            .shell
+            .timing_tabs
+            .set_selected(self.shell.active_tab.index());
+        self.sync_action_panel();
+        match self.shell.active_tab {
+            SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => {
+                self.shell.editor_panel.set_child(build_segments_table(
+                    state,
+                    &self.image_cache,
+                    &self.segments.segment_rows,
+                    &self.segments.group_names,
+                    SegmentsTableHandles {
+                        popups: self.popups.clone(),
+                        hovered_row: self.segments.hovered_segment_row.clone(),
+                        selected_segment: self.segments.selected_segment.clone(),
+                        segment_icon_menu: self.segments.segment_icon_menu.clone(),
+                        segment_icon_menu_source: self.segments.segment_icon_menu_source.clone(),
+                        segment_icon_menu_row: self.segments.segment_icon_menu_row.clone(),
+                        comparison_header_menu: self.comparisons.comparison_header_menu.clone(),
+                        comparison_header_menu_source: self
+                            .comparisons
+                            .comparison_header_menu_source
+                            .clone(),
+                        comparison_header_menu_name: self
+                            .comparisons
+                            .comparison_header_menu_name
+                            .clone(),
+                    },
+                    self.language.clone(),
+                    self.appearance.clone(),
+                ));
+            }
+            SplitsEditorTab::Variables => {
+                // The native port currently only has the core-backed permanent
+                // custom variables available. The speedrun.com-specific fields
+                // from the web Variables tab still depend on integration code
+                // that doesn't exist here yet.
+                self.shell
+                    .editor_panel
+                    .set_child(build_variables_editor_content(
+                        &self.variables.variable_rows,
+                        self.language.clone(),
+                        &self.appearance,
+                        &self.popups,
+                    ));
+            }
+            SplitsEditorTab::AutoSplitter => {
+                self.shell
+                    .editor_panel
+                    .set_child(build_auto_splitter_editor_content(
+                        self.auto_splitter
+                            .auto_splitter_settings
+                            .settings_panel
+                            .clone(),
+                        &self.auto_splitter.catalog,
+                        self.appearance.get(),
+                    ));
+            }
+        }
+        let _ = self
+            .metadata
+            .game_icon_menu
+            .set_entries(build_game_icon_menu_entries(
+                game_icon.is_some(),
+                self.language.get(),
+            ));
+        let _ = self
+            .comparisons
+            .comparisons_menu
+            .set_entries(build_comparisons_menu_entries(self.language.get()));
+        let _ = self
+            .comparisons
+            .cleaning_menu
+            .set_entries(build_cleaning_menu_entries(self.language.get()));
+        self.shell
+            .metadata_panel
+            .set_child(build_splits_editor_metadata_section(
+                game_icon,
+                self.metadata.game_icon_menu.clone(),
+                self.metadata.game_icon_menu_source.clone(),
+                MetadataInputHandles {
+                    game_name: self.metadata.game_name.clone(),
+                    category_name: self.metadata.category_name.clone(),
+                    offset: self.metadata.offset.clone(),
+                    attempts: self.metadata.attempts.clone(),
+                },
+                self.language.get(),
+                self.appearance.get(),
+                &self.popups,
+            ));
+    }
+
+    fn sync_action_panel(&mut self) {
+        let next_side_panel = self.shell.active_tab.side_panel_kind();
+        if self.shell.active_side_panel == Some(next_side_panel) {
+            return;
+        }
+
+        // Reuse unchanged controls to preserve keyboard focus and avoid widget
+        // allocations during ordinary edits. Pointer correctness is handled by
+        // the GUI's post-layout refresh, including when this rail is replaced.
+        self.shell.action_panel.set_child(build_active_side_panel(
+            next_side_panel,
+            self.segments.action_buttons.clone(),
+            (
+                self.comparisons.comparisons_menu.clone(),
+                self.comparisons.comparisons_menu_source.clone(),
+            ),
+            (
+                self.comparisons.cleaning_menu.clone(),
+                self.comparisons.cleaning_menu_source.clone(),
+            ),
+            self.auto_splitter.catalog.actions.clone(),
+            &self.language,
+            self.appearance.get(),
+            &self.popups,
+        ));
+        self.shell.active_side_panel = Some(next_side_panel);
+    }
+}
+
+// Mirrors editor values, selection and validation into retained widget models.
+//
+// Workflows and persistence belong to the controller. Callers keep synchronization
+// on the UI thread and respect the replacement guards: unchanged model
+// identity retains captured chrome, drafts and editing history.
+
+// This module owns the "mirror the editor and the widgets back onto each
+// other" part of the splits editor. Keeping those synchronization rules
+// together makes the remaining shell easier to read and also reduces the risk
+// of future regressions where one input path updates a field but forgets to
+// refresh the corresponding widget or validation state.
+
+impl SplitsEditorWindow {
+    pub fn editor_state(&mut self) -> RunEditorState {
+        self.editor
+            .state(&mut self.image_cache, self.language.get())
+    }
+
+    fn sync_active_tab_from_tabs(&mut self) -> bool {
+        let next_tab = SplitsEditorTab::from_index(self.shell.timing_tabs.selected());
+        let changed = self.shell.active_tab != next_tab;
+        self.shell.active_tab = next_tab;
+
+        if let Some(next_method) = next_tab.timing_method()
+            && self.editor.selected_timing_method() != next_method
+        {
+            self.editor.select_timing_method(next_method);
+            return true;
+        }
+
+        changed
+    }
+
+    pub fn apply_non_action_update(
+        &mut self,
+        update: WidgetUpdate<SplitsEditorWindowCommand>,
+    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+        if self.sync_active_tab_from_tabs() {
+            if self.shell.active_tab == SplitsEditorTab::AutoSplitter {
+                let runtime_sync = self
+                    .auto_splitter_edit()
+                    .sync_auto_splitter_settings_from_runtime();
+                if runtime_sync.structure_changed {
+                    self.auto_splitter_edit()
+                        .refresh_auto_splitter_settings_panel();
+                }
+                if runtime_sync.changed() {
+                    self.auto_splitter_edit()
+                        .sync_stored_auto_splitter_settings_to_run();
+                }
+            }
+            self.rebuild_root();
+            return WidgetUpdate {
+                needs_redraw: true,
+                message: update.message,
+            };
+        }
+
+        let metadata_state = self.editor_state();
+        let metadata_changed = self.metadata.sync_editor_from_metadata_inputs(
+            &mut self.editor,
+            &metadata_state,
+            self.language.get(),
+        );
+        let game = self.metadata.game_name.text();
+        let catalog_changed = self.auto_splitter_edit().sync_catalog_controls(game);
+        let auto_splitter_selection_changed =
+            self.auto_splitter_edit().sync_auto_splitter_selected_path();
+        if auto_splitter_selection_changed {
+            if self
+                .auto_splitter_edit()
+                .selected_auto_splitter_path()
+                .is_none()
+            {
+                self.auto_splitter_edit().deactivate_auto_splitter();
+            }
+            self.auto_splitter_edit()
+                .refresh_auto_splitter_settings_panel();
+        }
+        let auto_splitter_path_command = auto_splitter_selection_changed
+            .then(|| self.auto_splitter_edit().selected_auto_splitter_path())
+            .filter(Option::is_none)
+            .map(
+                |auto_splitter_path| SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
+                    auto_splitter_path,
+                },
+            );
+        let auto_splitter_settings_changed = self
+            .auto_splitter_edit()
+            .sync_auto_splitter_settings_from_controls();
+        let (selection_changed, segment_validation_changed, segment_changed, variable_changed) =
+            match self.shell.active_tab {
+                SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => (
+                    self.segments_edit().sync_segment_input_validation(),
+                    self.segments_edit().sync_editor_from_segment_inputs(),
+                    self.segments_edit()
+                        .sync_editor_selection_from_selected_row(),
+                    false,
+                ),
+                SplitsEditorTab::Variables => {
+                    let state = self.editor_state();
+                    (
+                        false,
+                        false,
+                        false,
+                        self.variables
+                            .sync_editor_from_variable_inputs(&mut self.editor, &state),
+                    )
+                }
+                SplitsEditorTab::AutoSplitter => (false, false, false, false),
+            };
+
+        if selection_changed || segment_changed {
+            let state = self.editor_state();
+            self.segments_edit()
+                .sync_selection_state_from_editor(&state);
+        }
+
+        WidgetUpdate {
+            needs_redraw: update.needs_redraw
+                || catalog_changed
+                || selection_changed
+                || segment_validation_changed
+                || metadata_changed
+                || segment_changed
+                || variable_changed
+                || auto_splitter_selection_changed
+                || auto_splitter_settings_changed,
+            message: if catalog_changed {
+                Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
+                    auto_splitter_path: None,
+                })
+            } else {
+                auto_splitter_path_command.or(update.message)
+            },
+        }
+    }
+}

@@ -1,0 +1,147 @@
+//! Owns the existing application preference state methods and live UI propagation.
+//! Persistence decisions remain with command handling. UI-thread callers preserve
+//! preview/apply/restore ordering and the startup hardware-acceleration snapshot
+//! while publishing language and paint appearance before refreshing live windows.
+//! Native-window theme inputs are read directly from this application's state.
+
+use livesplit_gui::WindowPresentation;
+
+use livesplit_core::Lang;
+use livesplit_gui::winit::window::Theme;
+
+use super::{AppUiState, LiveSplitOne};
+use crate::{
+    appearance::ThemePreference,
+    config::Config,
+    localization::{self, get_locale_opt, text_input_context_menu_labels},
+};
+
+impl AppUiState {
+    /// Resolve Automatic without consulting another application's live selection.
+    pub fn effective_language(&self) -> Lang {
+        self.language.get()
+    }
+
+    /// Resolve event-time application text from this instance's current preview.
+    pub fn resolve(&self, label: localization::Label) -> &'static str {
+        // Workflows can continue after a settings change. Read the live selection
+        // for each prompt rather than retaining a language from workflow startup;
+        // saved-language file/default operations keep their separate input.
+        localization::resolve(label, self.effective_language())
+    }
+
+    pub fn from_config(
+        config: &Config,
+        automatic_language: localization::AutomaticLanguage,
+    ) -> Self {
+        let lang = automatic_language.resolve(config.selected_language());
+        let selected_theme = config.selected_theme();
+        Self {
+            selected_language: config.selected_language(),
+            language: localization::LiveLanguage::new(lang),
+            automatic_language,
+            selected_theme,
+            system_theme: None,
+            startup_hardware_acceleration: config.hardware_acceleration(),
+            text_input_menu_labels:
+                livesplit_gui::text_input::TextInputContextMenuLabelsHandle::new(
+                    text_input_context_menu_labels(lang),
+                ),
+            appearance: livesplit_gui::theme::LiveAppearance::new(selected_theme.resolve(None)),
+        }
+    }
+
+    fn selected_theme(&self) -> ThemePreference {
+        self.selected_theme
+    }
+
+    fn set_preferences(&mut self, lang: Option<Lang>, theme: ThemePreference) {
+        let language_changed = get_locale_opt(self.selected_language) != get_locale_opt(lang);
+        self.selected_language = lang;
+        self.selected_theme = theme;
+        // Keep every runtime reader on the same projection before publishing
+        // appearance and invoking window refresh callbacks. Theme-only
+        // changes need no new strings or immutable label allocation.
+        if language_changed {
+            self.language.set(self.automatic_language.resolve(lang));
+            self.text_input_menu_labels
+                .set(text_input_context_menu_labels(self.effective_language()));
+        }
+        self.publish_resolved_appearance();
+    }
+
+    fn publish_resolved_appearance(&mut self) {
+        // The selection and recorded observation are the authority. Readers
+        // receive only their projection, before any application refresh callback;
+        // changing this cell neither schedules frames nor invokes consumer code.
+        self.appearance
+            .set(self.selected_theme.resolve(self.system_theme));
+    }
+
+    fn restore_from_config(&mut self, config: &Config) {
+        self.set_preferences(config.selected_language(), config.selected_theme());
+    }
+
+    fn sync_system_theme(&mut self, theme: Option<Theme>) -> bool {
+        if self.system_theme == theme {
+            return false;
+        }
+
+        self.system_theme = theme;
+        self.publish_resolved_appearance();
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+impl LiveSplitOne {
+    pub fn apply_ui_preferences(&mut self, lang: Option<Lang>, theme: ThemePreference) {
+        self.ui_state.set_preferences(lang, theme);
+        self.sync_ui_appearance();
+    }
+
+    pub fn restore_ui_preferences_from_config(&mut self) {
+        self.config
+            .read(|config| self.ui_state.restore_from_config(config));
+        self.sync_ui_appearance();
+    }
+
+    pub fn preview_ui_preferences(&mut self, lang: Option<Lang>, theme: ThemePreference) {
+        self.ui_state.set_preferences(lang, theme);
+        self.sync_ui_appearance();
+    }
+
+    fn sync_ui_appearance(&mut self) {
+        if let Some(window) = self.main_window.as_mut() {
+            window.theme_changed();
+        }
+        if let Some(window) = self.splits_editor.as_mut() {
+            window.theme_changed();
+        }
+        if let Some(window) = self.layout_editor.as_mut() {
+            window.theme_changed();
+        }
+        if let Some(window) = self.settings_window.as_mut() {
+            window.theme_changed();
+        }
+        if let Some(window) = self.about_window.as_mut() {
+            window.theme_changed();
+        }
+        for window in self.dialogs.values_mut() {
+            window.theme_changed();
+        }
+        self.global_redraw_requested = true;
+    }
+
+    pub fn sync_system_theme(&mut self, theme: Option<Theme>) {
+        if !self.ui_state.sync_system_theme(theme) {
+            return;
+        }
+        let selected_theme = self.ui_state.selected_theme();
+        if selected_theme == ThemePreference::Automatic {
+            self.sync_ui_appearance();
+        }
+    }
+}

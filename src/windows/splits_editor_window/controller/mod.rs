@@ -1,0 +1,803 @@
+//! Run-editor actions, popup results, dialog bridging and WindowWidget callbacks.
+//!
+//! Synchronization with editor state belongs to the sibling sync module. Callers
+//! dispatch on the UI thread and supply the live native theme; controller actions
+//! return owned dialog commands in the same call as their operation result.
+
+use crate::{
+    config::Config,
+    localization::Label,
+    window_commands::SplitsEditorWindowCommand,
+    windows::{
+        SPLITS_EDITOR_WINDOW_KEY, TextPromptDialogConfig, TextPromptSubmit, WindowContent,
+        WindowWidget,
+        splits_editor_window::{
+            SplitsEditorWindow,
+            action::{SplitsEditorCommand, SplitsEditorTab},
+            auto_splitter::{AutoSplitterCommand, AutoSplitterSettingBinding},
+            comparisons::{
+                CleaningMenuAction, ComparisonHeaderMenuAction, ComparisonsCommand,
+                ComparisonsMenuAction, comparison_name_prompt_config,
+            },
+            layout::{SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH},
+            metadata::GameIconMenuAction,
+            segments::{EditorRowTarget, SegmentCommand, SegmentIconMenuAction},
+            util::choose_icon_bytes,
+            variables::{VariablesCommand, custom_variable_prompt_config},
+        },
+        with_main_window_icon,
+    },
+};
+use livesplit_core::{
+    Run,
+    run::editor::{SelectionState, cleaning::CleanUp as SumOfBestCleanUp},
+    settings::Image as RunImage,
+};
+use livesplit_gui::{
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
+    WindowDefinition,
+    accesskit::ActionRequest,
+    command_modifier_active,
+    skia_safe::{Canvas, Rect},
+    widgets::{Widget, WidgetEvent, WidgetUpdate},
+    winit::{
+        cursor::CursorIcon,
+        dpi::LogicalSize,
+        event::{ElementState, MouseButton},
+        window::{Theme, WindowAttributes},
+    },
+};
+
+// This module owns the imperative controller side of the splits editor:
+// commands, popup/menu handling, dialog bridging, and event dispatch. That is
+// distinct from the synchronization rules in `sync.rs`, so separating the two
+// keeps future edits from mixing "what action happened" with "how do we mirror
+// the resulting state across widgets and the editor".
+
+impl SplitsEditorWindow {
+    pub fn run(&self) -> &Run {
+        self.editor.run()
+    }
+
+    fn apply_popup_result(
+        &mut self,
+        result: &livesplit_gui::PopupResult,
+    ) -> Option<WidgetUpdate<SplitsEditorWindowCommand>> {
+        if let Some(action) = self.metadata.icon_action(result) {
+            let update = match action {
+                GameIconMenuAction::SetIcon => WidgetUpdate::redraw_if(self.choose_game_icon()),
+                GameIconMenuAction::RemoveIcon => {
+                    self.editor.remove_game_icon();
+                    self.rebuild_root();
+                    WidgetUpdate::redraw()
+                }
+            };
+            return Some(update);
+        }
+
+        if let Some((action, row_index)) = self.segments.icon_action(result) {
+            let update = match action {
+                SegmentIconMenuAction::SetIcon => {
+                    WidgetUpdate::redraw_if(self.choose_segment_icon(row_index))
+                }
+                SegmentIconMenuAction::RemoveIcon => {
+                    self.remove_segment_icon(row_index);
+                    WidgetUpdate::redraw()
+                }
+            };
+            return Some(update);
+        }
+
+        if let Some(action) = self.comparisons.menu_action(result) {
+            let update = match action {
+                ComparisonsMenuAction::Add => {
+                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                        config: comparison_name_prompt_config(
+                            Label::AddComparison,
+                            Label::AddComparisonPrompt,
+                            Label::Add,
+                            TextPromptSubmit::Add,
+                            String::new(),
+                            self.language.get(),
+                        ),
+                    })
+                }
+                ComparisonsMenuAction::Import => {
+                    let result = self.comparisons.choose_comparison_import_run(
+                        self.config.read(Config::current_splits_path),
+                        self.language.get(),
+                    );
+                    self.comparisons
+                        .comparison_import_update(result, self.language.get())
+                }
+                ComparisonsMenuAction::GenerateGoal => {
+                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                        config: TextPromptDialogConfig {
+                            title: self.resolve(Label::GenerateGoalComparison).to_owned(),
+                            description: self
+                                .resolve(Label::GenerateGoalComparisonPrompt)
+                                .to_owned(),
+                            label: self.resolve(Label::Time).to_owned(),
+                            placeholder: "0:00".to_owned(),
+                            default_value: String::new(),
+                            confirm_label: self.resolve(Label::Generate).to_owned(),
+                            submit: TextPromptSubmit::GenerateGoal,
+                        },
+                    })
+                }
+                ComparisonsMenuAction::Copy => {
+                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                        config: comparison_name_prompt_config(
+                            Label::CopyComparison,
+                            Label::CopyComparisonPrompt,
+                            Label::CopyAction,
+                            TextPromptSubmit::Copy,
+                            String::new(),
+                            self.language.get(),
+                        ),
+                    })
+                }
+            };
+            return Some(update);
+        }
+
+        if let Some(action) = self.comparisons.cleaning_action(result) {
+            let update = match action {
+                CleaningMenuAction::ClearOnlyHistory => {
+                    self.clear_history();
+                    WidgetUpdate::redraw()
+                }
+                CleaningMenuAction::ClearAllTimes => {
+                    self.clear_times();
+                    WidgetUpdate::redraw()
+                }
+                CleaningMenuAction::CleanSumOfBest => {
+                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::BeginSumOfBestCleaning)
+                }
+            };
+            return Some(update);
+        }
+
+        if let Some((action, comparison_name)) = self.comparisons.header_action(result) {
+            let update = match action {
+                ComparisonHeaderMenuAction::Rename => {
+                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                        config: TextPromptDialogConfig {
+                            title: self.resolve(Label::RenameComparison).to_owned(),
+                            description: format!(
+                                "{} {comparison_name}",
+                                self.resolve(Label::Current)
+                            ),
+                            label: self.resolve(Label::NewName).to_owned(),
+                            placeholder: self.resolve(Label::ComparisonName).to_owned(),
+                            default_value: comparison_name.clone(),
+                            confirm_label: self.resolve(Label::Rename).to_owned(),
+                            submit: TextPromptSubmit::RenameComparison {
+                                old_name: comparison_name,
+                            },
+                        },
+                    })
+                }
+                ComparisonHeaderMenuAction::Copy => {
+                    WidgetUpdate::redraw_if(self.copy_custom_comparison(&comparison_name))
+                }
+                ComparisonHeaderMenuAction::Remove => {
+                    self.editor.remove_comparison(&comparison_name);
+                    self.rebuild_root();
+                    WidgetUpdate::redraw()
+                }
+            };
+            return Some(update);
+        }
+
+        None
+    }
+
+    fn choose_game_icon(&mut self) -> bool {
+        let Some(bytes) = choose_icon_bytes(
+            self.resolve(Label::ChooseGameIconTitle),
+            self.language.get(),
+        ) else {
+            return false;
+        };
+
+        self.editor
+            .set_game_icon(RunImage::new(bytes.into(), RunImage::ICON));
+        self.rebuild_root();
+        true
+    }
+
+    fn choose_segment_icon(&mut self, target: EditorRowTarget) -> bool {
+        let Some(bytes) = choose_icon_bytes(
+            self.resolve(Label::ChooseSegmentIconTitle),
+            self.language.get(),
+        ) else {
+            return false;
+        };
+
+        let icon = RunImage::new(bytes.into(), RunImage::ICON);
+        match target {
+            EditorRowTarget::Segment(index) => {
+                self.editor.select_only(index);
+                self.editor.active_segment().set_icon(icon);
+            }
+            EditorRowTarget::Group(index) => {
+                let _ = self.editor.set_segment_group_icon(index, icon);
+            }
+        }
+        self.rebuild_root();
+        true
+    }
+
+    fn remove_segment_icon(&mut self, target: EditorRowTarget) {
+        match target {
+            EditorRowTarget::Segment(index) => {
+                self.editor.select_only(index);
+                self.editor.active_segment().remove_icon();
+            }
+            EditorRowTarget::Group(index) => {
+                let _ = self.editor.remove_segment_group_icon(index);
+            }
+        }
+        self.rebuild_root();
+    }
+
+    fn copy_custom_comparison(&mut self, comparison_name: &str) -> bool {
+        self.copy_comparison_name(comparison_name.to_owned())
+            .is_ok()
+    }
+
+    fn copy_comparison_name(&mut self, comparison_name: String) -> Result<(), String> {
+        self.comparisons.copy_comparison_name(
+            &mut self.editor,
+            comparison_name,
+            self.language.get(),
+        )?;
+        self.rebuild_root();
+        Ok(())
+    }
+
+    fn clear_history(&mut self) {
+        self.comparisons.clear_history(&mut self.editor);
+        self.rebuild_root();
+    }
+
+    fn clear_times(&mut self) {
+        self.comparisons.clear_times(&mut self.editor);
+        self.rebuild_root();
+    }
+
+    pub fn apply_sum_of_best_clean_up(&mut self, clean_up: SumOfBestCleanUp) {
+        self.comparisons.apply_sum_of_best_clean_up(
+            &mut self.editor,
+            self.language.get(),
+            clean_up,
+        );
+        self.rebuild_root();
+    }
+
+    pub fn submit_text_prompt(
+        &mut self,
+        submit: TextPromptSubmit,
+        text: String,
+    ) -> Result<(), String> {
+        let result = match submit {
+            TextPromptSubmit::Add => self
+                .editor
+                .add_comparison(text)
+                .map_err(|_| self.resolve(Label::ComparisonAddError).to_owned()),
+            TextPromptSubmit::AddVariable => {
+                self.editor.add_custom_variable(text);
+                Ok(())
+            }
+            TextPromptSubmit::Import { run } => self
+                .editor
+                .import_comparison(&run, &text)
+                .map_err(|_| self.resolve(Label::ComparisonAddError).to_owned()),
+            TextPromptSubmit::GenerateGoal => self
+                .editor
+                .parse_and_generate_goal_comparison(&text, self.language.get())
+                .map_err(|_| self.resolve(Label::GenerateGoalComparisonError).to_owned()),
+            TextPromptSubmit::Copy => self.copy_comparison_name(text),
+            TextPromptSubmit::RenameComparison { old_name } => self
+                .editor
+                .rename_comparison(&old_name, &text)
+                .map_err(|_| {
+                    self.resolve(Label::ComparisonNameInvalidOrExists)
+                        .to_owned()
+                }),
+        };
+
+        if result.is_ok() {
+            self.rebuild_root();
+        }
+
+        result
+    }
+
+    fn handle_action(
+        &mut self,
+        action: SplitsEditorCommand,
+    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+        // Blur may have queued a draft immediately before an action. Commit it
+        // while its canonical row still exists, before selection or movement.
+        self.segments_edit().commit_segment_drafts();
+        match action {
+            SplitsEditorCommand::Segments(command) => self.handle_segments_command(command),
+            SplitsEditorCommand::AutoSplitter(command) => self.handle_autosplitter_command(command),
+            SplitsEditorCommand::Comparisons(command) => self.handle_comparisons_command(command),
+            SplitsEditorCommand::Variables(command) => self.handle_variables_command(command),
+            SplitsEditorCommand::ConfirmClose => {
+                if !self.auto_splitter.catalog.confirm_enabled.get() {
+                    return WidgetUpdate::none();
+                }
+                let mut run = self.editor.run().clone();
+                self.auto_splitter_edit()
+                    .apply_auto_splitter_settings_to_run(&mut run);
+                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::Apply {
+                    run: Box::new(run),
+                    auto_splitter_path: self.auto_splitter_edit().selected_auto_splitter_path(),
+                })
+            }
+            SplitsEditorCommand::CancelClose => {
+                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::Cancel)
+            }
+        }
+    }
+
+    fn handle_segments_command(
+        &mut self,
+        action: SegmentCommand,
+    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+        match action {
+            SegmentCommand::SelectGroup(index)
+            | SegmentCommand::ToggleGroup(index)
+            | SegmentCommand::SelectGroupRange(index) => {
+                let _ = match action {
+                    SegmentCommand::SelectGroup(_) => self.editor.select_segment_group(index),
+                    SegmentCommand::ToggleGroup(_) => {
+                        self.editor.toggle_segment_group_selection(index)
+                    }
+                    _ => self.editor.select_segment_group_range(index),
+                };
+                let state = self.editor_state();
+                self.segments_edit()
+                    .sync_selection_state_from_editor(&state);
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::CreateGroup => {
+                if self
+                    .editor
+                    .create_segment_group_from_selection(None::<String>)
+                    .is_ok()
+                {
+                    self.rebuild_root();
+                }
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::RemoveGroup => {
+                if self.editor.remove_selected_segment_groups().is_ok() {
+                    self.rebuild_root();
+                }
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::SelectSegment(index) => {
+                self.editor.select_only(index);
+                let state = self.editor_state();
+                self.segments_edit()
+                    .sync_selection_state_from_editor(&state);
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::SelectSegmentAdditionally(index) => {
+                self.editor.select_additionally(index);
+                let state = self.editor_state();
+                self.segments_edit()
+                    .sync_selection_state_from_editor(&state);
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::SelectSegmentRange(index) => {
+                self.editor.select_range(index);
+                let state = self.editor_state();
+                self.segments_edit()
+                    .sync_selection_state_from_editor(&state);
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::UnselectSegment(index) => {
+                self.editor.unselect(index);
+                let state = self.editor_state();
+                self.segments_edit()
+                    .sync_selection_state_from_editor(&state);
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::ChooseSegmentIcon(index) => {
+                WidgetUpdate::redraw_if(self.choose_segment_icon(index))
+            }
+            SegmentCommand::InsertSegmentAbove => {
+                self.editor.insert_segment_above();
+                self.rebuild_root();
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::InsertSegmentBelow => {
+                self.editor.insert_segment_below();
+                self.rebuild_root();
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::RemoveSegments => {
+                self.editor.remove_segments();
+                self.rebuild_root();
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::MoveSegmentsUp => {
+                self.editor.move_segments_up();
+                self.rebuild_root();
+                WidgetUpdate::redraw()
+            }
+            SegmentCommand::MoveSegmentsDown => {
+                self.editor.move_segments_down();
+                self.rebuild_root();
+                WidgetUpdate::redraw()
+            }
+        }
+    }
+
+    fn handle_autosplitter_command(
+        &mut self,
+        action: AutoSplitterCommand,
+    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+        match action {
+            AutoSplitterCommand::ChooseAutoSplitter => {
+                let changed = self.auto_splitter_edit().choose_auto_splitter();
+                let selection_changed =
+                    self.auto_splitter_edit().sync_auto_splitter_selected_path();
+                if selection_changed {
+                    // File-picker selections are complete paths and should not
+                    // wait for the manual typing debounce.
+                    self.auto_splitter.auto_splitter_path_edit_deadline = None;
+                    self.auto_splitter_edit()
+                        .refresh_auto_splitter_settings_panel();
+                    return WidgetUpdate::redraw_with(
+                        SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
+                            auto_splitter_path: self
+                                .auto_splitter_edit()
+                                .selected_auto_splitter_path(),
+                        },
+                    );
+                }
+                WidgetUpdate::redraw_if(changed || selection_changed)
+            }
+            AutoSplitterCommand::LoadAutoSplitterCatalog => {
+                self.auto_splitter_edit().load_auto_splitter_catalog();
+                WidgetUpdate::redraw()
+            }
+            AutoSplitterCommand::DeactivateAutoSplitter => {
+                self.auto_splitter_edit().deactivate_auto_splitter();
+                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
+                    auto_splitter_path: None,
+                })
+            }
+            AutoSplitterCommand::AutoSplitterWebsite => {
+                self.auto_splitter_edit().open_auto_splitter_website();
+                WidgetUpdate::redraw()
+            }
+            AutoSplitterCommand::DownloadAutoSplitter => {
+                self.auto_splitter_edit().download_auto_splitter();
+                WidgetUpdate::redraw()
+            }
+            AutoSplitterCommand::CancelAutoSplitterDownload => {
+                self.auto_splitter_edit().cancel_auto_splitter_download();
+                WidgetUpdate::redraw()
+            }
+            AutoSplitterCommand::ChooseAutoSplitterSettingFile(key) => {
+                let changed = self
+                    .auto_splitter_edit()
+                    .choose_auto_splitter_setting_file(&key);
+                let settings_changed = if changed {
+                    self.auto_splitter_edit()
+                        .sync_auto_splitter_settings_from_controls()
+                } else {
+                    false
+                };
+                WidgetUpdate::redraw_if(changed || settings_changed)
+            }
+            AutoSplitterCommand::ResetAutoSplitterSettings => WidgetUpdate::redraw_if(
+                self.auto_splitter_edit()
+                    .reset_active_auto_splitter_settings(),
+            ),
+        }
+    }
+
+    fn handle_comparisons_command(
+        &mut self,
+        action: ComparisonsCommand,
+    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+        match action {
+            ComparisonsCommand::MoveComparison(source_index, target_index) => {
+                if self
+                    .editor
+                    .move_comparison(source_index, target_index)
+                    .is_ok()
+                {
+                    self.rebuild_root();
+                    WidgetUpdate::redraw()
+                } else {
+                    WidgetUpdate::none()
+                }
+            }
+            ComparisonsCommand::OpenComparisonsMenu | ComparisonsCommand::OpenCleaningMenu => {
+                WidgetUpdate::none()
+            }
+        }
+    }
+
+    fn handle_variables_command(
+        &mut self,
+        action: VariablesCommand,
+    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+        match action {
+            VariablesCommand::OpenAddVariablePrompt => {
+                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                    config: custom_variable_prompt_config(self.language.get()),
+                })
+            }
+            VariablesCommand::RemoveCustomVariable(name) => {
+                self.editor.remove_custom_variable(&name);
+                self.rebuild_root();
+                WidgetUpdate::redraw()
+            }
+        }
+    }
+}
+
+impl WindowContent for SplitsEditorWindow {
+    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
+        WindowDefinition::new(
+            SPLITS_EDITOR_WINDOW_KEY,
+            with_main_window_icon(
+                WindowAttributes::default()
+                    .with_title(self.resolve(Label::SplitsEditorTitle))
+                    .with_resizable(true)
+                    .with_surface_size(LogicalSize::new(800.0, f64::from(SPLITS_EDITOR_MIN_HEIGHT)))
+                    .with_min_surface_size(LogicalSize::new(
+                        f64::from(SPLITS_EDITOR_MIN_WIDTH),
+                        f64::from(SPLITS_EDITOR_MIN_HEIGHT),
+                    )),
+            ),
+        )
+        .theme(theme)
+    }
+
+    fn accessibility_tree(
+        &mut self,
+        window_title: &str,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+    ) -> GuiResult<AccessibilityTreeState> {
+        self.shell
+            .root
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
+        let mut builder =
+            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
+        let mut path = Vec::new();
+        let mut nodes = Vec::new();
+        self.shell
+            .root
+            .append_accessibility(&mut builder, &mut path, &mut nodes);
+        Ok(builder.finish(nodes))
+    }
+}
+
+impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
+    fn frame_request(&self) -> FrameRequest {
+        let auto_splitter_poll = self
+            .auto_splitter
+            .should_poll_auto_splitter_settings(
+                self.shell.active_tab == SplitsEditorTab::AutoSplitter,
+            )
+            .then_some(self.auto_splitter.next_auto_splitter_settings_poll_at);
+        [
+            self.shell.root.frame_request(),
+            FrameRequest::deadline(auto_splitter_poll),
+            FrameRequest::deadline(self.auto_splitter.auto_splitter_path_edit_deadline),
+        ]
+        .into_iter()
+        .fold(FrameRequest::default(), FrameRequest::merge)
+    }
+
+    fn render(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        render_state: livesplit_gui::widgets::RenderState,
+    ) -> GuiResult<Option<LogicalSize<f64>>> {
+        self.shell
+            .root
+            .render(canvas, fonts, width, height, render_state)
+            .map(|()| None)
+    }
+
+    fn ime_allowed(&self) -> bool {
+        self.shell.root.ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        self.shell.root.ime_cursor_area()
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        self.shell.root.cursor_icon()
+    }
+
+    fn theme_changed(&mut self) {
+        self.auto_splitter.catalog.local_controls_initialized = false;
+        self.auto_splitter.catalog.actions_state = None;
+        {
+            let lang = self.language.get();
+            self.auto_splitter_edit().refresh_catalog(lang)
+        };
+        // The app invokes this hook for language changes as well. Rebuilding
+        // widgets alone leaves strings cached in shared handles in the old
+        // language. Refresh only their chrome, preserving edits and selection.
+        self.shell.timing_tabs.set_items([
+            self.resolve(Label::RealTime),
+            self.resolve(Label::GameTime),
+            self.resolve(Label::Variables),
+            self.resolve(Label::AutoSplitter),
+        ]);
+        for (handle, label, placeholder) in [
+            (&self.metadata.game_name, Label::Game, Some(Label::GameName)),
+            (
+                &self.metadata.category_name,
+                Label::Category,
+                Some(Label::CategoryName),
+            ),
+            (&self.metadata.offset, Label::StartTimerAt, None),
+            (&self.metadata.attempts, Label::Attempts, None),
+        ] {
+            handle.with_field_mut(|field| {
+                field.data.label = self.resolve(label);
+                if let Some(placeholder) = placeholder {
+                    field.data.placeholder = self.resolve(placeholder);
+                }
+            });
+        }
+        self.auto_splitter
+            .auto_splitter_path
+            .with_field_mut(|field| {
+                field.data.placeholder =
+                    self.resolve(Label::AutoSplitterPathPlaceholder).to_owned();
+            });
+        for binding in &self.auto_splitter.auto_splitter_settings.bindings {
+            if let AutoSplitterSettingBinding::FileSelect { handle, .. } = binding {
+                handle.with_field_mut(|field| {
+                    field.data.placeholder = self
+                        .resolve(Label::AutoSplitterDefaultPlaceholder)
+                        .to_owned();
+                });
+            }
+        }
+        self.auto_splitter_edit()
+            .refresh_auto_splitter_settings_panel();
+        // Theme changes really do need fresh button widgets because their
+        // cached styles are theme-derived. Resetting the remembered panel kind
+        // here refreshes the chrome while normal edits can reuse the controls.
+        self.shell.active_side_panel = None;
+        let state = self.editor_state();
+        self.rebuild_content(&state);
+    }
+}
+
+impl WindowWidget for SplitsEditorWindow {
+    type Command = SplitsEditorWindowCommand;
+
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorWindowCommand> {
+        if let WidgetEvent::PopupResult(result) = &event
+            && let Some(update) = self.apply_popup_result(result)
+        {
+            return update;
+        }
+
+        let frame_now = match &event {
+            WidgetEvent::Frame { now, .. } => Some(*now),
+            _ => None,
+        };
+
+        if let WidgetEvent::ModifiersChanged(modifiers) = &event {
+            self.shell.modifiers = *modifiers;
+        }
+
+        let should_sync_editor = matches!(
+            &event,
+            WidgetEvent::PopupResult(_)
+                | WidgetEvent::MouseInput { .. }
+                | WidgetEvent::KeyboardInput(_)
+                | WidgetEvent::Ime(_)
+                | WidgetEvent::Focused(_)
+        );
+
+        if matches!(
+            event,
+            WidgetEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            }
+        ) {
+            // Commit even when clicking the same cell or Ctrl-clicking another
+            // row without moving focus. Do not wait for blur after selection:
+            // core's active-segment APIs would then target the newly clicked row.
+            self.segments_edit().queue_segment_drafts();
+            self.segments_edit().commit_segment_drafts();
+            let preserve_focus = command_modifier_active(self.shell.modifiers)
+                && self
+                    .segments
+                    .hovered_segment_row
+                    .get()
+                    .is_some_and(|target| match target {
+                        EditorRowTarget::Segment(index) => {
+                            self.segments.selected_segment.selection_state(index)
+                                == SelectionState::Selected
+                        }
+                        EditorRowTarget::Group(index) => {
+                            self.segments.selected_segment.is_group_selected(index)
+                        }
+                    });
+            if !preserve_focus {
+                let _ = self.shell.root.clear_focus();
+            }
+        }
+
+        let update = self.shell.root.handle_event(event);
+
+        if let Some(action) = update.message {
+            return self.handle_action(action.command);
+        }
+
+        if let Some(now) = frame_now {
+            let auto_splitter_visible = self.shell.active_tab == SplitsEditorTab::AutoSplitter;
+            let auto_splitter_path_command = self
+                .auto_splitter_edit()
+                .auto_splitter_path_edit_command(now);
+            return WidgetUpdate {
+                needs_redraw: update.needs_redraw
+                    || self
+                        .auto_splitter_edit()
+                        .poll_auto_splitter_settings(now, auto_splitter_visible),
+                message: auto_splitter_path_command,
+            };
+        }
+
+        if !should_sync_editor {
+            return WidgetUpdate {
+                needs_redraw: update.needs_redraw,
+                message: None,
+            };
+        }
+
+        self.apply_non_action_update(WidgetUpdate {
+            needs_redraw: update.needs_redraw,
+            message: None,
+        })
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+        let update = self.shell.root.handle_accessibility_action(path, request);
+        if let Some(action) = update.message {
+            return self.handle_action(action.command);
+        }
+
+        self.apply_non_action_update(WidgetUpdate {
+            needs_redraw: update.needs_redraw,
+            message: None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

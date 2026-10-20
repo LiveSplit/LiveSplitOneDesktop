@@ -1,0 +1,519 @@
+//! Menu painting, including icons, toggles, action grids and row indicators.
+//!
+//! Input selection and geometry belong to the parent menu module. Callers provide
+//! the popup-local logical size, font manager and resolved appearance for this
+//! paint. No preference lookup occurs here. Shared drawing owns gradient
+//! construction; this module retains the explicit antialias choice for toggle seams.
+
+use crate::FontContext;
+use skia_safe::{Canvas, Color, Paint, Point, Rect, paint::Style};
+
+#[cfg(test)]
+mod tests;
+
+use super::{
+    super::drawing::{
+        build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow,
+    },
+    MenuPopup, MenuToggleSide, action_grid_button_rects, menu_toggle_rect,
+};
+use crate::{
+    GuiResult,
+    drawing::{draw_vertical_gradient_rect, draw_vertical_gradient_rect_with_anti_alias},
+    theme,
+    widgets::{
+        ButtonProps, ButtonStyle, ButtonVisualState, IconDefinition, IconStyle, IconWidget,
+        PopupMenuButton, PopupMenuEntry, SegmentedControlStyle, Widget, draw_button,
+    },
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ControlHighlight<T> {
+    Pointer(T),
+    Keyboard(T),
+}
+
+impl MenuPopup {
+    pub(crate) fn render(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        appearance: theme::Appearance,
+    ) -> GuiResult<()> {
+        canvas.clear(Color::TRANSPARENT);
+
+        let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+        draw_popup_shadow(
+            canvas,
+            Rect::from_xywh(
+                panel_rect.left,
+                panel_rect.top + 6.0,
+                panel_rect.width(),
+                panel_rect.height(),
+            ),
+            14.0,
+            Color::from_argb(36, 0, 0, 0),
+            true,
+        );
+
+        let mut fill = Paint::default();
+        fill.set_anti_alias(true);
+        fill.set_color(appearance.panel_fill_color());
+        draw_popup_panel_fill(canvas, panel_rect, 14.0, &fill);
+
+        draw_popup_border(
+            canvas,
+            panel_rect,
+            14.0,
+            1.0,
+            appearance.border_color(),
+            true,
+        );
+
+        let has_icons = self
+            .request
+            .entries
+            .iter()
+            .any(|entry| entry.icon().is_some());
+
+        for (index, entry) in self.request.entries.iter().enumerate() {
+            let item_rect = self.item_rect(index, width);
+            match entry {
+                PopupMenuEntry::Header { label } => {
+                    let paragraph = build_paragraph(
+                        fonts,
+                        label,
+                        15.0,
+                        theme::FONT_FAMILIES,
+                        appearance.text_color(),
+                        (width - 28.0).max(1.0),
+                    );
+                    let text_y =
+                        item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
+                    let text_x = ((width - paragraph.longest_line()) * 0.5).max(14.0);
+                    paragraph.paint(canvas, Point::new(text_x, text_y));
+                }
+                PopupMenuEntry::Toggle {
+                    left_label,
+                    right_label,
+                    selected_right,
+                    ..
+                } => {
+                    let highlight = if self.hovered_index == Some(index) {
+                        self.toggle_side_at(index, self.cursor_position)
+                            .map(ControlHighlight::Pointer)
+                    } else {
+                        self.keyboard_toggle_side(index)
+                            .map(ControlHighlight::Keyboard)
+                    };
+                    draw_menu_toggle(
+                        canvas,
+                        fonts,
+                        item_rect,
+                        [left_label, right_label],
+                        *selected_right,
+                        highlight,
+                        &appearance.segmented_control_style(),
+                    );
+                }
+                PopupMenuEntry::ButtonGrid { columns, buttons } => {
+                    draw_menu_button_grid(
+                        canvas,
+                        fonts,
+                        item_rect,
+                        *columns,
+                        buttons,
+                        if self.hovered_index == Some(index) {
+                            self.action_grid_button_at(index, self.cursor_position)
+                                .map(ControlHighlight::Pointer)
+                        } else {
+                            self.keyboard_grid_button(index)
+                                .map(ControlHighlight::Keyboard)
+                        },
+                        &appearance.button_style(),
+                    )?;
+                }
+                PopupMenuEntry::Separator => {
+                    let mut line = Paint::default();
+                    line.set_anti_alias(true);
+                    line.set_color(appearance.border_color());
+                    line.set_stroke_width(1.0);
+                    canvas.draw_line(
+                        Point::new(14.0, item_rect.center_y()),
+                        Point::new((width - 14.0).max(14.0), item_rect.center_y()),
+                        &line,
+                    );
+                }
+                PopupMenuEntry::Action {
+                    label,
+                    enabled,
+                    active,
+                    ..
+                }
+                | PopupMenuEntry::Submenu {
+                    label,
+                    enabled,
+                    active,
+                    ..
+                } => {
+                    let highlighted = *enabled
+                        && (self.hovered_index == Some(index)
+                            || (self.hovered_index.is_none()
+                                && self.keyboard_index() == Some(index)));
+                    if *active {
+                        let (top, bottom) = if highlighted {
+                            (
+                                appearance.selected_row_hover_top_color(),
+                                appearance.selected_row_hover_bottom_color(),
+                            )
+                        } else {
+                            (
+                                appearance.selected_row_top_color(),
+                                appearance.selected_row_bottom_color(),
+                            )
+                        };
+                        draw_vertical_gradient_rect(canvas, item_rect, top, bottom);
+                    } else if self.hovered_index == Some(index) && *enabled {
+                        let mut hover_fill = Paint::default();
+                        hover_fill.set_anti_alias(true);
+                        hover_fill.set_color(appearance.hover_row_color());
+                        canvas.draw_rect(item_rect, &hover_fill);
+                    } else if self.hovered_index.is_none()
+                        && self.keyboard_index() == Some(index)
+                        && *enabled
+                    {
+                        let mut active_fill = Paint::default();
+                        active_fill.set_anti_alias(true);
+                        active_fill.set_color(appearance.selected_row_top_color());
+                        canvas.draw_rect(item_rect, &active_fill);
+                    }
+
+                    let text_color = if *enabled {
+                        if *active {
+                            appearance.selected_text_color()
+                        } else {
+                            appearance.text_color()
+                        }
+                    } else {
+                        appearance.muted_text_color()
+                    };
+
+                    let text_x = if has_icons { 42.0 } else { 14.0 };
+                    let has_chevron = matches!(entry, PopupMenuEntry::Submenu { .. });
+                    let indicator_width: f32 = if entry.dirty() { 14.0 } else { 0.0 };
+                    let text_width = (width - text_x - if has_chevron { 28.0 } else { 14.0 })
+                        - indicator_width.max(1.0);
+
+                    let paragraph = build_paragraph(
+                        fonts,
+                        label,
+                        14.0,
+                        theme::FONT_FAMILIES,
+                        text_color,
+                        text_width,
+                    );
+                    let text_y =
+                        item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
+                    paragraph.paint(canvas, Point::new(text_x, text_y));
+
+                    if let Some(icon) = entry.icon() {
+                        draw_menu_icon(canvas, fonts, item_rect, icon, text_color)?;
+                    }
+
+                    if entry.dirty() {
+                        draw_menu_dirty_indicator(
+                            canvas,
+                            item_rect,
+                            width,
+                            has_chevron,
+                            text_color,
+                        );
+                    }
+
+                    if has_chevron {
+                        draw_menu_chevron(canvas, item_rect, width, text_color);
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
+fn draw_menu_chevron(canvas: &Canvas, item_rect: Rect, width: f32, color: Color) {
+    let center_x = (width - 19.0).max(14.0);
+    let center_y = item_rect.center_y();
+    let size = 4.5;
+
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_color(color);
+    paint.set_style(Style::Stroke);
+    paint.set_stroke_width(1.75);
+    canvas.draw_line(
+        Point::new(center_x - size, center_y - size),
+        Point::new(center_x, center_y),
+        &paint,
+    );
+    canvas.draw_line(
+        Point::new(center_x, center_y),
+        Point::new(center_x - size, center_y + size),
+        &paint,
+    );
+}
+
+fn draw_menu_dirty_indicator(
+    canvas: &Canvas,
+    item_rect: Rect,
+    width: f32,
+    has_chevron: bool,
+    color: Color,
+) {
+    let center_x = if has_chevron {
+        (width - 33.0).max(14.0)
+    } else {
+        (width - 20.0).max(14.0)
+    };
+    let center_y = item_rect.center_y();
+
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_color(color);
+    canvas.draw_circle((center_x, center_y), 3.5, &paint);
+}
+
+fn draw_menu_icon(
+    canvas: &Canvas,
+    fonts: &FontContext,
+    item_rect: Rect,
+    definition: &'static IconDefinition,
+    color: Color,
+) -> GuiResult<()> {
+    let icon_rect = Rect::from_xywh(13.0, item_rect.top + 8.0, 16.0, 16.0);
+    draw_icon_in_rect(canvas, fonts, icon_rect, definition, color, 16.0, 2.0)
+}
+
+fn draw_icon_in_rect(
+    canvas: &Canvas,
+    fonts: &FontContext,
+    icon_rect: Rect,
+    definition: &'static IconDefinition,
+    color: Color,
+    size: f32,
+    stroke_width: f32,
+) -> GuiResult<()> {
+    let mut icon = IconWidget::from_definition(definition)
+        .expect("popup menu icon definition should be valid")
+        .with_style(IconStyle {
+            size,
+            color,
+            stroke_width,
+            absolute_stroke_width: true,
+        });
+    <IconWidget as Widget<()>>::layout(&mut icon, fonts, icon_rect)?;
+    <IconWidget as Widget<()>>::draw(&mut icon, canvas, fonts, false)
+}
+
+fn draw_menu_toggle(
+    canvas: &Canvas,
+    fonts: &FontContext,
+    item_rect: Rect,
+    labels: [&str; 2],
+    selected_right: bool,
+    highlight: Option<ControlHighlight<MenuToggleSide>>,
+    style: &SegmentedControlStyle,
+) {
+    let rect = menu_toggle_rect(item_rect);
+    let left_rect = Rect::from_xywh(rect.left, rect.top, rect.width() * 0.5, rect.height());
+    let right_rect = Rect::from_xywh(
+        left_rect.right,
+        rect.top,
+        rect.width() - left_rect.width(),
+        rect.height(),
+    );
+    let border_radius = style.border_radius;
+    let border_width = style.border_width;
+    let outer_rrect = skia_safe::RRect::new_rect_xy(rect, border_radius, border_radius);
+
+    let save_count = canvas.save();
+    canvas.clip_rrect(outer_rrect, None, true);
+
+    for (segment_rect, label, selected, hovered) in [
+        (
+            left_rect,
+            labels[0],
+            !selected_right,
+            highlight == Some(ControlHighlight::Pointer(MenuToggleSide::Left)),
+        ),
+        (
+            right_rect,
+            labels[1],
+            selected_right,
+            highlight == Some(ControlHighlight::Pointer(MenuToggleSide::Right)),
+        ),
+    ] {
+        let (top_color, bottom_color) = if selected {
+            (
+                style.colors.selected_fill_top,
+                style.colors.selected_fill_bottom,
+            )
+        } else if hovered {
+            (style.colors.hover_fill_top, style.colors.hover_fill_bottom)
+        } else {
+            (style.colors.fill_top, style.colors.fill_bottom)
+        };
+
+        draw_vertical_gradient_rect_with_anti_alias(
+            canvas,
+            segment_rect,
+            top_color,
+            bottom_color,
+            false,
+        );
+        draw_menu_toggle_label(
+            canvas,
+            fonts,
+            segment_rect,
+            label,
+            if selected {
+                style.colors.selected_text
+            } else {
+                style.colors.text
+            },
+        );
+    }
+
+    let mut divider = Paint::default();
+    divider.set_anti_alias(true);
+    divider.set_color(style.colors.border);
+    divider.set_stroke_width(border_width);
+    canvas.draw_line(
+        Point::new(left_rect.right, rect.top + 1.0),
+        Point::new(left_rect.right, rect.bottom - 1.0),
+        &divider,
+    );
+    canvas.restore_to_count(save_count);
+
+    let mut border = Paint::default();
+    border.set_anti_alias(true);
+    border.set_style(Style::Stroke);
+    border.set_stroke_width(border_width);
+    border.set_color(style.colors.border);
+    canvas.draw_round_rect(rect, border_radius, border_radius, &border);
+
+    if let Some(ControlHighlight::Keyboard(side)) = highlight {
+        // Keep the applied value's fill visible while marking the draft target,
+        // including when focus starts on the already-selected half. Inset the
+        // stroke so it stays inside that half and never covers its neighbor.
+        let mut focused = match side {
+            MenuToggleSide::Left => left_rect,
+            MenuToggleSide::Right => right_rect,
+        };
+        let inset = style.focused_border_width * 0.5;
+        focused.inset((inset, inset));
+        border.set_stroke_width(style.focused_border_width);
+        border.set_color(style.colors.focused_border);
+        canvas.draw_round_rect(focused, border_radius, border_radius, &border);
+    }
+}
+
+fn draw_menu_toggle_label(
+    canvas: &Canvas,
+    fonts: &FontContext,
+    rect: Rect,
+    label: &str,
+    color: Color,
+) {
+    let paragraph = build_paragraph(
+        fonts,
+        label,
+        14.0,
+        theme::FONT_FAMILIES,
+        color,
+        (rect.width() - 12.0).max(1.0),
+    );
+    let text_x = rect.left + ((rect.width() - paragraph.longest_line()) * 0.5).max(6.0);
+    let text_y = rect.top + ((rect.height() - paragraph.height()) * 0.5).max(0.0);
+    paragraph.paint(canvas, Point::new(text_x, text_y));
+}
+
+fn draw_menu_button_grid(
+    canvas: &Canvas,
+    fonts: &FontContext,
+    item_rect: Rect,
+    columns: usize,
+    buttons: &[PopupMenuButton],
+    highlight: Option<ControlHighlight<usize>>,
+    style: &ButtonStyle,
+) -> GuiResult<()> {
+    for (index, (button, rect)) in buttons
+        .iter()
+        .zip(action_grid_button_rects(item_rect, columns, buttons))
+        .enumerate()
+    {
+        draw_button(
+            canvas,
+            fonts,
+            style,
+            ButtonProps {
+                label: "",
+                rect,
+                state: ButtonVisualState {
+                    hovered: (highlight == Some(ControlHighlight::Pointer(index))
+                        || highlight == Some(ControlHighlight::Keyboard(index)))
+                        && button.enabled,
+                    pressed: false,
+                },
+                enabled: button.enabled,
+                focused: highlight == Some(ControlHighlight::Keyboard(index)) && button.enabled,
+            },
+        );
+        draw_icon_in_rect(
+            canvas,
+            fonts,
+            Rect::from_xywh(
+                rect.left + 4.0,
+                rect.top + 4.0,
+                rect.width() - 8.0,
+                rect.height() - 8.0,
+            ),
+            button.icon,
+            if button.enabled {
+                style.colors.text
+            } else {
+                style.colors.disabled_text
+            },
+            8.0,
+            button.icon_stroke_width.unwrap_or(3.5),
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod drawing_tests {
+    //! Raster baselines for ordinary rows and the explicit toggle antialias policy.
+    #[test]
+    fn vertical_gradient_matches_raster_baseline() -> std::io::Result<()> {
+        crate::drawing::tests::assert_gradient_pixels(
+            |canvas, rect, top, bottom, _| {
+                super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
+            },
+            true,
+        )
+    }
+
+    #[test]
+    fn explicit_antialias_gradient_matches_raster_baseline() -> std::io::Result<()> {
+        for anti_alias in [true, false] {
+            crate::drawing::tests::assert_gradient_pixels(
+                super::draw_vertical_gradient_rect_with_anti_alias,
+                anti_alias,
+            )?;
+        }
+        Ok(())
+    }
+}

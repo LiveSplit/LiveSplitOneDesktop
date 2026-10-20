@@ -1,0 +1,695 @@
+//! Run-editor metadata, grouping and localization regression fixtures.
+//!
+//! Widgets receive test-owned preparation admission without opening native
+//! windows. Language fixtures retain an instance-owned publisher and reader;
+//! test constructors retain the same explicit runtime dependencies as production.
+
+use crate::windows::splits_editor_window::util::RunEditorStateExt;
+use livesplit_gui::WindowPresentation;
+
+use crate::{
+    config::SharedConfig,
+    localization::{Label, LiveLanguage, resolve},
+    window_commands::SplitsEditorWindowCommand,
+    windows::{
+        MessageDialogKind, TextPromptSubmit, WindowContent, WindowWidget,
+        splits_editor_window::{
+            SplitsEditorWindow, SplitsEditorWindowUiInputs,
+            action::{SplitsEditorCommand, SplitsEditorTab},
+            auto_splitter::AutoSplitterSettingBinding,
+            comparisons::ComparisonsMenuAction,
+            segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand},
+            util::sync_text_input,
+        },
+    },
+};
+use livesplit_core::{
+    Lang, Run, Segment, TimeSpan, Timer, auto_splitting,
+    run::{editor::RowState as RunEditorRow, parser, saver},
+    settings::Image as RunImage,
+};
+use livesplit_gui::{
+    FontContext,
+    skia_safe::Rect,
+    theme::{Appearance, AppearanceHandle},
+    widgets::{TextInputChrome, TextInputHandle, ToggleHandle, Widget, WidgetEvent, WidgetUpdate},
+    winit::{
+        event::ElementState,
+        keyboard::{Key, NamedKey},
+    },
+};
+use std::{path::PathBuf, sync::Arc, time::Duration};
+
+mod action_appearance_tests;
+mod action_layout_tests;
+mod auto_splitter_appearance_tests;
+mod language_tests;
+mod metadata_appearance_tests;
+mod segment_appearance_tests;
+mod shell_appearance_tests;
+mod variable_appearance_tests;
+
+fn window() -> SplitsEditorWindow {
+    window_with_language(&LiveLanguage::new(Lang::English))
+}
+
+#[test]
+fn add_comparison_result_returns_its_prompt_without_another_owner_event() {
+    for &lang in crate::localization::SUPPORTED_LANGUAGES {
+        let mut editor = window_with_language(&LiveLanguage::new(lang));
+        let result = livesplit_gui::PopupResult::new(
+            editor.comparisons.comparisons_menu_source.clone(),
+            livesplit_gui::PopupValue::Menu(ComparisonsMenuAction::Add.id()),
+        );
+        let update = WindowWidget::popup_result(&mut editor, &result);
+        let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message
+        else {
+            panic!("the popup result must return its prompt in this call");
+        };
+        assert!(update.needs_redraw);
+        assert_eq!(config.title, resolve(Label::AddComparison, lang));
+        assert!(matches!(config.submit, TextPromptSubmit::Add));
+    }
+}
+
+#[test]
+fn comparison_import_returns_error_cancel_or_prompt_without_a_handoff_slot() {
+    for &lang in crate::localization::SUPPORTED_LANGUAGES {
+        let editor = window_with_language(&LiveLanguage::new(lang));
+        let update = editor
+            .comparisons
+            .comparison_import_update(Err("fixture.read: 診断".into()), editor.language.get());
+        assert!(update.needs_redraw);
+        assert!(matches!(update.message,
+            Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
+            if title == resolve(Label::OpenSplitsFailedTitle, lang) && description == "fixture.read: 診断"));
+        let cancelled = editor
+            .comparisons
+            .comparison_import_update(Ok(None), editor.language.get());
+        assert!(cancelled.needs_redraw && cancelled.message.is_none());
+        let imported = editor.run().clone();
+        let update = editor.comparisons.comparison_import_update(
+            Ok(Some((imported, "fixture.name".into()))),
+            editor.language.get(),
+        );
+        let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message
+        else {
+            panic!("a successful import returns its naming prompt in the same call");
+        };
+        assert_eq!(config.title, resolve(Label::ImportComparison, lang));
+        assert_eq!(config.default_value, "fixture.name");
+        assert!(matches!(config.submit, TextPromptSubmit::Import { .. }));
+    }
+}
+
+#[test]
+fn manual_auto_splitter_path_returns_one_command_at_its_deadline() {
+    let mut editor = window();
+    let path = PathBuf::from("fixture.first.wasm");
+    sync_text_input(
+        &editor.auto_splitter.auto_splitter_path,
+        &path.to_string_lossy(),
+    );
+    assert!(
+        editor
+            .auto_splitter_edit()
+            .sync_auto_splitter_selected_path()
+    );
+    let deadline = editor
+        .auto_splitter
+        .auto_splitter_path_edit_deadline
+        .expect("a nonempty manual path has a debounce deadline");
+    assert_eq!(editor.frame_request().deadline, Some(deadline));
+    assert!(
+        editor
+            .auto_splitter_edit()
+            .auto_splitter_path_edit_command(deadline - Duration::from_nanos(1))
+            .is_none()
+    );
+    assert!(
+        matches!(editor.auto_splitter_edit().auto_splitter_path_edit_command(deadline),
+        Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection { auto_splitter_path: Some(actual) }) if actual == path)
+    );
+    assert!(
+        editor
+            .auto_splitter
+            .auto_splitter_path_edit_deadline
+            .is_none()
+    );
+    assert!(
+        editor
+            .auto_splitter_edit()
+            .auto_splitter_path_edit_command(deadline)
+            .is_none()
+    );
+}
+
+#[test]
+fn clearing_or_applying_a_path_cancels_its_old_deferred_command() {
+    let mut editor = window();
+    sync_text_input(
+        &editor.auto_splitter.auto_splitter_path,
+        "fixture.first.wasm",
+    );
+    assert!(
+        editor
+            .auto_splitter_edit()
+            .sync_auto_splitter_selected_path()
+    );
+    let old_deadline = editor
+        .auto_splitter
+        .auto_splitter_path_edit_deadline
+        .expect("the first manual path is debounced");
+    sync_text_input(&editor.auto_splitter.auto_splitter_path, "");
+    let update = editor.apply_non_action_update(WidgetUpdate::none());
+    assert!(matches!(
+        update.message,
+        Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
+            auto_splitter_path: None
+        })
+    ));
+    assert!(
+        editor
+            .auto_splitter_edit()
+            .auto_splitter_path_edit_command(old_deadline)
+            .is_none()
+    );
+
+    sync_text_input(
+        &editor.auto_splitter.auto_splitter_path,
+        "fixture.second.wasm",
+    );
+    assert!(
+        editor
+            .auto_splitter_edit()
+            .sync_auto_splitter_selected_path()
+    );
+    let old_deadline = editor
+        .auto_splitter
+        .auto_splitter_path_edit_deadline
+        .expect("the replacement manual path is debounced");
+    editor.apply_live_auto_splitter_selection(Some(PathBuf::from("fixture.picked.wasm")));
+    assert!(
+        editor
+            .auto_splitter
+            .auto_splitter_path_edit_deadline
+            .is_none()
+    );
+    assert!(
+        editor
+            .auto_splitter_edit()
+            .auto_splitter_path_edit_command(old_deadline)
+            .is_none()
+    );
+    assert_eq!(
+        editor.auto_splitter_edit().selected_auto_splitter_path(),
+        Some(PathBuf::from("fixture.picked.wasm"))
+    );
+}
+
+fn window_with_language(language: &LiveLanguage) -> SplitsEditorWindow {
+    window_with_appearance(language, Appearance::Dark)
+}
+
+fn window_with_appearance(language: &LiveLanguage, appearance: Appearance) -> SplitsEditorWindow {
+    // Snapshot fixtures keep their fixed input; real-reader behavior
+    // is covered separately without publishing process-current preferences.
+    window_with_appearance_reader(
+        language,
+        livesplit_gui::theme::LiveAppearance::new(appearance).reader(),
+    )
+}
+
+fn window_with_appearance_reader(
+    language: &LiveLanguage,
+    appearance: AppearanceHandle,
+) -> SplitsEditorWindow {
+    let mut run = Run::new();
+    for name in ["Start", "Subsplit A", "Subsplit B", "Finish"] {
+        run.push_segment(Segment::new(name));
+    }
+    window_with_run_and_appearance_reader(run, language, appearance)
+}
+
+fn window_with_run_and_appearance_reader(
+    run: Run,
+    language: &LiveLanguage,
+    appearance: AppearanceHandle,
+) -> SplitsEditorWindow {
+    let timer = Timer::new(run.clone()).unwrap().into_shared();
+    SplitsEditorWindow::new(
+        run,
+        None,
+        Arc::new(auto_splitting::Runtime::new()),
+        timer,
+        SharedConfig::default(),
+        crate::auto_splitter_catalog::PreparationGate::new(),
+        SplitsEditorWindowUiInputs {
+            popups: livesplit_gui::PopupCommandQueue::new().producer(),
+            language: language.reader(),
+            appearance,
+        },
+    )
+}
+
+#[test]
+fn timing_tab_colors_capture_the_owner_without_replacing_focus_or_selection() {
+    use crate::windows::editor_common::tests::{assert_tab_paint, focus_tabs};
+    use livesplit_gui::theme::LiveAppearance;
+    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let language = LiveLanguage::new(Lang::English);
+    let mut appearance = LiveAppearance::new(Appearance::Dark);
+    let mut editor = window_with_appearance(&language, appearance.get());
+    focus_tabs(&mut editor.shell.root, &editor.shell.timing_tabs, &fonts);
+    editor.apply_non_action_update(WidgetUpdate::none());
+    let captured = assert_tab_paint(
+        &mut editor.shell.root,
+        &editor.shell.timing_tabs,
+        &fonts,
+        Appearance::Dark,
+    );
+    appearance.set(Appearance::Light);
+    editor.theme_changed();
+    assert_eq!(editor.shell.timing_tabs.selected(), 1);
+    assert_eq!(
+        assert_tab_paint(
+            &mut editor.shell.root,
+            &editor.shell.timing_tabs,
+            &fonts,
+            Appearance::Dark
+        ),
+        captured
+    );
+    let mut fresh = window_with_appearance(&language, appearance.get());
+    focus_tabs(&mut fresh.shell.root, &fresh.shell.timing_tabs, &fonts);
+    fresh.apply_non_action_update(WidgetUpdate::none());
+    let light = assert_tab_paint(
+        &mut fresh.shell.root,
+        &fresh.shell.timing_tabs,
+        &fonts,
+        Appearance::Light,
+    );
+    assert_eq!(captured.0, light.0);
+    assert_ne!(captured.1, light.1);
+    appearance.set(Appearance::Dark);
+    fresh.theme_changed();
+    assert_eq!(fresh.shell.timing_tabs.selected(), 1);
+    assert_eq!(
+        assert_tab_paint(
+            &mut fresh.shell.root,
+            &fresh.shell.timing_tabs,
+            &fonts,
+            Appearance::Light
+        ),
+        light
+    );
+    assert_eq!(
+        assert_tab_paint(
+            &mut editor.shell.root,
+            &editor.shell.timing_tabs,
+            &fonts,
+            Appearance::Dark
+        ),
+        captured
+    );
+}
+
+fn grouped_window() -> SplitsEditorWindow {
+    let mut window = window();
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::SelectSegment(1),
+    ));
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::SelectSegmentRange(2),
+    ));
+    window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::CreateGroup));
+    window
+}
+
+#[test]
+fn language_changes_refresh_editor_chrome_without_losing_edits() {
+    use crate::localization::{SUPPORTED_LANGUAGES, resolve};
+    let mut language = LiveLanguage::new(Lang::English);
+    let mut window = window_with_language(&language);
+    window.shell.active_tab = SplitsEditorTab::AutoSplitter;
+    window
+        .shell
+        .timing_tabs
+        .set_selected(SplitsEditorTab::AutoSplitter.index());
+    window.metadata.game_name.with_field_mut(|field| {
+        field
+            .input
+            .set_text_and_reset_history("Uncommitted game".into())
+    });
+    window
+        .auto_splitter
+        .auto_splitter_path
+        .with_field_mut(|field| {
+            field
+                .input
+                .set_text_and_reset_history("my-module.wasm".into())
+        });
+    window
+        .auto_splitter
+        .auto_splitter_settings
+        .active_runtime_path = Some(PathBuf::from("my-module.wasm"));
+    window
+        .auto_splitter
+        .auto_splitter_settings
+        .bindings
+        .push(AutoSplitterSettingBinding::Bool {
+            key: "custom".into(),
+            description: "Module-provided setting".into(),
+            tooltip: None,
+            default_value: false,
+            handle: ToggleHandle::new(false),
+        });
+    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    for &lang in SUPPORTED_LANGUAGES {
+        language.set(lang);
+        window.theme_changed();
+        assert_eq!(
+            window.shell.timing_tabs.items()[3],
+            resolve(Label::AutoSplitter, lang)
+        );
+        assert_eq!(window.shell.timing_tabs.selected(), 3);
+        assert_eq!(window.metadata.game_name.text(), "Uncommitted game");
+        assert_eq!(
+            window.auto_splitter.auto_splitter_path.text(),
+            "my-module.wasm"
+        );
+        window
+            .auto_splitter
+            .auto_splitter_path
+            .with_field_mut(|field| {
+                assert_eq!(
+                    field.data.placeholder,
+                    resolve(Label::AutoSplitterPathPlaceholder, lang)
+                );
+            });
+        let (tree, _) = window
+            .accessibility_tree("editor", &fonts, 1000.0, 700.0)
+            .unwrap()
+            .into_parts();
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(resolve(Label::ResetToDefaults, lang)))
+        );
+    }
+}
+
+fn draft(handle: &TextInputHandle<SegmentCellChrome>, value: &str) {
+    handle.with_field_mut(|field| {
+        field.input.set_text_and_reset_history(value.to_owned());
+        // Model the widget's blur callback, which queues rather than commits.
+        field.data.on_blur(&mut field.input);
+    });
+}
+
+#[test]
+fn group_creation_movement_removal_and_save_round_trip() {
+    let mut window = grouped_window();
+    assert_eq!(window.editor.run().segment_groups().groups()[0].start(), 1);
+    window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::SelectGroup(
+        0,
+    )));
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::MoveSegmentsUp,
+    ));
+    assert_eq!(window.editor.run().segment_groups().groups()[0].start(), 0);
+    assert_eq!(window.editor.run().segment(0).name(), "Subsplit A");
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::MoveSegmentsDown,
+    ));
+    assert_eq!(window.editor.run().segment_groups().groups()[0].start(), 1);
+    draft(&window.segments.group_names[0], "Chapter");
+    window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::SelectGroup(
+        0,
+    )));
+    let mut xml = String::new();
+    saver::livesplit::save_run(window.editor.run(), &mut xml).unwrap();
+    let restored = parser::livesplit::parse(&xml).unwrap();
+    assert_eq!(
+        restored.segment_groups().groups()[0].name(),
+        Some("Chapter")
+    );
+    window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::RemoveGroup));
+    assert!(window.editor.run().segment_groups().groups().is_empty());
+    assert_eq!(window.editor.run().len(), 4);
+}
+
+#[test]
+fn group_name_can_return_to_inherited_name() {
+    let mut window = grouped_window();
+    assert_eq!(window.segments.group_names[0].text(), "");
+    assert_eq!(
+        window.segments.group_names[0].with_field_mut(|f| f.data.placeholder.clone()),
+        "Subsplit B"
+    );
+    draft(&window.segments.group_names[0], "Custom");
+    window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::SelectGroup(
+        0,
+    )));
+    draft(&window.segments.group_names[0], "");
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::SelectSegment(3),
+    ));
+    assert_eq!(
+        window.editor.run().segment_groups().groups()[0].name(),
+        None
+    );
+    assert_eq!(window.editor.run().segment(0).name(), "Start");
+}
+
+#[test]
+fn edits_commit_to_their_owner_before_segment_and_group_selection() {
+    let actions = [
+        SplitsEditorCommand::Segments(SegmentCommand::SelectSegment(3)),
+        SplitsEditorCommand::Segments(SegmentCommand::SelectSegment(1)),
+        SplitsEditorCommand::Segments(SegmentCommand::SelectGroup(0)),
+        SplitsEditorCommand::Segments(SegmentCommand::SelectGroupRange(0)),
+        SplitsEditorCommand::Segments(SegmentCommand::ToggleGroup(0)),
+    ];
+    for action in actions {
+        let mut window = grouped_window();
+        window.handle_action(SplitsEditorCommand::Segments(
+            SegmentCommand::SelectSegment(1),
+        ));
+        draft(&window.segments.segment_rows[1].split_time, "12.5");
+        window.handle_action(action);
+        assert_eq!(
+            window
+                .editor
+                .run()
+                .segment(1)
+                .personal_best_split_time()
+                .real_time,
+            Some(TimeSpan::from_seconds(12.5))
+        );
+        assert_eq!(
+            window
+                .editor
+                .run()
+                .segment(0)
+                .personal_best_split_time()
+                .real_time,
+            None
+        );
+        assert_eq!(
+            window
+                .editor
+                .run()
+                .segment(3)
+                .personal_best_split_time()
+                .real_time,
+            None
+        );
+    }
+}
+
+#[test]
+fn clicking_same_cell_commits_without_a_blur() {
+    let mut window = grouped_window();
+    window.segments.segment_rows[1]
+        .split_time
+        .with_field_mut(|field| {
+            field.input.set_text_and_reset_history("15".to_owned());
+        });
+    window.segments_edit().queue_segment_drafts();
+    window.segments_edit().commit_segment_drafts();
+    assert_eq!(
+        window
+            .editor
+            .run()
+            .segment(1)
+            .personal_best_split_time()
+            .real_time,
+        Some(TimeSpan::from_seconds(15.0))
+    );
+}
+
+#[test]
+fn committing_a_preserved_focus_does_not_collapse_modifier_selection() {
+    let mut window = grouped_window();
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::SelectSegment(0),
+    ));
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::SelectSegmentAdditionally(3),
+    ));
+    draft(&window.segments.segment_rows[0].name, "Edited Start");
+    window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::ToggleGroup(
+        0,
+    )));
+    assert!(
+        window
+            .editor_state()
+            .segments()
+            .all(|segment| segment.selected.is_selected_or_active())
+    );
+    window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::ToggleGroup(
+        0,
+    )));
+    let state = window.editor_state();
+    assert_eq!(
+        state
+            .segments()
+            .filter(|s| s.selected.is_selected_or_active())
+            .map(|s| s.segment_index)
+            .collect::<Vec<_>>(),
+        vec![0, 3]
+    );
+    assert_eq!(window.editor.run().segment(0).name(), "Edited Start");
+}
+
+#[test]
+fn clearing_group_icon_restores_inheritance_without_touching_segment_icon() {
+    let mut window = grouped_window();
+    let icon = RunImage::new(
+        include_bytes!(concat!(env!("OUT_DIR"), "/app-icon.png")).as_slice().into(),
+        RunImage::ICON,
+    );
+    window.editor.select_only(2);
+    window.editor.active_segment().set_icon(icon.clone());
+    window.editor.set_segment_group_icon(0, icon).unwrap();
+    window.remove_segment_icon(EditorRowTarget::Group(0));
+    let state = window.editor_state();
+    let group = state
+        .rows
+        .iter()
+        .find_map(|row| match row {
+            RunEditorRow::SegmentGroup(group) => Some(group),
+            _ => None,
+        })
+        .unwrap();
+    let segment = state.segments().find(|s| s.segment_index == 2).unwrap();
+    assert!(!group.has_explicit_icon);
+    assert_eq!(group.icon, segment.icon);
+}
+
+#[test]
+fn grouped_editor_renders_header_rows_and_controls() {
+    let mut window = grouped_window();
+    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let size = Rect::from_xywh(0.0, 0.0, 1000.0, 650.0);
+    window.shell.root.measure(&fonts, size.width()).unwrap();
+    window.shell.root.layout(&fonts, size).unwrap();
+    let mut surface = livesplit_gui::skia_safe::surfaces::raster_n32_premul((1000, 650)).unwrap();
+    window
+        .shell
+        .root
+        .draw(surface.canvas(), &fonts, false)
+        .unwrap();
+    assert_eq!(window.editor_state().rows.len(), 5);
+    // Optional artifact for visual QA; ordinary test runs stay in memory.
+    if let Some(path) = std::env::var_os("LSO_TEST_RENDER_PATH") {
+        let png = surface
+            .image_snapshot()
+            .encode(
+                None,
+                livesplit_gui::skia_safe::EncodedImageFormat::PNG,
+                None,
+            )
+            .unwrap();
+        std::fs::write(path, png.as_bytes()).unwrap();
+    }
+}
+
+#[test]
+fn tabbing_into_a_group_header_commits_the_previous_cell_and_selects_the_group() {
+    let mut window = grouped_window();
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::SelectSegment(0),
+    ));
+    assert!(window.shell.editor_panel.focus_first());
+    // The icon menu now precedes the name and three time fields. The next
+    // target is the group icon/name, whose canonical index is unrelated to row 1.
+    for _ in 0..4 {
+        assert!(window.shell.editor_panel.advance_focus_within(false));
+    }
+    window.segments.segment_rows[0]
+        .best_segment_time
+        .with_field_mut(|field| {
+            field.input.set_text_and_reset_history("9".into());
+        });
+    assert!(window.shell.editor_panel.advance_focus_within(false));
+    window.apply_non_action_update(WidgetUpdate::none());
+    assert_eq!(
+        window.editor.run().segment(0).best_segment_time().real_time,
+        Some(TimeSpan::from_seconds(9.0))
+    );
+    let state = window.editor_state();
+    assert_eq!(
+        state
+            .segments()
+            .filter(|s| s.selected.is_selected_or_active())
+            .map(|s| s.segment_index)
+            .collect::<Vec<_>>(),
+        vec![1, 2]
+    );
+}
+
+#[test]
+fn arrow_navigation_from_a_segment_icon_selects_the_next_semantic_row() {
+    let mut window = grouped_window();
+    window.handle_action(SplitsEditorCommand::Segments(
+        SegmentCommand::SelectSegment(0),
+    ));
+    assert!(window.shell.editor_panel.focus_first());
+    // Focus starts on the icon, which must participate in the same retained
+    // column identities as text fields instead of trapping vertical movement.
+    let event = livesplit_gui::winit::event::KeyEvent {
+        physical_key: livesplit_gui::winit::keyboard::PhysicalKey::Unidentified(
+            livesplit_gui::winit::keyboard::NativeKeyCode::Unidentified,
+        ),
+        logical_key: Key::Named(NamedKey::ArrowDown),
+        key_without_modifiers: Key::Named(NamedKey::ArrowDown),
+        text: None,
+        text_with_all_modifiers: None,
+        location: livesplit_gui::winit::keyboard::KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+    };
+    let update = window
+        .shell
+        .editor_panel
+        .handle_event(WidgetEvent::KeyboardInput(&event));
+    let action = update
+        .message
+        .expect("moving from the first icon selects the following group row");
+    assert!(matches!(
+        action.command,
+        SplitsEditorCommand::Segments(SegmentCommand::SelectGroup(_))
+    ));
+    window.handle_action(action.command);
+    let state = window.editor_state();
+    assert_eq!(
+        state
+            .segments()
+            .filter(|segment| segment.selected.is_selected_or_active())
+            .map(|segment| segment.segment_index)
+            .collect::<Vec<_>>(),
+        vec![1, 2]
+    );
+}

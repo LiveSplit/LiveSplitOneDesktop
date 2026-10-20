@@ -1,0 +1,556 @@
+//! Settings controls, live preference previews and settings-window callbacks.
+//!
+//! Persistence and propagation to other windows belong to the application, which
+//! supplies the live native theme and shared automatic-language input. Callers keep
+//! the opening settings
+//! snapshot and deliver resulting commands to preserve Apply/Cancel behavior.
+//! The application publishes resolved appearance before existing refresh callbacks;
+//! this window captures shell, section and row styles when rebuilding its root.
+
+use livesplit_core::{HotkeyConfig, Lang, settings::SettingsDescription};
+#[cfg(test)]
+mod appearance_tests;
+#[cfg(all(test, target_os = "windows"))]
+mod desktop_tests;
+#[cfg(test)]
+mod tests;
+mod the_run;
+mod view;
+
+use livesplit_gui::{
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
+    WindowDefinition,
+    accesskit::ActionRequest,
+    skia_safe::{Canvas, Rect},
+    theme::AppearanceHandle,
+    widgets::{
+        Column, DropdownHandle, ToggleHandle, Widget, WidgetEvent, WidgetSlotHandle, WidgetUpdate,
+    },
+    winit::{
+        cursor::CursorIcon,
+        dpi::LogicalSize,
+        keyboard::ModifiersState,
+        window::{Theme, WindowAttributes},
+    },
+};
+use view::{
+    GeneralPanelControls, build_general_panel, build_settings_sections, settings_window_root,
+    theme_dropdown_items, theme_dropdown_selected_index, theme_dropdown_value,
+};
+
+use crate::{
+    appearance::ThemePreference,
+    hotkey::HotkeyDisplayResolver,
+    localization::{self, AutomaticLanguage, Label, resolve},
+    window_commands::SettingsWindowCommand,
+};
+
+use super::{
+    MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget,
+    settings_table::{
+        SettingBinding, SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
+        build_settings_panel,
+    },
+    with_main_window_icon,
+};
+
+/// The opening optional selection and the application's shared Automatic input.
+/// Resolving labels must not erase the distinction used by Apply and Cancel.
+pub struct SettingsWindowLanguageInputs {
+    pub selected: Option<Lang>,
+    pub automatic: AutomaticLanguage,
+}
+
+/// Saved selection and application-owned paint input have different lifetimes.
+/// A resolved appearance cannot replace Automatic in preview/Apply state, and a
+/// saved explicit selection cannot supply current paint during an unsaved preview.
+pub struct SettingsWindowThemeInputs {
+    pub selected: ThemePreference,
+    pub appearance: AppearanceHandle,
+}
+
+pub struct SettingsWindow {
+    popups: livesplit_gui::PopupCommandProducer,
+    root: Column<SettingsWindowAction>,
+    hotkeys: HotkeyConfig,
+    hotkey_display_resolver: Option<HotkeyDisplayResolver>,
+    original_language: Option<Lang>,
+    preview_language: Option<Lang>,
+    automatic_language: AutomaticLanguage,
+    preview_theme: ThemePreference,
+    general_language: DropdownHandle,
+    general_theme: DropdownHandle,
+    general_always_on_top: ToggleHandle,
+    general_save_on_reset: ToggleHandle,
+    general_hardware_acceleration: ToggleHandle,
+    the_run: the_run::Controls,
+    startup_hardware_acceleration: bool,
+    settings_panel: WidgetSlotHandle<SettingsWindowAction>,
+    setting_bindings: Vec<SettingBinding>,
+    modifiers: ModifiersState,
+    // Root chrome captures this input at construction; custom hotkey buttons
+    // retain a clone for live paint. Neither retains the app nor applies preferences.
+    appearance: AppearanceHandle,
+}
+
+impl SettingsWindow {
+    // These independently typed preferences/services preserve their distinct
+    // saved/live lifetimes at the window's sole construction boundary.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        hotkeys: HotkeyConfig,
+        language: SettingsWindowLanguageInputs,
+        theme: SettingsWindowThemeInputs,
+        always_on_top: bool,
+        save_on_reset: bool,
+        hardware_acceleration: bool,
+        hotkey_display_resolver: Option<HotkeyDisplayResolver>,
+        popups: &livesplit_gui::PopupCommandProducer,
+    ) -> Self {
+        // Automatic is a selection policy, not a translation-table key. Resolve
+        // it once for this control tree while keeping the opening selection
+        // for preview, Apply and Cancel.
+        let selected_language = language.selected;
+        let selected_theme = theme.selected;
+        let lang = language.automatic.resolve(selected_language);
+        let general_language = DropdownHandle::new(
+            localization::dropdown_items_for(lang),
+            localization::dropdown_selected_index(selected_language),
+        );
+        let general_theme = DropdownHandle::new(
+            theme_dropdown_items(lang),
+            Some(theme_dropdown_selected_index(selected_theme)),
+        );
+        let general_always_on_top = ToggleHandle::new(always_on_top);
+        let general_save_on_reset = ToggleHandle::new(save_on_reset);
+        let general_hardware_acceleration = ToggleHandle::new(hardware_acceleration);
+        let settings_panel = WidgetSlotHandle::new(Column::new());
+        let root = settings_window_root(lang, settings_panel.clone(), theme.appearance.get());
+
+        let mut window = Self {
+            popups: popups.clone(),
+            root,
+            hotkeys,
+            hotkey_display_resolver,
+            original_language: selected_language,
+            preview_language: selected_language,
+            automatic_language: language.automatic,
+            preview_theme: selected_theme,
+            general_language,
+            general_theme,
+            general_always_on_top,
+            general_save_on_reset,
+            general_hardware_acceleration,
+            the_run: the_run::Controls::new(
+                crate::the_run::TheRunSettings::default(),
+                theme.appearance.clone(),
+                popups,
+            ),
+            startup_hardware_acceleration: hardware_acceleration,
+            settings_panel,
+            setting_bindings: Vec::new(),
+            modifiers: ModifiersState::default(),
+            appearance: theme.appearance,
+        };
+        window.rebuild_root();
+        window
+    }
+
+    pub fn with_startup_hardware_acceleration(mut self, enabled: bool) -> Self {
+        // The saved preference can already differ from the renderer selected at
+        // startup when Settings is reopened before a restart. Keep that baseline
+        // independent of both the saved configuration and this dialog's toggle.
+        self.startup_hardware_acceleration = enabled;
+        self.rebuild_root();
+        self
+    }
+
+    pub fn with_the_run_settings(mut self, settings: crate::the_run::TheRunSettings) -> Self {
+        self.the_run = the_run::Controls::new(settings, self.appearance.clone(), &self.popups);
+        self.rebuild_root();
+        self
+    }
+
+    /// Resolve display text without replacing the preview's Automatic selection.
+    fn effective_language(&self) -> Lang {
+        self.automatic_language.resolve(self.preview_language)
+    }
+
+    fn settings_description(&self) -> SettingsDescription {
+        self.hotkeys.settings_description(self.effective_language())
+    }
+
+    fn rebuild_root(&mut self) {
+        let lang = self.effective_language();
+        let appearance = self.appearance.get();
+        self.root = settings_window_root(lang, self.settings_panel.clone(), appearance);
+        let _ = self
+            .general_language
+            .set_items(localization::dropdown_items_for(lang));
+        let _ = self.general_theme.set_items(theme_dropdown_items(lang));
+        let description = self.settings_description();
+        let hotkeys_panel = build_settings_panel(
+            &description,
+            SettingsPanelMessages::new(
+                SettingsWindowAction::ApplySettingsControls(lang),
+                move |description| SettingsWindowAction::ImageError { lang, description },
+            ),
+            self.hotkey_display_resolver.clone(),
+            lang,
+            &SettingsUiContext::new(&self.popups),
+            SettingsPanelAppearance::capture(&self.appearance),
+        );
+        self.setting_bindings = hotkeys_panel.bindings;
+        let general_panel = build_general_panel(
+            lang,
+            GeneralPanelControls {
+                language: self.general_language.clone(),
+                theme: self.general_theme.clone(),
+                always_on_top: self.general_always_on_top.clone(),
+                save_on_reset: self.general_save_on_reset.clone(),
+                hardware_acceleration: self.general_hardware_acceleration.clone(),
+                startup_hardware_acceleration: self.startup_hardware_acceleration,
+            },
+            appearance,
+            &self.popups,
+        );
+        self.settings_panel.set_child(build_settings_sections(
+            lang,
+            general_panel,
+            hotkeys_panel.panel,
+            self.the_run.panel(lang),
+            appearance,
+            &self.popups,
+        ));
+    }
+
+    fn sync_language_preview(&mut self) -> bool {
+        let selected = localization::dropdown_lang(self.general_language.selected_index());
+        // Lang no longer implements equality; its stable name identifies the choice,
+        // while None must remain distinct from an explicit system language.
+        if self.preview_language.map(|lang| lang.name()) == selected.map(|lang| lang.name()) {
+            return false;
+        }
+
+        self.preview_language = selected;
+        self.rebuild_root();
+        true
+    }
+
+    fn sync_theme_preview(&mut self) -> Option<ThemePreference> {
+        let selected = theme_dropdown_value(self.general_theme.selected_index());
+        if self.preview_theme == selected {
+            return None;
+        }
+
+        self.preview_theme = selected;
+        Some(selected)
+    }
+
+    fn has_invalid_settings_input(&self) -> bool {
+        let description = self.settings_description();
+        self.setting_bindings
+            .iter()
+            .any(|binding| binding.has_invalid_input(&description))
+    }
+
+    fn sync_settings_from_controls(&mut self) -> Result<bool, SettingsSyncError> {
+        let description = self.settings_description();
+        let pending_change = self.setting_bindings.iter().find_map(|binding| {
+            let next_value = binding.current_value(&description, None)?;
+            (description.fields[binding.index()].value != next_value)
+                .then_some((binding.index(), next_value))
+        });
+
+        let Some((index, value)) = pending_change else {
+            return Ok(false);
+        };
+
+        match self.hotkeys.set_value(index, value) {
+            Ok(()) => Ok(true),
+            Err(()) => {
+                self.rebuild_root();
+                Err(SettingsSyncError::HotkeyAlreadyInUse)
+            }
+        }
+    }
+
+    fn apply_control_updates(
+        &mut self,
+        needs_redraw: bool,
+        image_error: Option<String>,
+    ) -> WidgetUpdate<SettingsWindowCommand> {
+        let language_changed = self.sync_language_preview();
+        let preview_theme = self.sync_theme_preview();
+        let changed = self.sync_settings_from_controls().unwrap_or(true);
+        let preview_preferences = (language_changed || preview_theme.is_some()).then_some(
+            SettingsWindowCommand::PreviewUiPreferences {
+                lang: self.preview_language,
+                theme: self.preview_theme,
+            },
+        );
+        // An owned chooser error takes this event's message slot ahead of a
+        // preference preview, preserving the existing error-first policy.
+        // Resolve its title after language synchronization and retain its payload
+        // across a control-tree rebuild; no binding can hide or replay it.
+        let message = image_error
+            .map(|description| SettingsWindowCommand::OpenMessageDialog {
+                title: resolve(Label::FailedToOpenImageTitle, self.effective_language()).to_owned(),
+                description,
+                kind: MessageDialogKind::Error,
+            })
+            .or(preview_preferences);
+
+        let integration_changed = self.the_run.sync_visibility(self.effective_language());
+        let redraw = needs_redraw || changed || language_changed || integration_changed;
+
+        WidgetUpdate {
+            needs_redraw: redraw,
+            message,
+        }
+    }
+
+    fn event_can_change_controls(event: &WidgetEvent<'_>) -> bool {
+        matches!(
+            event,
+            WidgetEvent::PopupResult(_)
+                | WidgetEvent::KeyboardInput(_)
+                | WidgetEvent::Ime(_)
+                | WidgetEvent::MouseInput { .. }
+                | WidgetEvent::MouseWheel(_)
+        )
+    }
+
+    fn handle_action(
+        &mut self,
+        action: SettingsWindowAction,
+    ) -> WidgetUpdate<SettingsWindowCommand> {
+        match action {
+            SettingsWindowAction::ImageError { description, .. } => {
+                self.apply_control_updates(true, Some(description))
+            }
+            SettingsWindowAction::OpenTheRunSetup(_) => {
+                match crate::browser::open("https://therun.gg/livesplit") {
+                    Ok(()) => WidgetUpdate::none(),
+                    Err(_) => WidgetUpdate::redraw_with(SettingsWindowCommand::OpenMessageDialog {
+                        title: resolve(Label::TheRunGgIntegration, self.effective_language())
+                            .to_owned(),
+                        description: resolve(Label::TheRunGgSetupFailed, self.effective_language())
+                            .to_owned(),
+                        kind: MessageDialogKind::Error,
+                    }),
+                }
+            }
+            SettingsWindowAction::ApplySettingsControls(_) => {
+                match self.sync_settings_from_controls() {
+                    Ok(changed) => WidgetUpdate::redraw_if(changed),
+                    Err(SettingsSyncError::HotkeyAlreadyInUse) => WidgetUpdate::redraw(),
+                }
+            }
+            SettingsWindowAction::ConfirmClose(_) => {
+                if self.has_invalid_settings_input() {
+                    return WidgetUpdate::redraw_with(SettingsWindowCommand::OpenMessageDialog {
+                        title: resolve(Label::InvalidHotkeyTitle, self.effective_language())
+                            .to_owned(),
+                        description: resolve(
+                            Label::InvalidHotkeyDescription,
+                            self.effective_language(),
+                        )
+                        .to_owned(),
+                        kind: MessageDialogKind::Error,
+                    });
+                }
+
+                let changed = match self.sync_settings_from_controls() {
+                    Ok(changed) => changed,
+                    Err(SettingsSyncError::HotkeyAlreadyInUse) => {
+                        return WidgetUpdate::redraw_with(
+                            SettingsWindowCommand::OpenMessageDialog {
+                                title: resolve(
+                                    Label::InvalidHotkeyTitle,
+                                    self.effective_language(),
+                                )
+                                .to_owned(),
+                                description: resolve(
+                                    Label::HotkeyAlreadyInUseDescription,
+                                    self.effective_language(),
+                                )
+                                .to_owned(),
+                                kind: MessageDialogKind::Error,
+                            },
+                        );
+                    }
+                };
+                WidgetUpdate {
+                    needs_redraw: changed,
+                    message: Some(SettingsWindowCommand::ApplySettings {
+                        hotkeys: self.hotkeys,
+                        lang: localization::dropdown_lang(self.general_language.selected_index()),
+                        theme: theme_dropdown_value(self.general_theme.selected_index()),
+                        always_on_top: self.general_always_on_top.get(),
+                        save_on_reset: self.general_save_on_reset.get(),
+                        // Persist only on OK, just like the other general
+                        // settings. The runner samples this only at startup;
+                        // previewing a toggle must not replace live windows.
+                        hardware_acceleration: self.general_hardware_acceleration.get(),
+                        the_run: self.the_run.settings(),
+                    }),
+                }
+            }
+            SettingsWindowAction::CancelClose(_) => {
+                self.preview_language = self.original_language;
+                WidgetUpdate::redraw_with(SettingsWindowCommand::Close)
+            }
+        }
+    }
+}
+
+impl WindowContent for SettingsWindow {
+    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
+        WindowDefinition::new(
+            SETTINGS_WINDOW_KEY,
+            with_main_window_icon(
+                WindowAttributes::default()
+                    .with_title(resolve(
+                        Label::SettingsWindowTitle,
+                        self.effective_language(),
+                    ))
+                    .with_resizable(true)
+                    .with_surface_size(LogicalSize::new(520.0, 540.0))
+                    .with_min_surface_size(LogicalSize::new(360.0, 300.0)),
+            ),
+        )
+        .theme(theme)
+    }
+
+    fn accessibility_tree(
+        &mut self,
+        window_title: &str,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+    ) -> GuiResult<AccessibilityTreeState> {
+        self.root
+            .layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
+        let mut builder =
+            AccessibilityBuilder::new(window_title, Rect::from_xywh(0.0, 0.0, width, height));
+        let mut path = Vec::new();
+        let mut nodes = Vec::new();
+        self.root
+            .append_accessibility(&mut builder, &mut path, &mut nodes);
+        Ok(builder.finish(nodes))
+    }
+}
+
+impl livesplit_gui::WindowPresentation for SettingsWindow {
+    fn frame_request(&self) -> FrameRequest {
+        self.root.frame_request()
+    }
+
+    fn render(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        width: f32,
+        height: f32,
+        render_state: livesplit_gui::widgets::RenderState,
+    ) -> GuiResult<Option<LogicalSize<f64>>> {
+        self.root
+            .render(canvas, fonts, width, height, render_state)
+            .map(|()| None)
+    }
+
+    fn ime_allowed(&self) -> bool {
+        self.root.ime_allowed()
+    }
+
+    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
+        self.root.ime_cursor_area()
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        self.root.cursor_icon()
+    }
+
+    fn theme_changed(&mut self) {
+        self.rebuild_root();
+    }
+}
+
+impl WindowWidget for SettingsWindow {
+    type Command = SettingsWindowCommand;
+
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SettingsWindowCommand> {
+        match &event {
+            WidgetEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = *modifiers;
+            }
+            WidgetEvent::KeyboardInput(key_event)
+                if self
+                    .setting_bindings
+                    .iter()
+                    .any(SettingBinding::is_recording_hotkey) =>
+            {
+                let changed = self
+                    .setting_bindings
+                    .iter()
+                    .any(|binding| binding.record_hotkey_input(key_event, self.modifiers));
+                return WidgetUpdate::redraw_if(changed);
+            }
+            _ => {}
+        }
+
+        let event_can_change_controls = Self::event_can_change_controls(&event);
+        let update = self.root.handle_event(event);
+        if let Some(action) = update.message {
+            return self.handle_action(action);
+        }
+
+        if event_can_change_controls {
+            self.apply_control_updates(update.needs_redraw, None)
+        } else {
+            WidgetUpdate {
+                needs_redraw: update.needs_redraw,
+                message: None,
+            }
+        }
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> WidgetUpdate<SettingsWindowCommand> {
+        let update = self.root.handle_accessibility_action(path, request);
+        if let Some(action) = update.message {
+            return self.handle_action(action);
+        }
+
+        self.apply_control_updates(update.needs_redraw, None)
+    }
+}
+
+#[derive(Clone)]
+enum SettingsWindowAction {
+    ImageError { lang: Lang, description: String },
+    OpenTheRunSetup(Lang),
+    ApplySettingsControls(Lang),
+    ConfirmClose(Lang),
+    CancelClose(Lang),
+}
+
+enum SettingsSyncError {
+    HotkeyAlreadyInUse,
+}
+
+impl livesplit_gui::widgets::ButtonData for SettingsWindowAction {
+    fn label(&self) -> &str {
+        match self {
+            Self::ImageError { lang, .. } => resolve(Label::FailedToOpenImageTitle, *lang),
+            Self::OpenTheRunSetup(lang) => resolve(Label::TheRunGgSetup, *lang),
+            Self::ApplySettingsControls(lang) => resolve(Label::ApplySettingsControls, *lang),
+            Self::ConfirmClose(lang) => resolve(Label::Ok, *lang),
+            Self::CancelClose(lang) => resolve(Label::Cancel, *lang),
+        }
+    }
+}
