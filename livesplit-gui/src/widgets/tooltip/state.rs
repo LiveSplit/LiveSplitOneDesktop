@@ -93,7 +93,7 @@ impl State {
         true
     }
 
-    fn close_tooltip(&mut self) -> bool {
+    pub(crate) fn close_tooltip(&mut self) -> bool {
         let changed = self.popup_visible;
 
         if changed {
@@ -104,6 +104,20 @@ impl State {
             self.popup_visible = false;
         }
         changed
+    }
+
+    /// Reuse storage while live caller text is unchanged. Closing a visible old
+    /// label prevents a language change from leaving stale popup content around.
+    pub(crate) fn set_text(&mut self, text: &str) -> bool {
+        if self.text == text {
+            return false;
+        }
+
+        self.close_tooltip();
+        self.text.clear();
+        self.text.push_str(text);
+        self.popup_size = (0.0, 0.0);
+        true
     }
 
     pub(crate) fn start_hover(&mut self, now: Instant) {

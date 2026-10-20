@@ -4,6 +4,7 @@
 //! widgets own UI-thread interaction, layout and painting, never application policy
 //! or native-window lifetime. Keep retained handles on their originating UI thread.
 
+mod action_button;
 mod button;
 mod collapsible;
 mod color_picker;
@@ -34,6 +35,7 @@ pub struct Measure {
     pub height: f32,
 }
 
+pub use action_button::ActionButton;
 pub use button::{
     Button, ButtonColors, ButtonData, ButtonEnabledHandle, ButtonLayout, ButtonProps,
     ButtonResponse, ButtonStyle, ButtonVisualState, draw_button, measure_button,

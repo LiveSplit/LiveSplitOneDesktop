@@ -176,7 +176,7 @@ impl<T> Button<T> {
         &self.data
     }
 
-    fn is_enabled(&self) -> bool {
+    pub(crate) fn is_enabled(&self) -> bool {
         self.enabled_handle
             .as_ref()
             .map_or(self.enabled, ButtonEnabledHandle::get)
@@ -369,6 +369,9 @@ where
 
         if self.opens_menu {
             node.set_has_popup(HasPopup::Menu);
+            if self.is_enabled() {
+                node.add_action(Action::ShowContextMenu);
+            }
         }
 
         if self.is_enabled() {
@@ -400,6 +403,7 @@ where
 
         match request.action {
             Action::Click => Update::redraw_with(self.data.clone()),
+            Action::ShowContextMenu if self.opens_menu => Update::redraw_with(self.data.clone()),
             Action::Focus => {
                 let changed = !self.focused || !self.focus_visible;
                 self.focused = true;

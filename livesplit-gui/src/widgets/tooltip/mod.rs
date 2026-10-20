@@ -27,7 +27,7 @@ pub(crate) struct TooltipPopupRequest {
     pub native_owner: Option<PopupHandle>,
 }
 
-mod state;
+pub(crate) mod state;
 use state::State;
 
 pub struct Tooltip<Message> {

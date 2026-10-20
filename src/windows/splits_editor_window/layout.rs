@@ -29,15 +29,15 @@ use crate::{
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
-    skia_safe::{Canvas, Point, Rect},
+    skia_safe::{Canvas, Rect},
     theme::Appearance,
     widgets::{
-        Align, Button, ButtonEnabledHandle, Card, Column, Event, FlexProperties, Flexible,
-        HorizontalAlign, Insets, Measure, Padding, PopupMenuHandle, Row, ScrollViewport,
-        SegmentedControl, SegmentedControlHandle, Slot, SlotHandle, Update, VerticalAlign, Widget,
-        open_popup_menu,
+        ActionButton, Align, Button, ButtonData, ButtonEnabledHandle, Card, Column, Event,
+        FlexProperties, Flexible, HorizontalAlign, Insets, Measure, Padding, PopupMenuHandle, Row,
+        ScrollViewport, SegmentedControl, SegmentedControlHandle, Slot, SlotHandle, Update,
+        VerticalAlign, Widget,
     },
-    winit::{cursor::CursorIcon, keyboard::ModifiersState, window::Window},
+    winit::{cursor::CursorIcon, keyboard::ModifiersState},
 };
 
 // Logical pixels. Keep the game-icon card square and both rows aligned. Longer
@@ -45,6 +45,9 @@ use livesplit_gui::{
 pub const SPLITS_EDITOR_COLUMN_WIDTH: f32 = 160.0;
 pub const SPLITS_EDITOR_SIDE_BUTTON_WIDTH: f32 = SPLITS_EDITOR_COLUMN_WIDTH;
 pub const SPLITS_EDITOR_COLUMN_GAP: f32 = 16.0;
+
+// Logical pixels: preserve the existing comparison/cleaning menu width.
+const SIDE_MENU_WIDTH: f64 = 260.0;
 
 // Logical client size. Keep the existing button padding/spacing at roomy sizes;
 // the minimum must fit metadata, all nine segment actions and the footer. Their
@@ -420,15 +423,14 @@ fn popup_side_button(
     language: &LanguageHandle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> PopupSideButtonWidget {
-    PopupSideButtonWidget::new(
-        side_button(action.clone(), language, appearance),
-        action,
-        popup_menu,
-        popup_source_id,
-        260.0,
+) -> ActionButton<SplitsEditorAction> {
+    ActionButton::new(
+        side_button(action, language, appearance),
+        ButtonData::label,
+        appearance.tooltip_style(),
         popups,
     )
+    .with_menu(popup_menu, popup_source_id, SIDE_MENU_WIDTH)
 }
 
 pub fn side_button(
@@ -450,187 +452,6 @@ fn enabled_side_button(
     appearance: Appearance,
 ) -> Button<SplitsEditorAction> {
     side_button(action, language, appearance).with_enabled_handle(enabled)
-}
-
-// FIXME: This is another local menu-button implementation, separate from the
-// main context-menu button grid and the generic popup-menu widgets. Consolidate
-// these into a shared icon/menu button widget so disabled cursor behavior,
-// tooltip timing, icon sizing, accessibility labels, and popup anchoring are
-// fixed once for every menu-like button in the app.
-struct PopupSideButtonWidget {
-    popups: livesplit_gui::PopupCommandProducer,
-    button: Button<SplitsEditorAction>,
-    // The splits editor uses the same "button that opens a popup menu" chrome
-    // for both Comparisons and Cleaning. Keeping the triggering action here
-    // avoids baking any one menu into the widget itself.
-    open_action: SplitsEditorCommand,
-    popup_menu: PopupMenuHandle,
-    popup_source_id: PopupSourceId,
-    logical_width: f64,
-    bounds: Rect,
-    open_requested: bool,
-}
-
-impl PopupSideButtonWidget {
-    fn new(
-        button: Button<SplitsEditorAction>,
-        open_action: SplitsEditorCommand,
-        popup_menu: PopupMenuHandle,
-        popup_source_id: PopupSourceId,
-        logical_width: f64,
-        popups: &livesplit_gui::PopupCommandProducer,
-    ) -> Self {
-        Self {
-            popups: popups.clone(),
-            button: button.opens_menu(),
-            open_action,
-            popup_menu,
-            popup_source_id,
-            logical_width,
-            bounds: Rect::new_empty(),
-            open_requested: false,
-        }
-    }
-
-    fn default_popup_origin(&self) -> Point {
-        Point::new(self.bounds.left, self.bounds.bottom)
-    }
-
-    fn open_popup(&mut self, window: &dyn Window, position: Point) -> bool {
-        self.open_requested = false;
-        open_popup_menu(
-            window,
-            self.popup_source_id.clone(),
-            self.popup_menu.clone(),
-            position,
-            self.logical_width,
-            &self.popups,
-        )
-    }
-}
-
-impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
-    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
-        if self.open_requested
-            && let Event::Frame { window, .. }
-            | Event::CursorMoved { window, .. }
-            | Event::MouseInput { window, .. } = event
-        {
-            return Update::redraw_if(self.open_popup(window, self.default_popup_origin()));
-        }
-
-        let mut update = self.button.handle_event(event.clone());
-
-        if update.message.as_ref().map(|action| &action.command) == Some(&self.open_action) {
-            update.message = None;
-
-            match event {
-                Event::ContextMenu { window } => {
-                    self.open_requested = false;
-                    update.needs_redraw |= self.popup_menu.open_from_keyboard(
-                        window,
-                        self.popup_source_id.clone(),
-                        self.default_popup_origin(),
-                        self.logical_width,
-                        &self.popups,
-                    );
-                }
-
-                Event::MouseInput {
-                    position: Some(position),
-                    window,
-                    ..
-                } => {
-                    update.needs_redraw |= self.open_popup(window, position);
-                }
-                Event::Frame { window, .. } | Event::CursorMoved { window, .. } => {
-                    update.needs_redraw |= self.open_popup(window, self.default_popup_origin());
-                }
-                _ => {
-                    self.open_requested = true;
-                    update.needs_redraw = true;
-                }
-            }
-        }
-        update
-    }
-
-    fn append_accessibility(
-        &self,
-        builder: &mut AccessibilityBuilder,
-        path: &mut Vec<usize>,
-        nodes: &mut Vec<NodeId>,
-    ) {
-        self.button.append_accessibility(builder, path, nodes);
-    }
-
-    fn handle_accessibility_action(
-        &mut self,
-        path: &[usize],
-        request: &ActionRequest,
-    ) -> Update<SplitsEditorAction> {
-        let mut update = self.button.handle_accessibility_action(path, request);
-
-        if update.message.as_ref().map(|action| &action.command) == Some(&self.open_action) {
-            self.open_requested = true;
-            update.message = None;
-            update.needs_redraw = true;
-        }
-        update
-    }
-
-    fn has_focus(&self) -> bool {
-        self.button.has_focus()
-    }
-
-    fn clear_focus(&mut self) -> bool {
-        self.button.clear_focus()
-    }
-
-    fn focus_first(&mut self) -> bool {
-        self.button.focus_first()
-    }
-
-    fn focus_last(&mut self) -> bool {
-        self.button.focus_last()
-    }
-
-    fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        self.button.advance_focus_within(backwards)
-    }
-
-    fn frame_request(&self) -> FrameRequest {
-        self.button.frame_request()
-    }
-
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
-        self.button.measure(fonts, available_width)
-    }
-
-    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.bounds = rect;
-        self.button.layout(fonts, rect)
-    }
-
-    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
-        self.button.draw(canvas, fonts, caret_visible)
-    }
-
-    fn ime_allowed(&self) -> bool {
-        self.button.ime_allowed()
-    }
-
-    fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
-        self.button.ime_cursor_area()
-    }
-
-    fn focused_rect(&self) -> Option<Rect> {
-        self.button.focused_rect()
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        self.button.cursor_icon()
-    }
 }
 
 /// Persistent editor chrome and input routing. Feature components supply content

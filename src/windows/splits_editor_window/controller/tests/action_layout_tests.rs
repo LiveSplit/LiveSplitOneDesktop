@@ -474,3 +474,39 @@ fn first_action_center_x(side: &[(NodeId, AccesskitRect)]) -> f32 {
     let first = side.first().unwrap().1;
     ((first.x0 + first.x1) * 0.5) as f32
 }
+
+#[test]
+fn menu_buttons_request_a_frame_after_accessible_activation_in_every_language() {
+    let fonts = FontContext::new(FontMgr::new());
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let (mut editor, _) = fixture(lang, Appearance::Dark, SplitsEditorTab::RealTime);
+
+        for label in [Label::ComparisonsMenu, Label::CleaningMenu] {
+            let (tree, paths) =
+                tree(&mut editor, &fonts, (800.0, SPLITS_EDITOR_MIN_HEIGHT)).into_parts();
+            let id = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == Role::Button && node.label() == Some(resolve(label, lang))
+                })
+                .unwrap()
+                .0;
+            let update = editor.shell.root.handle_accessibility_action(
+                &paths[&id],
+                &ActionRequest {
+                    action: Action::Click,
+                    target_tree: TreeId::ROOT,
+                    target_node: id,
+                    data: None,
+                },
+            );
+            assert!(update.message.is_none() && update.needs_redraw);
+            let frame = editor.shell.root.frame_request();
+            assert!(frame.deadline.is_some() && !frame.animation);
+            editor.shell.root.clear_focus();
+            assert!(editor.shell.root.frame_request().deadline.is_none());
+        }
+    }
+}

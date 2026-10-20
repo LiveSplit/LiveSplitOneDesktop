@@ -1,0 +1,241 @@
+//! Named action controls with shared tooltips and explicit menu activation.
+//!
+//! Button owns interaction, painting and accessibility; tooltip state owns help
+//! timing. Callers supply both the button's accessible label through ButtonData
+//! and a tooltip reader, plus styles and a weak popup producer. Menu ownership
+//! never retains a native window: owner-dependent work runs during input/Frame.
+
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
+    PopupSourceId,
+    widgets::{
+        Button, ButtonData, Event, Measure, PopupMenuHandle, TooltipStyle, Update, Widget,
+        open_popup_menu, tooltip::state::State as TooltipState,
+    },
+};
+use accesskit::{ActionRequest, NodeId};
+use skia_safe::{Canvas, Point, Rect};
+use std::time::Instant;
+use winit::{cursor::CursorIcon, window::Window};
+
+#[cfg(test)]
+mod tests;
+
+struct Menu {
+    handle: PopupMenuHandle,
+    source: PopupSourceId,
+    width: f64,
+    pending: Option<Instant>,
+}
+
+/// Wrap an existing styled button without changing its measurement or unfocused
+/// paint. The explicit tooltip reader may follow the same live labels as its data.
+pub struct ActionButton<T> {
+    button: Button<T>,
+    tooltip: TooltipState,
+    tooltip_text: fn(&T) -> &str,
+    popups: PopupCommandProducer,
+    menu: Option<Menu>,
+}
+
+impl<T: ButtonData + Clone> ActionButton<T> {
+    /// Both the named action and its help reader are mandatory, even for icons.
+    /// The reader must be a side-effect-free query; unchanged text allocates nothing.
+    pub fn new(
+        button: Button<T>,
+        tooltip: fn(&T) -> &str,
+        style: TooltipStyle,
+        popups: &PopupCommandProducer,
+    ) -> Self {
+        let help = TooltipState::new(tooltip(button.data()), style, popups);
+        Self {
+            button,
+            tooltip: help,
+            tooltip_text: tooltip,
+            popups: popups.clone(),
+            menu: None,
+        }
+    }
+
+    /// Bind this control directly to its menu. Pointer activation keeps the click
+    /// anchor; keyboard/accessibility activation selects the first menu entry at
+    /// the lower-left edge. The producer belongs to the original window's runtime.
+    pub fn with_menu(mut self, handle: PopupMenuHandle, source: PopupSourceId, width: f64) -> Self {
+        self.button = self.button.opens_menu();
+        self.menu = Some(Menu {
+            handle,
+            source,
+            width,
+            pending: None,
+        });
+        self
+    }
+
+    fn cancel_pending(&mut self) -> bool {
+        self.menu
+            .as_mut()
+            .is_some_and(|menu| menu.pending.take().is_some())
+    }
+
+    fn defer_keyboard_open(&mut self) {
+        if let Some(menu) = &mut self.menu {
+            // Keyboard/accessibility callbacks carry no native owner. A concrete
+            // immediate deadline requests exactly one Frame to borrow that owner;
+            // repaint alone does not guarantee the callback will arrive.
+            menu.pending = Some(Instant::now());
+        }
+    }
+
+    fn open_menu(&mut self, window: &dyn Window, position: Point, keyboard: bool) -> bool {
+        let Some(menu) = &mut self.menu else {
+            return false;
+        };
+        menu.pending = None;
+        self.tooltip.close_tooltip();
+
+        if keyboard {
+            menu.handle.open_from_keyboard(
+                window,
+                menu.source.clone(),
+                position,
+                menu.width,
+                &self.popups,
+            )
+        } else {
+            open_popup_menu(
+                window,
+                menu.source.clone(),
+                menu.handle.clone(),
+                position,
+                menu.width,
+                &self.popups,
+            )
+        }
+    }
+}
+
+impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
+        let mut update = self.button.handle_event(event.clone());
+        update.needs_redraw |= self
+            .tooltip
+            .set_text((self.tooltip_text)(self.button.data()));
+
+        if matches!(event, Event::Focused(false)) || !self.button.is_enabled() {
+            update.needs_redraw |= self.cancel_pending();
+        }
+
+        let pending = self
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.pending.is_some());
+        if pending && let Event::Frame { window, .. } = event {
+            update.needs_redraw |= self.open_menu(
+                window,
+                Point::new(self.tooltip.rect.left, self.tooltip.rect.bottom),
+                true,
+            );
+            return update;
+        }
+
+        if self.menu.is_some() && update.message.take().is_some() {
+            update.needs_redraw |= self.tooltip.close_tooltip();
+            match event {
+                Event::MouseInput {
+                    position: Some(position),
+                    window,
+                    ..
+                } => {
+                    update.needs_redraw |= self.open_menu(window, position, false);
+                }
+                Event::ContextMenu { window } => {
+                    update.needs_redraw |= self.open_menu(
+                        window,
+                        Point::new(self.tooltip.rect.left, self.tooltip.rect.bottom),
+                        true,
+                    );
+                }
+                _ => self.defer_keyboard_open(),
+            }
+        } else {
+            update.needs_redraw |= self.tooltip.handle_event(event);
+        }
+        update
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        self.button.append_accessibility(builder, path, nodes);
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<T> {
+        let mut update = self.button.handle_accessibility_action(path, request);
+        if self.menu.is_some() && update.message.take().is_some() {
+            self.button.focus_first();
+            self.defer_keyboard_open();
+        }
+        if !self.button.has_focus() {
+            update.needs_redraw |= self.cancel_pending();
+        }
+        update
+    }
+
+    fn has_focus(&self) -> bool {
+        self.button.has_focus()
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        let changed = self.button.clear_focus();
+        self.cancel_pending() || changed
+    }
+
+    fn focus_first(&mut self) -> bool {
+        self.button.focus_first()
+    }
+
+    fn focus_last(&mut self) -> bool {
+        self.button.focus_last()
+    }
+
+    fn frame_request(&self) -> FrameRequest {
+        self.button
+            .frame_request()
+            .merge(self.tooltip.frame_request())
+            .merge(FrameRequest::deadline(
+                self.menu.as_ref().and_then(|menu| menu.pending),
+            ))
+    }
+
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
+        self.tooltip
+            .set_text((self.tooltip_text)(self.button.data()));
+        let measure = self.button.measure(fonts, available_width)?;
+        self.tooltip.measure(fonts);
+        Ok(measure)
+    }
+
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.tooltip.rect = rect;
+        self.button.layout(fonts, rect)
+    }
+
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.button.draw(canvas, fonts, caret_visible)
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.button.focused_rect()
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        self.button.cursor_icon()
+    }
+}
