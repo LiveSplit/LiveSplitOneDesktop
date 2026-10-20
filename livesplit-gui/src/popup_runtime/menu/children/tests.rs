@@ -9,6 +9,7 @@ use crate::{
     popup_runtime::{
         PopupCommandProducer,
         commands::{PopupCommand, PopupCommandQueue, PopupOpen},
+        content::PopupContent,
         menu::{
             children::*,
             tests::{grid_menu, key},
@@ -18,6 +19,7 @@ use crate::{
     widgets,
 };
 use skia_safe::FontMgr;
+use std::time::Duration;
 use winit::{keyboard::NamedKey, window::WindowId};
 
 #[test]
@@ -326,7 +328,21 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
     let owner = WindowId::from_raw(46);
     popup.window_id = Some(owner);
     popup.hovered_index = Some(0);
-    assert!(popup.sync_tooltip());
+    let now = Instant::now();
+    assert!(!popup.sync_tooltip_at(now));
+    assert!(queue.drain().is_empty());
+    let deadline = popup
+        .next_update_at()
+        .expect("row help waits for its delay");
+    assert_eq!(deadline, now + popup.appearance.get().tooltip_style().delay);
+    assert!(
+        !popup
+            .handle_update(deadline - Duration::from_nanos(1))
+            .redraw_popup
+    );
+    assert_eq!(popup.next_update_at(), Some(deadline));
+    assert!(popup.handle_update(deadline).redraw_popup);
+    assert!(popup.next_update_at().is_none());
     let source = popup
         .tooltip_source_id
         .clone()
@@ -363,14 +379,81 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
     popup.window_id = Some(WindowId::from_raw(47));
     popup.hovered_index = Some(0);
     assert!(popup.open_submenu(0, PopupMenuInitialSelection::None));
-    assert!(popup.sync_tooltip());
+    popup.sync_tooltip();
+    assert!(
+        popup
+            .handle_update(popup.next_update_at().unwrap())
+            .redraw_popup
+    );
     drop(queue);
     assert!(popup.close_child_popup());
     assert!(popup.close_tooltip());
     assert!(!popup.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(!popup.sync_tooltip());
+    assert!(
+        !popup
+            .handle_update(popup.next_update_at().unwrap())
+            .redraw_popup
+    );
+    assert!(popup.next_update_at().is_none());
     assert!(popup.child_source_id.is_none());
     assert!(popup.open_submenu_index.is_none());
     assert!(popup.tooltip_source_id.is_none());
     assert!(popup.open_tooltip_target.is_none());
+}
+
+#[test]
+fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
+    let queue = PopupCommandQueue::new();
+    let mut popup = menu(
+        Some(FontContext::new(FontMgr::new())),
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
+    popup.window_id = Some(WindowId::from_raw(48));
+    popup.request.entries = vec![
+        PopupMenuEntry::action(1, "fixture.first").with_tooltip("fixture.help.first"),
+        PopupMenuEntry::action(2, "fixture.second").with_tooltip("fixture.help.second"),
+    ];
+    let first = popup.item_rect(0, 200.0).center();
+    let second = popup.item_rect(1, 200.0).center();
+    popup.handle_cursor_moved(first);
+    let old_deadline = popup.next_update_at().unwrap();
+    popup.handle_cursor_moved(second);
+    let new_deadline = popup.next_update_at().unwrap();
+    assert!(new_deadline >= old_deadline);
+    assert!(queue.drain().is_empty());
+    assert!(popup.handle_update(new_deadline).redraw_popup);
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Open {
+        popup: PopupOpen::Prepared(tooltip)
+    }] if tooltip.source_matches(popup.tooltip_source_id.as_ref().unwrap())));
+    assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::Entry(1)));
+    assert!(popup.next_update_at().is_none());
+
+    popup.handle_cursor_left();
+    assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
+
+    for leave in 0..3 {
+        popup.handle_cursor_moved(first);
+        assert!(popup.next_update_at().is_some());
+
+        match leave {
+            0 => {
+                popup.handle_cursor_left();
+            }
+            1 => {
+                popup.handle_focused(false);
+            }
+            _ => {
+                popup.handle_cursor_moved(Point::new(-1.0, -1.0));
+            }
+        }
+
+        assert!(popup.next_update_at().is_none());
+        assert!(queue.drain().is_empty());
+    }
+
+    popup.request.entries[0] = PopupMenuEntry::action(1, "fixture.empty").with_tooltip("");
+    popup.handle_cursor_moved(first);
+    assert!(popup.next_update_at().is_none());
 }

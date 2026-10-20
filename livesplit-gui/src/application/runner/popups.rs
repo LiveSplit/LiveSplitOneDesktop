@@ -413,14 +413,17 @@ impl<A: Application> Runner<A> {
                 self.sync_popup_cursor_icon(popup_window_id);
             }
             WindowEvent::PointerLeft { .. } => {
-                if let Some(popup) = self
+                let update = self
                     .popups
                     .iter_mut()
                     .find(|popup| popup.id() == popup_window_id)
-                {
-                    popup.window_state.current_cursor_position = None;
-                }
+                    .map(|popup| {
+                        popup.window_state.current_cursor_position = None;
+                        popup.popup.handle_cursor_left()
+                    })
+                    .unwrap_or_else(PopupUpdate::none);
 
+                self.apply_popup_update(popup_window_id, update);
                 self.sync_popup_cursor_icon(popup_window_id);
             }
 

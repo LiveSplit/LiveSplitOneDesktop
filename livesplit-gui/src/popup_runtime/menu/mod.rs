@@ -26,6 +26,7 @@ use crate::{
     widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest},
 };
 use skia_safe::{Point, Rect};
+use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
     dpi::{LogicalSize, PhysicalPosition},
@@ -43,6 +44,9 @@ pub(crate) struct MenuPopup {
     pub(crate) child_source_id: Option<PopupSourceId>,
     pub(crate) tooltip_source_id: Option<PopupSourceId>,
     pub(crate) open_tooltip_target: Option<MenuTooltipTarget>,
+    // Only explanatory row help waits. The target travels with its deadline so
+    // pointer movement cannot deliver a previous row's help after selection changes.
+    pending_tooltip: Option<(MenuTooltipTarget, Instant)>,
     window_id: Option<WindowId>,
     screen_position: PhysicalPosition<i32>,
     monitor_bounds: Option<ScreenBounds>,
@@ -66,12 +70,26 @@ impl PopupContent for MenuPopup {
         LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
 
+    fn next_update_at(&self) -> Option<Instant> {
+        self.pending_tooltip.map(|(_, deadline)| deadline)
+    }
+
+    fn handle_update(&mut self, now: Instant) -> PopupUpdate {
+        PopupUpdate::from(self.sync_tooltip_at(now))
+    }
+
     fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
         Self::handle_focused(self, focused)
     }
 
     fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
         Self::handle_cursor_moved(self, position)
+    }
+
+    fn handle_cursor_left(&mut self) -> PopupUpdate {
+        // Preserve the highlighted parent row while entering its submenu, but
+        // never show delayed help for a pointer that has left this surface.
+        PopupUpdate::from(self.close_tooltip())
     }
 
     fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> PopupUpdate {
@@ -157,6 +175,7 @@ impl MenuPopup {
             child_source_id: None,
             tooltip_source_id: None,
             open_tooltip_target: None,
+            pending_tooltip: None,
             window_id: None,
             monitor_bounds: None,
             scale_factor: 1.0,

@@ -34,6 +34,7 @@ use crate::{
     },
 };
 use skia_safe::{Canvas, Point};
+use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
     dpi::{LogicalPosition, PhysicalPosition},
@@ -244,8 +245,20 @@ impl PopupWindow {
         self.focus.after_content_focus(focused, update)
     }
 
+    pub(crate) fn next_update_at(&self) -> Option<Instant> {
+        self.kind.content().next_update_at()
+    }
+
+    pub(crate) fn handle_update(&mut self, now: Instant) -> PopupUpdate {
+        self.kind.content_mut().handle_update(now)
+    }
+
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
         self.kind.content_mut().handle_cursor_moved(position)
+    }
+
+    pub(crate) fn handle_cursor_left(&mut self) -> PopupUpdate {
+        self.kind.content_mut().handle_cursor_left()
     }
 
     pub(crate) fn handle_mouse_input(

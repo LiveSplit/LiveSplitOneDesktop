@@ -1,13 +1,15 @@
 //! Windowless menu activation, named control semantics and deadline regressions.
 
 use crate::{
-    FrameRequest, PopupCommandQueue,
+    FontContext, FrameRequest, PopupCommandQueue,
+    icons::PLUS_ICON,
     theme::Appearance,
     widgets::{
-        ActionButton, Button, ButtonData, ButtonEnabledHandle, Event, PopupMenuEntry,
+        ActionButton, Button, ButtonData, ButtonEnabledHandle, Event, IconStyle, PopupMenuEntry,
         PopupMenuHandle, Widget,
     },
 };
+use skia_safe::{FontMgr, Point, Rect};
 use std::time::Instant;
 use winit::{
     event::{ElementState, KeyEvent},
@@ -20,6 +22,55 @@ struct Action;
 impl ButtonData for Action {
     fn label(&self) -> &str {
         "fixture.menu"
+    }
+}
+
+#[test]
+fn icons_identify_actions_immediately_while_text_buttons_keep_the_help_delay() {
+    let commands = PopupCommandQueue::new();
+    let fonts = FontContext::new(FontMgr::new());
+
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        for icon in [false, true] {
+            let mut button = ActionButton::new(
+                Button::with_style(Action, appearance.button_style()),
+                ButtonData::label,
+                appearance.tooltip_style(),
+                &commands.producer(),
+            );
+
+            if icon {
+                button = button
+                    .with_icon(&PLUS_ICON, |_, _| IconStyle::default())
+                    .unwrap();
+            }
+
+            button.measure(&fonts, 160.0).unwrap();
+            button.layout(&fonts, Rect::from_wh(160.0, 40.0)).unwrap();
+            let before = Instant::now();
+            button.handle_event(Event::PointerPosition {
+                position: Point::new(20.0, 20.0),
+            });
+            let after = Instant::now();
+            let request = button.frame_request();
+            let deadline = request.deadline.unwrap();
+            assert!(!request.animation);
+
+            if icon {
+                assert!(deadline >= before && deadline <= after);
+            } else {
+                let delay = appearance.tooltip_style().delay;
+                assert!(!delay.is_zero());
+                assert!(deadline >= before + delay && deadline <= after + delay);
+            }
+
+            button.handle_event(Event::PointerPosition {
+                position: Point::new(30.0, 20.0),
+            });
+            assert_eq!(button.frame_request().deadline, Some(deadline));
+            button.handle_event(Event::CursorLeft);
+            assert_eq!(button.frame_request(), FrameRequest::default());
+        }
     }
 }
 

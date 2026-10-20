@@ -87,13 +87,15 @@ impl<T: ButtonData + Clone> ActionButton<T> {
 
     /// Use a decorative icon while retaining the required action name and help.
     /// Compile geometry once; colors may follow caller-owned live state without
-    /// rebuilding the control or allocating on unchanged frames.
+    /// rebuilding the control or allocating on unchanged frames. Icon-only help
+    /// appears immediately so the action's name is available without waiting.
     pub fn with_icon(
         mut self,
         definition: &'static IconDefinition,
         style: impl Fn(ButtonVisualState, bool) -> IconStyle + 'static,
     ) -> Result<Self, IconParseError> {
         self.button = self.button.with_icon(definition, style)?;
+        self.tooltip.style = self.tooltip.style.clone().for_icon();
         Ok(self)
     }
 

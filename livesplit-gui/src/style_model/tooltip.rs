@@ -24,3 +24,13 @@ pub struct TooltipStyle {
     pub shadow_color: Color,
     pub shadow_offset: Point,
 }
+
+impl TooltipStyle {
+    /// Identify an icon-only action as soon as it is hovered. A text-labelled
+    /// control can keep the caller's normal delay because its tooltip supplies
+    /// extra explanation rather than the action's otherwise invisible name.
+    pub fn for_icon(mut self) -> Self {
+        self.delay = Duration::ZERO;
+        self
+    }
+}

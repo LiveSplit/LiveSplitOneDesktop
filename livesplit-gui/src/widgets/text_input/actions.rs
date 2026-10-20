@@ -53,7 +53,7 @@ impl State {
     ) -> Self {
         Self {
             labels,
-            help: TooltipState::new("", style, popups),
+            help: TooltipState::new("", style.for_icon(), popups),
             target: None,
             fonts: None,
             pending_suggestions: None,
@@ -477,6 +477,7 @@ mod tests {
             .unwrap()
             .0
             .center();
+        let before = Instant::now();
         let _: Update<()> = input.handle_event(Event::PointerPosition { position });
         assert_eq!(
             input.inline_actions.as_ref().unwrap().help.text,
@@ -485,6 +486,7 @@ mod tests {
         let deadline = <TextInput<Chrome> as Widget<()>>::frame_request(&input)
             .deadline
             .unwrap();
+        assert!(deadline >= before && deadline <= Instant::now());
         let update: Update<()> = input.handle_event(Event::PointerPosition { position });
         assert!(!update.needs_redraw);
         assert_eq!(

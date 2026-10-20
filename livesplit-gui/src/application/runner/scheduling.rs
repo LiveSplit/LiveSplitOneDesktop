@@ -35,8 +35,14 @@ impl<A: Application> Runner<A> {
     fn next_popup_deadline(&self, now: Instant) -> Option<Instant> {
         self.popups
             .iter()
-            .filter(|popup| popup.popup.ime_allowed())
-            .map(|popup| popup.window_state.next_caret_toggle_at(now))
+            .flat_map(|popup| {
+                popup.popup.next_update_at().into_iter().chain(
+                    popup
+                        .popup
+                        .ime_allowed()
+                        .then(|| popup.window_state.next_caret_toggle_at(now)),
+                )
+            })
             .min()
     }
 
@@ -85,6 +91,26 @@ impl<A: Application> Runner<A> {
         }
 
         if frame_changed {
+            self.sync_windows(event_loop)?;
+            self.apply_global_redraw_requests();
+        }
+
+        // Snapshot only due effects: applying an update may remove popup
+        // descendants. Empty idle scans allocate nothing, and a consumed tooltip
+        // deadline cannot keep waking the loop after its native window opens.
+        let popup_updates = self
+            .popups
+            .iter_mut()
+            .filter(|popup| popup.popup.next_update_at().is_some_and(|at| at <= now))
+            .map(|popup| (popup.id(), popup.popup.handle_update(now)))
+            .collect::<Vec<_>>();
+        let had_popup_updates = !popup_updates.is_empty();
+
+        for (id, update) in popup_updates {
+            self.apply_popup_update(id, update);
+        }
+
+        if had_popup_updates {
             self.sync_windows(event_loop)?;
             self.apply_global_redraw_requests();
         }

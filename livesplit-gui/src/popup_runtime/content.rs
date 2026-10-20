@@ -10,6 +10,7 @@ use crate::{
     text_input::TextInputContextMenuLabelsHandle, theme::Appearance,
 };
 use skia_safe::{Canvas, Point};
+use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
     dpi::LogicalSize,
@@ -34,11 +35,25 @@ pub(crate) trait PopupContent {
     /// Requested logical extent, preserving each content's minimum-size rules.
     fn logical_size(&self) -> LogicalSize<f64>;
 
+    /// One-shot local work, independent of painting and caret animation. Idle
+    /// content returns None; handling a due update must consume or advance it.
+    fn next_update_at(&self) -> Option<Instant> {
+        None
+    }
+
+    fn handle_update(&mut self, _now: Instant) -> PopupUpdate {
+        PopupUpdate::none()
+    }
+
     fn handle_focused(&mut self, _focused: bool) -> PopupUpdate {
         PopupUpdate::none()
     }
 
     fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate;
+
+    fn handle_cursor_left(&mut self) -> PopupUpdate {
+        PopupUpdate::none()
+    }
 
     fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> PopupUpdate;
 

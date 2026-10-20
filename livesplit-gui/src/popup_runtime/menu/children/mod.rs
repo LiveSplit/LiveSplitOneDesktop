@@ -11,10 +11,12 @@ use crate::{
     },
     widgets::{
         PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
+        TooltipStyle,
         tooltip::geometry::{self, Geometry},
     },
 };
 use skia_safe::Point;
+use std::time::Instant;
 use winit::dpi::PhysicalPosition;
 
 #[cfg(test)]
@@ -100,6 +102,7 @@ impl MenuPopup {
     }
 
     pub(crate) fn close_tooltip(&mut self) -> bool {
+        self.pending_tooltip = None;
         let changed = self.tooltip_source_id.is_some() || self.open_tooltip_target.is_some();
 
         if let Some(source_id) = self.tooltip_source_id.take()
@@ -113,13 +116,25 @@ impl MenuPopup {
     }
 
     pub(crate) fn sync_tooltip(&mut self) -> bool {
+        self.sync_tooltip_at(Instant::now())
+    }
+
+    pub(crate) fn sync_tooltip_at(&mut self, now: Instant) -> bool {
         let hovered = self.target_tooltip();
 
-        if hovered.as_ref().map(|(target, _)| *target) == self.open_tooltip_target {
+        if self.pending_tooltip.is_none()
+            && hovered.as_ref().map(|(target, _)| *target) == self.open_tooltip_target
+        {
             return false;
         }
 
-        let mut changed = self.close_tooltip();
+        // Retain a pending deadline while moving within one row. Like ordinary
+        // widgets, menus use the supplied style's delay; only icon actions opt
+        // into immediate identification. Do not shape text until it is due.
+        let pending = self
+            .pending_tooltip
+            .filter(|(target, _)| hovered.as_ref().is_some_and(|(next, _)| target == next));
+        let changed = self.close_tooltip();
         let Some((target, tooltip)) = hovered else {
             return changed;
         };
@@ -127,6 +142,17 @@ impl MenuPopup {
         let Some(window_id) = self.window_id else {
             return changed;
         };
+
+        if self.fonts.is_none() {
+            return changed;
+        }
+
+        let deadline = pending.map_or_else(|| now + self.tooltip_style(target).delay, |(_, at)| at);
+
+        if now < deadline {
+            self.pending_tooltip = Some((target, deadline));
+            return changed;
+        }
 
         let Some(source_id_and_request) = self.tooltip_request(target, tooltip) else {
             return changed;
@@ -145,8 +171,7 @@ impl MenuPopup {
 
         self.tooltip_source_id = Some(source_id);
         self.open_tooltip_target = Some(target);
-        changed = true;
-        changed
+        true
     }
 
     fn target_tooltip(&self) -> Option<(MenuTooltipTarget, &'static str)> {
@@ -191,7 +216,15 @@ impl MenuPopup {
             | PopupMenuEntry::ButtonGrid { .. }
             | PopupMenuEntry::Separator => None,
         }?;
-        Some((MenuTooltipTarget::Entry(entry_index), tooltip))
+        (!tooltip.is_empty()).then_some((MenuTooltipTarget::Entry(entry_index), tooltip))
+    }
+
+    fn tooltip_style(&self, target: MenuTooltipTarget) -> TooltipStyle {
+        let style = self.appearance.get().tooltip_style();
+        match target {
+            MenuTooltipTarget::Entry(_) => style,
+            MenuTooltipTarget::GridButton(_, _) => style.for_icon(),
+        }
     }
 
     fn tooltip_request(
@@ -220,7 +253,7 @@ impl MenuPopup {
             }
         };
 
-        let style = self.appearance.get().tooltip_style();
+        let style = self.tooltip_style(target);
         let size = geometry::measure(self.fonts.as_ref()?, tooltip, &style);
         let geometry = Geometry::below(
             target_rect,

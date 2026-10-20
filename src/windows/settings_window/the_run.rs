@@ -45,7 +45,7 @@ fn upload_key_link(
     Tooltip::new_with_style(
         Link::with_style(SettingsWindowAction::OpenTheRunSetup(lang), style).with_icon(icon),
         resolve(Label::TheRunGgSetup, lang),
-        appearance.tooltip_style(),
+        appearance.tooltip_style().for_icon(),
         popups,
     )
 }
