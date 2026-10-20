@@ -3,13 +3,14 @@
 //! The shared dialog shell owns native definition, presentation and initial-focus
 //! routing. Native link launching and icon decoding belong to platform services.
 //! Callers supply live language and captured appearance; the retained body owns
-//! its Skia image, and source-link errors remain a separate workflow issue.
+//! its Skia image. Link failures return explicit commands to open an owned error
+//! dialog without closing About or losing its keyboard focus state.
 
 use crate::{
     app_icon,
     localization::{Label, LanguageHandle, resolve},
     platform::browser::open_source_link as open_in_browser,
-    window_commands::AboutWindowCommand,
+    window_commands::{AboutWindowCommand, MessageDialogKind},
     windows::{
         ABOUT_WINDOW_KEY, MAIN_WINDOW_KEY,
         dialog_shell::{
@@ -32,7 +33,7 @@ use livesplit_gui::{
     },
     winit::dpi::LogicalSize,
 };
-use std::{borrow::Cow, sync::OnceLock};
+use std::{borrow::Cow, io, sync::OnceLock};
 
 const SOURCE_URL: &str = "https://github.com/LiveSplit/LiveSplitOne";
 
@@ -92,9 +93,26 @@ impl DialogContent for AboutContent {
         match action {
             AboutAction::Close(_) => Update::redraw_with(AboutWindowCommand::Close),
             AboutAction::OpenRepositoryVersion(_) | AboutAction::OpenRepositorySource(_) => {
-                let _ = open_in_browser(SOURCE_URL);
-                Update::redraw()
+                self.open_repository(open_in_browser)
             }
+        }
+    }
+}
+
+impl AboutContent {
+    // Inject only the fallible launch operation, so error delivery can be checked
+    // without opening a browser or creating a native dialog.
+    fn open_repository(
+        &self,
+        open: impl FnOnce(&str) -> io::Result<()>,
+    ) -> Update<AboutWindowCommand> {
+        match open(SOURCE_URL) {
+            Ok(()) => Update::redraw(),
+            Err(error) => Update::redraw_with(AboutWindowCommand::OpenMessageDialog {
+                title: resolve(Label::OpenBrowserFailedTitle, self.language.get()).to_owned(),
+                description: error.to_string(),
+                kind: MessageDialogKind::Error,
+            }),
         }
     }
 }
@@ -332,5 +350,38 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+        windows::about_window::*,
+    };
+
+    #[test]
+    fn link_failures_return_localized_dialog_commands_and_success_keeps_about_open() {
+        for &lang in SUPPORTED_LANGUAGES {
+            let content = AboutContent {
+                language: LiveLanguage::new(lang).reader(),
+            };
+            let update = content.open_repository(|url| {
+                assert_eq!(url, SOURCE_URL);
+                Err(io::Error::other("fixture.browser.failure"))
+            });
+            let Some(AboutWindowCommand::OpenMessageDialog {
+                title,
+                description,
+                kind,
+            }) = update.message
+            else {
+                panic!("a launch failure must return its dialog in the same update");
+            };
+            assert!(update.needs_redraw && kind == MessageDialogKind::Error);
+            assert_eq!(title, resolve(Label::OpenBrowserFailedTitle, lang));
+            assert_eq!(description, "fixture.browser.failure");
+            assert!(content.open_repository(|_| Ok(())).message.is_none());
+        }
     }
 }

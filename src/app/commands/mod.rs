@@ -34,6 +34,13 @@ impl LiveSplitOne {
                 }
             },
             WindowCommand::About(AboutWindowCommand::Close) => self.close_window(ABOUT_WINDOW_KEY),
+            WindowCommand::About(AboutWindowCommand::OpenMessageDialog {
+                title,
+                description,
+                kind,
+            }) => {
+                self.open_message_dialog(ABOUT_WINDOW_KEY, title, description, kind);
+            }
         }
     }
 

@@ -124,6 +124,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AboutDescription => {
             "LiveSplit One is een multiplatform-versie van LiveSplit, de strakke en zeer aanpasbare timer voor speedrunners."
         }
+        Label::OpenBrowserFailedTitle => "Browser openen mislukt",
         Label::AboutViewSource => "Bekijk de broncode op GitHub",
         Label::SettingsWindowTitle => "Instellingen",
         Label::LayoutEditorTitle => "Lay‑outeditor",

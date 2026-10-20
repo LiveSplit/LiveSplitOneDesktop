@@ -120,6 +120,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AboutDescription => {
             "LiveSplit One es una versión multiplataforma de LiveSplit, el elegante y altamente personalizable temporizador para speedrunners."
         }
+        Label::OpenBrowserFailedTitle => "No se pudo abrir el navegador",
         Label::AboutViewSource => "Ver el código fuente en GitHub",
         Label::SettingsWindowTitle => "Configuración",
         Label::LayoutEditorTitle => "Editor de diseño",

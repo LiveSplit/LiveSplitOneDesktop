@@ -120,6 +120,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AboutDescription => {
             "LiveSplit One は LiveSplit のマルチプラットフォーム版で、スピードランナー向けの洗練された高いカスタマイズ性を持つタイマーです。"
         }
+        Label::OpenBrowserFailedTitle => "ブラウザーを開けませんでした",
         Label::AboutViewSource => "GitHub でソースコードを見る",
         Label::SettingsWindowTitle => "設定",
         Label::LayoutEditorTitle => "レイアウト編集",

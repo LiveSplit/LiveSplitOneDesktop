@@ -64,10 +64,15 @@ pub enum LayoutEditorWindowCommand {
     },
 }
 
-/// About content may dismiss itself without choosing another window's key.
+/// About content reports link failures to its owner without dismissing itself.
 #[derive(Clone)]
 pub enum AboutWindowCommand {
     Close,
+    OpenMessageDialog {
+        title: String,
+        description: String,
+        kind: MessageDialogKind,
+    },
 }
 
 #[derive(Clone, PartialEq, Eq)]

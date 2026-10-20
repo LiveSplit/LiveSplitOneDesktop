@@ -195,6 +195,7 @@ pub enum Label {
     AboutVersionPrefix,
     AboutDescription,
     AboutViewSource,
+    OpenBrowserFailedTitle,
     SettingsWindowTitle,
     LayoutEditorTitle,
     SplitsEditorTitle,

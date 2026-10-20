@@ -100,6 +100,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AboutDescription => {
             "LiveSplit One 是 LiveSplit 的跨平台版本，是為速通玩家打造的簡潔且高度可定製的計時器。"
         }
+        Label::OpenBrowserFailedTitle => "無法開啟瀏覽器",
         Label::AboutViewSource => "在 GitHub 上查看原始碼",
         Label::SettingsWindowTitle => "设置",
         Label::LayoutEditorTitle => "布局编辑器",

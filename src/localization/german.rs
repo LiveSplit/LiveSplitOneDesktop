@@ -131,6 +131,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::AboutDescription => {
             "LiveSplit One ist eine plattformübergreifende Version von LiveSplit, dem schlanken und hochgradig anpassbaren Timer für Speedrunner."
         }
+        Label::OpenBrowserFailedTitle => "Browser konnte nicht geöffnet werden",
         Label::AboutViewSource => "Quellcode auf GitHub ansehen",
         Label::SettingsWindowTitle => "Einstellungen",
         Label::LayoutEditorTitle => "Layout-Editor",

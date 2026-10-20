@@ -1,10 +1,10 @@
-//! Windows browser launch operations with their existing distinct contracts.
+//! Windows browser launching through the shell's URL association.
 //!
-//! Catalog callers validate remote URLs before using ShellExecuteW. The source
-//! operation is retained only for the trusted application-owned source link;
-//! concrete windows own errors. No native pointer or child handle is retained.
+//! Catalog callers validate remote URLs; About supplies its trusted static URL.
+//! Both observe immediate shell-association errors. Concrete windows own error
+//! presentation. No native pointer or child process is retained.
 
-use std::{io, process, ptr};
+use std::{io, ptr};
 
 pub fn open_catalog_link(url: &str) -> io::Result<()> {
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
@@ -31,8 +31,7 @@ pub fn open_catalog_link(url: &str) -> io::Result<()> {
 }
 
 pub fn open_source_link(url: &str) -> io::Result<()> {
-    process::Command::new("cmd")
-        .args(["/C", "start", "", url])
-        .spawn()
-        .map(|_| ())
+    // Spawning cmd only reports shell creation, hiding a failed URL launch from
+    // About. Use the same native association operation as catalog links.
+    open_catalog_link(url)
 }

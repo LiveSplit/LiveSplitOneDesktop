@@ -1,8 +1,8 @@
 //! Selected native operations for catalog and fixed application source links.
 //!
-//! Callers own URL validation and user-visible error handling. Windows retains
-//! distinct historical launch operations; the portable process backend shares
-//! identical operations. This layer owns no UI, child supervision or URL policy.
+//! Callers own URL validation and user-visible error handling. Each backend
+//! shares its launch operation between the catalog and trusted source links.
+//! This layer owns no UI, child supervision or URL policy.
 
 #[cfg(not(target_os = "windows"))]
 mod portable;
