@@ -17,15 +17,13 @@ use skia_safe::{Canvas, Color, Point};
 use std::{cell::Cell, rc::Rc, time::Instant};
 use winit::{
     cursor::{Cursor, CursorIcon},
-    dpi::{LogicalPosition, LogicalSize, Position, Size},
+    dpi::{LogicalPosition, LogicalSize},
     keyboard::ModifiersState,
-    window::{
-        ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData, Theme,
-        Window, WindowId, WindowLevel,
-    },
+    window::{ImeHint, Theme, Window, WindowId, WindowLevel},
 };
 
 mod frame_admission;
+mod ime;
 mod render_completion;
 
 /// Initial ownership and presentation settings for an already-created window.
@@ -61,8 +59,7 @@ pub(crate) struct WindowState {
     current_cursor_icon: CursorIcon,
     pub(crate) current_cursor_position: Option<Point>,
     pub(crate) modifiers: ModifiersState,
-    current_ime_allowed: Option<(bool, ImeHint)>,
-    current_ime_cursor_area: Option<(f64, f64, f64, f64)>,
+    ime: ime::State,
 }
 
 impl RegisteredWindow for WindowState {
@@ -103,8 +100,7 @@ impl WindowState {
             current_cursor_icon: CursorIcon::Default,
             current_cursor_position: None,
             modifiers: ModifiersState::empty(),
-            current_ime_allowed: None,
-            current_ime_cursor_area: None,
+            ime: ime::State::default(),
         };
 
         let size = state.window.surface_size();
@@ -251,77 +247,19 @@ impl WindowState {
         self.current_cursor_icon = cursor_icon;
     }
 
-    pub(crate) fn sync_ime_allowed(&mut self, ime_allowed: bool, hint: ImeHint) {
-        let state = (ime_allowed, hint);
-
-        if self.current_ime_allowed == Some(state) {
-            return;
-        }
-
-        // Newer winit versions atomically apply IME state through request objects instead of
-        // piecemeal setters. Include the focused input's privacy hints even when
-        // both the old and new fields allow IME. Update an active session rather
-        // than re-enabling it, which would fail and could interrupt composition.
-        // Do not advertise surrounding-text capabilities: the existing editable
-        // value, especially a credential, must never be sent back to the IME.
-        let request = if ime_allowed {
-            let (position, size) = self
-                .current_ime_cursor_area
-                .map(|(x, y, width, height)| {
-                    (
-                        Position::Logical(LogicalPosition::new(x, y)),
-                        Size::Logical(LogicalSize::new(width, height)),
-                    )
-                })
-                .unwrap_or_else(|| {
-                    (
-                        Position::Logical(LogicalPosition::new(0.0, 0.0)),
-                        Size::Logical(LogicalSize::new(0.0, 0.0)),
-                    )
-                });
-            let capabilities = ImeCapabilities::new()
-                .with_hint_and_purpose()
-                .with_cursor_area();
-            let request_data = ImeRequestData::default()
-                .with_hint_and_purpose(hint, ImePurpose::Normal)
-                .with_cursor_area(position, size);
-
-            if self.current_ime_allowed.is_some_and(|(allowed, _)| allowed) {
-                ImeRequest::Update(request_data)
-            } else {
-                ImeRequest::Enable(
-                    ImeEnableRequest::new(capabilities, request_data)
-                        .expect("cursor area + hint/purpose should satisfy IME enable request"),
-                )
-            }
-        } else {
-            ImeRequest::Disable
-        };
-
-        let _ = self.window.request_ime_update(request);
-        self.current_ime_allowed = Some(state);
+    pub(crate) fn sync_ime_allowed(&mut self, allowed: bool, hint: ImeHint) {
+        let window = &self.window;
+        self.ime
+            .sync_allowed(allowed, hint, |request| window.request_ime_update(request));
     }
 
     pub(crate) fn sync_ime_cursor_area(
         &mut self,
         area: Option<(LogicalPosition<f64>, LogicalSize<f64>)>,
     ) {
-        let cache_value = area
-            .as_ref()
-            .map(|(position, size)| (position.x, position.y, size.width, size.height));
-
-        if self.current_ime_cursor_area == cache_value {
-            return;
-        }
-
-        if let Some((position, size)) = area {
-            let _ = self.window.request_ime_update(ImeRequest::Update(
-                ImeRequestData::default()
-                    .with_cursor_area(Position::Logical(position), Size::Logical(size)),
-            ));
-        }
-
-        self.current_ime_cursor_area = cache_value;
+        let window = &self.window;
+        self.ime
+            .sync_cursor_area(area, |request| window.request_ime_update(request));
     }
 }
 
