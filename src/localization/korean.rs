@@ -272,6 +272,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "시간 분석",
         Label::LayoutStructure => "레이아웃 구조",
         Label::RemoveComparison => "비교 제거",
+        Label::ClearHotkey => "단축키 지우기",
         Label::HotkeyButtonTooltip => {
             "클릭하여 단축키를 기록합니다. 전역 단축키가 지원됩니다. 게임패드 버튼 기록은 아직 구현되지 않았습니다."
         }

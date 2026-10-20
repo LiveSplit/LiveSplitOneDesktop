@@ -290,6 +290,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "Análisis del tiempo",
         Label::LayoutStructure => "Estructura del diseño",
         Label::RemoveComparison => "Eliminar comparación",
+        Label::ClearHotkey => "Borrar tecla de acceso rápido",
         Label::HotkeyButtonTooltip => {
             "Haz clic para grabar una tecla de acceso rápido. Se admiten accesos rápidos globales. La grabación de botones del mando aún no está implementada."
         }

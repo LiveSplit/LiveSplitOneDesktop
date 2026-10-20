@@ -254,6 +254,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "时间分析",
         Label::LayoutStructure => "布局结构",
         Label::RemoveComparison => "移除比较",
+        Label::ClearHotkey => "清除快捷键",
         Label::HotkeyButtonTooltip => "点击以记录热键。支持全局热键。游戏手柄按钮记录尚未实现。",
         Label::Oblique => "倾斜",
         Label::Thin => "细体",

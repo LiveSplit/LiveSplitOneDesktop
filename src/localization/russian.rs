@@ -282,6 +282,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "Анализ времени",
         Label::LayoutStructure => "Структура раскладки",
         Label::RemoveComparison => "Удалить сравнение",
+        Label::ClearHotkey => "Удалить горячую клавишу",
         Label::HotkeyButtonTooltip => {
             "Нажмите, чтобы записать сочетание клавиш. Глобальные сочетания клавиш поддерживаются. Запись кнопок геймпада пока не реализована."
         }

@@ -4,12 +4,12 @@
 //! chooser or native window, publish global preferences or decode an image. Cached
 //! row styles are compared separately from controls that already paint live colors.
 
-use crate::windows::settings_table::*;
+use crate::windows::{editor_common::TRASH_ICON, settings_table::*};
 use livesplit_gui::{
     PopupCommandQueue,
     skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces},
     theme::LiveAppearance,
-    widgets::ButtonStyle,
+    widgets::{ButtonStyle, Icon, IconStyle},
 };
 
 // A logical viewport large enough for both table rows, including image options.
@@ -94,7 +94,13 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Dark);
     let mut button = HotkeyButtonWidget::new(handle.clone(), owner.reader());
-    let mut clear = HotkeyClearWidget::new(handle.clone(), owner.reader());
+    let commands = PopupCommandQueue::new();
+    let mut clear = HotkeyClearWidget::new(
+        handle.clone(),
+        owner.reader(),
+        resolve(Label::ClearHotkey, Lang::English),
+        &commands.producer(),
+    );
     let mut independent = HotkeyButtonWidget::new(handle.clone(), other.reader());
     let clear_rect = Rect::from_xywh(4.0, 4.0, 20.0, 20.0);
     let independent_pixels = paint(&mut independent, &fonts, BUTTON_RECT);

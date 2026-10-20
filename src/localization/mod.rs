@@ -330,6 +330,7 @@ pub enum Label {
     ComparisonName,
     NoSettingsAvailable,
     HotkeyButtonTooltip,
+    ClearHotkey,
     Automatic,
     Auto,
     Left,

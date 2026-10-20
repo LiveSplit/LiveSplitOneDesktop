@@ -110,6 +110,7 @@ pub struct Button<T> {
     focus_visible: bool,
     wrap_label: bool,
     opens_menu: bool,
+    activate_on_press: bool,
 }
 
 impl<T> Button<T> {
@@ -128,6 +129,7 @@ impl<T> Button<T> {
             focus_visible: false,
             wrap_label: false,
             opens_menu: false,
+            activate_on_press: false,
         }
     }
 
@@ -186,6 +188,26 @@ impl<T> Button<T> {
 
     pub fn data(&self) -> &T {
         &self.data
+    }
+
+    /// Preserve press activation for compact inline actions whose owning row
+    /// may disappear as soon as the action runs. Ordinary buttons use release.
+    pub fn activate_on_press(mut self) -> Self {
+        self.activate_on_press = true;
+        self
+    }
+
+    pub(crate) fn set_style(&mut self, style: ButtonStyle) {
+        self.style = style;
+    }
+
+    fn content_state(&self) -> ButtonVisualState {
+        // Decorative icon hover follows the pointer. Keyboard focus has its
+        // own button outline and must not impersonate a pointer over the icon.
+        ButtonVisualState {
+            hovered: self.hovered,
+            pressed: self.pressed && self.hovered,
+        }
     }
 
     pub(crate) fn is_enabled(&self) -> bool {
@@ -266,11 +288,11 @@ impl<T> Button<T> {
                 self.pressed = hovered;
                 ButtonResponse {
                     changed,
-                    clicked: false,
+                    clicked: self.activate_on_press && hovered,
                 }
             }
             ElementState::Released => {
-                let clicked = self.pressed && hovered;
+                let clicked = !self.activate_on_press && self.pressed && hovered;
                 let changed = self.hovered != hovered || self.pressed;
                 self.hovered = hovered;
                 self.pressed = false;
@@ -494,7 +516,7 @@ where
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
         let _ = self.sync_enabled_state();
 
-        let state = self.visual_state();
+        let state = self.content_state();
         let enabled = self.is_enabled();
 
         if let Some(content) = self.content.as_mut() {
@@ -519,7 +541,7 @@ where
         let _ = self.sync_enabled_state();
         self.layout = Some(ButtonLayout { rect });
 
-        let state = self.visual_state();
+        let state = self.content_state();
         let enabled = self.is_enabled();
 
         if let Some(content) = self.content.as_mut() {
@@ -554,6 +576,7 @@ where
         let _ = self.sync_enabled_state();
 
         if let Some(layout) = self.layout {
+            let content_state = self.content_state();
             let props = ButtonProps {
                 label: self.data.label(),
                 rect: layout.rect(),
@@ -563,7 +586,7 @@ where
             };
 
             if let Some(content) = self.content.as_mut() {
-                let content = content.widget(props.state, props.enabled);
+                let content = content.widget(content_state, props.enabled);
                 self.layout = Some(draw_button_background(canvas, &self.style, props));
                 content.draw(canvas, fonts, false)?;
             } else {

@@ -284,6 +284,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "Analiza czasu",
         Label::LayoutStructure => "Struktura układu",
         Label::RemoveComparison => "Usuń porównanie",
+        Label::ClearHotkey => "Usuń skrót klawiszowy",
         Label::HotkeyButtonTooltip => {
             "Kliknij, aby nagrać skrót klawiszowy. Globalne skróty klawiszowe są obsługiwane. Nagrywanie przycisków gamepada nie jest jeszcze zaimplementowane."
         }

@@ -13,30 +13,23 @@ use crate::{
     localization::{Label, LanguageHandle, resolve},
     windows::{
         TextPromptDialogConfig, TextPromptSubmit,
-        editor_common::TRASH_ICON,
+        editor_common::compact_remove_button,
         splits_editor_window::{
             action::{SplitsEditorAction, SplitsEditorCommand},
             layout::build_scrollable_splits_editor_tab,
             style::{variable_value_input_style, variables_table_style},
-            util::{is_activation_key, permanent_custom_variables, sync_text_input},
+            util::{permanent_custom_variables, sync_text_input},
         },
     },
 };
 use livesplit_core::{Lang, RunEditor, run::editor::State as RunEditorState};
 use livesplit_gui::{
-    FontContext, GuiResult,
-    drawing::draw_rect_stroke,
-    skia_safe::{Canvas, Paint, Point, Rect, paint},
+    PopupCommandProducer,
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        Align, Card, Column, Event, Flexible, Icon, IconStyle, Insets, Measure, Padding, Row,
-        Table, TextBlock, TextBlockStyle, TextInput, TextInputChrome, TextInputHandle, Tooltip,
-        Update, VerticalAlign, Widget,
-    },
-    winit::{
-        cursor::CursorIcon,
-        event::{ElementState, MouseButton},
+        ActionButton, Align, Card, Column, Flexible, Insets, Padding, Row, Table, TextBlock,
+        TextBlockStyle, TextInput, TextInputChrome, TextInputHandle, Tooltip, VerticalAlign,
     },
 };
 
@@ -72,178 +65,23 @@ impl TextInputChrome for VariableValueChrome {
     }
 }
 
-struct VariableRemoveWidget {
-    action: SplitsEditorAction,
-    rect: Rect,
-    cursor_position: Point,
-    focused: bool,
-    focus_visible: bool,
-    // Read-only UI-thread paint input, appended so existing state/drop order stays
-    // intact. It cannot retain the application or request preference refreshes.
+// Logical pixels: retain the compact inline removal affordance beside each value.
+const REMOVE_SIZE: f32 = 24.0;
+
+fn variable_remove_button(
+    name: String,
+    language: &LanguageHandle,
     appearance: AppearanceHandle,
-}
-
-impl VariableRemoveWidget {
-    const SIZE: f32 = 24.0;
-
-    fn new(name: String, language: &LanguageHandle, appearance: AppearanceHandle) -> Self {
-        Self {
-            action: SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(name))
-                .with_language(language),
-            rect: Rect::new_empty(),
-            cursor_position: Point::new(-1.0, -1.0),
-            focused: false,
-            focus_visible: false,
-            appearance,
-        }
-    }
-
-    fn contains(&self, point: Point) -> bool {
-        point.x >= self.rect.left
-            && point.x <= self.rect.right
-            && point.y >= self.rect.top
-            && point.y <= self.rect.bottom
-    }
-}
-
-impl Widget<SplitsEditorAction> for VariableRemoveWidget {
-    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
-        match event {
-            Event::Focused(focused) => {
-                if !focused {
-                    let changed = self.focused || self.focus_visible;
-                    self.focused = false;
-                    self.focus_visible = false;
-                    return Update::redraw_if(changed);
-                }
-
-                Update::none()
-            }
-
-            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
-                self.cursor_position = position;
-                Update::redraw()
-            }
-            Event::CursorLeft => {
-                let hovered = self.contains(self.cursor_position);
-                self.cursor_position = Point::new(-1.0, -1.0);
-                Update::redraw_if(hovered)
-            }
-
-            Event::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                position,
-                ..
-            } => {
-                if let Some(position) = position {
-                    self.cursor_position = position;
-                }
-
-                if self.contains(self.cursor_position) {
-                    self.focused = true;
-                    self.focus_visible = false;
-                    Update::redraw_with(self.action.clone())
-                } else {
-                    Update::none()
-                }
-            }
-
-            Event::KeyboardInput(event)
-                if self.focused
-                    && event.state == ElementState::Pressed
-                    && is_activation_key(event.logical_key.as_ref()) =>
-            {
-                Update::redraw_with(self.action.clone())
-            }
-            _ => Update::none(),
-        }
-    }
-
-    fn has_focus(&self) -> bool {
-        self.focused
-    }
-
-    fn clear_focus(&mut self) -> bool {
-        let changed = self.focused || self.focus_visible;
-        self.focused = false;
-        self.focus_visible = false;
-        changed
-    }
-
-    fn focus_first(&mut self) -> bool {
-        let changed = !self.focused || !self.focus_visible;
-        self.focused = true;
-        self.focus_visible = true;
-        changed
-    }
-
-    fn focus_last(&mut self) -> bool {
-        self.focus_first()
-    }
-
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
-        Ok(Measure {
-            width: Self::SIZE,
-            height: Self::SIZE,
-        })
-    }
-
-    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.rect = rect;
-        Ok(())
-    }
-
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        _caret_visible: bool,
-    ) -> GuiResult<()> {
-        // These colors were already live at draw time. Sampling one owner here
-        // keeps hover/focus in sync without restyling the retained value input.
-        let appearance = self.appearance.get();
-
-        if self.focus_visible {
-            // Keep keyboard focus affordance explicit even though the control is icon-only.
-            let mut border = Paint::default();
-            border.set_anti_alias(true);
-            border.set_style(paint::Style::Stroke);
-            border.set_stroke_width(2.0);
-            border.set_color(appearance.focus_border_color());
-            draw_rect_stroke(canvas, self.rect, 2.0, &border);
-        }
-
-        // Mirror the hotkey clear affordance so destructive variable removal
-        // uses the same trash icon treatment users already know elsewhere.
-        let mut icon = Icon::from_definition(&TRASH_ICON)
-            .expect("trash icon definition should be valid")
-            .with_style(IconStyle {
-                size: self.rect.width().min(self.rect.height()),
-                color: if self.contains(self.cursor_position) {
-                    appearance.text_color()
-                } else {
-                    appearance.muted_text_color()
-                },
-                stroke_width: 2.5,
-                absolute_stroke_width: true,
-            });
-        let _ = <Icon as Widget<()>>::layout(&mut icon, fonts, self.rect);
-        let _ = <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false);
-        Ok(())
-    }
-
-    fn focused_rect(&self) -> Option<Rect> {
-        self.focused.then_some(self.rect)
-    }
-
-    fn cursor_icon(&self) -> CursorIcon {
-        if self.contains(self.cursor_position) {
-            CursorIcon::Pointer
-        } else {
-            CursorIcon::Default
-        }
-    }
+    popups: &PopupCommandProducer,
+) -> ActionButton<SplitsEditorAction> {
+    compact_remove_button(
+        SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(name))
+            .with_language(language),
+        appearance,
+        REMOVE_SIZE,
+        true,
+        popups,
+    )
 }
 
 pub fn build_variables_editor_content(
@@ -314,10 +152,11 @@ fn build_variables_table(
                         .grow(1.0)
                         .shrink(1.0),
                 )
-                .push(VariableRemoveWidget::new(
+                .push(variable_remove_button(
                     row.name.clone(),
                     language,
                     appearance.clone(),
+                    popups,
                 )),
         );
     }

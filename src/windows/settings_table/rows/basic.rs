@@ -59,7 +59,12 @@ pub fn build_hotkey_row<Message: 'static>(
             ))
             .grow(1.0),
         )
-        .push(HotkeyClearWidget::new(handle.clone(), appearance.clone()));
+        .push(HotkeyClearWidget::new(
+            handle.clone(),
+            appearance.clone(),
+            tr(Label::ClearHotkey, lang),
+            row.popups,
+        ));
     (
         row.widgets(setting_value_cell(control)),
         Some(SettingBinding::Hotkey {

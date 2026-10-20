@@ -288,6 +288,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "Tijdanalyse",
         Label::LayoutStructure => "Lay-outstructuur",
         Label::RemoveComparison => "Vergelijking verwijderen",
+        Label::ClearHotkey => "Sneltoets wissen",
         Label::HotkeyButtonTooltip => {
             "Klik om een sneltoets op te nemen. Globale sneltoetsen worden ondersteund. Het opnemen van gamepadknoppen is nog niet geïmplementeerd."
         }

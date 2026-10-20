@@ -37,7 +37,6 @@ mod snapshot_tests;
 use crate::{
     hotkey::{HotkeyDisplayResolver, hotkey_from_key_event},
     localization::{Label, resolve},
-    windows::editor_common::TRASH_ICON,
 };
 use dropdown_selection_visibility::DropdownSelectionVisibility;
 use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
@@ -69,10 +68,9 @@ use livesplit_gui::{
     theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN},
     widgets::{
         Align, ButtonProps, ButtonVisualState, ColorPicker, ColorPickerHandle, ColorValue, Column,
-        Dropdown, DropdownHandle, Event, Flexible, HorizontalAlign, Icon, IconStyle, Measure, Row,
-        Table, TextBlock, TextBlockAlign, TextBlockStyle, TextInput, TextInputChrome,
-        TextInputHandle, Toggle, ToggleHandle, Tooltip, Update, VerticalAlign, Widget, draw_button,
-        measure_button,
+        Dropdown, DropdownHandle, Event, Flexible, HorizontalAlign, Measure, Row, Table, TextBlock,
+        TextBlockAlign, TextBlockStyle, TextInput, TextInputChrome, TextInputHandle, Toggle,
+        ToggleHandle, Tooltip, Update, VerticalAlign, Widget, draw_button, measure_button,
     },
     winit::{
         cursor::CursorIcon,

@@ -286,6 +286,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "Analyse du temps",
         Label::LayoutStructure => "Structure de la disposition",
         Label::RemoveComparison => "Supprimer la comparaison",
+        Label::ClearHotkey => "Effacer le raccourci",
         Label::HotkeyButtonTooltip => {
             "Cliquez pour enregistrer un raccourci. Les raccourcis globaux sont pris en charge. L'enregistrement des boutons de manette n'est pas encore implémenté."
         }

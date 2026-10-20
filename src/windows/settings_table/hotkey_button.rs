@@ -6,8 +6,13 @@
 //! The supplied appearance reader preserves live colors without retaining the
 //! window or publishing preferences. Recording and selection share only the handle.
 
-use crate::windows::settings_table::*;
-use livesplit_gui::{skia_safe::paint, widgets::ButtonStyle};
+use crate::windows::{editor_common::compact_remove_button, settings_table::*};
+use livesplit_gui::{
+    FrameRequest, PopupCommandProducer,
+    accesskit::NodeId,
+    skia_safe::paint,
+    widgets::{ActionButton, ButtonData, ButtonStyle},
+};
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone)]
@@ -251,22 +256,44 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
     }
 }
 
+// A label is supplied by row assembly, alongside the originating popup producer.
+// The clear action stays local to its retained hotkey model; it sends no window
+// command and cannot register or unregister a global hotkey itself.
+#[derive(Clone)]
+struct ClearHotkey {
+    label: &'static str,
+}
+
+impl ButtonData for ClearHotkey {
+    fn label(&self) -> &str {
+        self.label
+    }
+}
+
 pub struct HotkeyClearWidget {
     handle: HotkeyButtonHandle,
-    rect: Rect,
-    cursor_position: Point,
-    appearance: AppearanceHandle,
+    button: ActionButton<ClearHotkey>,
 }
 
 impl HotkeyClearWidget {
+    // Logical pixels: reserve the same trailing slot even when there is no key.
     const CLEAR_WIDTH: f32 = 20.0;
 
-    pub fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle) -> Self {
+    pub fn new(
+        handle: HotkeyButtonHandle,
+        appearance: AppearanceHandle,
+        label: &'static str,
+        popups: &PopupCommandProducer,
+    ) -> Self {
         Self {
             handle,
-            rect: Rect::new_empty(),
-            cursor_position: Point::new(-1.0, -1.0),
-            appearance,
+            button: compact_remove_button(
+                ClearHotkey { label },
+                appearance,
+                Self::CLEAR_WIDTH,
+                false,
+                popups,
+            ),
         }
     }
 
@@ -274,81 +301,100 @@ impl HotkeyClearWidget {
         self.handle.value().is_some()
     }
 
-    fn contains(&self, point: Point) -> bool {
-        self.visible() && rect_contains(self.rect, point)
+    fn apply<Message>(&mut self, update: Update<ClearHotkey>) -> Update<Message> {
+        let mut changed = update.needs_redraw;
+        if update.message.is_some() {
+            changed |= self.handle.set_value(None);
+            changed |= self.handle.set_recording(false);
+            changed |= self.button.handle_event(Event::Focused(false)).needs_redraw;
+        }
+        Update::redraw_if(changed)
     }
 }
 
 impl<Message> Widget<Message> for HotkeyClearWidget {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        match event {
-            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
-                let was_hovered = self.contains(self.cursor_position);
-                self.cursor_position = position;
-                Update::redraw_if(was_hovered != self.contains(position))
-            }
-            Event::CursorLeft => {
-                let changed = self.visible() && self.contains(self.cursor_position);
-                self.cursor_position = Point::new(-1.0, -1.0);
-                Update::redraw_if(changed)
-            }
+        let update = self.button.handle_event(if self.visible() {
+            event
+        } else {
+            Event::Focused(false)
+        });
+        self.apply(update)
+    }
 
-            Event::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                position,
-                ..
-            } => {
-                if let Some(position) = position {
-                    self.cursor_position = position;
-                }
-
-                if !self.contains(self.cursor_position) {
-                    return Update::none();
-                }
-
-                let cleared = self.handle.set_value(None);
-                let stopped_recording = self.handle.set_recording(false);
-                Update::redraw_if(cleared || stopped_recording)
-            }
-            _ => Update::none(),
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        if self.visible() {
+            self.button.append_accessibility(builder, path, nodes);
         }
     }
 
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<Message> {
+        if !self.visible() {
+            return Update::none();
+        }
+        let update = self.button.handle_accessibility_action(path, request);
+        self.apply(update)
+    }
+
+    fn has_focus(&self) -> bool {
+        self.visible() && self.button.has_focus()
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.button.clear_focus()
+    }
+
+    fn focus_first(&mut self) -> bool {
+        self.visible() && self.button.focus_first()
+    }
+
+    fn focus_last(&mut self) -> bool {
+        self.visible() && self.button.focus_last()
+    }
+
+    fn frame_request(&self) -> FrameRequest {
+        if self.visible() {
+            self.button.frame_request()
+        } else {
+            FrameRequest::default()
+        }
+    }
+
+    fn measure(&mut self, fonts: &FontContext, width: f32) -> GuiResult<Measure> {
+        self.button.measure(fonts, width)?;
         Ok(Measure {
             width: Self::CLEAR_WIDTH,
             height: Self::CLEAR_WIDTH,
         })
     }
 
-    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.rect = rect;
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.button.layout(fonts, rect)
+    }
+
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        if self.visible() {
+            self.button.draw(canvas, fonts, caret_visible)?;
+        }
         Ok(())
     }
 
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        _caret_visible: bool,
-    ) -> GuiResult<()> {
-        if self.visible() {
-            draw_hotkey_clear_icon(
-                canvas,
-                fonts,
-                self.rect,
-                self.contains(self.cursor_position),
-                self.appearance.get(),
-            );
-        }
-
-        Ok(())
+    fn focused_rect(&self) -> Option<Rect> {
+        self.visible().then(|| self.button.focused_rect()).flatten()
     }
 
     fn cursor_icon(&self) -> CursorIcon {
-        if self.contains(self.cursor_position) {
-            CursorIcon::Pointer
+        if self.visible() {
+            self.button.cursor_icon()
         } else {
             CursorIcon::Default
         }
@@ -367,30 +413,86 @@ fn draw_recording_dot(canvas: &Canvas, rect: Rect) {
     );
 }
 
-fn draw_hotkey_clear_icon(
-    canvas: &Canvas,
-    fonts: &FontContext,
-    rect: Rect,
-    hovered: bool,
-    appearance: Appearance,
-) {
-    let mut icon = Icon::from_definition(&TRASH_ICON)
-        .expect("trash icon definition should be valid")
-        .with_style(IconStyle {
-            size: rect.width().min(rect.height()),
-            color: if hovered {
-                appearance.text_color()
-            } else {
-                appearance.muted_text_color()
-            },
-            stroke_width: 2.5,
-            // Scale the stroke with the icon when the available space shrinks.
-            absolute_stroke_width: false,
-        });
-    let _ = <Icon as Widget<()>>::layout(&mut icon, fonts, rect);
-    let _ = <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false);
-}
-
 fn rect_contains(rect: Rect, point: Point) -> bool {
     point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
+}
+
+#[cfg(test)]
+mod tests {
+    //! Real retained hotkey values with shared control routing; no hotkey
+    //! registration, native window or preference publisher is involved.
+
+    use crate::{
+        localization::{Label, SUPPORTED_LANGUAGES, resolve},
+        windows::settings_table::hotkey_button::*,
+    };
+    use livesplit_gui::{
+        PopupCommandQueue,
+        accesskit::{Action, Role, TreeId},
+        skia_safe::FontMgr,
+        theme::LiveAppearance,
+    };
+
+    #[test]
+    fn localized_clear_actions_are_accessible_and_hidden_empty_slots_cannot_act() {
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let appearance = LiveAppearance::new(Appearance::Dark);
+        let bounds = Rect::from_wh(20.0, 20.0);
+        for &lang in SUPPORTED_LANGUAGES {
+            let handle = HotkeyButtonHandle::new(Some("F1".parse().unwrap()), None);
+            handle.set_recording(true);
+            let label = resolve(Label::ClearHotkey, lang);
+            let mut clear = HotkeyClearWidget::new(
+                handle.clone(),
+                appearance.reader(),
+                label,
+                &commands.producer(),
+            );
+            <HotkeyClearWidget as Widget<()>>::layout(&mut clear, &fonts, bounds).unwrap();
+            let mut builder = AccessibilityBuilder::new("fixture", bounds);
+            let mut children = Vec::new();
+            <HotkeyClearWidget as Widget<()>>::append_accessibility(
+                &clear,
+                &mut builder,
+                &mut Vec::new(),
+                &mut children,
+            );
+            let (tree, _) = builder.finish(children).into_parts();
+            let (id, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::Button)
+                .unwrap();
+            assert_eq!(node.label(), Some(label));
+            assert!(node.supports_action(Action::Click));
+            assert!(<HotkeyClearWidget as Widget<()>>::focus_first(&mut clear));
+            let update: Update<()> = clear.handle_accessibility_action(
+                &[],
+                &ActionRequest {
+                    action: Action::Click,
+                    target_tree: TreeId::ROOT,
+                    target_node: *id,
+                    data: None,
+                },
+            );
+            assert!(update.needs_redraw && update.message.is_none());
+            assert!(handle.value().is_none() && !handle.recording());
+            assert!(!<HotkeyClearWidget as Widget<()>>::has_focus(&clear));
+            assert!(!<HotkeyClearWidget as Widget<()>>::focus_first(&mut clear));
+            assert_eq!(
+                <HotkeyClearWidget as Widget<()>>::frame_request(&clear),
+                FrameRequest::default()
+            );
+            let mut builder = AccessibilityBuilder::new("fixture", bounds);
+            let mut children = Vec::new();
+            <HotkeyClearWidget as Widget<()>>::append_accessibility(
+                &clear,
+                &mut builder,
+                &mut Vec::new(),
+                &mut children,
+            );
+            assert!(children.is_empty());
+        }
+    }
 }

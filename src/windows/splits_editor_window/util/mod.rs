@@ -22,7 +22,6 @@ use livesplit_core::{
 use livesplit_gui::{
     skia_safe::{Data, Image as SkiaImage},
     widgets::TextInputHandle,
-    winit::keyboard::{Key, NamedKey},
 };
 use rfd::FileDialog;
 use std::fs;
@@ -32,11 +31,6 @@ mod drawing_tests;
 
 // These lightweight helpers serve multiple editor features. Workflow decisions
 // stay with those features; shared synchronization and value operations live here.
-
-pub fn is_activation_key(key: Key<&str>) -> bool {
-    // Winit reports Space as a character; keep it available for keyboard activation.
-    matches!(key, Key::Named(NamedKey::Enter) | Key::Character(" "))
-}
 
 pub fn choose_icon_bytes(title: &str, lang: Lang) -> Option<Vec<u8>> {
     let path = FileDialog::new()

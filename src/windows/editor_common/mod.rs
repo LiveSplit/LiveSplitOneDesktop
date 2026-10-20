@@ -5,11 +5,13 @@
 //! widget handles on the UI thread; buttons clone actions when reporting activation.
 
 use livesplit_gui::{
-    theme::Appearance,
+    PopupCommandProducer,
+    skia_safe::Color,
+    theme::{Appearance, AppearanceHandle},
     widgets::{
-        Align, Button, ButtonData, Card, Column, Flexible, HorizontalAlign, IconDefinition,
-        IconElement, Row, ScrollPanel, SegmentedControl, SegmentedControlHandle,
-        SegmentedControlStyle, Widget, dialog_footer,
+        ActionButton, Align, Button, ButtonColors, ButtonData, ButtonStyle, Card, Column, Flexible,
+        HorizontalAlign, IconDefinition, IconElement, IconStyle, Row, ScrollPanel,
+        SegmentedControl, SegmentedControlHandle, SegmentedControlStyle, Widget, dialog_footer,
     },
 };
 
@@ -21,6 +23,70 @@ pub const TRASH_ICON: IconDefinition = IconDefinition::new(&[
     IconElement::path("M3 6h18"),
     IconElement::path("M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"),
 ]);
+
+/// Compact inline removal with transparent paint and a visible keyboard outline.
+/// The row keeps its original logical-pixel size and stroke scaling; only the
+/// control's interaction/help/accessibility is shared. Press activation preserves
+/// existing removal timing, including rows that are destroyed by their action.
+pub fn compact_remove_button<Message: ButtonData + Clone + 'static>(
+    action: Message,
+    appearance: AppearanceHandle,
+    size: f32,
+    absolute_stroke_width: bool,
+    popups: &PopupCommandProducer,
+) -> ActionButton<Message> {
+    let captured = appearance.get();
+    let paint = appearance.clone();
+    ActionButton::new(
+        Button::with_style(action, compact_remove_style(captured, size)).activate_on_press(),
+        ButtonData::label,
+        captured.tooltip_style(),
+        popups,
+    )
+    .with_style_reader(move || compact_remove_style(paint.get(), size))
+    .with_icon(&TRASH_ICON, move |state, _| {
+        let appearance = appearance.get();
+        IconStyle {
+            size,
+            color: if state.hovered {
+                appearance.text_color()
+            } else {
+                appearance.muted_text_color()
+            },
+            // Keep the existing compact trash stroke in logical pixels.
+            stroke_width: 2.5,
+            absolute_stroke_width,
+        }
+    })
+    .expect("the compact remove icon has valid static vector geometry")
+}
+
+fn compact_remove_style(appearance: Appearance, size: f32) -> ButtonStyle {
+    ButtonStyle {
+        padding_x: 0.0,
+        padding_y: 0.0,
+        border_radius: 0.0,
+        border_width: 0.0,
+        // This outline matches the existing variable-removal keyboard affordance.
+        focused_border_width: 2.0,
+        min_width: size,
+        min_height: size,
+        colors: ButtonColors {
+            fill_top: Color::TRANSPARENT,
+            fill_bottom: Color::TRANSPARENT,
+            hover_fill_top: Color::TRANSPARENT,
+            hover_fill_bottom: Color::TRANSPARENT,
+            pressed_fill_top: Color::TRANSPARENT,
+            pressed_fill_bottom: Color::TRANSPARENT,
+            disabled_fill_top: Color::TRANSPARENT,
+            disabled_fill_bottom: Color::TRANSPARENT,
+            border: Color::TRANSPARENT,
+            focused_border: appearance.focus_border_color(),
+            ..appearance.icon_button_style().colors
+        },
+        ..appearance.icon_button_style()
+    }
+}
 
 /// Captures one resolved appearance for scroll chrome and footer controls.
 /// The owning window decides when to reconstruct this tree; composing it does

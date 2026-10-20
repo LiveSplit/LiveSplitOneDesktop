@@ -10,13 +10,13 @@ use crate::{
         editor_common::TRASH_ICON,
         splits_editor_window::{
             action::SplitsEditorCommand,
-            variables::{VariableRemoveWidget, VariablesCommand},
+            variables::{VariablesCommand, variable_remove_button},
         },
     },
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    FontContext, FrameRequest,
+    FontContext, PopupCommandQueue,
     drawing::draw_rect_stroke,
     skia_safe::{
         AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Paint, Point, Rect, paint,
@@ -89,9 +89,19 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Light);
     const NAME: &str = "  authored.変数  ";
-    let mut widget = VariableRemoveWidget::new(NAME.into(), &language.reader(), owner.reader());
-    let mut independent =
-        VariableRemoveWidget::new(NAME.into(), &language.reader(), other.reader());
+    let commands = PopupCommandQueue::new();
+    let mut widget = variable_remove_button(
+        NAME.into(),
+        &language.reader(),
+        owner.reader(),
+        &commands.producer(),
+    );
+    let mut independent = variable_remove_button(
+        NAME.into(),
+        &language.reader(),
+        other.reader(),
+        &commands.producer(),
+    );
 
     for widget in [&mut widget, &mut independent] {
         let measured = widget
@@ -114,7 +124,15 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
                     Point::new(-1.0, -1.0)
                 },
             });
-            assert!(update.needs_redraw);
+            // Hover updates may be stationary; only visible changes need paint.
+            let stationary = widget.handle_event(Event::PointerPosition {
+                position: if hovered {
+                    BOUNDS.center()
+                } else {
+                    Point::new(-1.0, -1.0)
+                },
+            });
+            assert!(!stationary.needs_redraw);
             assert!(update.message.is_none());
 
             for appearance in [Appearance::Dark, Appearance::Light, Appearance::Dark] {
@@ -132,9 +150,10 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
                         CursorIcon::Default
                     }
                 );
-                assert_eq!(widget.frame_request(), FrameRequest::default());
+                assert!(!widget.frame_request().animation);
+                assert_eq!(widget.frame_request().deadline.is_some(), hovered);
                 assert!(
-                    widget.action.command
+                    widget.data().command
                         == SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(
                             NAME.into()
                         ))
@@ -162,4 +181,50 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
     assert!(!widget.has_focus());
     assert!(widget.handle_event(Event::CursorLeft).needs_redraw);
     assert_eq!(widget.cursor_icon(), CursorIcon::Default);
+}
+
+#[test]
+fn removal_has_a_localized_accessible_name_and_routes_the_authored_variable() {
+    use crate::localization::SUPPORTED_LANGUAGES;
+    use livesplit_gui::{
+        AccessibilityBuilder,
+        accesskit::{Action, ActionRequest, Role, TreeId},
+        widgets::ButtonData,
+    };
+
+    let fonts = FontContext::new(FontMgr::new());
+    let commands = PopupCommandQueue::new();
+    for &lang in SUPPORTED_LANGUAGES {
+        let language = LiveLanguage::new(lang);
+        let appearance = LiveAppearance::new(Appearance::Dark);
+        let mut button = variable_remove_button(
+            "fixture.variable".into(),
+            &language.reader(),
+            appearance.reader(),
+            &commands.producer(),
+        );
+        button.layout(&fonts, BOUNDS).unwrap();
+        let mut builder = AccessibilityBuilder::new("fixture", BOUNDS);
+        let mut children = Vec::new();
+        button.append_accessibility(&mut builder, &mut Vec::new(), &mut children);
+        let (tree, _) = builder.finish(children).into_parts();
+        let (id, node) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Button)
+            .unwrap();
+        assert_eq!(node.label(), Some(button.data().label()));
+        let update = button.handle_accessibility_action(
+            &[],
+            &ActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: *id,
+                data: None,
+            },
+        );
+        assert!(
+            matches!(update.message.unwrap().command, SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(name)) if name == "fixture.variable")
+        );
+    }
 }

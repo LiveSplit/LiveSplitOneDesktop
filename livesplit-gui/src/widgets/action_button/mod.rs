@@ -9,9 +9,9 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
     PopupSourceId,
     widgets::{
-        Button, ButtonData, ButtonEnabledHandle, ButtonVisualState, Event, IconDefinition,
-        IconParseError, IconStyle, Measure, PopupMenuHandle, TooltipStyle, Update, Widget,
-        open_popup_menu, tooltip::state::State as TooltipState,
+        Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState, Event,
+        IconDefinition, IconParseError, IconStyle, Measure, PopupMenuHandle, TooltipStyle, Update,
+        Widget, open_popup_menu, tooltip::state::State as TooltipState,
     },
 };
 use accesskit::{ActionRequest, NodeId};
@@ -37,6 +37,7 @@ pub struct ActionButton<T> {
     tooltip_text: fn(&T) -> &str,
     popups: PopupCommandProducer,
     menu: Option<Menu>,
+    style_reader: Option<Box<dyn Fn() -> ButtonStyle>>,
 }
 
 impl<T: ButtonData + Clone> ActionButton<T> {
@@ -55,6 +56,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
             tooltip_text: tooltip,
             popups: popups.clone(),
             menu: None,
+            style_reader: None,
         }
     }
 
@@ -62,6 +64,25 @@ impl<T: ButtonData + Clone> ActionButton<T> {
     pub fn with_enabled_handle(mut self, enabled: ButtonEnabledHandle) -> Self {
         self.button = self.button.with_enabled_handle(enabled);
         self
+    }
+
+    /// Read live caller-owned paint without replacing the control. The reader
+    /// must be side-effect-free; geometry changes require the owner's normal
+    /// layout invalidation. Unchanged reads allocate nothing.
+    pub fn with_style_reader(mut self, style: impl Fn() -> ButtonStyle + 'static) -> Self {
+        self.style_reader = Some(Box::new(style));
+        self
+    }
+
+    /// Retain the named action for owners that inspect its identity.
+    pub fn data(&self) -> &T {
+        self.button.data()
+    }
+
+    fn sync_style(&mut self) {
+        if let Some(read) = &self.style_reader {
+            self.button.set_style(read());
+        }
     }
 
     /// Use a decorative icon while retaining the required action name and help.
@@ -171,6 +192,14 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
             return update;
         }
 
+        let activated = update.message.is_some();
+        if activated {
+            // An inline action can remove its own row immediately. Dismiss help
+            // before reporting activation so no orphan tooltip outlives the
+            // control, and do not rearm it until pointer entry happens again.
+            update.needs_redraw |= self.tooltip.handle_event(Event::CursorLeft);
+        }
+
         if self.menu.is_some() && update.message.take().is_some() {
             update.needs_redraw |= self.tooltip.close_tooltip();
             match event {
@@ -190,7 +219,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
                 }
                 _ => self.defer_keyboard_open(),
             }
-        } else {
+        } else if !activated {
             update.needs_redraw |= self.tooltip.handle_event(event);
         }
         update
@@ -211,6 +240,9 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         request: &ActionRequest,
     ) -> Update<T> {
         let mut update = self.button.handle_accessibility_action(path, request);
+        if update.message.is_some() {
+            update.needs_redraw |= self.tooltip.handle_event(Event::CursorLeft);
+        }
         if self.menu.is_some() && update.message.take().is_some() {
             self.button.focus_first();
             self.defer_keyboard_open();
@@ -248,6 +280,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
+        self.sync_style();
         self.tooltip
             .set_text((self.tooltip_text)(self.button.data()));
         let measure = self.button.measure(fonts, available_width)?;
@@ -256,11 +289,13 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.sync_style();
         self.tooltip.rect = rect;
         self.button.layout(fonts, rect)
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.sync_style();
         self.button.draw(canvas, fonts, caret_visible)
     }
 

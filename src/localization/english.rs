@@ -278,6 +278,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::NewName => "New Name",
         Label::ComparisonName => "Comparison name",
         Label::NoSettingsAvailable => "No settings available for the current selection.",
+        Label::ClearHotkey => "Clear hotkey",
         Label::HotkeyButtonTooltip => {
             "Click to record a hotkey. Global hotkeys are supported. Gamepad button recording is not implemented yet."
         }
