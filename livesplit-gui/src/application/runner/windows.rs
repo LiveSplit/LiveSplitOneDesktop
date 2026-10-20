@@ -24,7 +24,6 @@ use crate::{
     widgets::Event,
 };
 use accesskit_xplat::Adapter as AccessKitAdapter;
-use skia_safe::Point;
 use std::{
     collections::{HashMap, HashSet},
     io,
@@ -32,8 +31,8 @@ use std::{
     sync::Arc,
 };
 use winit::{
-    dpi::{LogicalSize, PhysicalPosition},
-    event::{ButtonSource, MouseScrollDelta, WindowEvent},
+    dpi::LogicalSize,
+    event::{ButtonSource, WindowEvent},
     event_loop::ActiveEventLoop,
     raw_window_handle::{HasDisplayHandle, HasWindowHandle},
     window::{ImeHint, Window},
@@ -369,47 +368,11 @@ impl<A: Application> Runner<A> {
                 );
             }
             WindowEvent::PointerMoved { position, .. } => {
-                let scale_factor = self
-                    .windows
-                    .get(&key)
-                    .map_or(1.0, |window| window.scale_factor);
-                let window = self.windows.get(&key).map(|window| window.window.clone());
-                let position = Point::new(
-                    position.x as f32 / scale_factor as f32,
-                    position.y as f32 / scale_factor as f32,
-                );
-
-                if let Some(window_state) = self.windows.get_mut(&key) {
-                    window_state.current_cursor_position = Some(position);
-                }
-
-                if window.as_ref().is_some_and(|window| {
-                    content_dispatch::dispatch_window_event(
-                        &mut self.app,
-                        key,
-                        Event::CursorMoved {
-                            position,
-                            window: window.as_ref(),
-                        },
-                    )
-                }) {
-                    self.request_window_redraw(key);
-                }
-
-                self.sync_cursor_icon_for(key);
+                self.window_pointer_moved(key, position);
             }
             WindowEvent::PointerLeft { .. } => {
-                if let Some(window_state) = self.windows.get_mut(&key) {
-                    window_state.current_cursor_position = None;
-                }
-
-                if content_dispatch::dispatch_window_event(&mut self.app, key, Event::CursorLeft) {
-                    self.request_window_redraw(key);
-                }
-
-                self.sync_cursor_icon_for(key);
+                self.window_pointer_left(key);
             }
-
             WindowEvent::PointerButton {
                 state,
                 button,
@@ -421,69 +384,10 @@ impl<A: Application> Runner<A> {
                     return Ok(());
                 };
 
-                let scale_factor = self
-                    .windows
-                    .get(&key)
-                    .map_or(1.0, |window| window.scale_factor);
-                let window = self.windows.get(&key).map(|window| window.window.clone());
-                let event_position = Point::new(
-                    position.x as f32 / scale_factor as f32,
-                    position.y as f32 / scale_factor as f32,
-                );
-
-                if let Some(window_state) = self.windows.get_mut(&key) {
-                    // Wayland may clear hover state with `PointerLeft` during compositor-managed
-                    // window moves, but the subsequent button press still contains valid
-                    // surface-local coordinates. Prefer the position carried by the button event
-                    // so clicks like "move the window, then right click" don't require an extra
-                    // motion event to rebuild the cache.
-                    window_state.current_cursor_position = Some(event_position);
-                }
-
-                let position = Some(event_position);
-
-                if window.as_ref().is_some_and(|window| {
-                    content_dispatch::dispatch_window_event(
-                        &mut self.app,
-                        key,
-                        Event::MouseInput {
-                            position,
-                            state,
-                            button,
-                            window: window.as_ref(),
-                        },
-                    )
-                }) {
-                    if let Some(window) = self.windows.get_mut(&key) {
-                        window.reset_caret_blink();
-                    }
-
-                    self.sync_ime_allowed_for(key);
-                    self.request_window_redraw(key);
-                }
-
-                self.sync_cursor_icon_for(key);
+                self.window_mouse_input(key, state, button, position);
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let scale_factor = self
-                    .windows
-                    .get(&key)
-                    .map_or(1.0, |window| window.scale_factor);
-                let adjusted_delta = match delta {
-                    MouseScrollDelta::PixelDelta(delta) => MouseScrollDelta::PixelDelta(
-                        PhysicalPosition::new(delta.x / scale_factor, delta.y / scale_factor),
-                    ),
-                    // Only pixel deltas carry physical coordinates; preserve other units.
-                    other => other,
-                };
-
-                if content_dispatch::dispatch_window_event(
-                    &mut self.app,
-                    key,
-                    Event::MouseWheel(&adjusted_delta),
-                ) {
-                    self.request_window_redraw(key);
-                }
+                self.window_mouse_wheel(key, delta);
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);

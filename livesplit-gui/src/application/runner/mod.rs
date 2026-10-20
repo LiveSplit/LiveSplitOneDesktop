@@ -25,6 +25,7 @@ use winit::{
 };
 
 mod frames;
+mod pointer;
 mod popup_delivery;
 mod popup_focus;
 mod popup_hierarchy;

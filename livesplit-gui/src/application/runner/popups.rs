@@ -1,8 +1,8 @@
 //! Popup command execution, hierarchy/focus handling and popup input forwarding.
 //!
 //! Content reports updates; this module applies them to runner-owned native windows
-//! at existing drain boundaries. Pointer positions are converted to logical units
-//! before content receives them. Preserve source-identity closure and deferred blur
+//! at existing drain boundaries. Pointer dispatch delegates logical-unit conversion
+//! to the shared pointer module. Preserve source-identity closure and deferred blur
 //! resolution; native rendering and frame admission belong to the frame/state code.
 
 use crate::{
@@ -16,11 +16,9 @@ use crate::{
     diagnostics,
     popup_runtime::{PopupClose, PopupCommand},
 };
-use skia_safe::Point;
 use std::{rc::Rc, time::Instant};
 use winit::{
-    dpi::PhysicalPosition,
-    event::{ButtonSource, Ime, KeyEvent, MouseScrollDelta, WindowEvent},
+    event::{ButtonSource, Ime, KeyEvent, WindowEvent},
     event_loop::ActiveEventLoop,
     keyboard::ModifiersState,
     raw_window_handle::HasWindowHandle,
@@ -247,7 +245,11 @@ impl<A: Application> Runner<A> {
         )
     }
 
-    fn finish_popup_input_update(&mut self, popup_window_id: WindowId, update: PopupUpdate) {
+    pub(crate) fn finish_popup_input_update(
+        &mut self,
+        popup_window_id: WindowId,
+        update: PopupUpdate,
+    ) {
         popup_input::finish_input_update(
             self,
             popup_window_id,
@@ -386,48 +388,11 @@ impl<A: Application> Runner<A> {
                 self.apply_popup_update(popup_window_id, update);
             }
             WindowEvent::PointerMoved { position, .. } => {
-                let scale_factor = self
-                    .popups
-                    .iter()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map_or(1.0, |popup| popup.window_state.scale_factor);
-                let position = Point::new(
-                    position.x as f32 / scale_factor as f32,
-                    position.y as f32 / scale_factor as f32,
-                );
-
-                if let Some(popup) = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                {
-                    popup.window_state.current_cursor_position = Some(position);
-                }
-
-                let update = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| popup.popup.handle_cursor_moved(position))
-                    .unwrap_or_else(PopupUpdate::none);
-                self.apply_popup_update(popup_window_id, update);
-                self.sync_popup_cursor_icon(popup_window_id);
+                self.popup_pointer_moved(popup_window_id, position);
             }
             WindowEvent::PointerLeft { .. } => {
-                let update = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| {
-                        popup.window_state.current_cursor_position = None;
-                        popup.popup.handle_cursor_left()
-                    })
-                    .unwrap_or_else(PopupUpdate::none);
-
-                self.apply_popup_update(popup_window_id, update);
-                self.sync_popup_cursor_icon(popup_window_id);
+                self.popup_pointer_left(popup_window_id);
             }
-
             WindowEvent::PointerButton {
                 state,
                 button,
@@ -439,59 +404,10 @@ impl<A: Application> Runner<A> {
                     return Ok(());
                 };
 
-                let scale_factor = self
-                    .popups
-                    .iter()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map_or(1.0, |popup| popup.window_state.scale_factor);
-                let position = Point::new(
-                    position.x as f32 / scale_factor as f32,
-                    position.y as f32 / scale_factor as f32,
-                );
-
-                if let Some(popup) = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                {
-                    // Wayland interactive operations such as server-side moves can emit
-                    // `PointerLeft` before the next button press even though that button press
-                    // still carries fresh surface-local coordinates. Refresh the cached pointer
-                    // position from the button event so popup interactions don't depend on a
-                    // prior motion event.
-                    popup.window_state.current_cursor_position = Some(position);
-                }
-
-                let update = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| popup.popup.handle_mouse_input(state, button))
-                    .unwrap_or_else(PopupUpdate::none);
-                self.finish_popup_input_update(popup_window_id, update);
+                self.popup_mouse_input(popup_window_id, state, button, position);
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let scale_factor = self
-                    .popups
-                    .iter()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map_or(1.0, |popup| popup.window_state.scale_factor);
-                let adjusted_delta = match delta {
-                    MouseScrollDelta::PixelDelta(delta) => MouseScrollDelta::PixelDelta(
-                        PhysicalPosition::new(delta.x / scale_factor, delta.y / scale_factor),
-                    ),
-                    // Only pixel deltas carry physical coordinates; preserve other units.
-                    other => other,
-                };
-
-                let update = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| popup.popup.handle_mouse_wheel(&adjusted_delta))
-                    .unwrap_or_else(PopupUpdate::none);
-                self.apply_popup_update(popup_window_id, update);
-                self.sync_popup_cursor_icon(popup_window_id);
+                self.popup_mouse_wheel(popup_window_id, delta);
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let update = self
