@@ -21,7 +21,7 @@ const HEIGHT: i32 = 100;
 type ButtonSnapshot = (String, livesplit_gui::accesskit::Rect, [u8; 4]);
 
 fn snapshot(editor: &SplitsEditorWindow, fonts: &FontContext) -> Vec<ButtonSnapshot> {
-    let mut actions = WidgetSlot::new(editor.catalog.actions.clone());
+    let mut actions = WidgetSlot::new(editor.auto_splitter.catalog.actions.clone());
     let bounds = Rect::from_wh(WIDTH as f32, HEIGHT as f32);
     actions
         .layout(fonts, bounds)
@@ -83,9 +83,9 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
     let lang = Lang::English;
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut editor = window_with_appearance(owner.reader());
-    editor.catalog.entry = Some(entry());
-    editor.refresh_catalog(lang);
-    let mut actions = WidgetSlot::new(editor.catalog.actions.clone());
+    editor.auto_splitter.catalog.entry = Some(entry());
+    editor.auto_splitter_edit().refresh_catalog(lang);
+    let mut actions = WidgetSlot::new(editor.auto_splitter.catalog.actions.clone());
     // Keyboard focus selects the hover fill. Re-establish the same visual state
     // after intentional replacement; status-only refreshes must retain it unaided.
     assert!(actions.focus_first());
@@ -100,8 +100,8 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
         ]
     );
     owner.set(Appearance::Light);
-    editor.catalog.status = Some(Label::AutoSplitterUsingCached);
-    editor.refresh_catalog(lang);
+    editor.auto_splitter.catalog.status = Some(Label::AutoSplitterUsingCached);
+    editor.auto_splitter_edit().refresh_catalog(lang);
     assert!(actions.has_focus());
     assert_eq!(snapshot(&editor, &fonts), dark);
     editor.theme_changed();
@@ -119,13 +119,13 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
     for (old, new) in dark.iter().zip(&light) {
         assert_ne!(old.2, new.2);
     }
-    editor.catalog.status = None;
-    editor.refresh_catalog(lang);
+    editor.auto_splitter.catalog.status = None;
+    editor.auto_splitter_edit().refresh_catalog(lang);
     assert!(actions.has_focus());
     assert_eq!(snapshot(&editor, &fonts), light);
     owner.set(Appearance::Dark);
-    editor.catalog.entry = None;
-    editor.refresh_catalog(lang);
+    editor.auto_splitter.catalog.entry = None;
+    editor.auto_splitter_edit().refresh_catalog(lang);
     let disabled = snapshot(&editor, &fonts);
     assert_eq!(disabled.len(), 1);
     let expected = Appearance::Dark.button_disabled_fill_color();
@@ -134,15 +134,15 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
         [expected.r(), expected.g(), expected.b(), expected.a()]
     );
     assert!(matches!(
-        editor.catalog.actions_state,
+        editor.auto_splitter.catalog.actions_state,
         Some(CatalogActions {
             enabled: false,
             website: false,
             ..
         })
     ));
-    editor.catalog.local_override.set(true);
-    editor.refresh_catalog(lang);
+    editor.auto_splitter.catalog.local_override.set(true);
+    editor.auto_splitter_edit().refresh_catalog(lang);
     assert!(snapshot(&editor, &fonts).is_empty());
     let measure = actions
         .measure(&fonts, WIDTH as f32)
@@ -151,17 +151,18 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
         (measure.width, measure.height),
         (SPLITS_EDITOR_SIDE_BUTTON_WIDTH, 0.0)
     );
-    editor.catalog.local_override.set(false);
-    editor.catalog.entry = Some(entry());
-    editor.refresh_catalog(lang);
+    editor.auto_splitter.catalog.local_override.set(false);
+    editor.auto_splitter.catalog.entry = Some(entry());
+    editor.auto_splitter_edit().refresh_catalog(lang);
     assert!(actions.focus_first());
     let restored = snapshot(&editor, &fonts);
     assert_eq!(restored, dark);
     let mut other = LiveAppearance::new(Appearance::Light);
     let mut independent = window_with_appearance(other.reader());
-    independent.catalog.entry = Some(entry());
-    independent.refresh_catalog(lang);
-    let mut independent_actions = WidgetSlot::new(independent.catalog.actions.clone());
+    independent.auto_splitter.catalog.entry = Some(entry());
+    independent.auto_splitter_edit().refresh_catalog(lang);
+    let mut independent_actions =
+        WidgetSlot::new(independent.auto_splitter.catalog.actions.clone());
     assert!(independent_actions.focus_first());
     assert_eq!(snapshot(&independent, &fonts), light);
     drop(owner);
@@ -234,7 +235,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
         };
         let mut owner = LiveAppearance::new(captured);
         let independent = window_with_appearance(LiveAppearance::new(opposite).reader());
-        let mut other_panel = independent.catalog.build();
+        let mut other_panel = independent.auto_splitter.catalog.build();
         layout_content(&mut other_panel, &fonts);
         let other_pixels = draw_content(&mut other_panel, &fonts);
         let mut editor = window_with_appearance(owner.reader());
@@ -257,19 +258,19 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
             ),
         ] {
             owner.set(captured);
-            editor.catalog.lookup_done = true;
-            editor.catalog.entry = matched;
-            editor.catalog.error = error;
-            editor.catalog.status = retry.then_some(Label::AutoSplitterUsingCached);
-            editor.refresh_catalog(lang);
-            let mut panel = editor.catalog.build();
+            editor.auto_splitter.catalog.lookup_done = true;
+            editor.auto_splitter.catalog.entry = matched;
+            editor.auto_splitter.catalog.error = error;
+            editor.auto_splitter.catalog.status = retry.then_some(Label::AutoSplitterUsingCached);
+            editor.auto_splitter_edit().refresh_catalog(lang);
+            let mut panel = editor.auto_splitter.catalog.build();
             layout_content(&mut panel, &fonts);
             let retained = draw_content(&mut panel, &fonts);
             for appearance in [opposite, captured, opposite] {
                 owner.set(appearance);
                 // Publication alone must not restyle this mounted content.
                 assert_eq!(draw_content(&mut panel, &fonts), retained);
-                editor.refresh_catalog(lang);
+                editor.auto_splitter_edit().refresh_catalog(lang);
                 layout_content(&mut panel, &fonts);
                 let mut reference = Column::new().spacing(12.0).push(
                     ToggleWidget::new_with_style(
@@ -315,21 +316,21 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                     geometry(content_tree(&reference))
                 );
                 assert_eq!(draw_content(&mut other_panel, &fonts), other_pixels);
-                assert!(!editor.catalog.local_override.get());
+                assert!(!editor.auto_splitter.catalog.local_override.get());
                 assert!(
-                    editor.catalog.lookup.is_none()
-                        && editor.catalog.install.is_none()
-                        && editor.catalog.website.is_none()
+                    editor.auto_splitter.catalog.lookup.is_none()
+                        && editor.auto_splitter.catalog.install.is_none()
+                        && editor.auto_splitter.catalog.website.is_none()
                 );
                 // Restore the first capture before exercising another preview.
                 owner.set(captured);
-                editor.refresh_catalog(lang);
+                editor.auto_splitter_edit().refresh_catalog(lang);
                 layout_content(&mut panel, &fonts);
                 assert_eq!(draw_content(&mut panel, &fonts), retained);
             }
             drop(panel);
         }
-        let mut retained_panel = editor.catalog.build();
+        let mut retained_panel = editor.auto_splitter.catalog.build();
         layout_content(&mut retained_panel, &fonts);
         let retained = draw_content(&mut retained_panel, &fonts);
         drop(owner);
@@ -348,6 +349,7 @@ fn local_reference(
     // Clone it into an independent controller so reference layout cannot reset
     // focus or text selection in the actual retained path model.
     let (chrome, text) = editor
+        .auto_splitter
         .auto_splitter_path
         .with_field_mut(|field| (field.data.clone(), field.input.text().to_owned()));
     let input = TextInputHandle::new(chrome, text, false);
@@ -379,20 +381,30 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
     let fonts = FontContext::new(FontMgr::new());
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut editor = window_with_appearance(owner.reader());
-    editor.catalog.local_override.set(true);
-    editor.auto_splitter_settings.active_runtime_path = Some("fixture.wasm".into());
-    editor.refresh_catalog(editor.language.get());
+    editor.auto_splitter.catalog.local_override.set(true);
+    editor
+        .auto_splitter
+        .auto_splitter_settings
+        .active_runtime_path = Some("fixture.wasm".into());
+    {
+        let lang = editor.language.get();
+        editor.auto_splitter_edit().refresh_catalog(lang)
+    };
     // Unicode fallback can enlarge the input's intrinsic height. Seed the same
     // draft before either row is measured so both layouts see equivalent text.
     // Publication/status checks below draw without layout or pointer refresh.
-    editor.auto_splitter_path.with_field_mut(|field| {
-        field.input.select_all();
-        field.input.insert_text("é🔒中");
-    });
-    let mut controls = WidgetSlot::new(editor.catalog.local_controls.clone());
+    editor
+        .auto_splitter
+        .auto_splitter_path
+        .with_field_mut(|field| {
+            field.input.select_all();
+            field.input.insert_text("é🔒中");
+        });
+    let mut controls = WidgetSlot::new(editor.auto_splitter.catalog.local_controls.clone());
     layout_content(&mut controls, &fonts);
     assert!(controls.focus_first());
     editor
+        .auto_splitter
         .auto_splitter_path
         .with_field_mut(|field| field.input.set_selection(2, 6));
     let focus = controls.focused_rect();
@@ -402,14 +414,19 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
         let focused = content_tree(&controls).into_parts().0.focus;
         let frame = controls.frame_request();
         owner.set(appearance);
-        editor.catalog.status = Some(Label::AutoSplitterUsingCached);
-        editor.catalog.error = Some(CatalogError::Diagnostic("module.diagnostic".into()));
-        editor.refresh_catalog(editor.language.get());
+        editor.auto_splitter.catalog.status = Some(Label::AutoSplitterUsingCached);
+        editor.auto_splitter.catalog.error =
+            Some(CatalogError::Diagnostic("module.diagnostic".into()));
+        {
+            let lang = editor.language.get();
+            editor.auto_splitter_edit().refresh_catalog(lang)
+        };
         assert_eq!(draw_content(&mut controls, &fonts), retained);
         assert_eq!(content_tree(&controls).into_parts().0.focus, focused);
         assert_eq!(controls.focused_rect(), focus);
         assert_eq!(controls.frame_request(), frame);
         editor
+            .auto_splitter
             .auto_splitter_path
             .with_field_mut(|field| assert_eq!(field.input.selected_text().as_deref(), Some("🔒")));
         let (mut reference, reference_input) = local_reference(&editor, button_capture);
@@ -442,6 +459,7 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
         layout_content(&mut controls, &fonts);
         assert!(controls.focus_first());
         editor
+            .auto_splitter
             .auto_splitter_path
             .with_field_mut(|field| field.input.set_selection(2, 6));
         let (mut reference, reference_input) = local_reference(&editor, button_capture);
@@ -453,19 +471,22 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
             draw_content(&mut reference, &fonts)
         );
         assert_eq!(controls.focused_rect(), focus);
-        editor.auto_splitter_path.with_field_mut(|field| {
-            assert_eq!(
-                field.data.style.colors.fill,
-                Appearance::Dark
-                    .text_input_style(FONT_SIZE_CONTROL)
-                    .colors
-                    .fill
-            );
-            assert!(field.input.undo());
-            assert_eq!(field.input.text(), "");
-            assert!(field.input.redo());
-            field.input.set_selection(2, 6);
-        });
+        editor
+            .auto_splitter
+            .auto_splitter_path
+            .with_field_mut(|field| {
+                assert_eq!(
+                    field.data.style.colors.fill,
+                    Appearance::Dark
+                        .text_input_style(FONT_SIZE_CONTROL)
+                        .colors
+                        .fill
+                );
+                assert!(field.input.undo());
+                assert_eq!(field.input.text(), "");
+                assert!(field.input.redo());
+                field.input.set_selection(2, 6);
+            });
     }
     let (tree, paths) = content_tree(&controls).into_parts();
     let action = SplitsEditorCommand::ChooseAutoSplitter.with_language(&editor.language);
@@ -490,10 +511,12 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
     let retained = draw_content(&mut controls, &fonts);
     drop(owner);
     assert_eq!(draw_content(&mut controls, &fonts), retained);
-    assert!(editor.catalog.active && editor.catalog.local_override.get());
     assert!(
-        editor.catalog.lookup.is_none()
-            && editor.catalog.install.is_none()
-            && editor.catalog.website.is_none()
+        editor.auto_splitter.catalog.active && editor.auto_splitter.catalog.local_override.get()
+    );
+    assert!(
+        editor.auto_splitter.catalog.lookup.is_none()
+            && editor.auto_splitter.catalog.install.is_none()
+            && editor.auto_splitter.catalog.website.is_none()
     );
 }

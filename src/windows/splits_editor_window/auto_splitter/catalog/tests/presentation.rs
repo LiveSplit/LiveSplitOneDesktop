@@ -9,7 +9,7 @@ use crate::localization::{SUPPORTED_LANGUAGES, resolve};
 use livesplit_gui::skia_safe::FontMgr;
 
 fn labels(window: &SplitsEditorWindow, fonts: &FontContext) -> Vec<String> {
-    let mut panel = window.catalog.build();
+    let mut panel = window.auto_splitter.catalog.build();
     let bounds = Rect::from_xywh(0.0, 0.0, 800.0, 1000.0);
     panel
         .layout(fonts, bounds)
@@ -31,7 +31,7 @@ fn labels(window: &SplitsEditorWindow, fonts: &FontContext) -> Vec<String> {
 fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
     let fonts = FontContext::new(FontMgr::new());
     let mut editor = window();
-    editor.catalog.lookup_done = true;
+    editor.auto_splitter.catalog.lookup_done = true;
     for &lang in SUPPORTED_LANGUAGES {
         for error in [
             CatalogError::InvalidDownload,
@@ -43,9 +43,9 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
             let expected = catalog_error_text(&error, lang).to_owned();
             let diagnostic = error.to_string();
             let builtin = !matches!(error, CatalogError::Diagnostic(_));
-            editor.catalog.status = Some(Label::AutoSplitterUsingCached);
-            editor.catalog.error = Some(error);
-            editor.refresh_catalog(lang);
+            editor.auto_splitter.catalog.status = Some(Label::AutoSplitterUsingCached);
+            editor.auto_splitter.catalog.error = Some(error);
+            editor.auto_splitter_edit().refresh_catalog(lang);
             let text = labels(&editor, &fonts);
             for expected in [
                 expected.as_str(),
@@ -58,22 +58,22 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
                 assert!(!text.contains(&diagnostic));
             }
         }
-        editor.catalog.status = None;
-        editor.catalog.error = None;
-        editor.refresh_catalog(lang);
+        editor.auto_splitter.catalog.status = None;
+        editor.auto_splitter.catalog.error = None;
+        editor.auto_splitter_edit().refresh_catalog(lang);
         assert!(
             labels(&editor, &fonts)
                 .iter()
                 .any(|text| text == resolve(Label::NoCompatibleAutoSplitters, lang))
         );
         const DESCRIPTION: &str = "  authored.module description 診断 <tag>  ";
-        editor.catalog.entry = Some(CatalogEntry {
+        editor.auto_splitter.catalog.entry = Some(CatalogEntry {
             canonical_game: "authored.game".into(),
             description: DESCRIPTION.into(),
             website: None,
             url: "https://example.invalid/module.wasm".into(),
         });
-        editor.refresh_catalog(lang);
+        editor.auto_splitter_edit().refresh_catalog(lang);
         let text = labels(&editor, &fonts);
         assert!(text.iter().any(|label| label == DESCRIPTION));
         assert!(
@@ -81,7 +81,7 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
                 .iter()
                 .any(|label| label == resolve(Label::NoCompatibleAutoSplitters, lang))
         );
-        editor.catalog.entry = None;
+        editor.auto_splitter.catalog.entry = None;
     }
 }
 
@@ -89,16 +89,22 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
 fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
     let fonts = FontContext::new(FontMgr::new());
     let mut editor = window();
-    editor.catalog.local_override.set(true);
-    editor.auto_splitter_settings.active_runtime_path = Some(PathBuf::from("fixture.wasm"));
+    editor.auto_splitter.catalog.local_override.set(true);
+    editor
+        .auto_splitter
+        .auto_splitter_settings
+        .active_runtime_path = Some(PathBuf::from("fixture.wasm"));
     const DRAFT: &str = "  local.モジュール.wasm  ";
-    editor.auto_splitter_path.with_field_mut(|field| {
-        field.input.select_all();
-        field.input.insert_text(DRAFT);
-    });
-    editor.refresh_catalog(Lang::English);
-    let mut controls = WidgetSlot::new(editor.catalog.local_controls.clone());
-    let mut actions = WidgetSlot::new(editor.catalog.actions.clone());
+    editor
+        .auto_splitter
+        .auto_splitter_path
+        .with_field_mut(|field| {
+            field.input.select_all();
+            field.input.insert_text(DRAFT);
+        });
+    editor.auto_splitter_edit().refresh_catalog(Lang::English);
+    let mut controls = WidgetSlot::new(editor.auto_splitter.catalog.local_controls.clone());
+    let mut actions = WidgetSlot::new(editor.auto_splitter.catalog.actions.clone());
     assert!(controls.focus_first());
     assert!(actions.focus_first());
     for &lang in SUPPORTED_LANGUAGES {
@@ -108,9 +114,10 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
             } else {
                 Label::AutoSplitterUsingCached
             };
-            editor.catalog.status = Some(status);
-            editor.catalog.error = Some(CatalogError::Diagnostic("module.diagnostic".into()));
-            editor.refresh_catalog(lang);
+            editor.auto_splitter.catalog.status = Some(status);
+            editor.auto_splitter.catalog.error =
+                Some(CatalogError::Diagnostic("module.diagnostic".into()));
+            editor.auto_splitter_edit().refresh_catalog(lang);
             let text = labels(&editor, &fonts);
             assert!(
                 text.iter()
@@ -124,13 +131,13 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
                 text.iter().any(|label| label == "module.diagnostic"),
                 !hidden
             );
-            assert!(editor.catalog.local_controls_initialized);
+            assert!(editor.auto_splitter.catalog.local_controls_initialized);
             assert!(controls.has_focus());
             assert!(actions.has_focus());
-            assert_eq!(editor.auto_splitter_path.text(), DRAFT);
-            assert!(editor.catalog.active);
+            assert_eq!(editor.auto_splitter.auto_splitter_path.text(), DRAFT);
+            assert!(editor.auto_splitter.catalog.active);
             assert!(matches!(
-                editor.catalog.actions_state.as_ref(),
+                editor.auto_splitter.catalog.actions_state.as_ref(),
                 Some(CatalogActions {
                     primary: Some(SplitsEditorCommand::DeactivateAutoSplitter),
                     enabled: true,
@@ -139,10 +146,13 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
             ));
         }
     }
-    editor.auto_splitter_path.with_field_mut(|field| {
-        assert!(field.input.undo());
-        assert_eq!(field.input.text(), "");
-        assert!(field.input.redo());
-        assert_eq!(field.input.text(), DRAFT);
-    });
+    editor
+        .auto_splitter
+        .auto_splitter_path
+        .with_field_mut(|field| {
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), "");
+            assert!(field.input.redo());
+            assert_eq!(field.input.text(), DRAFT);
+        });
 }

@@ -13,7 +13,10 @@ use livesplit_gui::{
     widgets::{ButtonEnabledHandle, Card, Column, WidgetSlot, WidgetSlotHandle},
 };
 
-use super::SplitsEditorAction;
+use super::{
+    Instant, MainWindowCommandSink, SharedTimer, SplitsEditorAction, TextInputHandle,
+    auto_splitting,
+};
 pub(super) use binding::AutoSplitterSettingBinding;
 pub(super) use panel::build_auto_splitter_settings_panel_content;
 pub(super) use text::{
@@ -101,4 +104,48 @@ pub(super) fn build_auto_splitter_editor_content(
             .push(WidgetSlot::new(settings_panel)),
         appearance,
     )
+}
+
+/// Catalog, path and settings state for the editor's selected module. Runtime and
+/// timer handles retain their existing UI-thread adoption/publication contract;
+/// presentation readers are injected and cannot retain the application.
+pub(super) struct AutoSplitterEditor {
+    pub(super) catalog: catalog::AutoSplitterSelection,
+    pub(super) auto_splitter_path: TextInputHandle<AutoSplitterSettingTextChrome>,
+    pub(super) active_auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
+    pub(super) timer: SharedTimer,
+    pub(super) auto_splitter_settings: AutoSplitterSettingsEditor,
+    pub(super) next_auto_splitter_settings_poll_at: Instant,
+    pub(super) auto_splitter_path_edit_deadline: Option<Instant>,
+    pub(super) language: super::LanguageHandle,
+    pub(super) appearance: super::AppearanceHandle,
+    pub(super) popups: livesplit_gui::PopupCommandProducer,
+}
+
+/// A bounded core-editor borrow for auto-splitter operations. No metadata widget
+/// or shell reference enters it: discovery receives a game-name value explicitly.
+pub(super) struct AutoSplitterEdit<'a> {
+    state: &'a mut AutoSplitterEditor,
+    editor: &'a mut super::RunEditor,
+}
+
+impl AutoSplitterEditor {
+    pub(super) fn edit<'a>(&'a mut self, editor: &'a mut super::RunEditor) -> AutoSplitterEdit<'a> {
+        AutoSplitterEdit {
+            state: self,
+            editor,
+        }
+    }
+    pub(super) fn should_poll_auto_splitter_settings(&self, visible: bool) -> bool {
+        visible
+            && self.auto_splitter_settings.active_runtime_path.is_some()
+            && self.auto_splitter_settings.selected_path
+                == self.auto_splitter_settings.active_runtime_path
+    }
+}
+
+impl AutoSplitterEdit<'_> {
+    fn resolve(&self, label: crate::localization::Label) -> &'static str {
+        crate::localization::resolve(label, self.state.language.get())
+    }
 }
