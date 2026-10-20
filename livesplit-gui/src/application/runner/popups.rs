@@ -43,7 +43,7 @@ impl ClosingPopup for PopupState {
     }
 
     fn before_close(&self) {
-        self.popup.before_close();
+        self.popup.before_close(self.window_state.window.as_ref());
     }
 }
 

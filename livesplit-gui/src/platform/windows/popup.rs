@@ -150,7 +150,7 @@ fn sanitize_popup_window_style(hwnd: isize) {
     }
 }
 
-pub(crate) fn hide_popup_window(handle: Option<PopupHandle>) {
+pub(crate) fn hide_popup_window(_window: &dyn Window, handle: Option<PopupHandle>) {
     let Some(handle) = handle else {
         return;
     };

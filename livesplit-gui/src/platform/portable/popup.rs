@@ -6,7 +6,7 @@
 //! the event loop processes closure, independently of Rust ownership release.
 
 use winit::{
-    raw_window_handle::RawWindowHandle,
+    raw_window_handle::{HasWindowHandle, RawWindowHandle},
     window::{Window, WindowAttributes},
 };
 
@@ -58,4 +58,59 @@ pub(crate) fn show_popup_window(
     window.set_visible(true);
 }
 
-pub(crate) fn hide_popup_window(_handle: Option<PopupHandle>) {}
+pub(crate) fn hide_popup_window(window: &dyn Window, _handle: Option<PopupHandle>) {
+    match window.window_handle() {
+        Ok(handle) => hide_x11_popup(handle.as_raw(), || window.set_visible(false)),
+        Err(error) => eprintln!(
+            "Cannot hide closing popup {:?}: native handle unavailable: {error}",
+            window.id()
+        ),
+    }
+}
+
+fn hide_x11_popup(handle: RawWindowHandle, hide: impl FnOnce()) {
+    // In winit 0.31, X11 Drop queues DestroyWindow without flushing it. An owner
+    // that immediately opens a synchronous portal chooser can therefore leave
+    // the old menu painted above that chooser until it returns. set_visible(false)
+    // explicitly unmaps and flushes before the owner callback starts. Keep this
+    // barrier while destruction can be deferred; other protocols retain their
+    // existing close policy (Wayland does not support set_visible).
+    if matches!(handle, RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)) {
+        hide();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The close barrier is X11-specific; fake tokens never reach native APIs.
+    use super::*;
+    use std::{cell::Cell, num::NonZeroU32, ptr::NonNull};
+    use winit::raw_window_handle::{
+        AppKitWindowHandle, WaylandWindowHandle, XcbWindowHandle, XlibWindowHandle,
+    };
+
+    #[test]
+    fn only_x11_requires_hiding_before_the_owner_can_block() {
+        for (handle, expected) in [
+            (RawWindowHandle::Xlib(XlibWindowHandle::new(1)), true),
+            (
+                RawWindowHandle::Xcb(XcbWindowHandle::new(NonZeroU32::MIN)),
+                true,
+            ),
+            (
+                RawWindowHandle::Wayland(WaylandWindowHandle::new(NonNull::dangling())),
+                false,
+            ),
+            (
+                RawWindowHandle::AppKit(AppKitWindowHandle::new(NonNull::dangling())),
+                false,
+            ),
+        ] {
+            let hidden = Cell::new(false);
+            hide_x11_popup(handle, || hidden.set(true));
+            // This is the synchronous owner callback boundary, before a native
+            // event loop can flush deferred window destruction on its own.
+            assert_eq!(hidden.get(), expected);
+        }
+    }
+}
