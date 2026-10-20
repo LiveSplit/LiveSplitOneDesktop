@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{FontContext, GuiResult, widgets::Widget};
 
-pub(super) struct LayoutCache<Key> {
+pub(crate) struct LayoutCache<Key> {
     inputs: Option<LayoutInputs<Key>>,
 }
 
@@ -34,7 +34,7 @@ impl<Key> LayoutCache<Key> {
     /// A matching key still remeasures children, borrowing all saved inputs.
     /// Errors propagate without changing validity so retry policy stays with the
     /// engine; key comparison must inspect children without changing ownership.
-    pub(super) fn matches<Message>(
+    pub(crate) fn matches<Message>(
         &self,
         children: &mut [Box<dyn Widget<Message>>],
         fonts: &FontContext,
@@ -55,7 +55,7 @@ impl<Key> LayoutCache<Key> {
 
     /// Publish only after geometry and all inputs have been computed successfully.
     /// Moving the input vectors avoids snapshots on both hits and misses.
-    pub(super) fn publish(&mut self, rect: Rect, key: Key, children: Vec<ChildMeasurement>) {
+    pub(crate) fn publish(&mut self, rect: Rect, key: Key, children: Vec<ChildMeasurement>) {
         self.inputs = Some(LayoutInputs {
             rect,
             key,
@@ -65,7 +65,7 @@ impl<Key> LayoutCache<Key> {
 
     /// An engine computation failure can forbid reuse without discarding its
     /// last completed rectangles. No child callback runs during invalidation.
-    pub(super) fn invalidate(&mut self) {
+    pub(crate) fn invalidate(&mut self) {
         self.inputs = None;
     }
 }

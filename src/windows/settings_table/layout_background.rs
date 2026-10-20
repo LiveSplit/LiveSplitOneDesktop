@@ -17,16 +17,16 @@ use super::{
     text::setting_text_input_handle,
 };
 
-pub(in crate::windows) struct LayoutBackgroundBinding {
-    pub(super) colors: GradientControls,
-    pub(super) image: ImageSelectButtonHandle,
-    pub(super) brightness: TextInputHandle<SettingTextChrome>,
-    pub(super) opacity: TextInputHandle<SettingTextChrome>,
-    pub(super) blur: TextInputHandle<SettingTextChrome>,
+pub struct LayoutBackgroundBinding {
+    pub colors: GradientControls,
+    pub image: ImageSelectButtonHandle,
+    pub brightness: TextInputHandle<SettingTextChrome>,
+    pub opacity: TextInputHandle<SettingTextChrome>,
+    pub blur: TextInputHandle<SettingTextChrome>,
 }
 
 impl LayoutBackgroundBinding {
-    pub(super) fn new(
+    pub fn new(
         value: SettingsLayoutBackground<ImageId>,
         lang: Lang,
         appearance: Appearance,
@@ -52,7 +52,7 @@ impl LayoutBackgroundBinding {
         }
     }
 
-    pub(super) fn current_value(
+    pub fn current_value(
         &self,
         current: &Value,
         image_cache: Option<&mut ImageCache>,
@@ -73,7 +73,7 @@ impl LayoutBackgroundBinding {
         (next != *current).then_some(Value::LayoutBackground(next))
     }
 
-    pub(super) fn has_invalid_input(&self) -> bool {
+    pub fn has_invalid_input(&self) -> bool {
         self.colors.kind.selected_index().is_some_and(|selected| {
             matches!(
                 LayoutBackgroundSettingKind::from_index(selected),

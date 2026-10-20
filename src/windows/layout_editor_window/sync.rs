@@ -20,7 +20,7 @@ use crate::windows::settings_table::{
 };
 
 impl LayoutEditorWindow {
-    pub(super) fn rebuild_root(&mut self) {
+    pub fn rebuild_root(&mut self) {
         let state = self.editor_state();
         self.sync_component_list(&state);
         // The popup only gives us back an action ID, so we snapshot the custom
@@ -96,7 +96,7 @@ impl LayoutEditorWindow {
         self.component_list.set_selected(Some(selected_component))
     }
 
-    pub(super) fn sync_editor_from_selection(&mut self) -> bool {
+    pub fn sync_editor_from_selection(&mut self) -> bool {
         let Some(selected_component) = self.component_list.selected() else {
             return self.sync_selection_from_editor();
         };
@@ -112,7 +112,7 @@ impl LayoutEditorWindow {
         true
     }
 
-    pub(super) fn sync_settings_tab_from_handle(&mut self) -> bool {
+    pub fn sync_settings_tab_from_handle(&mut self) -> bool {
         let next_tab = SettingsTab::from_index(self.settings_tab.selected());
         if next_tab == self.active_settings_tab {
             return false;
@@ -121,7 +121,7 @@ impl LayoutEditorWindow {
         true
     }
 
-    pub(super) fn sync_settings_from_controls(&mut self) -> SettingsSyncResult {
+    pub fn sync_settings_from_controls(&mut self) -> SettingsSyncResult {
         let before_signature = self.settings_panel_signature();
 
         let pending_change = {

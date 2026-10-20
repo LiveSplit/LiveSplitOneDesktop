@@ -9,7 +9,7 @@ use super::{LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, Setting
 use crate::{window_commands::LayoutEditorWindowCommand, windows::MessageDialogKind};
 
 impl LayoutEditorWindow {
-    pub(super) fn apply_non_action_update(
+    pub fn apply_non_action_update(
         &mut self,
         update: WidgetUpdate<LayoutEditorWindowCommand>,
         sync_settings: bool,
@@ -41,7 +41,7 @@ impl LayoutEditorWindow {
         }
     }
 
-    pub(super) fn handle_action(
+    pub fn handle_action(
         &mut self,
         action: LayoutEditorAction,
     ) -> WidgetUpdate<LayoutEditorWindowCommand> {

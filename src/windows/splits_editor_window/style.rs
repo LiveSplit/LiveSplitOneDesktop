@@ -14,13 +14,11 @@ use livesplit_gui::{
     },
 };
 
-pub(super) const SPLITS_EDITOR_TAB_VERTICAL_PADDING: f32 = 12.0;
+pub const SPLITS_EDITOR_TAB_VERTICAL_PADDING: f32 = 12.0;
 
 /// Capture the shell's palette without changing the metadata/body layout metrics.
 /// Inner feature content chooses its own reconstruction and style observations.
-pub(super) fn splits_editor_body_style(
-    appearance: Appearance,
-) -> livesplit_gui::widgets::CardStyle {
+pub fn splits_editor_body_style(appearance: Appearance) -> livesplit_gui::widgets::CardStyle {
     livesplit_gui::widgets::CardStyle {
         fill: appearance.panel_background_color(),
         border: Color::TRANSPARENT,
@@ -37,7 +35,7 @@ pub(super) fn splits_editor_body_style(
     }
 }
 
-pub(super) fn variables_table_style(appearance: Appearance) -> TableStyle {
+pub fn variables_table_style(appearance: Appearance) -> TableStyle {
     TableStyle {
         min_row_height: 36.0,
         right_column_width: 360.0,
@@ -45,9 +43,7 @@ pub(super) fn variables_table_style(appearance: Appearance) -> TableStyle {
     }
 }
 
-pub(super) fn auto_splitter_tab_panel_style(
-    appearance: Appearance,
-) -> livesplit_gui::widgets::CardStyle {
+pub fn auto_splitter_tab_panel_style(appearance: Appearance) -> livesplit_gui::widgets::CardStyle {
     let mut style = appearance.card_style();
     style.fill = appearance.dark_row_color();
     style.border = appearance.border_color();
@@ -71,9 +67,7 @@ pub(super) fn auto_splitter_tab_panel_style(
     style
 }
 
-pub(super) fn auto_splitter_setting_section_style(
-    appearance: Appearance,
-) -> CollapsibleSectionStyle {
+pub fn auto_splitter_setting_section_style(appearance: Appearance) -> CollapsibleSectionStyle {
     let mut button = appearance.button_style();
     // Section headers are structural labels inside an already-framed editor
     // panel, so they should behave like disclosure rows rather than like
@@ -113,7 +107,7 @@ pub(super) fn auto_splitter_setting_section_style(
     }
 }
 
-pub(super) fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelStyle {
+pub fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelStyle {
     let mut style = appearance.panel_style();
     // Match the surrounding editor body so adding scrollability does not create
     // a second nested "panel" look. This wrapper should only contribute
@@ -148,7 +142,7 @@ pub(super) fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelSty
     style
 }
 
-pub(super) fn splits_editor_action_scroll_style(appearance: Appearance) -> PanelStyle {
+pub fn splits_editor_action_scroll_style(appearance: Appearance) -> PanelStyle {
     let mut style = splits_editor_tab_scroll_style(appearance);
     // The column owns its top alignment padding. Its viewport paints overflow
     // chrome in the row's gap, so neither padding nor a scrollbar lane belongs
@@ -157,7 +151,7 @@ pub(super) fn splits_editor_action_scroll_style(appearance: Appearance) -> Panel
     style
 }
 
-pub(super) fn metadata_input_row_table_style() -> TableStyle {
+pub fn metadata_input_row_table_style() -> TableStyle {
     TableStyle {
         odd_fill: Color::TRANSPARENT,
         even_fill: Color::TRANSPARENT,
@@ -176,7 +170,7 @@ pub(super) fn metadata_input_row_table_style() -> TableStyle {
     }
 }
 
-pub(super) fn splits_editor_side_button_style(
+pub fn splits_editor_side_button_style(
     appearance: Appearance,
 ) -> livesplit_gui::widgets::ButtonStyle {
     let mut style = appearance.button_style();
@@ -186,7 +180,7 @@ pub(super) fn splits_editor_side_button_style(
     style
 }
 
-pub(super) fn segment_cell_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
+pub fn segment_cell_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
     let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
     style.label_font_size = livesplit_gui::theme::FONT_SIZE_HIDDEN;
     style.padding_x = 8.0;
@@ -209,7 +203,7 @@ pub(super) fn segment_cell_input_style(align_end: bool, appearance: Appearance) 
     style
 }
 
-pub(super) fn metadata_text_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
+pub fn metadata_text_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
     let mut style = appearance.text_input_style(FONT_SIZE_TEXT_BOX);
     style.single_line_text_align = if align_end {
         livesplit_gui::text_input::TextInputSingleLineAlign::End
@@ -219,7 +213,7 @@ pub(super) fn metadata_text_input_style(align_end: bool, appearance: Appearance)
     style
 }
 
-pub(super) fn variable_value_input_style(appearance: Appearance) -> TextInputStyle {
+pub fn variable_value_input_style(appearance: Appearance) -> TextInputStyle {
     let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 10.0;
@@ -228,7 +222,7 @@ pub(super) fn variable_value_input_style(appearance: Appearance) -> TextInputSty
     style
 }
 
-pub(super) fn auto_splitter_path_input_style(appearance: Appearance) -> TextInputStyle {
+pub fn auto_splitter_path_input_style(appearance: Appearance) -> TextInputStyle {
     let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
     // These file/path fields already sit in an explicit row with their own
     // surrounding labels and an adjacent action button. Hiding the inner label
@@ -241,15 +235,13 @@ pub(super) fn auto_splitter_path_input_style(appearance: Appearance) -> TextInpu
     style
 }
 
-pub(super) fn metadata_icon_card_style(
-    appearance: Appearance,
-) -> livesplit_gui::widgets::CardStyle {
+pub fn metadata_icon_card_style(appearance: Appearance) -> livesplit_gui::widgets::CardStyle {
     let mut style = appearance.card_style();
     style.padding = livesplit_gui::widgets::Insets::all(12.0);
     style
 }
 
-pub(super) fn no_game_icon_text_style(appearance: Appearance) -> TextBlockStyle {
+pub fn no_game_icon_text_style(appearance: Appearance) -> TextBlockStyle {
     TextBlockStyle {
         wrap: true,
         align: TextBlockAlign::Center,

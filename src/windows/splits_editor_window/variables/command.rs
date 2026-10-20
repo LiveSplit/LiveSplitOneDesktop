@@ -7,13 +7,13 @@ use crate::localization::{Label, resolve};
 use livesplit_core::Lang;
 
 #[derive(Clone, PartialEq, Eq)]
-pub(in crate::windows::splits_editor_window) enum VariablesCommand {
+pub enum VariablesCommand {
     OpenAddVariablePrompt,
     RemoveCustomVariable(String),
 }
 
 impl VariablesCommand {
-    pub(in crate::windows::splits_editor_window) fn label(&self, lang: Lang) -> &'static str {
+    pub fn label(&self, lang: Lang) -> &'static str {
         match self {
             Self::OpenAddVariablePrompt => resolve(Label::AddVariable, lang),
             Self::RemoveCustomVariable(_) => resolve(Label::Delete, lang),

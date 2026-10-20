@@ -25,8 +25,8 @@ use crate::{
 
 // A fixed logical viewport exercises body and footer together; it is not a
 // baseline for native window sizes, font rasterization or screen scaling.
-pub(super) const WIDTH: i32 = 520;
-pub(super) const HEIGHT: i32 = 320;
+pub const WIDTH: i32 = 520;
+pub const HEIGHT: i32 = 320;
 const ROW_BYTES: usize = WIDTH as usize * 4;
 
 #[derive(Clone, Copy)]
@@ -93,7 +93,7 @@ fn window(app: &mut LiveSplitOne, key: WindowKey) -> &mut dyn RoutedWindow {
 
 // Shared with editor-shell fixtures because their scroll/footer chrome has the
 // same contract. Compare repeated renders locally, not against platform goldens.
-pub(super) fn paint(
+pub fn paint(
     window: &mut dyn WindowContent,
     fonts: &FontContext,
     appearance: Appearance,

@@ -74,7 +74,7 @@ impl MainWindow {
         });
     }
 
-    pub(crate) fn current_run(&self) -> Run {
+    pub fn current_run(&self) -> Run {
         self.timer
             .read()
             .expect("timer lock should not be poisoned")
@@ -82,7 +82,7 @@ impl MainWindow {
             .clone()
     }
 
-    pub(crate) fn main_window_dialog_state(&self) -> MainWindowDialogState {
+    pub fn main_window_dialog_state(&self) -> MainWindowDialogState {
         let timer = self
             .timer
             .read()
@@ -94,10 +94,7 @@ impl MainWindow {
         }
     }
 
-    pub(crate) fn perform_main_window_action(
-        &mut self,
-        action: MainWindowAction,
-    ) -> FileActionResult {
+    pub fn perform_main_window_action(&mut self, action: MainWindowAction) -> FileActionResult {
         match action {
             MainWindowAction::NewSplits => {
                 self.new_splits();
@@ -134,7 +131,7 @@ impl MainWindow {
         }
     }
 
-    pub(crate) fn perform_reset_action(
+    pub fn perform_reset_action(
         &mut self,
         update_times: bool,
         save_splits: bool,
@@ -163,7 +160,7 @@ impl MainWindow {
         (result, saved)
     }
 
-    pub(crate) fn replace_run(&mut self, run: Run) -> Result<(), String> {
+    pub fn replace_run(&mut self, run: Run) -> Result<(), String> {
         let mut timer = self
             .timer
             .write()

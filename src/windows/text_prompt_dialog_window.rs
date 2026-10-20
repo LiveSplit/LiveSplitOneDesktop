@@ -28,9 +28,9 @@ use livesplit_gui::{
 };
 use std::borrow::Cow;
 
-pub(crate) type TextPromptDialogWindow = DialogWindow<TextPromptContent>;
+pub type TextPromptDialogWindow = DialogWindow<TextPromptContent>;
 
-pub(crate) struct TextPromptContent {
+pub struct TextPromptContent {
     title: String,
     submit: TextPromptSubmit,
     input: TextInputHandle<TextPromptFieldChrome>,
@@ -143,7 +143,7 @@ impl TextInputChrome for TextPromptFieldChrome {
 }
 
 #[derive(Clone)]
-pub(crate) enum TextPromptDialogAction {
+pub enum TextPromptDialogAction {
     Confirm(String),
     // Keep the caller's confirm text and editing state intact while the built-in
     // Cancel label follows the application's live preference.

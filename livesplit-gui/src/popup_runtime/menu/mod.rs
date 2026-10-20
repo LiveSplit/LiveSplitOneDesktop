@@ -34,15 +34,15 @@ use crate::{
     widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest},
 };
 
-pub(super) struct MenuPopup {
-    pub(super) request: PopupMenuPopupRequest,
+pub(crate) struct MenuPopup {
+    pub(crate) request: PopupMenuPopupRequest,
     hovered_index: Option<usize>,
     keyboard_selection: Option<KeyboardSelection>,
     cursor_position: Point,
-    pub(super) open_submenu_index: Option<usize>,
-    pub(super) child_source_id: Option<PopupSourceId>,
-    pub(super) tooltip_source_id: Option<PopupSourceId>,
-    pub(super) open_tooltip_target: Option<MenuTooltipTarget>,
+    pub(crate) open_submenu_index: Option<usize>,
+    pub(crate) child_source_id: Option<PopupSourceId>,
+    pub(crate) tooltip_source_id: Option<PopupSourceId>,
+    pub(crate) open_tooltip_target: Option<MenuTooltipTarget>,
     window_id: Option<WindowId>,
     screen_position: PhysicalPosition<i32>,
     monitor_bounds: Option<ScreenBounds>,
@@ -128,13 +128,13 @@ enum HoverDetail {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum MenuTooltipTarget {
+pub(crate) enum MenuTooltipTarget {
     Entry(usize),
     GridButton(usize, usize),
 }
 
 impl MenuPopup {
-    pub(super) fn new(
+    pub(crate) fn new(
         request: PopupMenuPopupRequest,
         fonts: Option<FontContext>,
         appearance: AppearanceHandle,
@@ -167,7 +167,7 @@ impl MenuPopup {
         menu
     }
 
-    pub(super) fn on_window_opened(&mut self, window: &dyn Window) {
+    pub(crate) fn on_window_opened(&mut self, window: &dyn Window) {
         self.window_id = Some(window.id());
         self.scale_factor = window.scale_factor();
         // Anchored windows report a parent-relative outer position on Windows.
@@ -184,11 +184,11 @@ impl MenuPopup {
         });
     }
 
-    pub(super) fn popup_height(&self) -> f64 {
+    pub(crate) fn popup_height(&self) -> f64 {
         (6.0 + self.entry_top(self.request.entries.len()) as f64 + 6.0).max(1.0)
     }
 
-    pub(super) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
+    pub(crate) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
         if !focused {
             self.close_tooltip();
             // Menu blur is only a *request* to close the hierarchy. The application layer
@@ -199,7 +199,7 @@ impl MenuPopup {
         PopupUpdate::none()
     }
 
-    pub(super) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
+    pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
         let previous_hover_detail = self
             .hovered_index
             .and_then(|index| self.hover_detail_at(index, self.cursor_position));
@@ -219,7 +219,7 @@ impl MenuPopup {
         PopupUpdate::from(changed || submenu_changed || tooltip_changed)
     }
 
-    pub(super) fn handle_mouse_input(
+    pub(crate) fn handle_mouse_input(
         &mut self,
         state: ElementState,
         button: MouseButton,
@@ -261,7 +261,7 @@ impl MenuPopup {
         PopupUpdate::close_hierarchy_with_owner_redraw().with_result(crate::PopupValue::Menu(id))
     }
 
-    pub(super) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
+    pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
         if event.state != ElementState::Pressed {
             return PopupUpdate::none();
         }
@@ -389,7 +389,7 @@ impl MenuPopup {
         PopupUpdate::from(changed || tooltip_changed)
     }
 
-    pub(super) fn cursor_icon(&self) -> CursorIcon {
+    pub(crate) fn cursor_icon(&self) -> CursorIcon {
         if self
             .hovered_index
             .and_then(|index| self.entry_clickable(index))

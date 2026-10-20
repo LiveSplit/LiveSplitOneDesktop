@@ -4,10 +4,10 @@
 //! application commands or native window lifetimes. Callers retain UI-thread
 //! sequencing and each subsystem's documented lock/callback ownership contract.
 
-pub(crate) mod app_icon;
-pub(crate) mod browser;
-pub(crate) mod capabilities;
-pub(crate) mod input;
+pub mod app_icon;
+pub mod browser;
+pub mod capabilities;
+pub mod input;
 #[cfg(not(test))]
-pub(crate) mod locale;
-pub(crate) mod window_icon;
+pub mod locale;
+pub mod window_icon;

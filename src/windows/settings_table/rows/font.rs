@@ -14,7 +14,7 @@ use super::{
 };
 use livesplit_gui::FontContext;
 
-pub(super) fn build_font_row<Message: Clone + 'static>(
+pub fn build_font_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     value: Option<&SettingsFont>,
     apply_message: Message,

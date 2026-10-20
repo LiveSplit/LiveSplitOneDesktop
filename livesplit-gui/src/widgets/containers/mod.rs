@@ -20,7 +20,7 @@ mod column;
 mod editable_table_body;
 mod flex_layout;
 mod flexible;
-pub(in crate::widgets) mod geometry;
+pub(crate) mod geometry;
 mod layout_cache;
 mod padding;
 mod row;

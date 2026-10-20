@@ -29,7 +29,7 @@ use crate::{
 const TIMER_CONTROL_COLUMNS: usize = 3;
 const UNDO_ALL_PAUSES_STROKE_WIDTH: f32 = 2.5;
 
-pub(super) fn build_main_window_menu_entries(
+pub fn build_main_window_menu_entries(
     state: &MainWindowMenuState,
     dialog_state: MainWindowDialogState,
     lang: Lang,

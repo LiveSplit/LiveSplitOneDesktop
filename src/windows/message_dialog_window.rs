@@ -25,9 +25,9 @@ use livesplit_gui::{
 };
 use std::borrow::Cow;
 
-pub(crate) type MessageDialogWindow = DialogWindow<MessageDialogContent>;
+pub type MessageDialogWindow = DialogWindow<MessageDialogContent>;
 
-pub(crate) struct MessageDialogContent {
+pub struct MessageDialogContent {
     title: String,
     buttons: Vec<DialogButtonConfig>,
     default_button: usize,
@@ -166,7 +166,7 @@ impl DialogContent for MessageDialogContent {
 }
 
 #[derive(Clone)]
-pub(crate) struct DialogButtonAction {
+pub struct DialogButtonAction {
     index: usize,
     label: DialogButtonLabel,
     // Live labels must not rebuild the scaffold and discard its focus state.

@@ -7,17 +7,14 @@
 use super::*;
 use livesplit_gui::FrameRequest;
 
-pub(in crate::windows) struct ToggleVisibility<Message> {
+pub struct ToggleVisibility<Message> {
     visible: ToggleHandle,
     child: Box<dyn Widget<Message>>,
     visible_value: bool,
 }
 
 impl<Message> ToggleVisibility<Message> {
-    pub(in crate::windows) fn new(
-        child: impl Widget<Message> + 'static,
-        visible: ToggleHandle,
-    ) -> Self {
+    pub fn new(child: impl Widget<Message> + 'static, visible: ToggleHandle) -> Self {
         Self {
             visible,
             child: Box::new(child),
@@ -26,7 +23,7 @@ impl<Message> ToggleVisibility<Message> {
     }
 
     /// Show a dependent hint only when the control differs from its active value.
-    pub(in crate::windows) fn when_value(mut self, value: bool) -> Self {
+    pub fn when_value(mut self, value: bool) -> Self {
         self.visible_value = value;
         self
     }

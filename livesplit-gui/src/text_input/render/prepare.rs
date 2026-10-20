@@ -32,53 +32,53 @@ const SPIN_BUTTON_GAP: f32 = 6.0;
 const SUGGESTION_BUTTON_GAP: f32 = 6.0;
 const MIN_CONTROL_WIDTH: f32 = 16.0;
 
-pub(super) struct PositionedParagraph {
-    pub(super) paragraph: Paragraph,
-    pub(super) origin: Point,
+pub(crate) struct PositionedParagraph {
+    pub(crate) paragraph: Paragraph,
+    pub(crate) origin: Point,
 }
 
-pub(super) struct ShapedText {
-    pub(super) paragraph: Paragraph,
-    pub(super) display_text: String,
-    pub(super) selection: Range<usize>,
-    pub(super) active_preedit_range: Option<Range<usize>>,
+pub(crate) struct ShapedText {
+    pub(crate) paragraph: Paragraph,
+    pub(crate) display_text: String,
+    pub(crate) selection: Range<usize>,
+    pub(crate) active_preedit_range: Option<Range<usize>>,
     preedit_display_range: Option<Range<usize>>,
     preedit_cursor_range: Option<Range<usize>>,
 }
 
-pub(super) struct TextGeometry {
-    pub(super) bounds: Rect,
+pub(crate) struct TextGeometry {
+    pub(crate) bounds: Rect,
     visible_bounds: Rect,
-    pub(super) origin: Point,
-    pub(super) secret_line_bounds: Option<Rect>,
-    pub(super) clip: Option<Rect>,
+    pub(crate) origin: Point,
+    pub(crate) secret_line_bounds: Option<Rect>,
+    pub(crate) clip: Option<Rect>,
 }
 
-pub(super) struct Adornments {
-    pub(super) label: Option<PositionedParagraph>,
-    pub(super) trailing_text: Option<PositionedParagraph>,
-    pub(super) spin_buttons: Option<TextInputSpinButtonLayout>,
-    pub(super) suggestion_button: Option<Rect>,
+pub(crate) struct Adornments {
+    pub(crate) label: Option<PositionedParagraph>,
+    pub(crate) trailing_text: Option<PositionedParagraph>,
+    pub(crate) spin_buttons: Option<TextInputSpinButtonLayout>,
+    pub(crate) suggestion_button: Option<Rect>,
 }
 
-pub(super) enum TextPaint {
+pub(crate) enum TextPaint {
     Text {
         inline_preview: Option<PositionedParagraph>,
     },
     Placeholder(PositionedParagraph),
 }
 
-pub(super) struct PreparedCaret {
-    pub(super) area: ImeCursorArea,
-    pub(super) visible_rect: Option<Rect>,
+pub(crate) struct PreparedCaret {
+    pub(crate) area: ImeCursorArea,
+    pub(crate) visible_rect: Option<Rect>,
 }
 
-pub(super) struct PreparedTextInput {
-    pub(super) text: ShapedText,
-    pub(super) geometry: TextGeometry,
-    pub(super) adornments: Adornments,
-    pub(super) paint: TextPaint,
-    pub(super) caret: Option<PreparedCaret>,
+pub(crate) struct PreparedTextInput {
+    pub(crate) text: ShapedText,
+    pub(crate) geometry: TextGeometry,
+    pub(crate) adornments: Adornments,
+    pub(crate) paint: TextPaint,
+    pub(crate) caret: Option<PreparedCaret>,
 }
 
 struct AdornmentLayout {
@@ -87,7 +87,7 @@ struct AdornmentLayout {
     adornments: Adornments,
 }
 
-pub(super) fn prepare(
+pub(crate) fn prepare(
     fonts: &FontContext,
     input: &mut TextInput,
     style: &TextInputStyle,

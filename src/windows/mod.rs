@@ -22,15 +22,15 @@ use livesplit_gui::{
 };
 
 pub use crate::platform::window_icon::with_main_window_icon;
-pub(crate) use about_window::AboutWindow;
-pub(crate) use layout_editor_window::LayoutEditorWindow;
-pub(crate) use main_window::{MainWindow, MainWindowLanguageInputs, finish_file_action};
-pub(crate) use message_dialog_window::MessageDialogWindow;
-pub(crate) use settings_window::{
+pub use about_window::AboutWindow;
+pub use layout_editor_window::LayoutEditorWindow;
+pub use main_window::{MainWindow, MainWindowLanguageInputs, finish_file_action};
+pub use message_dialog_window::MessageDialogWindow;
+pub use settings_window::{
     SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
 };
-pub(crate) use splits_editor_window::{SplitsEditorWindow, SplitsEditorWindowUiInputs};
-pub(crate) use text_prompt_dialog_window::TextPromptDialogWindow;
+pub use splits_editor_window::{SplitsEditorWindow, SplitsEditorWindowUiInputs};
+pub use text_prompt_dialog_window::TextPromptDialogWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);
 pub const SPLITS_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(2);
@@ -48,7 +48,7 @@ pub use crate::window_commands::{
 /// Application definition and fallible, windowless accessibility construction.
 /// Runtime queries and local event results use the shared GUI content contracts;
 /// callers publish the live theme before enumerating native definitions.
-pub(crate) trait WindowContent: livesplit_gui::WindowPresentation {
+pub trait WindowContent: livesplit_gui::WindowPresentation {
     /// Describe the window using the application's live native-theme input.
     /// `None` follows the OS; undecorated content may retain its native default.
     /// Callers resupply the value on enumeration rather than caching a preview.
@@ -62,4 +62,4 @@ pub(crate) trait WindowContent: livesplit_gui::WindowPresentation {
     ) -> GuiResult<AccessibilityTreeState>;
 }
 
-pub(crate) use livesplit_gui::WindowContent as WindowWidget;
+pub use livesplit_gui::WindowContent as WindowWidget;

@@ -17,12 +17,12 @@ use windows_sys::Win32::{Foundation::WAIT_OBJECT_0, System::Threading::WaitForSi
 // Allow scheduler delays on a busy test host while remaining shorter than the
 // native wait watchdog. This is an assertion after Drop returns, not a way to
 // interrupt a stuck destructor, and it is never a frame-pacing interval.
-pub(super) const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
+pub(crate) const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 // A missed cancellation must return a timeout rather than look like success.
 // Five seconds deliberately exceeds the shutdown responsiveness allowance.
-pub(super) const NATIVE_WAIT_WATCHDOG_MS: u32 = 5_000;
+pub(crate) const NATIVE_WAIT_WATCHDOG_MS: u32 = 5_000;
 
-pub(super) struct WorkerExit {
+pub(crate) struct WorkerExit {
     thread: OwnedHandle,
     stop: OwnedHandle,
 }
@@ -34,7 +34,7 @@ impl WorkerExit {
     /// `stop` must be a live, duplicable event handle for the duration of this
     /// call. Its owner must not close it concurrently. The caller retains its
     /// original ownership; this value closes only the independent duplicates.
-    pub(super) unsafe fn capture(thread: &JoinHandle<()>, stop: RawHandle) -> io::Result<Self> {
+    pub(crate) unsafe fn capture(thread: &JoinHandle<()>, stop: RawHandle) -> io::Result<Self> {
         let thread = thread.as_handle().try_clone_to_owned()?;
         // SAFETY: The caller guarantees that the event remains valid throughout
         // this borrow and duplication. No borrowed handle escapes this call.
@@ -46,7 +46,7 @@ impl WorkerExit {
     ///
     /// The duplicates never signal cancellation themselves. A zero-time thread
     /// wait after Drop detects incomplete teardown without waiting on its behalf.
-    pub(super) fn assert_shutdown(self, shutdown: impl FnOnce()) {
+    pub(crate) fn assert_shutdown(self, shutdown: impl FnOnce()) {
         let start = Instant::now();
         shutdown();
         assert!(

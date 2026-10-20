@@ -12,8 +12,8 @@ use livesplit_gui::{
 };
 
 // A logical viewport large enough for both table rows, including image options.
-pub(super) const WIDTH: i32 = 480;
-pub(super) const HEIGHT: i32 = 300;
+pub const WIDTH: i32 = 480;
+pub const HEIGHT: i32 = 300;
 // Packed RGBA readback excludes native N32 byte order and row padding.
 const PIXEL_BYTES: usize = 4;
 const ROW_BYTES: usize = WIDTH as usize * PIXEL_BYTES;
@@ -45,7 +45,7 @@ fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     pixels
 }
 
-pub(super) fn paint(widget: &mut impl Widget<()>, fonts: &FontContext, rect: Rect) -> Vec<u8> {
+pub fn paint(widget: &mut impl Widget<()>, fonts: &FontContext, rect: Rect) -> Vec<u8> {
     widget.layout(fonts, rect).expect("CPU controls lay out");
     rasterize(|canvas| {
         widget

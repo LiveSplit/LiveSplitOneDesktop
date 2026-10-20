@@ -32,7 +32,7 @@ pub(crate) struct PopupPaintInputs<'a> {
 /// callback does not dismiss anything: the owner retains its explicit policy for
 /// simple popups, while menus report their own local hierarchy intent. IME is
 /// disabled unless the content exposes an editor and its cursor geometry.
-pub(super) trait PopupContent {
+pub(crate) trait PopupContent {
     /// Requested logical extent, preserving each content's minimum-size rules.
     fn logical_size(&self) -> LogicalSize<f64>;
 

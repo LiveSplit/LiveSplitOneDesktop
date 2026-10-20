@@ -11,7 +11,7 @@ use livesplit_core::auto_splitting::settings::{
     Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue,
 };
 
-pub(super) fn auto_splitter_file_setting_display_value(
+pub fn auto_splitter_file_setting_display_value(
     value: Option<&AutoSplitterSettingValue>,
 ) -> String {
     let Some(value) = value.and_then(AutoSplitterSettingValue::as_string) else {
@@ -24,7 +24,7 @@ pub(super) fn auto_splitter_file_setting_display_value(
         .into_owned()
 }
 
-pub(super) fn auto_splitter_file_setting_value(text: &str) -> AutoSplitterSettingValue {
+pub fn auto_splitter_file_setting_value(text: &str) -> AutoSplitterSettingValue {
     let text = text.trim();
     let path = PathBuf::from(text);
     let value = wasi_path::from_native(&path)
@@ -32,7 +32,7 @@ pub(super) fn auto_splitter_file_setting_value(text: &str) -> AutoSplitterSettin
     AutoSplitterSettingValue::String(value.into())
 }
 
-pub(super) fn explicit_auto_splitter_bool_setting_change(
+pub fn explicit_auto_splitter_bool_setting_change(
     stored_value: Option<&AutoSplitterSettingValue>,
     default_value: bool,
     next_value: bool,
@@ -48,7 +48,7 @@ pub(super) fn explicit_auto_splitter_bool_setting_change(
     (next_value != current_value).then_some(AutoSplitterSettingValue::Bool(next_value))
 }
 
-pub(super) fn reset_auto_splitter_settings_map(
+pub fn reset_auto_splitter_settings_map(
     current: &AutoSplitterSettingsMap,
 ) -> Option<AutoSplitterSettingsMap> {
     // Avoid publishing a new empty map when the component is already using
@@ -58,7 +58,7 @@ pub(super) fn reset_auto_splitter_settings_map(
     (!current.is_empty()).then(AutoSplitterSettingsMap::new)
 }
 
-pub(super) fn explicit_auto_splitter_text_setting_change(
+pub fn explicit_auto_splitter_text_setting_change(
     stored: Option<&AutoSplitterSettingValue>,
     default: &str,
     text: String,

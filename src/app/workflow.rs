@@ -29,7 +29,7 @@ impl LiveSplitOne {
             .unwrap_or_default()
     }
 
-    pub(super) fn perform_main_window_action(&mut self, action: MainWindowAction) -> bool {
+    pub fn perform_main_window_action(&mut self, action: MainWindowAction) -> bool {
         let result = self
             .main_window
             .as_mut()
@@ -124,7 +124,7 @@ impl LiveSplitOne {
         );
     }
 
-    pub(super) fn begin_main_window_workflow(&mut self, workflow: MainWindowWorkflow) {
+    pub fn begin_main_window_workflow(&mut self, workflow: MainWindowWorkflow) {
         let step = workflow.begin(None, self.main_window_dialog_state());
         self.continue_main_window_workflow(MainWindowWorkflowResponse {
             step,
@@ -132,7 +132,7 @@ impl LiveSplitOne {
         });
     }
 
-    pub(super) fn begin_main_window_reset(
+    pub fn begin_main_window_reset(
         &mut self,
         update_times: Option<bool>,
         completion: ResetRequestCompletion,
@@ -144,7 +144,7 @@ impl LiveSplitOne {
         });
     }
 
-    pub(super) fn continue_main_window_workflow(&mut self, response: MainWindowWorkflowResponse) {
+    pub fn continue_main_window_workflow(&mut self, response: MainWindowWorkflowResponse) {
         let MainWindowWorkflowResponse {
             mut step,
             reset_completion,

@@ -36,7 +36,7 @@ use crate::{
 };
 
 impl AutoSplitterEdit<'_> {
-    pub(in crate::windows::splits_editor_window) fn choose_auto_splitter(&mut self) -> bool {
+    pub fn choose_auto_splitter(&mut self) -> bool {
         let dialog = auto_splitter_file_dialog_with_initial_path(
             rfd::FileDialog::new()
                 .set_title(self.resolve(Label::ChooseAutoSplitterTitle))
@@ -53,9 +53,7 @@ impl AutoSplitterEdit<'_> {
         true
     }
 
-    pub(in crate::windows::splits_editor_window) fn sync_auto_splitter_selected_path(
-        &mut self,
-    ) -> bool {
+    pub fn sync_auto_splitter_selected_path(&mut self) -> bool {
         let selected_path = self.selected_auto_splitter_path();
         let changed = self.state.auto_splitter_settings.selected_path != selected_path;
         if !changed {
@@ -103,7 +101,7 @@ impl AutoSplitterEdit<'_> {
     /// Deliver a manual path edit once its quiet period has elapsed. The only
     /// retained state is the real scheduling deadline, not an undelivered result:
     /// native picker/catalog selections cancel it and return their own command.
-    pub(in crate::windows::splits_editor_window) fn auto_splitter_path_edit_command(
+    pub fn auto_splitter_path_edit_command(
         &mut self,
         now: Instant,
     ) -> Option<crate::window_commands::SplitsEditorWindowCommand> {
@@ -123,9 +121,7 @@ impl AutoSplitterEdit<'_> {
         )
     }
 
-    pub(in crate::windows::splits_editor_window) fn sync_auto_splitter_settings_from_runtime(
-        &mut self,
-    ) -> AutoSplitterSettingsSyncResult {
+    pub fn sync_auto_splitter_settings_from_runtime(&mut self) -> AutoSplitterSettingsSyncResult {
         let Some(settings_widgets) = self.state.active_auto_splitting_runtime.settings_widgets()
         else {
             let structure_changed = !self
@@ -235,7 +231,7 @@ impl AutoSplitterEdit<'_> {
         }
     }
 
-    pub(in crate::windows::splits_editor_window) fn apply_live_auto_splitter_selection(
+    pub fn apply_live_auto_splitter_selection(
         &mut self,
         auto_splitter_path: Option<PathBuf>,
     ) -> bool {
@@ -260,9 +256,7 @@ impl AutoSplitterEdit<'_> {
         runtime_sync.changed()
     }
 
-    pub(in crate::windows::splits_editor_window) fn refresh_auto_splitter_settings_panel(
-        &mut self,
-    ) {
+    pub fn refresh_auto_splitter_settings_panel(&mut self) {
         // Replacement captures the owner's current panel styles. Existing text
         // models retain their own styles and editing history through this call.
         self.state.auto_splitter_settings.settings_panel.set_child(
@@ -275,7 +269,7 @@ impl AutoSplitterEdit<'_> {
         );
     }
 
-    pub(in crate::windows::splits_editor_window) fn apply_active_auto_splitter_setting_change(
+    pub fn apply_active_auto_splitter_setting_change(
         &mut self,
         key: &str,
         value: AutoSplitterSettingValue,
@@ -314,9 +308,7 @@ impl AutoSplitterEdit<'_> {
         true
     }
 
-    pub(in crate::windows::splits_editor_window) fn reset_active_auto_splitter_settings(
-        &mut self,
-    ) -> bool {
+    pub fn reset_active_auto_splitter_settings(&mut self) -> bool {
         // Resetting is intentionally different from assigning each control's
         // current default value. An empty map records that every setting is
         // implicit, so a future version of the auto splitter can change its
@@ -350,9 +342,7 @@ impl AutoSplitterEdit<'_> {
         true
     }
 
-    pub(in crate::windows::splits_editor_window) fn stored_auto_splitter_settings_snapshot(
-        &self,
-    ) -> StoredAutoSplitterSettings {
+    pub fn stored_auto_splitter_settings_snapshot(&self) -> StoredAutoSplitterSettings {
         // The run's script path is the activation switch. Preserve the map when
         // disabling so reactivation can recover settings, but omit the path so
         // saving/reopening these splits cannot silently reactivate the module.
@@ -385,16 +375,11 @@ impl AutoSplitterEdit<'_> {
         stored_settings
     }
 
-    pub(in crate::windows::splits_editor_window) fn apply_auto_splitter_settings_to_run(
-        &self,
-        run: &mut Run,
-    ) {
+    pub fn apply_auto_splitter_settings_to_run(&self, run: &mut Run) {
         run.set_stored_auto_splitter_settings(&self.stored_auto_splitter_settings_snapshot());
     }
 
-    pub(in crate::windows::splits_editor_window) fn sync_stored_auto_splitter_settings_to_run(
-        &self,
-    ) {
+    pub fn sync_stored_auto_splitter_settings_to_run(&self) {
         let mut timer = self
             .state
             .timer
@@ -408,9 +393,7 @@ impl AutoSplitterEdit<'_> {
         }
     }
 
-    pub(in crate::windows::splits_editor_window) fn sync_auto_splitter_settings_from_controls(
-        &mut self,
-    ) -> bool {
+    pub fn sync_auto_splitter_settings_from_controls(&mut self) -> bool {
         let mut pending_change: Option<(String, AutoSplitterSettingValue)> = None;
 
         for binding in &self.state.auto_splitter_settings.bindings {
@@ -498,18 +481,13 @@ impl AutoSplitterEdit<'_> {
         self.apply_active_auto_splitter_setting_change(&key, value)
     }
 
-    pub(in crate::windows::splits_editor_window) fn selected_auto_splitter_path(
-        &self,
-    ) -> Option<PathBuf> {
+    pub fn selected_auto_splitter_path(&self) -> Option<PathBuf> {
         let path = self.state.auto_splitter_path.text();
         let path = path.trim();
         (!path.is_empty()).then(|| PathBuf::from(path))
     }
 
-    pub(in crate::windows::splits_editor_window) fn choose_auto_splitter_setting_file(
-        &mut self,
-        key: &str,
-    ) -> bool {
+    pub fn choose_auto_splitter_setting_file(&mut self, key: &str) -> bool {
         let Some(AutoSplitterSettingBinding::FileSelect { filters, handle, .. }) = self.state.auto_splitter_settings
             .bindings
             .iter()
@@ -532,11 +510,7 @@ impl AutoSplitterEdit<'_> {
         true
     }
 
-    pub(in crate::windows::splits_editor_window) fn poll_auto_splitter_settings(
-        &mut self,
-        now: Instant,
-        visible: bool,
-    ) -> bool {
+    pub fn poll_auto_splitter_settings(&mut self, now: Instant, visible: bool) -> bool {
         if !self.state.should_poll_auto_splitter_settings(visible)
             || now < self.state.next_auto_splitter_settings_poll_at
         {

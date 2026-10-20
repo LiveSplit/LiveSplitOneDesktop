@@ -11,7 +11,7 @@ use crate::{
 };
 
 impl LiveSplitOne {
-    pub(super) fn handle_splits_editor_command(&mut self, command: SplitsEditorWindowCommand) {
+    pub fn handle_splits_editor_command(&mut self, command: SplitsEditorWindowCommand) {
         match command {
             SplitsEditorWindowCommand::BeginSumOfBestCleaning => {
                 self.advance_sum_of_best_cleaning(None)

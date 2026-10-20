@@ -17,9 +17,9 @@ use crate::{
 use livesplit_core::Lang;
 
 #[derive(Clone)]
-pub(in crate::windows::splits_editor_window) struct AutoSplitterSettingTextChrome {
-    pub(in crate::windows::splits_editor_window) placeholder: String,
-    pub(in crate::windows::splits_editor_window) style: TextInputStyle,
+pub struct AutoSplitterSettingTextChrome {
+    pub placeholder: String,
+    pub style: TextInputStyle,
 }
 
 impl TextInputChrome for AutoSplitterSettingTextChrome {
@@ -36,7 +36,7 @@ impl TextInputChrome for AutoSplitterSettingTextChrome {
     }
 }
 
-pub(in crate::windows::splits_editor_window) fn auto_splitter_setting_text_input_handle(
+pub fn auto_splitter_setting_text_input_handle(
     text: String,
     lang: Lang,
     appearance: Appearance,
@@ -48,7 +48,7 @@ pub(in crate::windows::splits_editor_window) fn auto_splitter_setting_text_input
     )
 }
 
-pub(in crate::windows::splits_editor_window) fn auto_splitter_compact_text_input_handle(
+pub fn auto_splitter_compact_text_input_handle(
     placeholder: impl Into<String>,
     text: String,
     appearance: Appearance,

@@ -10,7 +10,7 @@
 use super::super::Runner;
 
 impl<A> Runner<A> {
-    pub(super) fn release_surfaces(&mut self) {
+    pub(crate) fn release_surfaces(&mut self) {
         self.windows.clear(|| self.popups.teardown());
     }
 }

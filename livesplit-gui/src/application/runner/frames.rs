@@ -15,19 +15,19 @@ use winit::{dpi::LogicalSize, window::WindowId};
 use super::super::{Application, GuiResult, Runner, WindowKey};
 
 impl<A: Application> Runner<A> {
-    pub(super) fn request_window_redraw(&self, key: WindowKey) {
+    pub(crate) fn request_window_redraw(&self, key: WindowKey) {
         if let Some(window) = self.windows.get(&key) {
             window.request_redraw();
         }
     }
 
-    pub(super) fn request_popup_redraw(&self, window_id: WindowId) {
+    pub(crate) fn request_popup_redraw(&self, window_id: WindowId) {
         if let Some(popup) = self.popups.iter().find(|popup| popup.id() == window_id) {
             popup.window_state.request_redraw();
         }
     }
 
-    pub(super) fn request_any_window_redraw_by_id(&self, window_id: WindowId) {
+    pub(crate) fn request_any_window_redraw_by_id(&self, window_id: WindowId) {
         if let Some(key) = self.windows.key_for_native(window_id) {
             self.request_window_redraw(key);
         } else {
@@ -35,7 +35,7 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    pub(super) fn request_all_window_redraws(&self) {
+    pub(crate) fn request_all_window_redraws(&self) {
         for key in self.windows.keys().copied() {
             self.request_window_redraw(key);
         }
@@ -44,14 +44,14 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    pub(super) fn apply_global_redraw_requests(&mut self) {
+    pub(crate) fn apply_global_redraw_requests(&mut self) {
         let needs_redraw = self.app.take_global_redraw_request();
         if needs_redraw {
             self.request_all_window_redraws();
         }
     }
 
-    pub(super) fn render_window(&mut self, key: WindowKey) -> GuiResult<()> {
+    pub(crate) fn render_window(&mut self, key: WindowKey) -> GuiResult<()> {
         let Some(window) = self.windows.get_mut(&key) else {
             return Ok(());
         };
@@ -150,7 +150,7 @@ impl<A: Application> Runner<A> {
         Ok(true)
     }
 
-    pub(super) fn render_popup(&mut self, window_id: WindowId) -> GuiResult<()> {
+    pub(crate) fn render_popup(&mut self, window_id: WindowId) -> GuiResult<()> {
         let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
             return Ok(());
         };

@@ -42,14 +42,14 @@ struct Shared {
     changed: Condvar,
 }
 
-pub(super) struct FrameWaiter {
+pub(crate) struct FrameWaiter {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl FrameWaiter {
     /// Takes ownership of the handle returned by GetFrameLatencyWaitableObject.
-    pub(super) fn new(latency: HANDLE, wake: WakeHandle) -> GuiResult<Self> {
+    pub(crate) fn new(latency: HANDLE, wake: WakeHandle) -> GuiResult<Self> {
         if latency.is_invalid() {
             return Err(io::Error::other("DXGI did not return a frame-latency handle").into());
         }
@@ -100,7 +100,7 @@ impl FrameWaiter {
         })
     }
 
-    pub(super) fn try_acquire(&self) -> GuiResult<bool> {
+    pub(crate) fn try_acquire(&self) -> GuiResult<bool> {
         let mut state = self.shared.state.lock().unwrap();
         if state.failed {
             return Err(io::Error::other("DXGI frame-ready wait failed").into());

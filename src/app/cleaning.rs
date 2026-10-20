@@ -17,10 +17,7 @@ use crate::{
 };
 
 impl LiveSplitOne {
-    pub(super) fn advance_sum_of_best_cleaning(
-        &mut self,
-        decision: Option<SumOfBestCleaningDecision>,
-    ) {
+    pub fn advance_sum_of_best_cleaning(&mut self, decision: Option<SumOfBestCleaningDecision>) {
         // The Sum of Best cleaner in livesplit-core borrows the editor while it
         // is iterating. Our dialogs are separate OS windows that answer
         // asynchronously, so we intentionally recreate the cleaner after every

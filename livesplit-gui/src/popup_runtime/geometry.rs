@@ -5,6 +5,6 @@
 
 use skia_safe::{Point, Rect};
 
-pub(super) fn rect_contains(rect: Rect, point: Point) -> bool {
+pub(crate) fn rect_contains(rect: Rect, point: Point) -> bool {
     point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
 }

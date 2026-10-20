@@ -4,8 +4,8 @@
 //! Callers keep window/presentation operations on the UI thread and preserve the
 //! native owners' documented cancellation, join and destruction order.
 
-pub(super) mod frame_scheduler;
+pub(crate) mod frame_scheduler;
 mod handle;
-pub(super) mod popup;
+pub(crate) mod popup;
 pub(crate) mod present;
-pub(super) mod window;
+pub(crate) mod window;

@@ -21,7 +21,7 @@ use crate::{
 use skia_safe::Rect;
 
 #[derive(Default)]
-pub(super) struct ChildEventRouter {
+pub(crate) struct ChildEventRouter {
     modifiers: ModifiersState,
 }
 
@@ -30,7 +30,7 @@ impl ChildEventRouter {
     /// Modifier events still reach every child; only pressed Tab traverses, and
     /// ordinary keyboard events go to the first focused child. Pointer refresh
     /// remains a broadcast so layout changes update every child's hover state.
-    pub(super) fn dispatch<Message>(
+    pub(crate) fn dispatch<Message>(
         &mut self,
         children: &mut [Box<dyn Widget<Message>>],
         event: WidgetEvent<'_>,
@@ -72,11 +72,11 @@ impl ChildEventRouter {
     }
 }
 
-pub(super) fn has_focus_in_children<Message>(children: &[Box<dyn Widget<Message>>]) -> bool {
+pub(crate) fn has_focus_in_children<Message>(children: &[Box<dyn Widget<Message>>]) -> bool {
     children.iter().any(|child| child.has_focus())
 }
 
-pub(super) fn frame_request_in_children<Message>(
+pub(crate) fn frame_request_in_children<Message>(
     children: &[Box<dyn Widget<Message>>],
 ) -> FrameRequest {
     // Animation and the earliest independent deadline both survive aggregation.
@@ -86,23 +86,23 @@ pub(super) fn frame_request_in_children<Message>(
         .fold(FrameRequest::default(), FrameRequest::merge)
 }
 
-pub(super) fn ime_allowed_in_children<Message>(children: &[Box<dyn Widget<Message>>]) -> bool {
+pub(crate) fn ime_allowed_in_children<Message>(children: &[Box<dyn Widget<Message>>]) -> bool {
     children.iter().any(|child| child.ime_allowed())
 }
 
-pub(super) fn ime_cursor_area_in_children<Message>(
+pub(crate) fn ime_cursor_area_in_children<Message>(
     children: &[Box<dyn Widget<Message>>],
 ) -> Option<ImeCursorArea> {
     children.iter().find_map(|child| child.ime_cursor_area())
 }
 
-pub(super) fn focused_rect_in_children<Message>(
+pub(crate) fn focused_rect_in_children<Message>(
     children: &[Box<dyn Widget<Message>>],
 ) -> Option<Rect> {
     children.iter().find_map(|child| child.focused_rect())
 }
 
-pub(super) fn cursor_icon_in_children<Message>(
+pub(crate) fn cursor_icon_in_children<Message>(
     children: &[Box<dyn Widget<Message>>],
 ) -> CursorIcon {
     children
@@ -114,7 +114,7 @@ pub(super) fn cursor_icon_in_children<Message>(
         .unwrap_or(CursorIcon::Default)
 }
 
-pub(super) fn append_accessibility_children<Message>(
+pub(crate) fn append_accessibility_children<Message>(
     children: &[Box<dyn Widget<Message>>],
     builder: &mut AccessibilityBuilder,
     path: &mut Vec<usize>,
@@ -127,7 +127,7 @@ pub(super) fn append_accessibility_children<Message>(
     }
 }
 
-pub(super) fn route_accessibility_action<Message>(
+pub(crate) fn route_accessibility_action<Message>(
     children: &mut [Box<dyn Widget<Message>>],
     path: &[usize],
     request: &ActionRequest,
@@ -149,7 +149,7 @@ pub(super) fn route_accessibility_action<Message>(
     child.handle_accessibility_action(rest, request)
 }
 
-pub(super) fn dispatch_keyboard_to_focused_child<Message>(
+pub(crate) fn dispatch_keyboard_to_focused_child<Message>(
     children: &mut [Box<dyn Widget<Message>>],
     event: WidgetEvent<'_>,
 ) -> WidgetUpdate<Message> {
@@ -161,7 +161,7 @@ pub(super) fn dispatch_keyboard_to_focused_child<Message>(
     WidgetUpdate::none()
 }
 
-pub(super) fn dispatch_mouse_input_to_children<Message>(
+pub(crate) fn dispatch_mouse_input_to_children<Message>(
     children: &mut [Box<dyn Widget<Message>>],
     event: WidgetEvent<'_>,
     state: winit::event::ElementState,
@@ -180,7 +180,7 @@ pub(super) fn dispatch_mouse_input_to_children<Message>(
     update
 }
 
-pub(super) fn dispatch_focus_to_children<Message>(
+pub(crate) fn dispatch_focus_to_children<Message>(
     children: &mut [Box<dyn Widget<Message>>],
     focused: bool,
 ) -> bool {
@@ -191,7 +191,7 @@ pub(super) fn dispatch_focus_to_children<Message>(
     }
 }
 
-pub(super) fn clear_focus_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
+pub(crate) fn clear_focus_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
     let mut changed = false;
     for child in children {
         if child.has_focus() {
@@ -201,7 +201,7 @@ pub(super) fn clear_focus_in_children<Message>(children: &mut [Box<dyn Widget<Me
     changed
 }
 
-pub(super) fn focus_first_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
+pub(crate) fn focus_first_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
     for child in children {
         if child.focus_first() {
             return true;
@@ -210,7 +210,7 @@ pub(super) fn focus_first_in_children<Message>(children: &mut [Box<dyn Widget<Me
     false
 }
 
-pub(super) fn focus_last_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
+pub(crate) fn focus_last_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
     for child in children.iter_mut().rev() {
         if child.focus_last() {
             return true;
@@ -231,7 +231,7 @@ fn advance_focus<Message>(children: &mut [Box<dyn Widget<Message>>], backwards: 
     }
 }
 
-pub(super) fn advance_focus_in_children<Message>(
+pub(crate) fn advance_focus_in_children<Message>(
     children: &mut [Box<dyn Widget<Message>>],
     backwards: bool,
 ) -> bool {
@@ -265,7 +265,7 @@ pub(super) fn advance_focus_in_children<Message>(
     false
 }
 
-pub(super) fn should_dispatch_tab_to_focused_child<Message>(
+pub(crate) fn should_dispatch_tab_to_focused_child<Message>(
     children: &[Box<dyn Widget<Message>>],
     backwards: bool,
 ) -> bool {
@@ -275,7 +275,7 @@ pub(super) fn should_dispatch_tab_to_focused_child<Message>(
         .is_some_and(|child| child.should_dispatch_tab_to_focused_child(backwards))
 }
 
-pub(super) fn handle_tab_key<Message>(
+pub(crate) fn handle_tab_key<Message>(
     children: &mut [Box<dyn Widget<Message>>],
     event: WidgetEvent<'_>,
     backwards: bool,

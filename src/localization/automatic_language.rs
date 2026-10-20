@@ -15,25 +15,25 @@ type LanguageDetector = Box<dyn FnOnce() -> Lang>;
 /// The detector runs at most once and is released after initialization. Cached
 /// resolution and cloning allocate nothing and never invoke a dynamic callback.
 #[derive(Clone)]
-pub(crate) struct AutomaticLanguage(Rc<LazyCell<Lang, LanguageDetector>>);
+pub struct AutomaticLanguage(Rc<LazyCell<Lang, LanguageDetector>>);
 
 impl AutomaticLanguage {
     /// Supply a non-reentrant detector that does not resolve this same provider.
     /// Production observation belongs to the platform adapter and runs on the UI
     /// thread; detector panics retain LazyCell's poisoning contract.
-    pub(crate) fn new(detect: impl FnOnce() -> Lang + 'static) -> Self {
+    pub fn new(detect: impl FnOnce() -> Lang + 'static) -> Self {
         Self(Rc::new(LazyCell::new(Box::new(detect))))
     }
 
     /// Resolve a selection without changing its Automatic/explicit identity.
-    pub(crate) fn resolve(&self, selected: Option<Lang>) -> Lang {
+    pub fn resolve(&self, selected: Option<Lang>) -> Lang {
         selected.unwrap_or_else(|| *LazyCell::force(&self.0))
     }
 }
 
 /// Preserve the locale parser and the missing-observation English default.
 /// Unknown locale handling belongs to core's parser, without extra normalization.
-pub(crate) fn language_from_locale(locale: Option<&str>) -> Lang {
+pub fn language_from_locale(locale: Option<&str>) -> Lang {
     locale.map(Lang::parse_locale).unwrap_or(Lang::English)
 }
 

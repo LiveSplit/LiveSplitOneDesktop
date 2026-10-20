@@ -31,7 +31,7 @@ pub enum MessageDialogKind {
 
 /// Requests produced by Settings; preview does not persist the supplied choices.
 #[derive(Clone)]
-pub(crate) enum SettingsWindowCommand {
+pub enum SettingsWindowCommand {
     PreviewUiPreferences {
         lang: Option<Lang>,
         theme: ThemePreference,
@@ -55,7 +55,7 @@ pub(crate) enum SettingsWindowCommand {
 
 /// Requests produced by the layout editor; close explicitly commits or discards.
 #[derive(Clone)]
-pub(crate) enum LayoutEditorWindowCommand {
+pub enum LayoutEditorWindowCommand {
     Close {
         apply: bool,
     },
@@ -68,7 +68,7 @@ pub(crate) enum LayoutEditorWindowCommand {
 
 /// About content may dismiss itself without choosing another window's key.
 #[derive(Clone)]
-pub(crate) enum AboutWindowCommand {
+pub enum AboutWindowCommand {
     Close,
 }
 
@@ -91,8 +91,8 @@ pub enum MainWindowAction {
 /// echo this value after closing, without resolving completion or doing I/O.
 #[derive(Clone)]
 pub struct MainWindowWorkflowResponse {
-    pub(crate) step: WorkflowStep,
-    pub(crate) reset_completion: Option<ResetRequestCompletion>,
+    pub step: WorkflowStep,
+    pub reset_completion: Option<ResetRequestCompletion>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -159,7 +159,7 @@ pub struct TextPromptDialogConfig {
 /// Auxiliary content that the main-window menu may open.
 /// An arbitrary logical key is not a valid menu destination.
 #[derive(Clone, Copy)]
-pub(crate) enum AuxiliaryWindow {
+pub enum AuxiliaryWindow {
     SplitsEditor,
     LayoutEditor,
     Settings,
@@ -168,7 +168,7 @@ pub(crate) enum AuxiliaryWindow {
 
 /// Main-window requests that require application-owned windows or workflows.
 #[derive(Clone)]
-pub(crate) enum MainWindowCommand {
+pub enum MainWindowCommand {
     OpenWindow(AuxiliaryWindow),
     BeginWorkflow(MainWindowWorkflow),
     OpenMessageDialog {
@@ -181,7 +181,7 @@ pub(crate) enum MainWindowCommand {
 /// Splits-editor effects; applying always carries a run and cancelling never does.
 /// Live auto-splitter selection is previewed independently of these commands.
 #[derive(Clone)]
-pub(crate) enum SplitsEditorWindowCommand {
+pub enum SplitsEditorWindowCommand {
     OpenMessageDialog {
         title: String,
         description: String,
@@ -213,7 +213,7 @@ pub enum DialogContinuation {
 /// Close this dialog before applying its optional workflow response. The producer
 /// must supply its own dynamic key; native event identity is checked by the runtime.
 #[derive(Clone)]
-pub(crate) struct MessageDialogCommand {
+pub struct MessageDialogCommand {
     pub dialog: WindowKey,
     pub next: Option<DialogContinuation>,
 }
@@ -221,7 +221,7 @@ pub(crate) struct MessageDialogCommand {
 /// Text-prompt submission retains its dialog until validation succeeds. A failure
 /// may open a child error dialog, while Close discards the unsubmitted text.
 #[derive(Clone)]
-pub(crate) enum TextPromptCommand {
+pub enum TextPromptCommand {
     Submit {
         dialog: WindowKey,
         submit: TextPromptSubmit,

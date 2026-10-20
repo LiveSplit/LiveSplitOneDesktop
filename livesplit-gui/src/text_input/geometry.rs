@@ -16,9 +16,9 @@ use super::{
 
 // Logical pixels between an internal label and the editable row. Measurement and
 // preparation share this gap so the reported height agrees with actual placement.
-pub(super) const LABEL_TO_TEXT_GAP: f32 = 10.0;
+pub(crate) const LABEL_TO_TEXT_GAP: f32 = 10.0;
 
-pub(super) fn align_secret_editing_rect(mut rect: Rect, secret_line_bounds: Option<Rect>) -> Rect {
+pub(crate) fn align_secret_editing_rect(mut rect: Rect, secret_line_bounds: Option<Rect>) -> Rect {
     if let Some(bounds) = secret_line_bounds {
         rect.top = bounds.top;
         rect.bottom = bounds.bottom;
@@ -26,7 +26,7 @@ pub(super) fn align_secret_editing_rect(mut rect: Rect, secret_line_bounds: Opti
     rect
 }
 
-pub(super) fn secret_text_origin_y(paragraph: &mut Paragraph, text_bounds: Rect) -> f32 {
+pub(crate) fn secret_text_origin_y(paragraph: &mut Paragraph, text_bounds: Rect) -> f32 {
     // A circle is positioned relative to the font's baseline, not the center
     // of its line box. Center its actual ink instead of adding a fixed offset:
     // shaping may choose a fallback font with different metrics. Every mask
@@ -59,7 +59,7 @@ pub(super) fn secret_text_origin_y(paragraph: &mut Paragraph, text_bounds: Rect)
     circle_center.map_or(text_bounds.top, |center| text_bounds.center_y() - center)
 }
 
-pub(super) fn caret_rect_for_display(
+pub(crate) fn caret_rect_for_display(
     paragraph: &Paragraph,
     display_text: &str,
     display_index: usize,
@@ -123,7 +123,7 @@ fn is_single_grapheme_range(text: &str, range: &std::ops::Range<usize>) -> bool 
     next_grapheme_boundary(text, range.start) == range.end
 }
 
-pub(super) fn caret_rect_for_range(
+pub(crate) fn caret_rect_for_range(
     paragraph: &Paragraph,
     display_text: &str,
     preedit_range: Option<std::ops::Range<usize>>,
@@ -162,7 +162,7 @@ pub(super) fn caret_rect_for_range(
     )
 }
 
-pub(super) fn aligned_single_line_text_x(
+pub(crate) fn aligned_single_line_text_x(
     text_bounds: Rect,
     visible_text_bounds: Rect,
     paragraph_width: f32,
@@ -186,11 +186,11 @@ pub(super) fn aligned_single_line_text_x(
     }
 }
 
-pub(super) fn offset_rect(rect: Rect, dx: f32, dy: f32) -> Rect {
+pub(crate) fn offset_rect(rect: Rect, dx: f32, dy: f32) -> Rect {
     Rect::from_xywh(rect.left + dx, rect.top + dy, rect.width(), rect.height())
 }
 
-pub(super) fn snap_caret_rect_horizontally(rect: Rect) -> Rect {
+pub(crate) fn snap_caret_rect_horizontally(rect: Rect) -> Rect {
     Rect::from_xywh(
         rect.left.round(),
         rect.top,
@@ -199,7 +199,7 @@ pub(super) fn snap_caret_rect_horizontally(rect: Rect) -> Rect {
     )
 }
 
-pub(super) fn sanitized_paragraph_width(width: f32) -> f32 {
+pub(crate) fn sanitized_paragraph_width(width: f32) -> f32 {
     if width.is_finite() {
         width.max(0.0)
     } else {

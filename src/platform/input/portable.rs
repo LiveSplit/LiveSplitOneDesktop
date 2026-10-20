@@ -9,23 +9,23 @@ use livesplit_core::hotkey::Hotkey;
 use super::GlobalHotkeyMode;
 
 #[derive(Default)]
-pub(crate) struct HotkeyFocus;
+pub struct HotkeyFocus;
 
 impl HotkeyFocus {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self
     }
 
-    pub(crate) fn set_focus(&mut self, _focused: bool, _change: impl FnOnce(GlobalHotkeyMode)) {}
+    pub fn set_focus(&mut self, _focused: bool, _change: impl FnOnce(GlobalHotkeyMode)) {}
 
-    pub(crate) fn context_menu_opened(&self, _opened: bool, _suppression: &mut bool) {}
+    pub fn context_menu_opened(&self, _opened: bool, _suppression: &mut bool) {}
 }
 
-pub(crate) fn should_ignore_focus_event(_focused: bool, _suppression: bool) -> bool {
+pub fn should_ignore_focus_event(_focused: bool, _suppression: bool) -> bool {
     false
 }
 
-pub(crate) fn focused_hotkey(
+pub fn focused_hotkey(
     _global_active: impl FnOnce() -> bool,
     _resolve: impl FnOnce() -> Option<Hotkey>,
 ) -> Option<Hotkey> {

@@ -37,7 +37,7 @@ use crate::platform::window::{
 };
 
 impl<A: Application> Runner<A> {
-    pub(super) fn sync_windows(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<()> {
+    pub(crate) fn sync_windows(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<()> {
         let desired_windows = self.app.windows();
         let desired_keys = desired_windows
             .iter()
@@ -232,7 +232,7 @@ impl<A: Application> Runner<A> {
             .map(|window| window.window.clone())
     }
 
-    pub(super) fn sync_ime_allowed_for(&mut self, key: WindowKey) {
+    pub(crate) fn sync_ime_allowed_for(&mut self, key: WindowKey) {
         let ime_allowed = content_dispatch::ime_allowed(&self.app, key);
         let hint = content_dispatch::ime_cursor_area(&self.app, key)
             .map_or(ImeHint::NONE, |area| area.hint);
@@ -242,7 +242,7 @@ impl<A: Application> Runner<A> {
         window.sync_ime_allowed(ime_allowed, hint);
     }
 
-    pub(super) fn sync_ime_cursor_area_for(&mut self, key: WindowKey) {
+    pub(crate) fn sync_ime_cursor_area_for(&mut self, key: WindowKey) {
         let Some(window) = self.windows.get_mut(&key) else {
             return;
         };
@@ -251,14 +251,14 @@ impl<A: Application> Runner<A> {
         window.sync_ime_cursor_area(area);
     }
 
-    pub(super) fn sync_cursor_icon_for(&mut self, key: WindowKey) {
+    pub(crate) fn sync_cursor_icon_for(&mut self, key: WindowKey) {
         let cursor_icon = content_dispatch::cursor_icon(&self.app, key);
         if let Some(window) = self.windows.get_mut(&key) {
             window.sync_cursor_icon(cursor_icon);
         }
     }
 
-    pub(super) fn sync_accessibility_for(&mut self, key: WindowKey) {
+    pub(crate) fn sync_accessibility_for(&mut self, key: WindowKey) {
         let Some(window) = self.windows.get_mut(&key) else {
             return;
         };
@@ -291,7 +291,7 @@ impl<A: Application> Runner<A> {
         accessibility.adapter.update_if_active(|| tree_update);
     }
 
-    pub(super) fn handle_window_event(
+    pub(crate) fn handle_window_event(
         &mut self,
         event_loop: &dyn ActiveEventLoop,
         key: WindowKey,

@@ -22,7 +22,7 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-pub(super) enum FlexKind {
+pub(crate) enum FlexKind {
     Column {
         spacing: f32,
     },
@@ -51,7 +51,7 @@ enum FlexLayoutKindKey {
 }
 
 #[derive(Default)]
-pub(super) struct FlexLayoutCache {
+pub(crate) struct FlexLayoutCache {
     inputs: LayoutCache<FlexLayoutKey>,
     child_rects: Vec<Rect>,
 }
@@ -61,7 +61,7 @@ struct FlexLayoutKey {
     child_flex: Vec<FlexProperties>,
 }
 
-pub(super) fn compute_flex_child_rects<'cache, Message>(
+pub(crate) fn compute_flex_child_rects<'cache, Message>(
     cache: &'cache mut FlexLayoutCache,
     children: &mut [Box<dyn Widget<Message>>],
     fonts: &FontContext,

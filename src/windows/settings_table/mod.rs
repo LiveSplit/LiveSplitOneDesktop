@@ -82,26 +82,26 @@ use super::editor_common::TRASH_ICON;
 use dropdown_selection_visibility::DropdownSelectionVisibility;
 use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
 use image_select_button::{ImageSelectButtonHandle, ImageSelectButtonWidget};
-pub(super) use toggle_visibility::ToggleVisibility;
+pub use toggle_visibility::ToggleVisibility;
 use tooltip_label::TooltipLabel;
 
-pub(super) use binding::SettingBinding;
-pub(super) use dropdown::DropdownSettingKind;
+pub use binding::SettingBinding;
+pub use dropdown::DropdownSettingKind;
 use rows::{build_setting_row, empty_setting_value_cell, value_text_style};
-pub(super) use signature::{SettingsPanelSignature, settings_panel_signature};
-pub(super) use text::{SettingTextChrome, TextSettingKind};
+pub use signature::{SettingsPanelSignature, settings_panel_signature};
+pub use text::{SettingTextChrome, TextSettingKind};
 
 /// Explicit outputs of controls that either apply a value or report a chooser
 /// error. The owner supplies the translation into its own command vocabulary.
 /// The callback allocation is bounded to panel construction, never layout/paint.
 #[derive(Clone)]
-pub(super) struct SettingsPanelMessages<Message> {
+pub struct SettingsPanelMessages<Message> {
     apply: Message,
     image_error: std::rc::Rc<dyn Fn(String) -> Message>,
 }
 
 impl<Message> SettingsPanelMessages<Message> {
-    pub(super) fn new(apply: Message, image_error: impl Fn(String) -> Message + 'static) -> Self {
+    pub fn new(apply: Message, image_error: impl Fn(String) -> Message + 'static) -> Self {
         Self {
             apply,
             image_error: std::rc::Rc::new(image_error),
@@ -109,15 +109,15 @@ impl<Message> SettingsPanelMessages<Message> {
     }
 }
 
-pub(super) struct BuiltSettingsPanel<Message> {
-    pub(super) panel: Table<Message>,
-    pub(super) bindings: Vec<SettingBinding>,
+pub struct BuiltSettingsPanel<Message> {
+    pub panel: Table<Message>,
+    pub bindings: Vec<SettingBinding>,
 }
 
 /// Row styles are snapshots, while custom buttons already observe live colors.
 /// Keep both inputs explicit so a row rebuild cannot freeze those buttons or make
 /// cached controls change during painting. This borrows no window or runtime.
-pub(super) struct SettingsPanelAppearance<'a> {
+pub struct SettingsPanelAppearance<'a> {
     captured: Appearance,
     live: &'a AppearanceHandle,
 }
@@ -125,7 +125,7 @@ pub(super) struct SettingsPanelAppearance<'a> {
 impl<'a> SettingsPanelAppearance<'a> {
     /// Sample once before row construction; readers cloned into live buttons
     /// continue observing their owner independently of this captured value.
-    pub(super) fn capture(live: &'a AppearanceHandle) -> Self {
+    pub fn capture(live: &'a AppearanceHandle) -> Self {
         Self {
             captured: live.get(),
             live,
@@ -133,23 +133,23 @@ impl<'a> SettingsPanelAppearance<'a> {
     }
 }
 
-pub(super) struct SettingsUiContext<'a> {
-    pub(super) popups: &'a livesplit_gui::PopupCommandProducer,
+pub struct SettingsUiContext<'a> {
+    pub popups: &'a livesplit_gui::PopupCommandProducer,
     // Hints intentionally let the setting description ask for richer controls
     // than the raw serialized value alone can describe. Comparison-backed
     // settings need the current run's comparison list from the embedding
     // window, and custom-variable-backed settings need the current run's
     // known custom variable names. The reusable settings table accepts that
     // dynamic data as context.
-    pub(super) comparisons: &'a [String],
-    pub(super) custom_variables: &'a [String],
+    pub comparisons: &'a [String],
+    pub custom_variables: &'a [String],
     // Only font-row construction enumerates families. Borrow the embedding
     // editor's manager without looking up a runtime or scanning on each layout.
-    pub(super) fonts: Option<&'a FontContext>,
+    pub fonts: Option<&'a FontContext>,
 }
 
 impl<'a> SettingsUiContext<'a> {
-    pub(super) fn new(popups: &'a livesplit_gui::PopupCommandProducer) -> Self {
+    pub fn new(popups: &'a livesplit_gui::PopupCommandProducer) -> Self {
         Self {
             popups,
             comparisons: &[],
@@ -159,7 +159,7 @@ impl<'a> SettingsUiContext<'a> {
     }
 }
 
-pub(super) fn build_settings_panel<Message: Clone + 'static>(
+pub fn build_settings_panel<Message: Clone + 'static>(
     description: &SettingsDescription,
     messages: SettingsPanelMessages<Message>,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,

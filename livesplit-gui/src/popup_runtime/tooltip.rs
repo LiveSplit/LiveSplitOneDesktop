@@ -17,8 +17,8 @@ use super::{
 };
 use crate::{GuiResult, widgets::TooltipPopupRequest};
 
-pub(super) struct TooltipPopup {
-    pub(super) request: TooltipPopupRequest,
+pub(crate) struct TooltipPopup {
+    pub(crate) request: TooltipPopupRequest,
 }
 
 impl PopupContent for TooltipPopup {
@@ -59,15 +59,15 @@ impl PopupContent for TooltipPopup {
 }
 
 impl TooltipPopup {
-    pub(super) fn new(request: TooltipPopupRequest) -> Self {
+    pub(crate) fn new(request: TooltipPopupRequest) -> Self {
         Self { request }
     }
 
-    pub(super) fn handle_cursor_moved(&mut self, _position: Point) -> PopupUpdate {
+    pub(crate) fn handle_cursor_moved(&mut self, _position: Point) -> PopupUpdate {
         PopupUpdate::close()
     }
 
-    pub(super) fn handle_mouse_input(
+    pub(crate) fn handle_mouse_input(
         &mut self,
         _state: ElementState,
         _button: MouseButton,
@@ -75,11 +75,11 @@ impl TooltipPopup {
         PopupUpdate::close()
     }
 
-    pub(super) fn handle_keyboard_input(&mut self, _event: &KeyEvent) -> PopupUpdate {
+    pub(crate) fn handle_keyboard_input(&mut self, _event: &KeyEvent) -> PopupUpdate {
         PopupUpdate::none()
     }
 
-    pub(super) fn render(
+    pub(crate) fn render(
         &mut self,
         canvas: &Canvas,
         fonts: &FontContext,
@@ -135,7 +135,7 @@ impl TooltipPopup {
         Ok(())
     }
 
-    pub(super) fn cursor_icon(&self) -> CursorIcon {
+    pub(crate) fn cursor_icon(&self) -> CursorIcon {
         CursorIcon::Default
     }
 }

@@ -13,7 +13,7 @@ use crate::{
     localization::{Label, resolve},
 };
 
-pub(super) fn file_dialog_for_auto_splitter_filters(
+pub fn file_dialog_for_auto_splitter_filters(
     filters: &[AutoSplitterFileFilter],
     current_path: Option<&Path>,
     lang: Lang,
@@ -35,14 +35,14 @@ pub(super) fn file_dialog_for_auto_splitter_filters(
     )
 }
 
-pub(super) fn auto_splitter_file_dialog_with_initial_path(
+pub fn auto_splitter_file_dialog_with_initial_path(
     dialog: rfd::FileDialog,
     current_path: Option<&Path>,
 ) -> rfd::FileDialog {
     file_dialog::with_initial_path(dialog, current_path)
 }
 
-pub(super) fn auto_splitter_filter_extensions(
+pub fn auto_splitter_filter_extensions(
     filter: &AutoSplitterFileFilter,
     lang: Lang,
 ) -> Option<(String, Vec<String>)> {
@@ -91,7 +91,7 @@ fn auto_splitter_filter_extension_from_pattern(pattern: &str) -> Option<String> 
     (extension != "*").then(|| extension.to_owned())
 }
 
-pub(super) fn auto_splitter_name_filter_description(pattern: &str, lang: Lang) -> String {
+pub fn auto_splitter_name_filter_description(pattern: &str, lang: Lang) -> String {
     let mime = pattern.split_whitespace().find_map(|pattern| {
         let (name, extension) = pattern.rsplit_once('.')?;
         if name != "*" || extension.contains('*') {
@@ -125,7 +125,7 @@ pub(super) fn auto_splitter_name_filter_description(pattern: &str, lang: Lang) -
     }
 }
 
-pub(super) fn auto_splitter_mime_description(top: &str, sub: &str, lang: Lang) -> String {
+pub fn auto_splitter_mime_description(top: &str, sub: &str, lang: Lang) -> String {
     let label = match top {
         "image" => Label::Image,
         "audio" => Label::AudioFiles,

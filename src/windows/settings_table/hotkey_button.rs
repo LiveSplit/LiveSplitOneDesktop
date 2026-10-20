@@ -9,12 +9,10 @@
 use super::*;
 
 #[derive(Clone)]
-pub(in crate::windows) struct HotkeyButtonHandle(
-    std::rc::Rc<std::cell::RefCell<HotkeyButtonState>>,
-);
+pub struct HotkeyButtonHandle(std::rc::Rc<std::cell::RefCell<HotkeyButtonState>>);
 
 impl HotkeyButtonHandle {
-    pub(super) fn new(value: Option<Hotkey>, resolver: Option<HotkeyDisplayResolver>) -> Self {
+    pub fn new(value: Option<Hotkey>, resolver: Option<HotkeyDisplayResolver>) -> Self {
         Self(std::rc::Rc::new(std::cell::RefCell::new(
             HotkeyButtonState {
                 value,
@@ -24,11 +22,11 @@ impl HotkeyButtonHandle {
         )))
     }
 
-    pub(super) fn value(&self) -> Option<Hotkey> {
+    pub fn value(&self) -> Option<Hotkey> {
         self.0.borrow().value
     }
 
-    pub(super) fn set_value(&self, value: Option<Hotkey>) -> bool {
+    pub fn set_value(&self, value: Option<Hotkey>) -> bool {
         let mut state = self.0.borrow_mut();
         if state.value == value {
             return false;
@@ -37,11 +35,11 @@ impl HotkeyButtonHandle {
         true
     }
 
-    pub(super) fn recording(&self) -> bool {
+    pub fn recording(&self) -> bool {
         self.0.borrow().recording
     }
 
-    pub(super) fn set_recording(&self, recording: bool) -> bool {
+    pub fn set_recording(&self, recording: bool) -> bool {
         let mut state = self.0.borrow_mut();
         if state.recording == recording {
             return false;
@@ -57,7 +55,7 @@ struct HotkeyButtonState {
     resolver: Option<HotkeyDisplayResolver>,
 }
 
-pub(super) struct HotkeyButtonWidget {
+pub struct HotkeyButtonWidget {
     handle: HotkeyButtonHandle,
     rect: Rect,
     cursor_position: Point,
@@ -69,7 +67,7 @@ impl HotkeyButtonWidget {
     const RECORDING_DOT_DIAMETER: f32 = 14.0;
     const RECORDING_COLOR: Color = Color::from_rgb(255, 0, 0);
 
-    pub(super) fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle) -> Self {
+    pub fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle) -> Self {
         Self {
             handle,
             rect: Rect::new_empty(),
@@ -247,7 +245,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
     }
 }
 
-pub(super) struct HotkeyClearWidget {
+pub struct HotkeyClearWidget {
     handle: HotkeyButtonHandle,
     rect: Rect,
     cursor_position: Point,
@@ -257,7 +255,7 @@ pub(super) struct HotkeyClearWidget {
 impl HotkeyClearWidget {
     const CLEAR_WIDTH: f32 = 20.0;
 
-    pub(super) fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle) -> Self {
+    pub fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle) -> Self {
         Self {
             handle,
             rect: Rect::new_empty(),

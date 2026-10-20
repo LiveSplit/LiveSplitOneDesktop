@@ -56,7 +56,7 @@ pub(crate) fn center_owned_window(window: &dyn Window, owner: &dyn Window) {
     window.set_outer_position(Position::Physical(PhysicalPosition::new(x, y)));
 }
 
-pub(super) fn fallback_surface_screen_position(window: &dyn Window) -> PhysicalPosition<i32> {
+pub(crate) fn fallback_surface_screen_position(window: &dyn Window) -> PhysicalPosition<i32> {
     let surface_position = window.surface_position();
     if let Ok(outer_position) = window.outer_position() {
         PhysicalPosition::new(

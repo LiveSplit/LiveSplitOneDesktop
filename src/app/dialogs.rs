@@ -12,7 +12,7 @@ use crate::windows::{
 };
 
 impl LiveSplitOne {
-    pub(super) fn open_message_dialog(
+    pub fn open_message_dialog(
         &mut self,
         owner: WindowKey,
         title: String,
@@ -43,7 +43,7 @@ impl LiveSplitOne {
         );
     }
 
-    pub(super) fn open_question_dialog(&mut self, owner: WindowKey, config: QuestionDialogConfig) {
+    pub fn open_question_dialog(&mut self, owner: WindowKey, config: QuestionDialogConfig) {
         let title = config.title.clone();
         let description = config.description.clone();
         let config_for_builder = config.clone();
@@ -66,11 +66,7 @@ impl LiveSplitOne {
         );
     }
 
-    pub(super) fn open_text_prompt_dialog(
-        &mut self,
-        owner: WindowKey,
-        config: TextPromptDialogConfig,
-    ) {
+    pub fn open_text_prompt_dialog(&mut self, owner: WindowKey, config: TextPromptDialogConfig) {
         let owner = if self.has_window(owner) {
             owner
         } else if self.main_window.is_some() {

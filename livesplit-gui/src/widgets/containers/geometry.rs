@@ -9,25 +9,25 @@ use skia_safe::{Point, Rect};
 
 use crate::widgets::{Insets, WidgetMeasure};
 
-pub(in crate::widgets) fn rect_contains(rect: Rect, point: Point, hit_slop: f32) -> bool {
+pub(crate) fn rect_contains(rect: Rect, point: Point, hit_slop: f32) -> bool {
     point.x >= rect.left - hit_slop
         && point.x <= rect.right + hit_slop
         && point.y >= rect.top - hit_slop
         && point.y <= rect.bottom + hit_slop
 }
 
-pub(super) fn rect_matches(left: Rect, right: Rect) -> bool {
+pub(crate) fn rect_matches(left: Rect, right: Rect) -> bool {
     left.left.to_bits() == right.left.to_bits()
         && left.top.to_bits() == right.top.to_bits()
         && left.right.to_bits() == right.right.to_bits()
         && left.bottom.to_bits() == right.bottom.to_bits()
 }
 
-pub(super) fn widget_measure_matches(left: WidgetMeasure, right: WidgetMeasure) -> bool {
+pub(crate) fn widget_measure_matches(left: WidgetMeasure, right: WidgetMeasure) -> bool {
     left.width.to_bits() == right.width.to_bits() && left.height.to_bits() == right.height.to_bits()
 }
 
-pub(super) fn inset_rect(rect: Rect, insets: Insets) -> Rect {
+pub(crate) fn inset_rect(rect: Rect, insets: Insets) -> Rect {
     Rect::from_xywh(
         rect.left + insets.left,
         rect.top + insets.top,

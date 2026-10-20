@@ -3,7 +3,7 @@
 //! The caller owns caching and language fallback. This reads but never mutates
 //! the environment, preserving priority, unusable-value skipping and normalization.
 
-pub(crate) fn system_locale() -> Option<String> {
+pub fn system_locale() -> Option<String> {
     use std::env;
 
     ["LC_ALL", "LC_MESSAGES", "LANG"]

@@ -4,7 +4,7 @@
 //! and leaves the child process detached; this module owns no window,
 //! process supervision or application state. macOS keeps its distinct opener.
 
-pub(crate) fn open(url: &str) -> std::io::Result<()> {
+pub fn open(url: &str) -> std::io::Result<()> {
     let command = if cfg!(target_os = "macos") {
         "open"
     } else {

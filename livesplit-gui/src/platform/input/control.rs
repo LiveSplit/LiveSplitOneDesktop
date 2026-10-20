@@ -10,7 +10,7 @@ pub fn command_modifier_active(modifiers: ModifiersState) -> bool {
     modifiers.control_key()
 }
 
-pub(super) fn context_menu_shortcut(key: Key<&str>, modifiers: ModifiersState) -> bool {
+pub(crate) fn context_menu_shortcut(key: Key<&str>, modifiers: ModifiersState) -> bool {
     // Windows and GNOME both specify Menu and Shift+F10 for the focused item:
     // https://support.microsoft.com/en-au/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec
     // https://help.gnome.org/gnome-help/keyboard-nav.html

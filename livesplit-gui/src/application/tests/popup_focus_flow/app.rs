@@ -18,7 +18,7 @@ use winit::{
 
 // One stable logical owner key; physical native IDs are always obtained from
 // actual windows. Its dimensions leave room for both scripted menu entries.
-pub(in crate::application) const OWNER_KEY: WindowKey = WindowKey::new(1);
+pub(crate) const OWNER_KEY: WindowKey = WindowKey::new(1);
 // A distinct logical window keeps the loop alive after accepting OWNER_KEY's close.
 const KEEPALIVE_KEY: WindowKey = WindowKey::new(2);
 const OWNER_SIZE: PhysicalSize<u32> = PhysicalSize::new(240, 200);
@@ -27,7 +27,7 @@ const OWNER_SIZE: PhysicalSize<u32> = PhysicalSize::new(240, 200);
 const OWNER_TITLE: &str = "Popup input fixture";
 
 #[derive(Debug, PartialEq)]
-pub(super) enum Effect {
+pub(crate) enum Effect {
     ContextMenu,
     Focus(bool),
     Keyboard(Key),
@@ -40,19 +40,19 @@ enum Owner {
     Closed,
 }
 
-pub(in crate::application) struct TraceApp {
+pub(crate) struct TraceApp {
     owner: Owner,
     // The lifetime harness keeps an independent ordinary window so accepting the
     // tested owner's close does not exit before native Destroyed observations.
     lifetime_test: bool,
-    pub(super) effects: Vec<Effect>,
-    pub(super) results: Vec<crate::PopupResult>,
-    pub(super) color_target: Option<(crate::PopupSourceId, crate::widgets::ColorPickerHandle)>,
-    pub(super) text_fields: Option<Row<()>>,
+    pub(crate) effects: Vec<Effect>,
+    pub(crate) results: Vec<crate::PopupResult>,
+    pub(crate) color_target: Option<(crate::PopupSourceId, crate::widgets::ColorPickerHandle)>,
+    pub(crate) text_fields: Option<Row<()>>,
 }
 
 impl TraceApp {
-    pub(in crate::application) fn new(lifetime_test: bool) -> Self {
+    pub(crate) fn new(lifetime_test: bool) -> Self {
         Self {
             owner: Owner::Open,
             lifetime_test,
@@ -63,7 +63,7 @@ impl TraceApp {
         }
     }
 
-    pub(in crate::application) fn close_owner(&mut self) {
+    pub(crate) fn close_owner(&mut self) {
         self.owner = Owner::Closed;
     }
 }

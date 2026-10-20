@@ -7,7 +7,7 @@ use crate::localization::{Label, resolve};
 use livesplit_core::Lang;
 
 #[derive(Clone, PartialEq, Eq)]
-pub(in crate::windows::splits_editor_window) enum SegmentCommand {
+pub enum SegmentCommand {
     SelectSegment(usize),
     SelectSegmentAdditionally(usize),
     SelectSegmentRange(usize),
@@ -27,13 +27,13 @@ pub(in crate::windows::splits_editor_window) enum SegmentCommand {
 
 /// A canonical core identity, deliberately separate from a visible table row.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::windows::splits_editor_window) enum EditorRowTarget {
+pub enum EditorRowTarget {
     Segment(usize),
     Group(usize),
 }
 
 impl SegmentCommand {
-    pub(in crate::windows::splits_editor_window) fn label(&self, lang: Lang) -> &'static str {
+    pub fn label(&self, lang: Lang) -> &'static str {
         match self {
             Self::SelectSegment(_) => "",
             Self::SelectSegmentAdditionally(_) => "",

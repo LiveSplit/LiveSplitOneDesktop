@@ -20,7 +20,7 @@ use crate::{
     windows::{editor_common::editor_shell, settings_table::ToggleVisibility},
 };
 
-pub(super) fn settings_window_root(
+pub fn settings_window_root(
     lang: Lang,
     settings_panel: WidgetSlotHandle<SettingsWindowAction>,
     appearance: Appearance,
@@ -33,7 +33,7 @@ pub(super) fn settings_window_root(
     )
 }
 
-pub(super) fn build_settings_sections(
+pub fn build_settings_sections(
     lang: Lang,
     general_panel: Table<SettingsWindowAction>,
     hotkeys_panel: Table<SettingsWindowAction>,
@@ -91,16 +91,16 @@ fn section_heading<Message: 'static>(text: &str, appearance: Appearance) -> Alig
 /// Construction-only handles for the general panel, in their existing clone order.
 /// The window still owns preferences and Apply/Cancel; this view input retains no
 /// window, runtime or callbacks. Keep the startup baseline distinct from the toggle.
-pub(super) struct GeneralPanelControls {
-    pub(super) language: DropdownHandle,
-    pub(super) theme: DropdownHandle,
-    pub(super) always_on_top: ToggleHandle,
-    pub(super) save_on_reset: ToggleHandle,
-    pub(super) hardware_acceleration: ToggleHandle,
-    pub(super) startup_hardware_acceleration: bool,
+pub struct GeneralPanelControls {
+    pub language: DropdownHandle,
+    pub theme: DropdownHandle,
+    pub always_on_top: ToggleHandle,
+    pub save_on_reset: ToggleHandle,
+    pub hardware_acceleration: ToggleHandle,
+    pub startup_hardware_acceleration: bool,
 }
 
-pub(super) fn build_general_panel(
+pub fn build_general_panel(
     lang: Lang,
     controls: GeneralPanelControls,
     appearance: Appearance,
@@ -217,7 +217,7 @@ pub(super) fn build_general_panel(
     }
 }
 
-pub(super) fn theme_dropdown_items(lang: Lang) -> Vec<String> {
+pub fn theme_dropdown_items(lang: Lang) -> Vec<String> {
     vec![
         resolve(Label::Automatic, lang).to_owned(),
         resolve(Label::ThemeDarkMode, lang).to_owned(),
@@ -225,7 +225,7 @@ pub(super) fn theme_dropdown_items(lang: Lang) -> Vec<String> {
     ]
 }
 
-pub(super) const fn theme_dropdown_selected_index(theme: ThemePreference) -> usize {
+pub const fn theme_dropdown_selected_index(theme: ThemePreference) -> usize {
     match theme {
         ThemePreference::Automatic => 0,
         ThemePreference::Dark => 1,
@@ -233,7 +233,7 @@ pub(super) const fn theme_dropdown_selected_index(theme: ThemePreference) -> usi
     }
 }
 
-pub(super) fn theme_dropdown_value(selected: Option<usize>) -> ThemePreference {
+pub fn theme_dropdown_value(selected: Option<usize>) -> ThemePreference {
     match selected {
         Some(1) => ThemePreference::Dark,
         Some(2) => ThemePreference::Light,
@@ -241,7 +241,7 @@ pub(super) fn theme_dropdown_value(selected: Option<usize>) -> ThemePreference {
     }
 }
 
-pub(super) fn general_label_cell<Message: 'static>(
+pub fn general_label_cell<Message: 'static>(
     label: &str,
     tooltip: &str,
     appearance: Appearance,

@@ -36,7 +36,7 @@ mod auto_splitter;
 mod file_action;
 mod files;
 
-pub(crate) use file_action::{FileActionResult, finish_file_action};
+pub use file_action::{FileActionResult, finish_file_action};
 mod geometry;
 mod hotkeys;
 mod menu;
@@ -51,12 +51,12 @@ type AutoSplitterLoad = livesplit_gui::BackgroundTask<
 
 /// Presentation follows live previews; saved rendering/default choices resolve
 /// Automatic through the same application's independent observation cache.
-pub(crate) struct MainWindowLanguageInputs {
-    pub(crate) live: localization::LanguageHandle,
-    pub(crate) automatic: localization::AutomaticLanguage,
+pub struct MainWindowLanguageInputs {
+    pub live: localization::LanguageHandle,
+    pub automatic: localization::AutomaticLanguage,
 }
 
-pub(crate) struct MainWindow {
+pub struct MainWindow {
     background: Option<livesplit_gui::BackgroundExecutor>,
     catalog_service: crate::auto_splitter_catalog::CatalogService,
     auto_splitter_preparation: crate::auto_splitter_catalog::PreparationGate,
@@ -164,7 +164,7 @@ impl MainWindow {
         localization::resolve(label, self.language.get())
     }
 
-    pub(crate) fn set_always_on_top_suspended(&mut self, suspended: bool) {
+    pub fn set_always_on_top_suspended(&mut self, suspended: bool) {
         // This is temporary dialog state, not a preference change. The window
         // definition keeps reading the current preference, so applying settings
         // during suspension also determines what is restored afterwards.
@@ -172,7 +172,7 @@ impl MainWindow {
     }
 
     /// Supply the runtime's validated font context once, before window callbacks.
-    pub(crate) fn set_fonts(&mut self, fonts: FontContext) {
+    pub fn set_fonts(&mut self, fonts: FontContext) {
         self.fonts = Some(fonts);
     }
 
@@ -185,7 +185,7 @@ impl MainWindow {
         self.timer.clone()
     }
 
-    pub(crate) fn enable_background(&mut self, executor: livesplit_gui::BackgroundExecutor) {
+    pub fn enable_background(&mut self, executor: livesplit_gui::BackgroundExecutor) {
         // Fetch the session catalog independently of module loading. A local
         // override can start immediately even if the network is slow, and an
         // editor opening during startup can share this same pending request.
@@ -198,7 +198,7 @@ impl MainWindow {
         self.load_run_auto_splitter_state();
     }
 
-    pub(crate) fn apply_the_run_settings(&self) {
+    pub fn apply_the_run_settings(&self) {
         if let Some(executor) = &self.background {
             self.command_sink
                 .the_run()

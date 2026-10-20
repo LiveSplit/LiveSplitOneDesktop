@@ -20,7 +20,7 @@ use super::{
 // Logical pixels between the override toggle and its retained text field.
 const OPTIONAL_TEXT_GAP: f32 = 10.0;
 
-pub(super) fn build_text_row<Message: 'static>(
+pub fn build_text_row<Message: 'static>(
     row: SettingRow<'_>,
     value: String,
     kind: TextSettingKind,
@@ -39,7 +39,7 @@ pub(super) fn build_text_row<Message: 'static>(
     )
 }
 
-pub(super) fn build_hotkey_row<Message: 'static>(
+pub fn build_hotkey_row<Message: 'static>(
     row: SettingRow<'_>,
     value: Option<Hotkey>,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
@@ -69,7 +69,7 @@ pub(super) fn build_hotkey_row<Message: 'static>(
     )
 }
 
-pub(super) fn build_optional_string_row<Message: Clone + 'static>(
+pub fn build_optional_string_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     value: Option<&str>,
     apply_message: Message,
@@ -111,7 +111,7 @@ fn build_optional_text_row<Message: Clone + 'static>(
     )
 }
 
-pub(super) fn build_comparison_row<Message: Clone + 'static>(
+pub fn build_comparison_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     value: Option<&str>,
     comparisons: &[String],
@@ -160,7 +160,7 @@ pub(super) fn build_comparison_row<Message: Clone + 'static>(
     )
 }
 
-pub(super) fn build_custom_variable_row<Message: 'static>(
+pub fn build_custom_variable_row<Message: 'static>(
     row: SettingRow<'_>,
     value: &str,
     custom_variables: &[String],
@@ -221,7 +221,7 @@ pub(super) fn build_custom_variable_row<Message: 'static>(
     )
 }
 
-pub(super) fn build_optional_uint_row<Message: Clone + 'static>(
+pub fn build_optional_uint_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     value: Option<u64>,
     apply_message: Message,
@@ -231,7 +231,7 @@ pub(super) fn build_optional_uint_row<Message: Clone + 'static>(
     build_optional_text_row(row, control, apply_message)
 }
 
-pub(super) fn build_dropdown_row<Message: 'static>(
+pub fn build_dropdown_row<Message: 'static>(
     row: SettingRow<'_>,
     value: &Value,
     kind: DropdownSettingKind,

@@ -38,9 +38,9 @@ use super::{
 
 const SOURCE_URL: &str = "https://github.com/LiveSplit/LiveSplitOne";
 
-pub(crate) type AboutWindow = DialogWindow<AboutContent>;
+pub type AboutWindow = DialogWindow<AboutContent>;
 
-pub(crate) struct AboutContent {
+pub struct AboutContent {
     language: LanguageHandle,
 }
 
@@ -98,7 +98,7 @@ impl DialogContent for AboutContent {
 }
 
 #[derive(Clone)]
-pub(crate) enum AboutAction {
+pub enum AboutAction {
     OpenRepositoryVersion(LanguageHandle),
     OpenRepositorySource(LanguageHandle),
     Close(LanguageHandle),

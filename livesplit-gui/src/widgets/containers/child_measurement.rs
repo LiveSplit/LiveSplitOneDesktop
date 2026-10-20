@@ -13,13 +13,13 @@ use crate::{
 use super::geometry::widget_measure_matches;
 
 #[derive(Clone, Copy, Default)]
-pub(super) struct ChildMeasurement {
+pub(crate) struct ChildMeasurement {
     available_width: f32,
     measure: WidgetMeasure,
 }
 
 impl ChildMeasurement {
-    pub(super) fn new(available_width: f32, measure: WidgetMeasure) -> Self {
+    pub(crate) fn new(available_width: f32, measure: WidgetMeasure) -> Self {
         Self {
             available_width,
             measure,
@@ -30,7 +30,7 @@ impl ChildMeasurement {
 /// Borrow saved inputs instead of allocating validation snapshots. A changed
 /// child short-circuits at the same point as an error; neither publishes new
 /// cache contents. Engines replace the inputs only after successful recomputation.
-pub(super) fn child_measurements_match<Message>(
+pub(crate) fn child_measurements_match<Message>(
     cached: &[ChildMeasurement],
     children: &mut [Box<dyn Widget<Message>>],
     fonts: &FontContext,

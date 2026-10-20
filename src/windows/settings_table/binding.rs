@@ -16,7 +16,7 @@ use super::{
 // Keep the closed setting vocabulary here, while compound controls own their
 // retained choices and extraction. Primitive handles need no additional controller
 // layer; embedding windows remain responsible for applying changes and errors.
-pub(in crate::windows) enum SettingBinding {
+pub enum SettingBinding {
     Bool {
         index: usize,
         handle: ToggleHandle,
@@ -73,7 +73,7 @@ pub(in crate::windows) enum SettingBinding {
 }
 
 impl SettingBinding {
-    pub(in crate::windows) const fn index(&self) -> usize {
+    pub const fn index(&self) -> usize {
         match self {
             Self::Bool { index, .. }
             | Self::Text { index, .. }
@@ -90,7 +90,7 @@ impl SettingBinding {
         }
     }
 
-    pub(in crate::windows) fn current_value(
+    pub fn current_value(
         &self,
         description: &SettingsDescription,
         image_cache: Option<&mut ImageCache>,
@@ -161,7 +161,7 @@ impl SettingBinding {
         }
     }
 
-    pub(in crate::windows) fn has_invalid_input(&self, description: &SettingsDescription) -> bool {
+    pub fn has_invalid_input(&self, description: &SettingsDescription) -> bool {
         let Some(field) = description.fields.get(self.index()) else {
             return false;
         };
@@ -176,11 +176,11 @@ impl SettingBinding {
         }
     }
 
-    pub(in crate::windows) fn is_recording_hotkey(&self) -> bool {
+    pub fn is_recording_hotkey(&self) -> bool {
         matches!(self, Self::Hotkey { handle, .. } if handle.recording())
     }
 
-    pub(in crate::windows) fn record_hotkey_input(
+    pub fn record_hotkey_input(
         &self,
         event: &livesplit_gui::winit::event::KeyEvent,
         modifiers: ModifiersState,

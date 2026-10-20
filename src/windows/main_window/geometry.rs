@@ -19,12 +19,12 @@ use crate::skia_renderer::recommended_layout_resolution;
 const RESIZE_BORDER_THICKNESS: f32 = 6.0;
 
 impl MainWindow {
-    pub(super) fn set_programmatic_window_size(&mut self, size: LogicalSize<f64>) {
+    pub fn set_programmatic_window_size(&mut self, size: LogicalSize<f64>) {
         self.pending_programmatic_resize = Some(size);
         let _ = self.shared_layout.sync_window_size(size);
     }
 
-    pub(super) fn sizes_match_within_physical_pixel(
+    pub fn sizes_match_within_physical_pixel(
         left: LogicalSize<f64>,
         right: LogicalSize<f64>,
         scale_factor: f64,
@@ -39,7 +39,7 @@ impl MainWindow {
             && (left.height - right.height).abs() <= tolerance
     }
 
-    pub(super) fn resize_direction_for(
+    pub fn resize_direction_for(
         &self,
         window: &dyn Window,
         position: Point,
@@ -67,10 +67,7 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn recommended_window_size_for_layout(
-        &mut self,
-        layout: &mut Layout,
-    ) -> LogicalSize<f64> {
+    pub fn recommended_window_size_for_layout(&mut self, layout: &mut Layout) -> LogicalSize<f64> {
         let current_window_size = self.shared_layout.window_size();
         let lang = self
             .config

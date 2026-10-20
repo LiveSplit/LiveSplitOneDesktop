@@ -17,7 +17,7 @@ use crate::{
 };
 
 impl MainWindow {
-    pub(super) fn set_focus_state(&mut self, focused: bool) {
+    pub fn set_focus_state(&mut self, focused: bool) {
         // Borrow fields separately: the backend commits focus before this
         // callback performs the existing native registration operation.
         let system = &self._hotkey_system;
@@ -32,7 +32,7 @@ impl MainWindow {
         )
     }
 
-    pub(super) fn handle_focused_timer_hotkey(
+    pub fn handle_focused_timer_hotkey(
         &mut self,
         event: &livesplit_gui::winit::event::KeyEvent,
     ) -> WidgetUpdate<MainWindowCommand> {
@@ -71,7 +71,7 @@ impl MainWindow {
         WidgetUpdate::redraw()
     }
 
-    pub(crate) fn apply_hotkey_config(
+    pub fn apply_hotkey_config(
         &mut self,
         config: livesplit_core::HotkeyConfig,
     ) -> Result<(), String> {
@@ -82,7 +82,7 @@ impl MainWindow {
             .map_err(|error| error.to_string())
     }
 
-    pub(crate) fn hotkey_display_resolver(&self) -> HotkeyDisplayResolver {
+    pub fn hotkey_display_resolver(&self) -> HotkeyDisplayResolver {
         HotkeyDisplayResolver::new(self._hotkey_system.clone())
     }
 }

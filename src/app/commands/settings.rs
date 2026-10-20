@@ -11,7 +11,7 @@ use crate::{
 };
 
 impl LiveSplitOne {
-    pub(super) fn handle_settings_command(&mut self, command: SettingsWindowCommand) {
+    pub fn handle_settings_command(&mut self, command: SettingsWindowCommand) {
         match command {
             SettingsWindowCommand::PreviewUiPreferences { lang, theme } => {
                 self.preview_ui_preferences(lang, theme);

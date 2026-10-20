@@ -38,13 +38,13 @@ use livesplit_gui::{
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone)]
-pub(super) struct MetadataFieldChrome {
-    pub(super) label: &'static str,
-    pub(super) placeholder: &'static str,
-    pub(super) style: TextInputStyle,
-    pub(super) invalid: bool,
-    pub(super) stored_value: Rc<RefCell<String>>,
-    pub(super) suggestions: Rc<RefCell<Vec<String>>>,
+pub struct MetadataFieldChrome {
+    pub label: &'static str,
+    pub placeholder: &'static str,
+    pub style: TextInputStyle,
+    pub invalid: bool,
+    pub stored_value: Rc<RefCell<String>>,
+    pub suggestions: Rc<RefCell<Vec<String>>>,
 }
 
 impl TextInputChrome for MetadataFieldChrome {
@@ -96,14 +96,14 @@ impl TextInputChrome for MetadataFieldChrome {
 
 /// Shared metadata models, independent of the widgets rebuilt around them.
 #[derive(Clone)]
-pub(super) struct MetadataInputHandles {
-    pub(super) game_name: TextInputHandle<MetadataFieldChrome>,
-    pub(super) category_name: TextInputHandle<MetadataFieldChrome>,
-    pub(super) offset: TextInputHandle<MetadataFieldChrome>,
-    pub(super) attempts: TextInputHandle<MetadataFieldChrome>,
+pub struct MetadataInputHandles {
+    pub game_name: TextInputHandle<MetadataFieldChrome>,
+    pub category_name: TextInputHandle<MetadataFieldChrome>,
+    pub offset: TextInputHandle<MetadataFieldChrome>,
+    pub attempts: TextInputHandle<MetadataFieldChrome>,
 }
 
-pub(super) fn build_splits_editor_metadata_section(
+pub fn build_splits_editor_metadata_section(
     game_icon: Option<SkiaImage>,
     game_icon_menu: PopupMenuHandle,
     game_icon_menu_source: PopupSourceId,
@@ -353,7 +353,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
     }
 }
 
-pub(super) fn metadata_text_input_handle(
+pub fn metadata_text_input_handle(
     label: &'static str,
     placeholder: &'static str,
     text: String,
@@ -368,7 +368,7 @@ pub(super) fn metadata_text_input_handle(
     )
 }
 
-pub(super) fn metadata_text_input_handle_with_style(
+pub fn metadata_text_input_handle_with_style(
     label: &'static str,
     placeholder: &'static str,
     text: String,
@@ -389,20 +389,20 @@ pub(super) fn metadata_text_input_handle_with_style(
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum GameIconMenuAction {
+pub enum GameIconMenuAction {
     SetIcon,
     RemoveIcon,
 }
 
 impl GameIconMenuAction {
-    pub(super) const fn id(self) -> usize {
+    pub const fn id(self) -> usize {
         match self {
             Self::SetIcon => 0,
             Self::RemoveIcon => 1,
         }
     }
 
-    pub(super) const fn from_id(id: usize) -> Option<Self> {
+    pub const fn from_id(id: usize) -> Option<Self> {
         match id {
             0 => Some(Self::SetIcon),
             1 => Some(Self::RemoveIcon),
@@ -411,7 +411,7 @@ impl GameIconMenuAction {
     }
 }
 
-pub(super) fn build_game_icon_menu_entries(has_game_icon: bool, lang: Lang) -> Vec<PopupMenuEntry> {
+pub fn build_game_icon_menu_entries(has_game_icon: bool, lang: Lang) -> Vec<PopupMenuEntry> {
     let mut entries = vec![PopupMenuEntry::action(
         GameIconMenuAction::SetIcon.id(),
         resolve(Label::SetIcon, lang),
@@ -429,20 +429,17 @@ pub(super) fn build_game_icon_menu_entries(has_game_icon: bool, lang: Lang) -> V
 
 /// Retained metadata drafts, validation and game-icon popup ownership.
 /// The controller supplies the domain editor/snapshot; this state never owns a window.
-pub(super) struct MetadataEditor {
-    pub(super) game_icon_menu: PopupMenuHandle,
-    pub(super) game_icon_menu_source: PopupSourceId,
-    pub(super) game_name: TextInputHandle<MetadataFieldChrome>,
-    pub(super) category_name: TextInputHandle<MetadataFieldChrome>,
-    pub(super) offset: TextInputHandle<MetadataFieldChrome>,
-    pub(super) attempts: TextInputHandle<MetadataFieldChrome>,
+pub struct MetadataEditor {
+    pub game_icon_menu: PopupMenuHandle,
+    pub game_icon_menu_source: PopupSourceId,
+    pub game_name: TextInputHandle<MetadataFieldChrome>,
+    pub category_name: TextInputHandle<MetadataFieldChrome>,
+    pub offset: TextInputHandle<MetadataFieldChrome>,
+    pub attempts: TextInputHandle<MetadataFieldChrome>,
 }
 
 impl MetadataEditor {
-    pub(super) fn icon_action(
-        &self,
-        result: &livesplit_gui::PopupResult,
-    ) -> Option<GameIconMenuAction> {
+    pub fn icon_action(&self, result: &livesplit_gui::PopupResult) -> Option<GameIconMenuAction> {
         let livesplit_gui::PopupValue::Menu(id) = result.for_source(&self.game_icon_menu_source)?
         else {
             return None;
@@ -450,14 +447,14 @@ impl MetadataEditor {
         GameIconMenuAction::from_id(id)
     }
 
-    pub(super) fn sync_metadata_inputs_from_editor(&self, state: &RunEditorState) {
+    pub fn sync_metadata_inputs_from_editor(&self, state: &RunEditorState) {
         sync_metadata_text_input(&self.game_name, &state.game);
         sync_metadata_text_input(&self.category_name, &state.category);
         sync_metadata_text_input(&self.offset, &state.offset);
         sync_metadata_text_input(&self.attempts, &state.attempts.to_string());
     }
 
-    pub(super) fn sync_editor_from_metadata_inputs(
+    pub fn sync_editor_from_metadata_inputs(
         &self,
         editor: &mut RunEditor,
         state: &RunEditorState,

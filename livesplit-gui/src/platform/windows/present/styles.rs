@@ -21,7 +21,7 @@ use windows_sys::Win32::{
 };
 use winit::window::Window;
 
-pub(super) fn set_gpu_composition_style(window: &dyn Window) -> GuiResult<()> {
+pub(crate) fn set_gpu_composition_style(window: &dyn Window) -> GuiResult<()> {
     let hwnd = window_hwnd(window).ok_or_else(|| io::Error::other("window has no HWND"))?;
     // DirectComposition provides alpha without layered-window hit testing.
     // GPU HWNDs are created with NOREDIRECTIONBITMAP; retain it when winit
@@ -62,7 +62,7 @@ const BORDERLESS: usize = 1;
 const LAYERED: usize = 2;
 const SOFTWARE_STYLE_SUBCLASS: usize = 1;
 
-pub(super) struct SoftwareWindowStyle {
+pub(crate) struct SoftwareWindowStyle {
     // The window remains alive until the callback has been removed. Both this
     // guard and all HWND operations stay on the UI thread (Rc is not Send).
     window: Rc<dyn Window>,
@@ -70,7 +70,7 @@ pub(super) struct SoftwareWindowStyle {
 }
 
 impl SoftwareWindowStyle {
-    pub(super) fn new(window: Rc<dyn Window>, transparent: bool) -> GuiResult<Self> {
+    pub(crate) fn new(window: Rc<dyn Window>, transparent: bool) -> GuiResult<Self> {
         let hwnd =
             window_hwnd(window.as_ref()).ok_or_else(|| io::Error::other("window has no HWND"))?;
         let old_style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;

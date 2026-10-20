@@ -18,14 +18,14 @@ use super::{
 
 /// Shared retained storage, also used by layout backgrounds. Hidden controls
 /// remain mounted so switching a variant preserves both edited color values.
-pub(super) struct GradientControls {
-    pub(super) kind: DropdownHandle,
-    pub(super) primary: ColorPickerHandle,
-    pub(super) secondary: ColorPickerHandle,
+pub struct GradientControls {
+    pub kind: DropdownHandle,
+    pub primary: ColorPickerHandle,
+    pub secondary: ColorPickerHandle,
 }
 
 impl GradientControls {
-    pub(super) fn new(
+    pub fn new(
         labels: Vec<&'static str>,
         selected: usize,
         colors: (ColorValue, ColorValue),
@@ -57,13 +57,13 @@ enum GradientFamily {
 
 /// The closed family tag selects conversion policy while every family shares
 /// the same retained controls. It adds no trait object or allocation per query.
-pub(in crate::windows) struct GradientBinding {
+pub struct GradientBinding {
     family: GradientFamily,
-    pub(super) controls: GradientControls,
+    pub controls: GradientControls,
 }
 
 impl GradientBinding {
-    pub(super) fn gradient(value: SettingsGradient, lang: Lang) -> Self {
+    pub fn gradient(value: SettingsGradient, lang: Lang) -> Self {
         Self {
             family: GradientFamily::Gradient,
             controls: GradientControls::new(
@@ -74,7 +74,7 @@ impl GradientBinding {
         }
     }
 
-    pub(super) fn list(value: SettingsListGradient, lang: Lang) -> Self {
+    pub fn list(value: SettingsListGradient, lang: Lang) -> Self {
         Self {
             family: GradientFamily::List,
             controls: GradientControls::new(
@@ -85,7 +85,7 @@ impl GradientBinding {
         }
     }
 
-    pub(super) fn delta(value: SettingsDeltaGradient, lang: Lang) -> Self {
+    pub fn delta(value: SettingsDeltaGradient, lang: Lang) -> Self {
         Self {
             family: GradientFamily::Delta,
             controls: GradientControls::new(
@@ -96,7 +96,7 @@ impl GradientBinding {
         }
     }
 
-    pub(super) fn current_value(&self, current: &Value) -> Option<Value> {
+    pub fn current_value(&self, current: &Value) -> Option<Value> {
         let next = match (&self.family, current) {
             (GradientFamily::Gradient, Value::Gradient(_)) => {
                 Value::Gradient(self.controls.read(gradient_value_from_controls)?)

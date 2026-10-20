@@ -4,7 +4,7 @@
 //! settings with the selected module through the existing workflow below.
 
 mod command;
-pub(super) use command::AutoSplitterCommand;
+pub use command::AutoSplitterCommand;
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -20,18 +20,18 @@ use crate::{
     timer_command_sink::MainWindowCommandSink,
     windows::splits_editor_window::action::SplitsEditorAction,
 };
-pub(super) use binding::AutoSplitterSettingBinding;
+pub use binding::AutoSplitterSettingBinding;
 use livesplit_core::{SharedTimer, auto_splitting};
 use livesplit_gui::widgets::TextInputHandle;
-pub(super) use panel::build_auto_splitter_settings_panel_content;
+pub use panel::build_auto_splitter_settings_panel_content;
 use std::time::Instant;
-pub(super) use text::{
+pub use text::{
     AutoSplitterSettingTextChrome, auto_splitter_compact_text_input_handle,
     auto_splitter_setting_text_input_handle,
 };
 
 mod binding;
-pub(super) mod catalog;
+pub mod catalog;
 mod file_dialogs;
 mod panel;
 mod text;
@@ -51,18 +51,18 @@ mod text_setting_tests;
 // list into a nested disclosure UI. The window shell coordinates tabs, while this
 // component keeps the runtime's values and the controls that edit them together.
 
-pub(super) struct AutoSplitterSettingsEditor {
-    pub(super) active_runtime_path: Option<PathBuf>,
-    pub(super) selected_path: Option<PathBuf>,
-    pub(super) settings_widgets: Arc<Vec<AutoSplitterSettingsWidget>>,
-    pub(super) settings_map: AutoSplitterSettingsMap,
-    pub(super) bindings: Vec<AutoSplitterSettingBinding>,
-    pub(super) settings_panel: WidgetSlotHandle<SplitsEditorAction>,
-    pub(super) reset_enabled: ButtonEnabledHandle,
+pub struct AutoSplitterSettingsEditor {
+    pub active_runtime_path: Option<PathBuf>,
+    pub selected_path: Option<PathBuf>,
+    pub settings_widgets: Arc<Vec<AutoSplitterSettingsWidget>>,
+    pub settings_map: AutoSplitterSettingsMap,
+    pub bindings: Vec<AutoSplitterSettingBinding>,
+    pub settings_panel: WidgetSlotHandle<SplitsEditorAction>,
+    pub reset_enabled: ButtonEnabledHandle,
 }
 
 impl AutoSplitterSettingsEditor {
-    pub(super) fn new(active_runtime_path: Option<PathBuf>) -> Self {
+    pub fn new(active_runtime_path: Option<PathBuf>) -> Self {
         Self {
             selected_path: active_runtime_path.clone(),
             active_runtime_path,
@@ -78,7 +78,7 @@ impl AutoSplitterSettingsEditor {
         }
     }
 
-    pub(super) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.settings_widgets = Arc::new(Vec::new());
         self.settings_map = AutoSplitterSettingsMap::new();
         self.bindings.clear();
@@ -87,18 +87,18 @@ impl AutoSplitterSettingsEditor {
 }
 
 #[derive(Clone, Copy, Default)]
-pub(super) struct AutoSplitterSettingsSyncResult {
-    pub(super) structure_changed: bool,
-    pub(super) values_changed: bool,
+pub struct AutoSplitterSettingsSyncResult {
+    pub structure_changed: bool,
+    pub values_changed: bool,
 }
 
 impl AutoSplitterSettingsSyncResult {
-    pub(super) fn changed(self) -> bool {
+    pub fn changed(self) -> bool {
         self.structure_changed || self.values_changed
     }
 }
 
-pub(super) fn build_auto_splitter_editor_content(
+pub fn build_auto_splitter_editor_content(
     settings_panel: WidgetSlotHandle<SplitsEditorAction>,
     catalog: &catalog::AutoSplitterSelection,
     appearance: Appearance,
@@ -115,34 +115,34 @@ pub(super) fn build_auto_splitter_editor_content(
 /// Catalog, path and settings state for the editor's selected module. Runtime and
 /// timer handles retain their existing UI-thread adoption/publication contract;
 /// presentation readers are injected and cannot retain the application.
-pub(super) struct AutoSplitterEditor {
-    pub(super) catalog: catalog::AutoSplitterSelection,
-    pub(super) auto_splitter_path: TextInputHandle<AutoSplitterSettingTextChrome>,
-    pub(super) active_auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
-    pub(super) timer: SharedTimer,
-    pub(super) auto_splitter_settings: AutoSplitterSettingsEditor,
-    pub(super) next_auto_splitter_settings_poll_at: Instant,
-    pub(super) auto_splitter_path_edit_deadline: Option<Instant>,
-    pub(super) language: super::LanguageHandle,
-    pub(super) appearance: super::AppearanceHandle,
-    pub(super) popups: livesplit_gui::PopupCommandProducer,
+pub struct AutoSplitterEditor {
+    pub catalog: catalog::AutoSplitterSelection,
+    pub auto_splitter_path: TextInputHandle<AutoSplitterSettingTextChrome>,
+    pub active_auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
+    pub timer: SharedTimer,
+    pub auto_splitter_settings: AutoSplitterSettingsEditor,
+    pub next_auto_splitter_settings_poll_at: Instant,
+    pub auto_splitter_path_edit_deadline: Option<Instant>,
+    pub language: super::LanguageHandle,
+    pub appearance: super::AppearanceHandle,
+    pub popups: livesplit_gui::PopupCommandProducer,
 }
 
 /// A bounded core-editor borrow for auto-splitter operations. No metadata widget
 /// or shell reference enters it: discovery receives a game-name value explicitly.
-pub(super) struct AutoSplitterEdit<'a> {
+pub struct AutoSplitterEdit<'a> {
     state: &'a mut AutoSplitterEditor,
     editor: &'a mut super::RunEditor,
 }
 
 impl AutoSplitterEditor {
-    pub(super) fn edit<'a>(&'a mut self, editor: &'a mut super::RunEditor) -> AutoSplitterEdit<'a> {
+    pub fn edit<'a>(&'a mut self, editor: &'a mut super::RunEditor) -> AutoSplitterEdit<'a> {
         AutoSplitterEdit {
             state: self,
             editor,
         }
     }
-    pub(super) fn should_poll_auto_splitter_settings(&self, visible: bool) -> bool {
+    pub fn should_poll_auto_splitter_settings(&self, visible: bool) -> bool {
         visible
             && self.auto_splitter_settings.active_runtime_path.is_some()
             && self.auto_splitter_settings.selected_path

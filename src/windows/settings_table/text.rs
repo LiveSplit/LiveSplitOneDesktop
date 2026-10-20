@@ -12,7 +12,7 @@ use super::{
 };
 
 #[derive(Clone)]
-pub(in crate::windows) struct SettingTextChrome {
+pub struct SettingTextChrome {
     placeholder: String,
     style: TextInputStyle,
     kind: TextSettingKind,
@@ -100,14 +100,14 @@ impl TextInputChrome for SettingTextChrome {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::windows) enum TextSettingKind {
+pub enum TextSettingKind {
     String,
     UInt,
     Int,
 }
 
 impl TextSettingKind {
-    pub(super) fn current_value(
+    pub fn current_value(
         self,
         current_value: &Value,
         handle: &TextInputHandle<SettingTextChrome>,
@@ -116,7 +116,7 @@ impl TextSettingKind {
         (current_value != &next_value).then_some(next_value)
     }
 
-    pub(super) fn has_invalid_input(
+    pub fn has_invalid_input(
         self,
         current_value: &Value,
         handle: &TextInputHandle<SettingTextChrome>,
@@ -138,7 +138,7 @@ impl TextSettingKind {
     }
 }
 
-pub(super) fn setting_text_input_handle(
+pub fn setting_text_input_handle(
     value: String,
     placeholder: impl Into<String>,
     kind: TextSettingKind,

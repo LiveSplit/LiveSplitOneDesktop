@@ -25,7 +25,7 @@ use crate::{
 const WIDTH: f32 = 520.0;
 const HEIGHT: f32 = 700.0;
 
-pub(super) fn activate(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowKey, label: Label) {
+pub fn activate(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowKey, label: Label) {
     let language = app.ui_state.effective_language();
     let (tree, paths) = app
         .window_mut(key)

@@ -21,7 +21,7 @@ use crate::{
     windows::{WindowContent, WindowWidget},
 };
 
-pub(super) fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEditorWindow {
+pub fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEditorWindow {
     window_with_appearance(language, fonts, Appearance::Dark)
 }
 

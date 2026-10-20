@@ -18,14 +18,14 @@ enum OptionalTextKind {
 /// The closed kind keeps optional integers on their existing unsigned parse path,
 /// while both kinds share retained visibility and text controls. No window or
 /// setting-description snapshot is retained across an edit.
-pub(in crate::windows) struct OptionalTextBinding {
+pub struct OptionalTextBinding {
     kind: OptionalTextKind,
-    pub(super) enabled: ToggleHandle,
-    pub(super) handle: TextInputHandle<SettingTextChrome>,
+    pub enabled: ToggleHandle,
+    pub handle: TextInputHandle<SettingTextChrome>,
 }
 
 impl OptionalTextBinding {
-    pub(super) fn string(value: Option<&str>, placeholder: &str, appearance: Appearance) -> Self {
+    pub fn string(value: Option<&str>, placeholder: &str, appearance: Appearance) -> Self {
         Self::new(
             OptionalTextKind::String,
             value.is_some(),
@@ -35,7 +35,7 @@ impl OptionalTextBinding {
         )
     }
 
-    pub(super) fn uint(value: Option<u64>, placeholder: &str, appearance: Appearance) -> Self {
+    pub fn uint(value: Option<u64>, placeholder: &str, appearance: Appearance) -> Self {
         Self::new(
             OptionalTextKind::UInt,
             value.is_some(),
@@ -63,7 +63,7 @@ impl OptionalTextBinding {
         }
     }
 
-    pub(super) fn current_value(&self, current: &Value) -> Option<Value> {
+    pub fn current_value(&self, current: &Value) -> Option<Value> {
         match (&self.kind, current) {
             (OptionalTextKind::String, Value::OptionalString(current)) => {
                 if !self.enabled.get() {
@@ -90,7 +90,7 @@ impl OptionalTextBinding {
         }
     }
 
-    pub(super) fn has_invalid_input(&self) -> bool {
+    pub fn has_invalid_input(&self) -> bool {
         matches!(self.kind, OptionalTextKind::UInt)
             && self.enabled.get()
             && self.handle.text().trim().parse::<u64>().is_err()

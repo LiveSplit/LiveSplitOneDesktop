@@ -10,7 +10,7 @@ use super::{
 use crate::{config::Config, file_dialog, localization::Label};
 
 impl MainWindow {
-    pub(super) fn new_splits(&mut self) {
+    pub fn new_splits(&mut self) {
         let mut timer = self
             .timer
             .write()
@@ -25,7 +25,7 @@ impl MainWindow {
         self.load_run_auto_splitter_state();
     }
 
-    pub(super) fn new_layout(&mut self) {
+    pub fn new_layout(&mut self) {
         let mut layout = {
             let mut timer = self
                 .timer
@@ -48,7 +48,7 @@ impl MainWindow {
         self.pending_programmatic_resize = Some(window_size);
     }
 
-    pub(super) fn open_splits(&mut self) -> FileActionResult {
+    pub fn open_splits(&mut self) -> FileActionResult {
         let current_splits_path = self.config.read(Config::current_splits_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
@@ -98,7 +98,7 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn open_layout(&mut self) -> FileActionResult {
+    pub fn open_layout(&mut self) -> FileActionResult {
         let current_layout_path = self.config.read(Config::current_layout_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
@@ -138,7 +138,7 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn save_splits(&mut self) -> FileActionResult {
+    pub fn save_splits(&mut self) -> FileActionResult {
         if !self.config.read(Config::can_directly_save_splits) {
             return self.save_splits_as();
         }
@@ -160,7 +160,7 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn save_splits_as(&mut self) -> FileActionResult {
+    pub fn save_splits_as(&mut self) -> FileActionResult {
         let current_splits_path = self.config.read(Config::current_splits_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()
@@ -191,7 +191,7 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn save_layout(&mut self) -> FileActionResult {
+    pub fn save_layout(&mut self) -> FileActionResult {
         if !self.config.read(Config::can_directly_save_layout) {
             return self.save_layout_as();
         }
@@ -214,7 +214,7 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn save_layout_as(&mut self) -> FileActionResult {
+    pub fn save_layout_as(&mut self) -> FileActionResult {
         let current_layout_path = self.config.read(Config::current_layout_path);
         let Some(path) = file_dialog::with_initial_path(
             rfd::FileDialog::new()

@@ -12,12 +12,12 @@ use livesplit_gui::{
 };
 
 // Accommodate the fixed header and a small two-axis scroll viewport.
-pub(super) const WIDTH: i32 = 1000;
+pub const WIDTH: i32 = 1000;
 const HEIGHT: i32 = 200;
 const PIXEL_BYTES: usize = 4;
 const ROW_BYTES: usize = WIDTH as usize * PIXEL_BYTES;
 
-pub(super) fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
+pub fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded table CPU surface allocates");
     surface.canvas().clear(Color::TRANSPARENT);
@@ -37,7 +37,7 @@ pub(super) fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     pixels
 }
 
-pub(super) fn draw(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> Vec<u8> {
+pub fn draw(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> Vec<u8> {
     rasterize(|canvas| {
         widget
             .draw(canvas, fonts, false)
@@ -45,23 +45,19 @@ pub(super) fn draw(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontCon
     })
 }
 
-pub(super) fn pixel(pixels: &[u8], x: usize, y: usize) -> &[u8] {
+pub fn pixel(pixels: &[u8], x: usize, y: usize) -> &[u8] {
     let offset = (y * WIDTH as usize + x) * PIXEL_BYTES;
     &pixels[offset..offset + PIXEL_BYTES]
 }
 
-pub(super) fn assert_color(pixels: &[u8], point: (usize, usize), color: Color) {
+pub fn assert_color(pixels: &[u8], point: (usize, usize), color: Color) {
     assert_eq!(
         pixel(pixels, point.0, point.1),
         &[color.r(), color.g(), color.b(), color.a()]
     );
 }
 
-pub(super) fn layout(
-    widget: &mut impl Widget<SplitsEditorAction>,
-    fonts: &FontContext,
-    bounds: Rect,
-) {
+pub fn layout(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext, bounds: Rect) {
     widget
         .layout(fonts, bounds)
         .expect("the table fixture lays out without a window");

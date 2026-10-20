@@ -13,7 +13,7 @@ use crate::{
 };
 
 /// Resolve built-in failures and preserve external/module diagnostics verbatim.
-pub(super) fn catalog_error_text(error: &CatalogError, lang: Lang) -> &str {
+pub fn catalog_error_text(error: &CatalogError, lang: Lang) -> &str {
     let label = match error {
         CatalogError::InvalidDownload => Label::InvalidAutoSplitterDownload,
         CatalogError::NoDataDirectory => Label::AutoSplitterDataDirectoryUnavailable,

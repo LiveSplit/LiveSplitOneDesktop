@@ -25,7 +25,7 @@ const COLOR_ROUNDING_TOLERANCE: u8 = 1;
 // Readback is one tightly packed RGBA pixel, independent of native N32 order.
 const PIXEL_BYTES: usize = 4;
 
-pub(in crate::windows) fn focus_tabs<Message>(
+pub fn focus_tabs<Message>(
     root: &mut impl Widget<Message>,
     tabs: &SegmentedControlHandle,
     fonts: &FontContext,
@@ -71,7 +71,7 @@ fn pixel(canvas: &Canvas, x: i32, y: i32) -> [u8; 4] {
     rgba
 }
 
-pub(in crate::windows) fn assert_tab_paint<Message>(
+pub fn assert_tab_paint<Message>(
     root: &mut impl Widget<Message>,
     tabs: &SegmentedControlHandle,
     fonts: &FontContext,

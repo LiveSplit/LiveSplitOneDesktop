@@ -6,7 +6,7 @@
 use super::*;
 use livesplit_gui::FrameRequest;
 
-pub(super) enum TooltipLabel<Message> {
+pub enum TooltipLabel<Message> {
     Plain(Align<Message>),
     WithTooltip(TooltipWidget<Message>),
 }

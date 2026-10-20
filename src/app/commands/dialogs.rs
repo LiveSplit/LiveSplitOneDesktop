@@ -13,7 +13,7 @@ use crate::{
 };
 
 impl LiveSplitOne {
-    pub(super) fn handle_message_dialog_command(&mut self, command: MessageDialogCommand) {
+    pub fn handle_message_dialog_command(&mut self, command: MessageDialogCommand) {
         let MessageDialogCommand { dialog, next } = command;
         let preserve_sum_of_best_cleaning = matches!(
             next.as_ref(),
@@ -47,7 +47,7 @@ impl LiveSplitOne {
         }
     }
 
-    pub(super) fn handle_text_prompt_command(&mut self, command: TextPromptCommand) {
+    pub fn handle_text_prompt_command(&mut self, command: TextPromptCommand) {
         match command {
             TextPromptCommand::Submit {
                 dialog,

@@ -22,7 +22,7 @@ use crate::{
 };
 
 #[derive(Default)]
-pub(super) struct TableLayoutCache {
+pub(crate) struct TableLayoutCache {
     inputs: LayoutCache<TableStyle>,
     row_rects: Vec<Rect>,
     child_rects: Vec<Rect>,
@@ -31,12 +31,12 @@ pub(super) struct TableLayoutCache {
 impl TableLayoutCache {
     // The cache is the sole geometry owner. Painting may still use the last
     // completed geometry if a subsequent layout attempt returns an error.
-    pub(super) fn row_rects(&self) -> &[Rect] {
+    pub(crate) fn row_rects(&self) -> &[Rect] {
         &self.row_rects
     }
 }
 
-pub(super) fn compute_table_layout<'cache, Message>(
+pub(crate) fn compute_table_layout<'cache, Message>(
     cache: &'cache mut TableLayoutCache,
     children: &mut [Box<dyn Widget<Message>>],
     fonts: &FontContext,
@@ -138,7 +138,7 @@ fn insets_match(left: Insets, right: Insets) -> bool {
         && left.bottom.to_bits() == right.bottom.to_bits()
 }
 
-pub(super) fn measure_table_row_heights<Message>(
+pub(crate) fn measure_table_row_heights<Message>(
     children: &mut [Box<dyn Widget<Message>>],
     fonts: &FontContext,
     available_width: f32,

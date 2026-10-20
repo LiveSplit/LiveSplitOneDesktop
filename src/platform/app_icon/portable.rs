@@ -5,10 +5,12 @@
 
 use image::ImageFormat;
 
-pub(super) fn load_decoded_rgba() -> Option<(Vec<u8>, u32, u32)> {
-    let image =
-        image::load_from_memory_with_format(include_bytes!(concat!(env!("OUT_DIR"), "/app-icon.png")), ImageFormat::Png)
-            .ok()?;
+pub fn load_decoded_rgba() -> Option<(Vec<u8>, u32, u32)> {
+    let image = image::load_from_memory_with_format(
+        include_bytes!(concat!(env!("OUT_DIR"), "/app-icon.png")),
+        ImageFormat::Png,
+    )
+    .ok()?;
     let rgba = image.into_rgba8();
     let (width, height) = rgba.dimensions();
     Some((rgba.into_raw(), width, height))

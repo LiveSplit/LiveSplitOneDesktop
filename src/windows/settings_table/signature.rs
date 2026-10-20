@@ -8,11 +8,9 @@
 use super::{DropdownSettingKind, Field, FieldHint, SettingsDescription, TextSettingKind, Value};
 
 #[derive(Clone, PartialEq, Eq)]
-pub(in crate::windows) struct SettingsPanelSignature(Vec<SettingRowSignature>);
+pub struct SettingsPanelSignature(Vec<SettingRowSignature>);
 
-pub(in crate::windows) fn settings_panel_signature(
-    description: &SettingsDescription,
-) -> SettingsPanelSignature {
+pub fn settings_panel_signature(description: &SettingsDescription) -> SettingsPanelSignature {
     SettingsPanelSignature(
         description
             .fields

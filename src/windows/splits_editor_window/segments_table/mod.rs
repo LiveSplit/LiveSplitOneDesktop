@@ -65,16 +65,16 @@ struct SegmentsTableRowData {
     icon: Option<SkiaImage>,
 }
 
-pub(super) struct SegmentsTableHandles {
-    pub(super) popups: livesplit_gui::PopupCommandProducer,
-    pub(super) hovered_row: HoveredSegmentRowHandle,
-    pub(super) selected_segment: SelectedSegmentHandle,
-    pub(super) segment_icon_menu: PopupMenuHandle,
-    pub(super) segment_icon_menu_source: PopupSourceId,
-    pub(super) segment_icon_menu_row: Rc<RefCell<Option<EditorRowTarget>>>,
-    pub(super) comparison_header_menu: PopupMenuHandle,
-    pub(super) comparison_header_menu_source: PopupSourceId,
-    pub(super) comparison_header_menu_name: Rc<RefCell<Option<String>>>,
+pub struct SegmentsTableHandles {
+    pub popups: livesplit_gui::PopupCommandProducer,
+    pub hovered_row: HoveredSegmentRowHandle,
+    pub selected_segment: SelectedSegmentHandle,
+    pub segment_icon_menu: PopupMenuHandle,
+    pub segment_icon_menu_source: PopupSourceId,
+    pub segment_icon_menu_row: Rc<RefCell<Option<EditorRowTarget>>>,
+    pub comparison_header_menu: PopupMenuHandle,
+    pub comparison_header_menu_source: PopupSourceId,
+    pub comparison_header_menu_name: Rc<RefCell<Option<String>>>,
 }
 
 // Menu ownership and the semantic target travel together through row assembly.
@@ -87,7 +87,7 @@ struct SegmentIconMenuHandles {
     row: Rc<RefCell<Option<EditorRowTarget>>>,
 }
 
-pub(super) fn build_segments_table(
+pub fn build_segments_table(
     state: &RunEditorState,
     image_cache: &ImageCache,
     row_inputs: &[SegmentRowInputHandles],

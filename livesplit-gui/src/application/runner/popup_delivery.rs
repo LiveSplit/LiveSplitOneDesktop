@@ -4,7 +4,7 @@
 //! owns no native resources or routing policy; both effects run on the UI thread,
 //! with all hierarchy borrows released before the owner callback starts.
 
-pub(super) fn close_then_deliver<C, T>(
+pub(crate) fn close_then_deliver<C, T>(
     context: &mut C,
     target: Option<T>,
     close: impl FnOnce(&mut C),

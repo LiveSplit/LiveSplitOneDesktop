@@ -16,7 +16,7 @@ use crate::localization::{Label, resolve};
 const ADD_COMPONENT_MENU_WIDTH: f64 = 244.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum AddComponentMenuAction {
+pub enum AddComponentMenuAction {
     Title,
     Graph,
     Splits,
@@ -39,7 +39,7 @@ pub(super) enum AddComponentMenuAction {
     Separator,
 }
 
-pub(super) fn build_add_component_menu_entries(
+pub fn build_add_component_menu_entries(
     layout_direction: LayoutDirection,
     custom_variables: &[String],
     lang: Lang,
@@ -244,7 +244,7 @@ impl LayoutEditorWindow {
         self.rebuild_root();
     }
 
-    pub(super) fn apply_popup_result(&mut self, result: &livesplit_gui::PopupResult) -> bool {
+    pub fn apply_popup_result(&mut self, result: &livesplit_gui::PopupResult) -> bool {
         let Some(livesplit_gui::PopupValue::Menu(id)) =
             result.for_source(&self.add_component_menu_source)
         else {
@@ -257,7 +257,7 @@ impl LayoutEditorWindow {
         true
     }
 
-    pub(super) fn open_add_component_menu(&mut self, window: &dyn Window, keyboard: bool) -> bool {
+    pub fn open_add_component_menu(&mut self, window: &dyn Window, keyboard: bool) -> bool {
         if keyboard {
             let Some(rect) = self.root.focused_rect() else {
                 return false;

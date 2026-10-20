@@ -20,7 +20,7 @@ use livesplit_core::run::editor::{
 use livesplit_gui::widgets::TextInputHandle;
 
 impl SegmentsEdit<'_> {
-    pub(in crate::windows::splits_editor_window) fn queue_segment_drafts(&self) {
+    pub fn queue_segment_drafts(&self) {
         let queue = |handle: &TextInputHandle<SegmentCellChrome>| {
             handle.with_field_mut(|field| {
                 if field.input.text() != field.data.stored_value.borrow().as_str() {
@@ -46,7 +46,7 @@ impl SegmentsEdit<'_> {
         }
     }
 
-    pub(in crate::windows::splits_editor_window) fn commit_segment_drafts(&mut self) {
+    pub fn commit_segment_drafts(&mut self) {
         // A commit may temporarily activate a different owner (for example a
         // focused row preserved by Ctrl selection). Restore the whole selection
         // before applying the click, not just its active segment.
@@ -81,10 +81,7 @@ impl SegmentsEdit<'_> {
         self.sync_selection_state_from_editor(&state);
     }
 
-    pub(in crate::windows::splits_editor_window) fn sync_segment_inputs_from_editor(
-        &mut self,
-        state: &RunEditorState,
-    ) {
+    pub fn sync_segment_inputs_from_editor(&mut self, state: &RunEditorState) {
         let groups = state.rows.iter().filter_map(|row| match row {
             RunEditorRow::SegmentGroup(group) => Some(group),
             _ => None,
@@ -167,10 +164,7 @@ impl SegmentsEdit<'_> {
             .set(buttons.can_move_down);
     }
 
-    pub(in crate::windows::splits_editor_window) fn sync_selection_state_from_editor(
-        &self,
-        state: &RunEditorState,
-    ) {
+    pub fn sync_selection_state_from_editor(&self, state: &RunEditorState) {
         self.state.selected_segment.groups.replace(
             state
                 .rows
@@ -190,9 +184,7 @@ impl SegmentsEdit<'_> {
         self.sync_action_buttons(&state.buttons);
     }
 
-    pub(in crate::windows::splits_editor_window) fn sync_editor_selection_from_selected_row(
-        &mut self,
-    ) -> bool {
+    pub fn sync_editor_selection_from_selected_row(&mut self) -> bool {
         // Tab focus does not emit a mouse selection action. Consume its group
         // identity here after the previous cell's blur has committed.
         if let Some(index) = self.state.selected_segment.focused_group.take() {
@@ -211,9 +203,7 @@ impl SegmentsEdit<'_> {
         true
     }
 
-    pub(in crate::windows::splits_editor_window) fn sync_editor_from_segment_inputs(
-        &mut self,
-    ) -> bool {
+    pub fn sync_editor_from_segment_inputs(&mut self) -> bool {
         let Some(pending_commit) = self.take_pending_segment_commit() else {
             return false;
         };
@@ -239,9 +229,7 @@ impl SegmentsEdit<'_> {
         true
     }
 
-    pub(in crate::windows::splits_editor_window) fn sync_segment_input_validation(
-        &mut self,
-    ) -> bool {
+    pub fn sync_segment_input_validation(&mut self) -> bool {
         let mut changed = false;
         // One cell read serves the whole validation pass; unchanged fields still
         // skip parsing and no row needs to observe application preferences itself.

@@ -148,11 +148,11 @@ impl CompositorClock {
         })
     }
 
-    pub(super) fn available(&self) -> bool {
+    pub(crate) fn available(&self) -> bool {
         self.shared.state.lock().unwrap().retry_at.is_none()
     }
 
-    pub(super) fn frame_ready(&self, ticket: &mut Option<u64>) -> bool {
+    pub(crate) fn frame_ready(&self, ticket: &mut Option<u64>) -> bool {
         let mut state = self.shared.state.lock().unwrap();
         if let Some(retry_at) = state.retry_at {
             // Retry only when a window actually asks for work. Idle/minimized

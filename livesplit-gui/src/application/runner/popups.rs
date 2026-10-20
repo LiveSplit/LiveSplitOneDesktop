@@ -50,10 +50,7 @@ impl ClosingPopup for PopupState {
 }
 
 impl<A: Application> Runner<A> {
-    pub(in crate::application) fn sync_popup(
-        &mut self,
-        event_loop: &dyn ActiveEventLoop,
-    ) -> GuiResult<()> {
+    pub(crate) fn sync_popup(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<()> {
         for command in self.popup_commands.drain() {
             match command {
                 PopupCommand::Open { popup } => {
@@ -128,11 +125,11 @@ impl<A: Application> Runner<A> {
         self.popups.close(window_id, PopupClose::Subtree);
     }
 
-    pub(super) fn close_popup_if_owner(&mut self, owner_window_id: WindowId) {
+    pub(crate) fn close_popup_if_owner(&mut self, owner_window_id: WindowId) {
         self.popups.close_owned(owner_window_id);
     }
 
-    pub(super) fn process_pending_popup_focus_updates(&mut self) {
+    pub(crate) fn process_pending_popup_focus_updates(&mut self) {
         let pending = self.popups.take_pending_focus();
 
         pending.resolve(
@@ -144,7 +141,7 @@ impl<A: Application> Runner<A> {
 
     // Queue the replacement before sampling the immediate wake deadline. Both
     // owner blur and popup blur must reach the same deferred-resolution boundary.
-    pub(super) fn defer_popup_focus_update(
+    pub(crate) fn defer_popup_focus_update(
         &mut self,
         popup_window_id: WindowId,
         update: PopupUpdate,
@@ -153,7 +150,7 @@ impl<A: Application> Runner<A> {
         self.frame_clock.defer_update(Instant::now());
     }
 
-    pub(super) fn sync_popup_ime_allowed(&mut self, window_id: WindowId) {
+    pub(crate) fn sync_popup_ime_allowed(&mut self, window_id: WindowId) {
         let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
             return;
         };
@@ -165,7 +162,7 @@ impl<A: Application> Runner<A> {
         popup.window_state.sync_ime_allowed(ime_allowed, hint);
     }
 
-    pub(super) fn sync_popup_ime_cursor_area(&mut self, window_id: WindowId) {
+    pub(crate) fn sync_popup_ime_cursor_area(&mut self, window_id: WindowId) {
         let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
             return;
         };
@@ -176,7 +173,7 @@ impl<A: Application> Runner<A> {
         popup.window_state.sync_ime_cursor_area(area);
     }
 
-    pub(super) fn sync_popup_cursor_icon(&mut self, window_id: WindowId) {
+    pub(crate) fn sync_popup_cursor_icon(&mut self, window_id: WindowId) {
         let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
             return;
         };
@@ -190,7 +187,7 @@ impl<A: Application> Runner<A> {
             .input_target(owner_window_id, |popup| popup.popup.wants_focus())
     }
 
-    pub(super) fn forward_modifiers_to_popup(
+    pub(crate) fn forward_modifiers_to_popup(
         &mut self,
         owner_window_id: WindowId,
         modifiers: ModifiersState,
@@ -210,7 +207,7 @@ impl<A: Application> Runner<A> {
         )
     }
 
-    pub(super) fn forward_keyboard_input_to_popup(
+    pub(crate) fn forward_keyboard_input_to_popup(
         &mut self,
         owner_window_id: WindowId,
         event: &KeyEvent,
@@ -230,7 +227,7 @@ impl<A: Application> Runner<A> {
         )
     }
 
-    pub(super) fn forward_ime_to_popup(&mut self, owner_window_id: WindowId, event: Ime) -> bool {
+    pub(crate) fn forward_ime_to_popup(&mut self, owner_window_id: WindowId, event: Ime) -> bool {
         let target = self.topmost_focusable_popup_descendant(owner_window_id);
         popup_input::forward(
             self,
@@ -270,7 +267,7 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    pub(super) fn apply_popup_update(&mut self, popup_window_id: WindowId, update: PopupUpdate) {
+    pub(crate) fn apply_popup_update(&mut self, popup_window_id: WindowId, update: PopupUpdate) {
         let owner_window_id = self.top_level_owner_window_id(popup_window_id);
         // Capture only committed values before closure. Menu descendants share
         // the root opener, while a text menu belongs to its immediate picker.
@@ -321,7 +318,7 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    pub(in crate::application) fn handle_popup_event(
+    pub(crate) fn handle_popup_event(
         &mut self,
         event_loop: &dyn ActiveEventLoop,
         popup_window_id: WindowId,

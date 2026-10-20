@@ -86,7 +86,7 @@ pub fn measure_text_input_height(
         + style.padding_y
 }
 
-pub(super) fn build_paragraph(
+pub(crate) fn build_paragraph(
     fonts: &FontContext,
     text: &str,
     font_size: f32,
@@ -113,7 +113,7 @@ pub(super) fn build_paragraph(
     paragraph
 }
 
-pub(super) fn make_text_style(font_size: f32, color: Color, style: &TextInputStyle) -> TextStyle {
+pub(crate) fn make_text_style(font_size: f32, color: Color, style: &TextInputStyle) -> TextStyle {
     let mut text_style = TextStyle::new();
     text_style.set_font_size(font_size);
     text_style.set_color(color);
@@ -121,7 +121,7 @@ pub(super) fn make_text_style(font_size: f32, color: Color, style: &TextInputSty
     text_style
 }
 
-pub(super) fn make_preedit_style(style: &TextInputStyle) -> TextStyle {
+pub(crate) fn make_preedit_style(style: &TextInputStyle) -> TextStyle {
     make_text_style(
         style.text_font_size,
         if style.invalid {

@@ -22,20 +22,20 @@ use winit::{
 
 use super::WindowKey;
 
-pub(super) struct AccessibilityWindowState {
-    pub(super) adapter: AccessKitAdapter,
-    pub(super) node_paths: HashMap<NodeId, Vec<usize>>,
-    pub(super) active: bool,
+pub(crate) struct AccessibilityWindowState {
+    pub(crate) adapter: AccessKitAdapter,
+    pub(crate) node_paths: HashMap<NodeId, Vec<usize>>,
+    pub(crate) active: bool,
 }
 
-pub(super) struct PendingAccessibilityEvent {
-    pub(super) key: WindowKey,
-    pub(super) window_id: WindowId,
-    pub(super) event: AccessKitWindowEvent,
+pub(crate) struct PendingAccessibilityEvent {
+    pub(crate) key: WindowKey,
+    pub(crate) window_id: WindowId,
+    pub(crate) event: AccessKitWindowEvent,
 }
 
 #[derive(Default)]
-pub(super) struct AccessibilityEventQueue {
+pub(crate) struct AccessibilityEventQueue {
     pending: Mutex<Vec<PendingAccessibilityEvent>>,
 }
 
@@ -44,7 +44,7 @@ impl AccessibilityEventQueue {
         self.pending.lock().unwrap().push(event);
     }
 
-    pub(super) fn drain(&self) -> Vec<PendingAccessibilityEvent> {
+    pub(crate) fn drain(&self) -> Vec<PendingAccessibilityEvent> {
         // Winit 0.31 coalesces wakes, so a wake must consume every queued
         // payload. Release the lock before dispatch: callbacks can enqueue more
         // work, which must remain available for the next wake without deadlock.
@@ -52,11 +52,11 @@ impl AccessibilityEventQueue {
     }
 }
 
-pub(super) struct AccessibilityHandler {
-    pub(super) key: WindowKey,
-    pub(super) window_id: WindowId,
-    pub(super) proxy: EventLoopProxy,
-    pub(super) events: Arc<AccessibilityEventQueue>,
+pub(crate) struct AccessibilityHandler {
+    pub(crate) key: WindowKey,
+    pub(crate) window_id: WindowId,
+    pub(crate) proxy: EventLoopProxy,
+    pub(crate) events: Arc<AccessibilityEventQueue>,
 }
 
 impl AccessKitEventHandler for AccessibilityHandler {
@@ -74,7 +74,7 @@ impl AccessKitEventHandler for AccessibilityHandler {
 }
 
 impl AccessibilityWindowState {
-    pub(super) fn process_window_event(&mut self, window: &dyn Window, event: &WindowEvent) {
+    pub(crate) fn process_window_event(&mut self, window: &dyn Window, event: &WindowEvent) {
         match event {
             WindowEvent::Focused(is_focused) => self.adapter.set_focus(*is_focused),
             WindowEvent::Moved(_)
@@ -84,7 +84,7 @@ impl AccessibilityWindowState {
         }
     }
 
-    pub(super) fn sync_window_bounds(&mut self, window: &dyn Window) {
+    pub(crate) fn sync_window_bounds(&mut self, window: &dyn Window) {
         // Wayland does not expose global window coordinates. Leave the adapter's
         // bounds alone there instead of inventing a desktop position. On other
         // backends surface_position is relative to the outer window in winit

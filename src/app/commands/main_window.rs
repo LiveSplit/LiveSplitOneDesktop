@@ -14,7 +14,7 @@ use crate::{
 };
 
 impl LiveSplitOne {
-    pub(super) fn handle_main_window_command(&mut self, command: MainWindowCommand) {
+    pub fn handle_main_window_command(&mut self, command: MainWindowCommand) {
         match command {
             MainWindowCommand::OpenWindow(window) => match window {
                 AuxiliaryWindow::SplitsEditor => self.open_splits_editor(),

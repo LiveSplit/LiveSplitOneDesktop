@@ -18,15 +18,15 @@ use crate::{
 };
 
 impl MainWindow {
-    pub(crate) fn current_auto_splitter_path(&self) -> Option<PathBuf> {
+    pub fn current_auto_splitter_path(&self) -> Option<PathBuf> {
         self.auto_splitter_path.clone()
     }
 
-    pub(crate) fn auto_splitter_command_sink(&self) -> MainWindowCommandSink {
+    pub fn auto_splitter_command_sink(&self) -> MainWindowCommandSink {
         self.command_sink.clone()
     }
 
-    pub(crate) fn adopt_auto_splitter(
+    pub fn adopt_auto_splitter(
         &mut self,
         prepared: crate::auto_splitter_catalog::PreparedAutoSplitter,
     ) -> Arc<auto_splitting::Runtime<MainWindowCommandSink>> {
@@ -38,20 +38,18 @@ impl MainWindow {
         self.auto_splitting_runtime.clone()
     }
 
-    pub(crate) fn auto_splitting_runtime(
-        &self,
-    ) -> Arc<auto_splitting::Runtime<MainWindowCommandSink>> {
+    pub fn auto_splitting_runtime(&self) -> Arc<auto_splitting::Runtime<MainWindowCommandSink>> {
         self.auto_splitting_runtime.clone()
     }
 
-    pub(super) fn sync_live_auto_splitter_settings_into_timer(&self) {
+    pub fn sync_live_auto_splitter_settings_into_timer(&self) {
         // Disabled modules retain their stored settings for reactivation.
         if self.auto_splitting_runtime.loaded_path().is_some() {
             self.auto_splitting_runtime.store_settings();
         }
     }
 
-    pub(crate) fn apply_splits_editor_changes(
+    pub fn apply_splits_editor_changes(
         &mut self,
         run: Run,
         auto_splitter_path: Option<PathBuf>,
@@ -82,25 +80,23 @@ impl MainWindow {
         Ok(())
     }
 
-    pub(crate) fn catalog_service(&self) -> crate::auto_splitter_catalog::CatalogService {
+    pub fn catalog_service(&self) -> crate::auto_splitter_catalog::CatalogService {
         self.catalog_service.clone()
     }
 
     /// Editors retain the same admission domain as startup and earlier jobs,
     /// including blocking jobs whose result receiver has already been dropped.
-    pub(crate) fn auto_splitter_preparation(
-        &self,
-    ) -> crate::auto_splitter_catalog::PreparationGate {
+    pub fn auto_splitter_preparation(&self) -> crate::auto_splitter_catalog::PreparationGate {
         self.auto_splitter_preparation.clone()
     }
 
-    pub(crate) fn suspend_auto_splitter_load(&mut self) {
+    pub fn suspend_auto_splitter_load(&mut self) {
         // The editor takes responsibility for selection while it is open. A
         // startup result must not later replace a choice made in that editor.
         self.auto_splitter_load = None;
     }
 
-    pub(crate) fn resume_auto_splitter_load(&mut self) {
+    pub fn resume_auto_splitter_load(&mut self) {
         let expected = self
             .timer
             .read()
@@ -122,7 +118,7 @@ impl MainWindow {
         }
     }
 
-    pub(crate) fn load_run_auto_splitter_state(&mut self) {
+    pub fn load_run_auto_splitter_state(&mut self) {
         self.auto_splitter_load = None;
         let _ = self.auto_splitting_runtime.unload();
         self.auto_splitter_path = None;
@@ -153,7 +149,7 @@ impl MainWindow {
         }));
     }
 
-    pub(crate) fn on_background_work(&mut self) -> WidgetUpdate<MainWindowCommand> {
+    pub fn on_background_work(&mut self) -> WidgetUpdate<MainWindowCommand> {
         if self
             .catalog_warmup
             .as_mut()
@@ -196,7 +192,7 @@ impl MainWindow {
         WidgetUpdate::redraw()
     }
 
-    pub(crate) fn clear_auto_splitter(&mut self) -> Result<(), String> {
+    pub fn clear_auto_splitter(&mut self) -> Result<(), String> {
         // Loading now produces a private candidate on a worker. Clearing is
         // only an atomic runtime swap and can still happen immediately here.
         let result = self.auto_splitting_runtime.unload().map_err(|error| {

@@ -18,7 +18,7 @@ const HEIGHT: i32 = 480;
 const PIXEL_BYTES: usize = 4;
 const ROW_BYTES: usize = WIDTH as usize * PIXEL_BYTES;
 
-pub(super) fn paint(
+pub fn paint(
     widget: &mut impl Widget<SettingsWindowAction>,
     fonts: &FontContext,
 ) -> (WidgetMeasure, Vec<u8>) {
@@ -49,7 +49,7 @@ pub(super) fn paint(
     (measure, pixels)
 }
 
-pub(super) fn assert_table_palette(pixels: &[u8], appearance: Appearance) {
+pub fn assert_table_palette(pixels: &[u8], appearance: Appearance) {
     // Inside the first row's left padding, outside its one-pixel border and text.
     const INSET: usize = 3;
     let offset = INSET * ROW_BYTES + INSET * PIXEL_BYTES;
@@ -60,9 +60,7 @@ pub(super) fn assert_table_palette(pixels: &[u8], appearance: Appearance) {
     );
 }
 
-pub(super) fn input_bounds(
-    widget: &impl Widget<SettingsWindowAction>,
-) -> livesplit_gui::accesskit::Rect {
+pub fn input_bounds(widget: &impl Widget<SettingsWindowAction>) -> livesplit_gui::accesskit::Rect {
     let mut builder =
         AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
     let mut nodes = Vec::new();
@@ -78,7 +76,7 @@ pub(super) fn input_bounds(
         .expect("the laid-out key widget exposes its input bounds")
 }
 
-pub(super) fn assert_changed_only_within(
+pub fn assert_changed_only_within(
     before: &[u8],
     after: &[u8],
     bounds: livesplit_gui::accesskit::Rect,

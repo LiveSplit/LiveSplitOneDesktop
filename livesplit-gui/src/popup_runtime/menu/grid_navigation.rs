@@ -6,14 +6,14 @@
 
 use crate::{list_navigation::RowDirection, widgets::PopupMenuButton};
 
-pub(super) fn enabled_edge(buttons: &[PopupMenuButton], direction: RowDirection) -> Option<usize> {
+pub(crate) fn enabled_edge(buttons: &[PopupMenuButton], direction: RowDirection) -> Option<usize> {
     match direction {
         RowDirection::Next => buttons.iter().position(|button| button.enabled),
         RowDirection::Previous => buttons.iter().rposition(|button| button.enabled),
     }
 }
 
-pub(super) fn horizontal_neighbor(
+pub(crate) fn horizontal_neighbor(
     buttons: &[PopupMenuButton],
     columns: usize,
     current: usize,
@@ -31,7 +31,7 @@ pub(super) fn horizontal_neighbor(
     }
 }
 
-pub(super) fn vertical_neighbor(
+pub(crate) fn vertical_neighbor(
     buttons: &[PopupMenuButton],
     columns: usize,
     current: usize,

@@ -7,7 +7,7 @@ use crate::localization::{Label, resolve};
 use livesplit_core::Lang;
 
 #[derive(Clone, PartialEq, Eq)]
-pub(in crate::windows::splits_editor_window) enum AutoSplitterCommand {
+pub enum AutoSplitterCommand {
     ChooseAutoSplitter,
     LoadAutoSplitterCatalog,
     DownloadAutoSplitter,
@@ -19,7 +19,7 @@ pub(in crate::windows::splits_editor_window) enum AutoSplitterCommand {
 }
 
 impl AutoSplitterCommand {
-    pub(in crate::windows::splits_editor_window) fn label(&self, lang: Lang) -> &'static str {
+    pub fn label(&self, lang: Lang) -> &'static str {
         match self {
             Self::ChooseAutoSplitter => resolve(Label::Open, lang),
             Self::LoadAutoSplitterCatalog => resolve(Label::LoadAutoSplitterCatalog, lang),

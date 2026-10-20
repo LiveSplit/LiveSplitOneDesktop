@@ -7,14 +7,14 @@ use crate::localization::{Label, resolve};
 use livesplit_core::Lang;
 
 #[derive(Clone, PartialEq, Eq)]
-pub(in crate::windows::splits_editor_window) enum ComparisonsCommand {
+pub enum ComparisonsCommand {
     MoveComparison(usize, usize),
     OpenComparisonsMenu,
     OpenCleaningMenu,
 }
 
 impl ComparisonsCommand {
-    pub(in crate::windows::splits_editor_window) fn label(&self, lang: Lang) -> &'static str {
+    pub fn label(&self, lang: Lang) -> &'static str {
         match self {
             Self::MoveComparison(_, _) => "",
             Self::OpenComparisonsMenu => resolve(Label::ComparisonsMenu, lang),

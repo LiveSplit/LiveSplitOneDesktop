@@ -37,7 +37,7 @@ impl<A: Application> Runner<A> {
             .min()
     }
 
-    pub(super) fn sync_control_flow(&self, event_loop: &dyn ActiveEventLoop, now: Instant) {
+    pub(crate) fn sync_control_flow(&self, event_loop: &dyn ActiveEventLoop, now: Instant) {
         let deadlines = self
             .windows
             .keys()
@@ -48,7 +48,7 @@ impl<A: Application> Runner<A> {
         event_loop.set_control_flow(self.frame_clock.control_flow(deadlines));
     }
 
-    pub(super) fn process_due_updates(
+    pub(crate) fn process_due_updates(
         &mut self,
         event_loop: &dyn ActiveEventLoop,
     ) -> GuiResult<()> {

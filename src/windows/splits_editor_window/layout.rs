@@ -42,17 +42,17 @@ use livesplit_gui::{
 
 // Logical pixels. Keep the game-icon card square and both rows aligned. Longer
 // localized action labels wrap vertically instead of widening either column.
-pub(super) const SPLITS_EDITOR_COLUMN_WIDTH: f32 = 160.0;
-pub(super) const SPLITS_EDITOR_SIDE_BUTTON_WIDTH: f32 = SPLITS_EDITOR_COLUMN_WIDTH;
-pub(super) const SPLITS_EDITOR_COLUMN_GAP: f32 = 16.0;
+pub const SPLITS_EDITOR_COLUMN_WIDTH: f32 = 160.0;
+pub const SPLITS_EDITOR_SIDE_BUTTON_WIDTH: f32 = SPLITS_EDITOR_COLUMN_WIDTH;
+pub const SPLITS_EDITOR_COLUMN_GAP: f32 = 16.0;
 
 // Logical client size. Keep the existing button padding/spacing at roomy sizes;
 // the minimum must fit metadata, all nine segment actions and the footer. Their
 // worst localized client-height requirement is 654 pixels, including wrapped
 // labels; round up to the next ten pixels for layout rounding. Windowless tests
 // check the real localized widgets against this bound, in both appearances.
-pub(super) const SPLITS_EDITOR_MIN_WIDTH: f32 = 500.0;
-pub(super) const SPLITS_EDITOR_MIN_HEIGHT: f32 = 660.0;
+pub const SPLITS_EDITOR_MIN_WIDTH: f32 = 500.0;
+pub const SPLITS_EDITOR_MIN_HEIGHT: f32 = 660.0;
 
 // These helpers define the outer shell chrome of the splits editor: the fixed
 // metadata/body/footer layout, the side action rails, and the tiny utility
@@ -60,7 +60,7 @@ pub(super) const SPLITS_EDITOR_MIN_HEIGHT: f32 = 660.0;
 // orchestration while avoiding a misleading split where the reusable-looking
 // chrome helpers are scattered across unrelated feature modules.
 
-pub(super) fn splits_editor_root(
+pub fn splits_editor_root(
     action_panel: WidgetSlotHandle<SplitsEditorAction>,
     editor_panel: WidgetSlotHandle<SplitsEditorAction>,
     metadata_panel: WidgetSlotHandle<SplitsEditorAction>,
@@ -140,7 +140,7 @@ fn splits_editor_main_area(
 // This boundary selects independent feature handles; keep its explicit popup
 // producer separate from editor-domain state and captured appearance.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn build_active_side_panel(
+pub fn build_active_side_panel(
     kind: SplitsEditorSidePanelKind,
     buttons: SegmentActionHandles,
     comparisons_menu: (PopupMenuHandle, PopupSourceId),
@@ -289,7 +289,7 @@ fn variables_action_column(
     )
 }
 
-pub(super) fn build_scrollable_splits_editor_tab(
+pub fn build_scrollable_splits_editor_tab(
     content: impl Widget<SplitsEditorAction> + 'static,
     appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
@@ -304,14 +304,14 @@ pub(super) fn build_scrollable_splits_editor_tab(
     )
 }
 
-pub(super) struct FixedSize<Message> {
+pub struct FixedSize<Message> {
     width: f32,
     height: f32,
     child: Box<dyn Widget<Message>>,
 }
 
 impl<Message> FixedSize<Message> {
-    pub(super) fn new<W>(child: W, width: f32, height: f32) -> Self
+    pub fn new<W>(child: W, width: f32, height: f32) -> Self
     where
         W: Widget<Message> + 'static,
     {
@@ -431,7 +431,7 @@ fn popup_side_button(
     )
 }
 
-pub(super) fn side_button(
+pub fn side_button(
     action: SplitsEditorCommand,
     language: &LanguageHandle,
     appearance: Appearance,
@@ -632,13 +632,13 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
 /// Persistent editor chrome and input routing. Feature components supply content
 /// through these slots; the shell never owns core editing or live runtime state.
 /// Keeping it mounted preserves footer/tab focus across feature reconstruction.
-pub(super) struct EditorShell {
-    pub(super) root: Column<SplitsEditorAction>,
-    pub(super) active_tab: SplitsEditorTab,
-    pub(super) active_side_panel: Option<SplitsEditorSidePanelKind>,
-    pub(super) modifiers: ModifiersState,
-    pub(super) action_panel: WidgetSlotHandle<SplitsEditorAction>,
-    pub(super) editor_panel: WidgetSlotHandle<SplitsEditorAction>,
-    pub(super) metadata_panel: WidgetSlotHandle<SplitsEditorAction>,
-    pub(super) timing_tabs: SegmentedControlHandle,
+pub struct EditorShell {
+    pub root: Column<SplitsEditorAction>,
+    pub active_tab: SplitsEditorTab,
+    pub active_side_panel: Option<SplitsEditorSidePanelKind>,
+    pub modifiers: ModifiersState,
+    pub action_panel: WidgetSlotHandle<SplitsEditorAction>,
+    pub editor_panel: WidgetSlotHandle<SplitsEditorAction>,
+    pub metadata_panel: WidgetSlotHandle<SplitsEditorAction>,
+    pub timing_tabs: SegmentedControlHandle,
 }

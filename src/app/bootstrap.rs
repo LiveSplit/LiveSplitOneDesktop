@@ -14,7 +14,7 @@ use crate::{
 };
 
 impl AppBootstrap {
-    pub(super) fn load() -> Self {
+    pub fn load() -> Self {
         let config = SharedConfig::load();
         // Keep detection lazy: an explicit language must not sample the OS until
         // some consumer first needs Automatic. Every consumer shares this input.

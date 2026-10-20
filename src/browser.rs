@@ -5,7 +5,7 @@
 
 /// Open catalog links as URLs, never as shell command text. In particular a
 /// remote URL containing '&' must not become a second command on Windows.
-pub(crate) fn open(url: &str) -> std::io::Result<()> {
+pub fn open(url: &str) -> std::io::Result<()> {
     if !crate::auto_splitter_catalog::is_web_url(url) || url.contains('\0') {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }

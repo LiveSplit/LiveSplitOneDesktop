@@ -11,15 +11,15 @@ use super::{
     SettingsListGradient, tr,
 };
 
-pub(super) fn settings_color_from_color_value(color: ColorValue) -> SettingsColor {
+pub fn settings_color_from_color_value(color: ColorValue) -> SettingsColor {
     SettingsColor::rgba(color.r, color.g, color.b, color.a)
 }
 
-pub(super) fn color_value_from_settings_color(color: SettingsColor) -> ColorValue {
+pub fn color_value_from_settings_color(color: SettingsColor) -> ColorValue {
     ColorValue::new(color.red, color.green, color.blue, color.alpha)
 }
 
-pub(super) fn gradient_color_handles(value: SettingsGradient) -> (ColorValue, ColorValue) {
+pub fn gradient_color_handles(value: SettingsGradient) -> (ColorValue, ColorValue) {
     match value {
         SettingsGradient::Transparent => (
             color_value_from_settings_color(SettingsColor::white()),
@@ -36,7 +36,7 @@ pub(super) fn gradient_color_handles(value: SettingsGradient) -> (ColorValue, Co
     }
 }
 
-pub(super) fn gradient_value_from_controls(
+pub fn gradient_value_from_controls(
     selected_kind: usize,
     primary: ColorValue,
     secondary: ColorValue,
@@ -51,7 +51,7 @@ pub(super) fn gradient_value_from_controls(
     }
 }
 
-pub(super) fn list_gradient_color_handles(value: SettingsListGradient) -> (ColorValue, ColorValue) {
+pub fn list_gradient_color_handles(value: SettingsListGradient) -> (ColorValue, ColorValue) {
     match value {
         SettingsListGradient::Same(gradient) => gradient_color_handles(gradient),
         SettingsListGradient::Alternating(even, odd) => (
@@ -61,7 +61,7 @@ pub(super) fn list_gradient_color_handles(value: SettingsListGradient) -> (Color
     }
 }
 
-pub(super) fn list_gradient_value_from_controls(
+pub fn list_gradient_value_from_controls(
     selected_kind: usize,
     primary: ColorValue,
     secondary: ColorValue,
@@ -87,9 +87,7 @@ pub(super) fn list_gradient_value_from_controls(
     }
 }
 
-pub(super) fn delta_gradient_color_handles(
-    value: SettingsDeltaGradient,
-) -> (ColorValue, ColorValue) {
+pub fn delta_gradient_color_handles(value: SettingsDeltaGradient) -> (ColorValue, ColorValue) {
     match value {
         SettingsDeltaGradient::Gradient(gradient) => gradient_color_handles(gradient),
         SettingsDeltaGradient::DeltaPlain
@@ -101,7 +99,7 @@ pub(super) fn delta_gradient_color_handles(
     }
 }
 
-pub(super) fn delta_gradient_value_from_controls(
+pub fn delta_gradient_value_from_controls(
     selected_kind: usize,
     primary: ColorValue,
     secondary: ColorValue,
@@ -127,7 +125,7 @@ pub(super) fn delta_gradient_value_from_controls(
     }
 }
 
-pub(super) fn layout_background_color_handles(
+pub fn layout_background_color_handles(
     value: SettingsLayoutBackground<ImageId>,
 ) -> (ColorValue, ColorValue) {
     match value {
@@ -139,7 +137,7 @@ pub(super) fn layout_background_color_handles(
     }
 }
 
-pub(super) fn layout_background_image_id(value: SettingsLayoutBackground<ImageId>) -> ImageId {
+pub fn layout_background_image_id(value: SettingsLayoutBackground<ImageId>) -> ImageId {
     match value {
         SettingsLayoutBackground::Gradient(_) => ImageId::default(),
         SettingsLayoutBackground::Image(image) => image.image,
@@ -147,13 +145,13 @@ pub(super) fn layout_background_image_id(value: SettingsLayoutBackground<ImageId
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum LayoutBackgroundPercentageField {
+pub enum LayoutBackgroundPercentageField {
     Brightness,
     Opacity,
     Blur,
 }
 
-pub(super) fn layout_background_percentage(
+pub fn layout_background_percentage(
     value: SettingsLayoutBackground<ImageId>,
     field: LayoutBackgroundPercentageField,
 ) -> String {
@@ -172,23 +170,23 @@ pub(super) fn layout_background_percentage(
     ((value * 100.0).round() as u64).to_string()
 }
 
-pub(super) fn parse_percentage_text(text: &str) -> Option<f32> {
+pub fn parse_percentage_text(text: &str) -> Option<f32> {
     let value = text.trim().parse::<u64>().ok()?;
     (value <= 100).then_some(value as f32 / 100.0)
 }
 
-pub(super) struct LayoutBackgroundControlValues<'a> {
-    pub(super) selected_kind: usize,
-    pub(super) primary: ColorValue,
-    pub(super) secondary: ColorValue,
-    pub(super) image: &'a ImageSelectButtonHandle,
-    pub(super) brightness: &'a str,
-    pub(super) opacity: &'a str,
-    pub(super) blur: &'a str,
-    pub(super) image_cache: Option<&'a mut ImageCache>,
+pub struct LayoutBackgroundControlValues<'a> {
+    pub selected_kind: usize,
+    pub primary: ColorValue,
+    pub secondary: ColorValue,
+    pub image: &'a ImageSelectButtonHandle,
+    pub brightness: &'a str,
+    pub opacity: &'a str,
+    pub blur: &'a str,
+    pub image_cache: Option<&'a mut ImageCache>,
 }
 
-pub(super) fn layout_background_value_from_controls(
+pub fn layout_background_value_from_controls(
     controls: LayoutBackgroundControlValues<'_>,
 ) -> Option<SettingsLayoutBackground<ImageId>> {
     let LayoutBackgroundControlValues {
@@ -234,7 +232,7 @@ pub(super) fn layout_background_value_from_controls(
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum GradientSettingKind {
+pub enum GradientSettingKind {
     Transparent,
     Plain,
     Vertical,
@@ -242,7 +240,7 @@ pub(super) enum GradientSettingKind {
 }
 
 impl GradientSettingKind {
-    pub(super) fn labels(lang: Lang) -> Vec<&'static str> {
+    pub fn labels(lang: Lang) -> Vec<&'static str> {
         vec![
             tr(Label::Transparent, lang),
             tr(Label::Plain, lang),
@@ -251,7 +249,7 @@ impl GradientSettingKind {
         ]
     }
 
-    pub(super) const fn index(self) -> usize {
+    pub const fn index(self) -> usize {
         match self {
             Self::Transparent => 0,
             Self::Plain => 1,
@@ -270,7 +268,7 @@ impl GradientSettingKind {
         }
     }
 
-    pub(super) const fn from_gradient(gradient: SettingsGradient) -> Self {
+    pub const fn from_gradient(gradient: SettingsGradient) -> Self {
         match gradient {
             SettingsGradient::Transparent => Self::Transparent,
             SettingsGradient::Plain(_) => Self::Plain,
@@ -281,7 +279,7 @@ impl GradientSettingKind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ListGradientSettingKind {
+pub enum ListGradientSettingKind {
     Transparent,
     Plain,
     Vertical,
@@ -290,7 +288,7 @@ pub(super) enum ListGradientSettingKind {
 }
 
 impl ListGradientSettingKind {
-    pub(super) fn labels(lang: Lang) -> Vec<&'static str> {
+    pub fn labels(lang: Lang) -> Vec<&'static str> {
         vec![
             tr(Label::Transparent, lang),
             tr(Label::Plain, lang),
@@ -300,7 +298,7 @@ impl ListGradientSettingKind {
         ]
     }
 
-    pub(super) const fn index(self) -> usize {
+    pub const fn index(self) -> usize {
         match self {
             Self::Transparent => 0,
             Self::Plain => 1,
@@ -321,7 +319,7 @@ impl ListGradientSettingKind {
         }
     }
 
-    pub(super) const fn from_gradient(gradient: SettingsListGradient) -> Self {
+    pub const fn from_gradient(gradient: SettingsListGradient) -> Self {
         match gradient {
             SettingsListGradient::Same(gradient) => match gradient {
                 SettingsGradient::Transparent => Self::Transparent,
@@ -335,7 +333,7 @@ impl ListGradientSettingKind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum DeltaGradientSettingKind {
+pub enum DeltaGradientSettingKind {
     Transparent,
     Plain,
     Vertical,
@@ -346,7 +344,7 @@ pub(super) enum DeltaGradientSettingKind {
 }
 
 impl DeltaGradientSettingKind {
-    pub(super) fn labels(lang: Lang) -> Vec<&'static str> {
+    pub fn labels(lang: Lang) -> Vec<&'static str> {
         vec![
             tr(Label::Transparent, lang),
             tr(Label::Plain, lang),
@@ -358,7 +356,7 @@ impl DeltaGradientSettingKind {
         ]
     }
 
-    pub(super) const fn index(self) -> usize {
+    pub const fn index(self) -> usize {
         match self {
             Self::Transparent => 0,
             Self::Plain => 1,
@@ -383,7 +381,7 @@ impl DeltaGradientSettingKind {
         }
     }
 
-    pub(super) const fn from_gradient(gradient: SettingsDeltaGradient) -> Self {
+    pub const fn from_gradient(gradient: SettingsDeltaGradient) -> Self {
         match gradient {
             SettingsDeltaGradient::Gradient(gradient) => match gradient {
                 SettingsGradient::Transparent => Self::Transparent,
@@ -399,7 +397,7 @@ impl DeltaGradientSettingKind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum LayoutBackgroundSettingKind {
+pub enum LayoutBackgroundSettingKind {
     Transparent,
     Plain,
     Vertical,
@@ -408,7 +406,7 @@ pub(super) enum LayoutBackgroundSettingKind {
 }
 
 impl LayoutBackgroundSettingKind {
-    pub(super) fn labels(lang: Lang) -> Vec<&'static str> {
+    pub fn labels(lang: Lang) -> Vec<&'static str> {
         vec![
             tr(Label::Transparent, lang),
             tr(Label::Plain, lang),
@@ -418,7 +416,7 @@ impl LayoutBackgroundSettingKind {
         ]
     }
 
-    pub(super) const fn index(self) -> usize {
+    pub const fn index(self) -> usize {
         match self {
             Self::Transparent => 0,
             Self::Plain => 1,
@@ -428,7 +426,7 @@ impl LayoutBackgroundSettingKind {
         }
     }
 
-    pub(super) const fn from_index(index: usize) -> Option<Self> {
+    pub const fn from_index(index: usize) -> Option<Self> {
         match index {
             0 => Some(Self::Transparent),
             1 => Some(Self::Plain),
@@ -439,7 +437,7 @@ impl LayoutBackgroundSettingKind {
         }
     }
 
-    pub(super) const fn from_background(background: SettingsLayoutBackground<ImageId>) -> Self {
+    pub const fn from_background(background: SettingsLayoutBackground<ImageId>) -> Self {
         match background {
             SettingsLayoutBackground::Gradient(gradient) => match gradient {
                 SettingsGradient::Transparent => Self::Transparent,

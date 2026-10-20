@@ -141,7 +141,7 @@ fn build_gradient<Message: 'static>(
     )
 }
 
-pub(super) fn build_gradient_row<Message: 'static>(
+pub fn build_gradient_row<Message: 'static>(
     row: SettingRow<'_>,
     value: SettingsGradient,
     lang: Lang,
@@ -154,7 +154,7 @@ pub(super) fn build_gradient_row<Message: 'static>(
     )
 }
 
-pub(super) fn build_list_gradient_row<Message: 'static>(
+pub fn build_list_gradient_row<Message: 'static>(
     row: SettingRow<'_>,
     value: SettingsListGradient,
     lang: Lang,
@@ -167,7 +167,7 @@ pub(super) fn build_list_gradient_row<Message: 'static>(
     )
 }
 
-pub(super) fn build_delta_gradient_row<Message: 'static>(
+pub fn build_delta_gradient_row<Message: 'static>(
     row: SettingRow<'_>,
     value: SettingsDeltaGradient,
     lang: Lang,
@@ -180,7 +180,7 @@ pub(super) fn build_delta_gradient_row<Message: 'static>(
     )
 }
 
-pub(super) fn build_layout_background_row<Message: Clone + 'static>(
+pub fn build_layout_background_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     value: SettingsLayoutBackground<ImageId>,
     lang: Lang,
@@ -230,7 +230,7 @@ pub(super) fn build_layout_background_row<Message: Clone + 'static>(
     )
 }
 
-pub(super) fn build_color_row<Message: Clone + 'static>(
+pub fn build_color_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     value: Option<SettingsColor>,
     optional: bool,

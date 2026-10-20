@@ -27,9 +27,9 @@ use colors::{
 };
 use font::build_font_row;
 
-pub(super) struct SettingRowWidgets<Message> {
-    pub(super) label: Box<dyn Widget<Message>>,
-    pub(super) value: Box<dyn Widget<Message>>,
+pub struct SettingRowWidgets<Message> {
+    pub label: Box<dyn Widget<Message>>,
+    pub value: Box<dyn Widget<Message>>,
 }
 
 /// Borrowed identity and presentation shared by one row's control builders.
@@ -44,7 +44,7 @@ struct SettingRow<'a> {
     appearance: Appearance,
 }
 
-pub(super) fn build_setting_row<Message: Clone + 'static>(
+pub fn build_setting_row<Message: Clone + 'static>(
     index: usize,
     field: &Field,
     messages: &SettingsPanelMessages<Message>,
@@ -276,11 +276,11 @@ fn centered_setting_value_cell<Message: 'static>(
         .vertical(VerticalAlign::Center)
 }
 
-pub(super) fn empty_setting_value_cell<Message: 'static>(appearance: Appearance) -> Align<Message> {
+pub fn empty_setting_value_cell<Message: 'static>(appearance: Appearance) -> Align<Message> {
     setting_value_cell(TextBlockWidget::new("", value_text_style(appearance)))
 }
 
-pub(super) fn value_text_style(appearance: Appearance) -> TextBlockStyle {
+pub fn value_text_style(appearance: Appearance) -> TextBlockStyle {
     TextBlockStyle {
         wrap: false,
         ..appearance.muted_text_style()

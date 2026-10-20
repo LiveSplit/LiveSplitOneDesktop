@@ -12,7 +12,7 @@ use crate::windows::{
 };
 
 impl LiveSplitOne {
-    pub(super) fn has_window(&self, key: WindowKey) -> bool {
+    pub fn has_window(&self, key: WindowKey) -> bool {
         match key {
             MAIN_WINDOW_KEY => self.main_window.is_some(),
             SPLITS_EDITOR_WINDOW_KEY => self.splits_editor.is_some(),
@@ -23,7 +23,7 @@ impl LiveSplitOne {
         }
     }
 
-    pub(super) fn window(&self, key: WindowKey) -> Option<&(dyn RoutedWindow + '_)> {
+    pub fn window(&self, key: WindowKey) -> Option<&(dyn RoutedWindow + '_)> {
         match key {
             MAIN_WINDOW_KEY => self
                 .main_window
@@ -52,7 +52,7 @@ impl LiveSplitOne {
         }
     }
 
-    pub(super) fn window_has_open_dialog(&self, key: WindowKey) -> bool {
+    pub fn window_has_open_dialog(&self, key: WindowKey) -> bool {
         self.owned_windows.get(&key).is_some_and(|children| {
             children
                 .iter()
@@ -60,7 +60,7 @@ impl LiveSplitOne {
         })
     }
 
-    pub(super) fn sync_main_window_dialog_state(&mut self) {
+    pub fn sync_main_window_dialog_state(&mut self) {
         self.main_window_command_blocker
             .set_blocked(self.window_has_open_dialog(MAIN_WINDOW_KEY));
 
@@ -80,14 +80,14 @@ impl LiveSplitOne {
     }
 
     #[cfg(test)]
-    pub(super) fn window_mut(&mut self, key: WindowKey) -> Option<&mut (dyn RoutedWindow + '_)> {
+    pub fn window_mut(&mut self, key: WindowKey) -> Option<&mut (dyn RoutedWindow + '_)> {
         self.window_and_redraw_mut(key).map(|(window, _)| window)
     }
 
     /// Split the explicit application redraw input from the selected content.
     /// Resize/scale callbacks can change shared layout state and therefore retain
     /// their application-wide redraw policy rather than only repainting the owner.
-    pub(super) fn window_and_redraw_mut(
+    pub fn window_and_redraw_mut(
         &mut self,
         key: WindowKey,
     ) -> Option<(&mut (dyn RoutedWindow + '_), &mut bool)> {
@@ -120,7 +120,7 @@ impl LiveSplitOne {
         Some((window, &mut self.global_redraw_requested))
     }
 
-    pub(super) fn close_window(&mut self, key: WindowKey) {
+    pub fn close_window(&mut self, key: WindowKey) {
         // The app removes its state before the native window disappears, so
         // on_window_closed may report the same close again. Do not repeat
         // cleanup or dialog-state synchronization for that acknowledgement.
@@ -200,7 +200,7 @@ impl LiveSplitOne {
         }
     }
 
-    pub(super) fn close_layout_editor(&mut self, apply: bool) {
+    pub fn close_layout_editor(&mut self, apply: bool) {
         if self.layout_editor.is_none() {
             return;
         }

@@ -47,7 +47,7 @@ impl TableBodyInteraction<SplitsEditorAction> for SegmentTableInteraction {
     }
 }
 
-pub(super) fn build(
+pub fn build(
     data: &SegmentsTableData,
     inputs: SegmentsTableInputs<'_>,
     hovered_row: HoveredSegmentRowHandle,

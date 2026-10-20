@@ -8,14 +8,14 @@ use crate::skia_safe::{Point, Rect};
 use super::{super::geometry::rect_contains as rect_contains_with_slop, TableViewport};
 
 impl<Message, P> TableViewport<Message, P> {
-    pub(super) fn contains_cursor(&self, position: Point) -> bool {
+    pub(crate) fn contains_cursor(&self, position: Point) -> bool {
         position.x >= self.rect.left
             && position.x <= self.rect.right
             && position.y >= self.rect.top
             && position.y <= self.rect.bottom
     }
 
-    pub(super) fn contains_viewport_cursor(&self, position: Point) -> bool {
+    pub(crate) fn contains_viewport_cursor(&self, position: Point) -> bool {
         position.x >= self.content_rect.left
             && position.x <= self.content_rect.right
             && position.y >= self.content_rect.top
@@ -23,7 +23,7 @@ impl<Message, P> TableViewport<Message, P> {
             && !self.cursor_over_scrollbar(position)
     }
 
-    pub(super) fn contains_header_cursor(&self, position: Point) -> bool {
+    pub(crate) fn contains_header_cursor(&self, position: Point) -> bool {
         position.x >= self.header_rect.left
             && position.x <= self.header_rect.right
             && position.y >= self.header_rect.top
@@ -44,7 +44,7 @@ impl<Message, P> TableViewport<Message, P> {
                 .is_some_and(|track_rect| rect_contains_with_slop(track_rect, position, 0.0))
     }
 
-    pub(super) fn horizontal_scrollbar_track_rect(&self) -> Option<Rect> {
+    pub(crate) fn horizontal_scrollbar_track_rect(&self) -> Option<Rect> {
         if self.max_scroll_offset_x <= f32::EPSILON {
             return None;
         }
@@ -57,7 +57,7 @@ impl<Message, P> TableViewport<Message, P> {
         ))
     }
 
-    pub(super) fn horizontal_scrollbar_thumb_rect(&self) -> Option<Rect> {
+    pub(crate) fn horizontal_scrollbar_thumb_rect(&self) -> Option<Rect> {
         let track_rect = self.horizontal_scrollbar_track_rect()?;
         let visible_fraction =
             (self.content_rect.width() / self.child_width.max(1.0)).clamp(0.0, 1.0);
@@ -80,7 +80,7 @@ impl<Message, P> TableViewport<Message, P> {
         ))
     }
 
-    pub(super) fn vertical_scrollbar_track_rect(&self) -> Option<Rect> {
+    pub(crate) fn vertical_scrollbar_track_rect(&self) -> Option<Rect> {
         if self.max_scroll_offset_y <= f32::EPSILON {
             return None;
         }
@@ -93,7 +93,7 @@ impl<Message, P> TableViewport<Message, P> {
         ))
     }
 
-    pub(super) fn vertical_scrollbar_thumb_rect(&self) -> Option<Rect> {
+    pub(crate) fn vertical_scrollbar_thumb_rect(&self) -> Option<Rect> {
         let track_rect = self.vertical_scrollbar_track_rect()?;
         let visible_fraction =
             (self.content_rect.height() / self.child_height.max(1.0)).clamp(0.0, 1.0);
@@ -116,33 +116,33 @@ impl<Message, P> TableViewport<Message, P> {
         ))
     }
 
-    pub(super) fn horizontal_scrollbar_thumb_drag_offset(&self) -> Option<f32> {
+    pub(crate) fn horizontal_scrollbar_thumb_drag_offset(&self) -> Option<f32> {
         let thumb_rect = self.horizontal_scrollbar_thumb_rect()?;
         rect_contains_with_slop(thumb_rect, self.cursor_position, 4.0)
             .then_some(self.cursor_position.x - thumb_rect.left)
     }
 
-    pub(super) fn vertical_scrollbar_thumb_drag_offset(&self) -> Option<f32> {
+    pub(crate) fn vertical_scrollbar_thumb_drag_offset(&self) -> Option<f32> {
         let thumb_rect = self.vertical_scrollbar_thumb_rect()?;
         rect_contains_with_slop(thumb_rect, self.cursor_position, 4.0)
             .then_some(self.cursor_position.y - thumb_rect.top)
     }
 
-    pub(super) fn horizontal_scrollbar_track_contains(&self) -> bool {
+    pub(crate) fn horizontal_scrollbar_track_contains(&self) -> bool {
         self.horizontal_scrollbar_track_rect()
             .is_some_and(|track_rect| {
                 rect_contains_with_slop(track_rect, self.cursor_position, 4.0)
             })
     }
 
-    pub(super) fn vertical_scrollbar_track_contains(&self) -> bool {
+    pub(crate) fn vertical_scrollbar_track_contains(&self) -> bool {
         self.vertical_scrollbar_track_rect()
             .is_some_and(|track_rect| {
                 rect_contains_with_slop(track_rect, self.cursor_position, 4.0)
             })
     }
 
-    pub(super) fn horizontal_scroll_offset_for_track_click(&self) -> Option<f32> {
+    pub(crate) fn horizontal_scroll_offset_for_track_click(&self) -> Option<f32> {
         let thumb_rect = self.horizontal_scrollbar_thumb_rect()?;
         self.horizontal_scroll_offset_for_thumb_drag(
             self.cursor_position.x,
@@ -150,7 +150,7 @@ impl<Message, P> TableViewport<Message, P> {
         )
     }
 
-    pub(super) fn vertical_scroll_offset_for_track_click(&self) -> Option<f32> {
+    pub(crate) fn vertical_scroll_offset_for_track_click(&self) -> Option<f32> {
         let thumb_rect = self.vertical_scrollbar_thumb_rect()?;
         self.vertical_scroll_offset_for_thumb_drag(
             self.cursor_position.y,
@@ -158,7 +158,7 @@ impl<Message, P> TableViewport<Message, P> {
         )
     }
 
-    pub(super) fn horizontal_scroll_offset_for_thumb_drag(
+    pub(crate) fn horizontal_scroll_offset_for_thumb_drag(
         &self,
         pointer_x: f32,
         thumb_offset_x: f32,
@@ -176,7 +176,7 @@ impl<Message, P> TableViewport<Message, P> {
         Some(progress * self.max_scroll_offset_x)
     }
 
-    pub(super) fn vertical_scroll_offset_for_thumb_drag(
+    pub(crate) fn vertical_scroll_offset_for_thumb_drag(
         &self,
         pointer_y: f32,
         thumb_offset_y: f32,

@@ -7,22 +7,22 @@ use crate::window_commands::{MainWindowCommand, MessageDialogKind};
 
 /// Cancellation is `Ok(false)`; an I/O failure carries the already-localized
 /// title and the underlying diagnostic. Neither result requires another UI event.
-pub(crate) type FileActionResult = Result<bool, FileActionError>;
+pub type FileActionResult = Result<bool, FileActionError>;
 
-pub(crate) struct FileActionError {
+pub struct FileActionError {
     title: String,
     description: String,
 }
 
 impl FileActionError {
-    pub(super) fn new(title: &str, error: impl std::fmt::Display) -> Self {
+    pub fn new(title: &str, error: impl std::fmt::Display) -> Self {
         Self {
             title: title.to_owned(),
             description: error.to_string(),
         }
     }
 
-    pub(crate) fn into_command(self) -> MainWindowCommand {
+    pub fn into_command(self) -> MainWindowCommand {
         MainWindowCommand::OpenMessageDialog {
             title: self.title,
             description: self.description,
@@ -34,7 +34,7 @@ impl FileActionError {
 /// Finish a file action synchronously after its content borrow has ended.
 /// Reporting an error precedes the `false` return: save-before-reset/close
 /// callers may stop there, without another content event or redraw callback.
-pub(crate) fn finish_file_action(
+pub fn finish_file_action(
     result: FileActionResult,
     report: impl FnOnce(MainWindowCommand),
 ) -> bool {

@@ -14,16 +14,16 @@ use super::{
 /// Own font choices together so hiding the override cannot discard a draft or
 /// re-enumerate installed fonts. Enumeration remains a bounded construction cost;
 /// extraction only reads these retained handles, as it does for other settings.
-pub(in crate::windows) struct FontBinding {
-    pub(super) enabled: ToggleHandle,
-    pub(super) family: DropdownHandle,
-    pub(super) style: DropdownHandle,
-    pub(super) weight: DropdownHandle,
-    pub(super) stretch: DropdownHandle,
+pub struct FontBinding {
+    pub enabled: ToggleHandle,
+    pub family: DropdownHandle,
+    pub style: DropdownHandle,
+    pub weight: DropdownHandle,
+    pub stretch: DropdownHandle,
 }
 
 impl FontBinding {
-    pub(super) fn new(
+    pub fn new(
         value: Option<&SettingsFont>,
         families: impl IntoIterator<Item = String>,
         lang: Lang,
@@ -52,7 +52,7 @@ impl FontBinding {
         }
     }
 
-    pub(super) fn current_value(&self, current: &Value) -> Option<Value> {
+    pub fn current_value(&self, current: &Value) -> Option<Value> {
         let Value::Font(current) = current else {
             return None;
         };

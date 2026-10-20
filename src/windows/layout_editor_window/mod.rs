@@ -37,7 +37,7 @@ mod window;
 mod tests;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsSyncResult {
+pub enum SettingsSyncResult {
     Unchanged,
     ChangedNoRebuild,
     ChangedNeedsRebuild,
@@ -53,7 +53,7 @@ impl SettingsSyncResult {
     }
 }
 
-pub(crate) struct LayoutEditorWindow {
+pub struct LayoutEditorWindow {
     popups: livesplit_gui::PopupCommandProducer,
     root: Column<LayoutEditorAction>,
     shared_layout: SharedLayout,
@@ -239,7 +239,7 @@ enum LayoutEditorCommand {
 // Widget data keeps the command independent of localization while retaining a
 // live label for the shell, which outlives individual settings-panel rebuilds.
 #[derive(Clone)]
-struct LayoutEditorAction {
+pub struct LayoutEditorAction {
     command: LayoutEditorCommand,
     language: LanguageHandle,
 }

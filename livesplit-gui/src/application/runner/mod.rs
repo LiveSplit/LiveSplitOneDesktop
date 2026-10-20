@@ -22,7 +22,7 @@ mod windows;
 #[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
 mod native_lifetime;
 
-pub(super) use popup_hierarchy::PopupHierarchy;
+pub(crate) use popup_hierarchy::PopupHierarchy;
 
 use crate::FontContext;
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
@@ -38,7 +38,7 @@ use super::{
 use crate::rendering::RenderContext;
 
 impl<A: Application> Runner<A> {
-    pub(super) fn new(
+    pub(crate) fn new(
         context: RenderContext,
         app: A,
         frame_wake_scheduler: FrameWakeScheduler,

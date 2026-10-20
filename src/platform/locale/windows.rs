@@ -3,7 +3,7 @@
 //! The caller owns caching, language parsing and fallback. The native call writes
 //! only to this call's local UTF-16 buffer; no native handles or pointers escape.
 
-pub(crate) fn system_locale() -> Option<String> {
+pub fn system_locale() -> Option<String> {
     use windows_sys::Win32::Globalization::GetUserDefaultLocaleName;
 
     // Capacity is measured in UTF-16 code units, including the trailing NUL.

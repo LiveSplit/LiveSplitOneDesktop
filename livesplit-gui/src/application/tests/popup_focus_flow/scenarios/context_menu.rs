@@ -30,7 +30,7 @@ impl ButtonData for Button {
     }
 }
 
-pub(super) fn check(
+pub(crate) fn check(
     runner: &mut Runner<TraceApp>,
     event_loop: &dyn ActiveEventLoop,
 ) -> GuiResult<()> {

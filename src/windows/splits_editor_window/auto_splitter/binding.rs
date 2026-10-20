@@ -27,7 +27,7 @@ use crate::windows::splits_editor_window::{
     util::sync_text_input,
 };
 
-pub(in crate::windows::splits_editor_window) enum AutoSplitterSettingBinding {
+pub enum AutoSplitterSettingBinding {
     Title {
         key: String,
         description: String,
@@ -71,7 +71,7 @@ impl AutoSplitterSettingBinding {
     // plain strings, with no locale variants in the runtime API. They are
     // module content, like a segment name: translating arbitrary text here
     // would be unreliable. All surrounding controls use our Label catalogue.
-    pub(super) fn from_widget(
+    pub fn from_widget(
         widget: &AutoSplitterSettingsWidget,
         settings_map: &AutoSplitterSettingsMap,
         lang: Lang,
@@ -154,7 +154,7 @@ impl AutoSplitterSettingBinding {
         }
     }
 
-    pub(super) fn key(&self) -> &str {
+    pub fn key(&self) -> &str {
         match self {
             Self::Title { key, .. }
             | Self::Bool { key, .. }
@@ -164,7 +164,7 @@ impl AutoSplitterSettingBinding {
         }
     }
 
-    pub(super) fn sync_from_widget(
+    pub fn sync_from_widget(
         &mut self,
         widget: &AutoSplitterSettingsWidget,
         settings_map: &AutoSplitterSettingsMap,

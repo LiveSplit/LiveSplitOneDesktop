@@ -11,12 +11,10 @@ use super::*;
 use crate::localization::{Label, resolve};
 
 #[derive(Clone)]
-pub(in crate::windows) struct ImageSelectButtonHandle(
-    std::rc::Rc<std::cell::RefCell<ImageSelectButtonState>>,
-);
+pub struct ImageSelectButtonHandle(std::rc::Rc<std::cell::RefCell<ImageSelectButtonState>>);
 
 impl ImageSelectButtonHandle {
-    pub(super) fn new(image_id: ImageId) -> Self {
+    pub fn new(image_id: ImageId) -> Self {
         Self(std::rc::Rc::new(std::cell::RefCell::new(
             ImageSelectButtonState {
                 image_id,
@@ -25,7 +23,7 @@ impl ImageSelectButtonHandle {
         )))
     }
 
-    pub(super) fn image_id(&self) -> ImageId {
+    pub fn image_id(&self) -> ImageId {
         let state = self.0.borrow();
         state
             .selected_image
@@ -34,7 +32,7 @@ impl ImageSelectButtonHandle {
             .unwrap_or(state.image_id)
     }
 
-    pub(super) fn selected_image(&self) -> Option<SettingsImage> {
+    pub fn selected_image(&self) -> Option<SettingsImage> {
         self.0.borrow().selected_image.clone()
     }
 
@@ -55,7 +53,7 @@ struct ImageSelectButtonState {
     selected_image: Option<SettingsImage>,
 }
 
-pub(super) struct ImageSelectButtonWidget<Message> {
+pub struct ImageSelectButtonWidget<Message> {
     messages: SettingsPanelMessages<Message>,
     handle: ImageSelectButtonHandle,
     rect: Rect,
@@ -65,7 +63,7 @@ pub(super) struct ImageSelectButtonWidget<Message> {
 }
 
 impl<Message: Clone> ImageSelectButtonWidget<Message> {
-    pub(super) fn new(
+    pub fn new(
         handle: ImageSelectButtonHandle,
         lang: Lang,
         appearance: AppearanceHandle,

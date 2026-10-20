@@ -52,7 +52,7 @@ fn upload_key_link(
     )
 }
 
-pub(super) struct Controls {
+pub struct Controls {
     pub key: TextInputHandle<KeyChrome>,
     pub live_tracking: ToggleHandle,
     pub stats_uploading: ToggleHandle,
@@ -196,7 +196,7 @@ impl Controls {
     }
 }
 
-pub(super) struct KeyChrome {
+pub struct KeyChrome {
     label: String,
     show_text: &'static str,
     hide_text: &'static str,

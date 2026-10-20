@@ -11,7 +11,7 @@ use super::{
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::windows) enum DropdownSettingKind {
+pub enum DropdownSettingKind {
     IconDisplayMode,
     SubsplitDisplayMode,
     LayoutDirection,
@@ -26,7 +26,7 @@ pub(in crate::windows) enum DropdownSettingKind {
 }
 
 impl DropdownSettingKind {
-    pub(super) fn labels(self, lang: Lang) -> Vec<&'static str> {
+    pub fn labels(self, lang: Lang) -> Vec<&'static str> {
         match self {
             Self::IconDisplayMode => vec![
                 tr(Label::IconDisplayModeHidden, lang),
@@ -80,7 +80,7 @@ impl DropdownSettingKind {
         }
     }
 
-    pub(super) const fn selected_index(self, value: &Value) -> Option<usize> {
+    pub const fn selected_index(self, value: &Value) -> Option<usize> {
         match (self, value) {
             (Self::IconDisplayMode, Value::IconDisplayMode(mode)) => Some(match mode {
                 IconDisplayMode::Hidden => 0,
@@ -172,7 +172,7 @@ impl DropdownSettingKind {
         }
     }
 
-    pub(super) const fn value_from_selected(self, selected: usize) -> Option<Value> {
+    pub const fn value_from_selected(self, selected: usize) -> Option<Value> {
         match (self, selected) {
             (Self::IconDisplayMode, 0) => Some(Value::IconDisplayMode(IconDisplayMode::Hidden)),
             (Self::IconDisplayMode, 1) => Some(Value::IconDisplayMode(IconDisplayMode::BothRows)),

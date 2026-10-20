@@ -1,6 +1,6 @@
 use super::Label;
 
-pub(super) const fn resolve(label: Label) -> &'static str {
+pub const fn resolve(label: Label) -> &'static str {
     match label {
         Label::TheRunGgUploadKeyDescription => {
             "アップロードキーを使用すると、LiveSplit One から therun.gg アカウントにランのデータを送信できます。この欄の横にあるリンクからキーを取得してください。"

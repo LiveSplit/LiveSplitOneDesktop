@@ -17,7 +17,7 @@ use windows_sys::Win32::{
     },
 };
 
-pub(super) fn load_decoded_rgba() -> Option<(Vec<u8>, u32, u32)> {
+pub fn load_decoded_rgba() -> Option<(Vec<u8>, u32, u32)> {
     load_icon_rgba_from_resource(1, 256)
 }
 
