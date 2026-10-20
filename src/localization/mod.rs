@@ -23,7 +23,7 @@ mod russian;
 mod spanish;
 
 use livesplit_core::Lang;
-use livesplit_gui::text_input::TextInputContextMenuLabels;
+use livesplit_gui::{text_input::TextInputContextMenuLabels, widgets::TextInputActionLabels};
 
 pub use automatic_language::{AutomaticLanguage, language_from_locale};
 pub use live_language::{LanguageHandle, LiveLanguage};
@@ -331,6 +331,9 @@ pub enum Label {
     NoSettingsAvailable,
     HotkeyButtonTooltip,
     ClearHotkey,
+    IncreaseValue,
+    DecreaseValue,
+    ShowSuggestions,
     Automatic,
     Auto,
     Left,
@@ -427,6 +430,15 @@ pub fn resolve(label: Label, lang: Lang) -> &'static str {
         Lang::Russian => russian::resolve(label),
         Lang::Spanish => spanish::resolve(label),
         Lang::English => english::resolve(label),
+    }
+}
+
+/// Project resolved language into the toolkit's caller-owned inline action names.
+pub fn text_input_action_labels(lang: Lang) -> TextInputActionLabels {
+    TextInputActionLabels {
+        increment: resolve(Label::IncreaseValue, lang),
+        decrement: resolve(Label::DecreaseValue, lang),
+        suggestions: resolve(Label::ShowSuggestions, lang),
     }
 }
 

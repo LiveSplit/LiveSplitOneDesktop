@@ -26,6 +26,9 @@ pub(crate) struct State {
     popup_source_id: PopupSourceId,
     // Supplied by the originating consumer; no ambient queue or strong owner.
     popups: PopupCommandProducer,
+    // One bounded allocation when help is first measured or its content changes;
+    // keeping the cache indirect avoids inflating every wrapper/container variant.
+    measurement: Option<Box<(FontContext, TooltipStyle)>>,
 }
 
 impl State {
@@ -44,6 +47,7 @@ impl State {
             hover_started_at: None,
             popup_source_id: PopupSourceId::new(),
             popups: popups.clone(),
+            measurement: None,
         }
     }
 
@@ -117,6 +121,7 @@ impl State {
         self.text.clear();
         self.text.push_str(text);
         self.popup_size = (0.0, 0.0);
+        self.measurement = None;
         true
     }
 
@@ -199,6 +204,18 @@ impl State {
     }
 
     pub(crate) fn measure(&mut self, fonts: &FontContext) {
+        // Help is usually unchanged while a timer or caret is animating. Cache
+        // shaping by immutable font resources and style; actual text changes
+        // invalidate it in set_text without copying strings on the steady path.
+        if self
+            .measurement
+            .as_deref()
+            .is_some_and(|(cached_fonts, style)| {
+                cached_fonts.shares_resources(fonts) && style == &self.style
+            })
+        {
+            return;
+        }
         let max_text_width = (self.style.max_width - self.style.padding_x * 2.0).max(1.0);
         let text = measure_text(
             fonts,
@@ -213,9 +230,51 @@ impl State {
             (text.width + self.style.padding_x * 2.0).min(self.style.max_width.max(1.0)),
             text.height + self.style.padding_y * 2.0,
         );
+        self.measurement = Some(Box::new((fonts.clone(), self.style.clone())));
     }
 }
 
 fn point_in_rect(rect: Rect, point: Point) -> bool {
     point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
+}
+
+#[cfg(test)]
+mod tests {
+    //! Cache invalidation uses explicit text, style and immutable font owners.
+    //! These tests need only CPU font shaping, never popup windows or a clock.
+
+    use crate::{PopupCommandQueue, theme::Appearance, widgets::tooltip::state::*};
+    use skia_safe::FontMgr;
+
+    #[test]
+    fn help_measurement_tracks_text_style_and_font_resources() {
+        let commands = PopupCommandQueue::new();
+        let fonts = FontContext::new(FontMgr::new());
+        let other_fonts = FontContext::new(FontMgr::new());
+        let mut state = State::new(
+            "fixture",
+            Appearance::Dark.tooltip_style(),
+            &commands.producer(),
+        );
+        state.measure(&fonts);
+        let initial = state.popup_size;
+        state.measure(&fonts);
+        assert_eq!(state.popup_size, initial);
+        state.set_text("fixture: a substantially longer action description");
+        state.measure(&fonts);
+        assert!(state.popup_size.0 > initial.0);
+        let before_style = state.popup_size;
+        state.style.font_size *= 2.0;
+        state.measure(&fonts);
+        assert!(state.popup_size.1 > before_style.1);
+        state.measure(&other_fonts);
+        assert!(
+            state
+                .measurement
+                .as_deref()
+                .unwrap()
+                .0
+                .shares_resources(&other_fonts)
+        );
+    }
 }

@@ -7,7 +7,7 @@
 //! appearance at view reconstruction, without altering those retained models.
 
 use crate::{
-    localization::{Label, resolve},
+    localization::{Label, resolve, text_input_action_labels},
     windows::splits_editor_window::{
         action::SplitsEditorAction,
         layout::{FixedSize, SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
@@ -128,11 +128,19 @@ pub fn build_splits_editor_metadata_section(
             Flexible::new(
                 Column::new()
                     .spacing(12.0)
-                    .push(metadata_input_row(inputs.game_name, inputs.offset, popups))
+                    .push(metadata_input_row(
+                        inputs.game_name,
+                        inputs.offset,
+                        lang,
+                        appearance,
+                        popups,
+                    ))
                     .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0))
                     .push(metadata_input_row(
                         inputs.category_name,
                         inputs.attempts,
+                        lang,
+                        appearance,
                         popups,
                     )),
             )
@@ -144,10 +152,15 @@ pub fn build_splits_editor_metadata_section(
 fn metadata_input_row(
     left: TextInputHandle<MetadataFieldChrome>,
     right: TextInputHandle<MetadataFieldChrome>,
+    lang: Lang,
+    appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> Table<SplitsEditorAction> {
-    Table::with_style(metadata_input_row_table_style())
-        .push_row(TextInput::new(left, popups), TextInput::new(right, popups))
+    Table::with_style(metadata_input_row_table_style()).push_row(
+        TextInput::new(left, popups)
+            .with_action_tooltips(text_input_action_labels(lang), appearance.tooltip_style()),
+        TextInput::new(right, popups),
+    )
 }
 
 fn game_icon_card(

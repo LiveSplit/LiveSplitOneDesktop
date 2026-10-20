@@ -7,7 +7,7 @@
 use skia_safe::{Color, Point};
 use std::time::Duration;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct TooltipStyle {
     pub delay: Duration,
     pub font_size: f32,

@@ -9,12 +9,16 @@ mod basic;
 mod colors;
 mod font;
 
-use crate::windows::settings_table::{
-    Align, Appearance, ColorPicker, ColorPickerHandle, Dropdown, DropdownHandle,
-    DropdownSelectionVisibility, DropdownSettingKind, Field, FieldHint, Flexible, HorizontalAlign,
-    HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, SettingsPanelAppearance,
-    SettingsPanelMessages, SettingsUiContext, TextBlock, TextBlockStyle, TextSettingKind, Toggle,
-    ToggleHandle, Tooltip, TooltipLabel, Value, VerticalAlign, Widget, tr,
+use crate::{
+    localization::text_input_action_labels,
+    windows::settings_table::{
+        Align, Appearance, ColorPicker, ColorPickerHandle, Dropdown, DropdownHandle,
+        DropdownSelectionVisibility, DropdownSettingKind, Field, FieldHint, Flexible,
+        HorizontalAlign, HotkeyDisplayResolver, Label, Lang, Row, SettingBinding,
+        SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlock,
+        TextBlockStyle, TextSettingKind, Toggle, ToggleHandle, Tooltip, TooltipLabel, Value,
+        VerticalAlign, Widget, tr,
+    },
 };
 use basic::{
     build_comparison_row, build_custom_variable_row, build_dropdown_row, build_hotkey_row,
@@ -25,6 +29,7 @@ use colors::{
     build_list_gradient_row,
 };
 use font::build_font_row;
+use livesplit_gui::widgets::{TextInput, TextInputChrome, TextInputHandle};
 
 pub struct SettingRowWidgets<Message> {
     pub label: Box<dyn Widget<Message>>,
@@ -41,6 +46,7 @@ struct SettingRow<'a> {
     label: &'a str,
     tooltip: &'a str,
     appearance: Appearance,
+    lang: Lang,
 }
 
 pub fn build_setting_row<Message: Clone + 'static>(
@@ -56,6 +62,7 @@ pub fn build_setting_row<Message: Clone + 'static>(
     let row = SettingRow {
         popups: context.popups,
         index,
+        lang,
         label: field.text.as_ref(),
         tooltip: field.tooltip.as_ref(),
         appearance: appearance.captured,
@@ -215,6 +222,13 @@ fn dropdown_trailing_variant<Message: 'static>(
 }
 
 impl SettingRow<'_> {
+    fn text_input<T: TextInputChrome>(self, handle: TextInputHandle<T>) -> TextInput<T> {
+        TextInput::new(handle, self.popups).with_action_tooltips(
+            text_input_action_labels(self.lang),
+            self.appearance.tooltip_style(),
+        )
+    }
+
     fn color_picker(self, handle: ColorPickerHandle, label: &str) -> ColorPicker {
         // Color controls retain their request style through popup opening; the
         // runtime supplies separate live paint inputs to the popup's own content.

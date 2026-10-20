@@ -13,13 +13,16 @@ use crate::{
     platform::popup::PopupHandle,
     popup_runtime::PopupSourceId,
     text_input::{TextInputContextMenuState, TextInputController, TextInputField, TextInputLayout},
-    widgets::{PopupMenuActionMap, PopupMenuHandle, PopupMenuInitialSelection, Widget},
+    widgets::{
+        PopupMenuActionMap, PopupMenuHandle, PopupMenuInitialSelection, TooltipStyle, Widget,
+    },
 };
 use secret_visibility::SecretVisibilityToggle;
 use skia_safe::{Point, Rect};
 use std::{cell::RefCell, rc::Rc, slice};
 use winit::dpi::PhysicalPosition;
 
+mod actions;
 mod chrome;
 mod context_menu;
 mod input;
@@ -29,6 +32,7 @@ mod suggestions;
 mod tests;
 mod widget;
 
+pub use actions::TextInputActionLabels;
 pub use chrome::TextInputChrome;
 
 #[derive(Clone)]
@@ -82,6 +86,7 @@ pub struct TextInput<T> {
     secret_visibility: Option<Box<SecretVisibilityToggle>>,
     // Context/suggestion menus share this weak originating producer.
     popups: PopupCommandProducer,
+    inline_actions: Option<Box<actions::State>>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -115,10 +120,36 @@ where
             preserve_selection_on_next_blur: false,
             secret_visibility: None,
             popups: popups.clone(),
+            inline_actions: None,
         }
     }
 
+    /// Supply localized names/help for numeric arrows and the suggestion opener.
+    /// These remain subcontrols of the input rather than additional Tab stops.
+    pub fn with_action_tooltips(
+        mut self,
+        labels: TextInputActionLabels,
+        style: TooltipStyle,
+    ) -> Self {
+        self.inline_actions = Some(Box::new(actions::State::new(
+            Some(labels),
+            style,
+            &self.popups,
+        )));
+        self
+    }
+
+    /// Enable help for the password eye using the chrome's live show/hide labels.
+    /// The parent retains responsibility for the button's existing focus and name.
+    pub fn with_secret_tooltip(mut self, style: TooltipStyle) -> Self {
+        self.inline_actions = Some(Box::new(actions::State::new(None, style, &self.popups)));
+        self
+    }
+
     fn clear_focus_state(&mut self) -> bool {
+        if let Some(actions) = &mut self.inline_actions {
+            actions.cancel();
+        }
         let button_changed = self.secret_visibility.as_mut().is_some_and(|toggle| {
             toggle.pointer_pressed = false;
             toggle.button.clear_focus()

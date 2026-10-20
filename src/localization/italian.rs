@@ -286,6 +286,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "Analisi del tempo",
         Label::LayoutStructure => "Struttura del layout",
         Label::RemoveComparison => "Rimuovi confronto",
+        Label::IncreaseValue => "Aumenta valore",
+        Label::DecreaseValue => "Diminuisci valore",
+        Label::ShowSuggestions => "Mostra suggerimenti",
         Label::ClearHotkey => "Rimuovi tasto rapido",
         Label::HotkeyButtonTooltip => {
             "Fai clic per registrare un tasto di scelta rapida. I tasti di scelta rapida globali sono supportati. La registrazione dei pulsanti del gamepad non è ancora implementata."

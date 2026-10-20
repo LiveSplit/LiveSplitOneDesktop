@@ -284,6 +284,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "時間分析",
         Label::LayoutStructure => "レイアウト構造",
         Label::RemoveComparison => "比較対象を削除",
+        Label::IncreaseValue => "値を増やす",
+        Label::DecreaseValue => "値を減らす",
+        Label::ShowSuggestions => "候補を表示",
         Label::ClearHotkey => "ホットキーを削除",
         Label::HotkeyButtonTooltip => {
             "クリックしてホットキーを記録します。グローバルホットキーに対応しています。ゲームパッドボタンの記録はまだ実装されていません。"

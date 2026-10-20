@@ -9,7 +9,7 @@ use crate::windows::settings_table::{
     AppearanceHandle, ColorPickerHandle, Column, DropdownSelectionVisibility, Flexible, ImageId,
     ImageSelectButtonWidget, Label, Lang, Row, SettingBinding, SettingsColor,
     SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground, SettingsListGradient,
-    SettingsPanelMessages, TextInput, Toggle, ToggleHandle, ToggleVisibility, VerticalAlign,
+    SettingsPanelMessages, Toggle, ToggleHandle, ToggleVisibility, VerticalAlign,
     background::{
         DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
         ListGradientSettingKind, color_value_from_settings_color,
@@ -201,17 +201,17 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
         .push(font_option_row(
             row,
             tr(Label::Brightness, lang),
-            TextInput::new(control.brightness.clone(), row.popups),
+            row.text_input(control.brightness.clone()),
         ))
         .push(font_option_row(
             row,
             tr(Label::Opacity, lang),
-            TextInput::new(control.opacity.clone(), row.popups),
+            row.text_input(control.opacity.clone()),
         ))
         .push(font_option_row(
             row,
             tr(Label::Blur, lang),
-            TextInput::new(control.blur.clone(), row.popups),
+            row.text_input(control.blur.clone()),
         ));
     let widgets = Column::new().spacing(IMAGE_SECTION_GAP).push(top_row).push(
         DropdownSelectionVisibility::new(

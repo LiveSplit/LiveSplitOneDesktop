@@ -9,8 +9,7 @@ use crate::windows::settings_table::{
     Align, AppearanceHandle, Dropdown, DropdownHandle, DropdownSettingKind, Flexible,
     HorizontalAlign, Hotkey, HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
     HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlock, TextBlockAlign,
-    TextBlockStyle, TextInput, TextSettingKind, Toggle, ToggleVisibility, Tooltip, Value,
-    VerticalAlign,
+    TextBlockStyle, TextSettingKind, Toggle, ToggleVisibility, Tooltip, Value, VerticalAlign,
     optional_text::OptionalTextBinding,
     rows::{SettingRow, SettingRowWidgets, setting_value_cell, value_text_style},
     text::setting_text_input_handle,
@@ -27,10 +26,7 @@ pub fn build_text_row<Message: 'static>(
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let handle = setting_text_input_handle(value, "", kind, row.appearance);
     (
-        row.widgets(setting_value_cell(TextInput::new(
-            handle.clone(),
-            row.popups,
-        ))),
+        row.widgets(setting_value_cell(row.text_input(handle.clone()))),
         Some(SettingBinding::Text {
             index: row.index,
             kind,
@@ -104,7 +100,7 @@ fn build_optional_text_row<Message: Clone + 'static>(
             .with_message(apply_message),
         )
         .push(ToggleVisibility::new(
-            Flexible::new(TextInput::new(control.handle.clone(), row.popups)).grow(1.0),
+            Flexible::new(row.text_input(control.handle.clone())).grow(1.0),
             control.enabled.clone(),
         ));
     (

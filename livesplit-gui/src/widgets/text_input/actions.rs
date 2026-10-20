@@ -1,0 +1,513 @@
+//! Localized help and assistive actions for text-field adornments.
+//!
+//! Editing, secret visibility and Tab order remain with the parent input. Geometry
+//! comes from its retained layout; this module never guesses arrow positions or
+//! creates native windows. Suggestion activation borrows the owner on one requested
+//! Frame, and blur cancels that request. All state stays on the originating UI thread.
+
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    text_input::TextInputSpinDirection,
+    widgets::{
+        Event, TooltipStyle, Update,
+        text_input::{TextInput, TextInputChrome},
+        tooltip::state::State as TooltipState,
+    },
+};
+use accesskit::{Action as AccessibleAction, ActionRequest, Node, NodeId, Role};
+use skia_safe::{Contains, Point, Rect};
+use std::{slice, time::Instant};
+
+/// Caller-localized action names, also used as hover help. No language or palette
+/// is selected by the toolkit; the owning view refreshes these with its labels.
+#[derive(Clone, Copy)]
+pub struct TextInputActionLabels {
+    pub increment: &'static str,
+    pub decrement: &'static str,
+    pub suggestions: &'static str,
+}
+
+// Zero remains the existing secret-visibility accessibility path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Visibility = 0,
+    Increment = 1,
+    Decrement = 2,
+    Suggestions = 3,
+}
+
+pub(crate) struct State {
+    labels: Option<TextInputActionLabels>,
+    help: TooltipState,
+    target: Option<Action>,
+    fonts: Option<FontContext>,
+    pending_suggestions: Option<Instant>,
+}
+
+impl State {
+    pub(crate) fn new(
+        labels: Option<TextInputActionLabels>,
+        style: TooltipStyle,
+        popups: &PopupCommandProducer,
+    ) -> Self {
+        Self {
+            labels,
+            help: TooltipState::new("", style, popups),
+            target: None,
+            fonts: None,
+            pending_suggestions: None,
+        }
+    }
+
+    pub(crate) fn cancel(&mut self) -> bool {
+        self.pending_suggestions = None;
+        self.target = None;
+        self.help.handle_event(Event::Focused(false))
+    }
+
+    fn label(&self, action: Action) -> Option<&str> {
+        let labels = self.labels?;
+        match action {
+            Action::Increment => Some(labels.increment),
+            Action::Decrement => Some(labels.decrement),
+            Action::Suggestions => Some(labels.suggestions),
+            Action::Visibility => None,
+        }
+    }
+
+    pub(crate) fn frame_request(&self) -> FrameRequest {
+        // Ordinary input regions have no help target. They must remain idle
+        // even when the pointer happens to overlap an empty placeholder rect.
+        let help = if self.help.text.is_empty() {
+            FrameRequest::default()
+        } else {
+            self.help.frame_request()
+        };
+        help.merge(FrameRequest::deadline(self.pending_suggestions))
+    }
+}
+
+impl<T: TextInputChrome> TextInput<T> {
+    fn inline_action_rect(&self, action: Action) -> Option<(Rect, bool)> {
+        let layout = self.layouts.first();
+        match action {
+            Action::Visibility => self
+                .secret_visibility
+                .as_ref()
+                .map(|toggle| (toggle.rect, true)),
+            Action::Suggestions => layout?.suggestion_button_rect().map(|rect| (rect, true)),
+            Action::Increment | Action::Decrement => {
+                let buttons = layout?.spin_button_layout()?;
+                Some(if action == Action::Increment {
+                    (buttons.increment_rect, buttons.increment_enabled)
+                } else {
+                    (buttons.decrement_rect, buttons.decrement_enabled)
+                })
+            }
+        }
+    }
+
+    fn refresh_inline_help(&mut self, position: Point) {
+        let target = [
+            Action::Visibility,
+            Action::Increment,
+            Action::Decrement,
+            Action::Suggestions,
+        ]
+        .into_iter()
+        .find_map(|action| {
+            self.inline_action_rect(action)
+                .filter(|(rect, _)| rect.contains(position))
+                .map(|(rect, _)| (action, rect))
+        });
+        let Some(state) = &mut self.inline_actions else {
+            return;
+        };
+        let next = target.map(|(action, _)| action);
+        if state.target != next {
+            state.help.handle_event(Event::CursorLeft);
+            state.target = next;
+        }
+
+        let field = self.model.0.borrow();
+        // Split the immutable reader from mutable help storage without copying
+        // text each frame; the label comes from the field or fixed caller data.
+        let label = match next {
+            Some(Action::Visibility) => field
+                .data
+                .secret_visibility_label(field.input.is_secret_visible()),
+            Some(Action::Increment) => state.labels.map(|labels| labels.increment),
+            Some(Action::Decrement) => state.labels.map(|labels| labels.decrement),
+            Some(Action::Suggestions) => state.labels.map(|labels| labels.suggestions),
+            None => None,
+        };
+        state.help.set_text(label.unwrap_or(""));
+        state.help.rect = target.map_or(Rect::new_empty(), |(_, rect)| rect);
+        if let Some(fonts) = &state.fonts {
+            state.help.measure(fonts);
+        }
+    }
+
+    pub(crate) fn handle_inline_help(&mut self, event: Event<'_>) -> bool {
+        if self.inline_actions.is_none() {
+            return false;
+        }
+        self.refresh_inline_help(self.cursor_position);
+        let state = self
+            .inline_actions
+            .as_mut()
+            .expect("configured inline help remains present");
+        match event {
+            Event::Focused(false) => state.cancel(),
+            Event::MouseInput { .. }
+            | Event::KeyboardInput(_)
+            | Event::ContextMenu { .. }
+            | Event::Ime(_) => state.help.handle_event(Event::CursorLeft),
+            _ => state.help.handle_event(event),
+        }
+    }
+
+    pub(crate) fn layout_inline_help(&mut self, fonts: &FontContext) {
+        if let Some(state) = &mut self.inline_actions {
+            if state
+                .fonts
+                .as_ref()
+                .is_none_or(|cached| !cached.shares_resources(fonts))
+            {
+                state.fonts = Some(fonts.clone());
+            }
+            self.refresh_inline_help(self.cursor_position);
+            if let Some(state) = &mut self.inline_actions {
+                state.help.handle_event(Event::PointerPosition {
+                    position: self.cursor_position,
+                });
+            }
+        }
+    }
+
+    pub(crate) fn open_pending_suggestions(&mut self, event: &Event<'_>) -> bool {
+        let Event::Frame { window, .. } = event else {
+            return false;
+        };
+        if self
+            .inline_actions
+            .as_mut()
+            .and_then(|state| state.pending_suggestions.take())
+            .is_none()
+        {
+            return false;
+        }
+        self.open_suggestion_menu_with_selection(*window, true)
+    }
+
+    pub(crate) fn append_inline_actions(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        let Some(state) = &self.inline_actions else {
+            return;
+        };
+        for action in [Action::Increment, Action::Decrement, Action::Suggestions] {
+            let Some((rect, enabled)) = self.inline_action_rect(action) else {
+                continue;
+            };
+            let Some(label) = state.label(action) else {
+                continue;
+            };
+            if !is_accessible_rect(rect) {
+                continue;
+            }
+            let mut node = Node::new(Role::Button);
+            node.set_label(label);
+            node.set_bounds(rect_to_accesskit(rect));
+            if enabled {
+                node.add_action(AccessibleAction::Click);
+                node.add_action(AccessibleAction::Focus);
+            } else {
+                node.set_disabled();
+            }
+            path.push(action as usize);
+            let id = builder.push_node(path, node, Vec::new());
+            path.pop();
+            nodes.push(id);
+        }
+    }
+
+    pub(crate) fn apply_inline_action<Message>(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Option<Update<Message>> {
+        let action = match path {
+            [index] if *index == Action::Increment as usize => Action::Increment,
+            [index] if *index == Action::Decrement as usize => Action::Decrement,
+            [index] if *index == Action::Suggestions as usize => Action::Suggestions,
+            _ => return None,
+        };
+        let state = self.inline_actions.as_ref()?;
+        state.label(action)?;
+        let (_, enabled) = self.inline_action_rect(action)?;
+        if !enabled {
+            return Some(Update::none());
+        }
+        if !matches!(
+            request.action,
+            AccessibleAction::Click | AccessibleAction::Focus
+        ) {
+            return Some(Update::none());
+        }
+
+        let changed = self.model.with_field_mut(|field| {
+            let was_focused = self.controller.focused_field().is_some();
+            self.controller
+                .set_focused_field(slice::from_mut(field), Some(0));
+            !was_focused
+        });
+        if request.action == AccessibleAction::Focus {
+            return Some(Update::redraw_if(changed));
+        }
+
+        let action_changed = match action {
+            Action::Increment | Action::Decrement => self.model.with_field_mut(|field| {
+                let direction = if action == Action::Increment {
+                    TextInputSpinDirection::Increment
+                } else {
+                    TextInputSpinDirection::Decrement
+                };
+                field.data.apply_spin(&mut field.input, direction)
+            }),
+            Action::Suggestions => {
+                self.inline_actions
+                    .as_mut()
+                    .expect("inline action labels remain configured")
+                    .pending_suggestions = Some(Instant::now());
+                true
+            }
+            Action::Visibility => false,
+        };
+        if let Some(state) = &mut self.inline_actions {
+            state.help.handle_event(Event::CursorLeft);
+        }
+        Some(Update::redraw_if(changed || action_changed))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Actual field layouts and accessible actions without a display or native
+    //! owner. Caller strings deliberately differ from the toolkit's action names.
+
+    use crate::{
+        PopupCommandQueue,
+        text_input::{
+            TextInput as Model, TextInputSpinButtons, TextInputStyle, TextInputSuggestion,
+        },
+        theme::{Appearance, FONT_SIZE_CONTROL},
+        widgets::{TextInputHandle, Widget, text_input::actions::*},
+    };
+    use accesskit::TreeId;
+    use skia_safe::{FontMgr, surfaces};
+
+    struct Chrome {
+        numeric: bool,
+    }
+
+    impl TextInputChrome for Chrome {
+        fn label(&self) -> &str {
+            "fixture.field"
+        }
+
+        fn placeholder(&self) -> &str {
+            ""
+        }
+
+        fn style(&self, _: &Model) -> TextInputStyle {
+            Appearance::Dark.text_input_style(FONT_SIZE_CONTROL)
+        }
+
+        fn secret_visibility_label(&self, visible: bool) -> Option<&str> {
+            Some(if visible {
+                "fixture.hide"
+            } else {
+                "fixture.show"
+            })
+        }
+
+        fn spin_buttons(&self, input: &Model) -> Option<TextInputSpinButtons> {
+            self.numeric.then(|| TextInputSpinButtons {
+                increment_enabled: true,
+                decrement_enabled: input.text() != "0",
+            })
+        }
+
+        fn apply_spin(&self, input: &mut Model, direction: TextInputSpinDirection) -> bool {
+            let value: u64 = input.text().parse().unwrap();
+            let value = match direction {
+                TextInputSpinDirection::Increment => value.checked_add(1),
+                TextInputSpinDirection::Decrement => value.checked_sub(1),
+            };
+            if let Some(value) = value {
+                input.set_selection(0, input.text().len());
+                input.replace_selection(&value.to_string());
+                true
+            } else {
+                false
+            }
+        }
+
+        fn suggestions(&self, _: &Model) -> Option<Vec<TextInputSuggestion>> {
+            (!self.numeric).then(|| {
+                vec![TextInputSuggestion {
+                    value: "fixture.choice".into(),
+                    tooltip: None,
+                }]
+            })
+        }
+    }
+
+    fn draw(input: &mut TextInput<Chrome>, fonts: &FontContext) {
+        let mut surface = surfaces::raster_n32_premul((340, 100)).unwrap();
+        <TextInput<Chrome> as Widget<()>>::layout(
+            input,
+            fonts,
+            Rect::from_xywh(10.0, 10.0, 300.0, 80.0),
+        )
+        .unwrap();
+        <TextInput<Chrome> as Widget<()>>::draw(input, surface.canvas(), fonts, false).unwrap();
+    }
+
+    fn labels() -> TextInputActionLabels {
+        TextInputActionLabels {
+            increment: "fixture.more",
+            decrement: "fixture.less",
+            suggestions: "fixture.choices",
+        }
+    }
+
+    fn click(input: &mut TextInput<Chrome>, path: usize) -> Update<()> {
+        input.handle_accessibility_action(
+            &[path],
+            &ActionRequest {
+                action: AccessibleAction::Click,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(0),
+                data: None,
+            },
+        )
+    }
+
+    #[test]
+    fn named_numeric_actions_obey_disabled_state_without_adding_tab_stops() {
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let model = TextInputHandle::new(Chrome { numeric: true }, "0".into(), false);
+        let mut input = TextInput::new(model.clone(), &commands.producer())
+            .with_action_tooltips(labels(), Appearance::Dark.tooltip_style());
+        draw(&mut input, &fonts);
+        let mut builder = AccessibilityBuilder::new("fixture", input.rect);
+        let mut nodes = Vec::new();
+        <TextInput<Chrome> as Widget<()>>::append_accessibility(
+            &input,
+            &mut builder,
+            &mut Vec::new(),
+            &mut nodes,
+        );
+        let (tree, _) = builder.finish(nodes).into_parts();
+        for (label, enabled) in [(labels().increment, true), (labels().decrement, false)] {
+            let (_, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label))
+                .unwrap();
+            assert_eq!(node.supports_action(AccessibleAction::Click), enabled);
+        }
+        assert!(!click(&mut input, 2).needs_redraw);
+        assert_eq!(model.text(), "0");
+        assert!(click(&mut input, 1).needs_redraw);
+        assert_eq!(model.text(), "1");
+        draw(&mut input, &fonts);
+        assert!(click(&mut input, 2).needs_redraw);
+        assert_eq!(model.text(), "0");
+        assert!(!<TextInput<Chrome> as Widget<()>>::advance_focus_within(
+            &mut input, false
+        ));
+        assert_eq!(
+            <TextInput<Chrome> as Widget<()>>::frame_request(&input),
+            FrameRequest::default()
+        );
+    }
+
+    #[test]
+    fn suggestion_activation_schedules_one_owner_frame_and_blur_cancels_it() {
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let model = TextInputHandle::new(Chrome { numeric: false }, "".into(), false);
+        let mut input = TextInput::new(model, &commands.producer())
+            .with_action_tooltips(labels(), Appearance::Dark.tooltip_style());
+        draw(&mut input, &fonts);
+        assert!(click(&mut input, 3).needs_redraw);
+        let frame = <TextInput<Chrome> as Widget<()>>::frame_request(&input);
+        assert!(
+            !frame.animation
+                && frame
+                    .deadline
+                    .is_some_and(|deadline| deadline <= Instant::now())
+        );
+        assert!(commands.drain().is_empty());
+        let _: Update<()> = input.handle_event(Event::Focused(false));
+        assert_eq!(
+            <TextInput<Chrome> as Widget<()>>::frame_request(&input),
+            FrameRequest::default()
+        );
+    }
+
+    #[test]
+    fn inline_help_uses_real_arrow_bounds_and_live_secret_action_text() {
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let model = TextInputHandle::new(Chrome { numeric: true }, "0".into(), false);
+        let mut input = TextInput::new(model, &commands.producer())
+            .with_action_tooltips(labels(), Appearance::Dark.tooltip_style());
+        draw(&mut input, &fonts);
+        let position = input
+            .inline_action_rect(Action::Increment)
+            .unwrap()
+            .0
+            .center();
+        let _: Update<()> = input.handle_event(Event::PointerPosition { position });
+        assert_eq!(
+            input.inline_actions.as_ref().unwrap().help.text,
+            labels().increment
+        );
+        let deadline = <TextInput<Chrome> as Widget<()>>::frame_request(&input)
+            .deadline
+            .unwrap();
+        let update: Update<()> = input.handle_event(Event::PointerPosition { position });
+        assert!(!update.needs_redraw);
+        assert_eq!(
+            <TextInput<Chrome> as Widget<()>>::frame_request(&input).deadline,
+            Some(deadline)
+        );
+
+        let model = TextInputHandle::new(Chrome { numeric: false }, "fixture.secret".into(), false);
+        model.with_field_mut(|field| field.input.set_secret(true));
+        let mut input = TextInput::new(model, &commands.producer())
+            .with_secret_tooltip(Appearance::Dark.tooltip_style());
+        draw(&mut input, &fonts);
+        let position = input.secret_visibility.as_ref().unwrap().rect.center();
+        let _: Update<()> = input.handle_event(Event::PointerPosition { position });
+        assert_eq!(
+            input.inline_actions.as_ref().unwrap().help.text,
+            "fixture.show"
+        );
+        click(&mut input, 0);
+        draw(&mut input, &fonts);
+        assert_eq!(
+            input.inline_actions.as_ref().unwrap().help.text,
+            "fixture.hide"
+        );
+    }
+}

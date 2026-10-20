@@ -290,6 +290,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TimeAnalysis => "Análise do tempo",
         Label::LayoutStructure => "Estrutura do layout",
         Label::RemoveComparison => "Remover comparação",
+        Label::IncreaseValue => "Aumentar valor",
+        Label::DecreaseValue => "Diminuir valor",
+        Label::ShowSuggestions => "Mostrar sugestões",
         Label::ClearHotkey => "Limpar tecla de atalho",
         Label::HotkeyButtonTooltip => {
             "Clique para gravar uma tecla de atalho. As teclas de atalho globais são suportadas. A gravação de botões do comando ainda não está implementada."

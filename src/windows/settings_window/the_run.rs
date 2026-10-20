@@ -84,7 +84,10 @@ impl Controls {
         // Replacing the table must retain the actual input widget, not just
         // its value. Its controller owns focus/selection, so rebuilding it on
         // the first typed character would interrupt entry of the upload key.
-        let key_widget = SlotHandle::new(TextInput::new(key.clone(), popups));
+        let key_widget = SlotHandle::new(
+            TextInput::new(key.clone(), popups)
+                .with_secret_tooltip(appearance.get().tooltip_style()),
+        );
         Self {
             key,
             live_tracking: ToggleHandle::new(settings.live_tracking),

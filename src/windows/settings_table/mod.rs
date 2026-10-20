@@ -69,8 +69,8 @@ use livesplit_gui::{
     widgets::{
         Align, ButtonProps, ButtonVisualState, ColorPicker, ColorPickerHandle, ColorValue, Column,
         Dropdown, DropdownHandle, Event, Flexible, HorizontalAlign, Measure, Row, Table, TextBlock,
-        TextBlockAlign, TextBlockStyle, TextInput, TextInputChrome, TextInputHandle, Toggle,
-        ToggleHandle, Tooltip, Update, VerticalAlign, Widget, draw_button, measure_button,
+        TextBlockAlign, TextBlockStyle, TextInputChrome, TextInputHandle, Toggle, ToggleHandle,
+        Tooltip, Update, VerticalAlign, Widget, draw_button, measure_button,
     },
     winit::{
         cursor::CursorIcon,

@@ -8,7 +8,7 @@
 //! model borrows and redraw decisions stay within their input or paint responsibility.
 
 use crate::{
-    AccessibilityBuilder, FontContext, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     text_input::{TextInputProps, draw_text_input, measure_text_input_height},
     widgets::{
@@ -28,7 +28,10 @@ where
     T: TextInputChrome,
 {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
-        self.handle_input_event(event)
+        let opened = self.open_pending_suggestions(&event);
+        let mut update = self.handle_input_event(event.clone());
+        update.needs_redraw |= self.handle_inline_help(event) || opened;
+        update
     }
 
     fn append_accessibility(
@@ -72,6 +75,8 @@ where
 
         nodes.push(node_id);
 
+        self.append_inline_actions(builder, path, nodes);
+
         if let Some(toggle) = self.secret_visibility.as_ref()
             && let Some(label) = field
                 .data
@@ -102,6 +107,9 @@ where
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<Message> {
+        if let Some(update) = self.apply_inline_action(path, request) {
+            return update;
+        }
         if path == [0] && self.secret_visibility.is_some() {
             return match request.action {
                 Action::Click => {
@@ -267,6 +275,12 @@ where
         })
     }
 
+    fn frame_request(&self) -> FrameRequest {
+        self.inline_actions
+            .as_ref()
+            .map_or(FrameRequest::default(), |actions| actions.frame_request())
+    }
+
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         let has_visibility_button = self.model.with_field_mut(|field| {
@@ -360,6 +374,7 @@ where
 
         self.layouts.clear();
         self.layouts.push(layout);
+        self.layout_inline_help(fonts);
         Ok(())
     }
 

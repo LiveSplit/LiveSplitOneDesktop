@@ -258,6 +258,9 @@ pub fn resolve(label: Label) -> &'static str {
         Label::NoSettingsAvailable => {
             "Für die aktuelle Auswahl sind keine Einstellungen verfügbar."
         }
+        Label::IncreaseValue => "Wert erhöhen",
+        Label::DecreaseValue => "Wert verringern",
+        Label::ShowSuggestions => "Vorschläge anzeigen",
         Label::ClearHotkey => "Tastenkürzel entfernen",
         Label::HotkeyButtonTooltip => {
             "Klicken, um einen Hotkey aufzuzeichnen. Globale Hotkeys werden unterstützt. Das Aufzeichnen von Gamepad-Tasten ist noch nicht implementiert."

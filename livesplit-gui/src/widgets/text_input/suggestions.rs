@@ -165,6 +165,14 @@ where
     }
 
     pub(crate) fn open_suggestion_menu(&mut self, window: &dyn Window) -> bool {
+        self.open_suggestion_menu_with_selection(window, false)
+    }
+
+    pub(crate) fn open_suggestion_menu_with_selection(
+        &mut self,
+        window: &dyn Window,
+        keyboard: bool,
+    ) -> bool {
         let suggestions = self.filtered_suggestions();
 
         if suggestions.is_empty() {
@@ -189,14 +197,24 @@ where
             .set_entries(entries.collect::<Vec<_>>());
         self.suggestion_actions = actions;
 
-        let opened = open_popup_menu(
-            window,
-            self.suggestion_menu_source_id.clone(),
-            self.suggestion_menu.clone(),
-            Point::new(self.rect.left, self.rect.bottom),
-            self.rect.width() as f64,
-            &self.popups,
-        );
+        let opened = if keyboard {
+            self.suggestion_menu.open_from_keyboard(
+                window,
+                self.suggestion_menu_source_id.clone(),
+                Point::new(self.rect.left, self.rect.bottom),
+                self.rect.width() as f64,
+                &self.popups,
+            )
+        } else {
+            open_popup_menu(
+                window,
+                self.suggestion_menu_source_id.clone(),
+                self.suggestion_menu.clone(),
+                Point::new(self.rect.left, self.rect.bottom),
+                self.rect.width() as f64,
+                &self.popups,
+            )
+        };
         self.suggestion_popup_visible = opened;
         opened
     }
