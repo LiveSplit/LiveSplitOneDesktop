@@ -4,12 +4,9 @@
 //! native selection is delegated to the dialog facility. Callers uphold the
 //! editor's UI-thread ownership and provide localized dialog titles.
 
-use crate::{
-    localization::{Label, resolve},
-    windows::splits_editor_window::{
-        metadata::MetadataFieldChrome,
-        segments::{SegmentCellChrome, SegmentCellKind},
-    },
+use crate::windows::splits_editor_window::{
+    metadata::MetadataFieldChrome,
+    segments::{SegmentCellChrome, SegmentCellKind},
 };
 use livesplit_core::{
     Lang, TimeSpan,
@@ -20,36 +17,15 @@ use livesplit_core::{
     settings::{ImageCache, ImageId},
 };
 use livesplit_gui::{
-    diagnostics,
     skia_safe::{Data, Image as SkiaImage},
     widgets::TextInputHandle,
 };
-use rfd::FileDialog;
-use std::fs;
 
 #[cfg(test)]
 mod drawing_tests;
 
 // These lightweight helpers serve multiple editor features. Workflow decisions
 // stay with those features; shared synchronization and value operations live here.
-
-pub fn choose_icon_bytes(title: &str, lang: Lang) -> Option<Vec<u8>> {
-    let path = FileDialog::new()
-        .set_title(title)
-        .add_filter(
-            resolve(Label::Image, lang),
-            &["png", "jpg", "jpeg", "bmp", "gif", "webp", "ico"],
-        )
-        .pick_file()?;
-    fs::read(&path)
-        .inspect_err(|error| {
-            diagnostics::report(format_args!(
-                "Cannot read selected icon {}: {error}",
-                path.display()
-            ))
-        })
-        .ok()
-}
 
 pub fn set_metadata_input_suggestions(
     handle: &TextInputHandle<MetadataFieldChrome>,

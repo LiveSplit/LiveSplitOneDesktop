@@ -6,8 +6,9 @@
 
 use crate::{
     config::Config,
+    file_dialog,
     localization::Label,
-    window_commands::SplitsEditorWindowCommand,
+    window_commands::{MessageDialogKind, SplitsEditorWindowCommand},
     windows::{
         SPLITS_EDITOR_WINDOW_KEY, TextPromptDialogConfig, TextPromptSubmit, WindowContent,
         WindowWidget,
@@ -22,7 +23,6 @@ use crate::{
             layout::{SPLITS_EDITOR_MIN_HEIGHT, SPLITS_EDITOR_MIN_WIDTH},
             metadata::GameIconMenuAction,
             segments::{EditorRowTarget, SegmentCommand, SegmentIconMenuAction},
-            util::choose_icon_bytes,
             variables::{VariablesCommand, custom_variable_prompt_config},
         },
         with_main_window_icon,
@@ -54,6 +54,12 @@ use livesplit_gui::{
 // keeps future edits from mixing "what action happened" with "how do we mirror
 // the resulting state across widgets and the editor".
 
+#[derive(Clone, Copy)]
+enum IconTarget {
+    Game,
+    Row(EditorRowTarget),
+}
+
 impl SplitsEditorWindow {
     pub fn run(&self) -> &Run {
         self.editor.run()
@@ -65,7 +71,7 @@ impl SplitsEditorWindow {
     ) -> Option<Update<SplitsEditorWindowCommand>> {
         if let Some(action) = self.metadata.icon_action(result) {
             let update = match action {
-                GameIconMenuAction::SetIcon => Update::redraw_if(self.choose_game_icon()),
+                GameIconMenuAction::SetIcon => self.choose_game_icon(),
                 GameIconMenuAction::RemoveIcon => {
                     self.editor.remove_game_icon();
                     self.rebuild_root();
@@ -78,9 +84,7 @@ impl SplitsEditorWindow {
 
         if let Some((action, row_index)) = self.segments.icon_action(result) {
             let update = match action {
-                SegmentIconMenuAction::SetIcon => {
-                    Update::redraw_if(self.choose_segment_icon(row_index))
-                }
+                SegmentIconMenuAction::SetIcon => self.choose_segment_icon(row_index),
                 SegmentIconMenuAction::RemoveIcon => {
                     self.remove_segment_icon(row_index);
                     Update::redraw()
@@ -198,36 +202,56 @@ impl SplitsEditorWindow {
         None
     }
 
-    fn choose_game_icon(&mut self) -> bool {
-        let Some(bytes) = choose_icon_bytes(
+    fn choose_game_icon(&mut self) -> Update<SplitsEditorWindowCommand> {
+        let selection = file_dialog::choose_image_bytes(
             self.resolve(Label::ChooseGameIconTitle),
             self.language.get(),
-        ) else {
-            return false;
-        };
+        );
 
-        self.editor
-            .set_game_icon(RunImage::new(bytes.into(), RunImage::ICON));
-        self.rebuild_root();
-        true
+        self.apply_icon_selection(IconTarget::Game, selection)
     }
 
-    fn choose_segment_icon(&mut self, target: EditorRowTarget) -> bool {
-        let Some(bytes) = choose_icon_bytes(
+    fn choose_segment_icon(
+        &mut self,
+        target: EditorRowTarget,
+    ) -> Update<SplitsEditorWindowCommand> {
+        let selection = file_dialog::choose_image_bytes(
             self.resolve(Label::ChooseSegmentIconTitle),
             self.language.get(),
-        ) else {
-            return false;
+        );
+
+        self.apply_icon_selection(IconTarget::Row(target), selection)
+    }
+
+    fn apply_icon_selection(
+        &mut self,
+        target: IconTarget,
+        selection: Result<Option<Vec<u8>>, String>,
+    ) -> Update<SplitsEditorWindowCommand> {
+        // A failed read is an actionable result of this chooser invocation, not
+        // cancellation. Return its owned dialog before touching the run or its
+        // selection; the application can present it after releasing this borrow.
+        let bytes = match selection {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return Update::none(),
+            Err(description) => {
+                return Update::redraw_with(SplitsEditorWindowCommand::OpenMessageDialog {
+                    title: self.resolve(Label::FailedToOpenImageTitle).to_owned(),
+                    description,
+                    kind: MessageDialogKind::Error,
+                });
+            }
         };
 
         let icon = RunImage::new(bytes.into(), RunImage::ICON);
 
         match target {
-            EditorRowTarget::Segment(index) => {
+            IconTarget::Game => self.editor.set_game_icon(icon),
+            IconTarget::Row(EditorRowTarget::Segment(index)) => {
                 self.editor.select_only(index);
                 self.editor.active_segment().set_icon(icon);
             }
-            EditorRowTarget::Group(index) => {
+            IconTarget::Row(EditorRowTarget::Group(index)) => {
                 if let Err(error) = self.editor.set_segment_group_icon(index, icon) {
                     diagnostics::report(format_args!(
                         "Cannot set segment group {index} icon: {error}"
@@ -237,7 +261,7 @@ impl SplitsEditorWindow {
         }
 
         self.rebuild_root();
-        true
+        Update::redraw()
     }
 
     fn remove_segment_icon(&mut self, target: EditorRowTarget) {
@@ -433,9 +457,7 @@ impl SplitsEditorWindow {
                     .sync_selection_state_from_editor(&state);
                 Update::redraw()
             }
-            SegmentCommand::ChooseSegmentIcon(index) => {
-                Update::redraw_if(self.choose_segment_icon(index))
-            }
+            SegmentCommand::ChooseSegmentIcon(index) => self.choose_segment_icon(index),
             SegmentCommand::InsertSegmentAbove => {
                 self.editor.insert_segment_above();
                 self.rebuild_root();

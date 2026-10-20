@@ -16,6 +16,7 @@ use crate::{
             action::{SplitsEditorCommand, SplitsEditorTab},
             auto_splitter::AutoSplitterSettingBinding,
             comparisons::ComparisonsMenuAction,
+            controller::IconTarget,
             segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand},
             util::{RunEditorStateExt, sync_text_input},
         },
@@ -49,6 +50,45 @@ mod variable_appearance_tests;
 
 fn window() -> SplitsEditorWindow {
     window_with_language(&LiveLanguage::new(Lang::English))
+}
+
+#[test]
+fn icon_read_failure_returns_a_localized_dialog_without_mutating_or_replaying() {
+    for &lang in localization::SUPPORTED_LANGUAGES {
+        let mut editor = window_with_language(&LiveLanguage::new(lang));
+        let mut before = String::new();
+        saver::livesplit::save_run(editor.run(), &mut before).unwrap();
+        let selected_before: Vec<_> = editor
+            .editor_state()
+            .segments()
+            .filter(|segment| segment.selected.is_selected_or_active())
+            .map(|segment| segment.segment_index)
+            .collect();
+
+        for target in [
+            IconTarget::Game,
+            IconTarget::Row(EditorRowTarget::Segment(1)),
+        ] {
+            let update = editor.apply_icon_selection(target, Err("fixture.icon: 診断".into()));
+            assert!(update.needs_redraw);
+            assert!(matches!(update.message,
+                Some(SplitsEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
+                if title == resolve(Label::FailedToOpenImageTitle, lang) && description == "fixture.icon: 診断"));
+
+            let cancelled = editor.apply_icon_selection(target, Ok(None));
+            assert!(!cancelled.needs_redraw && cancelled.message.is_none());
+            let mut after = String::new();
+            saver::livesplit::save_run(editor.run(), &mut after).unwrap();
+            assert_eq!(after, before);
+            let selected_after: Vec<_> = editor
+                .editor_state()
+                .segments()
+                .filter(|segment| segment.selected.is_selected_or_active())
+                .map(|segment| segment.segment_index)
+                .collect();
+            assert_eq!(selected_after, selected_before);
+        }
+    }
 }
 
 #[test]
