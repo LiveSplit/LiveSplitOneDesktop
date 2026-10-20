@@ -7,18 +7,23 @@
 //! The application publishes resolved appearance before existing refresh callbacks;
 //! this window captures shell, section and row styles when rebuilding its root.
 
-use crate::{browser, the_run::TheRunSettings};
+use crate::{
+    appearance::ThemePreference,
+    browser,
+    hotkey::HotkeyDisplayResolver,
+    localization::{self, AutomaticLanguage, Label, resolve},
+    the_run::TheRunSettings,
+    window_commands::SettingsWindowCommand,
+    windows::{
+        MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget,
+        settings_table::{
+            SettingBinding, SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
+            build_settings_panel,
+        },
+        with_main_window_icon,
+    },
+};
 use livesplit_core::{HotkeyConfig, Lang, settings::SettingsDescription};
-use livesplit_gui::widgets::{ButtonData, RenderState};
-#[cfg(test)]
-mod appearance_tests;
-#[cfg(all(test, target_os = "windows"))]
-mod desktop_tests;
-#[cfg(test)]
-mod tests;
-mod the_run;
-mod view;
-
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
     WindowDefinition,
@@ -26,7 +31,8 @@ use livesplit_gui::{
     skia_safe::{Canvas, Rect},
     theme::AppearanceHandle,
     widgets::{
-        Column, DropdownHandle, ToggleHandle, Widget, WidgetEvent, WidgetSlotHandle, WidgetUpdate,
+        ButtonData, Column, DropdownHandle, RenderState, ToggleHandle, Widget, WidgetEvent,
+        WidgetSlotHandle, WidgetUpdate,
     },
     winit::{
         cursor::CursorIcon,
@@ -39,22 +45,14 @@ use view::{
     GeneralPanelControls, build_general_panel, build_settings_sections, settings_window_root,
     theme_dropdown_items, theme_dropdown_selected_index, theme_dropdown_value,
 };
-
-use crate::{
-    appearance::ThemePreference,
-    hotkey::HotkeyDisplayResolver,
-    localization::{self, AutomaticLanguage, Label, resolve},
-    window_commands::SettingsWindowCommand,
-};
-
-use crate::windows::{
-    MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget,
-    settings_table::{
-        SettingBinding, SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
-        build_settings_panel,
-    },
-    with_main_window_icon,
-};
+#[cfg(test)]
+mod appearance_tests;
+#[cfg(all(test, target_os = "windows"))]
+mod desktop_tests;
+#[cfg(test)]
+mod tests;
+mod the_run;
+mod view;
 
 /// The opening optional selection and the application's shared Automatic input.
 /// Resolving labels must not erase the distinction used by Apply and Cancel.

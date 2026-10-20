@@ -4,9 +4,8 @@
 //! or interaction. Callers supply these values explicitly; this vocabulary must
 //! remain independent of theme policy and concrete widgets or text fields.
 
-use std::time::Duration;
-
 use skia_safe::{Color, Point};
+use std::time::Duration;
 
 #[derive(Clone)]
 pub struct TooltipStyle {

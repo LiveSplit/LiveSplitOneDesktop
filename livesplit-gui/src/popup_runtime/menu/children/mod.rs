@@ -4,9 +4,6 @@
 //! requests and performs actual teardown. Menu geometry is logical while desktop
 //! fallback positions and monitor bounds are physical pixels.
 
-use skia_safe::Point;
-use winit::dpi::PhysicalPosition;
-
 use crate::{
     popup_runtime::{
         PopupSourceId, PopupWindow,
@@ -17,6 +14,8 @@ use crate::{
         PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
     },
 };
+use skia_safe::Point;
+use winit::dpi::PhysicalPosition;
 
 #[cfg(test)]
 mod tests;

@@ -4,13 +4,6 @@
 //! background adoption, key-sorted enumeration and redraw aggregation. Borrowed
 //! content supplies input/presentation without retaining this application through effects.
 
-use livesplit_gui::{
-    Application, FontContext, GuiResult, WindowDefinition, WindowKey, WindowPresentation,
-    widgets::WidgetUpdate,
-    winit::window::{Theme, Window},
-};
-use std::mem;
-
 use crate::{
     app::{
         LiveSplitOne,
@@ -22,6 +15,12 @@ use crate::{
         WindowContent,
     },
 };
+use livesplit_gui::{
+    Application, FontContext, GuiResult, WindowDefinition, WindowKey, WindowPresentation,
+    widgets::WidgetUpdate,
+    winit::window::{Theme, Window},
+};
+use std::mem;
 
 impl Application for LiveSplitOne {
     type Command = WindowCommand;

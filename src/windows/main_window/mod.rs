@@ -4,27 +4,8 @@
 //! thread and supply live/automatic language inputs plus the shared command gate/queue;
 //! field order determines implicit resource teardown.
 
-use crate::auto_splitter_catalog::{
-    CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter,
-};
-use livesplit_gui::widgets::PopupMenuActionMap;
-use std::{
-    path::PathBuf,
-    sync::{Arc, Mutex, RwLock},
-};
-
-use livesplit_core::{
-    HotkeySystem, Lang, SharedTimer, Timer, auto_splitting, layout::LayoutState,
-    settings::ImageCache,
-};
-use livesplit_gui::{
-    FontContext, PopupSourceId,
-    skia_safe::Point,
-    widgets::{PopupMenuEntry, PopupMenuHandle},
-    winit::{dpi::LogicalSize, keyboard::ModifiersState, window::ResizeDirection},
-};
-
 use crate::{
+    auto_splitter_catalog::{CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter},
     config::{Config, SharedConfig},
     localization,
     platform::input::HotkeyFocus,
@@ -33,6 +14,20 @@ use crate::{
     timer_command_sink::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
+};
+use livesplit_core::{
+    HotkeySystem, Lang, SharedTimer, Timer, auto_splitting, layout::LayoutState,
+    settings::ImageCache,
+};
+use livesplit_gui::{
+    FontContext, PopupSourceId,
+    skia_safe::Point,
+    widgets::{PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle},
+    winit::{dpi::LogicalSize, keyboard::ModifiersState, window::ResizeDirection},
+};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, RwLock},
 };
 
 mod actions;

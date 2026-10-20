@@ -6,16 +6,13 @@
 //! their own key. The application sequences close, persistence and dialog effects.
 //! Dialog continuations are acyclic workflow responses, never arbitrary commands.
 
-use crate::localization;
-use std::path::PathBuf;
-
-use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
-use livesplit_gui::WindowKey;
-
 use crate::{
-    appearance::ThemePreference, run_workflow::WorkflowStep, the_run::TheRunSettings,
+    appearance::ThemePreference, localization, run_workflow::WorkflowStep, the_run::TheRunSettings,
     timer_command_sink::ResetRequestCompletion,
 };
+use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
+use livesplit_gui::WindowKey;
+use std::path::PathBuf;
 
 pub use crate::{
     cleaning_workflow::SumOfBestCleaningDecision,

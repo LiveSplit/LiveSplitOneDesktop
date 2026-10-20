@@ -5,7 +5,6 @@
 //! no GDI object escapes the call or outlives the pixel conversion.
 
 use std::{mem, ptr, slice};
-
 use windows_sys::Win32::{
     Graphics::Gdi::{
         BI_BITFIELDS, BITMAPINFO, BITMAPV5HEADER, CreateCompatibleDC, CreateDIBSection,

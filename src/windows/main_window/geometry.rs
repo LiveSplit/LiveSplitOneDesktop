@@ -4,6 +4,7 @@
 //! distinction between programmatic/passive synchronization and user resizing;
 //! layout recommendations consume the existing timer/layout state without extra work.
 
+use crate::{skia_renderer::recommended_layout_resolution, windows::main_window::MainWindow};
 use livesplit_core::layout::Layout;
 use livesplit_gui::{
     skia_safe::Point,
@@ -12,8 +13,6 @@ use livesplit_gui::{
         window::{ResizeDirection, Window},
     },
 };
-
-use crate::{skia_renderer::recommended_layout_resolution, windows::main_window::MainWindow};
 
 const RESIZE_BORDER_THICKNESS: f32 = 6.0;
 

@@ -4,9 +4,8 @@
 //! owns no focus/native resources and must skip registration/activation/resolver
 //! callbacks entirely. Callers retain suppression and normal event delivery.
 
-use livesplit_core::hotkey::Hotkey;
-
 use crate::platform::input::GlobalHotkeyMode;
+use livesplit_core::hotkey::Hotkey;
 
 #[derive(Default)]
 pub struct HotkeyFocus;

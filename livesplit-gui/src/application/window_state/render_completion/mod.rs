@@ -6,9 +6,8 @@
 //! A successful Result can follow recovery that posted another native redraw;
 //! acknowledging it does not certify that native presentation succeeded.
 
-use std::{cell::Cell, time::Instant};
-
 use crate::application::{frame_clock::WindowFrameClock, window_state::GuiResult};
+use std::{cell::Cell, time::Instant};
 
 #[cfg(test)]
 mod tests;

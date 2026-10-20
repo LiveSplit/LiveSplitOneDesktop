@@ -4,12 +4,6 @@
 //! a clipboard or publishes effects. Paint inputs must follow their owner while
 //! keeping content, identity, dimensions and restore behavior.
 
-use crate::{text_input::TextInputContextMenuLabels, widgets::PopupMenuInitialSelection};
-use skia_safe::FontMgr;
-use std::io;
-
-use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
-
 use crate::{
     icons::PLUS_ICON,
     popup_runtime::{
@@ -17,11 +11,14 @@ use crate::{
         window::*,
     },
     text_input::{
-        TextInputContextMenuLabelsHandle, TextInputContextMenuState, test_context_menu_labels,
+        TextInputContextMenuLabels, TextInputContextMenuLabelsHandle, TextInputContextMenuState,
+        test_context_menu_labels,
     },
     theme::{Appearance, AppearanceHandle, LiveAppearance},
-    widgets::{PopupMenuButton, PopupMenuEntry},
+    widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection},
 };
+use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
+use std::io;
 
 // Logical pixels: enough width for a two-button grid and the usual text gutter.
 const POPUP_WIDTH: f64 = 240.0;

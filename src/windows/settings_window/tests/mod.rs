@@ -4,13 +4,10 @@
 //! persistence. Desktop event delivery has a separate ignored fixture.
 
 mod automatic_language;
-use crate::{
-    localization::SUPPORTED_LANGUAGES as LocalizationSUPPORTED_LANGUAGES, the_run::TheRunSettings,
-    windows::settings_window::*,
-};
+use crate::{localization, the_run::TheRunSettings, windows::settings_window::*};
 use livesplit_gui::{
-    PopupCommandQueue, accesskit,
-    accesskit::{Role, Toggled},
+    PopupCommandQueue,
+    accesskit::{self, Role, Toggled, TreeId},
     skia_safe::FontMgr,
     theme::{Appearance, LiveAppearance},
 };
@@ -216,7 +213,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
     // Exercise routing without actually opening the user's browser.
     let request = ActionRequest {
         action: accesskit::Action::Click,
-        target_tree: accesskit::TreeId::ROOT,
+        target_tree: TreeId::ROOT,
         target_node: *link_id,
         data: None,
     };
@@ -362,7 +359,7 @@ fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
 
 #[test]
 fn image_error_precedes_preview_and_survives_language_rebuilding_without_replay() {
-    for &lang in LocalizationSUPPORTED_LANGUAGES {
+    for &lang in localization::SUPPORTED_LANGUAGES {
         let queue = PopupCommandQueue::new();
         let mut window = SettingsWindow::new(
             HotkeyConfig::default(),

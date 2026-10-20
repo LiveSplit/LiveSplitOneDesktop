@@ -8,9 +8,8 @@
 //! dirty frame; only WindowState's render-success path does that. An Ok render
 //! result is not proof of native presentation: fallback may have posted a retry.
 
-use std::cell::Cell;
-
 use crate::application::window_state::GuiResult;
+use std::cell::Cell;
 
 #[cfg(test)]
 mod tests;

@@ -16,10 +16,7 @@ use crate::{
     },
     text_input,
     theme::{Appearance, LiveAppearance},
-    widgets::{
-        DropdownHandle, DropdownWidget as WidgetsDropdownWidget, RenderState as WidgetsRenderState,
-        Widget as WidgetsWidget, WidgetEvent as WidgetsWidgetEvent, WidgetUpdate,
-    },
+    widgets::{self, DropdownHandle, WidgetUpdate},
 };
 use skia_safe::{Color, FontMgr, Point, Rect, surfaces};
 use std::{
@@ -32,9 +29,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    SendMessageW as WindowsandmessagingSendMessageW, WM_MOUSEMOVE,
-};
+use windows_sys::Win32::UI::WindowsAndMessaging::{self, WM_MOUSEMOVE};
 use winit::{
     application::ApplicationHandler,
     cursor::CursorIcon,
@@ -379,7 +374,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         context,
         MenuApp {
             dropdown: dropdown.then(|| {
-                WidgetsDropdownWidget::new_with_style(
+                widgets::DropdownWidget::new_with_style(
                     DropdownHandle::new(["One", "Two"], Some(0)),
                     "",
                     Appearance::Dark.dropdown_style(),
@@ -469,7 +464,7 @@ fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
 
 #[derive(Default)]
 struct MenuApp {
-    dropdown: Option<WidgetsDropdownWidget>,
+    dropdown: Option<widgets::DropdownWidget>,
     animate: bool,
     frames: Rc<Cell<usize>>,
 }
@@ -533,7 +528,7 @@ impl crate::WindowPresentation for MenuApp {
         _fonts: &FontContext,
         _width: f32,
         _height: f32,
-        _state: WidgetsRenderState,
+        _state: widgets::RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.frames.set(self.frames.get() + 1);
         canvas.clear(Color::WHITE);
@@ -552,20 +547,20 @@ impl crate::WindowPresentation for MenuApp {
 impl crate::WindowContent for MenuApp {
     type Command = ();
 
-    fn handle_event(&mut self, event: WidgetsWidgetEvent<'_>) -> WidgetUpdate<()> {
-        let WidgetsWidgetEvent::Focused(focused) = event else {
+    fn handle_event(&mut self, event: widgets::WidgetEvent<'_>) -> WidgetUpdate<()> {
+        let widgets::WidgetEvent::Focused(focused) = event else {
             return WidgetUpdate::none();
         };
 
         let changed = self.dropdown.as_mut().is_some_and(|dropdown| {
-            let update = <WidgetsDropdownWidget as WidgetsWidget<()>>::handle_event(
+            let update = <widgets::DropdownWidget as widgets::Widget<()>>::handle_event(
                 dropdown,
-                WidgetsWidgetEvent::Focused(focused),
+                widgets::WidgetEvent::Focused(focused),
             );
 
             if !focused {
                 // Containers clear their focused child as part of native blur.
-                <WidgetsDropdownWidget as WidgetsWidget<()>>::clear_focus(dropdown);
+                <widgets::DropdownWidget as widgets::Widget<()>>::clear_focus(dropdown);
             }
 
             update.needs_redraw
@@ -835,7 +830,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     self.child.set(None);
                 }
                 unsafe {
-                    WindowsandmessagingSendMessageW(hwnd, WM_MOUSEMOVE, 0, x | (y << 16));
+                    WindowsAndMessaging::SendMessageW(hwnd, WM_MOUSEMOVE, 0, x | (y << 16));
                 }
             }
         }

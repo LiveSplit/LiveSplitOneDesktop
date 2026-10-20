@@ -8,15 +8,17 @@
 //! deferred closure and parent lifetime require separate runner/desktop coverage.
 
 use crate::{
+    platform::popup::{PopupRole as Role, x11_popup_role},
+    popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
+    text_input::TextInputContextMenuState,
     theme::{Appearance, LiveAppearance},
-    widgets::PopupMenuInitialSelection,
+    widgets::{DropdownStyle, PopupMenuInitialSelection},
 };
 use std::{
     ffi,
     num::{NonZeroIsize, NonZeroU32},
     ptr::NonNull,
 };
-
 use winit::{
     dpi::{LogicalPosition, LogicalSize, Position},
     event::{ElementState, Ime, KeyEvent, WindowEvent},
@@ -33,12 +35,6 @@ use winit::{
 
 #[cfg(target_os = "windows")]
 use crate::widgets::ColorValue;
-use crate::{
-    platform::popup::{PopupRole as Role, x11_popup_role},
-    popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
-    text_input::TextInputContextMenuState,
-    widgets::DropdownStyle,
-};
 
 // Distinct logical/desktop coordinates make an accidental coordinate-space swap
 // observable. Quarter pixels are exactly representable in both f32 and f64.

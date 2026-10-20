@@ -3,9 +3,8 @@
 //! The caller owns placement and parent attachment. Preserve its attributes and
 //! skip the role callback entirely; this operation observes/retains no window.
 
-use winit::{raw_window_handle::RawWindowHandle, window::WindowAttributes};
-
 use crate::platform::popup_role::PopupRole;
+use winit::{raw_window_handle::RawWindowHandle, window::WindowAttributes};
 
 pub(crate) fn apply(
     attributes: WindowAttributes,

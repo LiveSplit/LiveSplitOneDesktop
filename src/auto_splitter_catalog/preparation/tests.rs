@@ -4,6 +4,7 @@
 //! Manual polls register waiting operations deterministically; bounded fixture
 //! workers fail on a broken release protocol instead of hanging the test process.
 
+use crate::auto_splitter_catalog::preparation::*;
 use std::{
     future::Future,
     pin::pin,
@@ -21,8 +22,6 @@ use tokio::{
     task::{JoinError, JoinHandle},
     time,
 };
-
-use crate::auto_splitter_catalog::preparation::*;
 
 // Ten seconds bounds deadlock failures while allowing a busy test machine to
 // schedule fixture workers. Ordering assertions use handshakes, never this delay.

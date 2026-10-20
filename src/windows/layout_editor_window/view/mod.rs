@@ -4,6 +4,13 @@
 //! Cached chrome uses one construction snapshot; icon contents retain read-only
 //! appearance readers and never rebuild controls or publish preferences.
 
+use crate::{
+    localization::LanguageHandle,
+    windows::{
+        editor_common::{TRASH_ICON, editor_shell, editor_tabbed_panel},
+        layout_editor_window::{ActionRailHandles, LayoutEditorAction, LayoutEditorCommand},
+    },
+};
 use livesplit_gui::{
     FontContext, GuiResult,
     icons::{ARROW_DOWN_ICON, ARROW_UP_ICON, COPY_ICON, PLUS_ICON},
@@ -13,14 +20,6 @@ use livesplit_gui::{
         ButtonEnabledHandle, ButtonWidget, Column, Flexible, IconDefinition, IconStyle, IconWidget,
         Row, SegmentedControlHandle, SelectableListHandle, SelectableListWidget, VerticalAlign,
         Widget, WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate,
-    },
-};
-
-use crate::{
-    localization::LanguageHandle,
-    windows::{
-        editor_common::{TRASH_ICON, editor_shell, editor_tabbed_panel},
-        layout_editor_window::{ActionRailHandles, LayoutEditorAction, LayoutEditorCommand},
     },
 };
 

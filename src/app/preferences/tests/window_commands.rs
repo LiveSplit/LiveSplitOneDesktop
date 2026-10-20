@@ -4,14 +4,6 @@
 //! their results after the content borrow ends. Fixtures avoid persistence, native
 //! windows and the timer command sink, while retaining logical ownership cleanup.
 
-use livesplit_core::{Run, Segment, Timer};
-use livesplit_gui::{
-    FontContext,
-    accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
-    widgets::WidgetUpdate,
-};
-
 use crate::{
     app::preferences::tests::*,
     localization::{Label, get_locale_opt, resolve},
@@ -19,6 +11,13 @@ use crate::{
     windows::{
         ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, LayoutEditorWindow, SETTINGS_WINDOW_KEY,
     },
+};
+use livesplit_core::{Run, Segment, Timer};
+use livesplit_gui::{
+    FontContext,
+    accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
+    skia_safe::FontMgr,
+    widgets::WidgetUpdate,
 };
 
 // The common logical test bounds fit each real footer without a native surface.

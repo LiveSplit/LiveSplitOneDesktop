@@ -6,22 +6,17 @@
 
 pub use crate::style_model::TooltipStyle;
 
-use crate::FrameRequest;
-use std::time::{Duration, Instant};
-
-use crate::FontContext;
-use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Point, Rect};
-use winit::{cursor::CursorIcon, dpi::PhysicalPosition, window::Window};
-
 use crate::{
-    AccessibilityBuilder, PopupCommandProducer,
+    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer,
     platform::popup::{PopupHandle, popup_owner},
     popup_runtime::{PopupSourceId, PopupWindow},
+    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, text::measure_text},
     window_surface_screen_position,
 };
-
-use crate::widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, text::measure_text};
+use accesskit::{ActionRequest, NodeId};
+use skia_safe::{Point, Rect};
+use std::time::{Duration, Instant};
+use winit::{cursor::CursorIcon, dpi::PhysicalPosition, window::Window};
 
 #[derive(Clone)]
 pub(crate) struct TooltipPopupRequest {

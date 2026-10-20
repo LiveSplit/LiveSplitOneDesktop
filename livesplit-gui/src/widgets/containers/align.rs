@@ -4,15 +4,13 @@
 //! [`VerticalAlign`] is also used by [`super::row::Row`] and the shared flex layout
 //! engine; [`HorizontalAlign`] configures [`Align`].
 
-use crate::FontContext;
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+};
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
-
-use crate::{
-    AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
-};
 
 #[derive(Clone, Copy)]
 pub enum HorizontalAlign {

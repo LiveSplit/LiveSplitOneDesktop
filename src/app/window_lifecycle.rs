@@ -3,8 +3,6 @@
 //! UI-thread calls preserve recursion/removal order, idempotent close acknowledgment, modal
 //! blocking, topmost restoration and per-editor cleanup/publication behavior.
 
-use livesplit_gui::WindowKey;
-
 use crate::{
     app::{LiveSplitOne, window_dispatch::RoutedWindow},
     windows::{
@@ -12,6 +10,7 @@ use crate::{
         SPLITS_EDITOR_WINDOW_KEY,
     },
 };
+use livesplit_gui::WindowKey;
 
 impl LiveSplitOne {
     pub fn has_window(&self, key: WindowKey) -> bool {

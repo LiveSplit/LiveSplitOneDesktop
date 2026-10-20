@@ -5,17 +5,7 @@
 //! an uncommitted settings preview must not change those results. Shared access is
 //! UI-thread confined, and callbacks must not reenter the same configuration borrow.
 
-use std::{
-    cell::RefCell,
-    collections::{BTreeMap, BTreeSet},
-    error::Error,
-    fs::{self, create_dir_all},
-    io,
-    io::Cursor,
-    path::{Path, PathBuf},
-    rc::Rc,
-};
-
+use crate::{appearance::ThemePreference, constants, localization, the_run::TheRunSettings};
 use directories::ProjectDirs;
 use livesplit_core::{
     HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod, event,
@@ -28,8 +18,15 @@ use livesplit_core::{
 };
 use livesplit_gui::winit::dpi::LogicalSize;
 use serde::{Deserialize, Serialize};
-
-use crate::{appearance::ThemePreference, constants, localization, the_run::TheRunSettings};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    fs::{self, create_dir_all},
+    io::{self, Cursor},
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 // SharedConfig keeps the existing shared ownership model, but it stops the rest
 // of the app from depending on RefCell's borrow API directly. That keeps the

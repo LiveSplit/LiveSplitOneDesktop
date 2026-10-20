@@ -5,8 +5,6 @@
 
 #[cfg(not(test))]
 use crate::platform::locale;
-use livesplit_core::Timer;
-
 use crate::{
     app::{AppBootstrap, AppUiState},
     config::{Config, SharedConfig},
@@ -14,6 +12,7 @@ use crate::{
     shared_layout::SharedLayout,
     timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
 };
+use livesplit_core::Timer;
 
 impl AppBootstrap {
     pub fn load() -> Self {

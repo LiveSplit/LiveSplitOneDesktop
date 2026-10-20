@@ -7,25 +7,23 @@
 //! accessibility/Enter activation retains an explicit request until a Frame supplies
 //! that owner. Nothing opens as a side effect of painting or pointer refresh.
 
-use crate::{FrameRequest, widgets::containers::geometry};
+use crate::{
+    AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    drawing::draw_round_rect_stroke,
+    widgets::{self, ButtonStyle, PopupMenuHandle, WidgetEvent, containers::geometry},
+};
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Paint, Point, Rect, paint as skia_safe_paint};
+use skia_safe::{Canvas, Paint, Point, Rect, paint};
+use std::time::Instant;
 use winit::{
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
     window::Window,
 };
 
-use crate::widgets::{ButtonStyle, PopupMenuHandle, WidgetEvent};
-use std::time::Instant;
-
 #[cfg(test)]
 mod tests;
-use crate::{
-    AccessibilityBuilder, PopupCommandProducer, PopupSourceId,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_round_rect_stroke,
-};
 
 /// Per-widget menu focus. Decorations behind a target must not own independent
 /// keyboard focus; the enclosing widget delegates its focus methods to this state.
@@ -59,7 +57,7 @@ impl MenuInvocation<'_> {
         if self.keyboard {
             menu.open_from_keyboard(self.window, source, self.position, width, producer)
         } else {
-            super::open_popup_menu(
+            widgets::open_popup_menu(
                 self.window,
                 source,
                 menu.clone(),
@@ -260,7 +258,7 @@ impl MenuTarget {
         let mut paint = Paint::default();
         paint.set_color(self.style.colors.focused_border);
         paint.set_anti_alias(true);
-        paint.set_style(skia_safe_paint::Style::Stroke);
+        paint.set_style(paint::Style::Stroke);
         paint.set_stroke_width(self.style.focused_border_width);
         draw_round_rect_stroke(
             canvas,

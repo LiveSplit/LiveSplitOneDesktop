@@ -4,13 +4,14 @@
 //! windows. Callers supply their font context, localized text and explicit style;
 //! paragraph allocation and shaping retain their existing per-call lifetime.
 
-use crate::FontContext;
+use crate::{
+    FontContext,
+    text_input::{TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP},
+};
 use skia_safe::{
     Color, FontStyle,
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
 };
-
-use crate::text_input::{TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP};
 
 /// Measure label and displayed-text/placeholder height, including vertical padding.
 /// Whitespace-only labels are omitted; single-line text uses the configured shaping

@@ -6,15 +6,18 @@
 //! Accessibility-close cases publish only to their explicitly owned fixture queues.
 
 use crate::{
-    PopupCommandQueue as CratePopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
-    widgets::dropdown::*,
+    PopupResult, PopupSourceId, PopupValue, popup_runtime, theme::Appearance, widgets::dropdown::*,
 };
 use accesskit::TreeId;
-use winit::event::KeyEvent;
+use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
+use winit::{
+    event::KeyEvent,
+    keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+};
 
 #[test]
 fn popup_result_updates_only_its_opener_without_follow_up_input() {
-    let queue = CratePopupCommandQueue::new();
+    let queue = popup_runtime::PopupCommandQueue::new();
     let model = DropdownHandle::new(["first", "second"], Some(0));
     let mut widget = DropdownWidget::new_with_style(
         model.clone(),
@@ -40,9 +43,6 @@ fn popup_result_updates_only_its_opener_without_follow_up_input() {
     Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&stale));
     assert_eq!(model.selected_index(), None);
 }
-use crate::theme::Appearance;
-use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
-use winit::keyboard::{KeyLocation, NativeKeyCode, PhysicalKey};
 
 // Bounded logical viewport for authored Unicode values and custom control metrics.
 const WIDTH: i32 = 480;
@@ -53,7 +53,7 @@ const ITEMS: [&str; 3] = ["module.first", "module.選択", "module.last"];
 
 #[test]
 fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases() {
-    let queue = CratePopupCommandQueue::new();
+    let queue = popup_runtime::PopupCommandQueue::new();
     let mut widget = DropdownWidget::new_with_style(
         DropdownHandle::new(ITEMS, None),
         "",
@@ -245,13 +245,13 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 custom_style(appearance),
-                &CratePopupCommandQueue::new().producer(),
+                &popup_runtime::PopupCommandQueue::new().producer(),
             );
             let mut reference = DropdownWidget::new_with_style(
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 Appearance::Dark.dropdown_style(),
-                &CratePopupCommandQueue::new().producer(),
+                &popup_runtime::PopupCommandQueue::new().producer(),
             )
             .with_style(custom_style(appearance));
             let measure = Widget::<()>::measure(&mut actual, &fonts, WIDTH as f32 - INSET * 2.0)
@@ -356,7 +356,7 @@ fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
             handle,
             placeholder,
             custom_style(appearance),
-            &CratePopupCommandQueue::new().producer(),
+            &popup_runtime::PopupCommandQueue::new().producer(),
         );
         assert_eq!(widget.handle.selected_index(), Some(1));
         assert_eq!(widget.placeholder, "module.placeholder");
@@ -373,7 +373,7 @@ fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
         handle.clone(),
         "module.placeholder",
         custom_style(Appearance::Dark),
-        &CratePopupCommandQueue::new().producer(),
+        &popup_runtime::PopupCommandQueue::new().producer(),
     );
     // A fixed logical rectangle makes retention independent of host font metrics.
     let bounds = Rect::from_xywh(INSET, INSET, 300.0, 42.0);

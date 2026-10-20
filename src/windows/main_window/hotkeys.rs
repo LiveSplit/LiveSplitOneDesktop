@@ -4,18 +4,14 @@
 //! focused shortcuts/global registration switch through platform/input, while
 //! other targets use a no-op focus switch and focused-key lookup.
 
-use crate::hotkey as crate_hotkey;
-use livesplit_core::{event::CommandSink, hotkey::Hotkey};
-use livesplit_gui::{widgets::WidgetUpdate, winit::event::KeyEvent};
-
 use crate::{
-    hotkey::HotkeyDisplayResolver,
-    platform::input::{
-        apply_global_hotkey_mode, focused_hotkey as platform_focused_hotkey, global_hotkeys_active,
-    },
+    hotkey::{self, HotkeyDisplayResolver},
+    platform::input::{self, apply_global_hotkey_mode, global_hotkeys_active},
     window_commands::MainWindowCommand,
     windows::main_window::MainWindow,
 };
+use livesplit_core::{event::CommandSink, hotkey::Hotkey};
+use livesplit_gui::{widgets::WidgetUpdate, winit::event::KeyEvent};
 
 impl MainWindow {
     pub fn set_focus_state(&mut self, focused: bool) {
@@ -27,9 +23,9 @@ impl MainWindow {
     }
 
     fn focused_hotkey(&self, event: &KeyEvent) -> Option<Hotkey> {
-        platform_focused_hotkey(
+        input::focused_hotkey(
             || global_hotkeys_active(&self._hotkey_system),
-            || crate_hotkey::hotkey_from_key_event(event, self.modifiers),
+            || hotkey::hotkey_from_key_event(event, self.modifiers),
         )
     }
 

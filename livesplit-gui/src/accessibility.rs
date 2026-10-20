@@ -1,8 +1,6 @@
-use accesskit::TreeId;
-use std::collections::HashMap;
-
-use accesskit::{Node, NodeId, Rect as AccessKitRect, Role, TreeInfo, TreeUpdate};
+use accesskit::{Node, NodeId, Rect as AccessKitRect, Role, TreeId, TreeInfo, TreeUpdate};
 use skia_safe::Rect;
+use std::collections::HashMap;
 
 pub const ROOT_NODE_ID: NodeId = NodeId(0);
 pub const DOCUMENT_NODE_ID: NodeId = NodeId(1);

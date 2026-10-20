@@ -4,12 +4,11 @@
 //! only decoding is process-cached by the lower app_icon service. No native window
 //! is created, and decoding or icon-validation failure preserves the attributes.
 
+use crate::platform::app_icon;
 use livesplit_gui::winit::{
     icon::{Icon, RgbaIcon},
     window::WindowAttributes,
 };
-
-use crate::platform::app_icon;
 
 fn main_window_icon_rgba() -> Option<&'static (Vec<u8>, u32, u32)> {
     app_icon::decoded_rgba()

@@ -30,8 +30,7 @@ use livesplit_gui::{
     accesskit::{Action, ActionRequest, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate},
     skia_safe::{AlphaType, Canvas, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
     theme::Appearance,
-    widgets,
-    widgets::{ButtonData, Column, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{self, ButtonData, Column, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
     winit::event::MouseScrollDelta,
 };
 use std::{cell::Cell, rc::Rc};

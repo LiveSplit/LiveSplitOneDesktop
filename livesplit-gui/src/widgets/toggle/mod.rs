@@ -5,29 +5,22 @@
 //! Construction captures caller-supplied styles and does not own preference policy.
 
 pub use crate::style_model::{ToggleColors, ToggleStyle};
-use skia_safe::paint;
-
-use crate::FrameRequest;
-use std::{cell::RefCell, rc::Rc, time::Instant};
-
-use crate::FontContext;
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    drawing::draw_round_rect_stroke,
+    widgets::{
+        FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        text::{build_paragraph, measure_text},
+    },
+};
 use accesskit::{Action, ActionRequest, Node, NodeId, Role, Toggled};
-use skia_safe::{Canvas, Color, Paint, Point, Rect};
+use skia_safe::{Canvas, Color, Paint, Point, Rect, paint};
+use std::{cell::RefCell, rc::Rc, time::Instant};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
-};
-
-use crate::{
-    AccessibilityBuilder,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_round_rect_stroke,
-};
-
-use crate::widgets::{
-    FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
-    text::{build_paragraph, measure_text},
 };
 
 pub struct ToggleHandle(Rc<RefCell<bool>>);

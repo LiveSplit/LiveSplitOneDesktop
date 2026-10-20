@@ -6,35 +6,28 @@
 //! Windowless color values/conversions live below the widget and retain their public
 //! re-exports here; shared checkerboard painting belongs to drawing primitives.
 
-use crate::{PopupValue, drawing::draw_checkerboard};
+use crate::{
+    AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    drawing::{draw_checkerboard, draw_round_rect_stroke},
+    platform::popup::{PopupHandle, popup_owner},
+    popup_runtime::PopupSourceId,
+    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    window_surface_screen_position,
+};
 pub use crate::{
     color_model::{ColorValue, PREDEFINED_COLORS, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv},
     style_model::{ColorPickerColors, ColorPickerStyle},
 };
-use skia_safe::{RRect, paint};
-use winit::window::Window;
-
-use std::{cell::RefCell, rc::Rc};
-
-use crate::FontContext;
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Paint, Point, Rect};
+use skia_safe::{Canvas, Paint, Point, RRect, Rect, paint};
+use std::{cell::RefCell, rc::Rc};
 use winit::{
     cursor::CursorIcon,
     dpi::PhysicalPosition,
     event::{ElementState, MouseButton},
+    window::Window,
 };
-
-use crate::{
-    AccessibilityBuilder, PopupCommandProducer,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_round_rect_stroke,
-    platform::popup::{PopupHandle, popup_owner},
-    popup_runtime::PopupSourceId,
-    window_surface_screen_position,
-};
-
-use crate::widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate};
 
 struct ColorPickerLayout {
     rect: Rect,

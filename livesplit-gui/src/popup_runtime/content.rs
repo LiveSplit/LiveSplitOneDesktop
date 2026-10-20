@@ -5,17 +5,16 @@
 //! report effects without creating native windows. Borrowing this interface keeps
 //! concrete storage and teardown with the owner; it requires no additional box.
 
+use crate::{
+    FontContext, GuiResult, ImeCursorArea, popup_runtime::PopupUpdate,
+    text_input::TextInputContextMenuLabelsHandle, theme::Appearance,
+};
 use skia_safe::{Canvas, Point};
 use winit::{
     cursor::CursorIcon,
     dpi::LogicalSize,
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
     keyboard::ModifiersState,
-};
-
-use crate::{
-    FontContext, GuiResult, ImeCursorArea, popup_runtime::PopupUpdate,
-    text_input::TextInputContextMenuLabelsHandle, theme::Appearance,
 };
 
 /// Read-only data for one popup paint. Fonts remain a separately borrowed service;

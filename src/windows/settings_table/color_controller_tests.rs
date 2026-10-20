@@ -4,7 +4,10 @@
 //! chooser, native window or GPU is used. Expected variants and visible controls
 //! describe user behavior independently of the row's composition tables.
 
-use crate::{localization, localization::SUPPORTED_LANGUAGES, windows::settings_table::*};
+use crate::{
+    localization::{self, SUPPORTED_LANGUAGES},
+    windows::settings_table::*,
+};
 use livesplit_gui::{
     PopupCommandQueue,
     accesskit::{Role, TreeUpdate},

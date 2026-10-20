@@ -7,9 +7,8 @@
 //! spans a callback. Native replacement/driver/lifetime behavior is source-reviewed
 //! or desktop-tested separately; these tests do not acknowledge WindowState frames.
 
-use std::{cell::RefCell, fmt, ptr, rc::Rc};
-
 use crate::presentation::gpu_recovery::*;
+use std::{cell::RefCell, fmt, ptr, rc::Rc};
 
 type Trace = Rc<RefCell<Vec<Effect>>>;
 

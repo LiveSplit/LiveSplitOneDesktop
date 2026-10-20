@@ -3,13 +3,11 @@
 //! It draws nothing and handles no input; measurement reports the configured height
 //! and the nonnegative available width.
 
-use crate::FontContext;
-use skia_safe::Rect;
-
 use crate::{
-    GuiResult,
+    FontContext, GuiResult,
     widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
 };
+use skia_safe::Rect;
 
 pub struct Spacer {
     height: f32,

@@ -7,28 +7,23 @@
 
 use crate::{
     PopupResult, PopupValue,
-    application::{content_dispatch, runner::popup_delivery},
+    application::{
+        Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState, content_dispatch,
+        runner::{popup_delivery, popup_input, popup_lifecycle::ClosingPopup},
+        window_lifetime::WindowLifetime,
+        window_state::sanitize_ime_cursor_area,
+    },
+    popup_runtime::{PopupClose, PopupCommand},
 };
-use winit::dpi::PhysicalPosition;
-
 use skia_safe::Point;
 use std::{rc::Rc, time::Instant};
 use winit::{
+    dpi::PhysicalPosition,
     event::{ButtonSource, Ime, KeyEvent, MouseScrollDelta, WindowEvent},
     event_loop::ActiveEventLoop,
     keyboard::ModifiersState,
     raw_window_handle::HasWindowHandle,
     window::{ImeHint, Window, WindowId},
-};
-
-use crate::{
-    application::{
-        Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState,
-        runner::{popup_input, popup_lifecycle::ClosingPopup},
-        window_lifetime::WindowLifetime,
-        window_state::sanitize_ime_cursor_area,
-    },
-    popup_runtime::{PopupClose, PopupCommand},
 };
 
 // The close protocol owns collection/traversal order; native IDs, content-specific

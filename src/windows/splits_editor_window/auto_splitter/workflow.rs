@@ -4,22 +4,9 @@
 //! thread; path ownership, debounce,
 //! cancellation, CAS publication and save ordering happen there too.
 
-use crate::window_commands::SplitsEditorWindowCommand;
-use rfd::FileDialog;
-use std::{
-    collections::HashMap,
-    mem,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Instant,
-};
-
-use livesplit_core::{
-    Run, StoredAutoSplitterSettings, auto_splitting::settings::Value as AutoSplitterSettingValue,
-};
-
 use crate::{
     localization::Label,
+    window_commands::SplitsEditorWindowCommand,
     windows::splits_editor_window::{
         AUTO_SPLITTER_PATH_EDIT_DEBOUNCE, AUTO_SPLITTER_SETTINGS_POLL_INTERVAL,
         auto_splitter::{
@@ -36,6 +23,17 @@ use crate::{
         },
         util::sync_text_input,
     },
+};
+use livesplit_core::{
+    Run, StoredAutoSplitterSettings, auto_splitting::settings::Value as AutoSplitterSettingValue,
+};
+use rfd::FileDialog;
+use std::{
+    collections::HashMap,
+    mem,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Instant,
 };
 
 impl AutoSplitterEdit<'_> {

@@ -4,18 +4,10 @@
 //! native effects. Callers provide current logical dimensions, fonts and resolved
 //! appearance. Control paint retains request colors without reading preferences.
 
-use crate::{drawing, theme::FONT_FAMILIES};
-use skia_safe::{
-    Canvas, Color, Paint, Point, RRect, Rect, Size,
-    paint::{Cap, Join, Style},
-};
-
-#[cfg(test)]
-mod drawing_tests;
-
 use crate::{
     FontContext, GuiResult,
     color_model::{ColorValue, PREDEFINED_COLORS, hsv_to_rgb, rgb_to_hsv},
+    drawing,
     popup_runtime::{
         color_picker::{
             ColorPickerPopup,
@@ -26,8 +18,15 @@ use crate::{
             draw_popup_shadow,
         },
     },
-    theme::Appearance,
+    theme::{Appearance, FONT_FAMILIES},
 };
+use skia_safe::{
+    Canvas, Color, Paint, Point, RRect, Rect, Size,
+    paint::{Cap, Join, Style},
+};
+
+#[cfg(test)]
+mod drawing_tests;
 
 impl ColorPickerPopup {
     pub(crate) fn render(

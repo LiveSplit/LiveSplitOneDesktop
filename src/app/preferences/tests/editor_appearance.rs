@@ -5,19 +5,6 @@
 //! native chrome have separate contracts; these tests cover shell capture/refresh,
 //! action identity and focus without changing their lifecycle policies.
 
-use crate::windows::WindowContent;
-use livesplit_gui::{PopupCommandQueue, WindowPresentation, accesskit::Rect};
-
-use livesplit_core::{Run, Segment, Timer};
-use livesplit_gui::{
-    FontContext,
-    accesskit::{Action, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
-    theme::{Appearance, AppearanceHandle, LiveAppearance},
-    widgets::WidgetUpdate,
-    winit::dpi::LogicalSize,
-};
-
 use crate::{
     app::preferences::tests::{
         dialog_appearance::{HEIGHT, WIDTH, paint},
@@ -27,7 +14,16 @@ use crate::{
     window_commands::{
         AuxiliaryWindow, LayoutEditorWindowCommand, MainWindowCommand, SettingsWindowCommand,
     },
-    windows::{LayoutEditorWindow, WindowWidget},
+    windows::{LayoutEditorWindow, WindowContent, WindowWidget},
+};
+use livesplit_core::{Run, Segment, Timer};
+use livesplit_gui::{
+    FontContext, PopupCommandQueue, WindowPresentation,
+    accesskit::{Action, ActionRequest, Rect, Role, TreeId},
+    skia_safe::FontMgr,
+    theme::{Appearance, AppearanceHandle, LiveAppearance},
+    widgets::WidgetUpdate,
+    winit::dpi::LogicalSize,
 };
 
 // The timer layout needs an initial size even though these tests never render

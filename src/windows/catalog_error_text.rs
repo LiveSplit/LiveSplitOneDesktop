@@ -5,12 +5,11 @@
 //! while work is pending. This module neither selects language nor performs I/O;
 //! callers retain the error while borrowing diagnostic text.
 
-use livesplit_core::Lang;
-
 use crate::{
     auto_splitter_catalog::CatalogError,
     localization::{Label, resolve},
 };
+use livesplit_core::Lang;
 
 /// Resolve built-in failures and preserve external/module diagnostics verbatim.
 pub fn catalog_error_text(error: &CatalogError, lang: Lang) -> &str {

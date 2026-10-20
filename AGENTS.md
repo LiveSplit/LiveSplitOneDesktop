@@ -64,7 +64,9 @@ the repository.
   nightly toolchain requirement or unstable rustfmt configuration. Stable rustfmt
   preserves nested imports, so maintain the grouping when editing them. Preserve
   separate groups where cfg attributes, visibility or explanatory comments
-  require distinct treatment.
+  require distinct treatment. When importing both a module and items from it,
+  use `module::{self, ItemA, ItemB}`. Do not leave parallel entries such as
+  `module, module::{ItemA, ItemB}`, including inside a larger nested use tree.
 - Prefer crate-relative imports for project code. If a file already imports
   from `crate`, fold `super`/`self` imports into the same crate-relative tree
   rather than mixing path styles. Short relative imports are fine in a small,
@@ -73,7 +75,10 @@ the repository.
   that stays unambiguous in the surrounding code: import distinct types by name,
   but keep generic functions qualified by their meaningful module (`fs::write`,
   not a bare `write`). Reuse existing aliases and avoid importing so deeply that
-  a call's purpose or subsystem becomes unclear.
+  a call's purpose or subsystem becomes unclear. Prefer importing a shared parent
+  with `self` and using its natural module path (`windows::present`) over aliases
+  that flatten that path (`windows_present`); use aliases when they resolve a
+  real naming conflict or give a domain type a clearer name.
 - Use blank lines to separate logical steps inside a block. Give substantial
   multiline statements and control-flow blocks (`if`, `match`, `for`, `while`,
   and `loop`) room before and after them when adjacent code performs a different
@@ -82,6 +87,13 @@ the repository.
 - Separate adjacent function and method definitions with a blank line, including
   short helpers and trait implementations. Keep their documentation and
   attributes attached to the definition they describe.
+- Name child modules and APIs for the information they add to their namespace.
+  Avoid repeating words already implied by the hierarchy, such as
+  `widgets::DropdownWidget`; prefer `widgets::Dropdown`. Import self-describing
+  types directly, and retain module qualification for generic names that need
+  context. Choose names by responsibility rather than mechanically stripping
+  words until a name becomes vague. Keep existing API renames in a separate,
+  behavior-preserving change.
 - Use `mod.rs` module layout consistently. Only `mod.rs`, `lib.rs` and `main.rs`
   may declare submodules loaded from separate files. Inline test modules may
   remain in any Rust source file. A module that gains file-backed children moves

@@ -3,17 +3,16 @@
 //! with their typed action map on the UI thread; custom-variable indices refer to
 //! the names captured for that menu. Input delivery applies additions before paint.
 
+use crate::{
+    localization::{Label, resolve},
+    windows::layout_editor_window::{LayoutEditorWindow, SettingsTab},
+};
 use livesplit_core::{Lang, component, layout::LayoutDirection};
 use livesplit_gui::{
     PopupValue,
     skia_safe::Point,
     widgets::{PopupMenuActionMap, PopupMenuEntry, Widget, open_popup_menu},
     winit::window::Window,
-};
-
-use crate::{
-    localization::{Label, resolve},
-    windows::layout_editor_window::{LayoutEditorWindow, SettingsTab},
 };
 
 // Logical pixels: retain the menu's existing width for localized component names.

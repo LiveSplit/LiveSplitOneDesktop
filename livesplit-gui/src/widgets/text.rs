@@ -3,13 +3,11 @@
 //! Callers supply text, font resources, styling and logical width. This module owns
 //! no widget state or cache; paragraph resources are shared by the supplied context.
 
-use crate::FontContext;
+use crate::{FontContext, widgets::WidgetMeasure};
 use skia_safe::{
     Color, FontStyle,
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextStyle},
 };
-
-use crate::widgets::WidgetMeasure;
 
 // Paragraph building requires several orthogonal parameters (font, color, size,
 // layout width, font style hints). Grouping them into a struct would add boilerplate

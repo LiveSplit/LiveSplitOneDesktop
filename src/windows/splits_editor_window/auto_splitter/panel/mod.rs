@@ -7,25 +7,24 @@
 //! Styles capture the caller's resolved appearance at panel construction. Existing
 //! text models keep their own styles; panel rebuilding must not restyle them.
 
-use crate::windows::splits_editor_window::auto_splitter::AutoSplitterCommand;
+use crate::{
+    localization::{Label, LanguageHandle, resolve},
+    windows::splits_editor_window::{
+        action::{SplitsEditorAction, SplitsEditorCommand},
+        auto_splitter::{
+            AutoSplitterCommand, AutoSplitterSettingBinding, AutoSplitterSettingTextChrome,
+            AutoSplitterSettingsEditor,
+        },
+        layout::FixedSize,
+        style::auto_splitter_setting_section_style,
+    },
+};
 use livesplit_gui::{
     theme::{Appearance, FONT_SIZE_BODY, FONT_SIZE_CONTROL, FONT_SIZE_MENU, FONT_SIZE_TEXT_BOX},
     widgets::{
         Align, ButtonWidget, CollapsibleSection, Column, DropdownHandle, DropdownWidget, Flexible,
         HorizontalAlign, Insets, Padding, Row, TextBlockStyle, TextBlockWidget, TextInputHandle,
         TextInputWidget, ToggleHandle, ToggleWidget, TooltipWidget, VerticalAlign,
-    },
-};
-
-use crate::{
-    localization::{Label, LanguageHandle, resolve},
-    windows::splits_editor_window::{
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        auto_splitter::{
-            AutoSplitterSettingBinding, AutoSplitterSettingTextChrome, AutoSplitterSettingsEditor,
-        },
-        layout::FixedSize,
-        style::auto_splitter_setting_section_style,
     },
 };
 

@@ -7,21 +7,18 @@
 //! originating read-only appearance reader at the existing style callback.
 
 mod command;
-pub use command::{EditorRowTarget, SegmentCommand};
-use livesplit_gui::PopupValue;
-use std::cell::Cell;
-
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     windows::splits_editor_window::style::segment_cell_input_style,
 };
+pub use command::{EditorRowTarget, SegmentCommand};
 use livesplit_core::{
     Lang, RunEditor,
     run::editor::{SegmentState as RunEditorSegment, SelectionState, State as RunEditorState},
     settings::ImageCache,
 };
 use livesplit_gui::{
-    PopupSourceId,
+    PopupSourceId, PopupValue,
     skia_safe::Color,
     text_input::{TextInput, TextInputStyle},
     theme::AppearanceHandle,
@@ -29,7 +26,10 @@ use livesplit_gui::{
         ButtonEnabledHandle, PopupMenuEntry, PopupMenuHandle, TextInputChrome, TextInputHandle,
     },
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 mod editor;
 

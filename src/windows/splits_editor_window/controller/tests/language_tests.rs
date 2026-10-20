@@ -4,9 +4,6 @@
 //! publishers alive, change no process state and dispatch no native popup or chooser
 //! events; preference refresh must keep the mounted shell and editing models.
 
-use crate::windows::splits_editor_window::util::RunEditorStateExt;
-use livesplit_gui::WindowPresentation;
-
 use crate::{
     localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
     window_commands::SplitsEditorWindowCommand,
@@ -18,13 +15,13 @@ use crate::{
             controller::tests::{draft, window_with_language},
             metadata::build_game_icon_menu_entries,
             segments::SegmentCommand,
-            util::active_segment_index,
+            util::{RunEditorStateExt, active_segment_index},
         },
     },
 };
 use livesplit_core::{Lang, RunEditor, TimeSpan, settings::ImageCache};
 use livesplit_gui::{
-    FontContext,
+    FontContext, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
     skia_safe::FontMgr,
 };

@@ -4,20 +4,6 @@
 //! failed-save guards and prompt validation without persistence or native windows.
 //! The absent main window makes save actions fail before reaching any file dialog.
 
-use std::{
-    future::Future,
-    pin::Pin,
-    task::{Context, Poll, Waker},
-};
-
-use livesplit_core::{Run, Segment, event};
-use livesplit_gui::{
-    FontContext,
-    accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
-    widgets::WidgetUpdate,
-};
-
 use crate::{
     app::preferences::tests::{window_commands::activate, *},
     localization::Label,
@@ -29,6 +15,18 @@ use crate::{
         TextPromptDialogConfig, TextPromptSubmit,
     },
     windows::SPLITS_EDITOR_WINDOW_KEY,
+};
+use livesplit_core::{Run, Segment, event};
+use livesplit_gui::{
+    FontContext,
+    accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
+    skia_safe::FontMgr,
+    widgets::WidgetUpdate,
+};
+use std::{
+    future::Future,
+    pin::Pin,
+    task::{Context, Poll, Waker},
 };
 
 // Text-prompt logical bounds match its production definition; no surface is used.

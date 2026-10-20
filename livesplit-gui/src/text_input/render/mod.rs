@@ -6,15 +6,8 @@
 //! and native IME policy stay outside. Callers supply matching input/style/fonts;
 //! canvas save/clip state is restored before returning the retained layout.
 
-use crate::FontContext;
-use skia_safe::{
-    Canvas, Color, Paint, PaintStyle, Point, Rect,
-    paint::{Cap, Join},
-    textlayout::{RectHeightStyle, RectWidthStyle},
-};
-use std::ops::Range;
-
 use crate::{
+    FontContext,
     drawing::draw_round_rect_stroke,
     text_input::{
         TextInput, TextInputLayout, TextInputProps, TextInputStyle,
@@ -24,6 +17,12 @@ use crate::{
     },
 };
 use prepare::{PreparedTextInput, TextPaint};
+use skia_safe::{
+    Canvas, Color, Paint, PaintStyle, Point, Rect,
+    paint::{Cap, Join},
+    textlayout::{RectHeightStyle, RectWidthStyle},
+};
+use std::ops::Range;
 
 #[cfg(test)]
 mod geometry_tests;

@@ -20,21 +20,19 @@
 
 mod live;
 
-use crate::style_model::TextBlockAlign;
+use crate::style_model::{
+    ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
+    DropdownStyle, Insets, LinkColors, LinkStyle, PanelStyle, SegmentedControlColors,
+    SegmentedControlStyle, SelectableListColors, SelectableListStyle, TableStyle, TextBlockAlign,
+    TextBlockStyle, TextInputColors, TextInputSingleLineAlign, TextInputStyle, ToggleColors,
+    ToggleStyle, TooltipStyle,
+};
 pub use live::{AppearanceHandle, LiveAppearance};
+use skia_safe::{Color, Point};
 use std::time::Duration;
 
 #[cfg(test)]
 mod tests;
-
-use crate::style_model::{
-    ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
-    DropdownStyle, Insets, LinkColors, LinkStyle, PanelStyle, SegmentedControlColors,
-    SegmentedControlStyle, SelectableListColors, SelectableListStyle, TableStyle, TextBlockStyle,
-    TextInputColors, TextInputSingleLineAlign, TextInputStyle, ToggleColors, ToggleStyle,
-    TooltipStyle,
-};
-use skia_safe::{Color, Point};
 
 pub const FONT_FAMILIES: &[&str] = &["Fira Sans", "sans-serif"];
 

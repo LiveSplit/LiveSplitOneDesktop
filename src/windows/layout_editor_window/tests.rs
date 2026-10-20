@@ -4,21 +4,18 @@
 //! windows, persistence, popup effects and global preference publication stay out
 //! of these tests; refreshes follow the application's existing callback contract.
 
-use crate::window_commands::MessageDialogKind;
-use livesplit_gui::{PopupCommandQueue, WindowPresentation};
-
+use crate::{
+    localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+    window_commands::{LayoutEditorWindowCommand, MessageDialogKind},
+    windows::{WindowContent, WindowWidget, layout_editor_window::*},
+};
 use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
 use livesplit_gui::{
+    PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
     skia_safe::FontMgr,
     theme::{Appearance, LiveAppearance},
     winit::dpi::LogicalSize,
-};
-
-use crate::{
-    localization::{LiveLanguage, SUPPORTED_LANGUAGES},
-    window_commands::LayoutEditorWindowCommand,
-    windows::{WindowContent, WindowWidget, layout_editor_window::*},
 };
 
 pub fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEditorWindow {

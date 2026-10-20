@@ -4,21 +4,19 @@
 //! localization belong to separate inputs. Clipboard ownership stays local to the
 //! controller, preserving secret-field export and focused-field action semantics.
 
-use crate::platform::input as platform_input;
-use std::time::{Duration, Instant};
-
+use crate::{
+    ImeCursorArea, command_modifier_active, platform,
+    text_input::{
+        TextInput, TextInputField, TextInputHit, TextInputLayout, normalize_paste_text,
+        text::line_boundary_range,
+    },
+};
 use arboard::Clipboard;
 use skia_safe::Point;
+use std::time::{Duration, Instant};
 use winit::{
     event::{ElementState, Ime, KeyEvent, MouseButton},
     keyboard::{Key, ModifiersState, NamedKey},
-};
-
-use crate::{ImeCursorArea, command_modifier_active};
-
-use crate::text_input::{
-    TextInput, TextInputField, TextInputHit, TextInputLayout, normalize_paste_text,
-    text::line_boundary_range,
 };
 
 const DEFAULT_DOUBLE_CLICK_THRESHOLD: Duration = Duration::from_millis(450);
@@ -88,7 +86,7 @@ impl TextInputController {
     }
 
     pub(crate) fn context_menu_requested(&self, event: &KeyEvent) -> bool {
-        platform_input::context_menu_requested(event, self.modifiers)
+        platform::input::context_menu_requested(event, self.modifiers)
     }
 
     pub fn set_focused_field<T>(&mut self, fields: &mut [TextInputField<T>], index: Option<usize>) {

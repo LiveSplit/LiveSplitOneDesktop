@@ -4,17 +4,16 @@
 //! handles on the UI thread. Existing models retain that style during value sync
 //! and panel replacement; constructors do not select preferences or write settings.
 
-use livesplit_gui::{
-    text_input::{TextInput, TextInputStyle},
-    theme::Appearance,
-    widgets::{TextInputChrome, TextInputHandle},
-};
-
 use crate::{
     localization::{Label, resolve},
     windows::splits_editor_window::style::auto_splitter_path_input_style,
 };
 use livesplit_core::Lang;
+use livesplit_gui::{
+    text_input::{TextInput, TextInputStyle},
+    theme::Appearance,
+    widgets::{TextInputChrome, TextInputHandle},
+};
 
 #[derive(Clone)]
 pub struct AutoSplitterSettingTextChrome {

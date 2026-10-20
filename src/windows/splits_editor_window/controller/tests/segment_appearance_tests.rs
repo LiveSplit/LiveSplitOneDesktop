@@ -5,13 +5,6 @@
 //! not change process preferences or trigger editor commits. Table paint coverage
 //! follows core presentation rows independently of semantic segment/group identity.
 
-use crate::windows::splits_editor_window::util::RunEditorStateExt;
-use livesplit_gui::{
-    PopupCommandQueue, WindowPresentation,
-    accesskit::{Role, TreeUpdate},
-    text_input::TextInputSingleLineAlign,
-};
-
 use crate::{
     localization::LiveLanguage,
     windows::splits_editor_window::{
@@ -23,6 +16,7 @@ use crate::{
         },
         layout::FixedSize,
         segments::{SegmentCellChrome, SegmentCellKind, SegmentCommand},
+        util::RunEditorStateExt,
     },
 };
 use livesplit_core::{
@@ -30,9 +24,10 @@ use livesplit_core::{
     run::editor::{RowState as RunEditorRow, SelectionState},
 };
 use livesplit_gui::{
-    FontContext,
+    FontContext, PopupCommandQueue, WindowPresentation,
+    accesskit::{Role, TreeUpdate},
     skia_safe::{Color, FontMgr},
-    text_input::{TextInput, TextInputStyle},
+    text_input::{TextInput, TextInputSingleLineAlign, TextInputStyle},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
     widgets::{Row, TextInputChrome, TextInputHandle, TextInputWidget, Widget, WidgetSlot},
 };

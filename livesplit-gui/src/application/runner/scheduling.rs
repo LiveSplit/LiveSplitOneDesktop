@@ -5,15 +5,14 @@
 //! native readiness. Keep callback order, snapshots of due content and idle behavior
 //! intact while coordinating these independently owned services on the UI thread.
 
-use std::time::Instant;
-use winit::event_loop::ActiveEventLoop;
-
 use crate::{
     application::{
         Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
     },
     widgets::WidgetEvent,
 };
+use std::time::Instant;
+use winit::event_loop::ActiveEventLoop;
 
 impl<A: Application> Runner<A> {
     fn next_window_deadline(&self, key: WindowKey, now: Instant) -> Option<Instant> {

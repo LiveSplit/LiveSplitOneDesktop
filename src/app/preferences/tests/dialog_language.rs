@@ -4,32 +4,28 @@
 //! native windows, persistence and browser effects. Selections change only through
 //! instance state; unrelated localization/appearance globals must remain untouched.
 
-use crate::{localization::AutomaticLanguage, windows::WindowContent};
-
-use std::collections::HashMap;
-
-use livesplit_gui::{
-    AccessibilityTreeState, FontContext,
-    accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
-    skia_safe::FontMgr,
-    widgets::WidgetEvent,
-};
-
 use crate::{
     app::{
         preferences::tests::*,
         window_dispatch::{RoutedWindow, WindowCommand},
     },
-    localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
+    localization::{AutomaticLanguage, Label, SUPPORTED_LANGUAGES, locale, resolve},
     window_commands::{
         AboutWindowCommand, DialogContinuation, MessageDialogCommand, SumOfBestCleaningDecision,
         TextPromptCommand,
     },
     windows::{
         AboutWindow, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
-        TextPromptDialogConfig, TextPromptSubmit, WindowWidget,
+        TextPromptDialogConfig, TextPromptSubmit, WindowContent, WindowWidget,
     },
 };
+use livesplit_gui::{
+    AccessibilityTreeState, FontContext,
+    accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
+    skia_safe::FontMgr,
+    widgets::WidgetEvent,
+};
+use std::collections::HashMap;
 
 // Logical sizes match production dialog definitions; layout needs no surface.
 const DIALOG_WIDTH: f32 = 420.0;

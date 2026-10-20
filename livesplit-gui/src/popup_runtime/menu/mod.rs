@@ -13,17 +13,8 @@ mod render;
 #[cfg(test)]
 mod tests;
 
-use crate::{FontContext, PopupValue};
-use skia_safe::{Point, Rect};
-use winit::{
-    cursor::CursorIcon,
-    dpi::{LogicalSize, PhysicalPosition},
-    event::{ElementState, KeyEvent, MouseButton},
-    keyboard::{Key, NamedKey},
-    window::{Window, WindowId},
-};
-
 use crate::{
+    FontContext, PopupValue,
     list_navigation::{RowDirection, wrapping_matching_row},
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
@@ -32,6 +23,14 @@ use crate::{
     },
     theme::AppearanceHandle,
     widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest},
+};
+use skia_safe::{Point, Rect};
+use winit::{
+    cursor::CursorIcon,
+    dpi::{LogicalSize, PhysicalPosition},
+    event::{ElementState, KeyEvent, MouseButton},
+    keyboard::{Key, NamedKey},
+    window::{Window, WindowId},
 };
 
 pub(crate) struct MenuPopup {

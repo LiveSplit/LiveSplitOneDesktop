@@ -6,12 +6,11 @@
 //! inspect only completed earlier and untouched later collections; they never
 //! inspect the interrupted container's representation or change the panic hook.
 
+use crate::application::window_registry::storage::*;
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
 };
-
-use crate::application::window_registry::storage::*;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Key {

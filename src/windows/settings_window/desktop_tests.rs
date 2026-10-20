@@ -3,13 +3,13 @@
 //! This fixture owns its hidden Windows event loop and must run alone with an
 //! available desktop. Windowless preference behavior is tested separately.
 
+use crate::windows::settings_window::*;
 use livesplit_gui::{
-    PopupCommandQueue, WindowPresentation, skia_safe::FontMgr, theme::LiveAppearance,
+    PopupCommandQueue, WindowPresentation,
+    skia_safe::FontMgr,
+    theme::{Appearance, LiveAppearance},
     widgets::RenderState,
 };
-
-use crate::windows::settings_window::*;
-use livesplit_gui::theme::Appearance;
 
 #[cfg(all(test, target_os = "windows"))]
 #[test]

@@ -4,15 +4,13 @@
 //! remain verbatim, while generated application descriptions use their supplied
 //! resolved language. Language selection and native dialog invocation stay outside.
 
-use rfd::FileDialog;
-use std::path::Path;
-
-use livesplit_core::{Lang, auto_splitting::settings::FileFilter as AutoSplitterFileFilter};
-
 use crate::{
     file_dialog,
     localization::{Label, resolve},
 };
+use livesplit_core::{Lang, auto_splitting::settings::FileFilter as AutoSplitterFileFilter};
+use rfd::FileDialog;
+use std::path::Path;
 
 pub fn file_dialog_for_auto_splitter_filters(
     filters: &[AutoSplitterFileFilter],

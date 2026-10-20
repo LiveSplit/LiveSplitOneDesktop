@@ -4,8 +4,6 @@
 //! own fonts and local publishers, never create native windows or publish global
 //! preferences, and keep inner feature appearance separate from the outer shell.
 
-use livesplit_gui::{WindowPresentation, accesskit::Rect as AccesskitRect, widgets::ButtonStyle};
-
 use crate::{
     localization::{Label, LiveLanguage, resolve},
     window_commands::SplitsEditorWindowCommand,
@@ -20,13 +18,13 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, FontContext,
-    accesskit::{Action, ActionRequest, NodeId, Role, TreeId, TreeUpdate},
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, WindowPresentation,
+    accesskit::{Action, ActionRequest, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate},
     skia_safe::{AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces},
     theme::{Appearance, LiveAppearance},
     widgets::{
-        ButtonEnabledHandle, ButtonWidget, Column, RenderState, SegmentedControlHandle, Widget,
-        WidgetSlot, WidgetSlotHandle,
+        ButtonEnabledHandle, ButtonStyle, ButtonWidget, Column, RenderState,
+        SegmentedControlHandle, Widget, WidgetSlot, WidgetSlotHandle,
     },
 };
 

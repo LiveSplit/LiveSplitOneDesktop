@@ -4,6 +4,10 @@
 //! The existing injected wake effect needs no event loop, desktop, GPU or global
 //! state. Callback destruction observes ownership; native pacing remains separate.
 
+use crate::{
+    platform::pacing::{frame_control_flow, start_frame_wake_scheduler},
+    wake::WakeHandle,
+};
 use std::{
     sync::{
         Arc,
@@ -12,11 +16,6 @@ use std::{
     time::{Duration, Instant},
 };
 use winit::event_loop::ControlFlow;
-
-use crate::{
-    platform::pacing::{frame_control_flow, start_frame_wake_scheduler},
-    wake::WakeHandle,
-};
 
 // A distinct future fixture only; no test waits for this duration or schedules it.
 const DEADLINE_OFFSET: Duration = Duration::from_secs(1);

@@ -6,12 +6,8 @@
 //! backend does not establish that lifetime safety. Content, placement and focus
 //! policy remain with callers; this backend owns no windows or popup hierarchy.
 
+use crate::platform::win32::{WindowHandle as PopupHandle, borrowed_window_handle};
 use std::{mem, ptr};
-use winit::{
-    raw_window_handle::RawWindowHandle,
-    window::{Window, WindowAttributes},
-};
-
 use windows_sys::Win32::{
     Graphics::Dwm::DwmSetWindowAttribute,
     UI::WindowsAndMessaging::{
@@ -22,10 +18,11 @@ use windows_sys::Win32::{
         WS_SYSMENU,
     },
 };
-
-use winit::platform::windows::WindowAttributesWindows;
-
-use crate::platform::win32::{WindowHandle as PopupHandle, borrowed_window_handle};
+use winit::{
+    platform::windows::WindowAttributesWindows,
+    raw_window_handle::RawWindowHandle,
+    window::{Window, WindowAttributes},
+};
 
 /// Finish native styles before the runner explicitly shows the popup.
 pub(crate) fn popup_initially_visible() -> bool {

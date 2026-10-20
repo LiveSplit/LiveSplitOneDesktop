@@ -5,29 +5,26 @@
 //! Failures retain domain kinds; UI consumers localize them when presenting results.
 
 mod preparation;
-pub use preparation::PreparationGate;
-use std::{
-    error as std_error, fmt as std_fmt,
-    fmt::{Display, Formatter},
-    fs,
-};
-use tokio::{sync::OnceCell, task, time};
-
 use crate::timer_command_sink::{MainWindowCommandBlocker, MainWindowCommandSink};
 use livesplit_core::auto_splitting::{
     Runtime,
     list::{DEFAULT_LIST_URL, Downloader, List},
 };
+pub use preparation::PreparationGate;
 use quick_xml::{Reader, events::Event};
 use std::{
     collections::BTreeMap,
+    error,
+    fmt::{self, Display, Formatter},
+    fs,
     io::Write,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
+use tokio::{sync::OnceCell, task, time};
 
-type Error = Box<dyn std_error::Error + Send + Sync>;
+type Error = Box<dyn error::Error + Send + Sync>;
 
 /// Structured service failures; Display is a locale-independent diagnostic.
 #[derive(Debug)]
@@ -47,17 +44,17 @@ impl CatalogError {
     }
 }
 impl Display for CatalogError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std_fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         // Workers can log failures while preferences change or no UI exists.
         // Keep built-in kinds intact through boxing and report their identifiers
         // here; application text is resolved only at the presentation boundary.
         match self {
             Self::Diagnostic(message) => f.write_str(message),
-            kind => std_fmt::Debug::fmt(kind, f),
+            kind => fmt::Debug::fmt(kind, f),
         }
     }
 }
-impl std_error::Error for CatalogError {}
+impl error::Error for CatalogError {}
 
 #[derive(Clone, Debug)]
 pub struct CatalogEntry {
@@ -465,8 +462,7 @@ mod tests {
 
     use crate::{auto_splitter_catalog::*, timer_command_sink::PendingMainWindowCommandQueue};
     use livesplit_core::{
-        Run, Segment, StoredAutoSplitterSettings, Timer, TimerPhase,
-        auto_splitting::settings as auto_splitting_settings,
+        Run, Segment, StoredAutoSplitterSettings, Timer, TimerPhase, auto_splitting,
     };
     use std::{collections::BTreeSet, fs, io, mem, thread, time::Instant};
     use tokio::runtime::Builder;
@@ -610,8 +606,11 @@ mod tests {
         let (sink, timer) = sink();
         let mut stored = StoredAutoSplitterSettings::new();
         stored.set_script_path(Some(path.to_string_lossy().into_owned()));
-        let mut settings = auto_splitting_settings::Map::new();
-        settings.insert("custom".into(), auto_splitting_settings::Value::Bool(false));
+        let mut settings = auto_splitting::settings::Map::new();
+        settings.insert(
+            "custom".into(),
+            auto_splitting::settings::Value::Bool(false),
+        );
         stored.set_settings_map(settings);
         timer
             .write()
@@ -697,9 +696,10 @@ mod tests {
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let catalog = CatalogService::default();
         let mut settings = StoredAutoSplitterSettings::new();
-        settings
-            .settings_map_mut()
-            .insert("custom".into(), auto_splitting_settings::Value::Bool(false));
+        settings.settings_map_mut().insert(
+            "custom".into(),
+            auto_splitting::settings::Value::Bool(false),
+        );
         let disabled = runtime
             .block_on(prepare_configured(
                 "Test".into(),
@@ -722,7 +722,7 @@ mod tests {
         let mut different = settings.clone();
         different
             .settings_map_mut()
-            .insert("custom".into(), auto_splitting_settings::Value::Bool(true));
+            .insert("custom".into(), auto_splitting::settings::Value::Bool(true));
         timer
             .write()
             .unwrap()

@@ -6,6 +6,11 @@
 //! and release the queue lock before notifying; workers never access UI state.
 
 use crate::the_run::TheRunIntegration;
+use livesplit_core::{
+    SharedTimer, StoredAutoSplitterSettings, TimeSpan, Timer, TimingMethod,
+    event::{self, CommandSink, TimerQuery},
+};
+use livesplit_gui::WakeHandle;
 use std::{
     borrow::Cow,
     future::{Ready, ready},
@@ -16,12 +21,6 @@ use std::{
     },
     task::{Context, Poll, Waker},
 };
-
-use livesplit_core::{
-    SharedTimer, StoredAutoSplitterSettings, TimeSpan, Timer, TimingMethod,
-    event::{self, CommandSink, TimerQuery},
-};
-use livesplit_gui::WakeHandle;
 
 #[derive(Default)]
 struct ResetCompletionState {

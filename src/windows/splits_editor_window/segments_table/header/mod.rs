@@ -7,14 +7,17 @@
 //! same owner's reader for live paint without replacing comparison/drag state.
 
 use crate::{
-    localization::LanguageHandle, windows::splits_editor_window::comparisons::ComparisonsCommand,
+    localization::{Label, LanguageHandle, resolve},
+    windows::splits_editor_window::{
+        action::{SplitsEditorAction, SplitsEditorCommand},
+        comparisons::{ComparisonsCommand, build_comparison_header_menu_entries},
+        layout::FixedSize,
+        segments_table::SegmentsTableData,
+    },
 };
-use livesplit_gui::accesskit::NodeId;
-use std::{cell::RefCell, rc::Rc};
-
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
-    accesskit::ActionRequest,
+    accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Paint, Point, Rect},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_BODY},
     widgets::{
@@ -27,16 +30,7 @@ use livesplit_gui::{
         event::{ElementState, MouseButton},
     },
 };
-
-use crate::{
-    localization::{Label, resolve},
-    windows::splits_editor_window::{
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        comparisons::build_comparison_header_menu_entries,
-        layout::FixedSize,
-        segments_table::SegmentsTableData,
-    },
-};
+use std::{cell::RefCell, rc::Rc};
 
 #[cfg(test)]
 mod appearance_tests;

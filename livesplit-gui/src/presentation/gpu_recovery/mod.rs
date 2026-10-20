@@ -7,9 +7,8 @@
 //! borrowed caller values, not a shared context service. Keep recovery on the same
 //! facade, and preserve its diagnostics/native replacement inside the callback.
 
-use std::error::Error;
-
 use crate::GuiResult;
+use std::error::Error;
 
 #[cfg(test)]
 mod tests;

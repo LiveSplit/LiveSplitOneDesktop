@@ -4,12 +4,11 @@
 //! window or GPU. Iteration order is deliberately unspecified; only descendant
 //! cleanup before unlinking and resource retention across removal are contracts.
 
+use crate::application::window_registry::*;
 use std::{
     cell::Cell,
     panic::{AssertUnwindSafe, catch_unwind},
 };
-
-use crate::application::window_registry::*;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Key {

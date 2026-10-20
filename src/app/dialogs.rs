@@ -3,8 +3,6 @@
 //! owned content/configuration; owner fallback, key allocation, ownership-map insertion
 //! and final blocker/topmost synchronization happen in this order.
 
-use livesplit_gui::WindowKey;
-
 use crate::{
     app::LiveSplitOne,
     windows::{
@@ -12,6 +10,7 @@ use crate::{
         TextPromptDialogConfig, TextPromptDialogWindow,
     },
 };
+use livesplit_gui::WindowKey;
 
 impl LiveSplitOne {
     pub fn open_message_dialog(

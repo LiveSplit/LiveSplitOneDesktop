@@ -4,13 +4,12 @@
 //! references avoid queue/callback cycles; every observer checks lock release
 //! before draining, and scoped threads keep all producers within fixture lifetime.
 
+use crate::timer_command_sink::*;
 use livesplit_core::{Run, Segment};
 use std::{
     sync::{Barrier, atomic::AtomicUsize, mpsc},
     thread,
 };
-
-use crate::timer_command_sink::*;
 
 fn comparisons(queue: &PendingMainWindowCommandQueue) -> Vec<String> {
     queue

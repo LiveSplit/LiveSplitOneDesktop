@@ -6,17 +6,8 @@
 //! Live scrollbar styling uses the originating runtime's reader, independently of
 //! the request's captured row colors, font settings and initial selection.
 
-use crate::{FontContext, PopupValue};
-use skia_safe::{Canvas, Color, Paint, Point, Rect};
-use winit::{
-    cursor::CursorIcon,
-    dpi::LogicalSize,
-    event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta},
-    keyboard::{Key, NamedKey},
-};
-
 use crate::{
-    GuiResult,
+    FontContext, GuiResult, PopupValue,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     popup_runtime::{
         PopupUpdate,
@@ -26,6 +17,13 @@ use crate::{
     },
     theme::AppearanceHandle,
     widgets::DropdownPopupRequest,
+};
+use skia_safe::{Canvas, Color, Paint, Point, Rect};
+use winit::{
+    cursor::CursorIcon,
+    dpi::LogicalSize,
+    event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta},
+    keyboard::{Key, NamedKey},
 };
 
 #[cfg(test)]

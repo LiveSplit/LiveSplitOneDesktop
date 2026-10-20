@@ -1,5 +1,3 @@
-use std::{cell::RefCell, mem, rc::Rc};
-
 use livesplit_core::{
     Lang, Layout, LayoutEditor,
     layout::{LayoutSettings, LayoutState},
@@ -7,6 +5,7 @@ use livesplit_core::{
     timing::Snapshot,
 };
 use livesplit_gui::winit::dpi::LogicalSize;
+use std::{cell::RefCell, mem, rc::Rc};
 
 #[derive(Clone)]
 pub struct SharedLayout(Rc<RefCell<SharedLayoutState>>);

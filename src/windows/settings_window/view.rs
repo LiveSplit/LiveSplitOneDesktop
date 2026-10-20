@@ -4,7 +4,15 @@
 //! and application. Builders capture caller-supplied language, appearance and
 //! popup producers; the startup renderer baseline stays distinct from its toggle.
 
-use crate::platform::capabilities;
+use crate::{
+    localization::{Label, resolve},
+    platform::capabilities,
+    windows::{
+        editor_common::editor_shell,
+        settings_table::ToggleVisibility,
+        settings_window::{SettingsWindowAction, ThemePreference},
+    },
+};
 use livesplit_core::Lang;
 use livesplit_gui::{
     theme::Appearance,
@@ -12,15 +20,6 @@ use livesplit_gui::{
         Align, Column, DropdownHandle, DropdownWidget, HorizontalAlign, Spacer, Table,
         TextBlockWidget, ToggleHandle, ToggleWidget, TooltipWidget, VerticalAlign, Widget,
         WidgetSlot, WidgetSlotHandle,
-    },
-};
-
-use crate::{
-    localization::{Label, resolve},
-    windows::{
-        editor_common::editor_shell,
-        settings_table::ToggleVisibility,
-        settings_window::{SettingsWindowAction, ThemePreference},
     },
 };
 

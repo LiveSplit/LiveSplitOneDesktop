@@ -5,13 +5,17 @@
 //! Callback fault injection and catch_unwind remain local to these tests. Owned
 //! entry/update Drop events check Rust protocol ordering, not native parent safety.
 
+use crate::application::runner::{popup_focus, popup_lifecycle::*};
+use Effect::{BeforeClose, Dropped, Notified, Pruned};
+use Id::{
+    Child, Grandchild, Missing, OtherOwner, Owner, Root, SecondChild, SecondRoot, Sibling,
+    Unrelated,
+};
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
     ptr,
 };
-
-use crate::application::runner::{popup_focus, popup_lifecycle::*};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Id {
@@ -41,12 +45,6 @@ enum Effect {
     BeforeClose(Id),
     Dropped(Id),
 }
-
-use Effect::{BeforeClose, Dropped, Notified, Pruned};
-use Id::{
-    Child, Grandchild, Missing, OtherOwner, Owner, Root, SecondChild, SecondRoot, Sibling,
-    Unrelated,
-};
 
 type Trace = RefCell<Vec<Effect>>;
 

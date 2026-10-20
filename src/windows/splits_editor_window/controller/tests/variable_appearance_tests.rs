@@ -4,12 +4,6 @@
 //! never open windows, publish process preferences or run auto-splitter workflows;
 //! value drafts and history must remain independent of appearance publication.
 
-use livesplit_gui::{
-    PopupCommandQueue, WindowPresentation,
-    accesskit::{Role, TreeUpdate},
-    text_input::TextInputSingleLineAlign,
-};
-
 use crate::{
     localization::LiveLanguage,
     windows::splits_editor_window::{
@@ -24,8 +18,10 @@ use crate::{
 };
 use livesplit_core::{Lang, Run, Segment};
 use livesplit_gui::{
-    FontContext,
+    FontContext, PopupCommandQueue, WindowPresentation,
+    accesskit::{Role, TreeUpdate},
     skia_safe::FontMgr,
+    text_input::TextInputSingleLineAlign,
     theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
     widgets::{TextInputChrome, WidgetSlot},
 };

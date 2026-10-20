@@ -8,21 +8,19 @@
 //! Output slices borrow only the cache, allowing callers to lay out children
 //! without copying geometry. This module does not dispatch widget events or paint.
 
-use crate::FontContext;
-use skia_safe::Rect;
-use taffy::prelude::{
-    AlignItems, AvailableSpace, Display, FlexDirection, FlexWrap, Style, TaffyTree, auto, length,
-    percent, zero,
-};
-
 use crate::{
-    GuiResult,
+    FontContext, GuiResult,
     widgets::{
         FlexProperties, Widget, WrapLayoutStyle,
         containers::{
             align::VerticalAlign, child_measurement::ChildMeasurement, layout_cache::LayoutCache,
         },
     },
+};
+use skia_safe::Rect;
+use taffy::prelude::{
+    AlignItems, AvailableSpace, Display, FlexDirection, FlexWrap, Style, TaffyTree, auto, length,
+    percent, zero,
 };
 
 #[derive(Clone, Copy)]

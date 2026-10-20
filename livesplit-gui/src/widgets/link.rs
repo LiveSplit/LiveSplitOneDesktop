@@ -4,26 +4,21 @@
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 
 pub use crate::style_model::{LinkColors, LinkStyle};
-use skia_safe::paint;
-
-use crate::FontContext;
+use crate::{
+    AccessibilityBuilder, FontContext,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    drawing::draw_round_rect_stroke,
+    widgets::{
+        ButtonData, IconWidget, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        text::{build_paragraph, measure_text},
+    },
+};
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, Paint, Point, Rect};
+use skia_safe::{Canvas, Paint, Point, Rect, paint};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
-};
-
-use crate::{
-    AccessibilityBuilder,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_round_rect_stroke,
-};
-
-use crate::widgets::{
-    ButtonData, IconWidget, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
-    text::{build_paragraph, measure_text},
 };
 
 #[derive(Clone, Copy)]

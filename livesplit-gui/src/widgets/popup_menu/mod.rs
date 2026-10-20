@@ -4,22 +4,19 @@
 //! Callers keep shared model and owner windows on the UI thread. Native owner
 //! observation follows platform/popup's selected backend, including portable skips.
 
-use std::{cell::RefCell, ptr, rc::Rc};
-
-mod action_map;
-pub use action_map::PopupMenuActionMap;
-
-use skia_safe::Point;
-use winit::{dpi::PhysicalPosition, window::Window};
-
 use crate::{
     PopupCommandProducer,
     platform::popup::{PopupHandle, popup_window_handle},
     popup_runtime::PopupSourceId,
+    widgets::IconDefinition,
     window_surface_screen_position,
 };
+use skia_safe::Point;
+use std::{cell::RefCell, ptr, rc::Rc};
+use winit::{dpi::PhysicalPosition, window::Window};
 
-use crate::widgets::IconDefinition;
+mod action_map;
+pub use action_map::PopupMenuActionMap;
 
 #[derive(Clone, Copy)]
 pub struct PopupMenuButton {

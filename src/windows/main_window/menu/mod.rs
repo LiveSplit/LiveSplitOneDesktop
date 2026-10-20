@@ -4,14 +4,6 @@
 //! workflows resolve prompts and file/timer methods apply operations. Callers use
 //! the UI thread; action precedence and backend focus policy retain their order.
 
-use livesplit_core::event::CommandSink;
-use livesplit_gui::{
-    PopupValue,
-    skia_safe::Point,
-    widgets::{WidgetUpdate, open_popup_menu},
-    winit::{dpi::PhysicalSize, window::Window},
-};
-
 use crate::{
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
@@ -19,9 +11,17 @@ use crate::{
         main_window::{FileActionResult, MainWindow},
     },
 };
-pub use model::MainWindowMenuAction;
+use livesplit_core::event::CommandSink;
+use livesplit_gui::{
+    PopupValue,
+    skia_safe::Point,
+    widgets::{WidgetUpdate, open_popup_menu},
+    winit::{dpi::PhysicalSize, window::Window},
+};
 use model::MainWindowMenuState;
 use presentation::build_main_window_menu_entries;
+
+pub use model::MainWindowMenuAction;
 
 mod model;
 mod presentation;

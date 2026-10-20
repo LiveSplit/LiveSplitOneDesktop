@@ -5,12 +5,24 @@
 //! Icon text captures the supplied owner at construction; row backgrounds and
 //! section dividers sample that reader at draw time without rebuilding cells.
 
-use crate::windows::splits_editor_window::segments::SegmentCommand;
+use crate::{
+    localization::LanguageHandle,
+    windows::splits_editor_window::{
+        action::{SplitsEditorAction, SplitsEditorCommand},
+        layout::FixedSize,
+        segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle},
+        segments_table::{
+            SEGMENT_TABLE_ICON_CELL_WIDTH, SegmentIconMenuHandles, SegmentsTableRowData,
+            TableRowInputs, icon::segments_table_icon_cell,
+        },
+    },
+};
 use livesplit_core::run::editor::SelectionState;
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
     command_modifier_active,
+    drawing::draw_vertical_gradient_rect,
     skia_safe::{Canvas, Paint, Point, Rect},
     theme::AppearanceHandle,
     widgets::{
@@ -23,20 +35,6 @@ use livesplit_gui::{
         keyboard::ModifiersState,
     },
 };
-
-use crate::{
-    localization::LanguageHandle,
-    windows::splits_editor_window::{
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        layout::FixedSize,
-        segments::{EditorRowTarget, SegmentCellChrome, SelectedSegmentHandle},
-        segments_table::{
-            SEGMENT_TABLE_ICON_CELL_WIDTH, SegmentsTableRowData, TableRowInputs,
-            icon::segments_table_icon_cell,
-        },
-    },
-};
-use livesplit_gui::drawing::draw_vertical_gradient_rect;
 
 pub struct SegmentsTableRowWidget {
     row: SegmentsTableRowData,
@@ -59,7 +57,7 @@ impl SegmentsTableRowWidget {
         even: bool,
         selected_segment: SelectedSegmentHandle,
         inputs: TableRowInputs,
-        segment_icon_menu: super::SegmentIconMenuHandles,
+        segment_icon_menu: SegmentIconMenuHandles,
         language: LanguageHandle,
         appearance: AppearanceHandle,
     ) -> (Self, Vec<WidgetSlotHandle<SplitsEditorAction>>) {

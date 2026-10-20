@@ -7,8 +7,9 @@
 //! caller's live color callback, independently of scrolling and focus state.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, accesskit,
-    accesskit::{ActionRequest, NodeId},
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
+    accesskit::{self, ActionRequest, NodeId},
+    drawing::draw_rect_stroke,
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
     widgets::{PanelStyle, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
     winit::{
@@ -17,8 +18,6 @@ use crate::{
         keyboard::{Key, NamedKey},
     },
 };
-
-use crate::drawing::draw_rect_stroke;
 
 mod scrollbar;
 

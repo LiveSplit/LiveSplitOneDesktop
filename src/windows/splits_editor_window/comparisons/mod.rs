@@ -5,26 +5,23 @@
 //! the event-time language and preserve authored comparison names exactly.
 
 mod command;
-pub use command::ComparisonsCommand;
-use livesplit_gui::PopupValue;
-use rfd::FileDialog;
-use std::fs;
-
 use crate::{
     file_dialog,
     localization::{Label, resolve},
     window_commands::SplitsEditorWindowCommand,
     windows::{MessageDialogKind, TextPromptDialogConfig, TextPromptSubmit},
 };
+pub use command::ComparisonsCommand;
 use livesplit_core::{
     Lang, Run, RunEditor,
     run::{editor::cleaning::CleanUp as SumOfBestCleanUp, parser::composite},
 };
 use livesplit_gui::{
-    PopupSourceId,
+    PopupSourceId, PopupValue,
     widgets::{PopupMenuEntry, PopupMenuHandle, WidgetUpdate},
 };
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use rfd::FileDialog;
+use std::{cell::RefCell, fs, path::PathBuf, rc::Rc};
 
 #[derive(Clone, Copy)]
 pub enum ComparisonHeaderMenuAction {

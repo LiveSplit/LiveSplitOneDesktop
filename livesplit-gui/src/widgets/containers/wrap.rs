@@ -3,13 +3,8 @@
 //! Measurement uses [`measure_wrap`] on the children's measured sizes; layout uses
 //! the shared Taffy flex engine in [`super::flex_layout`].
 
-use crate::FontContext;
-use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Rect};
-use winit::cursor::CursorIcon;
-
 use crate::{
-    AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
         Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle,
         containers::{
@@ -19,6 +14,9 @@ use crate::{
         measure_wrap,
     },
 };
+use accesskit::{ActionRequest, NodeId};
+use skia_safe::{Canvas, Rect};
+use winit::cursor::CursorIcon;
 
 pub struct Wrap<Message> {
     children: Vec<Box<dyn Widget<Message>>>,

@@ -6,16 +6,15 @@
 //! by the backend. Deadline selection borrows its inputs without storing window
 //! snapshots, and animation time is sampled only after the caller admits a frame.
 
+use crate::{
+    FrameRequest,
+    platform::pacing::{FrameWakeScheduler, frame_control_flow},
+};
 use std::{
     cell::Cell,
     time::{Duration, Instant},
 };
 use winit::event_loop::ControlFlow;
-
-use crate::{
-    FrameRequest,
-    platform::pacing::{FrameWakeScheduler, frame_control_flow},
-};
 
 #[cfg(test)]
 mod tests;

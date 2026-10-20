@@ -4,22 +4,19 @@
 //! Native dialog ownership and close policy remain with the runtime/application.
 //! Keep children and replacement handles on the UI thread and borrow caller-owned fonts.
 
-use crate::FrameRequest;
-
-use crate::FontContext;
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    widgets::{
+        Card, CardStyle, Column, FlexProperties, Flexible, PanelStyle, ScrollPanel, Widget,
+        WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate,
+    },
+};
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Rect};
 use winit::{
     cursor::CursorIcon,
     event::ElementState,
     keyboard::{Key, NamedKey},
-};
-
-use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea};
-
-use crate::widgets::{
-    Card, CardStyle, Column, Flexible, PanelStyle, ScrollPanel, Widget, WidgetEvent, WidgetMeasure,
-    WidgetSlot, WidgetSlotHandle, WidgetUpdate,
 };
 
 pub struct DialogScaffold<Message> {
@@ -95,7 +92,7 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
         self.root.handle_event(event)
     }
 
-    fn flex_properties(&self) -> super::FlexProperties {
+    fn flex_properties(&self) -> FlexProperties {
         self.root.flex_properties()
     }
 

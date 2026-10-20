@@ -4,6 +4,16 @@
 //! layout/image-cache ordering, alpha-capable creation, focus suppression and
 //! passive resize handling on every target.
 
+use crate::{
+    config::Config,
+    localization::Label,
+    platform::input::should_ignore_focus_event,
+    window_commands::MainWindowCommand,
+    windows::{
+        MAIN_WINDOW_KEY, WindowContent, WindowWidget, main_window::MainWindow,
+        with_main_window_icon,
+    },
+};
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
     WindowDefinition,
@@ -15,17 +25,6 @@ use livesplit_gui::{
         dpi::LogicalSize,
         event::{ElementState, MouseButton, MouseScrollDelta},
         window::{Theme, WindowAttributes, WindowLevel},
-    },
-};
-
-use crate::{
-    config::Config,
-    localization::Label,
-    platform::input::should_ignore_focus_event,
-    window_commands::MainWindowCommand,
-    windows::{
-        MAIN_WINDOW_KEY, WindowContent, WindowWidget, main_window::MainWindow,
-        with_main_window_icon,
     },
 };
 

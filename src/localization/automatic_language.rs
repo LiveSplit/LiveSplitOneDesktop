@@ -5,9 +5,8 @@
 //! Explicit selections must not force observation, so opening an explicitly
 //! localized application retains the same deferred detection boundary.
 
-use std::{cell::LazyCell, rc::Rc};
-
 use livesplit_core::Lang;
+use std::{cell::LazyCell, rc::Rc};
 
 type LanguageDetector = Box<dyn FnOnce() -> Lang>;
 

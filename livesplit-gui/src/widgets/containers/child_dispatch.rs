@@ -7,18 +7,17 @@
 //! preserve child order and short-circuiting. This module does not own geometry,
 //! native focus or frame scheduling, and callers must not reenter slice mutation.
 
+use crate::{
+    AccessibilityBuilder, FrameRequest, ImeCursorArea,
+    widgets::{Widget, WidgetEvent, WidgetUpdate, merge_updates},
+};
 use accesskit::{Action, ActionRequest, NodeId};
+use skia_safe::Rect;
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, ModifiersState, NamedKey},
 };
-
-use crate::{
-    AccessibilityBuilder, FrameRequest, ImeCursorArea,
-    widgets::{Widget, WidgetEvent, WidgetUpdate, merge_updates},
-};
-use skia_safe::Rect;
 
 #[derive(Default)]
 pub(crate) struct ChildEventRouter {

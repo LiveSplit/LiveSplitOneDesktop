@@ -4,12 +4,18 @@
 //! load/save, clipboard, event loop or native window. Tests change the instance's
 //! selection directly so unrelated language/paint globals are never mutated.
 
-use crate::windows::SplitsEditorWindowUiInputs;
-use livesplit_core::Layout;
-use livesplit_gui::{
-    Application, FontContext as LivesplitGuiFontContext, PopupCommandQueue, WindowKey,
-    skia_safe::FontMgr as SkiaSafeFontMgr,
+use crate::{
+    app::preferences::*,
+    config::SharedConfig,
+    shared_layout::SharedLayout,
+    timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
+    windows::{
+        FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow,
+        SplitsEditorWindowUiInputs,
+    },
 };
+use livesplit_core::Layout;
+use livesplit_gui::{Application, PopupCommandQueue, WindowKey, skia_safe};
 use std::{collections::HashMap, rc::Rc};
 
 mod appearance;
@@ -19,16 +25,6 @@ mod dialog_appearance;
 mod dialog_language;
 mod editor_appearance;
 mod window_commands;
-
-use crate::{
-    app::preferences::*,
-    config::SharedConfig,
-    shared_layout::SharedLayout,
-    timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
-    windows::{
-        FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow,
-    },
-};
 
 fn application(config: Config) -> LiveSplitOne {
     let ui_state = AppUiState::from_config(
@@ -86,7 +82,7 @@ fn runtime_font_delivery_is_instance_owned_and_survives_the_supplied_handle() {
 
     // The empty manager is a deliberate injected dependency, not a request to
     // discover host fonts. Delivery must retain it without a global fallback.
-    let supplied = LivesplitGuiFontContext::new(SkiaSafeFontMgr::empty());
+    let supplied = livesplit_gui::FontContext::new(skia_safe::FontMgr::empty());
     first.on_fonts_ready(&supplied);
     drop(supplied);
     let retained = first

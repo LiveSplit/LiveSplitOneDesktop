@@ -5,8 +5,6 @@
 //! Missing inputs mean recomputation is required; invalidation deliberately leaves
 //! the engine's last completed geometry available for painting after an error.
 
-use skia_safe::Rect;
-
 use crate::{
     FontContext, GuiResult,
     widgets::{
@@ -17,6 +15,7 @@ use crate::{
         },
     },
 };
+use skia_safe::Rect;
 
 pub(crate) struct LayoutCache<Key> {
     inputs: Option<LayoutInputs<Key>>,

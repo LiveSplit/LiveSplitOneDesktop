@@ -4,22 +4,19 @@
 //! frame delivery. Callers borrow their UI-thread fonts and owner windows only for
 //! each call, retaining one font-resource domain for a widget tree's cached layout.
 
-use crate::FrameRequest;
-use std::time::Instant;
-
-use crate::FontContext;
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    widgets::WidgetMeasure,
+};
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Point, Rect};
+use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
     keyboard::ModifiersState,
     window::Window,
 };
-
-use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea};
-
-use crate::widgets::WidgetMeasure;
 
 #[derive(Clone)]
 pub enum WidgetEvent<'a> {

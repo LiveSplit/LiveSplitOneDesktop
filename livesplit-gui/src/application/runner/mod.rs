@@ -6,11 +6,22 @@
 //! the same resource-only operation as implicit runner destruction.
 
 use crate::{
-    application::{content_dispatch, window_registry::WindowRegistry},
+    FontContext,
+    application::{
+        Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
+        content_dispatch, window_registry::WindowRegistry,
+    },
+    rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
     theme::AppearanceHandle,
 };
+use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use skia_safe::{FontMgr, FontStyle};
+use std::{error::Error, io, sync::Arc, time::Instant};
+use winit::{
+    application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop,
+    window::WindowId,
+};
 
 mod frames;
 mod popup_delivery;
@@ -28,21 +39,6 @@ mod windows;
 mod native_lifetime;
 
 pub(crate) use popup_hierarchy::PopupHierarchy;
-
-use crate::FontContext;
-use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
-use std::{error::Error, io, sync::Arc, time::Instant};
-use winit::{
-    application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop,
-    window::WindowId,
-};
-
-use crate::{
-    application::{
-        Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
-    },
-    rendering::RenderContext,
-};
 
 impl<A: Application> Runner<A> {
     pub(crate) fn new(

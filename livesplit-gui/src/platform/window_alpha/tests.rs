@@ -4,14 +4,12 @@
 //! native API. These tests observe the production facade without a desktop/GPU;
 //! they do not certify native visuals, compositor alpha or presenter output.
 
+use crate::platform::window::preserve_window_alpha;
 use std::{cell::Cell, ffi, ptr::NonNull};
-
 use winit::raw_window_handle::{
     AppKitDisplayHandle, HandleError, RawDisplayHandle, WaylandDisplayHandle, WindowsDisplayHandle,
     XcbDisplayHandle, XlibDisplayHandle,
 };
-
-use crate::platform::window::preserve_window_alpha;
 
 #[test]
 fn disabled_alpha_skips_display_observation() {

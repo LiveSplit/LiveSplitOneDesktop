@@ -6,23 +6,8 @@
 
 use crate::{
     auto_splitter_catalog::PreparationGate,
-    localization::SUPPORTED_LANGUAGES as LocalizationSUPPORTED_LANGUAGES,
-    windows::splits_editor_window::util::RunEditorStateExt,
-};
-use livesplit_gui::{
-    PopupCommandQueue, PopupResult, PopupValue, WindowPresentation,
-    skia_safe::{EncodedImageFormat, FontMgr, surfaces},
-    theme::LiveAppearance as ThemeLiveAppearance,
-    winit::{
-        event::KeyEvent,
-        keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
-    },
-};
-use std::{env, fs};
-
-use crate::{
     config::SharedConfig,
-    localization::{Label, LiveLanguage, resolve},
+    localization::{self, Label, LiveLanguage, resolve},
     window_commands::SplitsEditorWindowCommand,
     windows::{
         MessageDialogKind, TextPromptSubmit, WindowContent, WindowWidget,
@@ -32,7 +17,7 @@ use crate::{
             auto_splitter::AutoSplitterSettingBinding,
             comparisons::ComparisonsMenuAction,
             segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand},
-            util::sync_text_input,
+            util::{RunEditorStateExt, sync_text_input},
         },
     },
 };
@@ -42,16 +27,16 @@ use livesplit_core::{
     settings::Image as RunImage,
 };
 use livesplit_gui::{
-    FontContext,
-    skia_safe::Rect,
-    theme::{Appearance, AppearanceHandle},
+    FontContext, PopupCommandQueue, PopupResult, PopupValue, WindowPresentation,
+    skia_safe::{EncodedImageFormat, FontMgr, Rect, surfaces},
+    theme::{self, Appearance, AppearanceHandle},
     widgets::{TextInputChrome, TextInputHandle, ToggleHandle, Widget, WidgetEvent, WidgetUpdate},
     winit::{
-        event::ElementState,
-        keyboard::{Key, NamedKey},
+        event::{ElementState, KeyEvent},
+        keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
     },
 };
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{env, fs, path::PathBuf, sync::Arc, time::Duration};
 
 mod action_appearance_tests;
 mod action_layout_tests;
@@ -68,7 +53,7 @@ fn window() -> SplitsEditorWindow {
 
 #[test]
 fn add_comparison_result_returns_its_prompt_without_another_owner_event() {
-    for &lang in LocalizationSUPPORTED_LANGUAGES {
+    for &lang in localization::SUPPORTED_LANGUAGES {
         let mut editor = window_with_language(&LiveLanguage::new(lang));
         let result = PopupResult::new(
             editor.comparisons.comparisons_menu_source.clone(),
@@ -88,7 +73,7 @@ fn add_comparison_result_returns_its_prompt_without_another_owner_event() {
 
 #[test]
 fn comparison_import_returns_error_cancel_or_prompt_without_a_handoff_slot() {
-    for &lang in LocalizationSUPPORTED_LANGUAGES {
+    for &lang in localization::SUPPORTED_LANGUAGES {
         let editor = window_with_language(&LiveLanguage::new(lang));
         let update = editor
             .comparisons
@@ -229,7 +214,7 @@ fn window_with_language(language: &LiveLanguage) -> SplitsEditorWindow {
 fn window_with_appearance(language: &LiveLanguage, appearance: Appearance) -> SplitsEditorWindow {
     // Snapshot fixtures keep their fixed input; real-reader behavior
     // is covered separately without publishing process-current preferences.
-    window_with_appearance_reader(language, ThemeLiveAppearance::new(appearance).reader())
+    window_with_appearance_reader(language, theme::LiveAppearance::new(appearance).reader())
 }
 
 fn window_with_appearance_reader(

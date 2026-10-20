@@ -8,8 +8,18 @@
 //! Appearance snapshots configure captured text/scrollbars; retained owner readers
 //! serve existing live header, viewport and row paint without owning preferences.
 
-use std::{cell::RefCell, rc::Rc};
-
+use crate::{
+    localization::LanguageHandle,
+    windows::splits_editor_window::{
+        action::SplitsEditorAction,
+        segments::{
+            EditorRowTarget, HoveredSegmentRowHandle, SegmentCellChrome, SegmentRowInputHandles,
+            SelectedSegmentHandle,
+        },
+        segments_table::header::segments_table_header,
+        util::decode_cached_icon,
+    },
+};
 use livesplit_core::{
     run::editor::{RowState as RunEditorRow, State as RunEditorState},
     settings::ImageCache,
@@ -23,19 +33,7 @@ use livesplit_gui::{
         Widget,
     },
 };
-
-use crate::{
-    localization::LanguageHandle,
-    windows::splits_editor_window::{
-        action::SplitsEditorAction,
-        segments::{
-            EditorRowTarget, HoveredSegmentRowHandle, SegmentCellChrome, SegmentRowInputHandles,
-            SelectedSegmentHandle,
-        },
-        segments_table::header::segments_table_header,
-        util::decode_cached_icon,
-    },
-};
+use std::{cell::RefCell, rc::Rc};
 
 mod body;
 mod header;

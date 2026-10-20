@@ -3,13 +3,11 @@
 //! from file paths: text keeps empty/whitespace overrides, file paths use the
 //! existing trimming/WASI rules, and reset removes overrides rather than storing defaults.
 
-use std::path::PathBuf;
-
-use livesplit_core::auto_splitting::wasi_path;
-
-use livesplit_core::auto_splitting::settings::{
-    Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue,
+use livesplit_core::auto_splitting::{
+    settings::{Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue},
+    wasi_path,
 };
+use std::path::PathBuf;
 
 pub fn auto_splitter_file_setting_display_value(
     value: Option<&AutoSplitterSettingValue>,

@@ -5,10 +5,9 @@
 //! A running blocking closure owns its permit even after its receiver is cancelled;
 //! jobs must not capture UI-thread state or wait for callbacks into that thread.
 
+use crate::auto_splitter_catalog::Error;
 use std::sync::Arc;
 use tokio::{sync::Semaphore, task};
-
-use crate::auto_splitter_catalog::Error;
 
 // One replacement/compilation/rollback transaction at a time protects managed
 // files and bounds compiler memory use, including abandoned blocking jobs.

@@ -5,9 +5,24 @@
 //! windows stay on the UI thread; native ownership, alpha capability and modality
 //! policy delegate through the lower window facade without changing call order.
 
-use crate::{application::content_dispatch, platform::input, widgets::WidgetEvent};
-use winit::dpi::PhysicalPosition;
-
+use crate::{
+    application::{
+        Application, GuiResult, Runner, WindowKey, WindowState,
+        accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
+        content_dispatch,
+        runner::window_removal,
+        window_state::{WindowStateOptions, sanitize_ime_cursor_area},
+    },
+    platform::{
+        input,
+        window::{
+            WindowOwner, apply_platform_window_attributes, center_owned_window,
+            native_owner_window, presenter_uses_transparency, preserve_window_alpha,
+            sync_modal_window_states,
+        },
+    },
+    widgets::WidgetEvent,
+};
 use accesskit_xplat::Adapter as AccessKitAdapter;
 use skia_safe::Point;
 use std::{
@@ -17,24 +32,11 @@ use std::{
     sync::Arc,
 };
 use winit::{
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalPosition},
     event::{ButtonSource, MouseScrollDelta, WindowEvent},
     event_loop::ActiveEventLoop,
     raw_window_handle::{HasDisplayHandle, HasWindowHandle},
     window::{ImeHint, Window},
-};
-
-use crate::{
-    application::{
-        Application, GuiResult, Runner, WindowKey, WindowState,
-        accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
-        runner::window_removal,
-        window_state::{WindowStateOptions, sanitize_ime_cursor_area},
-    },
-    platform::window::{
-        WindowOwner, apply_platform_window_attributes, center_owned_window, native_owner_window,
-        presenter_uses_transparency, preserve_window_alpha, sync_modal_window_states,
-    },
 };
 
 impl<A: Application> Runner<A> {

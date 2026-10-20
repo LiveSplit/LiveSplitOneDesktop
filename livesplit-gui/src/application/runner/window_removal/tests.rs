@@ -4,16 +4,15 @@
 //! Runner. Unlink observations verify both indices before focus policy runs; the
 //! remaining effects record policy invocation rather than native focus/enablement. Local typed unwind checks leave the panic hook untouched.
 
+use crate::application::{
+    runner::window_removal::*,
+    window_registry::{RegisteredWindow, WindowRegistry, storage::take},
+};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
     ptr,
-};
-
-use crate::application::{
-    runner::window_removal::*,
-    window_registry::{RegisteredWindow, WindowRegistry, storage::take},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -3,7 +3,7 @@
 //! Presenters choose when to draw/present; this module owns GDI bitmap/DC cleanup.
 //! Callers keep all access on the UI thread and finish exclusive pixel borrows
 //! before presentation or dropping the bitmap storage.
-use crate::GuiResult;
+use crate::{GuiResult, platform::windows::present::window_hwnd};
 use std::{error::Error, io, mem, ptr, slice};
 use windows_sys::Win32::{
     Foundation::{POINT, RECT, SIZE},
@@ -15,8 +15,6 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::{GetWindowRect, ULW_ALPHA, UpdateLayeredWindow},
 };
 use winit::window::Window;
-
-use crate::platform::windows::present::window_hwnd;
 
 #[cfg(test)]
 mod tests;

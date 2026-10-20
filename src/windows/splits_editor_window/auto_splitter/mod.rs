@@ -4,28 +4,27 @@
 //! settings with the selected module through the existing workflow below.
 
 mod command;
-use crate::{localization, localization::Label, windows::splits_editor_window::layout};
+use crate::{
+    localization::{self, Label, LanguageHandle},
+    timer_command_sink::MainWindowCommandSink,
+    windows::splits_editor_window::{action::SplitsEditorAction, layout},
+};
 pub use command::AutoSplitterCommand;
-
-use std::{path::PathBuf, sync::Arc};
-
-use livesplit_core::auto_splitting::settings::{
-    Map as AutoSplitterSettingsMap, Widget as AutoSplitterSettingsWidget,
+use livesplit_core::{
+    RunEditor, SharedTimer,
+    auto_splitting::{
+        self,
+        settings::{Map as AutoSplitterSettingsMap, Widget as AutoSplitterSettingsWidget},
+    },
 };
 use livesplit_gui::{
-    theme::Appearance,
-    widgets::{ButtonEnabledHandle, Card, Column, WidgetSlot, WidgetSlotHandle},
+    theme::{Appearance, AppearanceHandle},
+    widgets::{ButtonEnabledHandle, Card, Column, TextInputHandle, WidgetSlot, WidgetSlotHandle},
 };
+use std::{path::PathBuf, sync::Arc, time::Instant};
 
-use crate::{
-    timer_command_sink::MainWindowCommandSink,
-    windows::splits_editor_window::action::SplitsEditorAction,
-};
 pub use binding::AutoSplitterSettingBinding;
-use livesplit_core::{SharedTimer, auto_splitting};
-use livesplit_gui::widgets::TextInputHandle;
 pub use panel::build_auto_splitter_settings_panel_content;
-use std::time::Instant;
 pub use text::{
     AutoSplitterSettingTextChrome, auto_splitter_compact_text_input_handle,
     auto_splitter_setting_text_input_handle,
@@ -124,8 +123,8 @@ pub struct AutoSplitterEditor {
     pub auto_splitter_settings: AutoSplitterSettingsEditor,
     pub next_auto_splitter_settings_poll_at: Instant,
     pub auto_splitter_path_edit_deadline: Option<Instant>,
-    pub language: super::LanguageHandle,
-    pub appearance: super::AppearanceHandle,
+    pub language: LanguageHandle,
+    pub appearance: AppearanceHandle,
     pub popups: livesplit_gui::PopupCommandProducer,
 }
 
@@ -133,11 +132,11 @@ pub struct AutoSplitterEditor {
 /// or shell reference enters it: discovery receives a game-name value explicitly.
 pub struct AutoSplitterEdit<'a> {
     state: &'a mut AutoSplitterEditor,
-    editor: &'a mut super::RunEditor,
+    editor: &'a mut RunEditor,
 }
 
 impl AutoSplitterEditor {
-    pub fn edit<'a>(&'a mut self, editor: &'a mut super::RunEditor) -> AutoSplitterEdit<'a> {
+    pub fn edit<'a>(&'a mut self, editor: &'a mut RunEditor) -> AutoSplitterEdit<'a> {
         AutoSplitterEdit {
             state: self,
             editor,

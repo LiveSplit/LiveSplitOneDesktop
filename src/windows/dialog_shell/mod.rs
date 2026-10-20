@@ -6,18 +6,13 @@
 //! and activation policy explicitly. Keyboard/button activation is guarded where
 //! requested, while accessibility actions retain their immediate response path.
 
-use livesplit_gui::widgets::RenderState;
-use std::{
-    borrow::Cow,
-    time::{Duration, Instant},
-};
-
+use crate::windows::{WindowContent, WindowWidget, with_main_window_icon};
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
     WindowDefinition, WindowKey,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Rect},
-    widgets::{DialogScaffold, Widget, WidgetEvent, WidgetUpdate},
+    widgets::{DialogScaffold, RenderState, Widget, WidgetEvent, WidgetUpdate},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
@@ -26,8 +21,10 @@ use livesplit_gui::{
         window::{Theme, WindowAttributes},
     },
 };
-
-use crate::windows::{WindowContent, WindowWidget, with_main_window_icon};
+use std::{
+    borrow::Cow,
+    time::{Duration, Instant},
+};
 
 // Ignore the opening key/click for the established 150 ms interval. This prevents
 // a reset/confirmation shortcut from immediately accepting its new dialog too.

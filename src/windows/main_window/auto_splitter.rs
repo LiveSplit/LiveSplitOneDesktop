@@ -5,23 +5,15 @@
 //! this order. (Cancelling the editor does not roll back settings; see todo.md.)
 
 use crate::{
-    auto_splitter_catalog,
-    auto_splitter_catalog::{
-        CatalogError as AutoSplitterCatalogCatalogError, CatalogService, PreparationGate,
-        PreparedAutoSplitter,
-    },
-};
-use std::{path::PathBuf, sync::Arc};
-
-use livesplit_core::{Lang, Run, auto_splitting};
-use livesplit_gui::widgets::WidgetUpdate;
-
-use crate::{
+    auto_splitter_catalog::{self, CatalogService, PreparationGate, PreparedAutoSplitter},
     localization::{Label, resolve},
     timer_command_sink::MainWindowCommandSink,
     window_commands::{MainWindowCommand, MessageDialogKind},
     windows::{catalog_error_text::catalog_error_text, main_window::MainWindow},
 };
+use livesplit_core::{Lang, Run, auto_splitting};
+use livesplit_gui::widgets::WidgetUpdate;
+use std::{path::PathBuf, sync::Arc};
 
 impl MainWindow {
     pub fn current_auto_splitter_path(&self) -> Option<PathBuf> {
@@ -146,7 +138,7 @@ impl MainWindow {
         let preparation = self.auto_splitter_preparation.clone();
         let sink = self.command_sink.clone();
         self.auto_splitter_load = Some(executor.spawn(async move {
-            let settings = settings.map_err(AutoSplitterCatalogCatalogError::Diagnostic)?;
+            let settings = settings.map_err(auto_splitter_catalog::CatalogError::Diagnostic)?;
             auto_splitter_catalog::prepare_configured(game, settings, sink, catalog, preparation)
                 .await
         }));

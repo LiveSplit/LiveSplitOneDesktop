@@ -6,13 +6,6 @@
 //! immediately after painting; all temporary adornments are released this frame.
 //! Callers paint and retain the resulting paragraph against the same input/style.
 
-use std::ops::Range;
-
-use skia_safe::{
-    Point, Rect,
-    textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle},
-};
-
 use crate::{
     FontContext, ImeCursorArea,
     text_input::{
@@ -27,6 +20,11 @@ use crate::{
         text::adjust_single_line_scroll,
     },
 };
+use skia_safe::{
+    Point, Rect,
+    textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle},
+};
+use std::ops::Range;
 
 // Logical-pixel gaps and minimum control width preserve the text/control spacing
 // when small fonts would otherwise make the spinner or suggestion target tiny.

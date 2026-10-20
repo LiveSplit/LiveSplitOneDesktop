@@ -4,16 +4,15 @@
 //! Callers supply valid display-text boundaries and the paragraph shaped for that
 //! text; returned rectangles use paragraph-local or explicit logical coordinates.
 
+use crate::text_input::{
+    TextInputSingleLineAlign,
+    text::{next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16},
+};
 use skia_safe::{
     Rect,
     textlayout::{Paragraph, RectHeightStyle, RectWidthStyle},
 };
 use std::{ops::Range, slice};
-
-use crate::text_input::{
-    TextInputSingleLineAlign,
-    text::{next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16},
-};
 
 // Logical pixels between an internal label and the editable row. Measurement and
 // preparation share this gap so the reported height agrees with actual placement.

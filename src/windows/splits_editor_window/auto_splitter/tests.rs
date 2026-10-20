@@ -2,20 +2,19 @@
 //! It performs no native dialog or runtime activation. Fixtures exercise pure helper
 //! behavior and serialization; the module path and assertions are shared.
 
-use livesplit_core::{
-    Lang, StoredAutoSplitterSettings,
-    auto_splitting::settings::{
-        FileFilter as AutoSplitterFileFilter, Map as AutoSplitterSettingsMap,
-        Value as AutoSplitterSettingValue,
-    },
-};
-
 use crate::windows::splits_editor_window::auto_splitter::{
     file_dialogs::{
         auto_splitter_filter_extensions, auto_splitter_mime_description,
         auto_splitter_name_filter_description,
     },
     values::{explicit_auto_splitter_bool_setting_change, reset_auto_splitter_settings_map},
+};
+use livesplit_core::{
+    Lang, StoredAutoSplitterSettings,
+    auto_splitting::settings::{
+        FileFilter as AutoSplitterFileFilter, Map as AutoSplitterSettingsMap,
+        Value as AutoSplitterSettingValue,
+    },
 };
 
 #[test]

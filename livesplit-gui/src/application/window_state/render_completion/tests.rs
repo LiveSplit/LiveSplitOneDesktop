@@ -5,14 +5,16 @@
 //! there is no shared global state, reference cycle, thread or required 'static
 //! lifetime. Fixed clock values check acknowledgment, not native presentation.
 
+use crate::application::window_state::{frame_admission, render_completion::*};
 use std::{
-    cell::RefCell, error::Error, io, panic as std_panic, panic::AssertUnwindSafe, ptr,
+    cell::RefCell,
+    error::Error,
+    io,
+    panic::{self, AssertUnwindSafe},
+    ptr,
     time::Duration,
 };
-
 use winit::dpi::LogicalSize;
-
-use crate::application::window_state::{frame_admission, render_completion::*};
 
 // Positive offsets avoid subtracting from an Instant's platform epoch. One second
 // separates fixture completions without relying on a clock advancing or sleeping.
@@ -148,7 +150,7 @@ fn clock_unwind_clears_dirty_before_leaving_history_unchanged() {
     // The injected clock deliberately unwinds while borrowing fixture fields.
     // Catch it locally so we can inspect statement/drop order; no panic hook or
     // process-global state changes, and no claim that Instant::now normally fails.
-    let caught = std_panic::catch_unwind(AssertUnwindSafe(|| {
+    let caught = panic::catch_unwind(AssertUnwindSafe(|| {
         finish(Ok(original), &pending, &mut timing, true, || {
             assert!(!pending.get(), "dirty must clear before clock sampling");
             trace.borrow_mut().push(Effect::Clock);

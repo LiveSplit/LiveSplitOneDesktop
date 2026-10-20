@@ -4,12 +4,6 @@
 //! routing without native windows, global publication, configuration I/O or menus;
 //! appearance changes must not become edits, validation resets or history resets.
 
-use livesplit_gui::{
-    PopupCommandQueue, WindowPresentation,
-    accesskit::{Rect, TreeUpdate},
-    text_input::TextInputSingleLineAlign,
-};
-
 use crate::{
     localization::{Label, LiveLanguage, resolve},
     window_commands::SplitsEditorWindowCommand,
@@ -34,9 +28,10 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    FontContext, PopupSourceId,
-    accesskit::{Action, ActionRequest, Role, TreeId},
+    FontContext, PopupCommandQueue, PopupSourceId, WindowPresentation,
+    accesskit::{Action, ActionRequest, Rect, Role, TreeId, TreeUpdate},
     skia_safe::{Color, FontMgr, surfaces},
+    text_input::TextInputSingleLineAlign,
     theme::{Appearance, FONT_SIZE_TEXT_BOX, LiveAppearance},
     widgets::{PopupMenuEntry, PopupMenuHandle, TextInputChrome, Widget, WidgetSlot},
 };

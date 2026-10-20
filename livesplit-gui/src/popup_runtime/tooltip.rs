@@ -3,22 +3,20 @@
 //! Pointer activity reports dismissal through PopupUpdate; this module does not own
 //! native focus or windows. Rendering dimensions are popup-local logical units.
 
-use crate::FontContext;
-use skia_safe::{Canvas, Color, Paint, Point, Rect};
-use winit::{
-    cursor::CursorIcon,
-    dpi::LogicalSize,
-    event::{ElementState, KeyEvent, MouseButton},
-};
-
 use crate::{
-    GuiResult,
+    FontContext, GuiResult,
     popup_runtime::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
         drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
     },
     widgets::TooltipPopupRequest,
+};
+use skia_safe::{Canvas, Color, Paint, Point, Rect};
+use winit::{
+    cursor::CursorIcon,
+    dpi::LogicalSize,
+    event::{ElementState, KeyEvent, MouseButton},
 };
 
 pub(crate) struct TooltipPopup {

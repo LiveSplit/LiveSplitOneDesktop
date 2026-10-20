@@ -10,18 +10,16 @@
 //! Returned geometry borrows only the cache, not children, so placement can use
 //! those slices directly. Row painting reads the same stored rectangles.
 
-use crate::FontContext;
-use skia_safe::Rect;
-use taffy::prelude::{AvailableSpace, Display, FromLength, Style, TaffyTree, auto, length, zero};
-
 use crate::{
-    GuiResult,
+    FontContext, GuiResult,
     style_model::TableStyle,
     widgets::{
         Insets, Widget,
         containers::{child_measurement::ChildMeasurement, layout_cache::LayoutCache},
     },
 };
+use skia_safe::Rect;
+use taffy::prelude::{AvailableSpace, Display, FromLength, Style, TaffyTree, auto, length, zero};
 
 #[derive(Default)]
 pub(crate) struct TableLayoutCache {

@@ -5,27 +5,21 @@
 //! Construction captures caller-supplied styles and does not own preference policy.
 
 pub use crate::style_model::{SelectableListColors, SelectableListStyle};
-use skia_safe::paint;
-
+use crate::{
+    FontContext, GuiResult,
+    drawing::{draw_rect_stroke, draw_vertical_gradient_rect},
+    list_navigation::{RowBoundary, RowDirection, adjacent_row},
+    widgets::{
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        text::{build_paragraph, measure_text},
+    },
+};
+use skia_safe::{Canvas, Color, Paint, Point, Rect, paint};
 use std::{cell::RefCell, rc::Rc};
-
-use crate::FontContext;
-use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
-};
-
-use crate::{
-    GuiResult,
-    drawing::{draw_rect_stroke, draw_vertical_gradient_rect},
-    list_navigation::{RowBoundary, RowDirection, adjacent_row},
-};
-
-use crate::widgets::{
-    Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
-    text::{build_paragraph, measure_text},
 };
 
 const DRAG_START_DISTANCE_SQUARED: f32 = 16.0;
@@ -685,14 +679,14 @@ mod pointer_tests {
 #[cfg(test)]
 mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
-    use crate::drawing::tests;
+    use crate::{drawing::tests, widgets::selectable_list};
     use std::io;
 
     #[test]
     fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
         tests::assert_gradient_pixels(
             |canvas, rect, top, bottom, _| {
-                super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
+                selectable_list::draw_vertical_gradient_rect(canvas, rect, top, bottom);
             },
             true,
         )

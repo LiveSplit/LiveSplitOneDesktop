@@ -11,8 +11,8 @@ use crate::{
         action::SplitsEditorAction,
         segments::{EditorRowTarget, HoveredSegmentRowHandle, SelectedSegmentHandle},
         segments_table::{
-            SEGMENT_TABLE_ROW_HEIGHT, SegmentsTableData, SegmentsTableInputs, TableRowInputs,
-            row::SegmentsTableRowWidget,
+            SEGMENT_TABLE_ROW_HEIGHT, SegmentIconMenuHandles, SegmentsTableData,
+            SegmentsTableInputs, TableRowInputs, row::SegmentsTableRowWidget,
         },
     },
 };
@@ -52,7 +52,7 @@ pub fn build(
     inputs: SegmentsTableInputs<'_>,
     hovered_row: HoveredSegmentRowHandle,
     selected_segment: SelectedSegmentHandle,
-    segment_icon_menu: super::SegmentIconMenuHandles,
+    segment_icon_menu: SegmentIconMenuHandles,
     language: LanguageHandle,
     appearance: AppearanceHandle,
 ) -> impl Widget<SplitsEditorAction> + use<> {

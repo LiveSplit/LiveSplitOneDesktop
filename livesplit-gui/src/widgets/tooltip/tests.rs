@@ -5,7 +5,7 @@
 //! queues; paint fixtures need no live consumer. Native focus belongs to the runtime.
 
 use crate::{
-    PopupCommandQueue as CratePopupCommandQueue,
+    popup_runtime,
     theme::Appearance,
     widgets::{Spacer, ToggleHandle, ToggleWidget, tooltip::*},
 };
@@ -170,13 +170,13 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 child(appearance),
                 text,
                 style(appearance),
-                &CratePopupCommandQueue::new().producer(),
+                &popup_runtime::PopupCommandQueue::new().producer(),
             );
             let mut reference = TooltipWidget::new_with_style(
                 child(appearance),
                 text,
                 Appearance::Dark.tooltip_style(),
-                &CratePopupCommandQueue::new().producer(),
+                &popup_runtime::PopupCommandQueue::new().producer(),
             )
             .with_style(style(appearance));
             let measure = actual
@@ -293,7 +293,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
         },
         "module.help",
         style(Appearance::Dark),
-        &CratePopupCommandQueue::new().producer(),
+        &popup_runtime::PopupCommandQueue::new().producer(),
     );
     widget
         .measure(&fonts, WIDTH as f32)
@@ -379,7 +379,7 @@ fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
             child,
             text,
             style(appearance),
-            &CratePopupCommandQueue::new().producer(),
+            &popup_runtime::PopupCommandQueue::new().producer(),
         );
         assert_eq!(conversions.get(), 1);
         assert_eq!(drops.get(), 0);

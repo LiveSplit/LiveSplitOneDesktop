@@ -3,14 +3,13 @@
 //! use the application's established command gate; reset publishes its successful
 //! event before optional saving, and comparison/timing preferences keep their order.
 
-use livesplit_core::{
-    Run, TimingMethod,
-    event::{self, CommandSink},
-};
-
 use crate::windows::{
     MainWindowAction, MainWindowDialogState,
     main_window::{FileActionResult, MainWindow},
+};
+use livesplit_core::{
+    Run, TimingMethod,
+    event::{self, CommandSink},
 };
 
 impl MainWindow {

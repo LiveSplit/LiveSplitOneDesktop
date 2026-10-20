@@ -10,9 +10,8 @@
 //! and action buttons keep their separate replacement boundaries and focus state.
 
 use crate::{
-    auto_splitter_catalog,
     auto_splitter_catalog::{
-        CatalogEntry, CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter,
+        self, CatalogEntry, CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter,
     },
     browser,
     localization::{Label, resolve},
@@ -726,34 +725,29 @@ mod tests {
         auto_splitter_catalog::{CatalogEntry, CatalogError, PreparationGate},
         config::SharedConfig,
         localization::{Label, LiveLanguage},
-        windows::splits_editor_window::action::SplitsEditorTab,
-    };
-    use livesplit_core::{Segment, Timer};
-    use livesplit_gui::{
-        PopupCommandQueue,
-        skia_safe::{EncodedImageFormat, FontMgr, surfaces},
-        theme::LiveAppearance,
-    };
-    use std::{env, fs};
-
-    use crate::windows::{
-        WindowContent,
-        splits_editor_window::{
-            SplitsEditorWindow, SplitsEditorWindowUiInputs, util::sync_text_input,
+        windows::{
+            WindowContent,
+            splits_editor_window::{
+                SplitsEditorWindow, SplitsEditorWindowUiInputs, action::SplitsEditorTab,
+                util::sync_text_input,
+            },
         },
     };
     use livesplit_core::{
-        Lang, Run, StoredAutoSplitterSettings, auto_splitting,
-        auto_splitting::settings::{
-            Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue,
+        Lang, Run, Segment, StoredAutoSplitterSettings, Timer,
+        auto_splitting::{
+            self,
+            settings::{Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue},
         },
     };
     use livesplit_gui::{
-        FontContext,
-        theme::{Appearance, AppearanceHandle},
+        FontContext, PopupCommandQueue,
+        skia_safe::{EncodedImageFormat, FontMgr, surfaces},
+        theme::{Appearance, AppearanceHandle, LiveAppearance},
         widgets::Widget,
     };
     use std::{
+        env, fs,
         path::{Path, PathBuf},
         sync::Arc,
     };

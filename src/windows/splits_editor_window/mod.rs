@@ -9,16 +9,38 @@
 
 use crate::{
     auto_splitter_catalog::{CatalogService, PreparationGate, PreparedAutoSplitter},
-    windows::splits_editor_window::util::RunEditorStateExt,
+    config::SharedConfig,
+    localization::{Label, LanguageHandle, resolve},
+    timer_command_sink::MainWindowCommandSink,
+    window_commands::SplitsEditorWindowCommand,
+    windows::splits_editor_window::{
+        action::SplitsEditorTab,
+        auto_splitter::{
+            AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor,
+            auto_splitter_compact_text_input_handle, build_auto_splitter_editor_content, catalog,
+        },
+        comparisons::{
+            ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries,
+        },
+        layout::{EditorShell, build_active_side_panel, splits_editor_root},
+        metadata::{
+            MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
+            build_splits_editor_metadata_section, metadata_text_input_handle,
+        },
+        segments::{
+            HoveredSegmentRowHandle, SegmentActionHandles, SegmentsEdit, SegmentsEditor,
+            SelectedSegmentHandle, segment_row_input_handles_from_values,
+        },
+        segments_table::{SegmentsTableHandles, build_segments_table},
+        util::{
+            RunEditorStateExt, decode_cached_icon, default_category_suggestions,
+            permanent_custom_variables, set_metadata_input_suggestions,
+        },
+        variables::{
+            VariablesEditor, build_variables_editor_content, variable_row_input_handles_from_values,
+        },
+    },
 };
-use std::{
-    cell::RefCell,
-    path::PathBuf,
-    rc::Rc,
-    sync::Arc,
-    time::{Duration, Instant},
-};
-
 use livesplit_core::{
     Run, RunEditor, SharedTimer, auto_splitting, run::editor::State as RunEditorState,
     settings::ImageCache,
@@ -32,13 +54,12 @@ use livesplit_gui::{
     },
     winit::keyboard::ModifiersState,
 };
-
-use crate::window_commands::SplitsEditorWindowCommand;
-
-use crate::{
-    config::SharedConfig,
-    localization::{Label, LanguageHandle, resolve},
-    timer_command_sink::MainWindowCommandSink,
+use std::{
+    cell::RefCell,
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
 };
 
 mod action;
@@ -54,35 +75,6 @@ mod segments_table;
 mod style;
 mod util;
 mod variables;
-
-use crate::windows::splits_editor_window::{
-    action::SplitsEditorTab,
-    auto_splitter::{
-        AutoSplitterEdit, AutoSplitterEditor, AutoSplitterSettingsEditor,
-        auto_splitter_compact_text_input_handle, build_auto_splitter_editor_content, catalog,
-    },
-    comparisons::{ComparisonsEditor, build_cleaning_menu_entries, build_comparisons_menu_entries},
-    layout::{EditorShell, build_active_side_panel, splits_editor_root},
-    metadata::{
-        MetadataEditor, MetadataInputHandles, build_game_icon_menu_entries,
-        build_splits_editor_metadata_section, metadata_text_input_handle,
-    },
-    segments::{
-        HoveredSegmentRowHandle, SegmentActionHandles, SegmentsEdit, SegmentsEditor,
-        SelectedSegmentHandle, segment_row_input_handles_from_values,
-    },
-    segments_table::{SegmentsTableHandles, build_segments_table},
-};
-
-use crate::windows::splits_editor_window::{
-    util::{
-        decode_cached_icon, default_category_suggestions, permanent_custom_variables,
-        set_metadata_input_suggestions,
-    },
-    variables::{
-        VariablesEditor, build_variables_editor_content, variable_row_input_handles_from_values,
-    },
-};
 
 /// The run editor's UI inputs retain different observation boundaries: actionable
 /// labels follow the live language, while persistent shell chrome captures its colors.

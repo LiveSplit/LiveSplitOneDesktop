@@ -6,13 +6,8 @@
 //! [`super::child_dispatch`]. Children are stored flat: even indices are labels, odd
 //! indices are values.
 
-use crate::FontContext;
-use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Paint, Rect, paint};
-use winit::cursor::CursorIcon;
-
 use crate::{
-    AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_rect_stroke,
     style_model::TableStyle,
     widgets::{
@@ -24,6 +19,9 @@ use crate::{
         },
     },
 };
+use accesskit::{ActionRequest, NodeId};
+use skia_safe::{Canvas, Paint, Rect, paint};
+use winit::cursor::CursorIcon;
 
 pub struct Table<Message> {
     style: TableStyle,

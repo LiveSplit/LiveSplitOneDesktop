@@ -5,6 +5,19 @@
 //! Callers supply live language and captured appearance; the retained body owns
 //! its Skia image, and source-link errors remain a separate workflow issue.
 
+use crate::{
+    app_icon,
+    localization::{Label, LanguageHandle, resolve},
+    platform::browser::open_source_link as open_in_browser,
+    window_commands::AboutWindowCommand,
+    windows::{
+        ABOUT_WINDOW_KEY, MAIN_WINDOW_KEY,
+        dialog_shell::{
+            ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
+            InitialFocus,
+        },
+    },
+};
 use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, GuiResult, WindowKey,
@@ -21,21 +34,6 @@ use livesplit_gui::{
     winit::dpi::LogicalSize,
 };
 use std::{borrow::Cow, sync::OnceLock};
-
-use crate::{
-    app_icon,
-    localization::{Label, LanguageHandle, resolve},
-    platform::browser::open_source_link as open_in_browser,
-    window_commands::AboutWindowCommand,
-};
-
-use crate::windows::{
-    ABOUT_WINDOW_KEY, MAIN_WINDOW_KEY,
-    dialog_shell::{
-        ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
-        InitialFocus,
-    },
-};
 
 const SOURCE_URL: &str = "https://github.com/LiveSplit/LiveSplitOne";
 

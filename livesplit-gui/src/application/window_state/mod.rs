@@ -6,7 +6,13 @@
 //! the accessibility adapter is declared before the window, so it drops first.
 //! IME synchronization sends geometry and hints without surrounding editor text.
 
-use crate::application::window_registry::RegisteredWindow;
+use crate::{
+    application::{
+        GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
+        frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
+    },
+    rendering::{Presenter, RenderContext},
+};
 use skia_safe::{Canvas, Color, Point};
 use std::{cell::Cell, rc::Rc, time::Instant};
 use winit::{
@@ -17,14 +23,6 @@ use winit::{
         ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData, Theme,
         Window, WindowId, WindowLevel,
     },
-};
-
-use crate::{
-    application::{
-        GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
-        frame_clock::WindowFrameClock,
-    },
-    rendering::{Presenter, RenderContext},
 };
 
 mod frame_admission;

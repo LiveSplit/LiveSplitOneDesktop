@@ -6,19 +6,18 @@
 //! The caller must release this borrow before applying a returned command, which
 //! may remove the content or replace another window.
 
-use livesplit_gui::{
-    accesskit::ActionRequest,
-    skia_safe::Canvas,
-    widgets::{RenderState, WidgetEvent, WidgetUpdate},
-    winit::{cursor::CursorIcon, dpi::LogicalSize},
-};
-
 use crate::{
     window_commands::{
         AboutWindowCommand, LayoutEditorWindowCommand, MainWindowCommand, MessageDialogCommand,
         SettingsWindowCommand, SplitsEditorWindowCommand, TextPromptCommand,
     },
     windows::{WindowContent, WindowWidget},
+};
+use livesplit_gui::{
+    accesskit::ActionRequest,
+    skia_safe::Canvas,
+    widgets::{RenderState, WidgetEvent, WidgetUpdate},
+    winit::{cursor::CursorIcon, dpi::LogicalSize},
 };
 
 #[cfg(test)]

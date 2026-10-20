@@ -4,15 +4,13 @@
 //! They observe the production backend state/intent/laziness directly; timer
 //! command dispatch, native focus delivery and registration errors remain outside.
 
+use crate::platform::input::{
+    HotkeyFocus, focused_hotkey, portable, should_ignore_focus_event, windows,
+};
+use livesplit_core::hotkey::{Hotkey, KeyCode, Modifiers};
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind},
-};
-
-use livesplit_core::hotkey::{Hotkey, KeyCode, Modifiers};
-
-use crate::platform::input::{
-    HotkeyFocus, focused_hotkey, portable, should_ignore_focus_event, windows,
 };
 
 fn shortcut() -> Hotkey {

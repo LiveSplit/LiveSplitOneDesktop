@@ -7,8 +7,16 @@
 //! manage native focus, and pointer positions must be popup-local logical units.
 
 use crate::{
-    FontContext, PopupValue, text_input::TextInputContextMenuAction,
-    widgets::PopupMenuInitialSelection,
+    FontContext, GuiResult, PopupValue,
+    popup_runtime::{
+        PopupUpdate,
+        content::{PopupContent, PopupPaintInputs},
+        drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+        geometry::rect_contains,
+    },
+    text_input::{TextInputContextMenuAction, TextInputContextMenuLabels},
+    theme,
+    widgets::{PopupMenuInitialSelection, TextInputContextMenuPopupRequest},
 };
 use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use winit::{
@@ -16,19 +24,6 @@ use winit::{
     dpi::LogicalSize,
     event::{ElementState, KeyEvent, MouseButton},
     keyboard::{Key, NamedKey},
-};
-
-use crate::{
-    GuiResult,
-    popup_runtime::{
-        PopupUpdate,
-        content::{PopupContent, PopupPaintInputs},
-        drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
-        geometry::rect_contains,
-    },
-    text_input::TextInputContextMenuLabels,
-    theme,
-    widgets::TextInputContextMenuPopupRequest,
 };
 
 pub(crate) struct TextInputContextMenuPopup {

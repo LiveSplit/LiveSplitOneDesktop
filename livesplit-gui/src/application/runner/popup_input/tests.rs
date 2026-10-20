@@ -6,12 +6,14 @@
 //! expose callback interruption and ownership without globals or native resources.
 //! Every trace borrow ends before another callback or an injected unwind.
 
+use crate::{application::runner::popup_input::*, popup_runtime::PopupClose};
+use Effect::{Applied, At, Identity, Lookup, OwnerOf, PayloadDropped, WantsFocus};
+use Hook::{Apply, Caret, Cursor, Handle, Ime};
+use Id::{Child, Deepest, Latest, Other, OtherOwner, Owner, Root, Tooltip, TooltipChild};
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
 };
-
-use crate::{application::runner::popup_input::*, popup_runtime::PopupClose};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Id {
@@ -49,10 +51,6 @@ enum Effect {
     Lookup(Id),
     PayloadDropped,
 }
-
-use Effect::{Applied, At, Identity, Lookup, OwnerOf, PayloadDropped, WantsFocus};
-use Hook::{Apply, Caret, Cursor, Handle, Ime};
-use Id::{Child, Deepest, Latest, Other, OtherOwner, Owner, Root, Tooltip, TooltipChild};
 
 type Trace = RefCell<Vec<Effect>>;
 

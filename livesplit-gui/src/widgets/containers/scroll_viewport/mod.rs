@@ -9,21 +9,19 @@
 //! content never reflows when scrolling becomes necessary. Callers must keep that
 //! gap free and allow chrome to paint there; it is outside the child's clip.
 
-use crate::{FontContext, widgets::FlexProperties};
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    widgets::{
+        FlexProperties, PanelStyle, ScrollState, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        containers::geometry::rect_contains, form_widget::ScrollLayout,
+    },
+};
 use accesskit::{Action, ActionRequest, NodeId};
 use skia_safe::{Canvas, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
-};
-
-use crate::{
-    AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::{
-        PanelStyle, ScrollState, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
-        containers::geometry::rect_contains, form_widget::ScrollLayout,
-    },
 };
 
 const SCROLL_VIEWPORT_CLIP_BLEED: f32 = 0.0;

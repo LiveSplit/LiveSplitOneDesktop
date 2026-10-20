@@ -4,15 +4,13 @@
 //! children. Events, focus, accessibility, frame requests, IME and cursor queries are
 //! forwarded to the child.
 
-use crate::FontContext;
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    widgets::{FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+};
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
-
-use crate::{
-    AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::{FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
-};
 
 pub struct Flexible<Message> {
     child: Box<dyn Widget<Message>>,

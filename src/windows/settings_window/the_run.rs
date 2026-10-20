@@ -5,8 +5,11 @@
 //! at the existing panel and key-presence rebuilds. Key input chrome samples it at
 //! existing live style observations without rebuilding the controller.
 
-use std::cell::Cell;
-
+use crate::{
+    localization::{Label, resolve},
+    the_run::TheRunSettings,
+    windows::settings_window::{SettingsWindowAction, view::general_label_cell},
+};
 use livesplit_core::Lang;
 use livesplit_gui::{
     icons::EXTERNAL_LINK_ICON,
@@ -18,12 +21,7 @@ use livesplit_gui::{
         TooltipWidget, VerticalAlign, WidgetSlot, WidgetSlotHandle,
     },
 };
-
-use crate::{
-    localization::{Label, resolve},
-    the_run::TheRunSettings,
-    windows::settings_window::{SettingsWindowAction, view::general_label_cell},
-};
+use std::cell::Cell;
 
 fn upload_key_link(
     lang: Lang,
@@ -240,8 +238,7 @@ mod tests {
     //! windows, uploads and preference globals are outside these fixtures.
     use crate::windows::settings_window::the_run::*;
     use livesplit_gui::{
-        FontContext, PopupCommandQueue, skia_safe::FontMgr,
-        theme::LiveAppearance as ThemeLiveAppearance, widgets::Widget,
+        FontContext, PopupCommandQueue, skia_safe::FontMgr, theme, widgets::Widget,
     };
 
     #[test]
@@ -527,7 +524,7 @@ mod tests {
     fn optional_rows_take_no_space_and_changes_preserve_key_focus() {
         let controls = Controls::new(
             TheRunSettings::default(),
-            ThemeLiveAppearance::new(Appearance::Dark).reader(),
+            theme::LiveAppearance::new(Appearance::Dark).reader(),
             &PopupCommandQueue::new().producer(),
         );
         let lang = Lang::English;

@@ -4,8 +4,6 @@
 //! fixtures; no command reaches the editor controller or opens a native popup.
 //! Appearance publication must not replace cached controls or their focus.
 
-use livesplit_gui::{WindowPresentation, accesskit::Rect};
-
 use crate::{
     localization::LiveLanguage,
     windows::splits_editor_window::{
@@ -26,8 +24,8 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    FontContext,
-    accesskit::{Action, ActionRequest, Role, TreeId},
+    FontContext, WindowPresentation,
+    accesskit::{Action, ActionRequest, Rect, Role, TreeId},
     skia_safe::FontMgr,
     theme::{Appearance, FONT_SIZE_CONTROL, LiveAppearance},
     widgets::{ButtonData, Widget, WidgetSlot},

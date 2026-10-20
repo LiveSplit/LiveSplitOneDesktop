@@ -5,15 +5,14 @@
 //! windows and retains application synchronization and redraw coalescing order.
 
 use crate::{
-    application::{content_dispatch, frame_clock::FrameClock},
+    application::{
+        Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
+    },
     popup_runtime::PopupPaintInputs,
     widgets::{RenderState, WidgetEvent},
 };
-
 use std::time::Instant;
 use winit::{dpi::LogicalSize, window::WindowId};
-
-use crate::application::{Application, GuiResult, Runner, WindowKey};
 
 impl<A: Application> Runner<A> {
     pub(crate) fn request_window_redraw(&self, key: WindowKey) {

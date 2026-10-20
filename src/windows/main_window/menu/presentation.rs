@@ -5,16 +5,6 @@
 //! and immutable snapshots. Building occurs only when opening a menu, never during
 //! drawing, and retains no timer locks, native windows or application references.
 
-use livesplit_core::{Lang, TimingMethod};
-use livesplit_gui::{
-    icons::{
-        ARROW_DOWN_ICON, ARROW_UP_ICON, FILLED_PAUSE_ICON, FILLED_PLAY_ICON, FILLED_SQUARE_ICON,
-        FOLDER_OPEN_ICON, INFO_ICON, LAYERS_ICON, LIST_ICON, LOG_OUT_ICON, PLUS_ICON, SAVE_ICON,
-        SEARCH_ICON, SETTINGS_ICON, SPLIT_ICON, SQUARE_PEN_ICON, UNDO_ALL_PAUSES_ICON,
-    },
-    widgets::{IconDefinition, PopupMenuActionMap, PopupMenuButton, PopupMenuEntry},
-};
-
 use crate::{
     localization::{Label, resolve},
     windows::{
@@ -24,6 +14,15 @@ use crate::{
             MainWindowMenuState, MenuSection, TimerButton, TimerControl, TimerMenu,
         },
     },
+};
+use livesplit_core::{Lang, TimingMethod};
+use livesplit_gui::{
+    icons::{
+        ARROW_DOWN_ICON, ARROW_UP_ICON, FILLED_PAUSE_ICON, FILLED_PLAY_ICON, FILLED_SQUARE_ICON,
+        FOLDER_OPEN_ICON, INFO_ICON, LAYERS_ICON, LIST_ICON, LOG_OUT_ICON, PLUS_ICON, SAVE_ICON,
+        SEARCH_ICON, SETTINGS_ICON, SPLIT_ICON, SQUARE_PEN_ICON, UNDO_ALL_PAUSES_ICON,
+    },
+    widgets::{IconDefinition, PopupMenuActionMap, PopupMenuButton, PopupMenuEntry},
 };
 
 // Six controls keep the established two-row layout; stroke width is in logical

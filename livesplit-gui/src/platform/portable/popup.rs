@@ -5,12 +5,11 @@
 //! through child resource release; backend role destruction can be deferred until
 //! the event loop processes closure, independently of Rust ownership release.
 
+use crate::platform::win32::WindowHandle as PopupHandle;
 use winit::{
     raw_window_handle::{HasWindowHandle, RawWindowHandle},
     window::{Window, WindowAttributes},
 };
-
-use crate::platform::win32::WindowHandle as PopupHandle;
 
 /// Preserve configure-driven mapping rather than Windows' explicit-show policy.
 pub(crate) fn popup_initially_visible() -> bool {

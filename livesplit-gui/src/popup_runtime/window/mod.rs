@@ -10,21 +10,8 @@
 //! Platform backends construct attributes and classify native initial focus. Content
 //! supplies lazy inputs through the lower facade; this runtime owns state transitions.
 
-use crate::FontContext;
-use skia_safe::{Canvas, Point};
-use winit::{
-    cursor::CursorIcon,
-    dpi::{LogicalPosition, PhysicalPosition},
-    event::{
-        ButtonSource, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent,
-    },
-    keyboard::ModifiersState,
-    raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
-    window::{Window, WindowAttributes, WindowId},
-};
-
 use crate::{
-    GuiResult, ImeCursorArea,
+    FontContext, GuiResult, ImeCursorArea,
     platform::popup::{
         PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
         clears_owner_blur_suppression, hide_popup_window, popup_definition_attributes,
@@ -45,6 +32,17 @@ use crate::{
         ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest,
         TextInputContextMenuPopupRequest, TooltipPopupRequest,
     },
+};
+use skia_safe::{Canvas, Point};
+use winit::{
+    cursor::CursorIcon,
+    dpi::{LogicalPosition, PhysicalPosition},
+    event::{
+        ButtonSource, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent,
+    },
+    keyboard::ModifiersState,
+    raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
+    window::{Window, WindowAttributes, WindowId},
 };
 
 #[cfg(test)]

@@ -4,14 +4,15 @@
 //! input, popup state or window creation. Existing platform chrome decisions are
 //! delegated to the platform popup facade so native appearance stays intact.
 
-use crate::FontContext;
+use crate::{
+    FontContext,
+    platform::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
+};
 use skia_safe::{
     Canvas, Color, Paint, Rect,
     paint::Style,
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
 };
-
-use crate::platform::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled};
 
 #[cfg(test)]
 mod tests;

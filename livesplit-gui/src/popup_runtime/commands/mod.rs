@@ -10,20 +10,19 @@
 //! and prepared pickers capture it before publication for nested context menus.
 //! Publishing and draining must remain on the same UI thread.
 
-use std::{
-    cell::RefCell,
-    error, fmt as std_fmt,
-    fmt::{Display, Formatter},
-    rc::{Rc, Weak},
-};
-
-use crate::{FontContext, theme::AppearanceHandle};
-use winit::window::WindowId;
-
 use crate::{
+    FontContext,
     popup_runtime::{PopupSourceId, PopupWindow},
+    theme::AppearanceHandle,
     widgets::{ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest},
 };
+use std::{
+    cell::RefCell,
+    error,
+    fmt::{self, Display, Formatter},
+    rc::{Rc, Weak},
+};
+use winit::window::WindowId;
 
 #[cfg(test)]
 mod tests;
@@ -100,7 +99,7 @@ pub struct PopupQueueClosed;
 impl error::Error for PopupQueueClosed {}
 
 impl Display for PopupQueueClosed {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> std_fmt::Result {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str("the popup command consumer has closed")
     }
 }

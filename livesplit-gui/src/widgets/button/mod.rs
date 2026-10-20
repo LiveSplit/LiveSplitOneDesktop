@@ -4,29 +4,22 @@
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 
 pub use crate::style_model::{ButtonColors, ButtonStyle};
-use accesskit::HasPopup;
-use skia_safe::{RRect, paint, textlayout::TextAlign};
-
+use crate::{
+    AccessibilityBuilder, FontContext,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect},
+    widgets::{
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        text::{build_paragraph_aligned, measure_text},
+    },
+};
+use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
+use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint, textlayout::TextAlign};
 use std::{cell::RefCell, rc::Rc};
-
-use crate::FontContext;
-use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
-};
-
-use crate::{
-    AccessibilityBuilder,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect},
-};
-
-use crate::widgets::{
-    Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
-    text::{build_paragraph_aligned, measure_text},
 };
 
 pub trait ButtonData {
@@ -788,14 +781,14 @@ mod tests {
 #[cfg(test)]
 mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
-    use crate::drawing::tests;
+    use crate::{drawing::tests, widgets::button};
     use std::io;
 
     #[test]
     fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
         tests::assert_gradient_pixels(
             |canvas, rect, top, bottom, _| {
-                super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
+                button::draw_vertical_gradient_rect(canvas, rect, top, bottom);
             },
             true,
         )

@@ -5,9 +5,8 @@
 //! portable focus operation may acquire the hotkey lock. Callers borrow existing
 //! storage on the UI thread and never retain its mutex guard across callbacks.
 
-use std::sync::Mutex;
-
 use livesplit_core::{HotkeySystem, event::CommandSink};
+use std::sync::Mutex;
 
 #[cfg(any(not(target_os = "windows"), test))]
 mod portable;

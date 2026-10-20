@@ -3,10 +3,11 @@
 //! and offsets refer to that panel's latest layout; track geometry takes priority
 //! over underlying content so hover routing agrees with the drawn scrollbars.
 
-use crate::skia_safe::{Point, Rect};
-
-use crate::widgets::containers::{
-    geometry::rect_contains as rect_contains_with_slop, table_viewport::TableViewport,
+use crate::{
+    skia_safe::{Point, Rect},
+    widgets::containers::{
+        geometry::rect_contains as rect_contains_with_slop, table_viewport::TableViewport,
+    },
 };
 
 impl<Message, P> TableViewport<Message, P> {

@@ -4,10 +4,9 @@
 //! type owns no resources or callbacks; callers keep winit's control flow
 //! and fallback timing rather than adding a second wake source.
 
+use crate::wake::WakeHandle;
 use std::time::Instant;
 use winit::event_loop::ControlFlow;
-
-use crate::wake::WakeHandle;
 
 #[derive(Default)]
 pub(crate) struct FrameWakeScheduler;

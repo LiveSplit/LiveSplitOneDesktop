@@ -3,13 +3,12 @@
 //! retain workflow ordering, failure returns and per-window effects; this router
 //! only selects their typed vocabulary and preserves widget redraw metadata.
 
-use livesplit_gui::widgets::WidgetUpdate;
-
 use crate::{
     app::{LiveSplitOne, window_dispatch::WindowCommand},
     window_commands::{AboutWindowCommand, LayoutEditorWindowCommand},
     windows::{ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY},
 };
+use livesplit_gui::widgets::WidgetUpdate;
 
 mod dialogs;
 mod main_window;

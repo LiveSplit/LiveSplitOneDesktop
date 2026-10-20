@@ -4,13 +4,8 @@
 //! measurement and placement; [`super::child_dispatch`] owns common event selection
 //! and child queries. Native focus and scheduling belong to the runtime.
 
-use crate::FontContext;
-use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Rect};
-use winit::cursor::CursorIcon;
-
 use crate::{
-    AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
         Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
         containers::{
@@ -20,6 +15,9 @@ use crate::{
         },
     },
 };
+use accesskit::{ActionRequest, NodeId};
+use skia_safe::{Canvas, Rect};
+use winit::cursor::CursorIcon;
 
 pub struct Row<Message> {
     children: Vec<Box<dyn Widget<Message>>>,

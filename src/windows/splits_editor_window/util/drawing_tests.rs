@@ -4,12 +4,11 @@
 //! editor state, localization, fonts, native windows or global appearance. The
 //! dependency's cfg(test) fixtures are intentionally not a production GUI API.
 
-use livesplit_gui::drawing;
+use livesplit_gui::{
+    drawing,
+    skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, Rect, paint, surfaces},
+};
 use std::io;
-
-use livesplit_gui::skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
-
-use livesplit_gui::skia_safe::{Canvas, Color, Paint, Rect, paint};
 
 // Two eight-pixel scenes cover integer/opaque and fractional/translucent output.
 // Packed RGBA premultiplied readback excludes native N32 order and row padding.

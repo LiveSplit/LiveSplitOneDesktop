@@ -1,6 +1,5 @@
-use std::ops::Range;
-
 use skia_safe::Rect;
+use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub fn normalize_paste_text(text: &str, multiline: bool) -> String {

@@ -4,36 +4,29 @@
 //! windows and focus. Callers keep model and borrowed owner windows on the UI thread.
 //! Construction captures caller-supplied styles and does not own preference policy.
 
-use crate::PopupValue;
 pub use crate::style_model::{DropdownColors, DropdownStyle};
-use skia_safe::paint;
-use winit::window::Window;
-
-use std::{cell::RefCell, rc::Rc};
-
-use crate::FontContext;
-use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Paint, Point, Rect};
-use winit::{
-    cursor::CursorIcon,
-    dpi::PhysicalPosition,
-    event::{ElementState, MouseButton},
-    keyboard::{Key, NamedKey},
-};
-
 use crate::{
-    AccessibilityBuilder, PopupCommandProducer,
+    AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_round_rect_stroke,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::popup::{PopupHandle, popup_owner},
     popup_runtime::PopupSourceId,
+    widgets::{
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        text::{build_paragraph, measure_text},
+    },
     window_surface_screen_position,
 };
-
-use crate::widgets::{
-    Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
-    text::{build_paragraph, measure_text},
+use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
+use skia_safe::{Canvas, Paint, Point, Rect, paint};
+use std::{cell::RefCell, rc::Rc};
+use winit::{
+    cursor::CursorIcon,
+    dpi::PhysicalPosition,
+    event::{ElementState, MouseButton},
+    keyboard::{Key, NamedKey},
+    window::Window,
 };
 
 struct DropdownState {

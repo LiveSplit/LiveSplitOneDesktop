@@ -16,24 +16,22 @@ mod app;
 #[cfg(target_os = "windows")]
 use crate::application::tests::popup_focus_flow::app;
 use crate::{
-    PopupCommandQueue, text_input,
-    theme::{Appearance, LiveAppearance},
-};
-use std::{array::IntoIter, mem};
-
-use crate::{
+    PopupCommandQueue,
     application::{GuiResult, PopupUpdate, Runner},
     platform::pacing::start_frame_wake_scheduler,
     popup_runtime::{PopupSourceId, PopupWindow},
     rendering::RenderContext,
+    text_input,
+    theme::{Appearance, LiveAppearance},
     wake::WakeHandle,
     widgets::TooltipPopupRequest,
 };
 use app::{OWNER_KEY, TraceApp};
 use skia_safe::Point;
 use std::{
+    array::IntoIter,
     cell::RefCell,
-    io,
+    io, mem,
     rc::{Rc, Weak},
     time::{Duration, Instant},
 };

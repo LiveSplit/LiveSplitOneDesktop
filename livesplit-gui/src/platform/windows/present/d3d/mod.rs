@@ -6,20 +6,14 @@
 
 use crate::{
     GuiResult,
-    platform::windows::present::{frame_wait::FrameWaiter, styles},
+    platform::windows::{
+        self,
+        present::{frame_wait::FrameWaiter, styles},
+    },
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
-use skia_safe::{
-    Canvas, ColorType, Surface,
-    gpu::{
-        self, BackendRenderTarget, DirectContext, FlushInfo, Protected, SurfaceOrigin, SyncCpu,
-        d3d::{BackendContext, TextureResourceInfo},
-    },
-    surfaces::BackendSurfaceAccess,
-};
-use std::{cell::RefCell, io, rc::Rc};
-use windows::{
+use ::windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE, HWND, WAIT_OBJECT_0},
         Graphics::{
@@ -37,8 +31,9 @@ use windows::{
                     DXGI_ALPHA_MODE_IGNORE, DXGI_ALPHA_MODE_PREMULTIPLIED,
                     DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
                 },
-                CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_PRESENT, DXGI_SCALING_STRETCH,
-                DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
+                CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_ERROR_NOT_FOUND, DXGI_PRESENT,
+                DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1,
+                DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
                 DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice,
                 IDXGIFactory4, IDXGISwapChain3,
             },
@@ -47,6 +42,15 @@ use windows::{
     },
     core::Interface,
 };
+use skia_safe::{
+    Canvas, ColorType, Surface,
+    gpu::{
+        self, BackendRenderTarget, DirectContext, FlushInfo, Protected, SurfaceOrigin, SyncCpu,
+        d3d::{BackendContext, TextureResourceInfo},
+    },
+    surfaces::BackendSurfaceAccess,
+};
+use std::{cell::RefCell, io, rc::Rc};
 use winit::window::Window;
 
 mod frame_admission;
@@ -84,9 +88,7 @@ impl Device {
         for index in 0.. {
             let adapter = match unsafe { factory.EnumAdapters1(index) } {
                 Ok(adapter) => adapter,
-                Err(error)
-                    if error.code() == windows::Win32::Graphics::Dxgi::DXGI_ERROR_NOT_FOUND =>
-                {
+                Err(error) if error.code() == DXGI_ERROR_NOT_FOUND => {
                     break;
                 }
                 Err(error) => return Err(error.into()),
@@ -205,7 +207,7 @@ impl Presenter {
         }
 
         let hwnd = HWND(
-            super::window_hwnd(window.as_ref())
+            windows::present::window_hwnd(window.as_ref())
                 .ok_or_else(|| io::Error::other("window has no HWND"))?,
         );
         let size = window.surface_size();

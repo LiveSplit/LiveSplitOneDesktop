@@ -5,26 +5,20 @@
 //! Construction captures caller-supplied styles and does not own preference policy.
 
 pub use crate::style_model::{SegmentedControlColors, SegmentedControlStyle};
-use skia_safe::paint as skia_safe_paint;
-
+use crate::{
+    FontContext, GuiResult,
+    drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
+    widgets::{
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        text::{build_paragraph, measure_text},
+    },
+};
+use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint};
 use std::{cell::RefCell, rc::Rc};
-
-use crate::FontContext;
-use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
-};
-
-use crate::{
-    GuiResult,
-    drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
-};
-
-use crate::widgets::{
-    Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
-    text::{build_paragraph, measure_text},
 };
 
 #[derive(Clone)]
@@ -372,7 +366,7 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
 
         let mut border = Paint::default();
         border.set_anti_alias(true);
-        border.set_style(skia_safe_paint::Style::Stroke);
+        border.set_style(paint::Style::Stroke);
         border.set_stroke_width(if self.focus_visible {
             self.style.focused_border_width
         } else {
@@ -496,14 +490,14 @@ mod tests;
 #[cfg(test)]
 mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
-    use crate::drawing::tests;
+    use crate::{drawing::tests, widgets::segmented_control};
     use std::io;
 
     #[test]
     fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
         tests::assert_gradient_pixels(
             |canvas, rect, top, bottom, _| {
-                super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
+                segmented_control::draw_vertical_gradient_rect(canvas, rect, top, bottom);
             },
             true,
         )

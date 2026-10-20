@@ -6,13 +6,20 @@
 //! does not observe preferences or construct localized actions. Empty-cell text
 //! captures the supplied appearance; image geometry and inherited alpha stay fixed.
 
-use crate::windows::splits_editor_window::segments::SegmentCommand;
-use livesplit_gui::accesskit::NodeId;
-use std::{cell::RefCell, rc::Rc};
-
+use crate::{
+    localization::{Label, LanguageHandle, resolve},
+    windows::splits_editor_window::{
+        action::{SplitsEditorAction, SplitsEditorCommand},
+        layout::FixedSize,
+        segments::{EditorRowTarget, SegmentCommand, build_segment_icon_menu_entries},
+        segments_table::{
+            SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_ROW_HEIGHT, SegmentIconMenuHandles,
+        },
+    },
+};
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
-    accesskit::ActionRequest,
+    accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Image as SkiaImage, Point, Rect},
     theme::{Appearance, FONT_SIZE_CONTROL},
     widgets::{
@@ -25,16 +32,7 @@ use livesplit_gui::{
         event::{ElementState, MouseButton},
     },
 };
-
-use crate::{
-    localization::{Label, LanguageHandle, resolve},
-    windows::splits_editor_window::{
-        action::{SplitsEditorAction, SplitsEditorCommand},
-        layout::FixedSize,
-        segments::{EditorRowTarget, build_segment_icon_menu_entries},
-        segments_table::{SEGMENT_TABLE_ICON_CELL_WIDTH, SEGMENT_TABLE_ROW_HEIGHT},
-    },
-};
+use std::{cell::RefCell, rc::Rc};
 
 #[cfg(test)]
 mod appearance_tests;
@@ -43,7 +41,7 @@ pub fn segments_table_icon_cell(
     index: EditorRowTarget,
     icon: Option<SkiaImage>,
     has_explicit_icon: bool,
-    menu: super::SegmentIconMenuHandles,
+    menu: SegmentIconMenuHandles,
     language: LanguageHandle,
     appearance: Appearance,
 ) -> FixedSize<SplitsEditorAction> {
@@ -74,11 +72,11 @@ impl SegmentIconCellWidget {
         index: EditorRowTarget,
         icon: Option<SkiaImage>,
         has_explicit_icon: bool,
-        menu: super::SegmentIconMenuHandles,
+        menu: SegmentIconMenuHandles,
         language: LanguageHandle,
         appearance: Appearance,
     ) -> Self {
-        let super::SegmentIconMenuHandles {
+        let SegmentIconMenuHandles {
             popups,
             menu: popup_menu,
             source: popup_source_id,

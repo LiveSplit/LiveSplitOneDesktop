@@ -7,7 +7,7 @@
 //! window or publishing preferences. Recording and selection share only the handle.
 
 use crate::windows::settings_table::*;
-use livesplit_gui::{skia_safe::paint as skia_safe_paint, widgets::ButtonStyle};
+use livesplit_gui::{skia_safe::paint, widgets::ButtonStyle};
 use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone)]
@@ -363,7 +363,7 @@ fn draw_recording_dot(canvas: &Canvas, rect: Rect) {
     let mut paint = Paint::default();
     paint.set_anti_alias(true);
     paint.set_color(HotkeyButtonWidget::RECORDING_COLOR);
-    paint.set_style(skia_safe_paint::Style::Fill);
+    paint.set_style(paint::Style::Fill);
     canvas.draw_circle(
         (rect.center_x(), rect.center_y()),
         HotkeyButtonWidget::RECORDING_DOT_DIAMETER * 0.5,

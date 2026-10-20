@@ -9,18 +9,14 @@
 //! live elsewhere. The child and its forwarded operations remain on the UI thread.
 
 pub use crate::style_model::CardStyle;
-use skia_safe::{Paint, paint};
-
-use crate::FontContext;
-use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Rect};
-use winit::cursor::CursorIcon;
-
 use crate::{
-    AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_round_rect_stroke,
     widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
 };
+use accesskit::{ActionRequest, NodeId};
+use skia_safe::{Canvas, Paint, Rect, paint};
+use winit::cursor::CursorIcon;
 
 pub struct Card<Message> {
     style: CardStyle,

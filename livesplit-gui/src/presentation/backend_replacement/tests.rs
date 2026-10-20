@@ -6,6 +6,9 @@
 //! callbacks cannot release pre-created captures and distort the Drop oracle.
 //! Every dynamic borrow ends before another callback; panic hooks are untouched.
 
+use crate::presentation::backend_replacement::*;
+use Effect::{Created, Dropped, ErrorDropped, Prepared, Wrapped};
+use Role::{New, Old};
 use std::{
     cell::{Cell, RefCell},
     error::Error,
@@ -14,8 +17,6 @@ use std::{
     ptr,
     rc::Rc,
 };
-
-use crate::presentation::backend_replacement::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Role {
@@ -45,9 +46,6 @@ enum Effect {
     Wrapped,
     ErrorDropped(Fault),
 }
-
-use Effect::{Created, Dropped, ErrorDropped, Prepared, Wrapped};
-use Role::{New, Old};
 
 type Trace = Rc<RefCell<Vec<Effect>>>;
 

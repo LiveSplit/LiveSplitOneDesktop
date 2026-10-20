@@ -5,9 +5,6 @@
 //! UI-thread callers release content borrows before delivering errors or opening
 //! dialogs, and consume each owned effect before advancing to the next step.
 
-use livesplit_core::event;
-use livesplit_gui::widgets::WidgetUpdate;
-
 use crate::{
     app::LiveSplitOne,
     config::Config,
@@ -20,6 +17,8 @@ use crate::{
         MainWindowDialogState, MainWindowWorkflow, QuestionDialogConfig, finish_file_action,
     },
 };
+use livesplit_core::event;
+use livesplit_gui::widgets::WidgetUpdate;
 
 impl LiveSplitOne {
     fn main_window_dialog_state(&self) -> MainWindowDialogState {

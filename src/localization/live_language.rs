@@ -4,9 +4,8 @@
 //! publisher updates before requesting UI refresh; readers cannot change the
 //! language or retain their owning application. All handles stay on the UI thread.
 
-use std::{cell::Cell, rc::Rc};
-
 use livesplit_core::Lang;
+use std::{cell::Cell, rc::Rc};
 
 /// The application's publisher for its derived effective language.
 /// This is not a selection: Automatic and explicit choices remain with the owner.

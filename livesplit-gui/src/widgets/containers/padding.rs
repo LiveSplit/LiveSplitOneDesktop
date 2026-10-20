@@ -3,15 +3,13 @@
 //! Events, focus, accessibility, frame requests, IME and cursor queries are forwarded
 //! to the child. Measurement and layout apply the configured insets.
 
-use crate::FontContext;
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    widgets::{Insets, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+};
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
-
-use crate::{
-    AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::{Insets, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
-};
 
 pub struct Padding<Message> {
     insets: Insets,

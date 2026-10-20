@@ -19,6 +19,8 @@ use crate::{
     theme::{Appearance, LiveAppearance},
     wake::WakeHandle,
 };
+use app::TraceApp;
+use scenarios::{ColorSession, ExternalSession, MenuSession, require};
 use std::{
     cell::RefCell,
     io,
@@ -33,9 +35,6 @@ use winit::{
     platform::windows::EventLoopBuilderExtWindows,
     window::{Window, WindowId},
 };
-
-use app::TraceApp;
-use scenarios::{ColorSession, ExternalSession, MenuSession, require};
 
 // Bound only this fixture's asynchronous focus observations. The test cannot
 // interrupt a blocked native function/destructor; production pacing is untouched.

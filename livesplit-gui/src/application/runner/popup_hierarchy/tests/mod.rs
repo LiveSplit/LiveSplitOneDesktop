@@ -4,9 +4,10 @@
 //! or a second traversal implementation. Each trace borrow ends in its callback;
 //! changed observations are supplied between independent queries, never mid-walk.
 
-use std::cell::RefCell;
-
 use crate::application::runner::popup_hierarchy::*;
+use Effect::{OwnerOf, Registered};
+use Id::{Child, Grandchild, Missing, OtherOwner, Owner, Root};
+use std::cell::RefCell;
 
 mod coordination;
 
@@ -25,9 +26,6 @@ enum Effect {
     OwnerOf(Id),
     Registered(Id),
 }
-
-use Effect::{OwnerOf, Registered};
-use Id::{Child, Grandchild, Missing, OtherOwner, Owner, Root};
 
 type Trace = RefCell<Vec<Effect>>;
 

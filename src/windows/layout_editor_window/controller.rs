@@ -3,10 +3,8 @@
 //! own helpers. UI-thread callers preserve selection/tab precedence over setting
 //! extraction; close actions report the same explicit apply/discard commands to the app.
 
-use crate::localization;
-use livesplit_gui::widgets::WidgetUpdate;
-
 use crate::{
+    localization,
     window_commands::LayoutEditorWindowCommand,
     windows::{
         MessageDialogKind,
@@ -15,6 +13,7 @@ use crate::{
         },
     },
 };
+use livesplit_gui::widgets::WidgetUpdate;
 
 impl LayoutEditorWindow {
     pub fn apply_non_action_update(

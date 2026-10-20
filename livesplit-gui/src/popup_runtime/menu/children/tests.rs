@@ -15,7 +15,7 @@ use crate::{
         },
     },
     theme::{Appearance, AppearanceHandle, LiveAppearance},
-    widgets::PopupMenuInitialSelection as WidgetsPopupMenuInitialSelection,
+    widgets,
 };
 use skia_safe::FontMgr;
 use winit::{keyboard::NamedKey, window::WindowId};
@@ -80,7 +80,7 @@ fn menu(
             logical_width: 200.0,
             native_owner: None,
             is_submenu: false,
-            initial_selection: WidgetsPopupMenuInitialSelection::None,
+            initial_selection: widgets::PopupMenuInitialSelection::None,
         },
         fonts,
         appearance,

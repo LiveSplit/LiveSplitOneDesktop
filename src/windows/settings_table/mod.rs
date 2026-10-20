@@ -34,6 +34,14 @@ mod optional_font_tests;
 #[cfg(test)]
 mod snapshot_tests;
 
+use crate::{
+    hotkey::{HotkeyDisplayResolver, hotkey_from_key_event},
+    localization::{Label, resolve},
+    windows::editor_common::TRASH_ICON,
+};
+use dropdown_selection_visibility::DropdownSelectionVisibility;
+use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
+use image_select_button::{ImageSelectButtonHandle, ImageSelectButtonWidget};
 use livesplit_core::{
     Lang, TimingMethod,
     component::{
@@ -72,23 +80,14 @@ use livesplit_gui::{
         keyboard::{Key, ModifiersState, NamedKey},
     },
 };
+use rows::{build_setting_row, empty_setting_value_cell, value_text_style};
 use std::rc::Rc;
-
-use crate::{
-    hotkey::{HotkeyDisplayResolver, hotkey_from_key_event},
-    localization::{Label, resolve},
-};
-
-use crate::windows::editor_common::TRASH_ICON;
-use dropdown_selection_visibility::DropdownSelectionVisibility;
-use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
-use image_select_button::{ImageSelectButtonHandle, ImageSelectButtonWidget};
-pub use toggle_visibility::ToggleVisibility;
 use tooltip_label::TooltipLabel;
+
+pub use toggle_visibility::ToggleVisibility;
 
 pub use binding::SettingBinding;
 pub use dropdown::DropdownSettingKind;
-use rows::{build_setting_row, empty_setting_value_cell, value_text_style};
 pub use signature::{SettingsPanelSignature, settings_panel_signature};
 pub use text::{SettingTextChrome, TextSettingKind};
 

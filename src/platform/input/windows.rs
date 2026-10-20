@@ -4,9 +4,8 @@
 //! key-lookup callbacks and retain native resources; callbacks run synchronously,
 //! with focus committed before registration and no lock held during resolution.
 
-use livesplit_core::hotkey::Hotkey;
-
 use crate::platform::input::GlobalHotkeyMode;
+use livesplit_core::hotkey::Hotkey;
 
 #[derive(Default)]
 pub struct HotkeyFocus {

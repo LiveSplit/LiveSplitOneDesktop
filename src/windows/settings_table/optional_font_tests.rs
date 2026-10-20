@@ -4,7 +4,10 @@
 //! never discover fonts for the font selector, open a popup or use native windows.
 //! Assertions cover values and visible focus targets, not private callback order.
 
-use crate::{localization, localization::SUPPORTED_LANGUAGES, windows::settings_table::*};
+use crate::{
+    localization::{self, SUPPORTED_LANGUAGES},
+    windows::settings_table::*,
+};
 use livesplit_gui::{
     PopupCommandQueue,
     accesskit::{Role, TreeUpdate},

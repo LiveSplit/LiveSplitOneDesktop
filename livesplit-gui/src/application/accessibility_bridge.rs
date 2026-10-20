@@ -5,6 +5,7 @@
 //! and release its mutex before invoking application callbacks. The adapter must
 //! be dropped before its window, as recorded in WindowState's field order.
 
+use crate::application::WindowKey;
 use accesskit::{NodeId, Rect as AccessKitRect};
 use accesskit_xplat::{
     Adapter as AccessKitAdapter, EventHandler as AccessKitEventHandler,
@@ -20,8 +21,6 @@ use winit::{
     event_loop::EventLoopProxy,
     window::{Window, WindowId},
 };
-
-use crate::application::WindowKey;
 
 pub(crate) struct AccessibilityWindowState {
     pub(crate) adapter: AccessKitAdapter,

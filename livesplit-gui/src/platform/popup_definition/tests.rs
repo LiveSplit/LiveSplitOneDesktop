@@ -4,18 +4,16 @@
 //! display, GPU, global content state or native focus is exercised by these tests.
 //! Runtime tests independently assert placement/output values.
 
+use crate::platform::{popup::x11_popup_role, popup_definition::*};
 use std::{
     cell::{Cell, RefCell},
     ffi,
     num::{NonZeroIsize, NonZeroU32},
     ptr::NonNull,
 };
-
 use winit::raw_window_handle::{
     AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle, XlibWindowHandle,
 };
-
-use crate::platform::{popup::x11_popup_role, popup_definition::*};
 
 // Distinct coordinate spaces make each callback's purpose explicit. Their values
 // are intentionally unrelated to runtime sizing, which runtime tests cover.

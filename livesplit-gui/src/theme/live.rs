@@ -5,9 +5,8 @@
 //! or callbacks. Keeping the publisher uncloneable makes the write authority
 //! explicit; cloned readers share only this small derived value.
 
-use std::{cell::Cell, rc::Rc};
-
 use crate::theme::Appearance;
+use std::{cell::Cell, rc::Rc};
 
 /// The sole publisher of one application's resolved paint appearance.
 /// Selection and OS observation remain with the caller; there is no ambient default.

@@ -18,9 +18,9 @@
 //! just to make a test pass. The bytes come from Skia's CPU rasterizer, so they
 //! say nothing about GPU or compositor output.
 
-use std::io;
-
+use crate::drawing;
 use skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, Rect, paint, surfaces};
+use std::io;
 
 // Eight logical pixels per side leave room for fractional coverage and transformed
 // clipping while keeping every fixture pixel easy to inspect in the raw goldens.
@@ -126,7 +126,7 @@ fn rectangle_stroke_matches_raster_baseline() -> io::Result<()> {
         paint.set_anti_alias(true);
         paint.set_color(color);
         paint.set_stroke_width(WIDTHS[index]);
-        super::draw_rect_stroke(canvas, rect, WIDTHS[index], &paint);
+        drawing::draw_rect_stroke(canvas, rect, WIDTHS[index], &paint);
     })?;
     assert_eq!(actual.as_slice(), include_bytes!("test_data/stroke.rgba"));
     Ok(())
@@ -136,14 +136,14 @@ fn rectangle_stroke_matches_raster_baseline() -> io::Result<()> {
 fn shared_vertical_gradient_matches_raster_baseline() -> io::Result<()> {
     for anti_alias in [true, false] {
         assert_gradient_pixels(
-            super::draw_vertical_gradient_rect_with_anti_alias,
+            drawing::draw_vertical_gradient_rect_with_anti_alias,
             anti_alias,
         )?;
     }
 
     assert_gradient_pixels(
         |canvas, rect, top, bottom, _| {
-            super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
+            drawing::draw_vertical_gradient_rect(canvas, rect, top, bottom);
         },
         true,
     )

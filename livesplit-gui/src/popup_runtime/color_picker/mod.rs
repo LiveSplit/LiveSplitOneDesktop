@@ -8,7 +8,24 @@
 //! Paint callers supply resolved appearance for live input defaults; the request's
 //! colors and controller/clipboard construction remain independent of that input.
 
-use crate::{FontContext, PopupValue, widgets::PopupMenuInitialSelection};
+use crate::{
+    FontContext, GuiResult, ImeCursorArea, PopupValue,
+    color_model::{ColorValue, PREDEFINED_COLORS},
+    platform::popup::PopupHandle,
+    popup_runtime::{
+        PopupClose, PopupCommandProducer, PopupSourceId, PopupUpdate, PopupWindow,
+        content::{PopupContent, PopupPaintInputs},
+        geometry::rect_contains,
+    },
+    text_input::{TextInputContextMenuAction, TextInputContextMenuState},
+    widgets::{
+        ColorPickerPopupRequest, PopupMenuInitialSelection, TextInputContextMenuPopupRequest,
+    },
+    window_surface_screen_position,
+};
+use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
+use input_model::ColorPickerMode;
+use inputs::{ColorInputEdit, ColorPickerInputs};
 use skia_safe::{Canvas, Point};
 use winit::{
     cursor::CursorIcon,
@@ -18,29 +35,10 @@ use winit::{
     window::{Window, WindowId},
 };
 
-use crate::{
-    GuiResult, ImeCursorArea,
-    color_model::{ColorValue, PREDEFINED_COLORS},
-    platform::popup::PopupHandle,
-    text_input::{TextInputContextMenuAction, TextInputContextMenuState},
-    widgets::{ColorPickerPopupRequest, TextInputContextMenuPopupRequest},
-    window_surface_screen_position,
-};
-
-use crate::popup_runtime::{
-    PopupClose, PopupCommandProducer, PopupSourceId, PopupUpdate, PopupWindow,
-    content::{PopupContent, PopupPaintInputs},
-    geometry::rect_contains,
-};
-
 mod geometry;
 mod input_model;
 mod inputs;
 mod render;
-
-use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
-use input_model::ColorPickerMode;
-use inputs::{ColorInputEdit, ColorPickerInputs};
 
 #[cfg(test)]
 mod tests;

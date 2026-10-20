@@ -7,10 +7,8 @@
 
 use crate::{
     FontContext, GuiResult,
-    widgets::{Widget, WidgetMeasure},
+    widgets::{Widget, WidgetMeasure, containers::geometry::widget_measure_matches},
 };
-
-use crate::widgets::containers::geometry::widget_measure_matches;
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct ChildMeasurement {

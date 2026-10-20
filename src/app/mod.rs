@@ -4,14 +4,6 @@
 //! dependency wiring, field/drop order and the explicit logical ownership maps
 //! determine startup, close ordering and propagation between live windows.
 
-use livesplit_gui::{
-    PopupCommandQueue, text_input::TextInputContextMenuLabelsHandle, theme::LiveAppearance,
-};
-use std::collections::HashMap;
-
-use livesplit_core::{Lang, Timer};
-use livesplit_gui::{GuiResult, WindowKey, run_application, winit::window::Theme};
-
 use crate::{
     appearance::ThemePreference,
     auto_splitter_catalog::PreparationGate,
@@ -25,6 +17,12 @@ use crate::{
         MainWindowLanguageInputs, SettingsWindow, SplitsEditorWindow,
     },
 };
+use livesplit_core::{Lang, Timer};
+use livesplit_gui::{
+    GuiResult, PopupCommandQueue, WindowKey, run_application,
+    text_input::TextInputContextMenuLabelsHandle, theme::LiveAppearance, winit::window::Theme,
+};
+use std::collections::HashMap;
 
 mod bootstrap;
 mod callbacks;

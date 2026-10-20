@@ -5,10 +5,13 @@
 //! value is inert and does not simulate native permits. Explicit fixture dirty
 //! resets do not stand in for testing actual successful-render acknowledgment.
 
-use std::{cell::RefCell, error::Error, io, ptr, time::Duration};
-
 use crate::application::{frame_clock::animation_deadline, window_state::frame_admission::*};
-use std::time::Instant;
+use std::{
+    cell::RefCell,
+    error::Error,
+    io, ptr,
+    time::{Duration, Instant},
+};
 
 // Any nonzero size admits the native minimization observation. These dimensions
 // are physical pixels; no native window is allocated at this size.

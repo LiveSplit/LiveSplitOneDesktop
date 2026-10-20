@@ -6,13 +6,15 @@
 //! Each trace borrow ends within its callback. Fault injection is local and does
 //! not replace the process panic hook or introduce shared/global state.
 
+use crate::application::runner::popup_focus::*;
+use Effect::{Apply, Check, Dropped, NativeFocus, OwnerFocus, Pointer, Queued, RootOf};
+use Id::{Child, Missing, Other, Root};
+use Tag::{First, Fresh, Replacement, Second, Skipped};
 use std::{
     cell::RefCell,
     mem,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
 };
-
-use crate::application::runner::popup_focus::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Id {
@@ -42,10 +44,6 @@ enum Effect {
     NativeFocus(Id),
     Pointer(Id),
 }
-
-use Effect::{Apply, Check, Dropped, NativeFocus, OwnerFocus, Pointer, Queued, RootOf};
-use Id::{Child, Missing, Other, Root};
-use Tag::{First, Fresh, Replacement, Second, Skipped};
 
 type Trace = RefCell<Vec<Effect>>;
 

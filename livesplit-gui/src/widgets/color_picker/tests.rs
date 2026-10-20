@@ -5,8 +5,13 @@
 //! native popups. Source identity allocation is inspected separately; native popup
 //! lifecycles remain outside these fixtures.
 
-use crate::{PopupCommandQueue, PopupResult, PopupSourceId, PopupValue, widgets::color_picker::*};
+use crate::{
+    FrameRequest, PopupCommandQueue, PopupResult, PopupSourceId, PopupValue, theme::Appearance,
+    widgets::color_picker::*,
+};
 use accesskit::TreeId;
+use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
+use std::cell::Cell;
 
 #[test]
 fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
@@ -37,9 +42,6 @@ fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
         !Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&result)).needs_redraw
     );
 }
-use crate::{FrameRequest, theme::Appearance};
-use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
-use std::cell::Cell;
 
 // Bounded logical viewport and fractional button metrics expose snapping, border
 // and checkerboard differences without depending on a display or font metrics.

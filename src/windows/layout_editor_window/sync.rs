@@ -4,12 +4,6 @@
 //! structural signatures and pending setting application run in this order,
 //! so value-only changes keep the current settings controls and focus.
 
-use livesplit_core::{
-    layout::editor::{ButtonsState, State as LayoutEditorState},
-    settings::{SettingsDescription, Value},
-};
-use livesplit_gui::widgets::SelectableListItem;
-
 use crate::windows::{
     layout_editor_window::{
         LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult,
@@ -20,6 +14,11 @@ use crate::windows::{
         build_settings_panel, settings_panel_signature,
     },
 };
+use livesplit_core::{
+    layout::editor::{ButtonsState, State as LayoutEditorState},
+    settings::{SettingsDescription, Value},
+};
+use livesplit_gui::widgets::SelectableListItem;
 
 impl LayoutEditorWindow {
     pub fn rebuild_root(&mut self) {

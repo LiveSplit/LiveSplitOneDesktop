@@ -7,6 +7,11 @@
 //! icons read live colors. The same reader reaches rebuilt settings rows;
 //! refreshing settings retains the outer tree and its focus.
 
+use crate::{
+    localization::{Label, LanguageHandle, resolve},
+    shared_layout::SharedLayout,
+    windows::settings_table::SettingBinding,
+};
 use livesplit_core::{
     SharedTimer, layout::editor::State as LayoutEditorState, settings::ImageCache,
 };
@@ -19,12 +24,6 @@ use livesplit_gui::{
         PopupMenuHandle, SegmentedControlHandle, SelectableListHandle, SelectableListItem, Table,
         WidgetSlotHandle,
     },
-};
-
-use crate::{
-    localization::{Label, LanguageHandle, resolve},
-    shared_layout::SharedLayout,
-    windows::settings_table::SettingBinding,
 };
 use view::layout_editor_root;
 

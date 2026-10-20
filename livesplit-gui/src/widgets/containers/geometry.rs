@@ -5,9 +5,8 @@
 //! distinguishing signed zero and different NaN payloads. Callers remain responsible
 //! for checking every other layout input.
 
-use skia_safe::{Point, Rect};
-
 use crate::widgets::{Insets, WidgetMeasure};
+use skia_safe::{Point, Rect};
 
 pub(crate) fn rect_contains(rect: Rect, point: Point, hit_slop: f32) -> bool {
     point.x >= rect.left - hit_slop

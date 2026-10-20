@@ -11,36 +11,34 @@ mod accessibility_bridge;
 mod content_dispatch;
 mod frame_clock;
 mod window_content;
-use crate::{background::BackgroundRuntime, widgets::WidgetUpdate};
-pub use content_dispatch::{
-    dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event,
-};
-pub use window_content::{WindowContent, WindowPresentation};
-mod runner;
-mod window_lifetime;
-mod window_registry;
-mod window_state;
-
-use crate::FontContext;
-use skia_safe::Point;
-use std::sync::Arc;
-use winit::{
-    event_loop::{ControlFlow, EventLoop},
-    window::{ImeHint, Theme, Window, WindowAttributes, WindowButtons, WindowId, WindowLevel},
-};
-
 use crate::{
-    GuiResult,
+    FontContext, GuiResult,
+    background::BackgroundRuntime,
     platform::pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
     theme::AppearanceHandle,
     wake::WakeHandle,
+    widgets::WidgetUpdate,
 };
 use accessibility_bridge::AccessibilityEventQueue;
+pub use content_dispatch::{
+    dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event,
+};
 use frame_clock::FrameClock;
+use skia_safe::Point;
+use std::sync::Arc;
+pub use window_content::{WindowContent, WindowPresentation};
 use window_state::WindowState;
+use winit::{
+    event_loop::{ControlFlow, EventLoop},
+    window::{ImeHint, Theme, Window, WindowAttributes, WindowButtons, WindowId, WindowLevel},
+};
+mod runner;
+mod window_lifetime;
+mod window_registry;
+mod window_state;
 
 #[cfg(all(test, target_os = "windows"))]
 pub(crate) mod tests;

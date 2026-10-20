@@ -4,12 +4,8 @@
 //! only the settings panel, keep runtime/persistence separate and never dispatch
 //! native chooser or popup events. Application commands are inspected as values.
 
-use crate::localization::LanguageHandle;
-use livesplit_gui::{PopupCommandQueue, WindowPresentation, text_input::TextInputSingleLineAlign};
-use std::iter;
-
 use crate::{
-    localization::{Label, LiveLanguage, resolve},
+    localization::{Label, LanguageHandle, LiveLanguage, resolve},
     windows::splits_editor_window::{
         SplitsEditorWindow,
         action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
@@ -31,16 +27,17 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    FontContext,
+    FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
     skia_safe::{FontMgr, Rect},
-    text_input::TextInputStyle,
+    text_input::{TextInputSingleLineAlign, TextInputStyle},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
     widgets::{
         ButtonData, ButtonWidget, Card, CollapsibleHandle, DropdownHandle, Row, TextInputChrome,
         TextInputHandle, TextInputWidget, ToggleHandle, Widget, WidgetSlot,
     },
 };
+use std::iter;
 
 fn populate(editor: &mut SplitsEditorWindow) {
     editor

@@ -4,13 +4,12 @@
 //! This backend owns no window or focus and never attaches a native parent;
 //! raw handles are classified by variant, not dereferenced or lifetime-validated.
 
+use crate::platform::popup_role::{PopupRole, x11_popup_role};
 use winit::{
     platform::x11::{WindowAttributesX11, WindowType as X11WindowType},
     raw_window_handle::RawWindowHandle,
     window::WindowAttributes,
 };
-
-use crate::platform::popup_role::{PopupRole, x11_popup_role};
 
 pub(crate) fn apply(
     attributes: WindowAttributes,

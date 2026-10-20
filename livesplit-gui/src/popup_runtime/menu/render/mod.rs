@@ -5,14 +5,8 @@
 //! paint. No preference lookup occurs here. Shared drawing owns gradient
 //! construction; this module retains the explicit antialias choice for toggle seams.
 
-use crate::FontContext;
-use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style};
-
-#[cfg(test)]
-mod tests;
-
 use crate::{
-    GuiResult,
+    FontContext, GuiResult,
     drawing::{draw_vertical_gradient_rect, draw_vertical_gradient_rect_with_anti_alias},
     popup_runtime::{
         drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
@@ -24,6 +18,10 @@ use crate::{
         PopupMenuButton, PopupMenuEntry, SegmentedControlStyle, Widget, draw_button,
     },
 };
+use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style};
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ControlHighlight<T> {
@@ -503,14 +501,14 @@ fn draw_menu_button_grid(
 #[cfg(test)]
 mod drawing_tests {
     //! Raster baselines for ordinary rows and the explicit toggle antialias policy.
-    use crate::drawing::tests;
+    use crate::{drawing::tests, popup_runtime::menu::render};
     use std::io;
 
     #[test]
     fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
         tests::assert_gradient_pixels(
             |canvas, rect, top, bottom, _| {
-                super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
+                render::draw_vertical_gradient_rect(canvas, rect, top, bottom);
             },
             true,
         )
@@ -520,7 +518,7 @@ mod drawing_tests {
     fn explicit_antialias_gradient_matches_raster_baseline() -> io::Result<()> {
         for anti_alias in [true, false] {
             tests::assert_gradient_pixels(
-                super::draw_vertical_gradient_rect_with_anti_alias,
+                render::draw_vertical_gradient_rect_with_anti_alias,
                 anti_alias,
             )?;
         }

@@ -6,6 +6,10 @@
 //! synthetic tokens are safe here but must never reach native parent attachment.
 //! This boundary does not establish parent lifetime safety during bulk teardown.
 
+use crate::platform::{
+    popup_backend::popup_initially_visible,
+    popup_role::{self, PopupRole},
+};
 use winit::{
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
     raw_window_handle::{HandleError, RawWindowHandle},
@@ -13,11 +17,6 @@ use winit::{
         WindowAnchor, WindowAttributes, WindowConstraintAdjustment, WindowGravity, WindowLevel,
         WindowPositioner, WindowType,
     },
-};
-
-use crate::platform::{
-    popup_backend::popup_initially_visible,
-    popup_role::{self, PopupRole},
 };
 
 #[cfg(test)]

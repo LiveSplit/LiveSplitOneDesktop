@@ -3,27 +3,22 @@
 //! The caller owns content, labels, styles and messages. Shared UI-thread handles
 //! control expansion; this module neither persists it nor creates native windows.
 
-use crate::{FrameRequest, widgets::IconDefinition};
-use std::{cell::RefCell, rc::Rc};
-
-use crate::FontContext;
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
+    widgets::{
+        ButtonProps, ButtonStyle, ButtonVisualState, IconDefinition, IconStyle, IconWidget, Insets,
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, draw_button, merge_updates,
+    },
+};
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
 use skia_safe::{Canvas, Contains, Point, Rect};
+use std::{cell::RefCell, rc::Rc};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
-};
-
-use crate::{
-    AccessibilityBuilder, GuiResult, ImeCursorArea,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
-    icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
-};
-
-use crate::widgets::{
-    ButtonProps, ButtonStyle, ButtonVisualState, IconStyle, IconWidget, Insets, Widget,
-    WidgetEvent, WidgetMeasure, WidgetUpdate, draw_button, merge_updates,
 };
 
 #[derive(Clone)]

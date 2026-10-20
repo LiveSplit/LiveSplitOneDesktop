@@ -4,6 +4,15 @@
 //! painting. Rendering and accessibility queries do not consume results. IME delegation
 //! and theme refresh remain with the window.
 
+use crate::{
+    localization::{Label, resolve},
+    window_commands::LayoutEditorWindowCommand,
+    windows::{
+        LAYOUT_EDITOR_WINDOW_KEY, WindowContent, WindowWidget,
+        layout_editor_window::{LayoutEditorCommand, LayoutEditorWindow},
+        with_main_window_icon,
+    },
+};
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
     WindowDefinition,
@@ -14,16 +23,6 @@ use livesplit_gui::{
         cursor::CursorIcon,
         dpi::LogicalSize,
         window::{Theme, WindowAttributes},
-    },
-};
-
-use crate::{
-    localization::{Label, resolve},
-    window_commands::LayoutEditorWindowCommand,
-    windows::{
-        LAYOUT_EDITOR_WINDOW_KEY, WindowContent, WindowWidget,
-        layout_editor_window::{LayoutEditorCommand, LayoutEditorWindow},
-        with_main_window_icon,
     },
 };
 

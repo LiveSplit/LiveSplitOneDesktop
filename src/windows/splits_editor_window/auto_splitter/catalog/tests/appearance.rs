@@ -6,11 +6,6 @@
 //! Full content references use the expected text/toggle metrics; local input models
 //! remain separate from the cached Open button's captured style.
 
-use livesplit_gui::{
-    PopupCommandQueue, WindowPresentation, accesskit,
-    accesskit::{ActionRequest, Rect as AccesskitRect},
-};
-
 use crate::{
     auto_splitter_catalog::{CatalogEntry, CatalogError},
     localization::{Label, resolve},
@@ -26,8 +21,9 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, FontContext,
-    accesskit::Role,
+    AccessibilityBuilder, AccessibilityTreeState, FontContext, PopupCommandQueue,
+    WindowPresentation,
+    accesskit::{self, ActionRequest, Rect as AccesskitRect, Role, TreeId},
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces},
     theme::{Appearance, FONT_SIZE_CONTROL, LiveAppearance},
     widgets::{
@@ -539,7 +535,7 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
         &paths[id],
         &ActionRequest {
             action: accesskit::Action::Click,
-            target_tree: accesskit::TreeId::ROOT,
+            target_tree: TreeId::ROOT,
             target_node: *id,
             data: None,
         },

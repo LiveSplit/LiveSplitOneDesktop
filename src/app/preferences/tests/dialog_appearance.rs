@@ -4,22 +4,19 @@
 //! windows, clipboard actions, preference globals or configuration I/O. Native chrome and
 //! platform focus policy are outside these fixtures; all resources stay UI-thread local.
 
-use crate::windows::WindowContent;
-
-use livesplit_gui::{
-    FontContext,
-    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
-    theme::Appearance,
-    widgets::{RenderState, WidgetEvent, WidgetUpdate},
-};
-
 use crate::{
     app::{preferences::tests::*, window_dispatch::RoutedWindow},
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
         ABOUT_WINDOW_KEY, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
-        TextPromptDialogConfig, TextPromptSubmit,
+        TextPromptDialogConfig, TextPromptSubmit, WindowContent,
     },
+};
+use livesplit_gui::{
+    FontContext,
+    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
+    theme::Appearance,
+    widgets::{RenderState, WidgetEvent, WidgetUpdate},
 };
 
 // A fixed logical viewport exercises body and footer together; it is not a

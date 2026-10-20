@@ -4,21 +4,17 @@
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 
 pub use crate::style_model::{TextBlockAlign, TextBlockStyle};
-
-use crate::FontContext;
+use crate::{
+    AccessibilityBuilder, FontContext,
+    accessibility::{is_accessible_rect, rect_to_accesskit},
+    widgets::{
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        text::{build_paragraph, build_paragraph_aligned, measure_text},
+    },
+};
 use accesskit::{Node, NodeId, Role};
 use skia_safe::{Canvas, Color, Point, Rect, textlayout::TextAlign};
 use unicode_segmentation::UnicodeSegmentation;
-
-use crate::{
-    AccessibilityBuilder,
-    accessibility::{is_accessible_rect, rect_to_accesskit},
-};
-
-use crate::widgets::{
-    Widget, WidgetMeasure, WidgetUpdate,
-    text::{build_paragraph, build_paragraph_aligned, measure_text},
-};
 
 impl TextBlockAlign {
     const fn to_skia(self) -> TextAlign {
@@ -46,7 +42,7 @@ impl TextBlockWidget {
 }
 
 impl<Message> Widget<Message> for TextBlockWidget {
-    fn handle_event(&mut self, _event: super::WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
         WidgetUpdate::none()
     }
 

@@ -5,11 +5,9 @@
 //! surface alive through its borrowed pixel inspection. Native shadows and alpha
 //! capabilities remain outside this module's coverage; no global style is changed.
 
-use std::io;
-
-use skia_safe::{Pixmap, Surface, surfaces};
-
 use crate::popup_runtime::drawing::*;
+use skia_safe::{Pixmap, Surface, surfaces};
+use std::io;
 
 // All dimensions are logical pixels at the raster's unit scale. Padding keeps
 // the outside sample clear; a radius-eight corner is well outside the curve at
