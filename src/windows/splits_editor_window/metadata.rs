@@ -412,6 +412,17 @@ pub(super) struct MetadataEditor {
 }
 
 impl MetadataEditor {
+    pub(super) fn icon_action(
+        &self,
+        result: &livesplit_gui::PopupResult,
+    ) -> Option<GameIconMenuAction> {
+        let livesplit_gui::PopupValue::Menu(id) = result.for_source(&self.game_icon_menu_source)?
+        else {
+            return None;
+        };
+        GameIconMenuAction::from_id(id)
+    }
+
     pub(super) fn sync_metadata_inputs_from_editor(&self, state: &RunEditorState) {
         sync_metadata_text_input(&self.game_name, &state.game);
         sync_metadata_text_input(&self.category_name, &state.category);

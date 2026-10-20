@@ -598,3 +598,17 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         self.button.cursor_icon()
     }
 }
+
+/// Persistent editor chrome and input routing. Feature components supply content
+/// through these slots; the shell never owns core editing or live runtime state.
+/// Keeping it mounted preserves footer/tab focus across feature reconstruction.
+pub(super) struct EditorShell {
+    pub(super) root: Column<SplitsEditorAction>,
+    pub(super) active_tab: SplitsEditorTab,
+    pub(super) active_side_panel: Option<SplitsEditorSidePanelKind>,
+    pub(super) modifiers: ModifiersState,
+    pub(super) action_panel: WidgetSlotHandle<SplitsEditorAction>,
+    pub(super) editor_panel: WidgetSlotHandle<SplitsEditorAction>,
+    pub(super) metadata_panel: WidgetSlotHandle<SplitsEditorAction>,
+    pub(super) timing_tabs: SegmentedControlHandle,
+}
