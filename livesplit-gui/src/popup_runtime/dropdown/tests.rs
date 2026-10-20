@@ -15,6 +15,41 @@ const ITEM_COUNT: usize = 12;
 const ROW_HEIGHT: f32 = 20.0;
 const WIDTH: f32 = 120.0;
 
+#[test]
+fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
+    let mut popup = DropdownPopup::new(
+        request("fixture.row"),
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    let original = popup.request.handle.selected_index();
+    for (initial, direction, expected) in [
+        (Some(ITEM_COUNT - 1), RowDirection::Next, 0),
+        (Some(0), RowDirection::Previous, ITEM_COUNT - 1),
+        (None, RowDirection::Next, 1),
+        (None, RowDirection::Previous, ITEM_COUNT - 1),
+    ] {
+        popup.active_index = initial;
+        popup.hovered_index = Some(3);
+        assert!(popup.move_active(direction));
+        assert_eq!(popup.active_index, Some(expected));
+        assert!(popup.hovered_index.is_none());
+        let metrics = popup.metrics();
+        let rect = popup.item_rect_with_metrics(expected, popup.content_width(WIDTH), &metrics);
+        assert!(rect.top >= 0.0 && rect.bottom <= metrics.viewport_height);
+        assert_eq!(popup.request.handle.selected_index(), original);
+    }
+    popup.active_index = Some(0);
+    assert!(popup.commit_active_selection());
+    assert_eq!(popup.request.handle.selected_index(), Some(0));
+    popup.request.items.clear();
+    popup.active_index = None;
+    popup.hovered_index = Some(3);
+    assert!(!popup.move_active(RowDirection::Next));
+    assert_eq!(popup.active_index, None);
+    assert_eq!(popup.hovered_index, Some(3));
+}
+
 fn request(text: &str) -> DropdownPopupRequest {
     let items = vec![String::from(text); ITEM_COUNT];
     DropdownPopupRequest {
@@ -51,7 +86,7 @@ fn omitted_fonts_preserve_fixed_rows_and_initial_selection_visibility() {
         popup.hit_test(WIDTH, Point::new(1.0, viewport - 1.0)),
         Some(ITEM_COUNT - 1)
     );
-    assert!(popup.move_active(-1));
+    assert!(popup.move_active(RowDirection::Previous));
     assert!(popup.commit_active_selection());
     assert_eq!(popup.request.handle.selected_index(), Some(ITEM_COUNT - 2));
 }

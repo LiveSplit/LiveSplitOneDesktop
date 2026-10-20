@@ -18,6 +18,57 @@ const INSET: f32 = 8.0;
 const ITEMS: [&str; 3] = ["module.first", "module.選択", "module.last"];
 
 #[test]
+fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases() {
+    let queue = crate::PopupCommandQueue::new();
+    let mut widget = DropdownWidget::new_with_style(
+        DropdownHandle::new(ITEMS, None),
+        "",
+        Appearance::Dark.dropdown_style(),
+        &queue.producer(),
+    );
+    Widget::<()>::focus_first(&mut widget);
+    for (initial, named, expected) in [
+        (None, NamedKey::ArrowUp, 2),
+        (None, NamedKey::ArrowDown, 0),
+        (Some(0), NamedKey::ArrowUp, 2),
+        (Some(2), NamedKey::ArrowDown, 0),
+        (Some(1), NamedKey::Home, 0),
+        (Some(0), NamedKey::End, 2),
+    ] {
+        widget.handle.set_selected(initial);
+        let event = key(named);
+        let update = Widget::<()>::handle_event(&mut widget, WidgetEvent::KeyboardInput(&event));
+        assert_eq!(widget.handle.selected_index(), Some(expected));
+        assert_eq!(update.needs_redraw, initial != Some(expected));
+        assert!(update.message.is_none());
+        let mut released = event;
+        released.state = ElementState::Released;
+        assert!(
+            !Widget::<()>::handle_event(&mut widget, WidgetEvent::KeyboardInput(&released))
+                .needs_redraw
+        );
+        assert_eq!(widget.handle.selected_index(), Some(expected));
+    }
+    for items in [&ITEMS[..1], &[][..]] {
+        widget.handle.set_items(items.iter().copied());
+        widget.handle.set_selected((!items.is_empty()).then_some(0));
+        for named in [
+            NamedKey::ArrowUp,
+            NamedKey::ArrowDown,
+            NamedKey::Home,
+            NamedKey::End,
+        ] {
+            let event = key(named);
+            assert!(
+                !Widget::<()>::handle_event(&mut widget, WidgetEvent::KeyboardInput(&event))
+                    .needs_redraw
+            );
+        }
+    }
+    assert!(queue.drain().is_empty());
+}
+
+#[test]
 fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_drop() {
     use crate::popup_runtime::{PopupCommand, PopupCommandQueue};
 

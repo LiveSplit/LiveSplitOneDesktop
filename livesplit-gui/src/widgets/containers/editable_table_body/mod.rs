@@ -154,8 +154,8 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
         };
 
         let current_cell = &self.cell_handles[row_index][column_index];
-        // Headers only have a name cell; moving up from a time field must
-        // land there instead of indexing a nonexistent header time field.
+        // Rows can have different cell counts. Clamp to the last available
+        // column so vertical navigation can enter a shorter target row.
         let column_index = column_index.min(self.cell_handles[target_row_index].len() - 1);
         let target_cell = &self.cell_handles[target_row_index][column_index];
         let _ = current_cell.clear_focus();

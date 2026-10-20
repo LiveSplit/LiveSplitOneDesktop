@@ -7,6 +7,8 @@ pub use crate::style_model::{Insets, PanelStyle};
 
 use skia_safe::{Canvas, Paint, Point, Rect};
 
+use super::containers::geometry::rect_contains;
+
 #[derive(Clone, Copy)]
 struct ScrollbarLayout {
     track_rect: Rect,
@@ -223,11 +225,4 @@ fn compute_scrollbar_layout(
         track_rect,
         thumb_rect,
     })
-}
-
-fn rect_contains(rect: Rect, point: Point, hit_slop: f32) -> bool {
-    point.x >= rect.left - hit_slop
-        && point.x <= rect.right + hit_slop
-        && point.y >= rect.top - hit_slop
-        && point.y <= rect.bottom + hit_slop
 }

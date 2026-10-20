@@ -22,6 +22,42 @@ const ROW_HEIGHT: f32 = 31.5;
 // Distinct fixture message values expose a lost or replaced callback capture.
 const MESSAGE_OFFSET: usize = 100;
 
+#[test]
+fn row_navigation_clamps_and_preserves_first_arrow_and_placeholder_selection() {
+    let mut widget = list(true, Appearance::Dark, false, None);
+    widget.focus_first();
+    for (initial, named, expected) in [
+        (None, NamedKey::ArrowUp, 0),
+        (None, NamedKey::ArrowDown, 1),
+        (Some(0), NamedKey::ArrowUp, 0),
+        (Some(5), NamedKey::ArrowDown, 5),
+        (Some(3), NamedKey::ArrowDown, 4),
+        (Some(4), NamedKey::ArrowDown, 5),
+    ] {
+        widget.handle.set_selected(initial);
+        let event = key(named);
+        let update = widget.handle_event(WidgetEvent::KeyboardInput(&event));
+        assert_eq!(widget.handle.selected(), Some(expected));
+        assert_eq!(update.needs_redraw, initial != Some(expected));
+        assert!(update.message.is_none());
+    }
+    let home = key(NamedKey::Home);
+    assert!(
+        !widget
+            .handle_event(WidgetEvent::KeyboardInput(&home))
+            .needs_redraw
+    );
+    assert_eq!(widget.handle.selected(), Some(5));
+    widget.handle.set_items_and_selected([], None);
+    let down = key(NamedKey::ArrowDown);
+    assert!(
+        !widget
+            .handle_event(WidgetEvent::KeyboardInput(&down))
+            .needs_redraw
+    );
+    assert_eq!(widget.handle.selected(), None);
+}
+
 fn bounds() -> Rect {
     Rect::from_xywh(INSET, INSET, LIST_WIDTH, LIST_HEIGHT)
 }

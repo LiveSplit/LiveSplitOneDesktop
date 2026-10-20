@@ -10,7 +10,7 @@
 //! * [`geometry`]: tiny rectangle and measurement helpers used by both engines.
 //!
 //! Only widgets, their style types and alignment enums are publicly re-exported. The
-//! shared modules are private implementation detail of this module.
+//! shared modules are implementation details of the widget layer.
 
 mod align;
 mod card;
@@ -20,7 +20,7 @@ mod column;
 mod editable_table_body;
 mod flex_layout;
 mod flexible;
-mod geometry;
+pub(in crate::widgets) mod geometry;
 mod layout_cache;
 mod padding;
 mod row;

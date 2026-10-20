@@ -7,6 +7,9 @@
 mod children;
 mod render;
 
+#[cfg(test)]
+mod tests;
+
 use crate::FontContext;
 use skia_safe::{Point, Rect};
 use winit::{
@@ -23,6 +26,7 @@ use super::{
     geometry::rect_contains,
 };
 use crate::{
+    list_navigation::{RowDirection, wrapping_matching_row},
     theme::AppearanceHandle,
     widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuPopupRequest},
 };
@@ -236,13 +240,13 @@ impl MenuPopup {
         match event.logical_key.as_ref() {
             Key::Named(NamedKey::Escape) => PopupUpdate::close(),
             Key::Named(NamedKey::ArrowDown) => {
-                let changed = self.move_active(1);
+                let changed = self.move_active(RowDirection::Next);
                 let submenu_changed = self.sync_submenu();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
             Key::Named(NamedKey::ArrowUp) => {
-                let changed = self.move_active(-1);
+                let changed = self.move_active(RowDirection::Previous);
                 let submenu_changed = self.sync_submenu();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
@@ -397,8 +401,8 @@ impl MenuPopup {
         }
     }
 
-    fn move_active(&mut self, delta: i32) -> bool {
-        let next = next_selectable_index(&self.request.entries, self.active_index, delta);
+    fn move_active(&mut self, direction: RowDirection) -> bool {
+        let next = next_selectable_index(&self.request.entries, self.active_index, direction);
         let changed = next != self.active_index || self.hovered_index.is_some();
         self.active_index = next;
         self.hovered_index = None;
@@ -527,56 +531,34 @@ fn menu_entry_height(entry: &PopupMenuEntry) -> f32 {
 }
 
 fn first_selectable_index(entries: &[PopupMenuEntry]) -> Option<usize> {
-    entries
-        .iter()
-        .enumerate()
-        .find_map(|(index, entry)| match entry {
-            PopupMenuEntry::Action { enabled: true, .. }
-            | PopupMenuEntry::Submenu { enabled: true, .. }
-            | PopupMenuEntry::Toggle { .. } => Some(index),
-            _ => None,
-        })
+    entries.iter().position(is_selectable_entry)
 }
 
 fn last_selectable_index(entries: &[PopupMenuEntry]) -> Option<usize> {
-    entries
-        .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(index, entry)| match entry {
-            PopupMenuEntry::Action { enabled: true, .. }
+    entries.iter().rposition(is_selectable_entry)
+}
+
+fn is_selectable_entry(entry: &PopupMenuEntry) -> bool {
+    matches!(
+        entry,
+        PopupMenuEntry::Action { enabled: true, .. }
             | PopupMenuEntry::Submenu { enabled: true, .. }
-            | PopupMenuEntry::Toggle { .. } => Some(index),
-            _ => None,
-        })
+            | PopupMenuEntry::Toggle { .. }
+    )
 }
 
 fn next_selectable_index(
     entries: &[PopupMenuEntry],
     current: Option<usize>,
-    delta: i32,
+    direction: RowDirection,
 ) -> Option<usize> {
-    let selectable = entries
-        .iter()
-        .enumerate()
-        .filter_map(|(index, entry)| match entry {
-            PopupMenuEntry::Action { enabled: true, .. }
-            | PopupMenuEntry::Submenu { enabled: true, .. }
-            | PopupMenuEntry::Toggle { .. } => Some(index),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-
-    if selectable.is_empty() {
-        return None;
-    }
-
-    let current_index = current
-        .and_then(|current| selectable.iter().position(|&index| index == current))
-        .unwrap_or(0) as i32;
-    let len = selectable.len() as i32;
-    let next = (current_index + delta).rem_euclid(len) as usize;
-    selectable.get(next).copied()
+    // With no eligible active row, menus historically step from the first one:
+    // Down reaches the second selectable row, while Up wraps to the last. Keep
+    // that policy here rather than imposing it on other list consumers.
+    let current = current
+        .filter(|&index| entries.get(index).is_some_and(is_selectable_entry))
+        .or_else(|| first_selectable_index(entries))?;
+    wrapping_matching_row(entries, current, direction, is_selectable_entry)
 }
 
 fn action_grid_button_rects(

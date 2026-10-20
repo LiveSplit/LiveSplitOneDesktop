@@ -1,5 +1,5 @@
-//! Small rectangle and measurement helpers shared by the containers and both layout
-//! engines.
+//! Small rectangle and measurement helpers shared by widget chrome, containers
+//! and both layout engines.
 //!
 //! The comparison helpers preserve exact floating-point representations,
 //! distinguishing signed zero and different NaN payloads. Callers remain responsible
@@ -9,7 +9,7 @@ use skia_safe::{Point, Rect};
 
 use crate::widgets::{Insets, WidgetMeasure};
 
-pub(super) fn rect_contains(rect: Rect, point: Point, hit_slop: f32) -> bool {
+pub(in crate::widgets) fn rect_contains(rect: Rect, point: Point, hit_slop: f32) -> bool {
     point.x >= rect.left - hit_slop
         && point.x <= rect.right + hit_slop
         && point.y >= rect.top - hit_slop

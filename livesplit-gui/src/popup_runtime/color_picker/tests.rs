@@ -7,7 +7,6 @@
 //! identified by the helper may follow the supplied resolved appearance.
 
 use super::inputs::color_picker_text_input_style;
-use super::*;
 use crate::theme::Appearance;
 use skia_safe::Color;
 
@@ -54,6 +53,7 @@ fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
 #[cfg(target_os = "windows")]
 #[test]
 fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_on_success() {
+    use super::*;
     use crate::popup_runtime::commands::{PopupCommand, PopupCommandQueue, PopupOpen};
     use crate::widgets::ColorPickerHandle;
 
