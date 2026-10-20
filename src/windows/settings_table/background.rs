@@ -1,7 +1,7 @@
 //! Existing color, gradient and layout-background conversions and variant mappings.
 //!
 //! Row construction lives elsewhere; callers supply the same selection indices
-//! and control values. Image extraction may populate the supplied cache as before;
+//! and control values. Image extraction may populate the supplied cache;
 //! this module does not load files or own dialog workflows. Percentage parsing and
 //! color ordering deliberately preserve the serialized settings contract.
 

@@ -2,7 +2,8 @@
 //!
 //! Owns geometry from winit observations, not native handles or ownership/modal
 //! policy. Callers keep both windows valid on the UI thread and choose when to
-//! position them. Failed observations retain the existing no-op/fallback behavior.
+//! position them. Failed observations leave the window unpositioned or use the
+//! fallback position.
 
 use winit::{
     dpi::{PhysicalPosition, Position},

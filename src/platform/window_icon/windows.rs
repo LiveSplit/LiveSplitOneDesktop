@@ -1,6 +1,6 @@
 //! Windows application window icons loaded from the executable resource.
 //!
-//! This retains the existing separate resource-icon cache and clones only the
+//! This keeps a separate resource-icon cache and clones only the
 //! icon handle for window attributes. It owns no windows; native icon lifetime
 //! remains managed by winit and decoding for RGBA consumers is a separate service.
 

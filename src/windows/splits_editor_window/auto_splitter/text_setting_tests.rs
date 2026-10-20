@@ -1,5 +1,5 @@
 //! Owns the existing text-override serialization regression without controls or a
-//! runtime. Empty and whitespace values are intentional fixture data; the original
+//! runtime. Empty and whitespace values are intentional fixture data; the authored
 //! test name, loop and assertions stay at the same qualified module path.
 
 use livesplit_core::{

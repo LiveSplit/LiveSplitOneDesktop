@@ -2,7 +2,7 @@
 //!
 //! Requests use opaque owner identity only; no fixture opens a window, initializes
 //! a clipboard or publishes effects. Paint inputs must follow their owner while
-//! preserving existing content, identity, dimensions and restore behavior.
+//! keeping content, identity, dimensions and restore behavior.
 
 use std::io;
 

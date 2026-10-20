@@ -2,7 +2,7 @@
 //!
 //! Fixtures exercise the private widget on a bounded CPU surface. They do not
 //! publish preferences, open windows or change removal/keyboard policy; the plain
-//! icon reference keeps original focus and stroke metrics independent of factories.
+//! icon reference keeps the expected focus and stroke metrics independent of factories.
 
 use super::*;
 use crate::localization::LiveLanguage;
@@ -12,7 +12,7 @@ use livesplit_gui::{
     theme::LiveAppearance,
 };
 
-// The original 24-pixel icon fits inside four transparent pixels on every side.
+// The 24-pixel icon fits inside four transparent pixels on every side.
 const SIDE: i32 = 32;
 const ROW_BYTES: usize = SIDE as usize * 4;
 const BOUNDS: Rect = Rect {

@@ -1,6 +1,6 @@
 //! Real settings controls with an injected Automatic-language observation.
 //!
-//! These CPU fixtures preserve the original/preview optional choices and exercise
+//! These CPU fixtures keep the opening and preview optional choices and exercise
 //! Apply/Cancel commands without a native window or preference publication.
 
 use super::*;

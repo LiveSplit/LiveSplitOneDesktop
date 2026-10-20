@@ -40,7 +40,7 @@ fn windows_focus_updates_registration_and_context_menu_suppression() {
     }
     assert_eq!(modes.into_inner(), [false, false, true, true]);
 
-    // A registration/lock panic formerly happened after the cached focus write.
+    // A registration/lock panic happens after the cached focus write.
     // Observe that ordering through the actual state, without a native hook.
     let failed = catch_unwind(AssertUnwindSafe(|| {
         focus.set_focus(true, |_| panic!("registration callback failed"));

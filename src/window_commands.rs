@@ -177,7 +177,7 @@ pub(crate) enum MainWindowCommand {
 }
 
 /// Splits-editor effects; applying always carries a run and cancelling never does.
-/// Live auto-splitter selection retains its existing independent preview semantics.
+/// Live auto-splitter selection is previewed independently of these commands.
 #[derive(Clone)]
 pub(crate) enum SplitsEditorWindowCommand {
     OpenMessageDialog {

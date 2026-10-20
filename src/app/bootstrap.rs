@@ -21,7 +21,7 @@ impl AppBootstrap {
         let automatic_language = localization::AutomaticLanguage::new(|| {
             #[cfg(not(test))]
             let observed = crate::platform::locale::system_locale();
-            // Unit fixtures retain the existing English observation boundary;
+            // Unit tests always observe English as the system locale;
             // composition never depends on the host locale during ordinary tests.
             #[cfg(test)]
             let observed = Some("en".to_owned());

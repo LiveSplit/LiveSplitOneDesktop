@@ -2,7 +2,7 @@
 //!
 //! Synthetic raw handles are variant tokens only. No parent attachment, window,
 //! display, GPU, global content state or native focus is exercised by these tests.
-//! Existing runtime characterizations independently assert placement/output values.
+//! Runtime tests independently assert placement/output values.
 
 use std::{
     cell::{Cell, RefCell},
@@ -18,7 +18,7 @@ use super::*;
 use crate::platform::popup::x11_popup_role;
 
 // Distinct coordinate spaces make each callback's purpose explicit. Their values
-// are intentionally unrelated to runtime sizing, which existing tests characterize.
+// are intentionally unrelated to runtime sizing, which runtime tests cover.
 const LOGICAL_POSITION: LogicalPosition<f64> = LogicalPosition::new(17.25, 29.5);
 const PHYSICAL_POSITION: PhysicalPosition<i32> = PhysicalPosition::new(-200, 350);
 const SURFACE_SIZE: LogicalSize<f64> = LogicalSize::new(80.0, 40.0);

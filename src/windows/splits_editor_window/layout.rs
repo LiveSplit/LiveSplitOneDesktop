@@ -162,7 +162,7 @@ fn splits_editor_footer(
                 )),
         )
         .horizontal(HorizontalAlign::End),
-        // The shared factory has the same original padding and flat chrome.
+        // The shared factory provides the footer's padding and flat chrome.
         // Keep this ordinary Card/Column routing; dialog arrow policy is separate.
         appearance.dialog_footer_style(),
     )

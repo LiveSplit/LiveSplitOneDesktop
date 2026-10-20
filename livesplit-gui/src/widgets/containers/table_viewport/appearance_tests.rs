@@ -13,7 +13,7 @@ use crate::{
 };
 use std::{cell::Cell, rc::Rc};
 
-// Original fixed header and a small viewport expose both scrollbar axes with a
+// A fixed header and a small viewport expose both scrollbar axes with a
 // long body; the short body also checks that neither lane paints without overflow.
 const HEADER_HEIGHT: f32 = 32.0;
 const WIDTH: f32 = 320.0;

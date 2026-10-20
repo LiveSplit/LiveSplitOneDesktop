@@ -1,7 +1,7 @@
 //! Windows resource-icon decoding into owned RGBA pixels.
 //!
 //! The caller owns process caching and presentation. Native handles stay on the
-//! decoding thread, and every original failure/cleanup path is retained here;
+//! decoding thread, and every failure/cleanup path is handled here;
 //! no GDI object escapes the call or outlives the pixel conversion.
 
 use std::ptr;

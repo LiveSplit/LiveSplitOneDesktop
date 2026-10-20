@@ -26,7 +26,7 @@ use super::popup_lifecycle::ClosingPopup;
 use crate::popup_runtime::{PopupClose, PopupCommand};
 
 // The close protocol owns collection/traversal order; native IDs, content-specific
-// child notification and hiding stay on the same UI-thread PopupState as before.
+// child notification and hiding stay on the UI-thread PopupState.
 impl ClosingPopup for PopupState {
     type Id = WindowId;
 

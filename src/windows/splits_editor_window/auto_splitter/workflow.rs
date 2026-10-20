@@ -1,7 +1,7 @@
-//! Owns the existing window methods coordinating auto-splitter selection, settings
+//! Owns the window methods coordinating auto-splitter selection, settings
 //! synchronization and persistence. Runtime implementation and control composition
 //! remain elsewhere. Calls stay on the editor's UI thread; path ownership, debounce,
-//! cancellation, CAS publication and save ordering retain their existing contracts.
+//! cancellation, CAS publication and save ordering happen there too.
 
 use std::{
     collections::HashMap,

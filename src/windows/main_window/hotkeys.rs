@@ -2,7 +2,7 @@
 //! Timer workflow decisions and native event dispatch stay outside this module.
 //! Callers update focus and modifiers on the UI thread; Windows retains its local
 //! focused shortcuts/global registration switch through platform/input, while
-//! other targets keep the original no-op focus and focused-key lookup.
+//! other targets use a no-op focus switch and focused-key lookup.
 
 use livesplit_core::{event::CommandSink, hotkey::Hotkey};
 use livesplit_gui::widgets::WidgetUpdate;

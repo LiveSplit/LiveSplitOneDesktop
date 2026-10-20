@@ -1,8 +1,8 @@
 //! Owns synchronization between layout-editor state and its existing controls.
 //! Action dispatch and widget composition stay elsewhere. Callers keep the shared
 //! editor open on the UI thread; current run options, menu snapshots, selection,
-//! structural signatures and pending setting application retain their original order
-//! so value-only changes can preserve the existing settings controls and focus.
+//! structural signatures and pending setting application run in this order,
+//! so value-only changes keep the current settings controls and focus.
 
 use livesplit_core::{
     layout::editor::State as LayoutEditorState,

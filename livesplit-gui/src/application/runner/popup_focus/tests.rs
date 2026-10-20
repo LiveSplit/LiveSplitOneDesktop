@@ -2,7 +2,7 @@
 //!
 //! Entries provide inert query data, not native windows or a second hierarchy
 //! algorithm. Owned non-Clone updates expose release boundaries; vector release
-//! traces characterize the current Rust protocol/toolchain, not native teardown.
+//! traces check the Rust-side protocol/toolchain, not native teardown.
 //! Each trace borrow ends within its callback. Fault injection is local and does
 //! not replace the process panic hook or introduce shared/global state.
 

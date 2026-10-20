@@ -2,7 +2,7 @@
 //! Menus, file workflows, timer actions, hotkeys, geometry and native callbacks
 //! live in private implementation modules. Callers keep the window on the UI
 //! thread and supply live/automatic language inputs plus the shared command gate/queue;
-//! field order and implicit resource teardown remain as in the original window.
+//! field order determines implicit resource teardown.
 
 use std::{
     path::PathBuf,

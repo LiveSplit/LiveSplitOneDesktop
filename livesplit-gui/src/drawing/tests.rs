@@ -4,6 +4,19 @@
 //! a window, font, global palette, GPU or native backend. Readback uses packed
 //! RGBA premultiplied bytes so native N32 channel order and row padding cannot
 //! affect the oracle. Goldens are fixed data, never rewritten by the tests.
+//!
+//! Each file in `test_data/` is headerless, tightly packed RGBA8888
+//! premultiplied pixel data: six 8×8 images (256 bytes each, row-major from the
+//! top left), one per [`scene`] in order.
+//! - `gradient_aa.rgba`: the antialiased vertical gradient used by widgets.
+//! - `gradient_hard.rgba`: the same scenes without antialiasing, as menu toggles
+//!   draw them; this guards their hard seams.
+//! - `stroke.rgba`: the rectangle stroke with the six declared stroke widths,
+//!   covering fractional, hairline and oversized insets.
+//!
+//! A mismatch is a rendering change to investigate. Never regenerate a golden
+//! just to make a test pass. The bytes come from Skia's CPU rasterizer, so they
+//! say nothing about GPU or compositor output.
 
 use std::io;
 
@@ -99,7 +112,7 @@ pub(crate) fn assert_gradient_pixels(
 
 #[test]
 fn rectangle_stroke_matches_raster_baseline() -> io::Result<()> {
-    // Include zero/hairline and oversized widths: the existing helper insets by
+    // Include zero/hairline and oversized widths: the helper insets by
     // half the supplied width and clamps the remaining extent before painting.
     const WIDTHS: [f32; CASES] = [2.0, 1.25, 3.0, 0.0, 8.0, 1.0];
     let actual = rasterize(|canvas, rect, color, _, index| {

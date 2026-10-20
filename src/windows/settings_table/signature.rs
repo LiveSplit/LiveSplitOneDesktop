@@ -3,7 +3,7 @@
 //! Signatures record field labels and control kinds, including the two special
 //! hint mappings. They deliberately omit current values, tooltips and context
 //! lists; embedding windows remain responsible for their other synchronization.
-//! This module constructs no widgets and preserves the original signature policy.
+//! This module constructs no widgets.
 
 use super::{DropdownSettingKind, Field, FieldHint, SettingsDescription, TextSettingKind, Value};
 

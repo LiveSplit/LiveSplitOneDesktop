@@ -164,7 +164,7 @@ pub trait Application {
     fn on_background_ready(&mut self, _executor: crate::BackgroundExecutor) {}
 
     /// Receives this runtime's wake target once, after background initialization
-    /// and before any windows open. Bind pre-existing command queues here and
+    /// and before any windows open. Bind already-created command queues here and
     /// notify pending work after releasing their locks. Clones are thread-safe
     /// and remain attached to this loop for late worker notifications.
     fn on_wake_ready(&mut self, _wake: WakeHandle) {}
@@ -233,8 +233,8 @@ pub fn run_application<A: Application + 'static>(
         wake.clone(),
     );
 
-    // Portable startup previously kept its unused local wake through return.
-    // Retain the returned guard in this scope; Windows owns the wake in its worker.
+    // Portable startup has no scheduler worker, so keep the returned wake guard
+    // alive for this whole scope. On Windows the worker owns the wake instead.
     let (frame_wake_scheduler, _retained_scheduler_wake) = start_frame_wake_scheduler(wake);
 
     let runner = Runner::new(

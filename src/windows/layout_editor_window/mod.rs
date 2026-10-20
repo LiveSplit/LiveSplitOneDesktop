@@ -74,7 +74,7 @@ pub(crate) struct LayoutEditorWindow {
     fonts: Option<FontContext>,
     language: LanguageHandle,
     // Row reconstruction must keep the originating appearance owner. The reader
-    // has no callbacks/native resources and preserves the existing drop order.
+    // has no callbacks/native resources, so its drop position does not matter.
     appearance: AppearanceHandle,
 }
 

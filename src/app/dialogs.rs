@@ -1,7 +1,7 @@
 //! Owns the existing message, question and text-prompt window construction helpers.
 //! Workflow decisions and window teardown live elsewhere. UI-thread callers supply
 //! owned content/configuration; owner fallback, key allocation, ownership-map insertion
-//! and final blocker/topmost synchronization retain their original ordering.
+//! and final blocker/topmost synchronization happen in this order.
 
 use livesplit_gui::WindowKey;
 

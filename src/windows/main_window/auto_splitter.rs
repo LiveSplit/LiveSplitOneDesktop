@@ -1,8 +1,8 @@
 //! Owns the existing main-window auto-splitter runtime integration and load lifecycle.
 //! Module preparation stays with the catalog service; editor controls and application
 //! prompts remain outside this module. Only the UI thread adopts a prepared runtime;
-//! unload/activation, persisted settings and background-result publication keep their
-//! original order, including the separately recorded inherited editor Cancel behavior.
+//! unload/activation, persisted settings and background-result publication happen in
+//! this order. (Cancelling the editor does not roll back settings; see todo.md.)
 
 use std::{path::PathBuf, sync::Arc};
 

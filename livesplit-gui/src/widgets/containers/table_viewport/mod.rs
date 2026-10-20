@@ -1,8 +1,8 @@
 //! Owns the table's two-axis viewport, fixed header and Widget routing contract.
 //! Scrollbar geometry lives in the child module; row selection and editor commands
 //! remain outside this panel. Callers keep both children on the UI thread and pass
-//! their existing content width/style; focus visibility is flushed after dispatch
-//! and layout in the original order, without introducing extra steady-state work.
+//! their content width/style; focus visibility is flushed after dispatch and
+//! layout, in that order, without introducing extra steady-state work.
 //! Scrollbars retain the supplied style; fill/divider/border paint uses the supplied
 //! caller's live color callback, independently of scrolling and focus state.
 

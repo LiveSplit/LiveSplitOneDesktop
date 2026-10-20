@@ -1,6 +1,6 @@
 //! Owns the existing filter-localization and explicit-default/reset regressions.
 //! It performs no native dialog or runtime activation. Fixtures exercise pure helper
-//! behavior and serialization; the module path and all assertions remain unchanged.
+//! behavior and serialization; the module path and assertions are shared.
 
 use livesplit_core::{
     Lang, StoredAutoSplitterSettings,

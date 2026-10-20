@@ -36,7 +36,7 @@ pub(crate) struct TextPromptContent {
     input: TextInputHandle<TextPromptFieldChrome>,
 }
 
-// Logical client bounds leave the prompt's input and footer at their original size.
+// Logical client bounds give the prompt's input and footer their intended size.
 const GEOMETRY: DialogGeometry = DialogGeometry {
     initial: LogicalSize::new(420.0, 200.0),
     minimum: LogicalSize::new(380.0, 180.0),

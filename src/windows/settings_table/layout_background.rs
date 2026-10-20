@@ -3,7 +3,7 @@
 //! The row owns visibility and widget composition; embedding windows apply values
 //! and display errors. Callers preserve UI-thread handle access and provide the
 //! current schema value, language and optional image cache explicitly. Image-cache
-//! publication retains its existing order before percentage parsing.
+//! publication happens before percentage parsing.
 
 use super::background::{
     LayoutBackgroundControlValues, LayoutBackgroundPercentageField, LayoutBackgroundSettingKind,

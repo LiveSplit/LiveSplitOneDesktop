@@ -1,7 +1,7 @@
 //! Popup-local redraw and closure requests consumed by the application runner.
 //!
-//! These intents preserve the existing protocol; they neither perform native effects
-//! nor define hierarchy ordering. Callers must apply them at the runner's existing
+//! These intents only describe requests; they neither perform native effects
+//! nor define hierarchy ordering. Callers must apply them at the runner's
 //! command and focus-resolution boundaries.
 
 /// Extent of a requested close, resolved against the runner's live hierarchy.

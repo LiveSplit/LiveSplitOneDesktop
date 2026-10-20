@@ -26,7 +26,7 @@ fn table_styles_preserve_both_palettes_grid_metrics_and_captured_styles() {
             ],
         )
     }
-    // Fixed logical-pixel contract of the original table default, independent of
+    // Fixed logical-pixel contract of the table default, independent of
     // implementation constants. Both explicit choices must work in one process.
     let geometry = [1.0, 8.0, 4.0, 4.0, 4.0, 4.0, 8.0, 4.0, 4.0, 30.0, 300.0];
     let retained = Appearance::Light.table_style();

@@ -164,7 +164,7 @@ fn file_menu(description: FileMenuDescription, lang: Lang) -> PopupMenuEntry {
         FileTarget::Layout => (Label::Layout, &LAYERS_ICON),
     };
     // Each operation contributes one row; the sole divider separates Edit from
-    // the four file operations. This retains the existing submenu allocation.
+    // the four file operations. The capacity covers exactly those entries.
     let mut entries = Vec::with_capacity(FileOperation::ORDER.len() + 1);
     for operation in FileOperation::ORDER {
         let (label, icon) = match operation {

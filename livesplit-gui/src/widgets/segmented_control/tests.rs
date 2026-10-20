@@ -2,7 +2,7 @@
 //!
 //! Independent UI-thread models compare explicit construction with fluent
 //! style replacement. Fixtures own CPU fonts/surfaces, publish no global preferences and
-//! create no native windows. Accessibility and native event policy stay unchanged.
+//! create no native windows. Accessibility and native event policy are not covered here.
 
 use super::*;
 use crate::{FrameRequest, theme::Appearance};

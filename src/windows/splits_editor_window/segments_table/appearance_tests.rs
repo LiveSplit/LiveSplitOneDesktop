@@ -11,7 +11,7 @@ use livesplit_gui::{
     widgets::Widget,
 };
 
-// Accommodate the original fixed header and a small two-axis scroll viewport.
+// Accommodate the fixed header and a small two-axis scroll viewport.
 pub(super) const WIDTH: i32 = 1000;
 const HEIGHT: i32 = 200;
 const PIXEL_BYTES: usize = 4;

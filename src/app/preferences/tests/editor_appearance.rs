@@ -60,7 +60,7 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
     let settings = first.settings_window.as_mut().expect("Settings opened");
     let light = paint(settings, &fonts, Appearance::Light);
 
-    // Paint uses the live preview, while the control's original selection comes
+    // Paint uses the live preview, while the control's opening selection comes
     // from saved config. Invoking the button returns a command without applying it.
     let (tree, paths) = settings
         .accessibility_tree("fixture", &fonts, WIDTH as f32, HEIGHT as f32)
@@ -154,7 +154,7 @@ fn layout_editor(
     appearance: Appearance,
     fonts: &FontContext,
 ) -> LayoutEditorWindow {
-    // Snapshot fixtures keep their original fixed paint input while application
+    // Snapshot fixtures keep their fixed paint input while application
     // preferences change. Live icon publication is exercised separately below.
     layout_editor_with_reader(language, LiveAppearance::new(appearance).reader(), fonts)
 }
@@ -360,7 +360,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         "the real tree exposes its settings children"
     );
     // The first row's dropdown fills its cell, so the union reaches the table's
-    // inset edges. Include the original cell padding for stripes/border, and clip
+    // inset edges. Include the cell padding for stripes/border, and clip
     // at the retained footer rather than letting offscreen rows mask its pixels.
     let table_style = Appearance::Dark.table_style();
     let mut settings_area = settings_bounds

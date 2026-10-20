@@ -19,7 +19,7 @@ use livesplit_gui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
-// Original minimum columns plus one comparison, at the original 30px row height.
+// Minimum columns plus one comparison, at the 30px row height.
 const BOUNDS: Rect = Rect {
     left: 0.0,
     top: 0.0,
@@ -89,7 +89,7 @@ fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
                     row.hovered = hovered;
                     row.even = even;
                     row.row.starts_new_section = section;
-                    // The four original backgrounds define priority independently
+                    // The four backgrounds define priority independently
                     // of parity/section; active and selected share one gradient.
                     let (top, bottom) = match (selection.is_selected_or_active(), hovered, even) {
                         (true, true, _) => (
@@ -115,7 +115,7 @@ fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
                         }
                         if section {
                             let mut paint = Paint::default();
-                            // Original divider alpha on the 0..255 opacity scale.
+                            // Divider alpha on the 0..255 opacity scale.
                             paint.set_color(appearance.text_color().with_a(70));
                             canvas.draw_line((0.0, 0.0), (682.0, 0.0), &paint);
                         }

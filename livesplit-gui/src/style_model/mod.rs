@@ -1,8 +1,9 @@
 //! Style vocabulary shared by appearance policy and concrete controls.
 //!
-//! Per-control modules own only their existing data contracts and pure operations.
+//! Per-control modules own only their data contracts and pure operations.
 //! They must not import theme, widgets, text-input behavior or application/runtime
-//! state. The module stays private; controls re-export the original public paths.
+//! state. The module stays private; controls re-export its types at their public
+//! paths.
 //! Appearance-dependent styles require explicit construction; this vocabulary has
 //! no themed defaults that could select a palette or introduce an upward dependency.
 

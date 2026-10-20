@@ -1,7 +1,7 @@
 //! Catalog-link validation before delegation to the native browser backend.
 //!
 //! URL policy stays with the catalog; platform/browser owns native launching.
-//! Callers retain error handling and receive the unchanged validation/launch result.
+//! Callers retain error handling and receive the validation/launch result as is.
 
 /// Open catalog links as URLs, never as shell command text. In particular a
 /// remote URL containing '&' must not become a second command on Windows.

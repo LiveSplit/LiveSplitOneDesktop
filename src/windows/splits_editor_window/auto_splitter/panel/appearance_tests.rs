@@ -1,7 +1,7 @@
 //! CPU baselines for captured settings labels and disclosure style contracts.
 //!
 //! These fixtures own fonts and bounded raster storage, not runtime bindings or
-//! native tooltips. Independent text widgets retain the original wrapping, font
+//! native tooltips. Independent text widgets keep the expected wrapping, font
 //! hierarchy and top inset; no process preference is published.
 
 use super::*;

@@ -3,8 +3,8 @@
 //! Rows supply text, placeholder, kind and captured appearance; bindings query
 //! changes/validation. Chrome never samples preferences during painting.
 //! This module does not apply settings or create native windows. Handles remain
-//! on the UI thread, and integer parsing/spinning retains its original bounds and
-//! committed-text behavior.
+//! on the UI thread, and integer parsing and spinning respect the
+//! setting's bounds and committed text.
 
 use super::{
     Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInput, TextInputChrome, TextInputHandle,

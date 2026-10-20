@@ -6,7 +6,7 @@
 use crate::window_commands::{MainWindowCommand, MessageDialogKind};
 
 /// Cancellation is `Ok(false)`; an I/O failure carries the already-localized
-/// title and the original diagnostic. Neither result requires another UI event.
+/// title and the underlying diagnostic. Neither result requires another UI event.
 pub(crate) type FileActionResult = Result<bool, FileActionError>;
 
 pub(crate) struct FileActionError {

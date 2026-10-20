@@ -1,8 +1,8 @@
 //! Owns MainWindow's event callbacks and command-independent presentation contract.
 //! Menu, file, timer, hotkey and geometry policies stay in sibling implementations.
-//! The UI thread invokes these callbacks; continuous timer frames, layout/image-cache
-//! ordering, alpha-capable creation, focus suppression and passive resize handling
-//! retain their original behavior on every target.
+//! The UI thread invokes these callbacks, which also own continuous timer frames,
+//! layout/image-cache ordering, alpha-capable creation, focus suppression and
+//! passive resize handling on every target.
 
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,

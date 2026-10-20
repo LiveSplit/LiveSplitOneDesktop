@@ -243,7 +243,7 @@ fn explicit_style_preserves_before_after_descendants_and_placeholder_reorder_pai
     let fonts = FontContext::new(FontMgr::new());
     for appearance in [Appearance::Dark, Appearance::Light] {
         // Moving before the first row, after a group including its child, and
-        // into a placeholder exercise all three original marker shapes.
+        // into a placeholder exercise all three marker shapes.
         for (source, hovered, target) in [(5, 0, 0), (0, 2, 3), (0, 4, 4)] {
             let mut actual = list(true, appearance, false, Some(source));
             let mut reference = list(false, appearance, false, Some(source));

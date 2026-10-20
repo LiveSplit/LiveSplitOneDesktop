@@ -1,7 +1,7 @@
 //! Existing dropdown-setting label and value/index mappings.
 //!
 //! Rows build controls and bindings consume selections; this module owns neither
-//! widget state nor apply workflows. Preserve the existing variant/index order
+//! widget state nor apply workflows. Keep the variant/index order stable
 //! and caller-selected language, including out-of-range and mismatched-value cases.
 
 use super::{

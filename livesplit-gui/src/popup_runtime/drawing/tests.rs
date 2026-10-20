@@ -1,4 +1,4 @@
-//! CPU-raster characterization of the current backend's popup chrome painting.
+//! CPU-raster checks of the current backend's popup chrome painting.
 //!
 //! These tests own small, freshly cleared surfaces and inspect actual production
 //! painting, without fonts, native windows, clipboard, compositor or GPU. Keep each

@@ -1,4 +1,4 @@
-//! Hermetic popup placement, local focus/input and child-identity characterization.
+//! Hermetic popup placement, local focus/input and child-identity tests.
 //!
 //! These tests stop before native parent attachment, window creation and runner
 //! dispatch. Opaque IDs and raw-handle tokens are classification fixtures only:
@@ -230,7 +230,7 @@ fn appkit_handle() -> RawWindowHandle {
 
 fn opened_handles() -> [(Result<RawWindowHandle, HandleError>, bool); 7] {
     // The boolean is the independent contract: only X11 clears initial handoff
-    // suppression. Both documented query errors preserve the existing state.
+    // suppression. Both documented query errors leave the state as it was.
     [
         (Ok(xlib_handle()), true),
         (Ok(xcb_handle()), true),
@@ -482,7 +482,7 @@ fn keyboard_escape_preserves_per_kind_pressed_and_released_updates() {
             }
             Fixture::Tooltip => [NO_EFFECT, NO_EFFECT],
             // The existing color-picker fallback checks Escape independently
-            // of key state. Characterize that difference without changing it.
+            // of key state. Pin that difference.
             #[cfg(target_os = "windows")]
             Fixture::ColorPicker => [CLOSE, CLOSE],
         };

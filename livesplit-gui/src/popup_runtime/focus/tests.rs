@@ -75,7 +75,7 @@ fn owner_click_and_local_focus_do_not_consume_or_rearm_opening_handoff() {
 #[test]
 fn local_blur_fallback_preserves_claimed_closes_and_their_redraws() {
     // Both content redraw bits deliberately start set. An unclaimed local blur
-    // retains the existing plain-close fallback, whereas a close already chosen
+    // keeps the plain-close fallback, whereas a close already chosen
     // by content must retain its redraws and scope without policy replacement.
     for focus in [
         PopupFocus::AwaitingOwnerBlur(PopupFocusPolicy::CloseOnBlur),

@@ -1,7 +1,7 @@
 //! Owns layout-editor presentation queries and typed window-event results.
 //! Controller, synchronization and popup policies stay in sibling implementations.
-//! UI-thread callbacks drain popup actions at their existing entry points; settings
-//! synchronization keeps its original input/render/accessibility order. IME delegation
+//! UI-thread callbacks drain popup actions at their entry points; settings
+//! synchronization runs at the same input/render/accessibility points. IME delegation
 //! and theme refresh remain with the window.
 
 use livesplit_gui::{

@@ -3,7 +3,7 @@
 //! Callers keep binding indices aligned with the supplied description and invoke
 //! handle access on the UI thread. Embedding windows apply returned values and
 //! surface localized errors; this module owns no window workflow. Background-image
-//! extraction retains its existing optional image-cache side effect.
+//! extraction may populate the optional image cache.
 
 use super::background::settings_color_from_color_value;
 use super::font::FontBinding;

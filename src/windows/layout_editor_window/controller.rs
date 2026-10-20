@@ -1,6 +1,6 @@
 //! Owns existing layout-editor action dispatch and non-action update/error routing.
 //! Core mutation details, synchronization and popup implementation remain with their
-//! existing helpers. UI-thread callers preserve selection/tab precedence over setting
+//! own helpers. UI-thread callers preserve selection/tab precedence over setting
 //! extraction; close actions report the same explicit apply/discard commands to the app.
 
 use livesplit_gui::widgets::WidgetUpdate;

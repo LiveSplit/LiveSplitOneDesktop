@@ -1,6 +1,6 @@
 //! Non-Windows application window icons constructed from cached RGBA pixels.
 //!
-//! Each construction retains the original owned-pixel clone required by winit;
+//! Each construction clones the owned pixels, as winit requires;
 //! only decoding is process-cached by the lower app_icon service. No native window
 //! is created, and decoding or icon-validation failure preserves the attributes.
 

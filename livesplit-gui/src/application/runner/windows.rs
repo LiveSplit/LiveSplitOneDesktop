@@ -1,6 +1,6 @@
 //! Ordinary-window creation, modal policy, input and application-state synchronization.
 //!
-//! The runner owns storage and calls application hooks in the original order. This
+//! The runner owns storage and calls application hooks in a fixed order. This
 //! module does not implement presentation or popup content. Native handles and Rc
 //! windows stay on the UI thread; native ownership, alpha capability and modality
 //! policy delegate through the lower window facade without changing call order.

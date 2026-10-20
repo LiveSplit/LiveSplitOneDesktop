@@ -1,7 +1,7 @@
 //! Portable no-op deadline scheduler, without a native worker or wake ownership.
 //!
 //! The runner owns deadline selection and still supplies winit's WaitUntil. This
-//! type owns no resources or callbacks; callers preserve the existing control-flow
+//! type owns no resources or callbacks; callers keep winit's control flow
 //! and fallback timing rather than adding a second wake source.
 
 use std::time::Instant;
@@ -12,10 +12,10 @@ use crate::wake::WakeHandle;
 #[derive(Default)]
 pub(crate) struct FrameWakeScheduler;
 
-/// Keep the unused wake in the caller's original startup scope, without a worker.
+/// Keep the unused wake alive in the caller's startup scope, without a worker.
 ///
-/// The returned guard must live until the startup function returns, as its former
-/// local wake did. Dropping a common constructor argument here would shorten the
+/// The returned guard must live until the startup function returns. Dropping a
+/// common constructor argument here would shorten the
 /// originating proxy's lifetime even though the scheduler itself needs no wake.
 pub(crate) fn start_frame_wake_scheduler(
     wake: WakeHandle,

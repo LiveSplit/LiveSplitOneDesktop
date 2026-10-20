@@ -1,7 +1,7 @@
 //! Header text snapshots and live background without replacing comparison state.
 //!
 //! The header owns its ordinary drag/menu state. These CPU cases never dispatch
-//! native clicks or publish a popup; local reference text uses original metrics
+//! native clicks or publish a popup; local reference text uses the expected metrics
 //! independently of the production header factories.
 
 use super::super::appearance_tests::{assert_color, draw, layout, rasterize};
@@ -10,7 +10,7 @@ use crate::localization::LiveLanguage;
 use livesplit_gui::{skia_safe::FontMgr, theme::LiveAppearance};
 
 // Minimum width of five fixed headings plus one flexible name and two comparisons.
-// Using that width keeps the original comparison hit-test coordinates unambiguous.
+// Using that width keeps the comparison hit-test coordinates unambiguous.
 const HEADER_WIDTH: f32 = 52.0 + 180.0 + 110.0 * 3.0 + 120.0 * 2.0;
 const HEADER_HEIGHT: f32 = 32.0;
 const COMPARISONS: [&str; 2] = ["  authored.比較 <tag>  ", "second.comparison"];

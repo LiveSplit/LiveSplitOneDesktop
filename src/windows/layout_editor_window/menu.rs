@@ -1,7 +1,7 @@
 //! Owns the Add Component menu's existing IDs, entries, component creation and popup.
 //! Widget layout and ordinary editor actions stay elsewhere. Callers publish/drain
 //! menus on the UI thread; custom-variable IDs refer to the names captured when the
-//! menu was rebuilt, and additions retain the existing dirty/selection/rebuild order.
+//! menu was rebuilt, and additions follow a fixed dirty/selection/rebuild order.
 
 use livesplit_core::{Lang, component, layout::LayoutDirection};
 use livesplit_gui::{

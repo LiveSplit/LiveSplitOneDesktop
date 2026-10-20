@@ -27,7 +27,7 @@ fn bounds() -> Rect {
 fn style(appearance: Appearance) -> ColorPickerStyle {
     let mut style = appearance.color_picker_style();
     // Logical-pixel button/checker/popup metrics distinguish supplied snapshots
-    // from defaults while preserving the control's original rendering behavior.
+    // from defaults while keeping the control's rendering behavior.
     style.button_width = BUTTON_WIDTH;
     style.button_height = BUTTON_HEIGHT;
     style.button_border_radius = 7.0;

@@ -367,7 +367,7 @@ mod tests {
     }
 
     fn assert_key_style(actual: &TextInputStyle, appearance: Appearance) {
-        // Compare the full original factory contract, not only the visible fill:
+        // Compare the full factory contract, not only the visible fill:
         // secret selection, focused/invalid colors and every layout field matter.
         let expected = appearance.text_input_style(FONT_SIZE_CONTROL);
         let metrics = |style: &TextInputStyle| {

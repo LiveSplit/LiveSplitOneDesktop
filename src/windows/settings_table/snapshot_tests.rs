@@ -298,7 +298,7 @@ fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
                 assert_eq!(style.colors.placeholder, expected.colors.placeholder);
                 assert_eq!(style.label_font_size, FONT_SIZE_HIDDEN);
                 assert_eq!(style.text_font_size, FONT_SIZE_CONTROL);
-                // Original logical-pixel padding and numeric end alignment.
+                // Expected logical-pixel padding and numeric end alignment.
                 assert_eq!((style.padding_x, style.padding_y), (10.0, 4.0));
                 assert!(
                     style.single_line_text_align

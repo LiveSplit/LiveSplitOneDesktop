@@ -80,7 +80,7 @@ pub(super) fn build_optional_string_row<Message: Clone + 'static>(
 
 // Both optional text kinds use the same widget nesting and visibility boundary.
 // Retain the text child when hidden so drafts, numeric chrome and focus traversal
-// still follow the original row rather than recreating controls on each toggle.
+// stay with the same row rather than recreating controls on each toggle.
 fn build_optional_text_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     control: OptionalTextBinding,

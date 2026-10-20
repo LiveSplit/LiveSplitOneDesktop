@@ -362,7 +362,7 @@ impl MenuPopup {
                     .unwrap_or(button),
             });
             let changed = self.set_keyboard_selection(next);
-            // Keep the existing tooltip at a clamped edge. Repeated arrow keys
+            // Keep the open tooltip at a clamped edge. Repeated arrow keys
             // must not destroy/recreate a native window for an unchanged target.
             let tooltip_changed = self.sync_tooltip();
             return PopupUpdate::from(changed || tooltip_changed);

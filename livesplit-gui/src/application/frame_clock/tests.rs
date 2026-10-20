@@ -16,7 +16,7 @@ const STEP: Duration = Duration::from_secs(1);
 // Independent oracle for the established 60 Hz software fallback.
 const EXPECTED_SOFTWARE_INTERVAL: Duration = Duration::from_nanos(16_666_666);
 // Existing caret calculations use f32 seconds. Permit sub-microsecond conversion
-// rounding while requiring the original visible/hidden phases and future wakes.
+// rounding while requiring the expected visible/hidden phases and future wakes.
 const CARET_ROUNDING: Duration = Duration::from_micros(1);
 
 #[test]

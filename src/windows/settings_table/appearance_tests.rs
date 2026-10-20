@@ -17,7 +17,7 @@ pub(super) const HEIGHT: i32 = 300;
 // Packed RGBA readback excludes native N32 byte order and row padding.
 const PIXEL_BYTES: usize = 4;
 const ROW_BYTES: usize = WIDTH as usize * PIXEL_BYTES;
-// The fixed rectangle leaves transparent space around the original compact chrome.
+// The fixed rectangle leaves transparent space around the compact chrome.
 const BUTTON_RECT: Rect = Rect {
     left: 4.0,
     top: 4.0,
@@ -55,7 +55,7 @@ pub(super) fn paint(widget: &mut impl Widget<()>, fonts: &FontContext, rect: Rec
 }
 
 fn reference_style(appearance: Appearance, image: bool) -> ButtonStyle {
-    // Preserve the pre-existing compact-control metrics in logical pixels. The
+    // Expected compact-control metrics in logical pixels. The
     // pure palette supplies all other fields, independently of any live reader.
     let mut style = appearance.dialog_button_style();
     style.min_width = if image { 150.0 } else { 132.0 };

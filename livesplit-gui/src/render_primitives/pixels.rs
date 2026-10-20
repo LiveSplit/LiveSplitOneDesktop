@@ -4,7 +4,7 @@
 //! surface capability or display-protocol detection. The presenter selects the
 //! policy and supplies its exclusively borrowed, Skia-painted buffer before
 //! notifying/presenting it. Opaque changes only alpha; it does not unpremultiply
-//! RGB. Little-endian Preserve retains the existing no-traversal fast path.
+//! RGB. On little-endian hosts, Preserve skips the pixel traversal.
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PixelAlpha {

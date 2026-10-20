@@ -2,7 +2,7 @@
 //! Layout and runtime publication stay outside this module. Callers match widgets
 //! by key, replace bindings when the kind changes, and keep all handles on the UI
 //! thread. New bindings receive resolved language for application placeholders;
-//! module-authored descriptions and defaults retain their original meaning.
+//! module-authored descriptions and defaults are shown as authored.
 //! Text styles capture the supplied appearance only for new bindings; in-place
 //! synchronization retains existing models and their editing history.
 

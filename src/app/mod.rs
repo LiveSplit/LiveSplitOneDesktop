@@ -1,5 +1,5 @@
 //! Owns application storage, construction and the public startup entry point.
-//! Private child impls retain the existing preference, workflow, command, window
+//! Private child impls own the preference, workflow, command, window
 //! and framework-adapter responsibilities. Callers run this shell on the UI thread;
 //! dependency wiring, field/drop order and the explicit logical ownership maps
 //! determine startup, close ordering and propagation between live windows.
