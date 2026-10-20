@@ -86,174 +86,184 @@ impl MenuPopup {
             ));
         }
 
-        for (index, entry) in self.request.entries.iter().enumerate() {
-            let item_rect = self.item_rect(index, width);
+        for index in 0..self.request.entries.len() {
+            self.render_entry(canvas, fonts, index, width, appearance, has_icons)?;
+        }
 
-            match entry {
-                PopupMenuEntry::Header { label } => {
-                    let paragraph = build_paragraph(
-                        fonts,
-                        label,
-                        15.0,
-                        theme::FONT_FAMILIES,
-                        appearance.text_color(),
-                        (width - 28.0).max(1.0),
-                    );
-                    let text_y =
-                        item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
-                    let text_x = ((width - paragraph.longest_line()) * 0.5).max(14.0);
-                    paragraph.paint(canvas, Point::new(text_x, text_y));
-                }
+        Ok(())
+    }
 
-                PopupMenuEntry::Toggle {
-                    left_label,
-                    right_label,
-                    selected_right,
-                    ..
-                } => {
-                    let highlight = if self.hovered_index == Some(index) {
-                        self.toggle_side_at(index, self.cursor_position)
-                            .map(ControlHighlight::Pointer)
+    // Control storage is prepared once before rows paint. Each row borrows its
+    // entry directly so rendering does not copy the menu model or its labels.
+    fn render_entry(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        index: usize,
+        width: f32,
+        appearance: theme::Appearance,
+        has_icons: bool,
+    ) -> GuiResult<()> {
+        let entry = &self.request.entries[index];
+        let item_rect = self.item_rect(index, width);
+
+        match entry {
+            PopupMenuEntry::Header { label } => {
+                let paragraph = build_paragraph(
+                    fonts,
+                    label,
+                    15.0,
+                    theme::FONT_FAMILIES,
+                    appearance.text_color(),
+                    (width - 28.0).max(1.0),
+                );
+                let text_y =
+                    item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
+                let text_x = ((width - paragraph.longest_line()) * 0.5).max(14.0);
+                paragraph.paint(canvas, Point::new(text_x, text_y));
+            }
+
+            PopupMenuEntry::Toggle {
+                left_label,
+                right_label,
+                selected_right,
+                ..
+            } => {
+                let highlight = if self.hovered_index == Some(index) {
+                    self.toggle_side_at(index, self.cursor_position)
+                        .map(ControlHighlight::Pointer)
+                } else {
+                    self.keyboard_toggle_side(index)
+                        .map(ControlHighlight::Keyboard)
+                };
+
+                draw_menu_toggle(
+                    canvas,
+                    fonts,
+                    item_rect,
+                    [left_label, right_label],
+                    *selected_right,
+                    highlight,
+                    &appearance.segmented_control_style(),
+                );
+            }
+            PopupMenuEntry::ButtonGrid { columns, buttons } => {
+                let highlight = if self.hovered_index == Some(index) {
+                    self.action_grid_button_at(index, self.cursor_position)
+                        .map(ControlHighlight::Pointer)
+                } else {
+                    self.keyboard_grid_button(index)
+                        .map(ControlHighlight::Keyboard)
+                };
+                draw_menu_button_grid(
+                    canvas,
+                    fonts,
+                    item_rect,
+                    *columns,
+                    buttons,
+                    highlight,
+                    &mut self
+                        .grid_controls
+                        .as_mut()
+                        .expect("menu controls are initialized before painting rows")
+                        .rows[index],
+                )?;
+            }
+            PopupMenuEntry::Separator => {
+                let mut line = Paint::default();
+                line.set_anti_alias(true);
+                line.set_color(appearance.border_color());
+                line.set_stroke_width(1.0);
+                canvas.draw_line(
+                    Point::new(14.0, item_rect.center_y()),
+                    Point::new((width - 14.0).max(14.0), item_rect.center_y()),
+                    &line,
+                );
+            }
+
+            PopupMenuEntry::Action {
+                label,
+                enabled,
+                active,
+                ..
+            }
+            | PopupMenuEntry::Submenu {
+                label,
+                enabled,
+                active,
+                ..
+            } => {
+                let highlighted = *enabled
+                    && (self.hovered_index == Some(index)
+                        || (self.hovered_index.is_none() && self.keyboard_index() == Some(index)));
+
+                if *active {
+                    let (top, bottom) = if highlighted {
+                        (
+                            appearance.selected_row_hover_top_color(),
+                            appearance.selected_row_hover_bottom_color(),
+                        )
                     } else {
-                        self.keyboard_toggle_side(index)
-                            .map(ControlHighlight::Keyboard)
+                        (
+                            appearance.selected_row_top_color(),
+                            appearance.selected_row_bottom_color(),
+                        )
                     };
 
-                    draw_menu_toggle(
-                        canvas,
-                        fonts,
-                        item_rect,
-                        [left_label, right_label],
-                        *selected_right,
-                        highlight,
-                        &appearance.segmented_control_style(),
-                    );
-                }
-                PopupMenuEntry::ButtonGrid { columns, buttons } => {
-                    let highlight = if self.hovered_index == Some(index) {
-                        self.action_grid_button_at(index, self.cursor_position)
-                            .map(ControlHighlight::Pointer)
-                    } else {
-                        self.keyboard_grid_button(index)
-                            .map(ControlHighlight::Keyboard)
-                    };
-                    draw_menu_button_grid(
-                        canvas,
-                        fonts,
-                        item_rect,
-                        *columns,
-                        buttons,
-                        highlight,
-                        &mut self
-                            .grid_controls
-                            .as_mut()
-                            .expect("menu controls are initialized before painting rows")
-                            .rows[index],
-                    )?;
-                }
-                PopupMenuEntry::Separator => {
-                    let mut line = Paint::default();
-                    line.set_anti_alias(true);
-                    line.set_color(appearance.border_color());
-                    line.set_stroke_width(1.0);
-                    canvas.draw_line(
-                        Point::new(14.0, item_rect.center_y()),
-                        Point::new((width - 14.0).max(14.0), item_rect.center_y()),
-                        &line,
-                    );
+                    draw_vertical_gradient_rect(canvas, item_rect, top, bottom);
+                } else if self.hovered_index == Some(index) && *enabled {
+                    let mut hover_fill = Paint::default();
+                    hover_fill.set_anti_alias(true);
+                    hover_fill.set_color(appearance.hover_row_color());
+                    canvas.draw_rect(item_rect, &hover_fill);
+                } else if self.hovered_index.is_none()
+                    && self.keyboard_index() == Some(index)
+                    && *enabled
+                {
+                    let mut active_fill = Paint::default();
+                    active_fill.set_anti_alias(true);
+                    active_fill.set_color(appearance.selected_row_top_color());
+                    canvas.draw_rect(item_rect, &active_fill);
                 }
 
-                PopupMenuEntry::Action {
-                    label,
-                    enabled,
-                    active,
-                    ..
-                }
-                | PopupMenuEntry::Submenu {
-                    label,
-                    enabled,
-                    active,
-                    ..
-                } => {
-                    let highlighted = *enabled
-                        && (self.hovered_index == Some(index)
-                            || (self.hovered_index.is_none()
-                                && self.keyboard_index() == Some(index)));
-
+                let text_color = if *enabled {
                     if *active {
-                        let (top, bottom) = if highlighted {
-                            (
-                                appearance.selected_row_hover_top_color(),
-                                appearance.selected_row_hover_bottom_color(),
-                            )
-                        } else {
-                            (
-                                appearance.selected_row_top_color(),
-                                appearance.selected_row_bottom_color(),
-                            )
-                        };
-
-                        draw_vertical_gradient_rect(canvas, item_rect, top, bottom);
-                    } else if self.hovered_index == Some(index) && *enabled {
-                        let mut hover_fill = Paint::default();
-                        hover_fill.set_anti_alias(true);
-                        hover_fill.set_color(appearance.hover_row_color());
-                        canvas.draw_rect(item_rect, &hover_fill);
-                    } else if self.hovered_index.is_none()
-                        && self.keyboard_index() == Some(index)
-                        && *enabled
-                    {
-                        let mut active_fill = Paint::default();
-                        active_fill.set_anti_alias(true);
-                        active_fill.set_color(appearance.selected_row_top_color());
-                        canvas.draw_rect(item_rect, &active_fill);
-                    }
-
-                    let text_color = if *enabled {
-                        if *active {
-                            appearance.selected_text_color()
-                        } else {
-                            appearance.text_color()
-                        }
+                        appearance.selected_text_color()
                     } else {
-                        appearance.muted_text_color()
-                    };
-
-                    let text_x = if has_icons { 42.0 } else { 14.0 };
-                    let has_chevron = matches!(entry, PopupMenuEntry::Submenu { .. });
-                    let indicator_width: f32 = if entry.dirty() { 14.0 } else { 0.0 };
-                    let text_width = (width - text_x - if has_chevron { 28.0 } else { 14.0 })
-                        - indicator_width.max(1.0);
-
-                    let paragraph = build_paragraph(
-                        fonts,
-                        label,
-                        14.0,
-                        theme::FONT_FAMILIES,
-                        text_color,
-                        text_width,
-                    );
-                    let text_y =
-                        item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
-                    paragraph.paint(canvas, Point::new(text_x, text_y));
-
-                    if let Some(icon) = entry.icon() {
-                        draw_menu_icon(canvas, fonts, item_rect, icon, text_color)?;
+                        appearance.text_color()
                     }
+                } else {
+                    appearance.muted_text_color()
+                };
 
-                    if entry.dirty() {
-                        draw_menu_dirty_indicator(
-                            canvas,
-                            item_rect,
-                            width,
-                            has_chevron,
-                            text_color,
-                        );
-                    }
+                let text_x = if has_icons { 42.0 } else { 14.0 };
+                let has_chevron = matches!(entry, PopupMenuEntry::Submenu { .. });
+                let indicator_width: f32 = if entry.dirty() { 14.0 } else { 0.0 };
+                let text_width = (width - text_x - if has_chevron { 28.0 } else { 14.0 })
+                    - indicator_width.max(1.0);
 
-                    if has_chevron {
-                        draw_menu_chevron(canvas, item_rect, width, text_color);
-                    }
+                let paragraph = build_paragraph(
+                    fonts,
+                    label,
+                    14.0,
+                    theme::FONT_FAMILIES,
+                    text_color,
+                    text_width,
+                );
+                let text_y =
+                    item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
+                paragraph.paint(canvas, Point::new(text_x, text_y));
+
+                if let Some(icon) = entry.icon() {
+                    draw_menu_icon(canvas, fonts, item_rect, icon, text_color)?;
+                }
+
+                if entry.dirty() {
+                    draw_menu_dirty_indicator(canvas, item_rect, width, has_chevron, text_color);
+                }
+
+                if has_chevron {
+                    draw_menu_chevron(canvas, item_rect, width, text_color);
                 }
             }
         }

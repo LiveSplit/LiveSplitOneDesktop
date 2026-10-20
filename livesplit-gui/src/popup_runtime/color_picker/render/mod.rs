@@ -19,6 +19,7 @@ use crate::{
         },
     },
     theme::{Appearance, FONT_FAMILIES},
+    widgets::ColorPickerStyle,
 };
 use skia_safe::{
     Canvas, Color, Paint, Point, RRect, Rect, Size,
@@ -44,7 +45,6 @@ impl ColorPickerPopup {
         let geometry = ColorPickerGeometry::new(style, self.request.logical_width as f32, mode);
         let color = self.current_color();
         let (h, s, v) = rgb_to_hsv(color);
-        let (hue_r, hue_g, hue_b) = hsv_to_rgb(h, 1.0, 1.0);
 
         canvas.clear(Color::TRANSPARENT);
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
@@ -75,80 +75,19 @@ impl ColorPickerPopup {
             true,
         );
 
-        let gradient_rect = geometry.gradient_rect(width, height);
-        let mut hue_fill = Paint::default();
-        hue_fill.set_anti_alias(true);
-        hue_fill.set_color(ColorValue::new(hue_r, hue_g, hue_b, 1.0).to_skia_color());
-        canvas.draw_rect(gradient_rect, &hue_fill);
-        draw_horizontal_alpha_gradient(canvas, gradient_rect, Color::WHITE, 1.0, 0.0);
-        draw_vertical_alpha_gradient(canvas, gradient_rect, Color::BLACK, 0.0, 1.0);
-
-        let cursor_center = Point::new(
-            gradient_rect.left + s * gradient_rect.width(),
-            gradient_rect.top + (1.0 - v) * gradient_rect.height(),
+        draw_saturation_value(
+            canvas,
+            geometry.gradient_rect(width, height),
+            (h, s, v),
+            colors.cursor_outline,
         );
-        let mut cursor_outer = Paint::default();
-        cursor_outer.set_anti_alias(true);
-        cursor_outer.set_style(Style::Stroke);
-        cursor_outer.set_stroke_width(2.0);
-        cursor_outer.set_color(colors.cursor_outline);
-        canvas.draw_circle(cursor_center, 6.0, &cursor_outer);
-        let mut cursor_inner = Paint::default();
-        cursor_inner.set_anti_alias(true);
-        cursor_inner.set_style(Style::Stroke);
-        cursor_inner.set_stroke_width(1.0);
-        cursor_inner.set_color(Color::WHITE);
-        canvas.draw_circle(cursor_center, 5.0, &cursor_inner);
 
         let divider1_y = geometry.divider1_y(width, height);
         draw_divider(canvas, width, divider1_y, colors.popup_border);
 
-        let preview_rect = geometry.preview_rect(height);
-        draw_checkerboard_oval(
-            canvas,
-            preview_rect,
-            style.checker_size,
-            colors.checker_light,
-            colors.checker_dark,
-        );
-        let mut preview_fill = Paint::default();
-        preview_fill.set_anti_alias(true);
-        preview_fill.set_color(color.to_skia_color());
-        canvas.draw_oval(preview_rect, &preview_fill);
-        let mut preview_border = Paint::default();
-        preview_border.set_anti_alias(true);
-        preview_border.set_style(Style::Stroke);
-        preview_border.set_stroke_width(1.0);
-        preview_border.set_color(colors.popup_border);
-        canvas.draw_oval(preview_rect, &preview_border);
+        draw_color_preview(canvas, geometry.preview_rect(height), color, style);
 
-        let hue_rect = geometry.hue_rect(width, height);
-        draw_hue_slider(canvas, hue_rect);
-        draw_slider_knob(
-            canvas,
-            Point::new(slider_value_to_x(hue_rect, h / 360.0), hue_rect.center_y()),
-            colors.slider_knob,
-            colors.slider_knob_border,
-        );
-
-        let alpha_rect = geometry.alpha_rect(width, height);
-        draw_checkerboard_rounded(
-            canvas,
-            alpha_rect,
-            style.checker_size,
-            colors.checker_light,
-            colors.checker_dark,
-        );
-        draw_alpha_color_slider(canvas, alpha_rect, color);
-        draw_slider_knob(
-            canvas,
-            Point::new(
-                slider_value_to_x(alpha_rect, color.a),
-                alpha_rect.center_y(),
-            ),
-            colors.slider_knob,
-            colors.slider_knob_border,
-        );
+        draw_color_sliders(canvas, &geometry, Size::new(width, height), color, h);
 
         self.inputs.draw(
             canvas,
@@ -191,36 +130,155 @@ impl ColorPickerPopup {
         let divider2_y = geometry.divider2_y(width, height);
         draw_divider(canvas, width, divider2_y, colors.popup_border);
 
-        for (index, swatch) in PREDEFINED_COLORS.iter().enumerate() {
-            let rect = geometry.swatch_rect(index, width, height);
-            draw_checkerboard_oval(
-                canvas,
-                rect,
-                style.checker_size * 0.5,
-                colors.checker_light,
-                colors.checker_dark,
-            );
-            let mut swatch_fill = Paint::default();
-            swatch_fill.set_anti_alias(true);
-            swatch_fill.set_color(swatch.to_skia_color());
-            canvas.draw_oval(rect, &swatch_fill);
-            let mut swatch_border = Paint::default();
-            swatch_border.set_anti_alias(true);
-            swatch_border.set_style(Style::Stroke);
-            swatch_border.set_stroke_width(if self.hovered_swatch == Some(index) {
-                2.0
-            } else {
-                1.0
-            });
-            swatch_border.set_color(if self.hovered_swatch == Some(index) {
-                colors.input_focus_border
-            } else {
-                colors.popup_border
-            });
-            canvas.draw_oval(rect, &swatch_border);
-        }
+        draw_swatches(
+            canvas,
+            &geometry,
+            Size::new(width, height),
+            self.hovered_swatch,
+        );
 
         Ok(())
+    }
+}
+
+fn draw_saturation_value(
+    canvas: &Canvas,
+    gradient_rect: Rect,
+    hsv: (f32, f32, f32),
+    cursor_outline: Color,
+) {
+    let (h, s, v) = hsv;
+    let (hue_r, hue_g, hue_b) = hsv_to_rgb(h, 1.0, 1.0);
+
+    let mut hue_fill = Paint::default();
+    hue_fill.set_anti_alias(true);
+    hue_fill.set_color(ColorValue::new(hue_r, hue_g, hue_b, 1.0).to_skia_color());
+    canvas.draw_rect(gradient_rect, &hue_fill);
+    draw_horizontal_alpha_gradient(canvas, gradient_rect, Color::WHITE, 1.0, 0.0);
+    draw_vertical_alpha_gradient(canvas, gradient_rect, Color::BLACK, 0.0, 1.0);
+
+    let cursor_center = Point::new(
+        gradient_rect.left + s * gradient_rect.width(),
+        gradient_rect.top + (1.0 - v) * gradient_rect.height(),
+    );
+    let mut cursor_outer = Paint::default();
+    cursor_outer.set_anti_alias(true);
+    cursor_outer.set_style(Style::Stroke);
+    cursor_outer.set_stroke_width(2.0);
+    cursor_outer.set_color(cursor_outline);
+    canvas.draw_circle(cursor_center, 6.0, &cursor_outer);
+    let mut cursor_inner = Paint::default();
+    cursor_inner.set_anti_alias(true);
+    cursor_inner.set_style(Style::Stroke);
+    cursor_inner.set_stroke_width(1.0);
+    cursor_inner.set_color(Color::WHITE);
+    canvas.draw_circle(cursor_center, 5.0, &cursor_inner);
+}
+
+fn draw_color_preview(
+    canvas: &Canvas,
+    preview_rect: Rect,
+    color: ColorValue,
+    style: &ColorPickerStyle,
+) {
+    let colors = &style.colors;
+
+    draw_checkerboard_oval(
+        canvas,
+        preview_rect,
+        style.checker_size,
+        colors.checker_light,
+        colors.checker_dark,
+    );
+    let mut preview_fill = Paint::default();
+    preview_fill.set_anti_alias(true);
+    preview_fill.set_color(color.to_skia_color());
+    canvas.draw_oval(preview_rect, &preview_fill);
+    let mut preview_border = Paint::default();
+    preview_border.set_anti_alias(true);
+    preview_border.set_style(Style::Stroke);
+    preview_border.set_stroke_width(1.0);
+    preview_border.set_color(colors.popup_border);
+    canvas.draw_oval(preview_rect, &preview_border);
+}
+
+fn draw_color_sliders(
+    canvas: &Canvas,
+    geometry: &ColorPickerGeometry<'_>,
+    size: Size,
+    color: ColorValue,
+    h: f32,
+) {
+    let style = geometry.style;
+    let colors = &style.colors;
+    let Size { width, height } = size;
+
+    let hue_rect = geometry.hue_rect(width, height);
+    draw_hue_slider(canvas, hue_rect);
+    draw_slider_knob(
+        canvas,
+        Point::new(slider_value_to_x(hue_rect, h / 360.0), hue_rect.center_y()),
+        colors.slider_knob,
+        colors.slider_knob_border,
+    );
+
+    let alpha_rect = geometry.alpha_rect(width, height);
+    draw_checkerboard_rounded(
+        canvas,
+        alpha_rect,
+        style.checker_size,
+        colors.checker_light,
+        colors.checker_dark,
+    );
+    draw_alpha_color_slider(canvas, alpha_rect, color);
+    draw_slider_knob(
+        canvas,
+        Point::new(
+            slider_value_to_x(alpha_rect, color.a),
+            alpha_rect.center_y(),
+        ),
+        colors.slider_knob,
+        colors.slider_knob_border,
+    );
+}
+
+fn draw_swatches(
+    canvas: &Canvas,
+    geometry: &ColorPickerGeometry<'_>,
+    size: Size,
+    hovered_swatch: Option<usize>,
+) {
+    let style = geometry.style;
+    let colors = &style.colors;
+    let Size { width, height } = size;
+
+    for (index, swatch) in PREDEFINED_COLORS.iter().enumerate() {
+        let rect = geometry.swatch_rect(index, width, height);
+        draw_checkerboard_oval(
+            canvas,
+            rect,
+            style.checker_size * 0.5,
+            colors.checker_light,
+            colors.checker_dark,
+        );
+        let mut swatch_fill = Paint::default();
+        swatch_fill.set_anti_alias(true);
+        swatch_fill.set_color(swatch.to_skia_color());
+        canvas.draw_oval(rect, &swatch_fill);
+        let mut swatch_border = Paint::default();
+        swatch_border.set_anti_alias(true);
+        swatch_border.set_style(Style::Stroke);
+        swatch_border.set_stroke_width(if hovered_swatch == Some(index) {
+            2.0
+        } else {
+            1.0
+        });
+        swatch_border.set_color(if hovered_swatch == Some(index) {
+            colors.input_focus_border
+        } else {
+            colors.popup_border
+        });
+        canvas.draw_oval(rect, &swatch_border);
     }
 }
 
