@@ -9,6 +9,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    diagnostics,
     drawing::{draw_checkerboard, draw_round_rect_stroke},
     platform::popup::{PopupHandle, popup_owner},
     popup_runtime::PopupSourceId,
@@ -245,7 +246,9 @@ impl<Message> Widget<Message> for ColorPicker {
                             window.id(),
                             request,
                         ) {
-                            eprintln!("Failed to request color picker: {error}");
+                            diagnostics::report(format_args!(
+                                "Failed to request color picker: {error}"
+                            ));
                             return Update::redraw_if(changed);
                         }
 

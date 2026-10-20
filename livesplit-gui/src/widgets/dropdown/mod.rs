@@ -8,6 +8,7 @@ pub use crate::style_model::{DropdownColors, DropdownStyle};
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    diagnostics,
     drawing::draw_round_rect_stroke,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::popup::{PopupHandle, popup_owner},
@@ -299,7 +300,9 @@ impl<Message> Widget<Message> for Dropdown {
                             window.id(),
                             request,
                         ) {
-                            eprintln!("Failed to request dropdown: {error}");
+                            diagnostics::report(format_args!(
+                                "Failed to request dropdown: {error}"
+                            ));
                             return Update::redraw_if(changed);
                         }
 
@@ -393,7 +396,7 @@ impl<Message> Widget<Message> for Dropdown {
                 self.pressed = false;
 
                 if let Err(error) = self.popups.request_popup_close(&self.popup_source_id) {
-                    eprintln!("Failed to request dropdown close: {error}");
+                    diagnostics::report(format_args!("Failed to request dropdown close: {error}"));
                 }
 
                 Update::redraw_if(changed)

@@ -7,6 +7,7 @@
 //! within the parent widget's UI-thread model.
 
 use crate::{
+    diagnostics,
     text_input::TextInputSuggestion,
     widgets::{
         PopupMenuActionMap, PopupMenuEntry, open_popup_menu,
@@ -227,7 +228,9 @@ where
                 .popups
                 .request_popup_close(&self.suggestion_menu_source_id)
             {
-                eprintln!("Failed to request suggestion menu close: {error}");
+                diagnostics::report(format_args!(
+                    "Failed to request suggestion menu close: {error}"
+                ));
             }
 
             self.suggestion_popup_visible = false;

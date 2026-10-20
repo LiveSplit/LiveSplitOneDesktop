@@ -11,6 +11,7 @@ use crate::{
         Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
         content_dispatch, window_registry::WindowRegistry,
     },
+    diagnostics,
     rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
     theme::AppearanceHandle,
@@ -76,7 +77,7 @@ impl<A: Application> Runner<A> {
     }
 
     fn handle_error(&self, event_loop: &dyn ActiveEventLoop, error: Box<dyn Error>) {
-        eprintln!("{error}");
+        diagnostics::report(format_args!("{error}"));
         event_loop.exit();
     }
 }

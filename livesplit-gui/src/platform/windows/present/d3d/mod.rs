@@ -5,7 +5,7 @@
 //! each short-lived popup. There is no GPU readback in the presentation path.
 
 use crate::{
-    GuiResult,
+    GuiResult, diagnostics,
     platform::windows::{
         self,
         present::{frame_wait::FrameWaiter, styles},
@@ -104,7 +104,10 @@ impl Device {
 
             if unsafe { D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device) }.is_ok() {
                 let name = String::from_utf16_lossy(&description.Description);
-                eprintln!("[rendering] D3D12 adapter: {}", name.trim_end_matches('\0'));
+                diagnostics::report(format_args!(
+                    "[rendering] D3D12 adapter: {}",
+                    name.trim_end_matches('\0')
+                ));
                 selected = Some((adapter, device.unwrap()));
                 break;
             }
@@ -420,7 +423,7 @@ impl Drop for Presenter {
         }
 
         if let Err(error) = device.wait_idle() {
-            eprintln!("[rendering] GPU teardown: {error}");
+            diagnostics::report(format_args!("[rendering] GPU teardown: {error}"));
             // Once the device is unusable, prevent Skia from sending more work
             // while destroying wrappers. Other windows will fall back on present.
             device.context.abandon();

@@ -4,6 +4,7 @@
 //! Catalog lookup/downloads stay outside that admission, and callers own adoption.
 //! Failures retain domain kinds; UI consumers localize them when presenting results.
 
+use livesplit_gui::diagnostics;
 mod preparation;
 use crate::timer_command_sink::{MainWindowCommandBlocker, MainWindowCommandSink};
 use livesplit_core::auto_splitting::{
@@ -182,13 +183,15 @@ fn cache_catalog(path: &Path, fresh: Result<Catalog, Error>) -> Result<Catalog, 
         Ok(catalog) => {
             // A read-only cache must not hide a valid online result.
             if let Err(error) = atomic_write(path, catalog.source.as_bytes()) {
-                eprintln!("Auto splitter catalog cache: {error}");
+                diagnostics::report(format_args!("Auto splitter catalog cache: {error}"));
             }
 
             Ok(catalog)
         }
         Err(error) => {
-            eprintln!("Auto splitter catalog refresh failed; trying cached list: {error}");
+            diagnostics::report(format_args!(
+                "Auto splitter catalog refresh failed; trying cached list: {error}"
+            ));
             fs::read_to_string(path)
                 .ok()
                 .and_then(|source| Catalog::parse(source).ok())
@@ -339,7 +342,9 @@ fn update_and_prepare(
             let error = CatalogError::from_box(error);
 
             if previous.is_some() {
-                eprintln!("Auto splitter update failed; using installed module: {error}");
+                diagnostics::report(format_args!(
+                    "Auto splitter update failed; using installed module: {error}"
+                ));
                 let mut prepared =
                     prepare(path.to_owned(), sink).map_err(CatalogError::from_box)?;
                 prepared.warning = Some(error);
@@ -388,7 +393,9 @@ pub async fn prepare_configured(
         return match result {
             Ok(prepared) => Ok(Some(prepared)),
             Err(error) => {
-                eprintln!("Auto splitter discovery/update failed; trying stored module: {error}");
+                diagnostics::report(format_args!(
+                    "Auto splitter discovery/update failed; trying stored module: {error}"
+                ));
                 let mut prepared = prepare_local(path, sink, settings, preparation).await?;
                 prepared.warning = Some(error);
                 Ok(Some(prepared))

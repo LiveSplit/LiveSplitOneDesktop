@@ -5,7 +5,7 @@
 //! through child resource release; backend role destruction can be deferred until
 //! the event loop processes closure, independently of Rust ownership release.
 
-use crate::platform::win32::WindowHandle as PopupHandle;
+use crate::{diagnostics, platform::win32::WindowHandle as PopupHandle};
 use winit::{
     raw_window_handle::{HasWindowHandle, RawWindowHandle},
     window::{Window, WindowAttributes},
@@ -60,10 +60,10 @@ pub(crate) fn show_popup_window(
 pub(crate) fn hide_popup_window(window: &dyn Window, _handle: Option<PopupHandle>) {
     match window.window_handle() {
         Ok(handle) => hide_x11_popup(handle.as_raw(), || window.set_visible(false)),
-        Err(error) => eprintln!(
+        Err(error) => diagnostics::report(format_args!(
             "Cannot hide closing popup {:?}: native handle unavailable: {error}",
             window.id()
-        ),
+        )),
     }
 }
 

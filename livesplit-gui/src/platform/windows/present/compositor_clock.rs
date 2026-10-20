@@ -4,7 +4,7 @@
 //! repeated UI events reuse it, and no further wait is armed until more work is
 //! requested. The UI thread never blocks on the display. Older Windows keeps
 //! the timer fallback because this API is resolved dynamically from Windows 11.
-use crate::{GuiResult, wake::WakeHandle};
+use crate::{GuiResult, diagnostics, wake::WakeHandle};
 use std::{
     io, mem, ptr,
     sync::{Arc, Condvar, Mutex},
@@ -136,11 +136,11 @@ impl CompositorClock {
 
                     if ready {
                         if state.retry_at.take().is_some() {
-                            eprintln!("[rendering] software compositor clock recovered");
+                            diagnostics::report(format_args!("[rendering] software compositor clock recovered"));
                         }
                     } else {
                         if state.retry_at.is_none() {
-                            eprintln!("[rendering] software compositor clock unavailable ({result:#x}); using timer until recovery");
+                            diagnostics::report(format_args!("[rendering] software compositor clock unavailable ({result:#x}); using timer until recovery"));
                         }
 
                         state.retry_at = Some(Instant::now() + Duration::from_secs(1));

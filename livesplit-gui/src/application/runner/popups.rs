@@ -13,6 +13,7 @@ use crate::{
         window_lifetime::WindowLifetime,
         window_state::sanitize_ime_cursor_area,
     },
+    diagnostics,
     popup_runtime::{PopupClose, PopupCommand},
 };
 use skia_safe::Point;
@@ -64,10 +65,10 @@ impl<A: Application> Runner<A> {
                     let parent_window_handle = match parent.window().window_handle() {
                         Ok(handle) => Some(handle.as_raw()),
                         Err(error) => {
-                            eprintln!(
+                            diagnostics::report(format_args!(
                                 "Cannot open popup for {:?}: parent handle unavailable: {error}",
                                 popup.owner_window_id()
-                            );
+                            ));
                             continue;
                         }
                     };

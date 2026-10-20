@@ -5,7 +5,7 @@
 //! on its originating UI thread. Native owner handles are borrowed per request.
 
 use crate::{
-    FontContext, FrameRequest, PopupCommandProducer,
+    FontContext, FrameRequest, PopupCommandProducer, diagnostics,
     platform::popup::popup_owner,
     popup_runtime::{PopupSourceId, PopupWindow},
     widgets::{
@@ -88,7 +88,7 @@ impl State {
             window.id(),
             request,
         )) {
-            eprintln!("Failed to request widget tooltip: {error}");
+            diagnostics::report(format_args!("Failed to request widget tooltip: {error}"));
             self.popup_visible = false;
             return false;
         }
@@ -102,7 +102,9 @@ impl State {
 
         if changed {
             if let Err(error) = self.popups.request_popup_close(&self.popup_source_id) {
-                eprintln!("Failed to request widget tooltip close: {error}");
+                diagnostics::report(format_args!(
+                    "Failed to request widget tooltip close: {error}"
+                ));
             }
 
             self.popup_visible = false;

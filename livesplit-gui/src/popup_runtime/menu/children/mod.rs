@@ -5,6 +5,7 @@
 //! fallback positions and monitor bounds are physical pixels.
 
 use crate::{
+    diagnostics,
     popup_runtime::{
         PopupSourceId, PopupWindow,
         menu::{MenuPopup, MenuTooltipTarget, action_grid_button_rects, menu_entry_height},
@@ -78,7 +79,7 @@ impl MenuPopup {
                 initial_selection,
             },
         ) {
-            eprintln!("Failed to request submenu: {error}");
+            diagnostics::report(format_args!("Failed to request submenu: {error}"));
             return false;
         }
 
@@ -96,7 +97,7 @@ impl MenuPopup {
         self.open_submenu_index = None;
 
         if let Err(error) = self.producer.request_popup_close(&source_id) {
-            eprintln!("Failed to request submenu close: {error}");
+            diagnostics::report(format_args!("Failed to request submenu close: {error}"));
         }
         true
     }
@@ -108,7 +109,9 @@ impl MenuPopup {
         if let Some(source_id) = self.tooltip_source_id.take()
             && let Err(error) = self.producer.request_popup_close(&source_id)
         {
-            eprintln!("Failed to request menu tooltip close: {error}");
+            diagnostics::report(format_args!(
+                "Failed to request menu tooltip close: {error}"
+            ));
         }
 
         self.open_tooltip_target = None;
@@ -165,7 +168,7 @@ impl MenuPopup {
             window_id,
             request,
         )) {
-            eprintln!("Failed to request menu tooltip: {error}");
+            diagnostics::report(format_args!("Failed to request menu tooltip: {error}"));
             return changed;
         }
 

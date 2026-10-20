@@ -7,7 +7,7 @@
 //! resources before their retained window; this does not resolve parent teardown.
 
 use crate::{
-    GuiResult,
+    GuiResult, diagnostics,
     platform::windows::present::{compositor_clock, d3d, software},
     presentation::{ContextBackend, PresenterBackend, backend_replacement, gpu_recovery},
     render_primitives::size::validate_size,
@@ -43,13 +43,17 @@ impl ContextBackend for RenderContext {
             // Decide before creating the device or any windows. Switching an
             // existing HWND would need native-style recovery, and releasing a
             // live device does not necessarily reclaim driver startup caches.
-            eprintln!("[rendering] hardware acceleration disabled in settings; using software");
+            diagnostics::report(format_args!(
+                "[rendering] hardware acceleration disabled in settings; using software"
+            ));
             None
         } else {
             match d3d::Device::new() {
                 Ok(device) => Some(Rc::new(RefCell::new(device))),
                 Err(error) => {
-                    eprintln!("[rendering] D3D12 initialization failed; using software: {error}");
+                    diagnostics::report(format_args!(
+                        "[rendering] D3D12 initialization failed; using software: {error}"
+                    ));
                     None
                 }
             }
@@ -104,16 +108,16 @@ impl ContextBackend for RenderContext {
                 presenter.wake.clone(),
             ) {
                 Ok(gpu) => {
-                    eprintln!(
+                    diagnostics::report(format_args!(
                         "[rendering] {:?}: D3D12 / DirectComposition (alpha={transparent})",
                         presenter.window.id()
-                    );
+                    ));
                     presenter.backend = Some(Backend::Gpu(gpu));
                 }
-                Err(error) => eprintln!(
+                Err(error) => diagnostics::report(format_args!(
                     "[rendering] {:?}: GPU window initialization failed: {error}",
                     presenter.window.id()
-                ),
+                )),
             }
         }
 
@@ -158,15 +162,15 @@ impl Presenter {
                     let clock = self.software_clock.get_or_init(|| {
                         match compositor_clock::CompositorClock::new(self.wake.clone()) {
                             Ok(Some(clock)) => {
-                                eprintln!("[rendering] software pacing uses the Windows compositor clock");
+                                diagnostics::report(format_args!("[rendering] software pacing uses the Windows compositor clock"));
                                 Some(Rc::new(clock))
                             }
                             Ok(None) => {
-                                eprintln!("[rendering] compositor clock API unavailable; using software timer");
+                                diagnostics::report(format_args!("[rendering] compositor clock API unavailable; using software timer"));
                                 None
                             }
                             Err(error) => {
-                                eprintln!("[rendering] compositor clock initialization failed; using software timer: {error}");
+                                diagnostics::report(format_args!("[rendering] compositor clock initialization failed; using software timer: {error}"));
                                 None
                             }
                         }
@@ -181,11 +185,11 @@ impl Presenter {
         )?;
         // The portable presenter logs its selected Wayland/opaque alpha policy
         // itself; Windows owns a separate native software implementation.
-        eprintln!(
+        diagnostics::report(format_args!(
             "[rendering] {:?}: native Windows software rendering (alpha={})",
             self.window.id(),
             self.transparent
-        );
+        ));
         Ok(())
     }
 }
@@ -210,10 +214,10 @@ impl PresenterBackend for Presenter {
             let readiness = gpu.frame_ready();
 
             if let Some(ready) = gpu_recovery::recover_readiness(self, readiness, |this, error| {
-                eprintln!(
+                diagnostics::report(format_args!(
                     "[rendering] {:?}: frame pacing failed; falling back: {error}",
                     this.window.id()
-                );
+                ));
                 this.use_software()
             })? {
                 return Ok(ready);
@@ -240,10 +244,10 @@ impl PresenterBackend for Presenter {
             Backend::Gpu(gpu) => {
                 let resized = gpu.resize(width, height);
                 gpu_recovery::recover_resize(self, resized, |this, error| {
-                    eprintln!(
+                    diagnostics::report(format_args!(
                         "[rendering] {:?}: GPU resize failed; falling back: {error}",
                         this.window.id()
-                    );
+                    ));
                     this.use_software()
                 })?;
             }
@@ -265,10 +269,10 @@ impl PresenterBackend for Presenter {
                     self,
                     frame,
                     |this, error| {
-                        eprintln!(
+                        diagnostics::report(format_args!(
                             "[rendering] {:?}: GPU presentation failed; falling back: {error}",
                             this.window.id()
-                        );
+                        ));
                         this.use_software()
                     },
                     |this| this.window.request_redraw(),

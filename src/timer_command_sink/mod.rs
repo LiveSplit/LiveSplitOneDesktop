@@ -10,7 +10,7 @@ use livesplit_core::{
     SharedTimer, StoredAutoSplitterSettings, TimeSpan, Timer, TimingMethod,
     event::{self, CommandSink, TimerQuery},
 };
-use livesplit_gui::WakeHandle;
+use livesplit_gui::{WakeHandle, diagnostics};
 use std::{
     borrow::Cow,
     future::{Ready, ready},
@@ -106,14 +106,18 @@ impl PendingMainWindowCommandQueue {
     /// Rebinding is rejected so retained producers cannot target another loop.
     pub fn bind_wake(&self, wake: WakeHandle) {
         if self.0.wake.set(wake.clone()).is_err() {
-            eprintln!("Main-window command queue already has a runtime wake target");
+            diagnostics::report(format_args!(
+                "Main-window command queue already has a runtime wake target"
+            ));
             return;
         }
 
         let needs_wake = match self.0.commands.lock() {
             Ok(commands) => !commands.is_empty(),
             Err(error) => {
-                eprintln!("Failed to inspect startup main-window commands: {error}");
+                diagnostics::report(format_args!(
+                    "Failed to inspect startup main-window commands: {error}"
+                ));
                 // Also notify the consumer on failure so it can report its own
                 // failed drain rather than silently leaving the queue asleep.
                 true
@@ -130,7 +134,9 @@ impl PendingMainWindowCommandQueue {
     pub fn push(&self, command: PendingMainWindowCommand) {
         match self.0.commands.lock() {
             Ok(mut commands) => commands.push(command),
-            Err(error) => eprintln!("Failed to queue a main-window command: {error}"),
+            Err(error) => diagnostics::report(format_args!(
+                "Failed to queue a main-window command: {error}"
+            )),
         }
 
         if let Some(wake) = self.0.wake.get() {
@@ -142,7 +148,9 @@ impl PendingMainWindowCommandQueue {
         match self.0.commands.lock() {
             Ok(mut commands) => commands.drain(..).collect(),
             Err(error) => {
-                eprintln!("Failed to drain main-window commands: {error}");
+                diagnostics::report(format_args!(
+                    "Failed to drain main-window commands: {error}"
+                ));
                 Vec::new()
             }
         }

@@ -5,7 +5,7 @@
 //! observation follows platform/popup's selected backend, including portable skips.
 
 use crate::{
-    PopupCommandProducer,
+    PopupCommandProducer, diagnostics,
     platform::popup::{PopupHandle, popup_window_handle},
     popup_runtime::PopupSourceId,
     widgets::{ButtonData, IconDefinition},
@@ -680,7 +680,7 @@ fn publish_menu(
     popups: &PopupCommandProducer,
 ) -> bool {
     if let Err(error) = popups.request_menu_open(source_id, window.id(), request) {
-        eprintln!("Failed to request popup menu: {error}");
+        diagnostics::report(format_args!("Failed to request popup menu: {error}"));
         return false;
     }
     true

@@ -8,6 +8,7 @@ mod application;
 mod background;
 pub use background::{BackgroundExecutor, BackgroundTask};
 mod color_model;
+pub mod diagnostics;
 pub mod drawing;
 mod error;
 pub use error::GuiResult;

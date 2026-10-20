@@ -6,7 +6,7 @@
 //! Callers retain the UI-thread window/context and existing creation/teardown order.
 
 use crate::{
-    GuiResult,
+    GuiResult, diagnostics,
     render_primitives::{
         pixels::{PixelAlpha, prepare_pixels},
         raster,
@@ -71,10 +71,10 @@ impl Presenter {
         };
         // Log the selected pixel contract once at creation, not in the timer's
         // frame loop. This distinguishes an opaque surface from lost alpha.
-        eprintln!(
+        diagnostics::report(format_args!(
             "[rendering] {:?}: direct software rendering (wayland={is_wayland}, uses_alpha={uses_alpha}, preserve_alpha={preserve_alpha}, softbuffer={pixel_alpha:?})",
             window.id()
-        );
+        ));
         Ok(Self {
             surface,
             window,

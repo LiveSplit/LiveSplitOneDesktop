@@ -11,6 +11,7 @@
 use crate::{
     FontContext, GuiResult, ImeCursorArea, PopupValue,
     color_model::{ColorValue, PREDEFINED_COLORS},
+    diagnostics,
     platform::popup::PopupHandle,
     popup_runtime::{
         PopupClose, PopupCommandProducer, PopupSourceId, PopupUpdate, PopupWindow,
@@ -339,7 +340,9 @@ impl ColorPickerPopup {
                 request,
             ))
         {
-            eprintln!("Failed to request color-picker context menu: {error}");
+            diagnostics::report(format_args!(
+                "Failed to request color-picker context menu: {error}"
+            ));
             return PopupUpdate::none();
         }
         // Preserve selection only when a child can actually take focus. Queue
