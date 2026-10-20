@@ -158,7 +158,7 @@ fn build(
 ) -> BuiltSettingsPanel<()> {
     build_settings_panel(
         description,
-        (),
+        SettingsPanelMessages::new((), |_| ()),
         None,
         Lang::German,
         &SettingsUiContext {
@@ -255,7 +255,7 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
         let build = |owner: &AppearanceHandle| {
             build_settings_panel(
                 description,
-                (),
+                SettingsPanelMessages::new((), |_| ()),
                 None,
                 Lang::Japanese,
                 &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),

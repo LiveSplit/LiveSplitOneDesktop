@@ -19,10 +19,10 @@ impl LayoutEditorWindow {
 
         if selection_changed || tab_changed {
             self.rebuild_root();
-            return self.with_pending_dialog_message(WidgetUpdate {
+            return WidgetUpdate {
                 needs_redraw: true,
                 message: update.message,
-            });
+            };
         }
 
         let settings_sync = if sync_settings {
@@ -35,35 +35,9 @@ impl LayoutEditorWindow {
             self.rebuild_root();
         }
 
-        self.with_pending_dialog_message(WidgetUpdate {
+        WidgetUpdate {
             needs_redraw: update.needs_redraw || settings_sync.changed(),
             message: update.message,
-        })
-    }
-
-    fn take_pending_dialog_request(&self) -> Option<(String, String)> {
-        self.setting_bindings
-            .iter()
-            .find_map(|binding| binding.take_dialog_error(self.language.get()))
-    }
-
-    fn with_pending_dialog_message(
-        &self,
-        update: WidgetUpdate<LayoutEditorWindowCommand>,
-    ) -> WidgetUpdate<LayoutEditorWindowCommand> {
-        let message = self
-            .take_pending_dialog_request()
-            .map(
-                |(title, description)| LayoutEditorWindowCommand::OpenMessageDialog {
-                    title,
-                    description,
-                    kind: MessageDialogKind::Error,
-                },
-            )
-            .or(update.message);
-        WidgetUpdate {
-            needs_redraw: update.needs_redraw,
-            message,
         }
     }
 
@@ -72,6 +46,23 @@ impl LayoutEditorWindow {
         action: LayoutEditorAction,
     ) -> WidgetUpdate<LayoutEditorWindowCommand> {
         match action.command {
+            LayoutEditorCommand::ImageError(description) => {
+                // Keep selection/tab synchronization ahead of value extraction.
+                // The owned error survives any rebuild and wins this event's
+                // message slot, as the chooser error did before.
+                self.apply_non_action_update(
+                    WidgetUpdate::redraw_with(LayoutEditorWindowCommand::OpenMessageDialog {
+                        title: crate::localization::resolve(
+                            crate::localization::Label::FailedToOpenImageTitle,
+                            self.language.get(),
+                        )
+                        .to_owned(),
+                        description,
+                        kind: MessageDialogKind::Error,
+                    }),
+                    false,
+                )
+            }
             LayoutEditorCommand::OpenAddComponentMenu => WidgetUpdate::none(),
             LayoutEditorCommand::MoveComponentTo(index) => {
                 self.with_open_editor(|editor| editor.move_component(index));
@@ -117,7 +108,7 @@ impl LayoutEditorWindow {
                 if settings_sync.needs_rebuild() {
                     self.rebuild_root();
                 }
-                self.with_pending_dialog_message(WidgetUpdate::redraw_if(settings_sync.changed()))
+                WidgetUpdate::redraw_if(settings_sync.changed())
             }
             LayoutEditorCommand::ConfirmClose => {
                 WidgetUpdate::redraw_with(LayoutEditorWindowCommand::Close { apply: true })

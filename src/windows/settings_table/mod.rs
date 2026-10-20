@@ -91,6 +91,24 @@ use rows::{build_setting_row, empty_setting_value_cell, value_text_style};
 pub(super) use signature::{SettingsPanelSignature, settings_panel_signature};
 pub(super) use text::{SettingTextChrome, TextSettingKind};
 
+/// Explicit outputs of controls that either apply a value or report a chooser
+/// error. The owner supplies the translation into its own command vocabulary.
+/// The callback allocation is bounded to panel construction, never layout/paint.
+#[derive(Clone)]
+pub(super) struct SettingsPanelMessages<Message> {
+    apply: Message,
+    image_error: std::rc::Rc<dyn Fn(String) -> Message>,
+}
+
+impl<Message> SettingsPanelMessages<Message> {
+    pub(super) fn new(apply: Message, image_error: impl Fn(String) -> Message + 'static) -> Self {
+        Self {
+            apply,
+            image_error: std::rc::Rc::new(image_error),
+        }
+    }
+}
+
 pub(super) struct BuiltSettingsPanel<Message> {
     pub(super) panel: Table<Message>,
     pub(super) bindings: Vec<SettingBinding>,
@@ -143,7 +161,7 @@ impl<'a> SettingsUiContext<'a> {
 
 pub(super) fn build_settings_panel<Message: Clone + 'static>(
     description: &SettingsDescription,
-    apply_message: Message,
+    messages: SettingsPanelMessages<Message>,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
     lang: Lang,
     context: &SettingsUiContext<'_>,
@@ -166,7 +184,7 @@ pub(super) fn build_settings_panel<Message: Clone + 'static>(
             let (row, binding) = build_setting_row(
                 index,
                 field,
-                apply_message.clone(),
+                &messages,
                 hotkey_display_resolver.clone(),
                 lang,
                 context,

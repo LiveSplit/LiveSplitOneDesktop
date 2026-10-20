@@ -201,9 +201,18 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
     let handle = ImageSelectButtonHandle::new(ImageId::default());
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Dark);
-    let mut button = ImageSelectButtonWidget::new(handle.clone(), Lang::German, owner.reader());
-    let mut independent =
-        ImageSelectButtonWidget::new(handle.clone(), Lang::German, other.reader());
+    let mut button = ImageSelectButtonWidget::new(
+        handle.clone(),
+        Lang::German,
+        owner.reader(),
+        SettingsPanelMessages::new((), |_| ()),
+    );
+    let mut independent = ImageSelectButtonWidget::new(
+        handle.clone(),
+        Lang::German,
+        other.reader(),
+        SettingsPanelMessages::new((), |_| ()),
+    );
     let label = resolve(Label::ChooseImage, Lang::German);
     let independent_pixels = paint(&mut independent, &fonts, BUTTON_RECT);
     let mut previous = None;
@@ -217,7 +226,7 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
         let style = reference_style(appearance, true);
         let expected = measure_button(&fonts, &style, label);
         let actual =
-            <ImageSelectButtonWidget as Widget<()>>::measure(&mut button, &fonts, WIDTH as f32)
+            <ImageSelectButtonWidget<()> as Widget<()>>::measure(&mut button, &fonts, WIDTH as f32)
                 .expect("image-button measurement uses only supplied fonts");
         assert_eq!(
             (actual.width, actual.height),
@@ -232,11 +241,15 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
             paint(&mut independent, &fonts, BUTTON_RECT),
             independent_pixels
         );
-        let mut fresh = ImageSelectButtonWidget::new(handle.clone(), Lang::German, owner.reader());
+        let mut fresh = ImageSelectButtonWidget::new(
+            handle.clone(),
+            Lang::German,
+            owner.reader(),
+            SettingsPanelMessages::new((), |_| ()),
+        );
         assert_eq!(paint(&mut fresh, &fonts, BUTTON_RECT), pixels);
         assert!(handle.image_id().is_empty());
         assert!(handle.selected_image().is_none());
-        assert!(handle.take_pending_error().is_none());
     }
     drop(owner);
     other.set(Appearance::Light);
@@ -270,7 +283,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
         let build = |appearance: &AppearanceHandle| {
             build_settings_panel(
                 &description,
-                (),
+                SettingsPanelMessages::new((), |_| ()),
                 None,
                 Lang::English,
                 &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),

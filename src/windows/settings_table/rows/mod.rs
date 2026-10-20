@@ -13,8 +13,9 @@ use super::{
     Align, Appearance, ColorPickerHandle, ColorPickerWidget, DropdownHandle,
     DropdownSelectionVisibility, DropdownSettingKind, DropdownWidget, Field, FieldHint, Flexible,
     HorizontalAlign, HotkeyDisplayResolver, Label, Lang, Row, SettingBinding,
-    SettingsPanelAppearance, SettingsUiContext, TextBlockStyle, TextBlockWidget, TextSettingKind,
-    ToggleHandle, ToggleWidget, TooltipLabel, TooltipWidget, Value, VerticalAlign, Widget, tr,
+    SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlockStyle,
+    TextBlockWidget, TextSettingKind, ToggleHandle, ToggleWidget, TooltipLabel, TooltipWidget,
+    Value, VerticalAlign, Widget, tr,
 };
 use basic::{
     build_comparison_row, build_custom_variable_row, build_dropdown_row, build_hotkey_row,
@@ -46,12 +47,13 @@ struct SettingRow<'a> {
 pub(super) fn build_setting_row<Message: Clone + 'static>(
     index: usize,
     field: &Field,
-    apply_message: Message,
+    messages: &SettingsPanelMessages<Message>,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
     lang: Lang,
     context: &SettingsUiContext<'_>,
     appearance: &SettingsPanelAppearance<'_>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
+    let apply_message = messages.apply.clone();
     let row = SettingRow {
         popups: context.popups,
         index,
@@ -106,7 +108,7 @@ pub(super) fn build_setting_row<Message: Clone + 'static>(
         Value::ListGradient(current) => build_list_gradient_row(row, *current, lang),
         Value::DeltaGradient(current) => build_delta_gradient_row(row, *current, lang),
         Value::LayoutBackground(current) => {
-            build_layout_background_row(row, *current, lang, appearance.live)
+            build_layout_background_row(row, *current, lang, appearance.live, messages.clone())
         }
         Value::LayoutDirection(_) => build_dropdown_row(
             row,

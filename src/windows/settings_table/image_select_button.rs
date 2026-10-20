@@ -1,6 +1,6 @@
 //! Image-selection button state, selected-image transport and widget presentation.
 //!
-//! Embedding windows consume selected images/errors and apply settings. Shared
+//! Embedding windows receive value/error messages and apply settings. Shared
 //! handles and button callbacks stay on the UI thread with caller-supplied fonts
 //! and resolved language. Embedding windows rebuild row configuration on language
 //! changes; this widget never chooses a language or observes global preferences.
@@ -21,7 +21,6 @@ impl ImageSelectButtonHandle {
             ImageSelectButtonState {
                 image_id,
                 selected_image: None,
-                pending_error: None,
             },
         )))
     }
@@ -49,23 +48,15 @@ impl ImageSelectButtonHandle {
         state.selected_image = Some(image);
         true
     }
-
-    fn set_pending_error(&self, error: String) {
-        self.0.borrow_mut().pending_error = Some(error);
-    }
-
-    pub(super) fn take_pending_error(&self) -> Option<String> {
-        self.0.borrow_mut().pending_error.take()
-    }
 }
 
 struct ImageSelectButtonState {
     image_id: ImageId,
     selected_image: Option<SettingsImage>,
-    pending_error: Option<String>,
 }
 
-pub(super) struct ImageSelectButtonWidget {
+pub(super) struct ImageSelectButtonWidget<Message> {
+    messages: SettingsPanelMessages<Message>,
     handle: ImageSelectButtonHandle,
     rect: Rect,
     cursor_position: Point,
@@ -73,18 +64,39 @@ pub(super) struct ImageSelectButtonWidget {
     appearance: AppearanceHandle,
 }
 
-impl ImageSelectButtonWidget {
+impl<Message: Clone> ImageSelectButtonWidget<Message> {
     pub(super) fn new(
         handle: ImageSelectButtonHandle,
         lang: Lang,
         appearance: AppearanceHandle,
+        messages: SettingsPanelMessages<Message>,
     ) -> Self {
         Self {
+            messages,
             handle,
             rect: Rect::new_empty(),
             cursor_position: Point::new(-1.0, -1.0),
             lang,
             appearance,
+        }
+    }
+
+    fn apply_selection_result(
+        &mut self,
+        result: Result<Option<SettingsImage>, String>,
+    ) -> WidgetUpdate<Message> {
+        // Both success and failure leave with this event. The shared image model
+        // retains the editable value only; it cannot replay a previous error.
+        match result {
+            Ok(Some(image)) => {
+                if self.handle.set_selected_image(image) {
+                    WidgetUpdate::redraw_with(self.messages.apply.clone())
+                } else {
+                    WidgetUpdate::none()
+                }
+            }
+            Ok(None) => WidgetUpdate::none(),
+            Err(error) => WidgetUpdate::redraw_with((self.messages.image_error)(error)),
         }
     }
 
@@ -110,7 +122,7 @@ impl ImageSelectButtonWidget {
     }
 }
 
-impl<Message> Widget<Message> for ImageSelectButtonWidget {
+impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
         match event {
             WidgetEvent::CursorMoved { position, .. }
@@ -140,16 +152,7 @@ impl<Message> Widget<Message> for ImageSelectButtonWidget {
                     return WidgetUpdate::none();
                 }
 
-                match choose_background_image(self.lang) {
-                    Ok(Some(image)) => {
-                        WidgetUpdate::redraw_if(self.handle.set_selected_image(image))
-                    }
-                    Ok(None) => WidgetUpdate::none(),
-                    Err(error) => {
-                        self.handle.set_pending_error(error);
-                        WidgetUpdate::redraw()
-                    }
-                }
+                self.apply_selection_result(choose_background_image(self.lang))
             }
             _ => WidgetUpdate::none(),
         }
@@ -231,31 +234,28 @@ mod tests {
     use livesplit_gui::theme::LiveAppearance;
 
     #[test]
-    fn supplied_language_labels_follow_image_state_and_preserve_error_delivery() {
+    fn supplied_language_labels_follow_image_state_and_return_selection_actions() {
         for &lang in SUPPORTED_LANGUAGES {
             let handle = ImageSelectButtonHandle::new(ImageId::default());
-            let widget = ImageSelectButtonWidget::new(
+            let mut widget = ImageSelectButtonWidget::new(
                 handle.clone(),
                 lang,
                 LiveAppearance::new(Appearance::Dark).reader(),
+                SettingsPanelMessages::new("fixture.apply".to_owned(), |error| error),
             );
             assert_eq!(widget.label(), resolve(Label::ChooseImage, lang));
             // The model identifies encoded bytes without decoding them. This
             // fixture only exercises selection transport, never image drawing.
             let image = SettingsImage::new(b"fixture.image".to_vec().into(), SettingsImage::LARGE);
-            assert!(handle.set_selected_image(image.clone()));
+            let selected = widget.apply_selection_result(Ok(Some(image.clone())));
+            assert!(selected.needs_redraw);
+            assert_eq!(selected.message.as_deref(), Some("fixture.apply"));
             assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
             assert_eq!(handle.image_id(), *image.id());
             assert_eq!(
                 handle.selected_image().as_ref().map(|image| *image.id()),
                 Some(*image.id())
             );
-            handle.set_pending_error("fixture.error: 診断".into());
-            assert_eq!(
-                handle.take_pending_error().as_deref(),
-                Some("fixture.error: 診断")
-            );
-            assert!(handle.take_pending_error().is_none());
             assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
         }
     }
@@ -293,25 +293,22 @@ mod tests {
     }
 
     #[test]
-    fn background_errors_use_the_current_language_and_are_delivered_once() {
-        use super::super::layout_background::LayoutBackgroundBinding;
-
-        let control = LayoutBackgroundBinding::new(
-            SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
-            Lang::German,
-            Appearance::Dark,
-        );
+    fn image_errors_return_without_mutating_the_value_or_replaying_on_cancel() {
         for &lang in SUPPORTED_LANGUAGES {
-            const DESCRIPTION: &str = "fixture.error: 診断";
-            control.image.set_pending_error(DESCRIPTION.into());
-            assert_eq!(
-                control.take_dialog_error(lang),
-                Some((
-                    resolve(Label::FailedToOpenImageTitle, lang).into(),
-                    DESCRIPTION.into()
-                ))
+            let handle = ImageSelectButtonHandle::new(ImageId::default());
+            let mut widget = ImageSelectButtonWidget::new(
+                handle.clone(),
+                lang,
+                LiveAppearance::new(Appearance::Dark).reader(),
+                SettingsPanelMessages::new("fixture.apply".to_owned(), |error| error),
             );
-            assert!(control.take_dialog_error(lang).is_none());
+            let failed = widget.apply_selection_result(Err("fixture.error: 診断".into()));
+            assert!(failed.needs_redraw);
+            assert_eq!(failed.message.as_deref(), Some("fixture.error: 診断"));
+            assert!(handle.image_id().is_empty());
+            assert!(handle.selected_image().is_none());
+            let cancelled = widget.apply_selection_result(Ok(None));
+            assert!(!cancelled.needs_redraw && cancelled.message.is_none());
         }
     }
 }

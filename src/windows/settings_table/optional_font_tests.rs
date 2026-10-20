@@ -15,7 +15,7 @@ fn description(value: Value) -> SettingsDescription {
 fn build(value: Value, lang: Lang, appearance: Appearance) -> BuiltSettingsPanel<()> {
     build_settings_panel(
         &description(value),
-        (),
+        SettingsPanelMessages::new((), |_| ()),
         None,
         lang,
         &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),

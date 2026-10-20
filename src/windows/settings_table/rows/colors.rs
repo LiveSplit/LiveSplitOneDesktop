@@ -15,7 +15,8 @@ use super::super::{
     AppearanceHandle, ColorPickerHandle, Column, DropdownSelectionVisibility, Flexible, ImageId,
     ImageSelectButtonWidget, Label, Lang, Row, SettingBinding, SettingsColor,
     SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground, SettingsListGradient,
-    TextInputWidget, ToggleHandle, ToggleVisibility, ToggleWidget, VerticalAlign, tr,
+    SettingsPanelMessages, TextInputWidget, ToggleHandle, ToggleVisibility, ToggleWidget,
+    VerticalAlign, tr,
 };
 use super::{
     SettingRow, SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant,
@@ -178,11 +179,12 @@ pub(super) fn build_delta_gradient_row<Message: 'static>(
     )
 }
 
-pub(super) fn build_layout_background_row<Message: 'static>(
+pub(super) fn build_layout_background_row<Message: Clone + 'static>(
     row: SettingRow<'_>,
     value: SettingsLayoutBackground<ImageId>,
     lang: Lang,
     appearance: &AppearanceHandle,
+    messages: SettingsPanelMessages<Message>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let control = LayoutBackgroundBinding::new(value, lang, row.appearance);
     let top_row = gradient_variant_rows(row, lang, &control.colors, &BACKGROUND_VARIANTS).push(
@@ -191,7 +193,7 @@ pub(super) fn build_layout_background_row<Message: 'static>(
             lang,
             control.colors.kind.clone(),
             IMAGE_VARIANT,
-            ImageSelectButtonWidget::new(control.image.clone(), lang, appearance.clone()),
+            ImageSelectButtonWidget::new(control.image.clone(), lang, appearance.clone(), messages),
         ),
     );
     let image_controls = Column::new()

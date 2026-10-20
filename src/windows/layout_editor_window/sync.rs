@@ -15,8 +15,8 @@ use super::{
     menu::build_add_component_menu_entries,
 };
 use crate::windows::settings_table::{
-    SettingsPanelAppearance, SettingsPanelSignature, SettingsUiContext, build_settings_panel,
-    settings_panel_signature,
+    SettingsPanelAppearance, SettingsPanelMessages, SettingsPanelSignature, SettingsUiContext,
+    build_settings_panel, settings_panel_signature,
 };
 
 impl LayoutEditorWindow {
@@ -44,9 +44,20 @@ impl LayoutEditorWindow {
         let comparisons = self.current_comparisons();
         let settings_panel = build_settings_panel(
             current_settings_description(&state, self.active_settings_tab),
-            LayoutEditorAction::new(
-                LayoutEditorCommand::ApplySettingsControls,
-                self.language.clone(),
+            SettingsPanelMessages::new(
+                LayoutEditorAction::new(
+                    LayoutEditorCommand::ApplySettingsControls,
+                    self.language.clone(),
+                ),
+                {
+                    let language = self.language.clone();
+                    move |description| {
+                        LayoutEditorAction::new(
+                            LayoutEditorCommand::ImageError(description),
+                            language.clone(),
+                        )
+                    }
+                },
             ),
             None,
             self.language.get(),

@@ -256,3 +256,32 @@ fn command_payloads_and_component_selection_survive_language_refresh() {
         ));
     }
 }
+
+#[test]
+fn image_error_survives_selection_rebuilding_and_does_not_replace_the_next_action() {
+    let fonts = FontContext::new(FontMgr::new());
+    for &lang in SUPPORTED_LANGUAGES {
+        let language = LiveLanguage::new(lang);
+        let mut editor = window(&language, &fonts);
+        editor.component_list.set_selected(Some(1));
+        editor.settings_tab.set_selected(1);
+        let update = editor.handle_action(LayoutEditorAction::new(
+            LayoutEditorCommand::ImageError("fixture.image: 診断".into()),
+            language.reader(),
+        ));
+        assert!(update.needs_redraw);
+        assert!(matches!(update.message,
+            Some(LayoutEditorWindowCommand::OpenMessageDialog { title, description, kind: crate::window_commands::MessageDialogKind::Error })
+            if title == resolve(Label::FailedToOpenImageTitle, lang) && description == "fixture.image: 診断"));
+        assert_eq!(editor.editor_state().selected_component, 1);
+        assert!(editor.active_settings_tab == SettingsTab::Component);
+        let update = editor.handle_action(LayoutEditorAction::new(
+            LayoutEditorCommand::ConfirmClose,
+            language.reader(),
+        ));
+        assert!(matches!(
+            update.message,
+            Some(LayoutEditorWindowCommand::Close { apply: true })
+        ));
+    }
+}

@@ -1,4 +1,4 @@
-//! Layout-background controls, image extraction, validation and pending errors.
+//! Layout-background controls, image extraction and validation.
 //!
 //! The row owns visibility and widget composition; embedding windows apply values
 //! and display errors. Callers preserve UI-thread handle access and provide the
@@ -13,8 +13,8 @@ use super::background::{
 use super::gradient::GradientControls;
 use super::text::setting_text_input_handle;
 use super::{
-    Appearance, ImageCache, ImageId, ImageSelectButtonHandle, Label, Lang, SettingTextChrome,
-    SettingsLayoutBackground, TextInputHandle, TextSettingKind, Value, tr,
+    Appearance, ImageCache, ImageId, ImageSelectButtonHandle, Lang, SettingTextChrome,
+    SettingsLayoutBackground, TextInputHandle, TextSettingKind, Value,
 };
 
 pub(in crate::windows) struct LayoutBackgroundBinding {
@@ -86,14 +86,5 @@ impl LayoutBackgroundBinding {
         ]
         .into_iter()
         .any(|text| parse_percentage_text(&text).is_none())
-    }
-
-    pub(super) fn take_dialog_error(&self, lang: Lang) -> Option<(String, String)> {
-        self.image.take_pending_error().map(|description| {
-            (
-                tr(Label::FailedToOpenImageTitle, lang).to_owned(),
-                description,
-            )
-        })
     }
 }

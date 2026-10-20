@@ -222,8 +222,9 @@ impl SettingsTab {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum LayoutEditorCommand {
+    ImageError(String),
     OpenAddComponentMenu,
     MoveComponentTo(usize),
     RemoveComponent,
@@ -252,6 +253,7 @@ impl LayoutEditorAction {
 impl ButtonData for LayoutEditorAction {
     fn label(&self) -> &str {
         let label = match self.command {
+            LayoutEditorCommand::ImageError(_) => Label::FailedToOpenImageTitle,
             LayoutEditorCommand::OpenAddComponentMenu => Label::AddComponent,
             LayoutEditorCommand::MoveComponentTo(_) => Label::MoveComponent,
             LayoutEditorCommand::RemoveComponent => Label::RemoveComponent,

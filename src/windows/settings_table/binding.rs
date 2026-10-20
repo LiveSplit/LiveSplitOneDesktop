@@ -11,7 +11,7 @@ use super::gradient::GradientBinding;
 use super::layout_background::LayoutBackgroundBinding;
 use super::optional_text::OptionalTextBinding;
 use super::{
-    ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache, Lang,
+    ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache,
     ModifiersState, SettingTextChrome, SettingsDescription, TextInputHandle, TextSettingKind,
     ToggleHandle, Value, hotkey_from_key_event,
 };
@@ -181,13 +181,6 @@ impl SettingBinding {
 
     pub(in crate::windows) fn is_recording_hotkey(&self) -> bool {
         matches!(self, Self::Hotkey { handle, .. } if handle.recording())
-    }
-
-    pub(in crate::windows) fn take_dialog_error(&self, lang: Lang) -> Option<(String, String)> {
-        match self {
-            Self::LayoutBackground { control, .. } => control.take_dialog_error(lang),
-            _ => None,
-        }
     }
 
     pub(in crate::windows) fn record_hotkey_input(
