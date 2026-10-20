@@ -14,4 +14,4 @@ pub use portable::open as open_catalog_link;
 #[cfg(all(not(target_os = "windows"), unix))]
 pub use portable::open as open_source_link;
 #[cfg(target_os = "windows")]
-pub use windows::{open_catalog_link, open_source_link};
+pub use windows::{open as open_catalog_link, open as open_source_link};

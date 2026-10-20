@@ -6,8 +6,10 @@
 
 use std::{io, ptr};
 
-pub fn open_catalog_link(url: &str) -> io::Result<()> {
+pub fn open(url: &str) -> io::Result<()> {
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    // Spawning cmd only reports shell creation, hiding a failed URL launch from
+    // About. Both kinds of link use the native association operation instead.
     let url: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
     // Both pointers remain valid for the call; the shell copies the URL.
     // SAFETY: The UTF-16 URL is NUL-terminated and remains alive through the
@@ -28,10 +30,4 @@ pub fn open_catalog_link(url: &str) -> io::Result<()> {
     } else {
         Err(io::Error::from_raw_os_error(result as i32))
     }
-}
-
-pub fn open_source_link(url: &str) -> io::Result<()> {
-    // Spawning cmd only reports shell creation, hiding a failed URL launch from
-    // About. Use the same native association operation as catalog links.
-    open_catalog_link(url)
 }
