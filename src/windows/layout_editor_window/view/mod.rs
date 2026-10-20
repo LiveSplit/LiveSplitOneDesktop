@@ -8,18 +8,19 @@ use crate::{
     localization::LanguageHandle,
     windows::{
         editor_common::{TRASH_ICON, editor_shell, editor_tabbed_panel},
-        layout_editor_window::{ActionRailHandles, LayoutEditorAction, LayoutEditorCommand},
+        layout_editor_window::{
+            ActionRailHandles, LayoutEditorAction, LayoutEditorCommand,
+            menu::ADD_COMPONENT_MENU_WIDTH,
+        },
     },
 };
 use livesplit_gui::{
-    FontContext, GuiResult,
     icons::{ARROW_DOWN_ICON, ARROW_UP_ICON, COPY_ICON, PLUS_ICON},
-    skia_safe::{Canvas, Rect},
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        Button, ButtonEnabledHandle, Column, Event, Flexible, Icon, IconDefinition, IconStyle,
-        Measure, Row, SegmentedControlHandle, SelectableList, SelectableListHandle, Slot,
-        SlotHandle, Update, VerticalAlign, Widget,
+        ActionButton, Button, ButtonData, ButtonEnabledHandle, Column, Flexible, IconDefinition,
+        IconStyle, Row, SegmentedControlHandle, SelectableList, SelectableListHandle, Slot,
+        SlotHandle, VerticalAlign,
     },
 };
 
@@ -37,9 +38,10 @@ fn action_rail_and_settings(
     settings_tab: SegmentedControlHandle,
     settings_panel: SlotHandle<LayoutEditorAction>,
     language: LanguageHandle,
-    appearance: Appearance,
     live_appearance: &AppearanceHandle,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> Row<LayoutEditorAction> {
+    let appearance = live_appearance.get();
     let reorder_language = language.clone();
     Row::new()
         .spacing(16.0)
@@ -50,6 +52,7 @@ fn action_rail_and_settings(
                 language,
                 appearance,
                 live_appearance,
+                popups,
             ))
             .shrink(0.0),
         )
@@ -84,6 +87,7 @@ fn editor_action_rail(
     language: LanguageHandle,
     appearance: Appearance,
     live_appearance: &AppearanceHandle,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> Column<LayoutEditorAction> {
     Column::new()
         .spacing(8.0)
@@ -96,8 +100,13 @@ fn editor_action_rail(
                 &PLUS_ICON,
                 appearance,
                 live_appearance.clone(),
+                popups,
             )
-            .opens_menu(),
+            .with_menu(
+                buttons.add_menu.clone(),
+                buttons.add_source.clone(),
+                ADD_COMPONENT_MENU_WIDTH,
+            ),
         )
         .push(enabled_icon_button(
             LayoutEditorAction::new(LayoutEditorCommand::RemoveComponent, language.clone()),
@@ -105,6 +114,7 @@ fn editor_action_rail(
             buttons.remove,
             appearance,
             live_appearance.clone(),
+            popups,
         ))
         .push(enabled_icon_button(
             LayoutEditorAction::new(LayoutEditorCommand::DuplicateComponent, language.clone()),
@@ -112,6 +122,7 @@ fn editor_action_rail(
             buttons.duplicate,
             appearance,
             live_appearance.clone(),
+            popups,
         ))
         .push(enabled_icon_button(
             LayoutEditorAction::new(LayoutEditorCommand::MoveComponentUp, language.clone()),
@@ -119,6 +130,7 @@ fn editor_action_rail(
             buttons.move_up,
             appearance,
             live_appearance.clone(),
+            popups,
         ))
         .push(enabled_icon_button(
             LayoutEditorAction::new(LayoutEditorCommand::MoveComponentDown, language),
@@ -126,6 +138,7 @@ fn editor_action_rail(
             buttons.move_down,
             appearance,
             live_appearance.clone(),
+            popups,
         ))
 }
 
@@ -136,6 +149,7 @@ pub fn layout_editor_root(
     settings_panel: SlotHandle<LayoutEditorAction>,
     language: LanguageHandle,
     appearance: AppearanceHandle,
+    popups: &livesplit_gui::PopupCommandProducer,
 ) -> Column<LayoutEditorAction> {
     // The persistent controls capture one choice together. Only their decorative
     // icons keep readers; publishing colors must not replace the focused tree.
@@ -147,8 +161,8 @@ pub fn layout_editor_root(
             settings_tab,
             settings_panel,
             language.clone(),
-            captured,
             &appearance,
+            popups,
         ),
         LayoutEditorAction::new(LayoutEditorCommand::ConfirmClose, language.clone()),
         LayoutEditorAction::new(LayoutEditorCommand::CancelClose, language),
@@ -156,81 +170,33 @@ pub fn layout_editor_root(
     )
 }
 
-struct ActionIcon {
-    icon: &'static IconDefinition,
-    enabled: Option<ButtonEnabledHandle>,
-    rect: Rect,
-    appearance: AppearanceHandle,
-}
-
-impl ActionIcon {
-    fn new(
-        icon: &'static IconDefinition,
-        enabled: Option<ButtonEnabledHandle>,
-        appearance: AppearanceHandle,
-    ) -> Self {
-        Self {
-            icon,
-            enabled,
-            rect: Rect::new_empty(),
-            appearance,
-        }
-    }
-
-    fn is_enabled(&self) -> bool {
-        self.enabled.as_ref().is_none_or(ButtonEnabledHandle::get)
-    }
-}
-
-impl Widget<LayoutEditorAction> for ActionIcon {
-    fn handle_event(&mut self, _event: Event<'_>) -> Update<LayoutEditorAction> {
-        Update::none()
-    }
-
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
-        Ok(Measure {
-            width: ACTION_ICON_SIZE,
-            height: ACTION_ICON_SIZE,
-        })
-    }
-
-    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
-        self.rect = rect;
-        Ok(())
-    }
-
-    fn draw(
-        &mut self,
-        canvas: &Canvas,
-        fonts: &FontContext,
-        _caret_visible: bool,
-    ) -> GuiResult<()> {
-        let appearance = self.appearance.get();
-        let mut icon = Icon::from_definition(self.icon)
-            .expect("layout editor icon definition should be valid")
-            .with_style(IconStyle {
-                size: ACTION_ICON_SIZE,
-                color: if self.is_enabled() {
-                    appearance.text_color()
-                } else {
-                    appearance.button_disabled_text_color()
-                },
-                stroke_width: ACTION_ICON_STROKE_WIDTH,
-                absolute_stroke_width: true,
-            });
-        <Icon as Widget<LayoutEditorAction>>::layout(&mut icon, fonts, self.rect)?;
-        <Icon as Widget<LayoutEditorAction>>::draw(&mut icon, canvas, fonts, false)
-    }
-}
-
 fn icon_button(
     action: LayoutEditorAction,
     icon: &'static IconDefinition,
     captured: Appearance,
     appearance: AppearanceHandle,
-) -> Button<LayoutEditorAction> {
-    Button::with_style(action, captured.icon_button_style())
-        .with_content(ActionIcon::new(icon, None, appearance))
+    popups: &livesplit_gui::PopupCommandProducer,
+) -> ActionButton<LayoutEditorAction> {
+    ActionButton::new(
+        Button::with_style(action, captured.icon_button_style()),
+        ButtonData::label,
+        captured.tooltip_style(),
+        popups,
+    )
+    .with_icon(icon, move |_, enabled| {
+        let appearance = appearance.get();
+        IconStyle {
+            size: ACTION_ICON_SIZE,
+            color: if enabled {
+                appearance.text_color()
+            } else {
+                appearance.button_disabled_text_color()
+            },
+            stroke_width: ACTION_ICON_STROKE_WIDTH,
+            absolute_stroke_width: true,
+        }
+    })
+    .expect("layout-editor action icons have valid static vector definitions")
 }
 
 fn enabled_icon_button(
@@ -239,8 +205,7 @@ fn enabled_icon_button(
     enabled: ButtonEnabledHandle,
     captured: Appearance,
     appearance: AppearanceHandle,
-) -> Button<LayoutEditorAction> {
-    Button::with_style(action, captured.icon_button_style())
-        .with_enabled_handle(enabled.clone())
-        .with_content(ActionIcon::new(icon, Some(enabled), appearance))
+    popups: &livesplit_gui::PopupCommandProducer,
+) -> ActionButton<LayoutEditorAction> {
+    icon_button(action, icon, captured, appearance, popups).with_enabled_handle(enabled)
 }

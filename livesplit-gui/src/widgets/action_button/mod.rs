@@ -9,7 +9,8 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
     PopupSourceId,
     widgets::{
-        Button, ButtonData, Event, Measure, PopupMenuHandle, TooltipStyle, Update, Widget,
+        Button, ButtonData, ButtonEnabledHandle, ButtonVisualState, Event, IconDefinition,
+        IconParseError, IconStyle, Measure, PopupMenuHandle, TooltipStyle, Update, Widget,
         open_popup_menu, tooltip::state::State as TooltipState,
     },
 };
@@ -55,6 +56,24 @@ impl<T: ButtonData + Clone> ActionButton<T> {
             popups: popups.clone(),
             menu: None,
         }
+    }
+
+    /// Share enabled state with the action owner without replacing this control.
+    pub fn with_enabled_handle(mut self, enabled: ButtonEnabledHandle) -> Self {
+        self.button = self.button.with_enabled_handle(enabled);
+        self
+    }
+
+    /// Use a decorative icon while retaining the required action name and help.
+    /// Compile geometry once; colors may follow caller-owned live state without
+    /// rebuilding the control or allocating on unchanged frames.
+    pub fn with_icon(
+        mut self,
+        definition: &'static IconDefinition,
+        style: impl Fn(ButtonVisualState, bool) -> IconStyle + 'static,
+    ) -> Result<Self, IconParseError> {
+        self.button = self.button.with_icon(definition, style)?;
+        Ok(self)
     }
 
     /// Bind this control directly to its menu. Pointer activation keeps the click

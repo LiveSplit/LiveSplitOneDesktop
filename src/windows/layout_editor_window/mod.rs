@@ -17,7 +17,6 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     FontContext, PopupSourceId,
-    skia_safe::Point,
     theme::AppearanceHandle,
     widgets::{
         ButtonData, ButtonEnabledHandle, Column, PopupMenuActionMap, PopupMenuEntry,
@@ -69,7 +68,6 @@ pub struct LayoutEditorWindow {
     settings_panel: SlotHandle<LayoutEditorAction>,
     active_settings_tab: SettingsTab,
     setting_bindings: Vec<SettingBinding>,
-    cursor_position: Option<Point>,
     // Construction precedes the first paint. Retaining the supplied font context
     // lets font settings use the runtime's families during that initial rebuild.
     fonts: Option<FontContext>,
@@ -81,6 +79,11 @@ pub struct LayoutEditorWindow {
 
 #[derive(Clone)]
 struct ActionRailHandles {
+    // The controller fills this model before input is dispatched. Passing the
+    // same identity to the action control keeps opening and result routing tied
+    // to this editor without a window-level activation handoff.
+    add_menu: PopupMenuHandle,
+    add_source: PopupSourceId,
     remove: ButtonEnabledHandle,
     duplicate: ButtonEnabledHandle,
     move_up: ButtonEnabledHandle,
@@ -90,6 +93,8 @@ struct ActionRailHandles {
 impl ActionRailHandles {
     fn new() -> Self {
         Self {
+            add_menu: PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
+            add_source: PopupSourceId::new(),
             remove: ButtonEnabledHandle::new(false),
             duplicate: ButtonEnabledHandle::new(false),
             move_up: ButtonEnabledHandle::new(false),
@@ -112,7 +117,8 @@ impl LayoutEditorWindow {
         shared_layout.open_editor();
         let action_buttons = ActionRailHandles::new();
         let component_list = SelectableListHandle::new(Vec::<SelectableListItem>::new(), None);
-        let add_component_menu = PopupMenuHandle::new(Vec::<PopupMenuEntry>::new());
+        let add_component_menu = action_buttons.add_menu.clone();
+        let add_component_menu_source = action_buttons.add_source.clone();
         let settings_tab = SegmentedControlHandle::new(
             [
                 resolve(Label::Layout, language.get()),
@@ -130,6 +136,7 @@ impl LayoutEditorWindow {
             settings_panel.clone(),
             language.clone(),
             appearance.clone(),
+            popups,
         );
 
         let mut window = Self {
@@ -147,13 +154,12 @@ impl LayoutEditorWindow {
             component_list,
             add_component_menu,
             add_component_actions: PopupMenuActionMap::new(),
-            add_component_menu_source: PopupSourceId::new(),
+            add_component_menu_source,
             add_component_custom_variables: Vec::new(),
             settings_tab,
             settings_panel,
             active_settings_tab: SettingsTab::Layout,
             setting_bindings: Vec::new(),
-            cursor_position: None,
             fonts,
             language,
             appearance,

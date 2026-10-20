@@ -9,7 +9,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect},
     widgets::{
-        Event, Measure, Update, Widget,
+        Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
         text::{build_paragraph_aligned, measure_text},
     },
 };
@@ -21,6 +21,9 @@ use winit::{
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
 };
+
+mod content;
+use content::Content;
 
 pub trait ButtonData {
     fn label(&self) -> &str;
@@ -96,7 +99,7 @@ pub struct ButtonResponse {
 pub struct Button<T> {
     data: T,
     style: ButtonStyle,
-    content: Option<Box<dyn Widget<T>>>,
+    content: Option<Content<T>>,
     layout: Option<ButtonLayout>,
     cursor_position: Point,
     enabled: bool,
@@ -149,8 +152,17 @@ impl<T> Button<T> {
     where
         W: Widget<T> + 'static,
     {
-        self.content = Some(Box::new(content));
+        self.content = Some(Content::Custom(Box::new(content)));
         self
+    }
+
+    pub(crate) fn with_icon(
+        mut self,
+        definition: &'static IconDefinition,
+        style: impl Fn(ButtonVisualState, bool) -> IconStyle + 'static,
+    ) -> Result<Self, IconParseError> {
+        self.content = Some(Content::icon(definition, style)?);
+        Ok(self)
     }
 
     /// Wrap the current label within the measured width and grow vertically to
@@ -461,7 +473,11 @@ where
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
         let _ = self.sync_enabled_state();
 
+        let state = self.visual_state();
+        let enabled = self.is_enabled();
+
         if let Some(content) = self.content.as_mut() {
+            let content = content.widget(state, enabled);
             let content_width = (available_width - self.style.padding_x * 2.0).max(0.0);
             let measure = content.measure(fonts, content_width)?;
             Ok(Measure {
@@ -482,7 +498,11 @@ where
         let _ = self.sync_enabled_state();
         self.layout = Some(ButtonLayout { rect });
 
+        let state = self.visual_state();
+        let enabled = self.is_enabled();
+
         if let Some(content) = self.content.as_mut() {
+            let content = content.widget(state, enabled);
             let content_bounds = Rect::from_xywh(
                 rect.left + self.style.padding_x,
                 rect.top + self.style.padding_y,
@@ -522,6 +542,7 @@ where
             };
 
             if let Some(content) = self.content.as_mut() {
+                let content = content.widget(props.state, props.enabled);
                 self.layout = Some(draw_button_background(canvas, &self.style, props));
                 content.draw(canvas, fonts, false)?;
             } else {

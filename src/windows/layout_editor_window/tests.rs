@@ -5,7 +5,7 @@
 //! of these tests; refreshes follow the application's existing callback contract.
 
 use crate::{
-    localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+    localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
     window_commands::{LayoutEditorWindowCommand, MessageDialogKind},
     windows::{WindowContent, WindowWidget, layout_editor_window::*},
 };
@@ -15,6 +15,7 @@ use livesplit_gui::{
     accesskit::{Action, ActionRequest, Role, TreeId},
     skia_safe::FontMgr,
     theme::{Appearance, LiveAppearance},
+    widgets::Widget,
     winit::dpi::LogicalSize,
 };
 
@@ -287,5 +288,41 @@ fn image_error_survives_selection_rebuilding_and_does_not_replace_the_next_actio
             update.message,
             Some(LayoutEditorWindowCommand::Close { apply: true })
         ));
+    }
+}
+
+#[test]
+fn add_menu_accessibility_schedules_the_shared_control_without_a_window() {
+    let fonts = FontContext::new(FontMgr::new());
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let language = LiveLanguage::new(lang);
+        let mut editor = window(&language, &fonts);
+        let (tree, paths) = editor
+            .accessibility_tree("fixture", &fonts, 500.0, 700.0)
+            .unwrap()
+            .into_parts();
+        let id = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == Role::Button
+                    && node.label() == Some(resolve(Label::AddComponent, lang))
+            })
+            .unwrap()
+            .0;
+        let update = editor.root.handle_accessibility_action(
+            &paths[&id],
+            &ActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: id,
+                data: None,
+            },
+        );
+        assert!(update.needs_redraw && update.message.is_none());
+        assert!(editor.root.frame_request().deadline.is_some());
+        editor.root.clear_focus();
+        assert!(editor.root.frame_request().deadline.is_none());
     }
 }

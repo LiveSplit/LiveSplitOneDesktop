@@ -10,13 +10,11 @@ use crate::{
 use livesplit_core::{Lang, component, layout::LayoutDirection};
 use livesplit_gui::{
     PopupValue,
-    skia_safe::Point,
-    widgets::{PopupMenuActionMap, PopupMenuEntry, Widget, open_popup_menu},
-    winit::window::Window,
+    widgets::{PopupMenuActionMap, PopupMenuEntry},
 };
 
 // Logical pixels: retain the menu's existing width for localized component names.
-const ADD_COMPONENT_MENU_WIDTH: f64 = 244.0;
+pub const ADD_COMPONENT_MENU_WIDTH: f64 = 244.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AddComponentMenuAction {
@@ -258,35 +256,6 @@ impl LayoutEditorWindow {
 
         self.apply_add_component_action(action);
         true
-    }
-
-    pub fn open_add_component_menu(&mut self, window: &dyn Window, keyboard: bool) -> bool {
-        if keyboard {
-            let Some(rect) = self.root.focused_rect() else {
-                return false;
-            };
-
-            return self.add_component_menu.open_from_keyboard(
-                window,
-                self.add_component_menu_source.clone(),
-                Point::new(rect.left, rect.bottom),
-                ADD_COMPONENT_MENU_WIDTH,
-                &self.popups,
-            );
-        }
-
-        let Some(cursor_position) = self.cursor_position else {
-            return false;
-        };
-
-        open_popup_menu(
-            window,
-            self.add_component_menu_source.clone(),
-            self.add_component_menu.clone(),
-            cursor_position,
-            ADD_COMPONENT_MENU_WIDTH,
-            &self.popups,
-        )
     }
 }
 

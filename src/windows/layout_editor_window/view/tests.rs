@@ -4,10 +4,13 @@
 //! widget contract. Tests retain real enabled/appearance handles without globals,
 //! windows or editor workflows, keeping geometry and reference painting identical.
 
-use crate::windows::layout_editor_window::view::*;
+use crate::{localization::LiveLanguage, windows::layout_editor_window::view::*};
+use livesplit_core::Lang;
 use livesplit_gui::{
-    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
+    FontContext, PopupCommandQueue,
+    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces},
     theme::LiveAppearance,
+    widgets::{Icon, Widget},
 };
 
 // Five logical pixels of transparent margin expose the entire absolute stroke.
@@ -42,7 +45,7 @@ fn rasterize(icon: &mut impl Widget<LayoutEditorAction>, fonts: &FontContext) ->
 fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
     let fonts = FontContext::new(FontMgr::empty());
     let expected = |appearance: Appearance, enabled| {
-        let mut reference = Icon::from_definition(&TRASH_ICON)
+        let reference = Icon::from_definition(&TRASH_ICON)
             .expect("the static trash icon has valid geometry")
             .with_style(IconStyle {
                 size: ACTION_ICON_SIZE,
@@ -54,14 +57,20 @@ fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
                 stroke_width: ACTION_ICON_STROKE_WIDTH,
                 absolute_stroke_width: true,
             });
-        rasterize(&mut reference, &fonts)
+        let language = LiveLanguage::new(Lang::English);
+        let action =
+            LayoutEditorAction::new(LayoutEditorCommand::RemoveComponent, language.reader());
+        let mut button = Button::with_style(action, Appearance::Dark.icon_button_style())
+            .with_content(reference)
+            .with_enabled(enabled);
+        rasterize(&mut button, &fonts)
     };
 
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Dark);
     let enabled = ButtonEnabledHandle::new(false);
-    let mut icon = ActionIcon::new(&TRASH_ICON, Some(enabled.clone()), owner.reader());
-    let mut independent = ActionIcon::new(&TRASH_ICON, None, other.reader());
+    let mut icon = test_icon_button(&TRASH_ICON, Some(enabled.clone()), owner.reader());
+    let mut independent = test_icon_button(&TRASH_ICON, None, other.reader());
 
     for appearance in [
         Appearance::Dark,
@@ -80,7 +89,7 @@ fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
             );
         }
 
-        let mut fresh = ActionIcon::new(&TRASH_ICON, None, owner.reader());
+        let mut fresh = test_icon_button(&TRASH_ICON, None, owner.reader());
         assert_eq!(rasterize(&mut fresh, &fonts), expected(appearance, true));
     }
 
@@ -95,4 +104,25 @@ fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
         rasterize(&mut independent, &fonts),
         expected(Appearance::Light, true)
     );
+}
+
+fn test_icon_button(
+    icon: &'static IconDefinition,
+    enabled: Option<ButtonEnabledHandle>,
+    appearance: AppearanceHandle,
+) -> ActionButton<LayoutEditorAction> {
+    let language = LiveLanguage::new(Lang::English);
+    let commands = PopupCommandQueue::new();
+    let button = icon_button(
+        LayoutEditorAction::new(LayoutEditorCommand::RemoveComponent, language.reader()),
+        icon,
+        Appearance::Dark,
+        appearance,
+        &commands.producer(),
+    );
+    if let Some(enabled) = enabled {
+        button.with_enabled_handle(enabled)
+    } else {
+        button
+    }
 }

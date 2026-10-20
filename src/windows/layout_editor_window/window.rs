@@ -9,8 +9,7 @@ use crate::{
     window_commands::LayoutEditorWindowCommand,
     windows::{
         LAYOUT_EDITOR_WINDOW_KEY, WindowContent, WindowWidget,
-        layout_editor_window::{LayoutEditorCommand, LayoutEditorWindow},
-        with_main_window_icon,
+        layout_editor_window::LayoutEditorWindow, with_main_window_icon,
     },
 };
 use livesplit_gui::{
@@ -117,32 +116,10 @@ impl WindowWidget for LayoutEditorWindow {
                 | Event::MouseWheel(_)
         );
 
-        match &event {
-            Event::CursorMoved { position, .. } => {
-                self.cursor_position = Some(*position);
-            }
-            Event::CursorLeft => {
-                self.cursor_position = None;
-            }
-            _ => {}
-        }
-
-        let menu_input_window = match &event {
-            Event::MouseInput { window, .. } => Some((*window, false)),
-            Event::ContextMenu { window } => Some((*window, true)),
-            _ => None,
-        };
-
         let update = self.root.handle_event(event);
 
         if let Some(action) = update.message {
-            return if action.command == LayoutEditorCommand::OpenAddComponentMenu {
-                Update::redraw_if(menu_input_window.is_some_and(|(window, keyboard)| {
-                    self.open_add_component_menu(window, keyboard)
-                }))
-            } else {
-                self.handle_action(action)
-            };
+            return self.handle_action(action);
         }
 
         self.apply_non_action_update(
