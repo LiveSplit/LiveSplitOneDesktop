@@ -5,8 +5,7 @@
 //! windows stay on the UI thread; native ownership, alpha capability and modality
 //! policy delegate through the lower window facade without changing call order.
 
-use crate::application::content_dispatch;
-use crate::widgets::WidgetEvent;
+use crate::{application::content_dispatch, widgets::WidgetEvent};
 
 use accesskit_xplat::Adapter as AccessKitAdapter;
 use skia_safe::Point;
@@ -24,12 +23,14 @@ use winit::{
     window::{ImeHint, Window},
 };
 
-use super::super::{
-    Application, GuiResult, Runner, WindowKey, WindowState,
-    accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
-    window_state::{WindowStateOptions, sanitize_ime_cursor_area},
+use super::{
+    super::{
+        Application, GuiResult, Runner, WindowKey, WindowState,
+        accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
+        window_state::{WindowStateOptions, sanitize_ime_cursor_area},
+    },
+    window_removal,
 };
-use super::window_removal;
 use crate::platform::window::{
     WindowOwner, apply_platform_window_attributes, center_owned_window, native_owner_window,
     presenter_uses_transparency, preserve_window_alpha, sync_modal_window_states,

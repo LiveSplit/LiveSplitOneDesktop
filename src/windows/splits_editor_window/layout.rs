@@ -7,8 +7,38 @@
 //! Action rails capture caller-supplied appearance only when their owner replaces
 //! them; ordinary edits retain the widgets and their keyboard focus.
 
-use super::*;
-use livesplit_gui::FrameRequest;
+use crate::{
+    localization::LanguageHandle,
+    windows::{
+        editor_common::editor_tabs_style,
+        splits_editor_window::{
+            action::{
+                SplitsEditorAction, SplitsEditorCommand, SplitsEditorSidePanelKind, SplitsEditorTab,
+            },
+            comparisons::ComparisonsCommand,
+            segments::{SegmentActionHandles, SegmentCommand},
+            style::{
+                auto_splitter_tab_panel_style, splits_editor_action_scroll_style,
+                splits_editor_body_style, splits_editor_side_button_style,
+                splits_editor_tab_scroll_style,
+            },
+            variables::VariablesCommand,
+        },
+    },
+};
+use livesplit_gui::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
+    accesskit::ActionRequest,
+    skia_safe::{Canvas, Point, Rect},
+    theme::Appearance,
+    widgets::{
+        Align, ButtonEnabledHandle, ButtonWidget, Card, Column, Flexible, HorizontalAlign, Insets,
+        Padding, PopupMenuHandle, Row, ScrollViewport, SegmentedControlHandle,
+        SegmentedControlWidget, VerticalAlign, Widget, WidgetEvent, WidgetMeasure, WidgetSlot,
+        WidgetSlotHandle, WidgetUpdate, open_popup_menu,
+    },
+    winit::{cursor::CursorIcon, keyboard::ModifiersState, window::Window},
+};
 
 // Logical pixels. Keep the game-icon card square and both rows aligned. Longer
 // localized action labels wrap vertically instead of widening either column.

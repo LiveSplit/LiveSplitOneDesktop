@@ -10,8 +10,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
 };
 
-use super::super::popup_focus;
-use super::*;
+use super::{super::popup_focus, *};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Id {

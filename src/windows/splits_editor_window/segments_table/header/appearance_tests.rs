@@ -4,10 +4,28 @@
 //! native clicks or publish a popup; local reference text uses the expected metrics
 //! independently of the production header factories.
 
-use super::super::appearance_tests::{assert_color, draw, layout, rasterize};
-use super::*;
-use crate::localization::LiveLanguage;
-use livesplit_gui::{skia_safe::FontMgr, theme::LiveAppearance};
+use crate::{
+    localization::{Label, LiveLanguage, resolve},
+    windows::splits_editor_window::{
+        action::SplitsEditorAction,
+        segments_table::{
+            SegmentsTableData,
+            appearance_tests::{assert_color, draw, layout, rasterize},
+            header::segments_table_header,
+        },
+    },
+};
+use livesplit_gui::{
+    FontContext, PopupSourceId,
+    skia_safe::{FontMgr, Paint, Point, Rect},
+    theme::{Appearance, FONT_SIZE_BODY, LiveAppearance},
+    widgets::{
+        Align, Flexible, HorizontalAlign, Insets, Padding, PopupMenuHandle, Row, TextBlockStyle,
+        TextBlockWidget, VerticalAlign, Widget, WidgetEvent,
+    },
+    winit::cursor::CursorIcon,
+};
+use std::{cell::RefCell, rc::Rc};
 
 // Minimum width of five fixed headings plus one flexible name and two comparisons.
 // Using that width keeps the comparison hit-test coordinates unambiguous.
@@ -42,7 +60,7 @@ fn reference(
     lang: livesplit_core::Lang,
 ) -> Vec<u8> {
     let fixed = |text: &str, width, align| {
-        super::super::super::FixedSize::new(
+        crate::windows::splits_editor_window::layout::FixedSize::new(
             reference_text(text, align, captured),
             width,
             HEADER_HEIGHT,

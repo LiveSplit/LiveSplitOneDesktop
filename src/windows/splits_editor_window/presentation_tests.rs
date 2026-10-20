@@ -4,11 +4,23 @@
 //! create native windows/popups or apply editor mutations; caller drafts and undo
 //! history must survive rebuilding the surrounding localized content.
 
-use super::*;
-use crate::localization::{SUPPORTED_LANGUAGES, resolve};
+use crate::{
+    localization::{Label, SUPPORTED_LANGUAGES, resolve},
+    windows::splits_editor_window::{
+        action::SplitsEditorAction,
+        layout::SPLITS_EDITOR_COLUMN_WIDTH,
+        metadata::{
+            MetadataInputHandles, build_splits_editor_metadata_section, metadata_text_input_handle,
+        },
+        variables::{build_variables_editor_content, variable_row_input_handles_from_values},
+    },
+};
 use livesplit_gui::{
+    AccessibilityBuilder, FontContext, PopupSourceId,
     accesskit::TreeUpdate,
-    skia_safe::{FontMgr, surfaces},
+    skia_safe::{FontMgr, Rect, surfaces},
+    theme::Appearance,
+    widgets::{PopupMenuEntry, PopupMenuHandle, Widget},
 };
 
 fn content_tree(content: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> TreeUpdate {

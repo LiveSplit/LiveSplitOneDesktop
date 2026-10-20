@@ -5,8 +5,10 @@
 //! content borrow before applying its returned update, since a command can remove
 //! or replace that same content. Native identity checks remain with the runner.
 
-use crate::widgets::{RenderState, WidgetEvent, WidgetUpdate};
-use crate::{AccessibilityTreeState, FontContext, FrameRequest, GuiResult, ImeCursorArea};
+use crate::{
+    AccessibilityTreeState, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    widgets::{RenderState, WidgetEvent, WidgetUpdate},
+};
 use accesskit::ActionRequest;
 use skia_safe::Canvas;
 use winit::{cursor::CursorIcon, dpi::LogicalSize};

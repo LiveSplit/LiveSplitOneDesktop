@@ -17,12 +17,14 @@ use winit::{
     window::{ImeHint, Window, WindowId},
 };
 
-use super::super::{
-    Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState,
-    window_lifetime::WindowLifetime, window_state::sanitize_ime_cursor_area,
+use super::{
+    super::{
+        Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState,
+        window_lifetime::WindowLifetime, window_state::sanitize_ime_cursor_area,
+    },
+    popup_input,
+    popup_lifecycle::ClosingPopup,
 };
-use super::popup_input;
-use super::popup_lifecycle::ClosingPopup;
 use crate::popup_runtime::{PopupClose, PopupCommand};
 
 // The close protocol owns collection/traversal order; native IDs, content-specific

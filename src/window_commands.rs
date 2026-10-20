@@ -16,8 +16,10 @@ use crate::{
     timer_command_sink::ResetRequestCompletion,
 };
 
-pub use crate::cleaning_workflow::SumOfBestCleaningDecision;
-pub use crate::run_workflow::{MainWindowDialogState, MainWindowWorkflow};
+pub use crate::{
+    cleaning_workflow::SumOfBestCleaningDecision,
+    run_workflow::{MainWindowDialogState, MainWindowWorkflow},
+};
 
 /// Presentation severity for an application-owned message dialog.
 #[derive(Clone, Copy, PartialEq, Eq)]

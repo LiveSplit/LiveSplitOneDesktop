@@ -6,21 +6,25 @@
 //! Text styles capture the supplied appearance only for new bindings; in-place
 //! synchronization retains existing models and their editing history.
 
-use livesplit_core::Lang;
-use livesplit_core::auto_splitting::settings::{
-    FileFilter as AutoSplitterFileFilter, Map as AutoSplitterSettingsMap,
-    Value as AutoSplitterSettingValue, Widget as AutoSplitterSettingsWidget,
-    WidgetKind as AutoSplitterSettingsWidgetKind,
+use livesplit_core::{
+    Lang,
+    auto_splitting::settings::{
+        FileFilter as AutoSplitterFileFilter, Map as AutoSplitterSettingsMap,
+        Value as AutoSplitterSettingValue, Widget as AutoSplitterSettingsWidget,
+        WidgetKind as AutoSplitterSettingsWidgetKind,
+    },
 };
 use livesplit_gui::{
     theme::Appearance,
     widgets::{CollapsibleHandle, DropdownHandle, TextInputHandle, ToggleHandle},
 };
 
-use super::super::sync_text_input;
-use super::{
-    AutoSplitterSettingTextChrome, auto_splitter_compact_text_input_handle,
-    auto_splitter_setting_text_input_handle, values::auto_splitter_file_setting_display_value,
+use crate::windows::splits_editor_window::{
+    auto_splitter::{
+        AutoSplitterSettingTextChrome, auto_splitter_compact_text_input_handle,
+        auto_splitter_setting_text_input_handle, values::auto_splitter_file_setting_display_value,
+    },
+    util::sync_text_input,
 };
 
 pub(in crate::windows::splits_editor_window) enum AutoSplitterSettingBinding {

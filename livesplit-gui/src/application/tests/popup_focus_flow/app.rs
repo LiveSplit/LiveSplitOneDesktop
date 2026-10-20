@@ -4,11 +4,11 @@
 //! content and all native operations stay in the real runner. Closing the desired
 //! owner lets failure/success cleanup use normal descendant-first removal.
 
-use crate::FontContext;
-use crate::GuiResult;
-use crate::application::{Application, WindowKey};
-use crate::widgets::{Row, Widget, WidgetEvent};
-use crate::{FrameRequest, WindowDefinition};
+use crate::{
+    FontContext, FrameRequest, GuiResult, WindowDefinition,
+    application::{Application, WindowKey},
+    widgets::{Row, Widget, WidgetEvent},
+};
 use winit::{
     dpi::PhysicalSize,
     event::Ime,

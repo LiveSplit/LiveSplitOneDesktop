@@ -4,7 +4,7 @@
 //! or native resources. Callers lay out widgets explicitly so drawing cannot hide
 //! a state reset through layout or synthetic pointer refresh.
 
-use super::SplitsEditorAction;
+use crate::windows::splits_editor_window::action::SplitsEditorAction;
 use livesplit_gui::{
     FontContext,
     skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces},

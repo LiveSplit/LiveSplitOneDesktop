@@ -5,8 +5,10 @@
 //! values themselves. Disabling an override hides its draft without clearing it;
 //! only enabled unsigned drafts participate in validation.
 
-use super::text::setting_text_input_handle;
-use super::{Appearance, SettingTextChrome, TextInputHandle, TextSettingKind, ToggleHandle, Value};
+use super::{
+    Appearance, SettingTextChrome, TextInputHandle, TextSettingKind, ToggleHandle, Value,
+    text::setting_text_input_handle,
+};
 
 enum OptionalTextKind {
     String,

@@ -4,11 +4,19 @@
 //! native tooltips. Independent text widgets keep the expected wrapping, font
 //! hierarchy and top inset; no process preference is published.
 
-use super::*;
+use crate::windows::splits_editor_window::{
+    action::SplitsEditorAction,
+    auto_splitter::panel::{
+        auto_splitter_setting_collapsible_body_indent, build_auto_splitter_setting_label,
+        build_auto_splitter_setting_title_header,
+    },
+    style::auto_splitter_setting_section_style,
+};
 use livesplit_gui::{
     FontContext,
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
-    widgets::{RenderState, Widget},
+    theme::{Appearance, FONT_SIZE_BODY, FONT_SIZE_CONTROL, FONT_SIZE_MENU, FONT_SIZE_TEXT_BOX},
+    widgets::{Column, Insets, Padding, RenderState, TextBlockStyle, TextBlockWidget, Widget},
 };
 
 // Wide enough for authored text and tall enough for the largest heading token.

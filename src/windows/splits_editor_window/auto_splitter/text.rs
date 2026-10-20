@@ -10,8 +10,10 @@ use livesplit_gui::{
     widgets::{TextInputChrome, TextInputHandle},
 };
 
-use super::super::auto_splitter_path_input_style;
-use crate::localization::{Label, resolve};
+use crate::{
+    localization::{Label, resolve},
+    windows::splits_editor_window::style::auto_splitter_path_input_style,
+};
 use livesplit_core::Lang;
 
 #[derive(Clone)]

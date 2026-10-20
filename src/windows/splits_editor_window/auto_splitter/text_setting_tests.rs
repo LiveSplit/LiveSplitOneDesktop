@@ -7,7 +7,7 @@ use livesplit_core::{
     auto_splitting::settings::{Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue},
 };
 
-use super::values::explicit_auto_splitter_text_setting_change;
+use crate::windows::splits_editor_window::auto_splitter::values::explicit_auto_splitter_text_setting_change;
 
 #[test]
 fn empty_and_whitespace_text_overrides_survive_serialization() {

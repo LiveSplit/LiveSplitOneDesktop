@@ -24,12 +24,18 @@ use livesplit_gui::{
     },
 };
 
-use super::{
-    EditorRowTarget, HoveredSegmentRowHandle, SegmentCellChrome, SegmentRowInputHandles,
-    SelectedSegmentHandle, SplitsEditorAction, decode_cached_icon,
+use crate::{
+    localization::LanguageHandle,
+    windows::splits_editor_window::{
+        action::SplitsEditorAction,
+        segments::{
+            EditorRowTarget, HoveredSegmentRowHandle, SegmentCellChrome, SegmentRowInputHandles,
+            SelectedSegmentHandle,
+        },
+        segments_table::header::segments_table_header,
+        util::decode_cached_icon,
+    },
 };
-use crate::localization::LanguageHandle;
-use header::segments_table_header;
 
 mod body;
 mod header;

@@ -4,18 +4,32 @@
 //! global preferences. Reference paint isolates the row background from its
 //! unchanged child controls; the caller lays out each retained row only once.
 
-use super::super::appearance_tests::{draw, layout, rasterize};
-use super::*;
 use crate::{
     localization::LiveLanguage,
-    windows::splits_editor_window::{RunEditorStateExt, segment_row_input_handles_from_values},
+    windows::splits_editor_window::{
+        action::SplitsEditorCommand,
+        segments::{
+            EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle,
+            segment_row_input_handles_from_values,
+        },
+        segments_table::{
+            SegmentsTableRowData, TableRowInputs,
+            appearance_tests::{draw, layout, rasterize},
+            row::SegmentsTableRowWidget,
+        },
+        util::RunEditorStateExt,
+    },
 };
-use livesplit_core::{Lang, Run, RunEditor, Segment, settings::ImageCache};
+use livesplit_core::{
+    Lang, Run, RunEditor, Segment, run::editor::SelectionState, settings::ImageCache,
+};
 use livesplit_gui::{
-    PopupSourceId,
-    skia_safe::{Color, FontMgr},
-    theme::{Appearance, LiveAppearance},
-    widgets::PopupMenuHandle,
+    FontContext, PopupSourceId,
+    drawing::draw_vertical_gradient_rect,
+    skia_safe::{Color, FontMgr, Paint, Point, Rect},
+    theme::{Appearance, AppearanceHandle, LiveAppearance},
+    widgets::{PopupMenuHandle, TextInputHandle, Widget, WidgetEvent},
+    winit::keyboard::ModifiersState,
 };
 use std::{cell::RefCell, rc::Rc};
 

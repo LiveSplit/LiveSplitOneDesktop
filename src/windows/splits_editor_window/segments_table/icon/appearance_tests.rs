@@ -4,13 +4,24 @@
 //! construction, alpha and pointer refresh without opening a chooser or native
 //! menu; appearance changes must not alter image geometry or publication state.
 
-use super::super::appearance_tests::{draw, layout, pixel};
-use super::*;
-use crate::localization::LiveLanguage;
-use livesplit_gui::{
-    skia_safe::{Color, FontMgr, surfaces},
-    theme::LiveAppearance,
+use crate::{
+    localization::LiveLanguage,
+    windows::splits_editor_window::{
+        segments::EditorRowTarget,
+        segments_table::{
+            appearance_tests::{draw, layout, pixel},
+            icon::SegmentIconCellWidget,
+        },
+    },
 };
+use livesplit_gui::{
+    FontContext, PopupSourceId,
+    skia_safe::{Color, FontMgr, Rect, surfaces},
+    theme::{Appearance, LiveAppearance},
+    widgets::{PopupMenuHandle, Widget, WidgetEvent},
+    winit::cursor::CursorIcon,
+};
+use std::{cell::RefCell, rc::Rc};
 
 #[test]
 fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_across_palettes() {

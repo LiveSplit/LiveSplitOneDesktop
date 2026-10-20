@@ -5,10 +5,14 @@
 //! owner IDs never reach native APIs; descendant effects use owned fixture queues.
 
 use super::*;
-use crate::FontContext;
-use crate::popup_runtime::commands::{PopupCommand, PopupCommandQueue, PopupOpen};
-use crate::popup_runtime::menu::tests::{grid_menu, key};
-use crate::theme::{Appearance, AppearanceHandle, LiveAppearance};
+use crate::{
+    FontContext,
+    popup_runtime::{
+        commands::{PopupCommand, PopupCommandQueue, PopupOpen},
+        menu::tests::{grid_menu, key},
+    },
+    theme::{Appearance, AppearanceHandle, LiveAppearance},
+};
 use winit::keyboard::NamedKey;
 
 #[test]

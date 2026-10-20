@@ -15,12 +15,14 @@ use livesplit_gui::{
     widgets::{CollapsibleHandle, DropdownHandle, TextInputChrome, ToggleHandle, Widget},
 };
 
-use super::{
-    AutoSplitterSettingBinding, AutoSplitterSettingsEditor,
-    auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
-    build_auto_splitter_settings_panel_content, file_dialogs::auto_splitter_filter_extensions,
+use crate::{
+    localization::{Label, SUPPORTED_LANGUAGES, resolve},
+    windows::splits_editor_window::auto_splitter::{
+        AutoSplitterSettingBinding, AutoSplitterSettingsEditor,
+        auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
+        build_auto_splitter_settings_panel_content, file_dialogs::auto_splitter_filter_extensions,
+    },
 };
-use crate::localization::{Label, SUPPORTED_LANGUAGES, resolve};
 
 #[test]
 fn filter_projection_uses_supplied_language_and_preserves_authored_and_technical_content() {

@@ -5,12 +5,17 @@
 //! existing selection/hover policy. Snapshot identities index caller-provided
 //! UI-thread handles; construction never mutates the run or opens native windows.
 
-use super::{
-    EditorRowTarget, HoveredSegmentRowHandle, SEGMENT_TABLE_ROW_HEIGHT, SegmentsTableData,
-    SegmentsTableInputs, SelectedSegmentHandle, SplitsEditorAction, TableRowInputs,
-    row::SegmentsTableRowWidget,
+use crate::{
+    localization::LanguageHandle,
+    windows::splits_editor_window::{
+        action::SplitsEditorAction,
+        segments::{EditorRowTarget, HoveredSegmentRowHandle, SelectedSegmentHandle},
+        segments_table::{
+            SEGMENT_TABLE_ROW_HEIGHT, SegmentsTableData, SegmentsTableInputs, TableRowInputs,
+            row::SegmentsTableRowWidget,
+        },
+    },
 };
-use crate::localization::LanguageHandle;
 use livesplit_gui::{
     theme::AppearanceHandle,
     widgets::{

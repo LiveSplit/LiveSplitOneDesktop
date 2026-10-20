@@ -4,8 +4,10 @@
 //! admission. Scheduling lives separately from rendering. This module owns no native
 //! windows and retains application synchronization and redraw coalescing order.
 
-use crate::application::{content_dispatch, frame_clock::FrameClock};
-use crate::widgets::WidgetEvent;
+use crate::{
+    application::{content_dispatch, frame_clock::FrameClock},
+    widgets::WidgetEvent,
+};
 
 use std::time::Instant;
 use winit::{dpi::LogicalSize, window::WindowId};

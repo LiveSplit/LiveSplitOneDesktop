@@ -7,7 +7,9 @@ use std::path::PathBuf;
 
 use livesplit_core::auto_splitting::wasi_path;
 
-use super::super::{AutoSplitterSettingValue, AutoSplitterSettingsMap};
+use livesplit_core::auto_splitting::settings::{
+    Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue,
+};
 
 pub(super) fn auto_splitter_file_setting_display_value(
     value: Option<&AutoSplitterSettingValue>,

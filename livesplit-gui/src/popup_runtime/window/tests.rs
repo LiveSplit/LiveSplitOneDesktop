@@ -7,7 +7,10 @@
 //! not mutate globals, shape text or assert localized strings. Native focus,
 //! deferred closure and parent lifetime require separate runner/desktop coverage.
 
-use std::{num::NonZeroIsize, num::NonZeroU32, ptr::NonNull};
+use std::{
+    num::{NonZeroIsize, NonZeroU32},
+    ptr::NonNull,
+};
 
 use winit::{
     dpi::{LogicalPosition, LogicalSize, Position},

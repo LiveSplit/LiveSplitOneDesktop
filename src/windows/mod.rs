@@ -24,13 +24,12 @@ use livesplit_gui::{
 pub use crate::platform::window_icon::with_main_window_icon;
 pub(crate) use about_window::AboutWindow;
 pub(crate) use layout_editor_window::LayoutEditorWindow;
-pub(crate) use main_window::MainWindowLanguageInputs;
-pub(crate) use main_window::{MainWindow, finish_file_action};
+pub(crate) use main_window::{MainWindow, MainWindowLanguageInputs, finish_file_action};
 pub(crate) use message_dialog_window::MessageDialogWindow;
-pub(crate) use settings_window::SettingsWindow;
-pub(crate) use settings_window::{SettingsWindowLanguageInputs, SettingsWindowThemeInputs};
-pub(crate) use splits_editor_window::SplitsEditorWindow;
-pub(crate) use splits_editor_window::SplitsEditorWindowUiInputs;
+pub(crate) use settings_window::{
+    SettingsWindow, SettingsWindowLanguageInputs, SettingsWindowThemeInputs,
+};
+pub(crate) use splits_editor_window::{SplitsEditorWindow, SplitsEditorWindowUiInputs};
 pub(crate) use text_prompt_dialog_window::TextPromptDialogWindow;
 
 pub const MAIN_WINDOW_KEY: WindowKey = WindowKey::new(1);

@@ -4,8 +4,10 @@
 //! window, clipboard or runtime lookup participates in measurement or CPU painting.
 
 use super::*;
-use crate::theme::{Appearance, LiveAppearance};
-use crate::widgets::DropdownStyle;
+use crate::{
+    theme::{Appearance, LiveAppearance},
+    widgets::DropdownStyle,
+};
 use skia_safe::{AlphaType, ColorType, ImageInfo};
 use winit::dpi::PhysicalPosition;
 

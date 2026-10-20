@@ -5,16 +5,16 @@
 //! current schema value, language and optional image cache explicitly. Image-cache
 //! publication happens before percentage parsing.
 
-use super::background::{
-    LayoutBackgroundControlValues, LayoutBackgroundPercentageField, LayoutBackgroundSettingKind,
-    layout_background_color_handles, layout_background_image_id, layout_background_percentage,
-    layout_background_value_from_controls, parse_percentage_text,
-};
-use super::gradient::GradientControls;
-use super::text::setting_text_input_handle;
 use super::{
     Appearance, ImageCache, ImageId, ImageSelectButtonHandle, Lang, SettingTextChrome,
     SettingsLayoutBackground, TextInputHandle, TextSettingKind, Value,
+    background::{
+        LayoutBackgroundControlValues, LayoutBackgroundPercentageField,
+        LayoutBackgroundSettingKind, layout_background_color_handles, layout_background_image_id,
+        layout_background_percentage, layout_background_value_from_controls, parse_percentage_text,
+    },
+    gradient::GradientControls,
+    text::setting_text_input_handle,
 };
 
 pub(in crate::windows) struct LayoutBackgroundBinding {

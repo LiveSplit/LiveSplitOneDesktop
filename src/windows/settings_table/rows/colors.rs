@@ -5,20 +5,21 @@
 //! Variant tables preserve each family's ordering, labels and visible controls;
 //! hidden controls remain mounted so editing one variant does not erase another.
 
-use super::super::background::{
-    DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
-    ListGradientSettingKind, color_value_from_settings_color,
-};
-use super::super::gradient::{GradientBinding, GradientControls};
-use super::super::layout_background::LayoutBackgroundBinding;
-use super::super::{
-    AppearanceHandle, ColorPickerHandle, Column, DropdownSelectionVisibility, Flexible, ImageId,
-    ImageSelectButtonWidget, Label, Lang, Row, SettingBinding, SettingsColor,
-    SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground, SettingsListGradient,
-    SettingsPanelMessages, TextInputWidget, ToggleHandle, ToggleVisibility, ToggleWidget,
-    VerticalAlign, tr,
-};
 use super::{
+    super::{
+        AppearanceHandle, ColorPickerHandle, Column, DropdownSelectionVisibility, Flexible,
+        ImageId, ImageSelectButtonWidget, Label, Lang, Row, SettingBinding, SettingsColor,
+        SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground, SettingsListGradient,
+        SettingsPanelMessages, TextInputWidget, ToggleHandle, ToggleVisibility, ToggleWidget,
+        VerticalAlign,
+        background::{
+            DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
+            ListGradientSettingKind, color_value_from_settings_color,
+        },
+        gradient::{GradientBinding, GradientControls},
+        layout_background::LayoutBackgroundBinding,
+        tr,
+    },
     SettingRow, SettingRowWidgets, dropdown_only_variant, dropdown_trailing_variant,
     font_option_row, setting_value_cell,
 };

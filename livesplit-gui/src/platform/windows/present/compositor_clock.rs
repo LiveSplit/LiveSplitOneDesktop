@@ -191,8 +191,10 @@ impl Drop for CompositorClock {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::super::worker_tests::{NATIVE_WAIT_WATCHDOG_MS, SHUTDOWN_TIMEOUT, WorkerExit};
-    use super::*;
+    use super::{
+        super::worker_tests::{NATIVE_WAIT_WATCHDOG_MS, SHUTDOWN_TIMEOUT, WorkerExit},
+        *,
+    };
     use std::sync::{
         OnceLock, Weak,
         atomic::{AtomicUsize, Ordering},

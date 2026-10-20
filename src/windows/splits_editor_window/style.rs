@@ -4,7 +4,15 @@
 //! Callers supply resolved appearance at each control's existing construction
 //! boundary. These factories neither resolve preferences nor own editing state.
 
-use super::*;
+use livesplit_gui::{
+    skia_safe::{Color, Point},
+    text_input::TextInputStyle,
+    theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, FONT_SIZE_TEXT_BOX},
+    widgets::{
+        CollapsibleSectionStyle, IconStyle, Insets, PanelStyle, TableStyle, TextBlockAlign,
+        TextBlockStyle,
+    },
+};
 
 pub(super) const SPLITS_EDITOR_TAB_VERTICAL_PADDING: f32 = 12.0;
 
@@ -173,7 +181,7 @@ pub(super) fn splits_editor_side_button_style(
 ) -> livesplit_gui::widgets::ButtonStyle {
     let mut style = appearance.button_style();
     style.font_size = FONT_SIZE_CONTROL;
-    style.min_width = super::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
+    style.min_width = super::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
     style.min_height = 30.0;
     style
 }

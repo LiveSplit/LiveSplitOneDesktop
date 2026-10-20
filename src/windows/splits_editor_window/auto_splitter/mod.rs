@@ -16,12 +16,15 @@ use livesplit_gui::{
     widgets::{ButtonEnabledHandle, Card, Column, WidgetSlot, WidgetSlotHandle},
 };
 
-use super::{
-    Instant, MainWindowCommandSink, SharedTimer, SplitsEditorAction, TextInputHandle,
-    auto_splitting,
+use crate::{
+    timer_command_sink::MainWindowCommandSink,
+    windows::splits_editor_window::action::SplitsEditorAction,
 };
 pub(super) use binding::AutoSplitterSettingBinding;
+use livesplit_core::{SharedTimer, auto_splitting};
+use livesplit_gui::widgets::TextInputHandle;
 pub(super) use panel::build_auto_splitter_settings_panel_content;
+use std::time::Instant;
 pub(super) use text::{
     AutoSplitterSettingTextChrome, auto_splitter_compact_text_input_handle,
     auto_splitter_setting_text_input_handle,
@@ -100,7 +103,7 @@ pub(super) fn build_auto_splitter_editor_content(
     catalog: &catalog::AutoSplitterSelection,
     appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
-    super::build_scrollable_splits_editor_tab(
+    super::layout::build_scrollable_splits_editor_tab(
         Column::new()
             .spacing(16.0)
             .push(catalog.build())

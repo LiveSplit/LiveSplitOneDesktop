@@ -5,14 +5,15 @@
 //! language at construction and access handles only on the UI thread. Reading an
 //! unchanged or mismatched value reports no update and never replaces controls.
 
-use super::background::{
-    DeltaGradientSettingKind, GradientSettingKind, ListGradientSettingKind,
-    delta_gradient_color_handles, delta_gradient_value_from_controls, gradient_color_handles,
-    gradient_value_from_controls, list_gradient_color_handles, list_gradient_value_from_controls,
-};
 use super::{
     ColorPickerHandle, ColorValue, DropdownHandle, Lang, SettingsDeltaGradient, SettingsGradient,
     SettingsListGradient, Value,
+    background::{
+        DeltaGradientSettingKind, GradientSettingKind, ListGradientSettingKind,
+        delta_gradient_color_handles, delta_gradient_value_from_controls, gradient_color_handles,
+        gradient_value_from_controls, list_gradient_color_handles,
+        list_gradient_value_from_controls,
+    },
 };
 
 /// Shared retained storage, also used by layout backgrounds. Hidden controls

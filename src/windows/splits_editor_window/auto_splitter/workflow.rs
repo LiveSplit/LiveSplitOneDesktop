@@ -15,21 +15,25 @@ use livesplit_core::{
     Run, StoredAutoSplitterSettings, auto_splitting::settings::Value as AutoSplitterSettingValue,
 };
 
-use super::super::AUTO_SPLITTER_SETTINGS_POLL_INTERVAL;
-use super::super::{AUTO_SPLITTER_PATH_EDIT_DEBOUNCE, sync_text_input};
-use super::{
-    AutoSplitterEdit, AutoSplitterSettingBinding, AutoSplitterSettingsSyncResult,
-    build_auto_splitter_settings_panel_content,
-    file_dialogs::{
-        auto_splitter_file_dialog_with_initial_path, file_dialog_for_auto_splitter_filters,
-    },
-    values::{
-        auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
-        explicit_auto_splitter_bool_setting_change, explicit_auto_splitter_text_setting_change,
-        reset_auto_splitter_settings_map,
+use crate::{
+    localization::Label,
+    windows::splits_editor_window::{
+        AUTO_SPLITTER_PATH_EDIT_DEBOUNCE, AUTO_SPLITTER_SETTINGS_POLL_INTERVAL,
+        auto_splitter::{
+            AutoSplitterEdit, AutoSplitterSettingBinding, AutoSplitterSettingsSyncResult,
+            build_auto_splitter_settings_panel_content,
+            file_dialogs::{
+                auto_splitter_file_dialog_with_initial_path, file_dialog_for_auto_splitter_filters,
+            },
+            values::{
+                auto_splitter_file_setting_display_value, auto_splitter_file_setting_value,
+                explicit_auto_splitter_bool_setting_change,
+                explicit_auto_splitter_text_setting_change, reset_auto_splitter_settings_map,
+            },
+        },
+        util::sync_text_input,
     },
 };
-use crate::localization::Label;
 
 impl AutoSplitterEdit<'_> {
     pub(in crate::windows::splits_editor_window) fn choose_auto_splitter(&mut self) -> bool {

@@ -9,8 +9,7 @@ use std::{cell::RefCell, error::Error, io, panic::AssertUnwindSafe, time::Durati
 
 use winit::dpi::LogicalSize;
 
-use super::super::frame_admission;
-use super::*;
+use super::{super::frame_admission, *};
 
 // Positive offsets avoid subtracting from an Instant's platform epoch. One second
 // separates fixture completions without relying on a clock advancing or sleeping.

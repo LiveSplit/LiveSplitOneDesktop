@@ -5,8 +5,10 @@
 //! constructing windows or fixing private lookup counts and unrelated sibling order.
 
 use super::{Child, Grandchild, Id, OtherOwner, Owner, Root};
-use crate::application::runner::{popup_hierarchy::PopupHierarchy, popup_lifecycle::ClosingPopup};
-use crate::popup_runtime::PopupClose;
+use crate::{
+    application::runner::{popup_hierarchy::PopupHierarchy, popup_lifecycle::ClosingPopup},
+    popup_runtime::PopupClose,
+};
 use std::cell::RefCell;
 
 struct Entry<'a> {

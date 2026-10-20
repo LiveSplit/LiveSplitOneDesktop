@@ -4,9 +4,28 @@
 //! modules, launch no lookup/download tasks and publish no global preferences;
 //! refresh must preserve authored content and existing shared control widgets.
 
-use super::*;
-use crate::localization::{SUPPORTED_LANGUAGES, resolve};
-use livesplit_gui::skia_safe::FontMgr;
+use crate::{
+    auto_splitter_catalog::{CatalogEntry, CatalogError},
+    localization::{Label, SUPPORTED_LANGUAGES, resolve},
+    windows::{
+        catalog_error_text::catalog_error_text,
+        splits_editor_window::{
+            SplitsEditorWindow,
+            action::SplitsEditorCommand,
+            auto_splitter::{
+                AutoSplitterCommand,
+                catalog::{CatalogActions, tests::window},
+            },
+        },
+    },
+};
+use livesplit_core::Lang;
+use livesplit_gui::{
+    AccessibilityBuilder, FontContext,
+    skia_safe::{FontMgr, Rect},
+    widgets::{Widget, WidgetSlot},
+};
+use std::path::PathBuf;
 
 fn labels(window: &SplitsEditorWindow, fonts: &FontContext) -> Vec<String> {
     let mut panel = window.auto_splitter.catalog.build();

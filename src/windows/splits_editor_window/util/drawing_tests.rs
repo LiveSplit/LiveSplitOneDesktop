@@ -8,7 +8,7 @@ use std::io;
 
 use livesplit_gui::skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 
-use super::*;
+use livesplit_gui::skia_safe::{Canvas, Color, Paint, Rect, paint};
 
 // Two eight-pixel scenes cover integer/opaque and fractional/translucent output.
 // Packed RGBA premultiplied readback excludes native N32 order and row padding.
@@ -51,7 +51,7 @@ fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color)) -> io::Result<Ve
 
 #[test]
 fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
-    let actual = rasterize(super::draw_vertical_gradient_rect)?;
+    let actual = rasterize(livesplit_gui::drawing::draw_vertical_gradient_rect)?;
     assert_eq!(actual.as_slice(), include_bytes!("test_data/gradient.rgba"));
     Ok(())
 }
@@ -65,7 +65,7 @@ fn rectangle_stroke_matches_raster_baseline() -> io::Result<()> {
         paint.set_anti_alias(true);
         paint.set_color(color);
         paint.set_stroke_width(STROKE_WIDTH);
-        super::draw_rect_stroke(canvas, rect, STROKE_WIDTH, &paint);
+        livesplit_gui::drawing::draw_rect_stroke(canvas, rect, STROKE_WIDTH, &paint);
     })?;
     assert_eq!(actual.as_slice(), include_bytes!("test_data/stroke.rgba"));
     Ok(())

@@ -10,7 +10,7 @@ use livesplit_core::{
     },
 };
 
-use super::{
+use crate::windows::splits_editor_window::auto_splitter::{
     file_dialogs::{
         auto_splitter_filter_extensions, auto_splitter_mime_description,
         auto_splitter_name_filter_description,

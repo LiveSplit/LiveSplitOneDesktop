@@ -6,9 +6,36 @@
 //! Field styles capture at model creation; the icon card captures the caller's
 //! appearance at view reconstruction, without altering those retained models.
 
-use super::*;
-use crate::localization::resolve;
-use livesplit_gui::{FrameRequest, widgets::MenuTarget};
+use crate::{
+    localization::{Label, resolve},
+    windows::splits_editor_window::{
+        action::SplitsEditorAction,
+        layout::{FixedSize, SPLITS_EDITOR_COLUMN_GAP, SPLITS_EDITOR_COLUMN_WIDTH},
+        style::{
+            metadata_icon_card_style, metadata_input_row_table_style, metadata_text_input_style,
+            no_game_icon_text_style,
+        },
+        util::{
+            set_metadata_input_invalid, set_metadata_input_stored_value, sync_metadata_text_input,
+        },
+    },
+};
+use livesplit_core::{Lang, RunEditor, run::editor::State as RunEditorState};
+use livesplit_gui::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
+    accesskit::ActionRequest,
+    skia_safe::{Canvas, Image as SkiaImage, Point, Rect},
+    text_input::{TextInput, TextInputStyle},
+    theme::Appearance,
+    widgets::{
+        Align, Card, Column, Flexible, HorizontalAlign, ImageStyle, ImageWidget, MenuTarget,
+        PopupMenuEntry, PopupMenuHandle, Row, Spacer, Table, TextBlockWidget, TextInputChrome,
+        TextInputHandle, TextInputWidget, VerticalAlign, Widget, WidgetEvent, WidgetMeasure,
+        WidgetUpdate,
+    },
+    winit::cursor::CursorIcon,
+};
+use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone)]
 pub(super) struct MetadataFieldChrome {

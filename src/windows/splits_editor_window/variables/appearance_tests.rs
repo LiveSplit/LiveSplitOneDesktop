@@ -4,12 +4,27 @@
 //! publish preferences, open windows or change removal/keyboard policy; the plain
 //! icon reference keeps the expected focus and stroke metrics independent of factories.
 
-use super::*;
-use crate::localization::LiveLanguage;
+use crate::{
+    localization::LiveLanguage,
+    windows::{
+        editor_common::TRASH_ICON,
+        splits_editor_window::{
+            action::SplitsEditorCommand,
+            variables::{VariableRemoveWidget, VariablesCommand},
+        },
+    },
+};
+use livesplit_core::Lang;
 use livesplit_gui::{
-    FrameRequest,
-    skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces},
-    theme::LiveAppearance,
+    FontContext, FrameRequest,
+    drawing::draw_rect_stroke,
+    skia_safe::{
+        AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Paint, Point, Rect, paint,
+        surfaces,
+    },
+    theme::{Appearance, LiveAppearance},
+    widgets::{IconStyle, IconWidget, Widget, WidgetEvent},
+    winit::cursor::CursorIcon,
 };
 
 // The 24-pixel icon fits inside four transparent pixels on every side.

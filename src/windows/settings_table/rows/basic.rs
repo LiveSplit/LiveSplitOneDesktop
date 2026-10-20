@@ -5,16 +5,17 @@
 //! native windows. Existing orphaned comparison/custom-variable options and optional
 //! control visibility are preserved so merely opening an editor cannot erase them.
 
-use super::super::optional_text::OptionalTextBinding;
-use super::super::text::setting_text_input_handle;
-use super::super::{
-    Align, AppearanceHandle, DropdownHandle, DropdownSettingKind, DropdownWidget, Flexible,
-    HorizontalAlign, Hotkey, HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
-    HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlockAlign, TextBlockStyle,
-    TextBlockWidget, TextInputWidget, TextSettingKind, ToggleVisibility, ToggleWidget,
-    TooltipWidget, Value, VerticalAlign, tr,
+use super::{
+    super::{
+        Align, AppearanceHandle, DropdownHandle, DropdownSettingKind, DropdownWidget, Flexible,
+        HorizontalAlign, Hotkey, HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
+        HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlockAlign, TextBlockStyle,
+        TextBlockWidget, TextInputWidget, TextSettingKind, ToggleVisibility, ToggleWidget,
+        TooltipWidget, Value, VerticalAlign, optional_text::OptionalTextBinding,
+        text::setting_text_input_handle, tr,
+    },
+    SettingRow, SettingRowWidgets, setting_value_cell, value_text_style,
 };
-use super::{SettingRow, SettingRowWidgets, setting_value_cell, value_text_style};
 
 // Logical pixels between the override toggle and its retained text field.
 const OPTIONAL_TEXT_GAP: f32 = 10.0;

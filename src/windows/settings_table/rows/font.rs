@@ -5,12 +5,13 @@
 //! The caller supplies language and apply messages. Preserve optional font visibility
 //! and control order so toggling the override retains the same behavior.
 
-use super::super::font::FontBinding;
-use super::super::{
-    Column, DropdownWidget, Flexible, Label, Lang, Row, SettingBinding, SettingsFont,
-    ToggleVisibility, ToggleWidget, VerticalAlign, tr,
+use super::{
+    super::{
+        Column, DropdownWidget, Flexible, Label, Lang, Row, SettingBinding, SettingsFont,
+        ToggleVisibility, ToggleWidget, VerticalAlign, font::FontBinding, tr,
+    },
+    SettingRow, SettingRowWidgets, font_option_row, setting_value_cell,
 };
-use super::{SettingRow, SettingRowWidgets, font_option_row, setting_value_cell};
 use livesplit_gui::FontContext;
 
 pub(super) fn build_font_row<Message: Clone + 'static>(

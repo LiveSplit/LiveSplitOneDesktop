@@ -14,13 +14,13 @@ use livesplit_gui::{
 };
 
 use super::*;
-use crate::windows::{
-    ABOUT_WINDOW_KEY, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
-    TextPromptDialogConfig, TextPromptSubmit,
-};
 use crate::{
     app::window_dispatch::RoutedWindow,
     window_commands::{AuxiliaryWindow, MainWindowCommand},
+    windows::{
+        ABOUT_WINDOW_KEY, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,
+        TextPromptDialogConfig, TextPromptSubmit,
+    },
 };
 
 // A fixed logical viewport exercises body and footer together; it is not a

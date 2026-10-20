@@ -4,8 +4,26 @@
 //! open dialogs. Numeric menu IDs intentionally capture the controller protocol;
 //! caller-authored text and owned submit payloads must survive presentation intact.
 
-use super::*;
-use crate::localization::SUPPORTED_LANGUAGES;
+use crate::{
+    localization::{Label, SUPPORTED_LANGUAGES, resolve},
+    windows::{
+        TextPromptSubmit,
+        splits_editor_window::{
+            action::SplitsEditorCommand,
+            auto_splitter::AutoSplitterCommand,
+            comparisons::{
+                ComparisonsCommand, build_cleaning_menu_entries,
+                build_comparison_header_menu_entries, build_comparisons_menu_entries,
+                comparison_name_prompt_config, next_copy_comparison_name,
+            },
+            metadata::build_game_icon_menu_entries,
+            segments::{SegmentCommand, build_segment_icon_menu_entries},
+            variables::{VariablesCommand, custom_variable_prompt_config},
+        },
+    },
+};
+use livesplit_core::{Lang, Run};
+use livesplit_gui::widgets::{ButtonData, PopupMenuEntry};
 
 #[test]
 fn live_button_data_keeps_command_identity_and_tracks_only_its_own_reader() {

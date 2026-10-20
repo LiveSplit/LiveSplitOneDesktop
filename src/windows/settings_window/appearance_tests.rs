@@ -8,10 +8,9 @@ use super::*;
 use livesplit_gui::{
     accesskit::Role,
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
-    theme::LiveAppearance,
-    widgets::WidgetMeasure,
+    theme::{Appearance, LiveAppearance},
+    widgets::{Table, WidgetMeasure},
 };
-use livesplit_gui::{theme::Appearance, widgets::Table};
 
 // A logical viewport fits all general controls and isolated section headings.
 const WIDTH: i32 = 520;

@@ -8,11 +8,30 @@
 
 use livesplit_gui::WindowPresentation;
 
-use super::*;
+use crate::{
+    auto_splitter_catalog::{CatalogEntry, CatalogError},
+    localization::{Label, resolve},
+    windows::splits_editor_window::{
+        SplitsEditorWindow,
+        action::{SplitsEditorAction, SplitsEditorCommand},
+        auto_splitter::{
+            AutoSplitterCommand, AutoSplitterSettingTextChrome,
+            catalog::{CatalogActions, tests::window_with_appearance},
+        },
+        layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH,
+    },
+};
+use livesplit_core::Lang;
 use livesplit_gui::{
+    AccessibilityBuilder, AccessibilityTreeState, FontContext,
     accesskit::Role,
-    skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces},
-    theme::LiveAppearance,
+    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces},
+    theme::{Appearance, FONT_SIZE_CONTROL, LiveAppearance},
+    widgets::{
+        ButtonData, ButtonWidget, Column, Flexible, Row, TextBlockStyle, TextBlockWidget,
+        TextInputHandle, TextInputWidget, ToggleHandle, ToggleWidget, VerticalAlign, Widget,
+        WidgetSlot,
+    },
 };
 
 // Enough logical space for primary/website buttons with the 8-pixel gap.

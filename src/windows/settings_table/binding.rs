@@ -5,15 +5,12 @@
 //! surface localized errors; this module owns no window workflow. Background-image
 //! extraction may populate the optional image cache.
 
-use super::background::settings_color_from_color_value;
-use super::font::FontBinding;
-use super::gradient::GradientBinding;
-use super::layout_background::LayoutBackgroundBinding;
-use super::optional_text::OptionalTextBinding;
 use super::{
     ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache,
     ModifiersState, SettingTextChrome, SettingsDescription, TextInputHandle, TextSettingKind,
-    ToggleHandle, Value, hotkey_from_key_event,
+    ToggleHandle, Value, background::settings_color_from_color_value, font::FontBinding,
+    gradient::GradientBinding, hotkey_from_key_event, layout_background::LayoutBackgroundBinding,
+    optional_text::OptionalTextBinding,
 };
 
 // Keep the closed setting vocabulary here, while compound controls own their

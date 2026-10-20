@@ -142,8 +142,10 @@ impl Drop for FrameWaiter {
 
 #[cfg(test)]
 mod tests {
-    use super::super::worker_tests::{SHUTDOWN_TIMEOUT, WorkerExit};
-    use super::*;
+    use super::{
+        super::worker_tests::{SHUTDOWN_TIMEOUT, WorkerExit},
+        *,
+    };
     use std::{
         sync::{OnceLock, Weak, mpsc},
         time::{Duration, Instant},
