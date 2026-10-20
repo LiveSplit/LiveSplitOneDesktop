@@ -3,7 +3,7 @@
 //! Fields contain editing models only. No controller, clipboard, native window,
 //! font manager or global preference is constructed by these fixtures.
 
-use super::*;
+use crate::popup_runtime::color_picker::input_model::*;
 
 const ORIGINAL: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 0.4);
 const REPLACEMENT: ColorValue = ColorValue::new(1.0, 0.5, 0.0, 0.8);

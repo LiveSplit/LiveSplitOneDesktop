@@ -13,9 +13,8 @@ use livesplit_gui::{
     widgets::{RenderState, WidgetEvent, WidgetUpdate},
 };
 
-use super::*;
 use crate::{
-    app::window_dispatch::RoutedWindow,
+    app::{preferences::tests::*, window_dispatch::RoutedWindow},
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
         ABOUT_WINDOW_KEY, DialogButtonConfig, DialogButtonLabel, QuestionDialogConfig,

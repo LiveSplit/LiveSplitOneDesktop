@@ -22,16 +22,16 @@ use crate::{
 };
 use livesplit_core::{Lang, RunEditor, run::editor::State as RunEditorState};
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
-    accesskit::ActionRequest,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId, PopupValue,
+    accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Image as SkiaImage, Point, Rect},
-    text_input::{TextInput, TextInputStyle},
+    text_input::{TextInput, TextInputStyle, TextInputSuggestion},
     theme::Appearance,
     widgets::{
-        Align, Card, Column, Flexible, HorizontalAlign, ImageStyle, ImageWidget, MenuTarget,
-        PopupMenuEntry, PopupMenuHandle, Row, Spacer, Table, TextBlockWidget, TextInputChrome,
-        TextInputHandle, TextInputWidget, VerticalAlign, Widget, WidgetEvent, WidgetMeasure,
-        WidgetUpdate,
+        Align, Card, Column, FlexProperties, Flexible, HorizontalAlign, ImageStyle, ImageWidget,
+        MenuTarget, PopupMenuEntry, PopupMenuHandle, Row, Spacer, Table, TextBlockWidget,
+        TextInputChrome, TextInputHandle, TextInputWidget, VerticalAlign, Widget, WidgetEvent,
+        WidgetMeasure, WidgetUpdate,
     },
     winit::cursor::CursorIcon,
 };
@@ -72,10 +72,7 @@ impl TextInputChrome for MetadataFieldChrome {
         true
     }
 
-    fn suggestions(
-        &self,
-        _input: &TextInput,
-    ) -> Option<Vec<livesplit_gui::text_input::TextInputSuggestion>> {
+    fn suggestions(&self, _input: &TextInput) -> Option<Vec<TextInputSuggestion>> {
         let suggestions = self.suggestions.borrow();
         if suggestions.is_empty() {
             return None;
@@ -85,7 +82,7 @@ impl TextInputChrome for MetadataFieldChrome {
             suggestions
                 .iter()
                 .cloned()
-                .map(|value| livesplit_gui::text_input::TextInputSuggestion {
+                .map(|value| TextInputSuggestion {
                     value,
                     tooltip: None,
                 })
@@ -265,7 +262,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         update
     }
 
-    fn flex_properties(&self) -> livesplit_gui::widgets::FlexProperties {
+    fn flex_properties(&self) -> FlexProperties {
         self.card.flex_properties()
     }
 
@@ -273,7 +270,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         let mut children = Vec::new();
         path.push(0);
@@ -440,8 +437,7 @@ pub struct MetadataEditor {
 
 impl MetadataEditor {
     pub fn icon_action(&self, result: &livesplit_gui::PopupResult) -> Option<GameIconMenuAction> {
-        let livesplit_gui::PopupValue::Menu(id) = result.for_source(&self.game_icon_menu_source)?
-        else {
+        let PopupValue::Menu(id) = result.for_source(&self.game_icon_menu_source)? else {
             return None;
         };
         GameIconMenuAction::from_id(id)

@@ -6,8 +6,8 @@
 //! during bulk teardown remains unresolved.
 
 #[cfg(test)]
-pub(crate) use super::popup_role::x11_popup_role;
-pub(crate) use super::{
+pub(crate) use crate::platform::popup_role::x11_popup_role;
+pub(crate) use crate::platform::{
     popup_backend::{
         apply_platform_popup_attributes, apply_popup_window_appearance, hide_popup_window,
         popup_border_enabled, popup_panel_radius, popup_shadow_enabled, popup_window_handle,
@@ -19,4 +19,6 @@ pub(crate) use super::{
 
 // Keep the always-observed request path distinct from the backend-selected one:
 // menus and opened popups historically skip handle queries on portable targets.
-pub(crate) use super::win32::{WindowHandle as PopupHandle, borrowed_window_handle as popup_owner};
+pub(crate) use crate::platform::win32::{
+    WindowHandle as PopupHandle, borrowed_window_handle as popup_owner,
+};

@@ -5,11 +5,14 @@
 //! there is no shared global state, reference cycle, thread or required 'static
 //! lifetime. Fixed clock values check acknowledgment, not native presentation.
 
-use std::{cell::RefCell, error::Error, io, panic::AssertUnwindSafe, time::Duration};
+use std::{
+    cell::RefCell, error::Error, io, panic as std_panic, panic::AssertUnwindSafe, ptr,
+    time::Duration,
+};
 
 use winit::dpi::LogicalSize;
 
-use super::{super::frame_admission, *};
+use crate::application::window_state::{frame_admission, render_completion::*};
 
 // Positive offsets avoid subtracting from an Instant's platform epoch. One second
 // separates fixture completions without relying on a clock advancing or sleeping.
@@ -94,7 +97,7 @@ fn successful_render_returns_move_only_value_by_identity() -> GuiResult<()> {
         trace.borrow_mut().push(Effect::Clock);
         completed_at
     })?;
-    assert!(std::ptr::eq(actual.as_ref(), identity));
+    assert!(ptr::eq(actual.as_ref(), identity));
     assert_eq!(trace.borrow().as_slice(), &[Effect::Clock]);
     drop(actual);
     assert_eq!(
@@ -119,7 +122,7 @@ fn render_error_retains_acknowledgment_state_and_skips_clock() {
             let Err(actual) = result else {
                 panic!("the injected presenter failure must propagate");
             };
-            assert!(std::ptr::eq(actual.as_ref(), identity));
+            assert!(ptr::eq(actual.as_ref(), identity));
             assert_eq!(pending.get(), initially_dirty);
             assert_eq!(timing.last_presented_at(), previous.map(|(time, _)| time));
             assert_eq!(
@@ -140,7 +143,7 @@ fn clock_unwind_clears_dirty_before_leaving_history_unchanged() {
     // The injected clock deliberately unwinds while borrowing fixture fields.
     // Catch it locally so we can inspect statement/drop order; no panic hook or
     // process-global state changes, and no claim that Instant::now normally fails.
-    let caught = std::panic::catch_unwind(AssertUnwindSafe(|| {
+    let caught = std_panic::catch_unwind(AssertUnwindSafe(|| {
         finish(Ok(original), &pending, &mut timing, true, || {
             assert!(!pending.get(), "dirty must clear before clock sampling");
             trace.borrow_mut().push(Effect::Clock);

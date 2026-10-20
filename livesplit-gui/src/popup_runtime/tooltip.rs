@@ -7,23 +7,27 @@ use crate::FontContext;
 use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
+    dpi::LogicalSize,
     event::{ElementState, KeyEvent, MouseButton},
 };
 
-use super::{
-    PopupUpdate,
-    content::{PopupContent, PopupPaintInputs},
-    drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+use crate::{
+    GuiResult,
+    popup_runtime::{
+        PopupUpdate,
+        content::{PopupContent, PopupPaintInputs},
+        drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+    },
+    widgets::TooltipPopupRequest,
 };
-use crate::{GuiResult, widgets::TooltipPopupRequest};
 
 pub(crate) struct TooltipPopup {
     pub(crate) request: TooltipPopupRequest,
 }
 
 impl PopupContent for TooltipPopup {
-    fn logical_size(&self) -> winit::dpi::LogicalSize<f64> {
-        winit::dpi::LogicalSize::new(
+    fn logical_size(&self) -> LogicalSize<f64> {
+        LogicalSize::new(
             self.request.logical_width.max(1.0),
             self.request.logical_height.max(1.0),
         )

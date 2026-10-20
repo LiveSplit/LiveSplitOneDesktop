@@ -4,8 +4,7 @@
 //! clipboard or native handle. Close requests are observed without performing
 //! them, because traversal, deferral and native lifetime belong to the runner.
 
-use super::*;
-use crate::popup_runtime::PopupClose;
+use crate::popup_runtime::{PopupClose, focus::*};
 
 fn effects(update: PopupUpdate) -> (bool, bool, PopupClose) {
     (update.redraw_popup, update.redraw_owner, update.close)

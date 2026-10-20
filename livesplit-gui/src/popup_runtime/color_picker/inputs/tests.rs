@@ -3,7 +3,8 @@
 //! No native window or clipboard query is performed. Fixtures supply fonts,
 //! appearance and geometry; popup publication and native focus remain outside.
 
-use super::*;
+use crate::popup_runtime::color_picker::inputs::*;
+use skia_safe::{FontMgr, surfaces};
 use std::io;
 
 const ORIGINAL: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 0.4);
@@ -14,14 +15,12 @@ fn draw(inputs: &mut ColorPickerInputs, caret_visible: bool) -> io::Result<Point
     let style = appearance.color_picker_style();
     let geometry = ColorPickerGeometry::new(&style, style.popup_width, inputs.mode());
     let height = geometry.popup_height() as f32;
-    let mut surface = skia_safe::surfaces::raster_n32_premul((
-        style.popup_width.ceil() as i32,
-        height.ceil() as i32,
-    ))
-    .ok_or_else(|| io::Error::other("color form fixture allocation failed"))?;
+    let mut surface =
+        surfaces::raster_n32_premul((style.popup_width.ceil() as i32, height.ceil() as i32))
+            .ok_or_else(|| io::Error::other("color form fixture allocation failed"))?;
     inputs.draw(
         surface.canvas(),
-        &FontContext::new(skia_safe::FontMgr::new()),
+        &FontContext::new(FontMgr::new()),
         &geometry,
         Size::new(style.popup_width, height),
         appearance,

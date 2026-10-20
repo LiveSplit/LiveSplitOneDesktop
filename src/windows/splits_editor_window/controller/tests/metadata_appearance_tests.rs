@@ -4,7 +4,11 @@
 //! routing without native windows, global publication, configuration I/O or menus;
 //! appearance changes must not become edits, validation resets or history resets.
 
-use livesplit_gui::WindowPresentation;
+use livesplit_gui::{
+    PopupCommandQueue, WindowPresentation,
+    accesskit::{Rect, TreeUpdate},
+    text_input::TextInputSingleLineAlign,
+};
 
 use crate::{
     localization::{Label, LiveLanguage, resolve},
@@ -104,9 +108,9 @@ fn assert_fields(editor: &SplitsEditorWindow, appearance: Appearance) {
             assert!(
                 style.single_line_text_align
                     == if align_end {
-                        livesplit_gui::text_input::TextInputSingleLineAlign::End
+                        TextInputSingleLineAlign::End
                     } else {
-                        livesplit_gui::text_input::TextInputSingleLineAlign::Start
+                        TextInputSingleLineAlign::Start
                     }
             );
         });
@@ -129,7 +133,7 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
                 inputs.clone(),
                 Lang::Japanese,
                 appearance,
-                &livesplit_gui::PopupCommandQueue::new().producer(),
+                &PopupCommandQueue::new().producer(),
             )
         };
         let mut owner = LiveAppearance::new(Appearance::Dark);
@@ -155,7 +159,7 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
                 "fixture.offset",
                 "fixture.attempts",
             ] {
-                let bounds = |tree: &livesplit_gui::accesskit::TreeUpdate| {
+                let bounds = |tree: &TreeUpdate| {
                     tree.nodes
                         .iter()
                         .find(|(_, node)| node.label() == Some(label))
@@ -180,8 +184,8 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
 fn assert_icon_column_changes(
     before: &[u8],
     after: &[u8],
-    game_bounds: livesplit_gui::accesskit::Rect,
-    action_bounds: &[livesplit_gui::accesskit::Rect],
+    game_bounds: Rect,
+    action_bounds: &[Rect],
     table_before: &[u8],
     table_after: &[u8],
 ) {

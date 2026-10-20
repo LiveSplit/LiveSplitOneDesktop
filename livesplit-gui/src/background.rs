@@ -8,9 +8,9 @@
 //! cannot deliver a stale result to another window with the same key.
 
 use crate::wake::WakeHandle;
-use std::future::Future;
+use std::{future::Future, io};
 use tokio::{
-    runtime::{Handle, Runtime},
+    runtime::{Builder, Handle, Runtime},
     sync::oneshot,
     task::{AbortHandle, JoinError},
 };
@@ -18,9 +18,9 @@ use tokio::{
 pub(crate) struct BackgroundRuntime(Option<Runtime>);
 
 impl BackgroundRuntime {
-    pub(crate) fn new() -> std::io::Result<Self> {
+    pub(crate) fn new() -> io::Result<Self> {
         // I/O needs few workers; CPU-heavy jobs belong on the blocking pool.
-        tokio::runtime::Builder::new_multi_thread()
+        Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("GUI background")
             .enable_all()
@@ -100,8 +100,8 @@ impl<T> Drop for BackgroundTask<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use std::{sync::mpsc, time::Duration};
+    use crate::background::*;
+    use std::{future, sync::mpsc, time::Duration};
 
     #[test]
     fn completion_is_published_before_the_ui_wakes() {
@@ -140,7 +140,7 @@ mod tests {
         let task = executor.spawn(async move {
             let _guard = SignalDrop(dropped);
             started.send(()).unwrap();
-            std::future::pending::<()>().await;
+            future::pending::<()>().await;
         });
         starts.recv_timeout(Duration::from_secs(5)).unwrap();
         drop(task);

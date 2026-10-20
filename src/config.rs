@@ -10,6 +10,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
     fs::{self, create_dir_all},
+    io,
     io::Cursor,
     path::{Path, PathBuf},
     rc::Rc,
@@ -301,7 +302,7 @@ impl Config {
     pub fn replace_run(&mut self, timer: &mut Timer, run: Run, lang: Lang) -> ConfigResult<()> {
         self.splits.remove_from_history();
         timer.set_run(run).map_err(|_| {
-            std::io::Error::other(localization::resolve(
+            io::Error::other(localization::resolve(
                 localization::Label::EmptySplitsError,
                 lang,
             ))
@@ -334,7 +335,7 @@ impl Config {
         let file = fs::read(&path)?;
         let run = composite::parse(&file, Some(&path))?;
         timer.set_run(run.run).map_err(|_| {
-            std::io::Error::other(localization::resolve(
+            io::Error::other(localization::resolve(
                 localization::Label::EmptySplitsError,
                 lang,
             ))
@@ -562,8 +563,10 @@ mod tests {
     //! loading or saving user files. Fixtures have no paths or linked layouts;
     //! rejected runs return before persistence, and no UI/global language is used.
 
-    use super::*;
-    use crate::localization::{Label, SUPPORTED_LANGUAGES, locale, resolve};
+    use crate::{
+        config::*,
+        localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
+    };
 
     fn config_with_other_language(lang: Lang) -> Config {
         // A deliberately different saved selection detects accidental ambient

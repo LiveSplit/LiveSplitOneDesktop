@@ -6,7 +6,7 @@
 //! action identity and focus without changing their lifecycle policies.
 
 use crate::windows::WindowContent;
-use livesplit_gui::WindowPresentation;
+use livesplit_gui::{PopupCommandQueue, WindowPresentation, accesskit::Rect};
 
 use livesplit_core::{Run, Segment, Timer};
 use livesplit_gui::{
@@ -18,11 +18,11 @@ use livesplit_gui::{
     winit::dpi::LogicalSize,
 };
 
-use super::{
-    dialog_appearance::{HEIGHT, WIDTH, paint},
-    *,
-};
 use crate::{
+    app::preferences::tests::{
+        dialog_appearance::{HEIGHT, WIDTH, paint},
+        *,
+    },
     localization::{Label, LanguageHandle, resolve},
     window_commands::{
         AuxiliaryWindow, LayoutEditorWindowCommand, MainWindowCommand, SettingsWindowCommand,
@@ -175,7 +175,7 @@ fn layout_editor_with_reader(
         Some(fonts.clone()),
         language,
         appearance,
-        &livesplit_gui::PopupCommandQueue::new().producer(),
+        &PopupCommandQueue::new().producer(),
     )
 }
 
@@ -367,7 +367,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         .iter()
         .map(|(_, bounds)| *bounds)
         .reduce(|area, bounds| {
-            livesplit_gui::accesskit::Rect::new(
+            Rect::new(
                 area.x0.min(bounds.x0),
                 area.y0.min(bounds.y0),
                 area.x1.max(bounds.x1),

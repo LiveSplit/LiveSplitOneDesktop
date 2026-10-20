@@ -4,6 +4,7 @@
 //! localization belong to separate inputs. Clipboard ownership stays local to the
 //! controller, preserving secret-field export and focused-field action semantics.
 
+use crate::platform::input as platform_input;
 use std::time::{Duration, Instant};
 
 use arboard::Clipboard;
@@ -15,7 +16,7 @@ use winit::{
 
 use crate::{ImeCursorArea, command_modifier_active};
 
-use super::{
+use crate::text_input::{
     TextInput, TextInputField, TextInputHit, TextInputLayout, normalize_paste_text,
     text::line_boundary_range,
 };
@@ -87,7 +88,7 @@ impl TextInputController {
     }
 
     pub(crate) fn context_menu_requested(&self, event: &KeyEvent) -> bool {
-        crate::platform::input::context_menu_requested(event, self.modifiers)
+        platform_input::context_menu_requested(event, self.modifiers)
     }
 
     pub fn set_focused_field<T>(&mut self, fields: &mut [TextInputField<T>], index: Option<usize>) {

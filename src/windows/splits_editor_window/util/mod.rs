@@ -24,6 +24,8 @@ use livesplit_gui::{
     widgets::TextInputHandle,
     winit::keyboard::{Key, NamedKey},
 };
+use rfd::FileDialog;
+use std::fs;
 
 #[cfg(test)]
 mod drawing_tests;
@@ -37,14 +39,14 @@ pub fn is_activation_key(key: Key<&str>) -> bool {
 }
 
 pub fn choose_icon_bytes(title: &str, lang: Lang) -> Option<Vec<u8>> {
-    let path = rfd::FileDialog::new()
+    let path = FileDialog::new()
         .set_title(title)
         .add_filter(
             resolve(Label::Image, lang),
             &["png", "jpg", "jpeg", "bmp", "gif", "webp", "ico"],
         )
         .pick_file()?;
-    std::fs::read(path).ok()
+    fs::read(path).ok()
 }
 
 pub fn set_metadata_input_suggestions(

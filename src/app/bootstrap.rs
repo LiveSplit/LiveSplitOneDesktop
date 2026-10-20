@@ -3,10 +3,12 @@
 //! module. Callers load once before creating the shell; config-derived appearance
 //! belongs to its returned UI state before the timer and layout are constructed.
 
+#[cfg(not(test))]
+use crate::platform::locale;
 use livesplit_core::Timer;
 
-use super::{AppBootstrap, AppUiState};
 use crate::{
+    app::{AppBootstrap, AppUiState},
     config::{Config, SharedConfig},
     localization,
     shared_layout::SharedLayout,
@@ -20,7 +22,7 @@ impl AppBootstrap {
         // some consumer first needs Automatic. Every consumer shares this input.
         let automatic_language = localization::AutomaticLanguage::new(|| {
             #[cfg(not(test))]
-            let observed = crate::platform::locale::system_locale();
+            let observed = locale::system_locale();
             // Unit tests always observe English as the system locale;
             // composition never depends on the host locale during ordinary tests.
             #[cfg(test)]

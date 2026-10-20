@@ -4,7 +4,7 @@
 //! publication. Callers own the matching tab handle and synchronize editor state
 //! after local keyboard delivery; native focus and accessibility are separate.
 
-use super::*;
+use crate::windows::editor_common::*;
 use livesplit_gui::{
     FontContext,
     skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces},

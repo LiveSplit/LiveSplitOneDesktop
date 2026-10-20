@@ -3,9 +3,10 @@
 //! Both backends here are pure flag queries, so the non-native mapping can run on
 //! the host without a cross-target build. No native key delivery is certified.
 
+use crate::platform::input::{linux as input_linux, windows as input_windows};
 use winit::keyboard::ModifiersState;
 
-use super::{control, macos};
+use crate::platform::input::{control, macos};
 
 #[test]
 fn context_menu_bindings_are_platform_owned_and_require_exact_modifiers() {
@@ -70,17 +71,14 @@ fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
                 let linux = !repeat && state == ElementState::Pressed;
                 let macos = linux && named == NamedKey::ContextMenu;
                 assert_eq!(
-                    super::windows::context_menu_requested(&event, modifiers),
+                    input_windows::context_menu_requested(&event, modifiers),
                     windows
                 );
                 assert_eq!(
-                    super::linux::context_menu_requested(&event, modifiers),
+                    input_linux::context_menu_requested(&event, modifiers),
                     linux
                 );
-                assert_eq!(
-                    super::macos::context_menu_requested(&event, modifiers),
-                    macos
-                );
+                assert_eq!(macos::context_menu_requested(&event, modifiers), macos);
                 let selected = if cfg!(target_os = "windows") {
                     windows
                 } else if cfg!(target_os = "macos") {

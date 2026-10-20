@@ -3,9 +3,11 @@
 //! Probe widgets expose focus and hover only. No run model, native window,
 //! synthetic platform key event, popup or GPU participates in these contracts.
 
-use super::*;
-use crate::{skia_safe::FontMgr, widgets::Row};
-use std::{cell::Cell, rc::Rc};
+use crate::{
+    skia_safe::FontMgr,
+    widgets::{Row, containers::editable_table_body::*},
+};
+use std::{cell::Cell, mem, rc::Rc};
 
 // Logical pixels, matching the fixed-height rows used by the fixture's layout.
 const ROW_HEIGHT: f32 = 30.0;
@@ -22,10 +24,10 @@ impl Widget<usize> for CellWidget {
         self.focused
     }
     fn clear_focus(&mut self) -> bool {
-        std::mem::take(&mut self.focused)
+        mem::take(&mut self.focused)
     }
     fn focus_first(&mut self) -> bool {
-        !std::mem::replace(&mut self.focused, true)
+        !mem::replace(&mut self.focused, true)
     }
     fn focus_last(&mut self) -> bool {
         self.focus_first()

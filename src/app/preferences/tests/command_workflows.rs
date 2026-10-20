@@ -18,8 +18,8 @@ use livesplit_gui::{
     widgets::WidgetUpdate,
 };
 
-use super::{window_commands::activate, *};
 use crate::{
+    app::preferences::tests::{window_commands::activate, *},
     localization::Label,
     run_workflow::{MainWindowDialogState, WorkflowAnswer, WorkflowQuestion, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,

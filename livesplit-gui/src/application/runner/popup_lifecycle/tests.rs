@@ -8,9 +8,10 @@
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
+    ptr,
 };
 
-use super::{super::popup_focus, *};
+use crate::application::runner::{popup_focus, popup_lifecycle::*};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Id {
@@ -185,7 +186,7 @@ fn removing_leaf_prunes_pending_before_notifying_and_closing() {
     );
     assert!(popups.iter().map(|popup| popup.id).eq([Root, Sibling]));
     assert!(updates.iter().map(|(id, _)| *id).eq([Root, Sibling]));
-    assert!(std::ptr::eq(updates[0].1.as_ref(), kept_identity));
+    assert!(ptr::eq(updates[0].1.as_ref(), kept_identity));
     assert_eq!(
         trace.borrow().as_slice(),
         &[

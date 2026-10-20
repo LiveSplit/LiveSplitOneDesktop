@@ -15,15 +15,16 @@ use livesplit_gui::{
     skia_safe::Point,
     theme::AppearanceHandle,
     widgets::{
-        ButtonData, ButtonEnabledHandle, Column, PopupMenuEntry, PopupMenuHandle,
-        SegmentedControlHandle, SelectableListHandle, SelectableListItem, Table, WidgetSlotHandle,
+        ButtonData, ButtonEnabledHandle, Column, PopupMenuActionMap, PopupMenuEntry,
+        PopupMenuHandle, SegmentedControlHandle, SelectableListHandle, SelectableListItem, Table,
+        WidgetSlotHandle,
     },
 };
 
-use super::settings_table::SettingBinding;
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     shared_layout::SharedLayout,
+    windows::settings_table::SettingBinding,
 };
 use view::layout_editor_root;
 
@@ -62,7 +63,7 @@ pub struct LayoutEditorWindow {
     action_buttons: ActionRailHandles,
     component_list: SelectableListHandle,
     add_component_menu: PopupMenuHandle,
-    add_component_actions: livesplit_gui::widgets::PopupMenuActionMap<menu::AddComponentMenuAction>,
+    add_component_actions: PopupMenuActionMap<menu::AddComponentMenuAction>,
     add_component_menu_source: PopupSourceId,
     add_component_custom_variables: Vec<String>,
     settings_tab: SegmentedControlHandle,
@@ -147,7 +148,7 @@ impl LayoutEditorWindow {
             action_buttons,
             component_list,
             add_component_menu,
-            add_component_actions: livesplit_gui::widgets::PopupMenuActionMap::new(),
+            add_component_actions: PopupMenuActionMap::new(),
             add_component_menu_source: PopupSourceId::new(),
             add_component_custom_variables: Vec::new(),
             settings_tab,

@@ -9,6 +9,7 @@
 //! callbacks may mutate their explicit context between updates, including queuing
 //! new work separately from the owned snapshot being resolved.
 
+use std::mem;
 #[cfg(test)]
 mod tests;
 
@@ -30,7 +31,7 @@ impl<I, U> DeferredPopupFocus<I, U> {
     /// different vector, including if resolving this snapshot later unwinds.
     pub(crate) fn take_pending(&mut self) -> PopupFocusSnapshot<I, U> {
         PopupFocusSnapshot {
-            pending: std::mem::take(&mut self.pending),
+            pending: mem::take(&mut self.pending),
         }
     }
 

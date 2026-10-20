@@ -4,8 +4,9 @@
 //! chooser or native window, publish global preferences or decode an image. Cached
 //! row styles are compared separately from controls that already paint live colors.
 
-use super::*;
+use crate::windows::settings_table::*;
 use livesplit_gui::{
+    PopupCommandQueue,
     skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces},
     theme::LiveAppearance,
     widgets::ButtonStyle,
@@ -286,7 +287,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
                 SettingsPanelMessages::new((), |_| ()),
                 None,
                 Lang::English,
-                &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),
+                &SettingsUiContext::new(&PopupCommandQueue::new().producer()),
                 // This fixture isolates live buttons while keeping surrounding
                 // chrome fixed; snapshot/rebuild behavior has separate coverage.
                 SettingsPanelAppearance {

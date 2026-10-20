@@ -5,6 +5,7 @@
 //! originating wake target, bound once after runtime startup. Publish commands
 //! and release the queue lock before notifying; workers never access UI state.
 
+use crate::the_run::TheRunIntegration;
 use std::{
     borrow::Cow,
     future::{Ready, ready},
@@ -154,7 +155,7 @@ pub struct MainWindowCommandSink {
     pending_commands: PendingMainWindowCommandQueue,
     command_blocker: MainWindowCommandBlocker,
     activation_blocker: Option<MainWindowCommandBlocker>,
-    the_run: crate::the_run::TheRunIntegration,
+    the_run: TheRunIntegration,
 }
 
 impl MainWindowCommandSink {
@@ -168,11 +169,11 @@ impl MainWindowCommandSink {
             pending_commands,
             command_blocker,
             activation_blocker: None,
-            the_run: crate::the_run::TheRunIntegration::default(),
+            the_run: TheRunIntegration::default(),
         }
     }
 
-    pub fn the_run(&self) -> &crate::the_run::TheRunIntegration {
+    pub fn the_run(&self) -> &TheRunIntegration {
         &self.the_run
     }
 
@@ -382,12 +383,13 @@ impl TimerQuery for MainWindowCommandSink {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::timer_command_sink::*;
+    use livesplit_core::{Run, Segment, TimerPhase};
 
     #[test]
     fn a_candidate_stays_blocked_when_the_editor_closes() {
-        let mut run = livesplit_core::Run::new();
-        run.push_segment(livesplit_core::Segment::new("Test"));
+        let mut run = Run::new();
+        run.push_segment(Segment::new("Test"));
         let timer = Timer::new(run).unwrap().into_shared();
         let dialogs = MainWindowCommandBlocker::default();
         let sink = MainWindowCommandSink::new(
@@ -401,20 +403,17 @@ mod tests {
         drop(candidate.start());
         assert_eq!(
             timer.read().unwrap().current_phase(),
-            livesplit_core::TimerPhase::NotRunning
+            TimerPhase::NotRunning
         );
         activation.set_blocked(false);
         dialogs.set_blocked(true);
         drop(candidate.start());
         assert_eq!(
             timer.read().unwrap().current_phase(),
-            livesplit_core::TimerPhase::NotRunning
+            TimerPhase::NotRunning
         );
         dialogs.set_blocked(false);
         drop(candidate.start());
-        assert_eq!(
-            timer.read().unwrap().current_phase(),
-            livesplit_core::TimerPhase::Running
-        );
+        assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
     }
 }

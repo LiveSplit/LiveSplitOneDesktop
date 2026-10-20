@@ -10,7 +10,7 @@
 use accesskit::{Action, ActionRequest, NodeId};
 use winit::{
     cursor::CursorIcon,
-    event::MouseButton,
+    event::{ElementState, MouseButton},
     keyboard::{Key, ModifiersState, NamedKey},
 };
 
@@ -45,7 +45,7 @@ impl ChildEventRouter {
                 )
             }
             WidgetEvent::KeyboardInput(key_event)
-                if key_event.state == winit::event::ElementState::Pressed
+                if key_event.state == ElementState::Pressed
                     && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
             {
                 handle_tab_key(
@@ -164,10 +164,10 @@ pub(crate) fn dispatch_keyboard_to_focused_child<Message>(
 pub(crate) fn dispatch_mouse_input_to_children<Message>(
     children: &mut [Box<dyn Widget<Message>>],
     event: WidgetEvent<'_>,
-    state: winit::event::ElementState,
+    state: ElementState,
     button: MouseButton,
 ) -> WidgetUpdate<Message> {
-    let cleared_focus = state == winit::event::ElementState::Pressed
+    let cleared_focus = state == ElementState::Pressed
         && button == MouseButton::Left
         && clear_focus_in_children(children);
 

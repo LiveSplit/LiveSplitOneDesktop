@@ -4,6 +4,7 @@
 //! remain verbatim, while generated application descriptions use their supplied
 //! resolved language. Language selection and native dialog invocation stay outside.
 
+use rfd::FileDialog;
 use std::path::Path;
 
 use livesplit_core::{Lang, auto_splitting::settings::FileFilter as AutoSplitterFileFilter};
@@ -18,7 +19,7 @@ pub fn file_dialog_for_auto_splitter_filters(
     current_path: Option<&Path>,
     lang: Lang,
 ) -> rfd::FileDialog {
-    let mut dialog = rfd::FileDialog::new();
+    let mut dialog = FileDialog::new();
 
     for filter in filters {
         if let Some((description, extensions)) = auto_splitter_filter_extensions(filter, lang) {
@@ -118,8 +119,7 @@ pub fn auto_splitter_name_filter_description(pattern: &str, lang: Lang) -> Strin
         Some(extensions) if !extensions.is_empty() => {
             // Translate the whole phrase, not an English suffix or conjunction:
             // languages differ in word order and how format names are joined.
-            crate::localization::resolve(Label::FileTypePattern, lang)
-                .replace("{type}", &extensions.join(", "))
+            resolve(Label::FileTypePattern, lang).replace("{type}", &extensions.join(", "))
         }
         _ => pattern.trim().to_owned(),
     }
@@ -134,7 +134,7 @@ pub fn auto_splitter_mime_description(top: &str, sub: &str, lang: Lang) -> Strin
         "font" => Label::FontFiles,
         _ => Label::Files,
     };
-    let category = crate::localization::resolve(label, lang);
+    let category = resolve(label, lang);
     if sub == "*" {
         category.to_owned()
     } else {

@@ -6,7 +6,7 @@
 
 use skia_safe::{Color, Point};
 
-use super::Insets;
+use crate::style_model::Insets;
 
 #[derive(Clone)]
 pub struct PanelStyle {

@@ -4,16 +4,16 @@
 //! routing. Callers supply localized text, live language and captured appearance;
 //! validation and application effects remain outside this retained body.
 
-use super::{
-    TextPromptDialogConfig, TextPromptSubmit,
-    dialog_shell::{
-        ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
-        InitialFocus,
-    },
-};
 use crate::{
     localization::{Label, LanguageHandle, resolve},
     window_commands::TextPromptCommand,
+    windows::{
+        TextPromptDialogConfig, TextPromptSubmit,
+        dialog_shell::{
+            ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
+            InitialFocus,
+        },
+    },
 };
 use livesplit_gui::{
     WindowKey,
@@ -201,16 +201,19 @@ mod tests {
     //! The injected publisher supplies resolved languages; editing invariants stay
     //! with the existing input model rather than a rebuilt prompt tree.
 
-    use super::*;
-    use crate::localization::{LiveLanguage, SUPPORTED_LANGUAGES};
+    use crate::{
+        localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+        windows::{FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, text_prompt_dialog_window::*},
+    };
     use livesplit_core::Lang;
+    use livesplit_gui::PopupCommandQueue;
 
     #[test]
     fn live_cancel_updates_preserve_input_selection_and_undo_history() {
         let mut language = LiveLanguage::new(Lang::English);
         let prompt = TextPromptDialogWindow::new(
-            WindowKey::new(crate::windows::FIRST_DIALOG_WINDOW_KEY_RAW),
-            super::super::MAIN_WINDOW_KEY,
+            WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW),
+            MAIN_WINDOW_KEY,
             TextPromptDialogConfig {
                 title: String::new(),
                 description: String::new(),
@@ -222,7 +225,7 @@ mod tests {
             },
             language.reader(),
             Appearance::Dark,
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         prompt.content().input.with_field_mut(|field| {
             field.input.select_all();

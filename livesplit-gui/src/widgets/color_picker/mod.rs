@@ -6,11 +6,13 @@
 //! Windowless color values/conversions live below the widget and retain their public
 //! re-exports here; shared checkerboard painting belongs to drawing primitives.
 
-use crate::drawing::draw_checkerboard;
+use crate::{PopupValue, drawing::draw_checkerboard};
 pub use crate::{
     color_model::{ColorValue, PREDEFINED_COLORS, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv},
     style_model::{ColorPickerColors, ColorPickerStyle},
 };
+use skia_safe::{RRect, paint};
+use winit::window::Window;
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -32,7 +34,7 @@ use crate::{
     window_surface_screen_position,
 };
 
-use super::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate};
+use crate::widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate};
 
 struct ColorPickerLayout {
     rect: Rect,
@@ -141,7 +143,7 @@ impl ColorPickerWidget {
         self
     }
 
-    fn popup_request(&self, window: &dyn winit::window::Window) -> Option<ColorPickerPopupRequest> {
+    fn popup_request(&self, window: &dyn Window) -> Option<ColorPickerPopupRequest> {
         let layout = self.layout.as_ref()?;
         let inner_position = window_surface_screen_position(window);
         let scale_factor = window.scale_factor();
@@ -169,7 +171,7 @@ impl<Message> Widget<Message> for ColorPickerWidget {
         match event {
             WidgetEvent::PopupResult(result) => {
                 let changed = match result.for_source(&self.popup_source_id) {
-                    Some(crate::PopupValue::Color(color)) => self.handle.set(color),
+                    Some(PopupValue::Color(color)) => self.handle.set(color),
                     _ => false,
                 };
                 WidgetUpdate::redraw_if(changed)
@@ -376,7 +378,7 @@ impl<Message> Widget<Message> for ColorPickerWidget {
         };
         let mut outline = Paint::default();
         outline.set_anti_alias(true);
-        outline.set_style(skia_safe::paint::Style::Stroke);
+        outline.set_style(paint::Style::Stroke);
         outline.set_stroke_width(1.0);
         outline.set_color(self.style.colors.button_outline);
         draw_round_rect_stroke(
@@ -413,7 +415,7 @@ impl<Message> Widget<Message> for ColorPickerWidget {
         let color = self.handle.get();
         let clip_save_count = canvas.save();
         canvas.clip_rrect(
-            skia_safe::RRect::new_rect_xy(inner_rect, inner_radius, inner_radius),
+            RRect::new_rect_xy(inner_rect, inner_radius, inner_radius),
             None,
             Some(true),
         );

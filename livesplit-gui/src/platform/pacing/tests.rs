@@ -13,8 +13,10 @@ use std::{
 };
 use winit::event_loop::ControlFlow;
 
-use super::{frame_control_flow, start_frame_wake_scheduler};
-use crate::wake::WakeHandle;
+use crate::{
+    platform::pacing::{frame_control_flow, start_frame_wake_scheduler},
+    wake::WakeHandle,
+};
 
 // A distinct future fixture only; no test waits for this duration or schedules it.
 const DEADLINE_OFFSET: Duration = Duration::from_secs(1);

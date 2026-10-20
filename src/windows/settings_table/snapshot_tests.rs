@@ -4,11 +4,11 @@
 //! No native windows, chooser, global preference changes or popup effects occur;
 //! stripes, borders and row controls retain their construction snapshots together.
 
-use super::{
+use crate::windows::settings_table::{
     appearance_tests::{HEIGHT, WIDTH, paint},
     *,
 };
-use livesplit_gui::{skia_safe::FontMgr, theme::LiveAppearance};
+use livesplit_gui::{PopupCommandQueue, skia_safe::FontMgr, theme::LiveAppearance};
 
 #[test]
 fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {
@@ -162,7 +162,7 @@ fn build(
         None,
         Lang::German,
         &SettingsUiContext {
-            popups: &livesplit_gui::PopupCommandQueue::new().producer(),
+            popups: &PopupCommandQueue::new().producer(),
             comparisons: &["fixture.available.comparison".into()],
             custom_variables: &["fixture.available.variable".into()],
             fonts: Some(fonts),
@@ -258,7 +258,7 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
                 SettingsPanelMessages::new((), |_| ()),
                 None,
                 Lang::Japanese,
-                &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),
+                &SettingsUiContext::new(&PopupCommandQueue::new().producer()),
                 SettingsPanelAppearance::capture(owner),
             )
         };

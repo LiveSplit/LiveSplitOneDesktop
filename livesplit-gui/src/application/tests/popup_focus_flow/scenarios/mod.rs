@@ -6,20 +6,25 @@
 //! windows prove Rust ownership release, never final HWND destruction or ID
 //! generation. Every fallible check returns to the harness's normal-close cleanup.
 
-use super::{
-    app::{Effect, OWNER_KEY, TraceApp},
-    *,
-};
 use crate::{
-    application::PopupState,
+    PopupValue,
+    application::{
+        PopupState,
+        tests::popup_focus_flow::{
+            app::{Effect, OWNER_KEY, TraceApp},
+            *,
+        },
+    },
+    icons::PLUS_ICON,
     popup_runtime::{PopupClose, PopupSourceId},
+    theme::Appearance,
     widgets::{
         ColorPickerHandle, ColorPickerPopupRequest, ColorValue, PopupMenuButton, PopupMenuEntry,
-        PopupMenuHandle, PopupMenuPopupRequest,
+        PopupMenuHandle, PopupMenuInitialSelection, PopupMenuPopupRequest,
     },
 };
 use skia_safe::Point;
-use std::rc::Weak;
+use std::{mem, rc::Weak};
 use winit::{
     dpi::PhysicalPosition,
     event::{ElementState, Ime, KeyEvent, Modifiers},
@@ -109,7 +114,7 @@ fn child(runner: &Runner<TraceApp>, parent: WindowId) -> GuiResult<&PopupState> 
 }
 
 fn callbacks(runner: &mut Runner<TraceApp>, expected: &[Effect]) -> GuiResult<()> {
-    let observed = std::mem::take(&mut runner.app.effects);
+    let observed = mem::take(&mut runner.app.effects);
     if observed == expected {
         Ok(())
     } else {
@@ -225,7 +230,7 @@ pub(crate) fn open_menu(
             logical_width: POPUP_WIDTH,
             native_owner: None,
             is_submenu: false,
-            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+            initial_selection: PopupMenuInitialSelection::None,
         },
     )?;
     runner.sync_popup(event_loop)?;
@@ -387,7 +392,7 @@ fn replace_and_commit(
         .last()
         .and_then(|result| result.for_source(&session.source))
         .and_then(|value| match value {
-            crate::PopupValue::Menu(id) => Some(id),
+            PopupValue::Menu(id) => Some(id),
             _ => None,
         });
     eprintln!(
@@ -455,7 +460,7 @@ fn grid_commit_with_tooltip(
         COLUMNS,
         (0..COUNT).map(|id| PopupMenuButton {
             enabled: id != 1,
-            ..PopupMenuButton::action(id, &crate::icons::PLUS_ICON).with_tooltip("fixture.control")
+            ..PopupMenuButton::action(id, &PLUS_ICON).with_tooltip("fixture.control")
         }),
     )]);
     runner.popup_commands.producer().request_menu_open(
@@ -468,7 +473,7 @@ fn grid_commit_with_tooltip(
             logical_width: POPUP_WIDTH,
             native_owner: None,
             is_submenu: false,
-            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+            initial_selection: PopupMenuInitialSelection::None,
         },
     )?;
     runner.sync_popup(event_loop)?;
@@ -504,7 +509,7 @@ fn grid_commit_with_tooltip(
             .results
             .last()
             .and_then(|result| result.for_source(&source))
-            == Some(crate::PopupValue::Menu(TARGET)),
+            == Some(PopupValue::Menu(TARGET)),
         "owner keys did not reach the focused grid button",
     )?;
     require(
@@ -544,7 +549,7 @@ pub(crate) fn complete_menu_and_open_color(
         owner,
         ColorPickerPopupRequest {
             color: handle.get(),
-            style: crate::theme::Appearance::Dark.color_picker_style(),
+            style: Appearance::Dark.color_picker_style(),
             logical_position: POPUP_ORIGIN,
             screen_position: FALLBACK_POSITION,
             logical_width: POPUP_WIDTH,
@@ -642,7 +647,7 @@ pub(crate) fn focus_external(
     // Native owner blur may already have consumed suppression. The controlled
     // blur therefore ensures consumption, rather than assuming a fresh flag.
     route(runner, event_loop, owner, WindowEvent::Focused(false))?;
-    let effects = std::mem::take(&mut runner.app.effects);
+    let effects = mem::take(&mut runner.app.effects);
     require(
         effects == [Effect::Focus(false)],
         "unexpected owner-blur callback sequence before external focus",

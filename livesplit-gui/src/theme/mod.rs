@@ -20,7 +20,9 @@
 
 mod live;
 
+use crate::style_model::TextBlockAlign;
 pub use live::{AppearanceHandle, LiveAppearance};
+use std::time::Duration;
 
 #[cfg(test)]
 mod tests;
@@ -605,7 +607,7 @@ impl Appearance {
     pub fn toggle_style(self) -> ToggleStyle {
         let palette = self.palette();
         ToggleStyle {
-            animation_duration: std::time::Duration::from_millis(140),
+            animation_duration: Duration::from_millis(140),
             font_size: FONT_SIZE_CONTROL,
             font_families: FONT_FAMILIES,
             label_gap: 12.0,
@@ -670,7 +672,7 @@ impl Appearance {
             italic_hint: false,
             bold_hint: false,
             wrap: false,
-            align: crate::style_model::TextBlockAlign::Start,
+            align: TextBlockAlign::Start,
         }
     }
 
@@ -682,7 +684,7 @@ impl Appearance {
             italic_hint: false,
             bold_hint: false,
             wrap: true,
-            align: crate::style_model::TextBlockAlign::Start,
+            align: TextBlockAlign::Start,
         }
     }
 
@@ -694,7 +696,7 @@ impl Appearance {
             italic_hint: false,
             bold_hint: false,
             wrap: true,
-            align: crate::style_model::TextBlockAlign::Start,
+            align: TextBlockAlign::Start,
         }
     }
 
@@ -757,7 +759,7 @@ impl Appearance {
     pub fn tooltip_style(self) -> TooltipStyle {
         let palette = self.palette();
         TooltipStyle {
-            delay: std::time::Duration::from_millis(450),
+            delay: Duration::from_millis(450),
             font_size: FONT_SIZE_BODY,
             font_families: FONT_FAMILIES,
             max_width: 280.0,

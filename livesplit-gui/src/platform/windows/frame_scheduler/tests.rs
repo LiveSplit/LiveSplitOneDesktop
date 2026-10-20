@@ -7,11 +7,11 @@
 //! and reports shutdown state. No test owns an event loop or native window;
 //! these observations do not instrument join or certify native resource release.
 
-use super::*;
-use crate::GuiResult;
+use crate::{GuiResult, platform::windows::frame_scheduler::*};
 use std::{
     io,
     os::windows::io::{AsHandle, AsRawHandle},
+    panic,
     sync::mpsc,
     time::Duration,
 };
@@ -145,7 +145,7 @@ fn active_wake_shutdown_clears_deadline_before_callback_release() -> GuiResult<(
         // instead of letting production's ignored worker join hide fixture errors.
         let observation = match observer.join() {
             Ok(result) => result,
-            Err(payload) => std::panic::resume_unwind(payload),
+            Err(payload) => panic::resume_unwind(payload),
         };
         registered?;
         shutdown?;

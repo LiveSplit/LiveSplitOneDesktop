@@ -13,23 +13,23 @@ mod render;
 #[cfg(test)]
 mod tests;
 
-use crate::FontContext;
+use crate::{FontContext, PopupValue};
 use skia_safe::{Point, Rect};
 use winit::{
     cursor::CursorIcon,
-    dpi::PhysicalPosition,
+    dpi::{LogicalSize, PhysicalPosition},
     event::{ElementState, KeyEvent, MouseButton},
     keyboard::{Key, NamedKey},
     window::{Window, WindowId},
 };
 
-use super::{
-    PopupCommandProducer, PopupSourceId, PopupUpdate,
-    content::{PopupContent, PopupPaintInputs},
-    geometry::rect_contains,
-};
 use crate::{
     list_navigation::{RowDirection, wrapping_matching_row},
+    popup_runtime::{
+        PopupCommandProducer, PopupSourceId, PopupUpdate,
+        content::{PopupContent, PopupPaintInputs},
+        geometry::rect_contains,
+    },
     theme::AppearanceHandle,
     widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest},
 };
@@ -59,8 +59,8 @@ pub(crate) struct MenuPopup {
 }
 
 impl PopupContent for MenuPopup {
-    fn logical_size(&self) -> winit::dpi::LogicalSize<f64> {
-        winit::dpi::LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
+    fn logical_size(&self) -> LogicalSize<f64> {
+        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
 
     fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
@@ -258,7 +258,7 @@ impl MenuPopup {
             return PopupUpdate::none();
         }
 
-        PopupUpdate::close_hierarchy_with_owner_redraw().with_result(crate::PopupValue::Menu(id))
+        PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(id))
     }
 
     pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
@@ -331,8 +331,7 @@ impl MenuPopup {
                 if !enabled {
                     return PopupUpdate::none();
                 }
-                PopupUpdate::close_hierarchy_with_owner_redraw()
-                    .with_result(crate::PopupValue::Menu(id))
+                PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(id))
             }
             _ => PopupUpdate::none(),
         }
@@ -581,8 +580,7 @@ impl MenuPopup {
         if !button.enabled {
             return PopupUpdate::none();
         }
-        PopupUpdate::close_hierarchy_with_owner_redraw()
-            .with_result(crate::PopupValue::Menu(button.id))
+        PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(button.id))
     }
 
     fn toggle_side_at(&self, index: usize, point: Point) -> Option<MenuToggleSide> {
@@ -616,8 +614,7 @@ impl MenuPopup {
             MenuToggleSide::Left => *left_id,
             MenuToggleSide::Right => *right_id,
         };
-        PopupUpdate::close_hierarchy_with_owner_redraw()
-            .with_result(crate::PopupValue::Menu(action))
+        PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(action))
     }
 
     fn toggle_selected_side(&self, index: usize) -> Option<MenuToggleSide> {

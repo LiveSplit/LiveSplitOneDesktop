@@ -4,9 +4,13 @@
 //! load/save, clipboard, event loop or native window. Tests change the instance's
 //! selection directly so unrelated language/paint globals are never mutated.
 
+use crate::windows::SplitsEditorWindowUiInputs;
 use livesplit_core::Layout;
-use livesplit_gui::{Application, WindowKey};
-use std::collections::HashMap;
+use livesplit_gui::{
+    Application, FontContext as LivesplitGuiFontContext, PopupCommandQueue, WindowKey,
+    skia_safe::FontMgr as SkiaSafeFontMgr,
+};
+use std::{collections::HashMap, rc::Rc};
 
 mod appearance;
 mod automatic_language;
@@ -16,8 +20,8 @@ mod dialog_language;
 mod editor_appearance;
 mod window_commands;
 
-use super::*;
 use crate::{
+    app::preferences::*,
     config::SharedConfig,
     shared_layout::SharedLayout,
     timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
@@ -53,7 +57,7 @@ fn application(config: Config) -> LiveSplitOne {
         global_redraw_requested: false,
         next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
         fonts: None,
-        popups: livesplit_gui::PopupCommandQueue::new().producer(),
+        popups: PopupCommandQueue::new().producer(),
     }
 }
 
@@ -82,7 +86,7 @@ fn runtime_font_delivery_is_instance_owned_and_survives_the_supplied_handle() {
 
     // The empty manager is a deliberate injected dependency, not a request to
     // discover host fonts. Delivery must retain it without a global fallback.
-    let supplied = livesplit_gui::FontContext::new(livesplit_gui::skia_safe::FontMgr::empty());
+    let supplied = LivesplitGuiFontContext::new(SkiaSafeFontMgr::empty());
     first.on_fonts_ready(&supplied);
     drop(supplied);
     let retained = first
@@ -232,7 +236,7 @@ fn menu_labels_are_instance_owned_and_reused_for_theme_only_changes() {
 
     first.set_preferences(Some(Lang::German), ThemePreference::Light);
     first.sync_system_theme(Some(Theme::Light));
-    assert!(std::rc::Rc::ptr_eq(
+    assert!(Rc::ptr_eq(
         &first_preview,
         &first.text_input_menu_labels.snapshot()
     ));
@@ -241,7 +245,7 @@ fn menu_labels_are_instance_owned_and_reused_for_theme_only_changes() {
         &*second.text_input_menu_labels.snapshot(),
         &text_input_context_menu_labels(Lang::Japanese)
     );
-    assert!(std::rc::Rc::ptr_eq(
+    assert!(Rc::ptr_eq(
         &first_preview,
         &first.text_input_menu_labels.snapshot()
     ));
@@ -541,8 +545,8 @@ fn open_editor(app: &mut LiveSplitOne, run: livesplit_core::Run) {
         timer,
         app.config.clone(),
         PreparationGate::new(),
-        crate::windows::SplitsEditorWindowUiInputs {
-            popups: livesplit_gui::PopupCommandQueue::new().producer(),
+        SplitsEditorWindowUiInputs {
+            popups: PopupCommandQueue::new().producer(),
             language: app.ui_state.language.reader(),
             appearance: app.ui_state.appearance.reader(),
         },

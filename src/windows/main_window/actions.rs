@@ -8,8 +8,10 @@ use livesplit_core::{
     event::{self, CommandSink},
 };
 
-use super::{FileActionResult, MainWindow};
-use crate::windows::{MainWindowAction, MainWindowDialogState};
+use crate::windows::{
+    MainWindowAction, MainWindowDialogState,
+    main_window::{FileActionResult, MainWindow},
+};
 
 impl MainWindow {
     fn switch_to_previous_comparison(&mut self) {

@@ -9,7 +9,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
 };
 
-use super::*;
+use crate::application::window_registry::*;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Key {

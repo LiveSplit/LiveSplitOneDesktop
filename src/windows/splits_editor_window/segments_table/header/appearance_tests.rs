@@ -8,6 +8,7 @@ use crate::{
     localization::{Label, LiveLanguage, resolve},
     windows::splits_editor_window::{
         action::SplitsEditorAction,
+        layout::FixedSize,
         segments_table::{
             SegmentsTableData,
             appearance_tests::{assert_color, draw, layout, rasterize},
@@ -15,8 +16,9 @@ use crate::{
         },
     },
 };
+use livesplit_core::Lang;
 use livesplit_gui::{
-    FontContext, PopupSourceId,
+    FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
     skia_safe::{FontMgr, Paint, Point, Rect},
     theme::{Appearance, FONT_SIZE_BODY, LiveAppearance},
     widgets::{
@@ -60,11 +62,7 @@ fn reference(
     lang: livesplit_core::Lang,
 ) -> Vec<u8> {
     let fixed = |text: &str, width, align| {
-        crate::windows::splits_editor_window::layout::FixedSize::new(
-            reference_text(text, align, captured),
-            width,
-            HEADER_HEIGHT,
-        )
+        FixedSize::new(reference_text(text, align, captured), width, HEADER_HEIGHT)
     };
     let mut row = Row::new()
         .spacing(0.0)
@@ -116,7 +114,7 @@ fn reference(
 #[test]
 fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_targets() {
     let fonts = FontContext::new(FontMgr::new());
-    let language = LiveLanguage::new(livesplit_core::Lang::Japanese);
+    let language = LiveLanguage::new(Lang::Japanese);
     let data = SegmentsTableData {
         comparison_names: COMPARISONS.map(str::to_owned).to_vec(),
         rows: Vec::new(),
@@ -130,7 +128,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
             target.clone(),
             language.reader(),
             reader,
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         )
     };
     let mut owner = LiveAppearance::new(Appearance::Dark);
@@ -177,10 +175,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
         assert_eq!(header.hovered_comparison, Some(0));
         assert_eq!(header.cursor_icon(), CursorIcon::Grabbing);
         assert_eq!(header.rect, bounds);
-        assert_eq!(
-            header.frame_request(),
-            livesplit_gui::FrameRequest::default()
-        );
+        assert_eq!(header.frame_request(), FrameRequest::default());
         assert_eq!(target.borrow().as_deref(), Some("unchanged.target"));
         assert_eq!(draw(&mut independent, &fonts), independent_pixels);
         let mut rebuilt = build(owner.reader());

@@ -4,11 +4,13 @@
 //! private drag state supplies reorder scenes without native mouse events; tests
 //! publish no preferences and add no runtime or production testing API.
 
-use super::*;
-use crate::{FrameRequest, theme::Appearance};
+use crate::{FrameRequest, theme::Appearance, widgets::selectable_list::*};
 use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
-use std::cell::Cell;
-use winit::keyboard::{KeyLocation, NativeKeyCode, PhysicalKey};
+use std::{cell::Cell, ptr};
+use winit::{
+    event::KeyEvent,
+    keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+};
 
 // Bounded logical viewport and fractional list bounds contain six custom-height
 // rows, exposing indentation and marker clipping without a native display.
@@ -154,8 +156,8 @@ fn assert_same(
     assert_eq!(reference.frame_request(), FrameRequest::default());
 }
 
-fn key(named: NamedKey) -> winit::event::KeyEvent {
-    winit::event::KeyEvent {
+fn key(named: NamedKey) -> KeyEvent {
+    KeyEvent {
         physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
         logical_key: Key::Named(named),
         text: None,
@@ -332,7 +334,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
             position: widget.row_rect(4).center(),
         });
         let cursor = widget.cursor_position;
-        let callback = std::ptr::from_ref(
+        let callback = ptr::from_ref(
             widget
                 .on_drop
                 .as_ref()
@@ -340,7 +342,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
                 .as_ref(),
         );
         widget = widget.with_style(style(Appearance::Light));
-        assert!(std::ptr::eq(
+        assert!(ptr::eq(
             callback,
             widget
                 .on_drop

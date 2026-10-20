@@ -8,8 +8,7 @@
 
 use std::{cell::Cell, time::Instant};
 
-use super::GuiResult;
-use crate::application::frame_clock::WindowFrameClock;
+use crate::application::{frame_clock::WindowFrameClock, window_state::GuiResult};
 
 #[cfg(test)]
 mod tests;

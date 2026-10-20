@@ -9,7 +9,7 @@ use crate::windows::splits_editor_window::segments::SegmentCommand;
 use livesplit_core::run::editor::SelectionState;
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
-    accesskit::ActionRequest,
+    accesskit::{ActionRequest, NodeId},
     command_modifier_active,
     skia_safe::{Canvas, Paint, Point, Rect},
     theme::AppearanceHandle,
@@ -78,7 +78,7 @@ impl SegmentsTableRowWidget {
         let mut content = Row::new()
             .spacing(0.0)
             .vertical_align(VerticalAlign::Center)
-            .push(livesplit_gui::widgets::WidgetSlot::new(icon.clone()));
+            .push(WidgetSlot::new(icon.clone()));
 
         let mut cell_handles = vec![icon];
         match inputs {
@@ -281,7 +281,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         self.content.append_accessibility(builder, path, nodes);
     }

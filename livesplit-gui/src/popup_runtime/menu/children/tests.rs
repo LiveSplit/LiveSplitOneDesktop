@@ -4,22 +4,27 @@
 //! absence is explicit and cannot be filled by another runtime's manager. Synthetic
 //! owner IDs never reach native APIs; descendant effects use owned fixture queues.
 
-use super::*;
 use crate::{
     FontContext,
     popup_runtime::{
+        PopupCommandProducer,
         commands::{PopupCommand, PopupCommandQueue, PopupOpen},
-        menu::tests::{grid_menu, key},
+        menu::{
+            children::*,
+            tests::{grid_menu, key},
+        },
     },
     theme::{Appearance, AppearanceHandle, LiveAppearance},
+    widgets::PopupMenuInitialSelection as WidgetsPopupMenuInitialSelection,
 };
-use winit::keyboard::NamedKey;
+use skia_safe::FontMgr;
+use winit::{keyboard::NamedKey, window::WindowId};
 
 #[test]
 fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
     let queue = PopupCommandQueue::new();
     let mut popup = grid_menu(&queue, &[true, false, true], 3);
-    popup.fonts = Some(FontContext::new(skia_safe::FontMgr::new()));
+    popup.fonts = Some(FontContext::new(FontMgr::new()));
     popup.handle_keyboard_input(&key(NamedKey::Home));
     assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::GridButton(0, 0)));
     let first = popup
@@ -62,7 +67,7 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
 fn menu(
     fonts: Option<FontContext>,
     appearance: AppearanceHandle,
-    producer: crate::popup_runtime::PopupCommandProducer,
+    producer: PopupCommandProducer,
 ) -> MenuPopup {
     let entries = vec![PopupMenuEntry::action(7, "fixture.action")];
     MenuPopup::new(
@@ -73,7 +78,7 @@ fn menu(
             logical_width: 200.0,
             native_owner: None,
             is_submenu: false,
-            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+            initial_selection: WidgetsPopupMenuInitialSelection::None,
         },
         fonts,
         appearance,
@@ -85,7 +90,7 @@ fn menu(
 fn omitted_fonts_keep_tooltip_measurement_unavailable() {
     let queue = PopupCommandQueue::new();
     let _other_menu = menu(
-        Some(FontContext::new(skia_safe::FontMgr::new())),
+        Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
@@ -105,7 +110,7 @@ fn omitted_fonts_keep_tooltip_measurement_unavailable() {
 fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() {
     let queue = PopupCommandQueue::new();
     let menu = menu(
-        Some(FontContext::new(skia_safe::FontMgr::new())),
+        Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
@@ -141,7 +146,7 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
 #[test]
 fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
     let queue = PopupCommandQueue::new();
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let popup = menu(Some(fonts.clone()), owner.reader(), queue.producer());
     let (original_source, original) = popup
@@ -211,8 +216,8 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
         )],
     )];
     // These IDs distinguish parent/child requests without creating native windows.
-    let parent_owner = winit::window::WindowId::from_raw(44);
-    let child_owner = winit::window::WindowId::from_raw(45);
+    let parent_owner = WindowId::from_raw(44);
+    let child_owner = WindowId::from_raw(45);
     parent.window_id = Some(parent_owner);
     assert!(parent.open_submenu(0, PopupMenuInitialSelection::None));
     let source = parent
@@ -264,13 +269,13 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
     let queue = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
     let mut popup = menu(
-        Some(FontContext::new(skia_safe::FontMgr::new())),
+        Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
     popup.request.entries[0] =
         PopupMenuEntry::action(7, "fixture.action").with_tooltip("fixture.tooltip");
-    let owner = winit::window::WindowId::from_raw(46);
+    let owner = WindowId::from_raw(46);
     popup.window_id = Some(owner);
     popup.hovered_index = Some(0);
     assert!(popup.sync_tooltip());
@@ -298,7 +303,7 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
 fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
     let queue = PopupCommandQueue::new();
     let mut popup = menu(
-        Some(FontContext::new(skia_safe::FontMgr::new())),
+        Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
@@ -307,7 +312,7 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
         [PopupMenuEntry::action(9, "fixture.child")],
     )
     .with_tooltip("fixture.tooltip");
-    popup.window_id = Some(winit::window::WindowId::from_raw(47));
+    popup.window_id = Some(WindowId::from_raw(47));
     popup.hovered_index = Some(0);
     assert!(popup.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(popup.sync_tooltip());

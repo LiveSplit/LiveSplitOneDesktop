@@ -5,7 +5,9 @@
 
 use crate::skia_safe::{Point, Rect};
 
-use super::{super::geometry::rect_contains as rect_contains_with_slop, TableViewport};
+use crate::widgets::containers::{
+    geometry::rect_contains as rect_contains_with_slop, table_viewport::TableViewport,
+};
 
 impl<Message, P> TableViewport<Message, P> {
     pub(crate) fn contains_cursor(&self, position: Point) -> bool {

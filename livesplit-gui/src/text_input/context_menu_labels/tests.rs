@@ -3,7 +3,7 @@
 //! These fixtures use opaque labels and no language selection, fonts or windows.
 //! Held snapshots remain readable during replacement without a dynamic borrow.
 
-use super::*;
+use crate::text_input::context_menu_labels::*;
 
 #[test]
 fn held_snapshots_survive_replacement_while_clones_observe_current_labels() {

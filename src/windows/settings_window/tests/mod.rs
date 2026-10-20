@@ -4,16 +4,21 @@
 //! persistence. Desktop event delivery has a separate ignored fixture.
 
 mod automatic_language;
-use super::*;
+use crate::{
+    localization::SUPPORTED_LANGUAGES as LocalizationSUPPORTED_LANGUAGES, the_run::TheRunSettings,
+    windows::settings_window::*,
+};
 use livesplit_gui::{
+    PopupCommandQueue, accesskit,
     accesskit::{Role, Toggled},
-    theme::Appearance,
+    skia_safe::FontMgr,
+    theme::{Appearance, LiveAppearance},
 };
 
 fn theme_inputs() -> SettingsWindowThemeInputs {
     SettingsWindowThemeInputs {
         selected: ThemePreference::Automatic,
-        appearance: livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
+        appearance: LiveAppearance::new(Appearance::Dark).reader(),
     }
 }
 
@@ -25,7 +30,7 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
     // inspection, independently of the scroll position of a native window.
     const VIEWPORT_WIDTH: f32 = 520.0;
     const VIEWPORT_HEIGHT: f32 = 2000.0;
-    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     for &lang in SUPPORTED_LANGUAGES {
         let mut window = SettingsWindow::new(
             HotkeyConfig::default(),
@@ -38,9 +43,9 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
             false,
             true,
             None,
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         )
-        .with_the_run_settings(crate::the_run::TheRunSettings {
+        .with_the_run_settings(TheRunSettings {
             upload_key: "test-upload-key".to_owned(),
             live_tracking: true,
             stats_uploading: false,
@@ -102,7 +107,7 @@ fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state
         false,
         true,
         None,
-        &livesplit_gui::PopupCommandQueue::new().producer(),
+        &PopupCommandQueue::new().producer(),
     );
     let resolved = window.effective_language();
     let original_choices = window.general_language.items();
@@ -149,14 +154,14 @@ fn window(accelerated: bool) -> SettingsWindow {
         false,
         accelerated,
         None,
-        &livesplit_gui::PopupCommandQueue::new().producer(),
+        &PopupCommandQueue::new().producer(),
     )
 }
 
 #[test]
 fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
     let key = "00000000-0000-0000-0000-000000000000";
-    let mut window = window(true).with_the_run_settings(crate::the_run::TheRunSettings {
+    let mut window = window(true).with_the_run_settings(TheRunSettings {
         upload_key: key.to_owned(),
         live_tracking: true,
         stats_uploading: true,
@@ -167,12 +172,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
     window.preview_language = Some(Lang::English);
     window.rebuild_root();
     let (tree, paths) = window
-        .accessibility_tree(
-            "Settings",
-            &FontContext::new(livesplit_gui::skia_safe::FontMgr::new()),
-            520.0,
-            2000.0,
-        )
+        .accessibility_tree("Settings", &FontContext::new(FontMgr::new()), 520.0, 2000.0)
         .unwrap()
         .into_parts();
     let password = tree
@@ -210,8 +210,8 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
     assert!(((link_bounds.y0 + link_bounds.y1) - (input_bounds.y0 + input_bounds.y1)).abs() < 1.0);
     // Exercise routing without actually opening the user's browser.
     let request = ActionRequest {
-        action: livesplit_gui::accesskit::Action::Click,
-        target_tree: livesplit_gui::accesskit::TreeId::ROOT,
+        action: accesskit::Action::Click,
+        target_tree: accesskit::TreeId::ROOT,
         target_node: *link_id,
         data: None,
     };
@@ -239,12 +239,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
         .with_field_mut(|field| field.input.set_text_and_reset_history(String::new()));
     window.apply_control_updates(true, None);
     let (tree, _) = window
-        .accessibility_tree(
-            "Settings",
-            &FontContext::new(livesplit_gui::skia_safe::FontMgr::new()),
-            520.0,
-            2000.0,
-        )
+        .accessibility_tree("Settings", &FontContext::new(FontMgr::new()), 520.0, 2000.0)
         .unwrap()
         .into_parts();
     assert!(
@@ -301,7 +296,7 @@ fn renderer_preference_is_applied_only_on_confirmation() {
 
 #[test]
 fn restart_hint_tracks_startup_choice_across_reopening_and_rebuilding() {
-    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     for startup in [false, true] {
         for saved in [false, true] {
             let mut window = window(saved).with_startup_hardware_acceleration(startup);
@@ -333,7 +328,7 @@ fn restart_hint_tracks_startup_choice_across_reopening_and_rebuilding() {
 #[test]
 fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
     let mut window = window(false);
-    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let (tree, _) = window
         .accessibility_tree("Settings", &fonts, 520.0, 1000.0)
         .unwrap()
@@ -355,8 +350,8 @@ fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
 
 #[test]
 fn image_error_precedes_preview_and_survives_language_rebuilding_without_replay() {
-    for &lang in crate::localization::SUPPORTED_LANGUAGES {
-        let queue = livesplit_gui::PopupCommandQueue::new();
+    for &lang in LocalizationSUPPORTED_LANGUAGES {
+        let queue = PopupCommandQueue::new();
         let mut window = SettingsWindow::new(
             HotkeyConfig::default(),
             SettingsWindowLanguageInputs {

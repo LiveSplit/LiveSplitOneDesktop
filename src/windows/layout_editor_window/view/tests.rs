@@ -4,7 +4,7 @@
 //! widget contract. Tests retain real enabled/appearance handles without globals,
 //! windows or editor workflows, keeping geometry and reference painting identical.
 
-use super::*;
+use crate::windows::layout_editor_window::view::*;
 use livesplit_gui::{
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
     theme::LiveAppearance,

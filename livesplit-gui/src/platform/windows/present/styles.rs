@@ -3,8 +3,7 @@
 //! This owns presentation-specific style guards and uses the shared handle bridge,
 //! not application window policy. Callers retain the UI-thread window while
 //! applying styles; the guard removes its callback before releasing that owner.
-use super::super::handle::window_hwnd;
-use crate::GuiResult;
+use crate::{GuiResult, platform::windows::handle::window_hwnd};
 use std::{io, ptr, rc::Rc};
 use windows_sys::Win32::{
     Foundation::{GetLastError, HWND, LPARAM, LRESULT, SetLastError, WPARAM},

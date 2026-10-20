@@ -4,7 +4,7 @@
 //! Callers keep all access on the UI thread and finish exclusive pixel borrows
 //! before presentation or dropping the bitmap storage.
 use crate::GuiResult;
-use std::{error::Error, io, ptr};
+use std::{error::Error, io, mem, ptr, slice};
 use windows_sys::Win32::{
     Foundation::{POINT, RECT, SIZE},
     Graphics::Gdi::{
@@ -16,7 +16,7 @@ use windows_sys::Win32::{
 };
 use winit::window::Window;
 
-use super::window_hwnd;
+use crate::platform::windows::present::window_hwnd;
 
 #[cfg(test)]
 mod tests;
@@ -51,7 +51,7 @@ impl WindowBitmap {
         }
 
         let mut info = BITMAPV5HEADER {
-            bV5Size: std::mem::size_of::<BITMAPV5HEADER>() as u32,
+            bV5Size: mem::size_of::<BITMAPV5HEADER>() as u32,
             bV5Width: bi_width,
             bV5Height: -bi_height,
             bV5Planes: 1,
@@ -147,7 +147,7 @@ impl WindowBitmap {
         // SAFETY: the top-down 32-bit DIB owns width * height initialized pixels.
         // The mutable borrow excludes drawing/presentation until Skia releases
         // its borrowed surface; Drop frees the bitmap only after that borrow.
-        unsafe { std::slice::from_raw_parts_mut(self.pixels, self.width * self.height) }
+        unsafe { slice::from_raw_parts_mut(self.pixels, self.width * self.height) }
     }
 }
 

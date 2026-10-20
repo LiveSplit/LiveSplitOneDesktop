@@ -10,7 +10,7 @@
 
 use std::cell::Cell;
 
-use super::GuiResult;
+use crate::application::window_state::GuiResult;
 
 #[cfg(test)]
 mod tests;

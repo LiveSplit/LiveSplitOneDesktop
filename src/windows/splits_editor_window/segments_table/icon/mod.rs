@@ -7,6 +7,7 @@
 //! captures the supplied appearance; image geometry and inherited alpha stay fixed.
 
 use crate::windows::splits_editor_window::segments::SegmentCommand;
+use livesplit_gui::accesskit::NodeId;
 use std::{cell::RefCell, rc::Rc};
 
 use livesplit_gui::{
@@ -198,7 +199,7 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         self.target.append_accessibility(builder, path, nodes);
     }

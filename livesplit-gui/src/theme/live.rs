@@ -7,7 +7,7 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use super::Appearance;
+use crate::theme::Appearance;
 
 /// The sole publisher of one application's resolved paint appearance.
 /// Selection and OS observation remain with the caller; there is no ambient default.
@@ -53,7 +53,7 @@ impl AppearanceHandle {
 mod tests {
     //! Reader identity, publication and lifetime without process-current state.
 
-    use super::*;
+    use crate::theme::live::*;
 
     #[test]
     fn readers_follow_only_their_publisher_and_retain_its_last_value() {

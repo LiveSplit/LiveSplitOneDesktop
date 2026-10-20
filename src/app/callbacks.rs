@@ -6,14 +6,16 @@
 
 use livesplit_gui::{
     Application, FontContext, GuiResult, WindowDefinition, WindowKey, WindowPresentation,
-    widgets::WidgetUpdate, winit::window::Theme,
+    widgets::WidgetUpdate,
+    winit::window::{Theme, Window},
 };
+use std::mem;
 
-use super::{
-    LiveSplitOne,
-    window_dispatch::{RoutedContent, WindowCommand},
-};
 use crate::{
+    app::{
+        LiveSplitOne,
+        window_dispatch::{RoutedContent, WindowCommand},
+    },
     timer_command_sink::PendingMainWindowCommand,
     windows::{
         LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, MainWindowWorkflow,
@@ -79,7 +81,7 @@ impl Application for LiveSplitOne {
     }
 
     fn take_global_redraw_request(&mut self) -> bool {
-        let mut needs_redraw = std::mem::take(&mut self.global_redraw_requested);
+        let mut needs_redraw = mem::take(&mut self.global_redraw_requested);
 
         for command in self.pending_main_window_commands.drain() {
             needs_redraw = true;
@@ -115,7 +117,7 @@ impl Application for LiveSplitOne {
             }
         }
 
-        needs_redraw || std::mem::take(&mut self.global_redraw_requested)
+        needs_redraw || mem::take(&mut self.global_redraw_requested)
     }
 
     fn windows(&self) -> Vec<WindowDefinition> {
@@ -156,11 +158,7 @@ impl Application for LiveSplitOne {
         }
     }
 
-    fn on_window_opened(
-        &mut self,
-        _key: WindowKey,
-        _window: &dyn livesplit_gui::winit::window::Window,
-    ) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _key: WindowKey, _window: &dyn Window) -> GuiResult<()> {
         Ok(())
     }
 

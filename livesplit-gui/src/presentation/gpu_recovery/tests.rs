@@ -7,9 +7,9 @@
 //! spans a callback. Native replacement/driver/lifetime behavior is source-reviewed
 //! or desktop-tested separately; these tests do not acknowledge WindowState frames.
 
-use std::{cell::RefCell, fmt, rc::Rc};
+use std::{cell::RefCell, fmt, ptr, rc::Rc};
 
-use super::*;
+use crate::presentation::gpu_recovery::*;
 
 type Trace = Rc<RefCell<Vec<Effect>>>;
 
@@ -117,7 +117,7 @@ fn successful_gpu_frame_draws_and_presents_once_without_recovery() -> GuiResult<
         },
         |_| trace.borrow_mut().push(Effect::Post),
     )?;
-    assert!(std::ptr::eq(result.as_ref(), identity));
+    assert!(ptr::eq(result.as_ref(), identity));
     assert_trace(&trace, &[Effect::Draw, Effect::Present]);
     drop(result);
     assert_trace(&trace, &[Effect::Draw, Effect::Present, Effect::DropValue]);
@@ -130,7 +130,7 @@ fn drawing_error_skips_presentation_and_preserves_identity() {
     let original = failure(&trace, Fault::Drawing);
     let identity: *const dyn Error = original.as_ref();
     let actual = returned_error(frame(&trace, Err(original), Ok(())));
-    assert!(std::ptr::eq(actual.as_ref(), identity));
+    assert!(ptr::eq(actual.as_ref(), identity));
     assert_trace(&trace, &[Effect::Draw]);
     drop(actual);
     assert_trace(&trace, &[Effect::Draw, Effect::DropError(Fault::Drawing)]);
@@ -149,7 +149,7 @@ fn presentation_failure_recovers_then_posts_without_replaying_draw() -> GuiResul
         &mut receiver,
         frame,
         |_, error| {
-            assert!(std::ptr::eq(error, error_identity));
+            assert!(ptr::eq(error, error_identity));
             trace.borrow_mut().push(Effect::Recover);
             Ok(())
         },
@@ -159,7 +159,7 @@ fn presentation_failure_recovers_then_posts_without_replaying_draw() -> GuiResul
             trace.borrow_mut().push(Effect::Post);
         },
     )?;
-    assert!(std::ptr::eq(result.as_ref(), value_identity));
+    assert!(ptr::eq(result.as_ref(), value_identity));
     assert_trace(
         &trace,
         &[
@@ -192,7 +192,7 @@ fn recovery_failure_preserves_error_and_drops_native_error_before_drawn_value() 
         },
         |_| trace.borrow_mut().push(Effect::Post),
     ));
-    assert!(std::ptr::eq(actual.as_ref(), identity));
+    assert!(ptr::eq(actual.as_ref(), identity));
     assert_trace(
         &trace,
         &[
@@ -236,7 +236,7 @@ fn readiness_failure_recovers_before_continuing_in_software() -> GuiResult<()> {
     let mut receiver = ();
     assert_eq!(
         recover_readiness(&mut receiver, Err(native_error), |_, error| {
-            assert!(std::ptr::eq(error, identity));
+            assert!(ptr::eq(error, identity));
             trace.borrow_mut().push(Effect::Recover);
             Ok(())
         })?,
@@ -264,7 +264,7 @@ fn readiness_recovery_failure_propagates_identity() {
             Err(recovery_error)
         },
     ));
-    assert!(std::ptr::eq(actual.as_ref(), identity));
+    assert!(ptr::eq(actual.as_ref(), identity));
     assert_trace(
         &trace,
         &[Effect::Recover, Effect::DropError(Fault::Readiness)],
@@ -295,7 +295,7 @@ fn resize_failure_recovers_without_posting() -> GuiResult<()> {
     let identity: *const dyn Error = native_error.as_ref();
     let mut receiver = ();
     recover_resize(&mut receiver, Err(native_error), |_, error| {
-        assert!(std::ptr::eq(error, identity));
+        assert!(ptr::eq(error, identity));
         trace.borrow_mut().push(Effect::Recover);
         Ok(())
     })?;
@@ -314,7 +314,7 @@ fn resize_recovery_failure_propagates_identity() {
         trace.borrow_mut().push(Effect::Recover);
         Err(recovery_error)
     }));
-    assert!(std::ptr::eq(actual.as_ref(), identity));
+    assert!(ptr::eq(actual.as_ref(), identity));
     assert_trace(&trace, &[Effect::Recover, Effect::DropError(Fault::Resize)]);
     drop(actual);
     assert_eq!(

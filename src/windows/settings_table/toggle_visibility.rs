@@ -4,8 +4,12 @@
 //! forwarding. Keep the child and shared toggle handle on the UI thread and use
 //! the caller's font resources for measurement and drawing.
 
-use super::*;
-use livesplit_gui::FrameRequest;
+use crate::windows::settings_table::*;
+use livesplit_gui::{
+    FrameRequest,
+    accesskit::NodeId,
+    widgets::{FlexProperties, WidgetMeasure},
+};
 
 pub struct ToggleVisibility<Message> {
     visible: ToggleHandle,
@@ -43,11 +47,11 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         }
     }
 
-    fn flex_properties(&self) -> livesplit_gui::widgets::FlexProperties {
+    fn flex_properties(&self) -> FlexProperties {
         if self.is_visible() {
             self.child.flex_properties()
         } else {
-            livesplit_gui::widgets::FlexProperties::default()
+            FlexProperties::default()
         }
     }
 
@@ -55,7 +59,7 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         if self.is_visible() {
             self.child.append_accessibility(builder, path, nodes);
@@ -102,11 +106,7 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         }
     }
 
-    fn measure(
-        &mut self,
-        fonts: &FontContext,
-        available_width: f32,
-    ) -> GuiResult<livesplit_gui::widgets::WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
         if self.is_visible() {
             self.child.measure(fonts, available_width)
         } else {

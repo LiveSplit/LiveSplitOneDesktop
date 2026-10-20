@@ -13,18 +13,20 @@ use skia_safe::{
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle},
 };
 
-use super::super::{
-    TextInput, TextInputProps, TextInputStyle,
-    geometry::{
-        LABEL_TO_TEXT_GAP, align_secret_editing_rect, aligned_single_line_text_x,
-        caret_rect_for_display, caret_rect_for_range, offset_rect, sanitized_paragraph_width,
-        secret_text_origin_y, snap_caret_rect_horizontally,
+use crate::{
+    FontContext, ImeCursorArea,
+    text_input::{
+        TextInput, TextInputProps, TextInputStyle,
+        geometry::{
+            LABEL_TO_TEXT_GAP, align_secret_editing_rect, aligned_single_line_text_x,
+            caret_rect_for_display, caret_rect_for_range, offset_rect, sanitized_paragraph_width,
+            secret_text_origin_y, snap_caret_rect_horizontally,
+        },
+        layout::TextInputSpinButtonLayout,
+        paragraph::{build_paragraph, make_preedit_style, make_text_style},
+        text::adjust_single_line_scroll,
     },
-    layout::TextInputSpinButtonLayout,
-    paragraph::{build_paragraph, make_preedit_style, make_text_style},
-    text::adjust_single_line_scroll,
 };
-use crate::{FontContext, ImeCursorArea};
 
 // Logical-pixel gaps and minimum control width preserve the text/control spacing
 // when small fonts would otherwise make the spinner or suggestion target tiny.

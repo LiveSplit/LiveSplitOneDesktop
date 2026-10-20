@@ -9,6 +9,7 @@
 //! live elsewhere. The child and its forwarded operations remain on the UI thread.
 
 pub use crate::style_model::CardStyle;
+use skia_safe::{Paint, paint};
 
 use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
@@ -114,7 +115,7 @@ impl<Message> Widget<Message> for Card<Message> {
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
-        let mut shadow = skia_safe::Paint::default();
+        let mut shadow = Paint::default();
         shadow.set_anti_alias(true);
         shadow.set_color(self.style.shadow);
         canvas.draw_round_rect(
@@ -129,7 +130,7 @@ impl<Message> Widget<Message> for Card<Message> {
             &shadow,
         );
 
-        let mut fill = skia_safe::Paint::default();
+        let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(self.style.fill);
         canvas.draw_round_rect(
@@ -139,9 +140,9 @@ impl<Message> Widget<Message> for Card<Message> {
             &fill,
         );
 
-        let mut border = skia_safe::Paint::default();
+        let mut border = Paint::default();
         border.set_anti_alias(true);
-        border.set_style(skia_safe::paint::Style::Stroke);
+        border.set_style(paint::Style::Stroke);
         border.set_stroke_width(self.style.border_width);
         border.set_color(self.style.border);
         draw_round_rect_stroke(

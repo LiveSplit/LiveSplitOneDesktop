@@ -12,14 +12,18 @@
 
 use std::{
     cell::RefCell,
+    error, fmt as std_fmt,
+    fmt::{Display, Formatter},
     rc::{Rc, Weak},
 };
 
 use crate::{FontContext, theme::AppearanceHandle};
 use winit::window::WindowId;
 
-use super::{PopupSourceId, PopupWindow};
-use crate::widgets::{ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest};
+use crate::{
+    popup_runtime::{PopupSourceId, PopupWindow},
+    widgets::{ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest},
+};
 
 #[cfg(test)]
 mod tests;
@@ -93,10 +97,10 @@ pub struct PopupCommandProducer {
 #[derive(Debug, PartialEq, Eq)]
 pub struct PopupQueueClosed;
 
-impl std::error::Error for PopupQueueClosed {}
+impl error::Error for PopupQueueClosed {}
 
-impl std::fmt::Display for PopupQueueClosed {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Display for PopupQueueClosed {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std_fmt::Result {
         formatter.write_str("the popup command consumer has closed")
     }
 }

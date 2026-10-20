@@ -4,16 +4,16 @@
 //! clocks explicitly and create no native windows. Publication tests own their
 //! queues; paint fixtures need no live consumer. Native focus belongs to the runtime.
 
-use super::*;
 use crate::{
+    PopupCommandQueue as CratePopupCommandQueue,
     theme::Appearance,
-    widgets::{ToggleHandle, ToggleWidget},
+    widgets::{Spacer, ToggleHandle, ToggleWidget, tooltip::*},
 };
-use accesskit::{Action, ActionRequest, Role};
+use accesskit::{Action, ActionRequest, Role, TreeId};
 use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, ptr, rc::Rc};
 use winit::{
-    event::ElementState,
+    event::{ElementState, KeyEvent},
     keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
 };
 
@@ -43,7 +43,7 @@ fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_dr
     let commands = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
     let mut tooltip = TooltipWidget::new_with_style(
-        crate::widgets::Spacer::new(0.0),
+        Spacer::new(0.0),
         "fixture.tooltip",
         Appearance::Dark.tooltip_style(),
         &commands.producer(),
@@ -152,7 +152,7 @@ fn assert_same(
 #[test]
 fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadlines() {
     let fonts = FontContext::new(FontMgr::new());
-    let key = winit::event::KeyEvent {
+    let key = KeyEvent {
         physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
         logical_key: Key::Named(NamedKey::Enter),
         text: None,
@@ -168,13 +168,13 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 child(appearance),
                 text,
                 style(appearance),
-                &crate::PopupCommandQueue::new().producer(),
+                &CratePopupCommandQueue::new().producer(),
             );
             let mut reference = TooltipWidget::new_with_style(
                 child(appearance),
                 text,
                 Appearance::Dark.tooltip_style(),
-                &crate::PopupCommandQueue::new().producer(),
+                &CratePopupCommandQueue::new().producer(),
             )
             .with_style(style(appearance));
             let measure = actual
@@ -229,7 +229,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                     &[],
                     &ActionRequest {
                         action: Action::Click,
-                        target_tree: accesskit::TreeId::ROOT,
+                        target_tree: TreeId::ROOT,
                         target_node,
                         data: None,
                     },
@@ -285,7 +285,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
         },
         "module.help",
         style(Appearance::Dark),
-        &crate::PopupCommandQueue::new().producer(),
+        &CratePopupCommandQueue::new().producer(),
     );
     widget
         .measure(&fonts, WIDTH as f32)
@@ -297,12 +297,12 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
         position: Point::new(10.0, 10.0),
     });
     widget.start_hover(now);
-    let child = std::ptr::from_ref(widget.child.as_ref());
+    let child = ptr::from_ref(widget.child.as_ref());
     let popup_size = widget.popup_size;
     widget = widget
         .with_style(style(Appearance::Light))
         .with_delay(SHORT_DELAY);
-    assert!(std::ptr::eq(child, widget.child.as_ref()));
+    assert!(ptr::eq(child, widget.child.as_ref()));
     assert_eq!(drops.get(), 0);
     assert_eq!(widget.rect, bounds());
     assert_eq!(widget.popup_size, popup_size);
@@ -369,7 +369,7 @@ fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
             child,
             text,
             style(appearance),
-            &crate::PopupCommandQueue::new().producer(),
+            &CratePopupCommandQueue::new().producer(),
         );
         assert_eq!(conversions.get(), 1);
         assert_eq!(drops.get(), 0);

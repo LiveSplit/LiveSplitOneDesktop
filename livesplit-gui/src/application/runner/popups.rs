@@ -5,7 +5,11 @@
 //! before content receives them. Preserve source-identity closure and deferred blur
 //! resolution; native rendering and frame admission belong to the frame/state code.
 
-use crate::application::content_dispatch;
+use crate::{
+    PopupResult, PopupValue,
+    application::{content_dispatch, runner::popup_delivery},
+};
+use winit::dpi::PhysicalPosition;
 
 use skia_safe::Point;
 use std::{rc::Rc, time::Instant};
@@ -17,15 +21,15 @@ use winit::{
     window::{ImeHint, Window, WindowId},
 };
 
-use super::{
-    super::{
+use crate::{
+    application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState,
-        window_lifetime::WindowLifetime, window_state::sanitize_ime_cursor_area,
+        runner::{popup_input, popup_lifecycle::ClosingPopup},
+        window_lifetime::WindowLifetime,
+        window_state::sanitize_ime_cursor_area,
     },
-    popup_input,
-    popup_lifecycle::ClosingPopup,
+    popup_runtime::{PopupClose, PopupCommand},
 };
-use crate::popup_runtime::{PopupClose, PopupCommand};
 
 // The close protocol owns collection/traversal order; native IDs, content-specific
 // child notification and hiding stay on the UI-thread PopupState.
@@ -275,7 +279,7 @@ impl<A: Application> Runner<A> {
         // remove windows. Cloning an identity costs no allocation and occurs only
         // for a result, never for hover or ordinary redraw updates.
         let result_target = update.result.and_then(|value| {
-            let target_id = if matches!(value, crate::PopupValue::Menu(_)) {
+            let target_id = if matches!(value, PopupValue::Menu(_)) {
                 self.popups
                     .root(popup_window_id, |id| {
                         self.windows.key_for_native(id).is_some()
@@ -287,10 +291,10 @@ impl<A: Application> Runner<A> {
             let popup = self.popups.iter().find(|popup| popup.id() == target_id)?;
             Some((
                 popup.popup.owner_window_id(),
-                crate::PopupResult::new(popup.popup.source_id().clone(), value),
+                PopupResult::new(popup.popup.source_id().clone(), value),
             ))
         });
-        let owner_window_needs_redraw = super::popup_delivery::close_then_deliver(
+        let owner_window_needs_redraw = popup_delivery::close_then_deliver(
             self,
             result_target,
             |this| this.popups.close(popup_window_id, update.close),
@@ -457,12 +461,9 @@ impl<A: Application> Runner<A> {
                     .find(|popup| popup.id() == popup_window_id)
                     .map_or(1.0, |popup| popup.window_state.scale_factor);
                 let adjusted_delta = match delta {
-                    MouseScrollDelta::PixelDelta(delta) => {
-                        MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(
-                            delta.x / scale_factor,
-                            delta.y / scale_factor,
-                        ))
-                    }
+                    MouseScrollDelta::PixelDelta(delta) => MouseScrollDelta::PixelDelta(
+                        PhysicalPosition::new(delta.x / scale_factor, delta.y / scale_factor),
+                    ),
                     // Only pixel deltas carry physical coordinates; preserve other units.
                     other => other,
                 };

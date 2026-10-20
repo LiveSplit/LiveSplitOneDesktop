@@ -4,11 +4,14 @@
 //! path. Tests own CPU fonts/surfaces and settle clocks explicitly; they publish
 //! no global appearance and create no native windows or entrance animations.
 
-use super::*;
-use crate::{AccessibilityBuilder, theme::Appearance};
+use crate::{AccessibilityBuilder, theme::Appearance, widgets::toggle::*};
+use accesskit::TreeId;
 use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 use std::time::Duration;
-use winit::keyboard::{KeyLocation, NativeKeyCode, PhysicalKey};
+use winit::{
+    event::KeyEvent,
+    keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+};
 
 // Bounded logical viewport for a custom switch plus an authored Unicode label.
 const WIDTH: i32 = 480;
@@ -134,7 +137,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
                 assert!(widget.focus_first());
             }
             assert_same(&mut actual, &mut reference, &fonts);
-            let key = winit::event::KeyEvent {
+            let key = KeyEvent {
                 physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
                 logical_key: Key::Named(NamedKey::Enter),
                 text: None,
@@ -167,7 +170,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
                     &[],
                     &ActionRequest {
                         action: Action::Click,
-                        target_tree: accesskit::TreeId::ROOT,
+                        target_tree: TreeId::ROOT,
                         target_node,
                         data: None,
                     },

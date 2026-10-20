@@ -5,9 +5,15 @@
 //! Owned-queue cases also exercise producer expiry without retaining a runtime,
 //! while typed publication cases retain FIFO and payload coverage.
 
-use super::*;
-use crate::widgets::{DropdownHandle, PopupMenuEntry, PopupMenuHandle, TooltipPopupRequest};
-use skia_safe::Point;
+use crate::{
+    popup_runtime::commands::*,
+    theme::{Appearance, LiveAppearance},
+    widgets::{
+        DropdownHandle, PopupMenuEntry, PopupMenuHandle, PopupMenuInitialSelection,
+        TooltipPopupRequest,
+    },
+};
+use skia_safe::{FontMgr, Point};
 use winit::dpi::PhysicalPosition;
 
 #[test]
@@ -27,7 +33,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             dropdown_source.clone(),
             owner,
             DropdownPopupRequest {
-                style: crate::theme::Appearance::Dark.dropdown_style(),
+                style: Appearance::Dark.dropdown_style(),
                 items: handle.items(),
                 selected: handle.selected_index(),
                 logical_position: Point::new(2.0, 3.0),
@@ -52,7 +58,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
                 logical_width: 180.0,
                 native_owner: None,
                 is_submenu: true,
-                initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+                initial_selection: PopupMenuInitialSelection::None,
             },
         )
         .expect("the fixture consumer is owned");
@@ -62,7 +68,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             owner,
             TooltipPopupRequest {
                 text: String::from("fixture.tooltip"),
-                style: crate::theme::Appearance::Dark.tooltip_style(),
+                style: Appearance::Dark.tooltip_style(),
                 logical_position: Point::new(6.0, 7.0),
                 screen_position: PhysicalPosition::new(60, 70),
                 logical_width: 80.0,
@@ -129,8 +135,8 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         }
     ));
 
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
-    let appearance = crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader();
+    let fonts = FontContext::new(FontMgr::new());
+    let appearance = LiveAppearance::new(Appearance::Dark).reader();
     let expected = [
         Some((&dropdown_source, owner)),
         None,
@@ -273,7 +279,7 @@ fn detached_prepared_payload_survives_consumer_drop_without_reviving_the_queue()
                 owner,
                 TooltipPopupRequest {
                     text: String::from("fixture.detached"),
-                    style: crate::theme::Appearance::Dark.tooltip_style(),
+                    style: Appearance::Dark.tooltip_style(),
                     logical_position: Point::new(6.0, 7.0),
                     screen_position: PhysicalPosition::new(60, 70),
                     logical_width: 80.0,
@@ -290,8 +296,8 @@ fn detached_prepared_payload_survives_consumer_drop_without_reviving_the_queue()
     else {
         panic!("the detached fixture is a prepared open");
     };
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
-    let appearance = crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader();
+    let fonts = FontContext::new(FontMgr::new());
+    let appearance = LiveAppearance::new(Appearance::Dark).reader();
     let popup = popup.into_popup(&fonts, &appearance);
     assert!(popup.source_matches(&source));
     assert_eq!(popup.owner_window_id(), owner);
@@ -315,7 +321,7 @@ fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_cons
         logical_width: 180.0,
         native_owner: None,
         is_submenu: false,
-        initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+        initial_selection: PopupMenuInitialSelection::None,
     };
     producer
         .request_menu_open(source.clone(), owner, request())

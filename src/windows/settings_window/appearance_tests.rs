@@ -4,9 +4,10 @@
 //! globals, configuration I/O or native effects. Helpers are shared only with
 //! this window's credential-control tests; controllers keep their existing state.
 
-use super::*;
+use crate::{platform::capabilities, windows::settings_window::*};
 use livesplit_gui::{
-    accesskit::Role,
+    PopupCommandQueue,
+    accesskit::{Rect as AccesskitRect, Role},
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
     theme::{Appearance, LiveAppearance},
     widgets::{Table, WidgetMeasure},
@@ -60,7 +61,7 @@ pub fn assert_table_palette(pixels: &[u8], appearance: Appearance) {
     );
 }
 
-pub fn input_bounds(widget: &impl Widget<SettingsWindowAction>) -> livesplit_gui::accesskit::Rect {
+pub fn input_bounds(widget: &impl Widget<SettingsWindowAction>) -> AccesskitRect {
     let mut builder =
         AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
     let mut nodes = Vec::new();
@@ -76,11 +77,7 @@ pub fn input_bounds(widget: &impl Widget<SettingsWindowAction>) -> livesplit_gui
         .expect("the laid-out key widget exposes its input bounds")
 }
 
-pub fn assert_changed_only_within(
-    before: &[u8],
-    after: &[u8],
-    bounds: livesplit_gui::accesskit::Rect,
-) {
+pub fn assert_changed_only_within(before: &[u8], after: &[u8], bounds: AccesskitRect) {
     assert_eq!(before.len(), ROW_BYTES * HEIGHT as usize);
     assert_eq!(after.len(), before.len());
     assert!(before != after, "the live key must receive both palettes");
@@ -146,7 +143,7 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
                 startup_hardware_acceleration: true,
             },
             appearance,
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         )
     };
     let mut retained = build(owner.get());
@@ -197,7 +194,7 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
             labels(&retained)
                 .iter()
                 .any(|label| label == resolve(Label::RestartRequired, lang)),
-            crate::platform::capabilities::offers_hardware_acceleration_setting() && !selected
+            capabilities::offers_hardware_acceleration_setting() && !selected
         );
     }
 }
@@ -213,7 +210,7 @@ fn section_headings_capture_styles_without_changing_labels_or_geometry() {
             Table::with_style(appearance.table_style()),
             Column::new(),
             appearance,
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         )
     };
     let mut owner = LiveAppearance::new(Appearance::Dark);

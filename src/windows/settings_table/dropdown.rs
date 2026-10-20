@@ -4,7 +4,7 @@
 //! widget state nor apply workflows. Keep the variant/index order stable
 //! and caller-selected language, including out-of-range and mismatched-value cases.
 
-use super::{
+use crate::windows::settings_table::{
     Accuracy, Alignment, ColumnKind, ColumnStartWith, ColumnUpdateTrigger, ColumnUpdateWith,
     DigitsFormat, IconDisplayMode, Label, Lang, LayoutDirection, SubsplitDisplayMode, TimingMethod,
     Value, tr,

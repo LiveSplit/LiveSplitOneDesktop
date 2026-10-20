@@ -3,7 +3,7 @@
 //! The fixture owns text and styles; ordinary buttons must retain intrinsic
 //! sizing, while wrapped buttons follow their current label and available width.
 
-use super::*;
+use crate::{theme::Appearance, widgets::button::*};
 use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 
 #[derive(Clone)]
@@ -21,10 +21,7 @@ fn wrapping_grows_to_paint_every_line_and_tracks_label_changes() {
     // deliberately too narrow for the three-word fixture on a single line.
     const WIDTH: f32 = 70.0;
     let fonts = FontContext::new(FontMgr::new());
-    for appearance in [
-        crate::theme::Appearance::Dark,
-        crate::theme::Appearance::Light,
-    ] {
+    for appearance in [Appearance::Dark, Appearance::Light] {
         let mut style = appearance.button_style();
         style.min_width = 0.0;
         let label = "Test Test Test";

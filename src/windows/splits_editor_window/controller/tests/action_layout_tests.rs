@@ -27,9 +27,10 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityTreeState, FontContext, GuiResult,
-    accesskit::{Action, ActionRequest, NodeId, Role, TreeId, TreeUpdate},
+    accesskit::{Action, ActionRequest, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate},
     skia_safe::{AlphaType, Canvas, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
     theme::Appearance,
+    widgets,
     widgets::{ButtonData, Column, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
     winit::event::MouseScrollDelta,
 };
@@ -74,8 +75,7 @@ fn side_labels_wrap_within_the_shared_square_icon_width() {
                 let action = command.clone().with_language(&language.reader());
                 let mut style = splits_editor_side_button_style(appearance);
                 style.min_width = 0.0;
-                let intrinsic =
-                    livesplit_gui::widgets::measure_button(&fonts, &style, action.label());
+                let intrinsic = widgets::measure_button(&fonts, &style, action.label());
                 let mut button = side_button(command, &language.reader(), appearance);
                 let measure = button.measure(&fonts, SPLITS_EDITOR_COLUMN_WIDTH).unwrap();
                 assert_eq!(measure.width, SPLITS_EDITOR_COLUMN_WIDTH);
@@ -158,12 +158,7 @@ fn tree(
         .unwrap()
 }
 
-fn labeled_bounds(
-    update: &TreeUpdate,
-    role: Role,
-    label: Label,
-    lang: Lang,
-) -> livesplit_gui::accesskit::Rect {
+fn labeled_bounds(update: &TreeUpdate, role: Role, label: Label, lang: Lang) -> AccesskitRect {
     update
         .nodes
         .iter()
@@ -174,7 +169,7 @@ fn labeled_bounds(
         .unwrap()
 }
 
-fn actions(update: &TreeUpdate, lang: Lang) -> Vec<(NodeId, livesplit_gui::accesskit::Rect)> {
+fn actions(update: &TreeUpdate, lang: Lang) -> Vec<(NodeId, AccesskitRect)> {
     let left = f64::from(splits_editor_body_style(Appearance::Dark).padding.left);
     update
         .nodes
@@ -450,7 +445,7 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
     }
 }
 
-fn first_action_center_x(side: &[(NodeId, livesplit_gui::accesskit::Rect)]) -> f32 {
+fn first_action_center_x(side: &[(NodeId, AccesskitRect)]) -> f32 {
     let first = side.first().unwrap().1;
     ((first.x0 + first.x1) * 0.5) as f32
 }

@@ -10,7 +10,7 @@ use winit::{
     window::WindowAttributes,
 };
 
-use super::{PopupRole, x11_popup_role};
+use crate::platform::popup_role::{PopupRole, x11_popup_role};
 
 pub(crate) fn apply(
     attributes: WindowAttributes,

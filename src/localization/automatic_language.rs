@@ -41,8 +41,7 @@ pub fn language_from_locale(locale: Option<&str>) -> Lang {
 mod tests {
     //! Injected observation counts and locale projections without OS/global state.
 
-    use super::*;
-    use crate::localization::{SUPPORTED_LANGUAGES, locale};
+    use crate::localization::{SUPPORTED_LANGUAGES, automatic_language::*, locale};
     use std::cell::Cell;
 
     #[test]

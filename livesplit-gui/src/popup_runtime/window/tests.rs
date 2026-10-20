@@ -7,7 +7,12 @@
 //! not mutate globals, shape text or assert localized strings. Native focus,
 //! deferred closure and parent lifetime require separate runner/desktop coverage.
 
+use crate::{
+    theme::{Appearance, LiveAppearance},
+    widgets::PopupMenuInitialSelection,
+};
 use std::{
+    ffi,
     num::{NonZeroIsize, NonZeroU32},
     ptr::NonNull,
 };
@@ -26,12 +31,11 @@ use winit::{
     },
 };
 
-use super::*;
 #[cfg(target_os = "windows")]
 use crate::widgets::ColorValue;
 use crate::{
     platform::popup::{PopupRole as Role, x11_popup_role},
-    popup_runtime::{PopupClose, commands::PopupCommandQueue},
+    popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
     text_input::TextInputContextMenuState,
     widgets::DropdownStyle,
 };
@@ -91,7 +95,7 @@ impl Fixture {
                     // depending on font initialization or shaping.
                     style: DropdownStyle {
                         popup_item_height: 1.0,
-                        ..crate::theme::Appearance::Dark.dropdown_style()
+                        ..Appearance::Dark.dropdown_style()
                     },
                     items: Vec::new(),
                     selected: None,
@@ -101,7 +105,7 @@ impl Fixture {
                     native_owner: None,
                 },
                 None,
-                crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
+                LiveAppearance::new(Appearance::Dark).reader(),
             ),
             Self::Menu | Self::Submenu => PopupWindow::menu(
                 source,
@@ -113,10 +117,10 @@ impl Fixture {
                     logical_width: LOGICAL_WIDTH,
                     native_owner: None,
                     is_submenu: matches!(self, Self::Submenu),
-                    initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+                    initial_selection: PopupMenuInitialSelection::None,
                 },
                 None,
-                crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
+                LiveAppearance::new(Appearance::Dark).reader(),
                 // Local focus/geometry fixtures publish no descendant effects.
                 PopupCommandQueue::new().producer(),
             ),
@@ -124,7 +128,7 @@ impl Fixture {
                 source,
                 owner,
                 TextInputContextMenuPopupRequest {
-                    initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+                    initial_selection: PopupMenuInitialSelection::None,
                     state: TextInputContextMenuState::default(),
                     logical_position,
                     screen_position: SCREEN_POSITION,
@@ -138,7 +142,7 @@ impl Fixture {
                 owner,
                 ColorPickerPopupRequest {
                     color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
-                    style: crate::theme::Appearance::Dark.color_picker_style(),
+                    style: Appearance::Dark.color_picker_style(),
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
@@ -151,7 +155,7 @@ impl Fixture {
                 owner,
                 TooltipPopupRequest {
                     text: String::new(),
-                    style: crate::theme::Appearance::Dark.tooltip_style(),
+                    style: Appearance::Dark.tooltip_style(),
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
@@ -216,7 +220,7 @@ fn wayland_handle() -> RawWindowHandle {
 }
 
 fn xlib_handle() -> RawWindowHandle {
-    const WINDOW_TOKEN: std::ffi::c_ulong = 1;
+    const WINDOW_TOKEN: ffi::c_ulong = 1;
     RawWindowHandle::Xlib(XlibWindowHandle::new(WINDOW_TOKEN))
 }
 

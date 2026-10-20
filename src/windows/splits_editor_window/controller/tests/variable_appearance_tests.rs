@@ -4,7 +4,11 @@
 //! never open windows, publish process preferences or run auto-splitter workflows;
 //! value drafts and history must remain independent of appearance publication.
 
-use livesplit_gui::WindowPresentation;
+use livesplit_gui::{
+    PopupCommandQueue, WindowPresentation,
+    accesskit::{Role, TreeUpdate},
+    text_input::TextInputSingleLineAlign,
+};
 
 use crate::{
     localization::LiveLanguage,
@@ -49,10 +53,7 @@ fn assert_models(editor: &SplitsEditorWindow, appearance: Appearance) {
             // Expected compact single-line value chrome, in logical pixels.
             assert_eq!(actual.label_font_size, FONT_SIZE_HIDDEN);
             assert_eq!((actual.padding_x, actual.padding_y), (10.0, 4.0));
-            assert!(
-                actual.single_line_text_align
-                    == livesplit_gui::text_input::TextInputSingleLineAlign::Start
-            );
+            assert!(actual.single_line_text_align == TextInputSingleLineAlign::Start);
             assert_eq!(
                 [
                     actual.colors.fill,
@@ -197,7 +198,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
         let dark = paint(&mut view, &fonts);
         assert_frame(&dark, Appearance::Dark);
         let initial = tree(&view).into_parts();
-        let geometry = |tree: &livesplit_gui::accesskit::TreeUpdate| {
+        let geometry = |tree: &TreeUpdate| {
             tree.nodes
                 .iter()
                 .map(|(id, node)| {
@@ -214,7 +215,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
             &[],
             language.reader(),
             &other.reader(),
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         let independent_pixels = paint(&mut independent, &fonts);
         assert_frame(&independent_pixels, Appearance::Light);
@@ -231,7 +232,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
                 .0
                 .nodes
                 .iter()
-                .filter(|(_, node)| node.role() == livesplit_gui::accesskit::Role::TextInput)
+                .filter(|(_, node)| node.role() == Role::TextInput)
                 .filter_map(|(_, node)| node.bounds())
                 .collect();
             // The row places its 24-pixel remove icon eight pixels

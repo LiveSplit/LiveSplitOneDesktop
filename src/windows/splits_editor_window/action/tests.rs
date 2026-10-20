@@ -24,6 +24,7 @@ use crate::{
 };
 use livesplit_core::{Lang, Run};
 use livesplit_gui::widgets::{ButtonData, PopupMenuEntry};
+use std::{mem, ptr};
 
 #[test]
 fn live_button_data_keeps_command_identity_and_tracks_only_its_own_reader() {
@@ -274,9 +275,9 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
                 TextPromptSubmit::Copy,
             ),
         ] {
-            let submission_kind = std::mem::discriminant(&submit);
+            let submission_kind = mem::discriminant(&submit);
             let import_identity = match &submit {
-                TextPromptSubmit::Import { run } => Some(std::ptr::from_ref(run.as_ref())),
+                TextPromptSubmit::Import { run } => Some(ptr::from_ref(run.as_ref())),
                 _ => None,
             };
             let config = comparison_name_prompt_config(
@@ -293,11 +294,11 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
             assert_eq!(config.placeholder, resolve(Label::ComparisonName, lang));
             assert_eq!(config.confirm_label, resolve(confirm, lang));
             assert_eq!(config.default_value, DEFAULT_NAME);
-            assert_eq!(std::mem::discriminant(&config.submit), submission_kind);
+            assert_eq!(mem::discriminant(&config.submit), submission_kind);
             if let TextPromptSubmit::Import { run } = config.submit {
                 // Presentation must move the exact imported run into the
                 // command, without cloning or reconstructing its contents.
-                assert_eq!(Some(std::ptr::from_ref(run.as_ref())), import_identity);
+                assert_eq!(Some(ptr::from_ref(run.as_ref())), import_identity);
             }
         }
         let config = custom_variable_prompt_config(lang);

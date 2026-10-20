@@ -39,7 +39,7 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     command_modifier_active,
     skia_safe::{Canvas, Rect},
-    widgets::{Widget, WidgetEvent, WidgetUpdate},
+    widgets::{RenderState, Widget, WidgetEvent, WidgetUpdate},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
@@ -610,7 +610,7 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
         fonts: &FontContext,
         width: f32,
         height: f32,
-        render_state: livesplit_gui::widgets::RenderState,
+        render_state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.shell
             .root

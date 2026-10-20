@@ -7,11 +7,16 @@
 
 use skia_safe::Rect;
 
-use super::{
-    child_measurement::{ChildMeasurement, child_measurements_match},
-    geometry::rect_matches,
+use crate::{
+    FontContext, GuiResult,
+    widgets::{
+        Widget,
+        containers::{
+            child_measurement::{ChildMeasurement, child_measurements_match},
+            geometry::rect_matches,
+        },
+    },
 };
-use crate::{FontContext, GuiResult, widgets::Widget};
 
 pub(crate) struct LayoutCache<Key> {
     inputs: Option<LayoutInputs<Key>>,

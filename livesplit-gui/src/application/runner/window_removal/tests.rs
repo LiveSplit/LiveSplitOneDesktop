@@ -8,10 +8,13 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
+    ptr,
 };
 
-use super::*;
-use crate::application::window_registry::{RegisteredWindow, WindowRegistry, storage::take};
+use crate::application::{
+    runner::window_removal::*,
+    window_registry::{RegisteredWindow, WindowRegistry, storage::take},
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Effect {
@@ -129,7 +132,7 @@ fn present_window_unlinks_and_restores_focus_before_drop_and_modal_sync() {
         |registry, value| {
             observe_unlinked(registry, &trace);
             assert!(!dropped.get());
-            assert!(std::ptr::eq(value.as_ref(), identity));
+            assert!(ptr::eq(value.as_ref(), identity));
             trace.borrow_mut().push(Effect::RestoreFocus);
         },
         |_| {
@@ -179,7 +182,7 @@ fn assert_removal_unwind(hook: Hook) {
             |registry, value| {
                 observe_unlinked(registry, &trace);
                 assert!(!dropped.get());
-                assert!(std::ptr::eq(value.as_ref(), identity));
+                assert!(ptr::eq(value.as_ref(), identity));
                 if hook == Hook::BeforeFocus {
                     panic_any(hook);
                 }

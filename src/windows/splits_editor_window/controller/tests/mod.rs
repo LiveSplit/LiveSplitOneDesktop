@@ -4,8 +4,21 @@
 //! windows. Language fixtures retain an instance-owned publisher and reader;
 //! test constructors retain the same explicit runtime dependencies as production.
 
-use crate::windows::splits_editor_window::util::RunEditorStateExt;
-use livesplit_gui::WindowPresentation;
+use crate::{
+    auto_splitter_catalog::PreparationGate,
+    localization::SUPPORTED_LANGUAGES as LocalizationSUPPORTED_LANGUAGES,
+    windows::splits_editor_window::util::RunEditorStateExt,
+};
+use livesplit_gui::{
+    PopupCommandQueue, PopupResult, PopupValue, WindowPresentation,
+    skia_safe::{EncodedImageFormat, FontMgr, surfaces},
+    theme::LiveAppearance as ThemeLiveAppearance,
+    winit::{
+        event::KeyEvent,
+        keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+    },
+};
+use std::{env, fs};
 
 use crate::{
     config::SharedConfig,
@@ -55,11 +68,11 @@ fn window() -> SplitsEditorWindow {
 
 #[test]
 fn add_comparison_result_returns_its_prompt_without_another_owner_event() {
-    for &lang in crate::localization::SUPPORTED_LANGUAGES {
+    for &lang in LocalizationSUPPORTED_LANGUAGES {
         let mut editor = window_with_language(&LiveLanguage::new(lang));
-        let result = livesplit_gui::PopupResult::new(
+        let result = PopupResult::new(
             editor.comparisons.comparisons_menu_source.clone(),
-            livesplit_gui::PopupValue::Menu(ComparisonsMenuAction::Add.id()),
+            PopupValue::Menu(ComparisonsMenuAction::Add.id()),
         );
         let update = WindowWidget::popup_result(&mut editor, &result);
         let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message
@@ -74,7 +87,7 @@ fn add_comparison_result_returns_its_prompt_without_another_owner_event() {
 
 #[test]
 fn comparison_import_returns_error_cancel_or_prompt_without_a_handoff_slot() {
-    for &lang in crate::localization::SUPPORTED_LANGUAGES {
+    for &lang in LocalizationSUPPORTED_LANGUAGES {
         let editor = window_with_language(&LiveLanguage::new(lang));
         let update = editor
             .comparisons
@@ -214,10 +227,7 @@ fn window_with_language(language: &LiveLanguage) -> SplitsEditorWindow {
 fn window_with_appearance(language: &LiveLanguage, appearance: Appearance) -> SplitsEditorWindow {
     // Snapshot fixtures keep their fixed input; real-reader behavior
     // is covered separately without publishing process-current preferences.
-    window_with_appearance_reader(
-        language,
-        livesplit_gui::theme::LiveAppearance::new(appearance).reader(),
-    )
+    window_with_appearance_reader(language, ThemeLiveAppearance::new(appearance).reader())
 }
 
 fn window_with_appearance_reader(
@@ -243,9 +253,9 @@ fn window_with_run_and_appearance_reader(
         Arc::new(auto_splitting::Runtime::new()),
         timer,
         SharedConfig::default(),
-        crate::auto_splitter_catalog::PreparationGate::new(),
+        PreparationGate::new(),
         SplitsEditorWindowUiInputs {
-            popups: livesplit_gui::PopupCommandQueue::new().producer(),
+            popups: PopupCommandQueue::new().producer(),
             language: language.reader(),
             appearance,
         },
@@ -256,7 +266,7 @@ fn window_with_run_and_appearance_reader(
 fn timing_tab_colors_capture_the_owner_without_replacing_focus_or_selection() {
     use crate::windows::editor_common::tests::{assert_tab_paint, focus_tabs};
     use livesplit_gui::theme::LiveAppearance;
-    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::English);
     let mut appearance = LiveAppearance::new(Appearance::Dark);
     let mut editor = window_with_appearance(&language, appearance.get());
@@ -364,7 +374,7 @@ fn language_changes_refresh_editor_chrome_without_losing_edits() {
             default_value: false,
             handle: ToggleHandle::new(false),
         });
-    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     for &lang in SUPPORTED_LANGUAGES {
         language.set(lang);
         window.theme_changed();
@@ -591,11 +601,11 @@ fn clearing_group_icon_restores_inheritance_without_touching_segment_icon() {
 #[test]
 fn grouped_editor_renders_header_rows_and_controls() {
     let mut window = grouped_window();
-    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let size = Rect::from_xywh(0.0, 0.0, 1000.0, 650.0);
     window.shell.root.measure(&fonts, size.width()).unwrap();
     window.shell.root.layout(&fonts, size).unwrap();
-    let mut surface = livesplit_gui::skia_safe::surfaces::raster_n32_premul((1000, 650)).unwrap();
+    let mut surface = surfaces::raster_n32_premul((1000, 650)).unwrap();
     window
         .shell
         .root
@@ -603,16 +613,12 @@ fn grouped_editor_renders_header_rows_and_controls() {
         .unwrap();
     assert_eq!(window.editor_state().rows.len(), 5);
     // Optional artifact for visual QA; ordinary test runs stay in memory.
-    if let Some(path) = std::env::var_os("LSO_TEST_RENDER_PATH") {
+    if let Some(path) = env::var_os("LSO_TEST_RENDER_PATH") {
         let png = surface
             .image_snapshot()
-            .encode(
-                None,
-                livesplit_gui::skia_safe::EncodedImageFormat::PNG,
-                None,
-            )
+            .encode(None, EncodedImageFormat::PNG, None)
             .unwrap();
-        std::fs::write(path, png.as_bytes()).unwrap();
+        fs::write(path, png.as_bytes()).unwrap();
     }
 }
 
@@ -659,15 +665,13 @@ fn arrow_navigation_from_a_segment_icon_selects_the_next_semantic_row() {
     assert!(window.shell.editor_panel.focus_first());
     // Focus starts on the icon, which must participate in the same retained
     // column identities as text fields instead of trapping vertical movement.
-    let event = livesplit_gui::winit::event::KeyEvent {
-        physical_key: livesplit_gui::winit::keyboard::PhysicalKey::Unidentified(
-            livesplit_gui::winit::keyboard::NativeKeyCode::Unidentified,
-        ),
+    let event = KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
         logical_key: Key::Named(NamedKey::ArrowDown),
         key_without_modifiers: Key::Named(NamedKey::ArrowDown),
         text: None,
         text_with_all_modifiers: None,
-        location: livesplit_gui::winit::keyboard::KeyLocation::Standard,
+        location: KeyLocation::Standard,
         state: ElementState::Pressed,
         repeat: false,
     };

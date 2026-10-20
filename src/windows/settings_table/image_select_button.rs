@@ -7,20 +7,23 @@
 //! Its caller's appearance reader supplies live button styles at the existing
 //! measure/draw boundary; selection/error transport does not depend on appearance.
 
-use super::*;
-use crate::localization::{Label, resolve};
+use crate::{
+    localization::{Label, resolve},
+    windows::settings_table::*,
+};
+use livesplit_gui::widgets::ButtonStyle;
+use rfd::FileDialog;
+use std::{cell::RefCell, fs, rc::Rc};
 
 #[derive(Clone)]
-pub struct ImageSelectButtonHandle(std::rc::Rc<std::cell::RefCell<ImageSelectButtonState>>);
+pub struct ImageSelectButtonHandle(Rc<RefCell<ImageSelectButtonState>>);
 
 impl ImageSelectButtonHandle {
     pub fn new(image_id: ImageId) -> Self {
-        Self(std::rc::Rc::new(std::cell::RefCell::new(
-            ImageSelectButtonState {
-                image_id,
-                selected_image: None,
-            },
-        )))
+        Self(Rc::new(RefCell::new(ImageSelectButtonState {
+            image_id,
+            selected_image: None,
+        })))
     }
 
     pub fn image_id(&self) -> ImageId {
@@ -98,7 +101,7 @@ impl<Message: Clone> ImageSelectButtonWidget<Message> {
         }
     }
 
-    fn style(&self) -> livesplit_gui::widgets::ButtonStyle {
+    fn style(&self) -> ButtonStyle {
         let mut style = self.appearance.get().dialog_button_style();
         style.min_width = 150.0;
         style.min_height = 22.0;
@@ -203,7 +206,7 @@ impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
 }
 
 fn choose_background_image(lang: Lang) -> Result<Option<SettingsImage>, String> {
-    let Some(path) = rfd::FileDialog::new()
+    let Some(path) = FileDialog::new()
         .set_title(resolve(Label::ChooseBackgroundImageTitle, lang))
         .add_filter(
             resolve(Label::Image, lang),
@@ -214,7 +217,7 @@ fn choose_background_image(lang: Lang) -> Result<Option<SettingsImage>, String> 
         return Ok(None);
     };
 
-    let bytes = std::fs::read(&path).map_err(|error| format!("{}: {}", path.display(), error))?;
+    let bytes = fs::read(&path).map_err(|error| format!("{}: {}", path.display(), error))?;
     Ok(Some(SettingsImage::new(bytes.into(), SettingsImage::LARGE)))
 }
 
@@ -227,8 +230,9 @@ mod tests {
     //! Explicit row-language and selected-image transport checks. No chooser,
     //! image decoding, desktop resources or global preference changes are used.
 
-    use super::*;
-    use crate::localization::SUPPORTED_LANGUAGES;
+    use crate::{
+        localization::SUPPORTED_LANGUAGES, windows::settings_table::image_select_button::*,
+    };
     use livesplit_gui::theme::LiveAppearance;
 
     #[test]
@@ -260,7 +264,7 @@ mod tests {
 
     #[test]
     fn background_extraction_keeps_image_cache_publication_before_validation() {
-        use super::super::layout_background::LayoutBackgroundBinding;
+        use crate::windows::settings_table::layout_background::LayoutBackgroundBinding;
 
         let current = Value::LayoutBackground(SettingsLayoutBackground::Image(
             SettingsBackgroundImage::default(),

@@ -4,14 +4,18 @@
 //! a clipboard or publishes effects. Paint inputs must follow their owner while
 //! keeping content, identity, dimensions and restore behavior.
 
+use crate::{text_input::TextInputContextMenuLabels, widgets::PopupMenuInitialSelection};
+use skia_safe::FontMgr;
 use std::io;
 
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 
-use super::*;
 use crate::{
     icons::PLUS_ICON,
-    popup_runtime::commands::{PopupCommandQueue, PopupOpen},
+    popup_runtime::{
+        commands::{PopupCommandQueue, PopupOpen},
+        window::*,
+    },
     text_input::{
         TextInputContextMenuLabelsHandle, TextInputContextMenuState, test_context_menu_labels,
     },
@@ -53,7 +57,7 @@ fn menu(is_submenu: bool) -> PopupWindow {
             logical_width: POPUP_WIDTH,
             native_owner: None,
             is_submenu,
-            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+            initial_selection: PopupMenuInitialSelection::None,
         },
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
@@ -67,7 +71,7 @@ fn text_menu() -> PopupWindow {
         PopupSourceId::new(),
         WindowId::from_raw(OWNER_TOKEN),
         TextInputContextMenuPopupRequest {
-            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+            initial_selection: PopupMenuInitialSelection::None,
             state: TextInputContextMenuState {
                 can_cut: false,
                 can_copy: true,
@@ -124,7 +128,7 @@ fn pixels(
 
 #[test]
 fn menu_and_submenu_paint_follow_their_owner_without_replacing_content() -> GuiResult<()> {
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let labels = test_context_menu_labels();
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let reader = owner.reader();
@@ -163,7 +167,7 @@ fn menu_and_submenu_paint_follow_their_owner_without_replacing_content() -> GuiR
 #[test]
 fn text_menu_paint_uses_live_labels_and_appearance_for_existing_and_future_menus() -> GuiResult<()>
 {
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let reader = owner.reader();
     let labels = test_context_menu_labels();
@@ -174,7 +178,7 @@ fn text_menu_paint_uses_live_labels_and_appearance_for_existing_and_future_menus
     owner.set(Appearance::Light);
     let theme_only = pixels(&mut existing, &fonts, &reader, &labels)?;
     assert_ne!(before, theme_only);
-    labels.set(crate::text_input::TextInputContextMenuLabels {
+    labels.set(TextInputContextMenuLabels {
         cut: "1".into(),
         copy: "2".into(),
         paste: "3".into(),
@@ -223,7 +227,7 @@ fn dropdown_open(source_id: PopupSourceId) -> PopupOpen {
 
 #[test]
 fn typed_dropdown_open_binds_the_consumers_live_reader_before_initial_layout() -> GuiResult<()> {
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let labels = test_context_menu_labels();
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let reader = owner.reader();

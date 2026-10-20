@@ -15,9 +15,14 @@ mod app;
 
 #[cfg(target_os = "windows")]
 use crate::application::tests::popup_focus_flow::app;
-
-use super::super::{GuiResult, PopupUpdate, Runner};
 use crate::{
+    PopupCommandQueue, text_input,
+    theme::{Appearance, LiveAppearance},
+};
+use std::{array::IntoIter, mem};
+
+use crate::{
+    application::{GuiResult, PopupUpdate, Runner},
     platform::pacing::start_frame_wake_scheduler,
     popup_runtime::{PopupSourceId, PopupWindow},
     rendering::RenderContext,
@@ -112,7 +117,7 @@ enum Phase {
 
 struct Harness {
     gpu: bool,
-    modes: std::array::IntoIter<Mode, 6>,
+    modes: IntoIter<Mode, 6>,
     phase: Phase,
     result: Rc<RefCell<Option<GuiResult<()>>>>,
     exit_windows: Rc<RefCell<Vec<Weak<dyn Window>>>>,
@@ -135,7 +140,7 @@ fn queue_popup(runner: &Runner<TraceApp>, owner: WindowId) -> GuiResult<()> {
             owner,
             TooltipPopupRequest {
                 text: String::new(),
-                style: crate::theme::Appearance::Dark.tooltip_style(),
+                style: Appearance::Dark.tooltip_style(),
                 logical_position: Point::new(POPUP_OFFSET, POPUP_OFFSET),
                 screen_position: PhysicalPosition::new(0, 0),
                 logical_width: POPUP_SIZE,
@@ -189,9 +194,9 @@ impl Harness {
             context,
             TraceApp::new(true),
             scheduler,
-            crate::text_input::test_context_menu_labels(),
-            crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
-            crate::PopupCommandQueue::new(),
+            text_input::test_context_menu_labels(),
+            LiveAppearance::new(Appearance::Dark).reader(),
+            PopupCommandQueue::new(),
         )?;
         runner.sync_windows(event_loop)?;
         let owner = runner
@@ -410,7 +415,7 @@ impl Harness {
             }
             Phase::Initial | Phase::ExitWithLiveWindows { .. } | Phase::Complete => return Ok(()),
         }
-        match std::mem::replace(&mut self.phase, Phase::Complete) {
+        match mem::replace(&mut self.phase, Phase::Complete) {
             Phase::PresentingOwners(mut opening) => {
                 let root = open_popup(&mut opening.runner, event_loop, opening.owner)?;
                 self.phase = Phase::PresentingRoot { opening, root };
@@ -457,13 +462,19 @@ impl ApplicationHandler for Harness {
 }
 
 fn run(gpu: bool) -> GuiResult<()> {
-    let mut builder = EventLoop::builder();
     #[cfg(target_os = "windows")]
-    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
+    use winit::platform::windows::EventLoopBuilderExtWindows;
+
+    let mut builder = EventLoop::builder();
+
+    #[cfg(target_os = "windows")]
+    EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
     #[cfg(target_os = "linux")]
     {
-        winit::platform::wayland::EventLoopBuilderExtWayland::with_any_thread(&mut builder, true);
-        winit::platform::x11::EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
+        use winit::platform::{wayland::EventLoopBuilderExtWayland, x11::EventLoopBuilderExtX11};
+
+        EventLoopBuilderExtWayland::with_any_thread(&mut builder, true);
+        EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
     }
     let event_loop = builder.build()?;
     let result = Rc::new(RefCell::new(None));

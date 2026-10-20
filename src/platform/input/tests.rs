@@ -11,7 +11,9 @@ use std::{
 
 use livesplit_core::hotkey::{Hotkey, KeyCode, Modifiers};
 
-use super::{HotkeyFocus, focused_hotkey, portable, should_ignore_focus_event, windows};
+use crate::platform::input::{
+    HotkeyFocus, focused_hotkey, portable, should_ignore_focus_event, windows,
+};
 
 fn shortcut() -> Hotkey {
     Hotkey {

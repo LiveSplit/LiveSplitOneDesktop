@@ -39,7 +39,7 @@ mod tests {
     //! native surface selection, compositor behavior and other endian hosts remain
     //! separate verification responsibilities.
 
-    use super::*;
+    use crate::render_primitives::{pixels::*, raster};
     use skia_safe::Color;
 
     #[test]
@@ -63,7 +63,7 @@ mod tests {
                 (Color::from_argb(128, 255, 0, 0), translucent),
                 (Color::TRANSPARENT, clear),
             ] {
-                super::super::raster::draw_pixels(&mut pixels, (2, 2), |canvas| {
+                raster::draw_pixels(&mut pixels, (2, 2), |canvas| {
                     canvas.clear(color);
                     Ok(())
                 })

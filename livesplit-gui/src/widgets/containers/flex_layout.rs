@@ -15,10 +15,14 @@ use taffy::prelude::{
     percent, zero,
 };
 
-use super::{align::VerticalAlign, child_measurement::ChildMeasurement, layout_cache::LayoutCache};
 use crate::{
     GuiResult,
-    widgets::{FlexProperties, Widget, WrapLayoutStyle},
+    widgets::{
+        FlexProperties, Widget, WrapLayoutStyle,
+        containers::{
+            align::VerticalAlign, child_measurement::ChildMeasurement, layout_cache::LayoutCache,
+        },
+    },
 };
 
 #[derive(Clone, Copy)]

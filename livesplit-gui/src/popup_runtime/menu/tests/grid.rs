@@ -3,7 +3,7 @@
 //! Fixtures supply enabled states and action IDs; timer policy and native focus
 //! belong to their callers. No fonts, display or live timer participates here.
 
-use super::*;
+use crate::{PopupValue, icons::PLUS_ICON, popup_runtime::menu::tests::*};
 
 #[test]
 fn arrows_follow_grid_geometry_then_return_to_surrounding_menu_rows() {
@@ -49,7 +49,7 @@ fn every_enabled_grid_button_can_be_focused_and_activated_with_enter() {
         let update = menu.handle_keyboard_input(&key(NamedKey::Enter));
         assert_eq!(update.close, PopupClose::Hierarchy);
         assert!(update.redraw_owner);
-        assert_eq!(update.result, Some(crate::PopupValue::Menu(target)));
+        assert_eq!(update.result, Some(PopupValue::Menu(target)));
         assert!(queue.drain().is_empty());
     }
 }
@@ -94,7 +94,7 @@ fn pure_grid_scans_handle_empty_disabled_ragged_and_degenerate_column_counts() {
         .enumerate()
         .map(|(id, enabled)| PopupMenuButton {
             enabled,
-            ..PopupMenuButton::action(id, &crate::icons::PLUS_ICON)
+            ..PopupMenuButton::action(id, &PLUS_ICON)
         })
         .collect();
     use RowDirection::{Next, Previous};
@@ -173,6 +173,6 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
     menu.handle_cursor_moved(rects[2].center());
     let update = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
     assert_eq!(update.close, PopupClose::Hierarchy);
-    assert_eq!(update.result, Some(crate::PopupValue::Menu(2)));
+    assert_eq!(update.result, Some(PopupValue::Menu(2)));
     assert!(queue.drain().is_empty());
 }

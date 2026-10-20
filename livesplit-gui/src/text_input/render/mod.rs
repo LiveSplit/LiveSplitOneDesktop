@@ -9,16 +9,20 @@
 use crate::FontContext;
 use skia_safe::{
     Canvas, Color, Paint, PaintStyle, Point, Rect,
+    paint::{Cap, Join},
     textlayout::{RectHeightStyle, RectWidthStyle},
 };
+use std::ops::Range;
 
-use super::{
-    TextInput, TextInputLayout, TextInputProps, TextInputStyle,
-    geometry::{align_secret_editing_rect, offset_rect},
-    layout::TextInputContentLayout,
-    text::utf8_range_to_utf16,
+use crate::{
+    drawing::draw_round_rect_stroke,
+    text_input::{
+        TextInput, TextInputLayout, TextInputProps, TextInputStyle,
+        geometry::{align_secret_editing_rect, offset_rect},
+        layout::TextInputContentLayout,
+        text::utf8_range_to_utf16,
+    },
 };
-use crate::drawing::draw_round_rect_stroke;
 use prepare::{PreparedTextInput, TextPaint};
 
 #[cfg(test)]
@@ -196,7 +200,7 @@ fn draw_preedit(
 fn draw_preedit_underline(
     canvas: &Canvas,
     prepared: &PreparedTextInput,
-    range: std::ops::Range<usize>,
+    range: Range<usize>,
     color: Color,
     height: f32,
 ) {
@@ -287,8 +291,8 @@ fn draw_suggestion_symbol(canvas: &Canvas, rect: Rect, color: Color) {
     paint.set_color(color);
     paint.set_style(PaintStyle::Stroke);
     paint.set_stroke_width(2.0);
-    paint.set_stroke_cap(skia_safe::paint::Cap::Round);
-    paint.set_stroke_join(skia_safe::paint::Join::Round);
+    paint.set_stroke_cap(Cap::Round);
+    paint.set_stroke_join(Join::Round);
 
     canvas.draw_line(
         Point::new(center_x - half_width, center_y - half_height),

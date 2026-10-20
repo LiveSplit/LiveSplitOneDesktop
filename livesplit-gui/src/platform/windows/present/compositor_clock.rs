@@ -6,17 +6,20 @@
 //! the timer fallback because this API is resolved dynamically from Windows 11.
 use crate::{GuiResult, wake::WakeHandle};
 use std::{
-    io, ptr,
+    io, mem, ptr,
     sync::{Arc, Condvar, Mutex},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
-use windows_sys::Win32::{
-    Foundation::{CloseHandle, FreeLibrary, HANDLE, HMODULE, WAIT_OBJECT_0},
-    System::{
-        LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
-        Threading::{CreateEventW, SetEvent},
+use windows_sys::{
+    Win32::{
+        Foundation::{CloseHandle, FreeLibrary, HANDLE, HMODULE, WAIT_OBJECT_0},
+        System::{
+            LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
+            Threading::{CreateEventW, SetEvent},
+        },
     },
+    core,
 };
 
 struct Library(HMODULE);
@@ -62,7 +65,7 @@ impl CompositorClock {
         type Wait = unsafe extern "system" fn(u32, *const HANDLE, u32) -> u32;
         let library = Library(unsafe {
             LoadLibraryExW(
-                windows_sys::core::w!("dcomp.dll"),
+                core::w!("dcomp.dll"),
                 ptr::null_mut(),
                 LOAD_LIBRARY_SEARCH_SYSTEM32,
             )
@@ -79,7 +82,7 @@ impl CompositorClock {
             return Ok(None);
         };
         // SAFETY: This is the documented ABI of the named dcomp.dll export.
-        let wait: Wait = unsafe { std::mem::transmute(export) };
+        let wait: Wait = unsafe { mem::transmute(export) };
         let mut clock = Self::start(wake, move |stop| unsafe {
             // Including cancellation makes shutdown independent of refresh.
             // Bound the native wait as well: disconnected adapters can stop
@@ -191,9 +194,9 @@ impl Drop for CompositorClock {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::{
-        super::worker_tests::{NATIVE_WAIT_WATCHDOG_MS, SHUTDOWN_TIMEOUT, WorkerExit},
-        *,
+    use crate::platform::windows::present::{
+        compositor_clock::*,
+        worker_tests::{NATIVE_WAIT_WATCHDOG_MS, SHUTDOWN_TIMEOUT, WorkerExit},
     };
     use std::sync::{
         OnceLock, Weak,

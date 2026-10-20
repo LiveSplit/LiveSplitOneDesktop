@@ -5,12 +5,16 @@
 
 use livesplit_core::{Lang, component, layout::LayoutDirection};
 use livesplit_gui::{
+    PopupValue,
+    skia_safe::Point,
     widgets::{PopupMenuActionMap, PopupMenuEntry, Widget, open_popup_menu},
     winit::window::Window,
 };
 
-use super::{LayoutEditorWindow, SettingsTab};
-use crate::localization::{Label, resolve};
+use crate::{
+    localization::{Label, resolve},
+    windows::layout_editor_window::{LayoutEditorWindow, SettingsTab},
+};
 
 // Logical pixels: retain the menu's existing width for localized component names.
 const ADD_COMPONENT_MENU_WIDTH: f64 = 244.0;
@@ -245,9 +249,7 @@ impl LayoutEditorWindow {
     }
 
     pub fn apply_popup_result(&mut self, result: &livesplit_gui::PopupResult) -> bool {
-        let Some(livesplit_gui::PopupValue::Menu(id)) =
-            result.for_source(&self.add_component_menu_source)
-        else {
+        let Some(PopupValue::Menu(id)) = result.for_source(&self.add_component_menu_source) else {
             return false;
         };
         let Some(action) = self.add_component_actions.get(id).copied() else {
@@ -265,7 +267,7 @@ impl LayoutEditorWindow {
             return self.add_component_menu.open_from_keyboard(
                 window,
                 self.add_component_menu_source.clone(),
-                livesplit_gui::skia_safe::Point::new(rect.left, rect.bottom),
+                Point::new(rect.left, rect.bottom),
                 ADD_COMPONENT_MENU_WIDTH,
                 &self.popups,
             );
@@ -290,9 +292,15 @@ mod tests {
     //! Pure menu labels/IDs and CPU component creation; no native popup effects.
     //! Custom names remain caller content and map to their captured menu positions.
 
-    use super::*;
-    use crate::localization::{LiveLanguage, SUPPORTED_LANGUAGES};
-    use livesplit_gui::{FontContext, skia_safe::FontMgr};
+    use crate::{
+        localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+        windows::{
+            WindowWidget,
+            layout_editor_window::{menu::*, tests},
+        },
+    };
+    use livesplit_core::layout::ComponentSettings;
+    use livesplit_gui::{FontContext, PopupResult, PopupValue, skia_safe::FontMgr};
 
     #[test]
     fn menu_language_preserves_action_ids_custom_names_and_new_splits_defaults() {
@@ -346,7 +354,7 @@ mod tests {
                 }
             }
             let language = LiveLanguage::new(lang);
-            let mut editor = super::super::tests::window(&language, &fonts);
+            let mut editor = tests::window(&language, &fonts);
             let before = editor.editor_state();
             let entries = editor.add_component_menu.entries();
             let PopupMenuEntry::Submenu {
@@ -358,11 +366,11 @@ mod tests {
             let PopupMenuEntry::Action { id, .. } = primary[1] else {
                 panic!("the primary section includes Splits");
             };
-            let result = livesplit_gui::PopupResult::new(
+            let result = PopupResult::new(
                 editor.add_component_menu_source.clone(),
-                livesplit_gui::PopupValue::Menu(id),
+                PopupValue::Menu(id),
             );
-            assert!(crate::windows::WindowWidget::popup_result(&mut editor, &result).needs_redraw);
+            assert!(WindowWidget::popup_result(&mut editor, &result).needs_redraw);
             let actual = editor.editor_state();
             assert_eq!(actual.components.len(), before.components.len() + 1);
             assert_eq!(actual.selected_component, before.selected_component + 1);
@@ -373,7 +381,7 @@ mod tests {
             let expected_component = component::Splits::new(lang);
             let expected = expected_component.settings();
             let settings = editor.shared_layout.settings();
-            let Some(livesplit_core::layout::ComponentSettings::Splits(actual_settings)) =
+            let Some(ComponentSettings::Splits(actual_settings)) =
                 settings.components.get(actual.selected_component as usize)
             else {
                 panic!("the menu selects the inserted splits component")

@@ -11,8 +11,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
 };
 
-use super::*;
-use crate::popup_runtime::PopupClose;
+use crate::{application::runner::popup_input::*, popup_runtime::PopupClose};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Id {

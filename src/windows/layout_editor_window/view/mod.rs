@@ -16,10 +16,12 @@ use livesplit_gui::{
     },
 };
 
-use super::{ActionRailHandles, LayoutEditorAction, LayoutEditorCommand};
 use crate::{
     localization::LanguageHandle,
-    windows::editor_common::{TRASH_ICON, editor_shell, editor_tabbed_panel},
+    windows::{
+        editor_common::{TRASH_ICON, editor_shell, editor_tabbed_panel},
+        layout_editor_window::{ActionRailHandles, LayoutEditorAction, LayoutEditorCommand},
+    },
 };
 
 #[cfg(test)]

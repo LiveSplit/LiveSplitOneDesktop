@@ -15,13 +15,15 @@ use livesplit_gui::{
     widgets::{IconDefinition, PopupMenuActionMap, PopupMenuButton, PopupMenuEntry},
 };
 
-use super::model::{
-    FileMenuDescription, FileOperation, FileTarget, MainWindowMenuAction, MainWindowMenuState,
-    MenuSection, TimerButton, TimerControl, TimerMenu,
-};
 use crate::{
     localization::{Label, resolve},
-    windows::MainWindowDialogState,
+    windows::{
+        MainWindowDialogState,
+        main_window::menu::model::{
+            FileMenuDescription, FileOperation, FileTarget, MainWindowMenuAction,
+            MainWindowMenuState, MenuSection, TimerButton, TimerControl, TimerMenu,
+        },
+    },
 };
 
 // Six controls keep the established two-row layout; stroke width is in logical

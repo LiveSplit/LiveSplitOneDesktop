@@ -11,10 +11,11 @@ use std::{
     error::Error,
     fmt,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
+    ptr,
     rc::Rc,
 };
 
-use super::*;
+use crate::presentation::backend_replacement::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Role {
@@ -120,16 +121,16 @@ fn assert_successful_replacement(has_old: bool) -> GuiResult<()> {
         || {
             trace.borrow_mut().push(Created);
             let new = value(New, &trace);
-            identity.set(Some(std::ptr::from_ref(new.as_ref())));
+            identity.set(Some(ptr::from_ref(new.as_ref())));
             Ok(new)
         },
         |new| {
-            assert_eq!(Some(std::ptr::from_ref(new.as_ref())), identity.get());
+            assert_eq!(Some(ptr::from_ref(new.as_ref())), identity.get());
             trace.borrow_mut().push(Prepared);
             Ok(())
         },
         |new| {
-            assert_eq!(Some(std::ptr::from_ref(new.as_ref())), identity.get());
+            assert_eq!(Some(ptr::from_ref(new.as_ref())), identity.get());
             trace.borrow_mut().push(Wrapped);
             new
         },
@@ -138,7 +139,7 @@ fn assert_successful_replacement(has_old: bool) -> GuiResult<()> {
         panic!("successful replacement must install the prepared value");
     };
     assert!(identity.get().is_some());
-    assert_eq!(Some(std::ptr::from_ref(installed.as_ref())), identity.get());
+    assert_eq!(Some(ptr::from_ref(installed.as_ref())), identity.get());
     assert_trace(
         &trace,
         if has_old {
@@ -193,7 +194,7 @@ fn creation_error_leaves_empty_slot_and_preserves_identity() {
             },
         ));
         assert!(backend.is_none());
-        assert!(std::ptr::eq(actual.as_ref(), identity));
+        assert!(ptr::eq(actual.as_ref(), identity));
         assert_trace(
             &trace,
             if has_old {
@@ -236,7 +237,7 @@ fn preparation_error_drops_uninstalled_value_and_preserves_identity() {
         },
     ));
     assert!(backend.is_none());
-    assert!(std::ptr::eq(actual.as_ref(), identity));
+    assert!(ptr::eq(actual.as_ref(), identity));
     assert_trace(&trace, &[Dropped(Old), Created, Prepared, Dropped(New)]);
     drop(actual);
     assert_trace(
@@ -268,11 +269,11 @@ fn assert_replacement_unwind(hook: Hook) {
                     panic_any(hook);
                 }
                 let new = value(New, &trace);
-                identity.set(Some(std::ptr::from_ref(new.as_ref())));
+                identity.set(Some(ptr::from_ref(new.as_ref())));
                 Ok(new)
             },
             |new| {
-                assert_eq!(Some(std::ptr::from_ref(new.as_ref())), identity.get());
+                assert_eq!(Some(ptr::from_ref(new.as_ref())), identity.get());
                 trace.borrow_mut().push(Prepared);
                 if hook == Hook::Prepare {
                     panic_any(hook);
@@ -280,7 +281,7 @@ fn assert_replacement_unwind(hook: Hook) {
                 Ok(())
             },
             |new| {
-                assert_eq!(Some(std::ptr::from_ref(new.as_ref())), identity.get());
+                assert_eq!(Some(ptr::from_ref(new.as_ref())), identity.get());
                 trace.borrow_mut().push(Wrapped);
                 if hook == Hook::Wrap {
                     panic_any(hook);

@@ -3,7 +3,7 @@
 //! The fixture changes geometry without native windows; shared layout/persistence
 //! and platform resize policy are deliberately outside this adapter regression.
 
-use super::*;
+use crate::app::window_dispatch::*;
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, ImeCursorArea,
     WindowDefinition, WindowKey, WindowPresentation,

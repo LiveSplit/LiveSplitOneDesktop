@@ -3,13 +3,14 @@
 //! windows. Callers run on the UI thread; construction and background wiring must
 //! complete before publishing modal/topmost state, retaining singleton windows.
 
-use super::super::LiveSplitOne;
 use crate::{
+    app::LiveSplitOne,
     config::Config,
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
         AboutWindow, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow, SettingsWindow,
-        SplitsEditorWindow,
+        SettingsWindowLanguageInputs, SettingsWindowThemeInputs, SplitsEditorWindow,
+        SplitsEditorWindowUiInputs,
     },
 };
 
@@ -55,7 +56,7 @@ impl LiveSplitOne {
                 timer,
                 self.config.clone(),
                 preparation,
-                crate::windows::SplitsEditorWindowUiInputs {
+                SplitsEditorWindowUiInputs {
                     language: self.ui_state.language.reader(),
                     appearance: self.ui_state.appearance.reader(),
                     popups: self.popups.clone(),
@@ -105,11 +106,11 @@ impl LiveSplitOne {
             self.settings_window = Some(
                 SettingsWindow::new(
                     self.config.read(Config::hotkeys),
-                    crate::windows::SettingsWindowLanguageInputs {
+                    SettingsWindowLanguageInputs {
                         selected: self.config.read(Config::selected_language),
                         automatic: self.ui_state.automatic_language.clone(),
                     },
-                    crate::windows::SettingsWindowThemeInputs {
+                    SettingsWindowThemeInputs {
                         selected: self.config.read(Config::selected_theme),
                         appearance: self.ui_state.appearance.reader(),
                     },

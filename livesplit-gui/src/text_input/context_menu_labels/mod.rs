@@ -6,7 +6,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use super::{TextInputContextMenuAction, TextInputContextMenuLabels};
+use crate::text_input::{TextInputContextMenuAction, TextInputContextMenuLabels};
 
 /// Shared labels for one application's existing and newly opened text-input menus.
 /// Snapshots retain their values after replacement; cloning or reading allocates

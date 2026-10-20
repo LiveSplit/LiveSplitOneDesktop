@@ -3,10 +3,13 @@
 //! The fixture supplies text and fonts, opens no window and pins no font pixels.
 //! Painting focus may change only the targeted control in either appearance.
 
-use super::*;
 use crate::{
     PopupCommandQueue,
-    popup_runtime::menu::tests::{grid_menu, key, toggle_menu},
+    popup_runtime::menu::{
+        render::*,
+        tests::{grid_menu, key, toggle_menu},
+    },
+    widgets::PopupMenuInitialSelection,
 };
 use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 use winit::keyboard::NamedKey;
@@ -83,8 +86,7 @@ fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() 
         pointer.request.entries = vec![PopupMenuEntry::action(10, "fixture.child")];
         pointer.request.is_submenu = true;
         let baseline = pixels(&mut pointer, &fonts, appearance);
-        pointer.request.initial_selection =
-            crate::widgets::PopupMenuInitialSelection::FirstSelectable;
+        pointer.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
         let mut keyboard =
             MenuPopup::new(pointer.request, None, pointer.appearance, pointer.producer);
         assert_ne!(baseline, pixels(&mut keyboard, &fonts, appearance));

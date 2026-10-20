@@ -4,9 +4,13 @@
 //! chooser, native window or GPU is used. Expected variants and visible controls
 //! describe user behavior independently of the row's composition tables.
 
-use super::*;
-use crate::localization::SUPPORTED_LANGUAGES;
-use livesplit_gui::{accesskit::Role, skia_safe::FontMgr, theme::LiveAppearance};
+use crate::{localization, localization::SUPPORTED_LANGUAGES, windows::settings_table::*};
+use livesplit_gui::{
+    PopupCommandQueue,
+    accesskit::{Role, TreeUpdate},
+    skia_safe::FontMgr,
+    theme::LiveAppearance,
+};
 
 // Binary-exact channels keep the fixture focused on value ordering and retention.
 const PRIMARY: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 1.0);
@@ -108,7 +112,7 @@ fn build(description: &SettingsDescription, lang: Lang) -> BuiltSettingsPanel<()
         SettingsPanelMessages::new((), |_| ()),
         None,
         lang,
-        &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),
+        &SettingsUiContext::new(&PopupCommandQueue::new().producer()),
         SettingsPanelAppearance::capture(&LiveAppearance::new(Appearance::Dark).reader()),
     )
 }
@@ -159,11 +163,7 @@ fn all_gradient_variants_round_trip_and_retain_hidden_edited_colors() {
     }
 }
 
-fn tree(
-    panel: &mut Table<()>,
-    fonts: &FontContext,
-    width: f32,
-) -> livesplit_gui::accesskit::TreeUpdate {
+fn tree(panel: &mut Table<()>, fonts: &FontContext, width: f32) -> TreeUpdate {
     let bounds = Rect::from_wh(width, HEIGHT);
     panel
         .layout(fonts, bounds)
@@ -233,7 +233,7 @@ fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
                         (measure.width, measure.height),
                         (expected_measure.width, expected_measure.height),
                         "variant {selected}, language {}, width {width}",
-                        crate::localization::locale(lang)
+                        localization::locale(lang)
                     );
                     assert!(panel.panel.focus_first());
                     for (index, (id, _)) in interactive.iter().enumerate() {

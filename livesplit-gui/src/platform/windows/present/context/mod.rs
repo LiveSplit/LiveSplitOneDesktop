@@ -6,9 +6,9 @@
 //! the UI thread and skip drawing minimized surfaces. Field order preserves native
 //! resources before their retained window; this does not resolve parent teardown.
 
-use super::{compositor_clock, d3d, software};
 use crate::{
     GuiResult,
+    platform::windows::present::{compositor_clock, d3d, software},
     presentation::{ContextBackend, PresenterBackend, backend_replacement, gpu_recovery},
     render_primitives::size::validate_size,
     wake::WakeHandle,

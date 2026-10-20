@@ -4,7 +4,7 @@
 //! This module neither stores current preferences nor observes the OS; Automatic
 //! retains the native default even when its paint appearance resolves explicitly.
 
-use livesplit_gui::winit::window::Theme;
+use livesplit_gui::{theme::Appearance, winit::window::Theme};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -17,14 +17,14 @@ pub enum ThemePreference {
 }
 
 impl ThemePreference {
-    pub const fn resolve(self, system_theme: Option<Theme>) -> livesplit_gui::theme::Appearance {
+    pub const fn resolve(self, system_theme: Option<Theme>) -> Appearance {
         match self {
             Self::Automatic => match system_theme {
-                Some(Theme::Light) => livesplit_gui::theme::Appearance::Light,
-                _ => livesplit_gui::theme::Appearance::Dark,
+                Some(Theme::Light) => Appearance::Light,
+                _ => Appearance::Dark,
             },
-            Self::Dark => livesplit_gui::theme::Appearance::Dark,
-            Self::Light => livesplit_gui::theme::Appearance::Light,
+            Self::Dark => Appearance::Dark,
+            Self::Light => Appearance::Light,
         }
     }
 

@@ -6,6 +6,12 @@
 
 mod preparation;
 pub use preparation::PreparationGate;
+use std::{
+    error as std_error, fmt as std_fmt,
+    fmt::{Display, Formatter},
+    fs,
+};
+use tokio::{sync::OnceCell, task, time};
 
 use crate::timer_command_sink::{MainWindowCommandBlocker, MainWindowCommandSink};
 use livesplit_core::auto_splitting::{
@@ -21,7 +27,7 @@ use std::{
     time::Duration,
 };
 
-type Error = Box<dyn std::error::Error + Send + Sync>;
+type Error = Box<dyn std_error::Error + Send + Sync>;
 
 /// Structured service failures; Display is a locale-independent diagnostic.
 #[derive(Debug)]
@@ -40,18 +46,18 @@ impl CatalogError {
         }
     }
 }
-impl std::fmt::Display for CatalogError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Display for CatalogError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std_fmt::Result {
         // Workers can log failures while preferences change or no UI exists.
         // Keep built-in kinds intact through boxing and report their identifiers
         // here; application text is resolved only at the presentation boundary.
         match self {
             Self::Diagnostic(message) => f.write_str(message),
-            kind => std::fmt::Debug::fmt(kind, f),
+            kind => std_fmt::Debug::fmt(kind, f),
         }
     }
 }
-impl std::error::Error for CatalogError {}
+impl std_error::Error for CatalogError {}
 
 #[derive(Clone, Debug)]
 pub struct CatalogEntry {
@@ -133,17 +139,17 @@ impl Catalog {
 /// OnceCell serializes concurrent requests without a UI lock. Failed fetches can
 /// be retried; offline sessions use the last successfully parsed on-disk list.
 #[derive(Clone, Default)]
-pub struct CatalogService(Arc<tokio::sync::OnceCell<Arc<Catalog>>>);
+pub struct CatalogService(Arc<OnceCell<Arc<Catalog>>>);
 impl CatalogService {
     pub async fn lookup(&self, game: String) -> Result<Option<CatalogEntry>, CatalogError> {
         let catalog = self
             .0
             .get_or_try_init(|| async {
-                let downloaded = tokio::time::timeout(Duration::from_secs(30), async {
+                let downloaded = time::timeout(Duration::from_secs(30), async {
                     Downloader::new()?.download_list(DEFAULT_LIST_URL).await
                 })
                 .await;
-                tokio::task::spawn_blocking(move || -> Result<Arc<Catalog>, Error> {
+                task::spawn_blocking(move || -> Result<Arc<Catalog>, Error> {
                     let path = data_directory()?.join("catalog.xml");
                     let fresh = match downloaded {
                         Ok(Ok(source)) => Catalog::parse(source),
@@ -158,7 +164,7 @@ impl CatalogService {
             })
             .await?
             .clone();
-        tokio::task::spawn_blocking(move || catalog.for_game(&game))
+        task::spawn_blocking(move || catalog.for_game(&game))
             .await
             .map_err(|error| CatalogError::Diagnostic(error.to_string()))?
             .map_err(CatalogError::from_box)
@@ -176,7 +182,7 @@ fn cache_catalog(path: &Path, fresh: Result<Catalog, Error>) -> Result<Catalog, 
         }
         Err(error) => {
             eprintln!("Auto splitter catalog refresh failed; trying cached list: {error}");
-            std::fs::read_to_string(path)
+            fs::read_to_string(path)
                 .ok()
                 .and_then(|source| Catalog::parse(source).ok())
                 .ok_or(error)
@@ -230,7 +236,7 @@ pub fn managed_path(directory: &Path, canonical_game: &str) -> PathBuf {
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     let directory = path.parent().ok_or(CatalogError::NoDataDirectory)?;
-    std::fs::create_dir_all(directory)?;
+    fs::create_dir_all(directory)?;
     let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
     temporary.write_all(bytes)?;
     temporary.as_file().sync_all()?;
@@ -269,7 +275,7 @@ pub async fn download_and_prepare(
     settings: livesplit_core::StoredAutoSplitterSettings,
     preparation: PreparationGate,
 ) -> Result<PreparedAutoSplitter, CatalogError> {
-    let download = tokio::time::timeout(Duration::from_secs(120), async {
+    let download = time::timeout(Duration::from_secs(120), async {
         Downloader::new()?.download_file(&entry.url).await
     })
     .await;
@@ -291,7 +297,7 @@ fn update_and_prepare(
     download: Result<Vec<u8>, CatalogError>,
     sink: MainWindowCommandSink,
 ) -> Result<PreparedAutoSplitter, CatalogError> {
-    let previous = std::fs::read(path).ok();
+    let previous = fs::read(path).ok();
     let update = (|| -> Result<PreparedAutoSplitter, Error> {
         let bytes = download?;
         if !bytes.starts_with(b"\0asm\x01\0\0\0") {
@@ -307,7 +313,7 @@ fn update_and_prepare(
                 if let Some(previous) = &previous {
                     atomic_write(path, previous)?;
                 } else {
-                    std::fs::remove_file(path)?;
+                    fs::remove_file(path)?;
                 }
                 Err(error)
             }
@@ -417,13 +423,13 @@ mod tests {
                 "  module: 診断\n",
             ),
         ] {
-            let kind = std::mem::discriminant(&error);
+            let kind = mem::discriminant(&error);
             let boxed: Error = Box::new(error);
             let recovered = CatalogError::from_box(boxed);
-            assert_eq!(std::mem::discriminant(&recovered), kind);
+            assert_eq!(mem::discriminant(&recovered), kind);
             assert_eq!(recovered.to_string(), expected);
         }
-        let cause = std::io::Error::other("external diagnostic: {details}\r\n");
+        let cause = io::Error::other("external diagnostic: {details}\r\n");
         let error = CatalogError::from_box(Box::new(cause));
         match error {
             CatalogError::Diagnostic(message) => {
@@ -433,9 +439,13 @@ mod tests {
         }
     }
 
-    use super::*;
-    use crate::timer_command_sink::PendingMainWindowCommandQueue;
-    use livesplit_core::{Run, Segment, StoredAutoSplitterSettings, Timer, TimerPhase};
+    use crate::{auto_splitter_catalog::*, timer_command_sink::PendingMainWindowCommandQueue};
+    use livesplit_core::{
+        Run, Segment, StoredAutoSplitterSettings, Timer, TimerPhase,
+        auto_splitting::settings as auto_splitting_settings,
+    };
+    use std::{collections::BTreeSet, fs, io, mem, thread, time::Instant};
+    use tokio::runtime::Builder;
 
     const CATALOG: &str = r#"<AutoSplitters>
         <AutoSplitter>
@@ -517,7 +527,7 @@ mod tests {
             assert!(invalid.is_err(), "{xml}");
             let cached = cache_catalog(&path, invalid).unwrap();
             assert!(cached.for_game("alias").unwrap().is_some());
-            assert_eq!(std::fs::read_to_string(&path).unwrap(), CATALOG);
+            assert_eq!(fs::read_to_string(&path).unwrap(), CATALOG);
         }
     }
 
@@ -540,7 +550,7 @@ mod tests {
         assert_eq!(path, managed_path(directory, &updated.canonical_game));
         assert_eq!(path.parent(), Some(directory.join("managed").as_path()));
         let games = ["../game", "..\\game", "A:B", "AB", "A%3AB", "CON", "Con."];
-        let paths: std::collections::BTreeSet<_> = games
+        let paths: BTreeSet<_> = games
             .iter()
             .map(|game| managed_path(directory, game))
             .collect();
@@ -572,11 +582,8 @@ mod tests {
         let (sink, timer) = sink();
         let mut stored = StoredAutoSplitterSettings::new();
         stored.set_script_path(Some(path.to_string_lossy().into_owned()));
-        let mut settings = livesplit_core::auto_splitting::settings::Map::new();
-        settings.insert(
-            "custom".into(),
-            livesplit_core::auto_splitting::settings::Value::Bool(false),
-        );
+        let mut settings = auto_splitting_settings::Map::new();
+        settings.insert("custom".into(), auto_splitting_settings::Value::Bool(false));
         stored.set_settings_map(settings);
         timer
             .write()
@@ -600,7 +607,7 @@ mod tests {
             Some(false)
         );
         drop(prepared);
-        assert_eq!(std::fs::read(&path).unwrap(), updated);
+        assert_eq!(fs::read(&path).unwrap(), updated);
         for failure in [
             Err(CatalogError::Diagnostic("offline".into())),
             Ok(b"<html>error</html>".to_vec()),
@@ -611,7 +618,7 @@ mod tests {
             let cached = update_and_prepare(&path, failure, sink.clone()).unwrap();
             assert!(cached.warning.is_some());
             assert_eq!(cached.runtime.loaded_path(), Some(path.clone()));
-            assert_eq!(std::fs::read(&path).unwrap(), updated);
+            assert_eq!(fs::read(&path).unwrap(), updated);
         }
         let absent = managed_path(directory.path(), "No previous installation");
         assert!(update_and_prepare(&absent, Ok(b"\0asm\x01\0\0\0invalid".to_vec()), sink).is_err());
@@ -622,12 +629,9 @@ mod tests {
     fn preparing_a_local_module_keeps_it_inactive_until_adoption_and_never_rewrites_it() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("local.wasm");
-        std::fs::write(&path, WASM).unwrap();
+        fs::write(&path, WASM).unwrap();
         let (sink, timer) = sink();
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let prepared = runtime
             .block_on(prepare_local(
                 path.clone(),
@@ -637,37 +641,33 @@ mod tests {
             ))
             .unwrap();
         assert_eq!(prepared.runtime.loaded_path(), Some(path.clone()));
-        std::thread::sleep(Duration::from_millis(50));
+        thread::sleep(Duration::from_millis(50));
         assert_eq!(
             timer.read().unwrap().current_phase(),
             TimerPhase::NotRunning
         );
         let active = prepared.activate();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(5);
         while timer.read().unwrap().current_phase() == TimerPhase::NotRunning {
             assert!(
-                std::time::Instant::now() < deadline,
+                Instant::now() < deadline,
                 "adopted module did not start the timer"
             );
-            std::thread::sleep(Duration::from_millis(5));
+            thread::sleep(Duration::from_millis(5));
         }
         active.unload().unwrap();
-        assert_eq!(std::fs::read(path).unwrap(), WASM);
+        assert_eq!(fs::read(path).unwrap(), WASM);
     }
 
     #[test]
     fn configured_activation_uses_only_the_run_path_and_supplied_settings() {
         let (sink, timer) = sink();
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let catalog = CatalogService::default();
         let mut settings = StoredAutoSplitterSettings::new();
-        settings.settings_map_mut().insert(
-            "custom".into(),
-            livesplit_core::auto_splitting::settings::Value::Bool(false),
-        );
+        settings
+            .settings_map_mut()
+            .insert("custom".into(), auto_splitting_settings::Value::Bool(false));
         let disabled = runtime
             .block_on(prepare_configured(
                 "Test".into(),
@@ -685,13 +685,12 @@ mod tests {
 
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("local.wasm");
-        std::fs::write(&path, WASM).unwrap();
+        fs::write(&path, WASM).unwrap();
         settings.set_script_path(Some(path.to_string_lossy().into_owned()));
         let mut different = settings.clone();
-        different.settings_map_mut().insert(
-            "custom".into(),
-            livesplit_core::auto_splitting::settings::Value::Bool(true),
-        );
+        different
+            .settings_map_mut()
+            .insert("custom".into(), auto_splitting_settings::Value::Bool(true));
         timer
             .write()
             .unwrap()
@@ -721,16 +720,13 @@ mod tests {
             catalog.0.get().is_none(),
             "local override must not consult the catalog"
         );
-        assert_eq!(std::fs::read(path).unwrap(), WASM);
+        assert_eq!(fs::read(path).unwrap(), WASM);
     }
 
     #[test]
     #[ignore = "Downloads the community catalog and one module; requires network access"]
     fn community_catalog_download_smoke() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(async {
             // Do not write the user's catalog or managed modules in this test.
             let downloader = Downloader::new().unwrap();

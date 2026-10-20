@@ -5,7 +5,7 @@
 //! language at construction and access handles only on the UI thread. Reading an
 //! unchanged or mismatched value reports no update and never replaces controls.
 
-use super::{
+use crate::windows::settings_table::{
     ColorPickerHandle, ColorValue, DropdownHandle, Lang, SettingsDeltaGradient, SettingsGradient,
     SettingsListGradient, Value,
     background::{

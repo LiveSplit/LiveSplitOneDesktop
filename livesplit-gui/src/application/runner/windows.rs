@@ -5,7 +5,8 @@
 //! windows stay on the UI thread; native ownership, alpha capability and modality
 //! policy delegate through the lower window facade without changing call order.
 
-use crate::{application::content_dispatch, widgets::WidgetEvent};
+use crate::{application::content_dispatch, platform::input, widgets::WidgetEvent};
+use winit::dpi::PhysicalPosition;
 
 use accesskit_xplat::Adapter as AccessKitAdapter;
 use skia_safe::Point;
@@ -23,17 +24,17 @@ use winit::{
     window::{ImeHint, Window},
 };
 
-use super::{
-    super::{
+use crate::{
+    application::{
         Application, GuiResult, Runner, WindowKey, WindowState,
         accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
+        runner::window_removal,
         window_state::{WindowStateOptions, sanitize_ime_cursor_area},
     },
-    window_removal,
-};
-use crate::platform::window::{
-    WindowOwner, apply_platform_window_attributes, center_owned_window, native_owner_window,
-    presenter_uses_transparency, preserve_window_alpha, sync_modal_window_states,
+    platform::window::{
+        WindowOwner, apply_platform_window_attributes, center_owned_window, native_owner_window,
+        presenter_uses_transparency, preserve_window_alpha, sync_modal_window_states,
+    },
 };
 
 impl<A: Application> Runner<A> {
@@ -438,12 +439,9 @@ impl<A: Application> Runner<A> {
                     .get(&key)
                     .map_or(1.0, |window| window.scale_factor);
                 let adjusted_delta = match delta {
-                    MouseScrollDelta::PixelDelta(delta) => {
-                        MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(
-                            delta.x / scale_factor,
-                            delta.y / scale_factor,
-                        ))
-                    }
+                    MouseScrollDelta::PixelDelta(delta) => MouseScrollDelta::PixelDelta(
+                        PhysicalPosition::new(delta.x / scale_factor, delta.y / scale_factor),
+                    ),
                     // Only pixel deltas carry physical coordinates; preserve other units.
                     other => other,
                 };
@@ -467,14 +465,13 @@ impl<A: Application> Runner<A> {
                     return Ok(());
                 };
                 let native_window = window.window.clone();
-                let widget_event =
-                    if crate::platform::input::context_menu_requested(&event, window.modifiers) {
-                        WidgetEvent::ContextMenu {
-                            window: native_window.as_ref(),
-                        }
-                    } else {
-                        WidgetEvent::KeyboardInput(&event)
-                    };
+                let widget_event = if input::context_menu_requested(&event, window.modifiers) {
+                    WidgetEvent::ContextMenu {
+                        window: native_window.as_ref(),
+                    }
+                } else {
+                    WidgetEvent::KeyboardInput(&event)
+                };
                 if content_dispatch::dispatch_window_event(&mut self.app, key, widget_event) {
                     if let Some(window) = self.windows.get_mut(&key) {
                         window.reset_caret_blink();

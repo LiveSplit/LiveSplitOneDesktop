@@ -10,7 +10,7 @@ use crate::{
     widgets::{Widget, WidgetMeasure},
 };
 
-use super::geometry::widget_measure_matches;
+use crate::widgets::containers::geometry::widget_measure_matches;
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct ChildMeasurement {

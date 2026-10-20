@@ -5,6 +5,7 @@
 //! Callers supply live language and captured appearance; the retained body owns
 //! its Skia image, and source-link errors remain a separate workflow issue.
 
+use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, GuiResult, WindowKey,
     skia_safe::{
@@ -19,7 +20,7 @@ use livesplit_gui::{
     },
     winit::dpi::LogicalSize,
 };
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::OnceLock};
 
 use crate::{
     app_icon,
@@ -28,7 +29,7 @@ use crate::{
     window_commands::AboutWindowCommand,
 };
 
-use super::{
+use crate::windows::{
     ABOUT_WINDOW_KEY, MAIN_WINDOW_KEY,
     dialog_shell::{
         ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
@@ -184,24 +185,24 @@ fn about_body(
 
 // Keep stable references for ButtonData::label while still supporting
 // runtime language switching by indexing a per-language label table.
-static VERSION_BUTTON_LABELS: std::sync::OnceLock<[String; 14]> = std::sync::OnceLock::new();
+static VERSION_BUTTON_LABELS: OnceLock<[String; 14]> = OnceLock::new();
 
 fn build_version_button_labels() -> [String; 14] {
     [
-        version_button_label_for(livesplit_core::Lang::English),
-        version_button_label_for(livesplit_core::Lang::Dutch),
-        version_button_label_for(livesplit_core::Lang::French),
-        version_button_label_for(livesplit_core::Lang::German),
-        version_button_label_for(livesplit_core::Lang::Italian),
-        version_button_label_for(livesplit_core::Lang::Portuguese),
-        version_button_label_for(livesplit_core::Lang::Polish),
-        version_button_label_for(livesplit_core::Lang::Russian),
-        version_button_label_for(livesplit_core::Lang::Spanish),
-        version_button_label_for(livesplit_core::Lang::BrazilianPortuguese),
-        version_button_label_for(livesplit_core::Lang::ChineseSimplified),
-        version_button_label_for(livesplit_core::Lang::ChineseTraditional),
-        version_button_label_for(livesplit_core::Lang::Japanese),
-        version_button_label_for(livesplit_core::Lang::Korean),
+        version_button_label_for(Lang::English),
+        version_button_label_for(Lang::Dutch),
+        version_button_label_for(Lang::French),
+        version_button_label_for(Lang::German),
+        version_button_label_for(Lang::Italian),
+        version_button_label_for(Lang::Portuguese),
+        version_button_label_for(Lang::Polish),
+        version_button_label_for(Lang::Russian),
+        version_button_label_for(Lang::Spanish),
+        version_button_label_for(Lang::BrazilianPortuguese),
+        version_button_label_for(Lang::ChineseSimplified),
+        version_button_label_for(Lang::ChineseTraditional),
+        version_button_label_for(Lang::Japanese),
+        version_button_label_for(Lang::Korean),
     ]
 }
 
@@ -215,20 +216,20 @@ fn version_button_label_for(lang: livesplit_core::Lang) -> String {
 
 fn lang_index(lang: livesplit_core::Lang) -> usize {
     match lang {
-        livesplit_core::Lang::English => 0,
-        livesplit_core::Lang::Dutch => 1,
-        livesplit_core::Lang::French => 2,
-        livesplit_core::Lang::German => 3,
-        livesplit_core::Lang::Italian => 4,
-        livesplit_core::Lang::Portuguese => 5,
-        livesplit_core::Lang::Polish => 6,
-        livesplit_core::Lang::Russian => 7,
-        livesplit_core::Lang::Spanish => 8,
-        livesplit_core::Lang::BrazilianPortuguese => 9,
-        livesplit_core::Lang::ChineseSimplified => 10,
-        livesplit_core::Lang::ChineseTraditional => 11,
-        livesplit_core::Lang::Japanese => 12,
-        livesplit_core::Lang::Korean => 13,
+        Lang::English => 0,
+        Lang::Dutch => 1,
+        Lang::French => 2,
+        Lang::German => 3,
+        Lang::Italian => 4,
+        Lang::Portuguese => 5,
+        Lang::Polish => 6,
+        Lang::Russian => 7,
+        Lang::Spanish => 8,
+        Lang::BrazilianPortuguese => 9,
+        Lang::ChineseSimplified => 10,
+        Lang::ChineseTraditional => 11,
+        Lang::Japanese => 12,
+        Lang::Korean => 13,
     }
 }
 

@@ -8,8 +8,12 @@
 use std::time::Instant;
 use winit::event_loop::ActiveEventLoop;
 
-use super::super::{Application, GuiResult, Runner, WindowKey, content_dispatch};
-use crate::{application::frame_clock::FrameClock, widgets::WidgetEvent};
+use crate::{
+    application::{
+        Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
+    },
+    widgets::WidgetEvent,
+};
 
 impl<A: Application> Runner<A> {
     fn next_window_deadline(&self, key: WindowKey, now: Instant) -> Option<Instant> {

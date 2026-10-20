@@ -6,10 +6,11 @@
 //! on the UI thread, and integer parsing and spinning respect the
 //! setting's bounds and committed text.
 
-use super::{
+use crate::windows::settings_table::{
     Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInput, TextInputChrome, TextInputHandle,
     TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value,
 };
+use livesplit_gui::text_input::TextInputSingleLineAlign;
 
 #[derive(Clone)]
 pub struct SettingTextChrome {
@@ -161,10 +162,8 @@ fn setting_text_input_style(kind: TextSettingKind, appearance: Appearance) -> Te
     style.padding_x = 10.0;
     style.padding_y = 4.0;
     style.single_line_text_align = match kind {
-        TextSettingKind::String => livesplit_gui::text_input::TextInputSingleLineAlign::Start,
-        TextSettingKind::UInt | TextSettingKind::Int => {
-            livesplit_gui::text_input::TextInputSingleLineAlign::End
-        }
+        TextSettingKind::String => TextInputSingleLineAlign::Start,
+        TextSettingKind::UInt | TextSettingKind::Int => TextInputSingleLineAlign::End,
     };
     style
 }

@@ -5,8 +5,8 @@
 
 use livesplit_gui::widgets::WidgetUpdate;
 
-use super::{LiveSplitOne, window_dispatch::WindowCommand};
 use crate::{
+    app::{LiveSplitOne, window_dispatch::WindowCommand},
     window_commands::{AboutWindowCommand, LayoutEditorWindowCommand},
     windows::{ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY},
 };

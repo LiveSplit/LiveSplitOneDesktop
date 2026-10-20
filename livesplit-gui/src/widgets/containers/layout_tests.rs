@@ -5,20 +5,22 @@
 //! as well as explicit placement expectations; cache hits must lend the same
 //! storage. No process allocator or mutable global instrumentation is needed.
 
-use super::{
-    Column, Row, ScrollViewport, Table, VerticalAlign, Wrap,
-    child_measurement::{ChildMeasurement, child_measurements_match},
-    flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
-    geometry::inset_rect,
-    table_layout::{TableLayoutCache, compute_table_layout},
-};
 use crate::{
     FontContext, GuiResult,
     theme::Appearance,
-    widgets::{FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle},
+    widgets::{
+        FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle,
+        containers::{
+            Column, Row, ScrollViewport, Table, VerticalAlign, Wrap,
+            child_measurement::{ChildMeasurement, child_measurements_match},
+            flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
+            geometry::inset_rect,
+            table_layout::{TableLayoutCache, compute_table_layout},
+        },
+    },
 };
 use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces};
-use std::{cell::Cell, io, rc::Rc};
+use std::{array, cell::Cell, io, rc::Rc, slice};
 
 // Logical pixels: asymmetric child sizes, a nonzero origin and narrow width
 // expose column spacing, row shrink and wrapping without depending on text.
@@ -145,7 +147,7 @@ fn kinds() -> [FlexKind; 3] {
 fn flex_hits_borrow_geometry_and_changes_match_cold_layouts() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
     for kind in kinds() {
-        let probes = std::array::from_fn::<_, 4, _>(Probe::new);
+        let probes = array::from_fn::<_, 4, _>(Probe::new);
         let mut children = children(&probes);
         let mut cache = FlexLayoutCache::default();
         let first = compute_flex_child_rects(&mut cache, &mut children, &fonts, bounds(), kind)?;
@@ -194,7 +196,7 @@ fn flex_hits_borrow_geometry_and_changes_match_cold_layouts() -> GuiResult<()> {
 #[test]
 fn table_hits_lend_both_geometry_slices_and_refresh_sizes_and_style() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
-    let probes = std::array::from_fn::<_, 4, _>(Probe::new);
+    let probes = array::from_fn::<_, 4, _>(Probe::new);
     let mut children = children(&probes);
     let mut cache = TableLayoutCache::default();
     let mut style = Appearance::Dark.table_style();
@@ -276,7 +278,7 @@ fn measurement_errors_propagate_on_hits_and_misses_then_allow_retry() -> GuiResu
 fn shared_validation_preserves_signed_zero_and_nan_payload_comparisons() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
     let probe = Probe::new(0);
-    let mut children = children(std::slice::from_ref(&probe));
+    let mut children = children(slice::from_ref(&probe));
     for height in [
         0.0,
         -0.0,
@@ -332,7 +334,7 @@ fn flex_cache_notices_each_placement_input_independently() -> GuiResult<()> {
 #[test]
 fn table_cache_notices_each_style_bounds_and_content_change_independently() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
-    let probes = std::array::from_fn::<_, 4, _>(Probe::new);
+    let probes = array::from_fn::<_, 4, _>(Probe::new);
     let mut children = children(&probes);
     let mut cache = TableLayoutCache::default();
     let mut style = Appearance::Dark.table_style();
@@ -378,7 +380,7 @@ fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResul
         // Empty containers must accept a borrowed empty result as well.
         container.layout(&fonts, bounds())?;
     }
-    let probes = std::array::from_fn::<_, 4, _>(Probe::new);
+    let probes = array::from_fn::<_, 4, _>(Probe::new);
     let mut column = Column::new().spacing(SPACING);
     for probe in &probes {
         column = column.push(probe.clone());

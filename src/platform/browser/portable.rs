@@ -4,14 +4,12 @@
 //! and leaves the child process detached; this module owns no window,
 //! process supervision or application state. macOS keeps its distinct opener.
 
-pub fn open(url: &str) -> std::io::Result<()> {
+use std::{io, process};
+pub fn open(url: &str) -> io::Result<()> {
     let command = if cfg!(target_os = "macos") {
         "open"
     } else {
         "xdg-open"
     };
-    std::process::Command::new(command)
-        .arg(url)
-        .spawn()
-        .map(|_| ())
+    process::Command::new(command).arg(url).spawn().map(|_| ())
 }

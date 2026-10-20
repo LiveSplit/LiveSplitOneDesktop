@@ -8,6 +8,8 @@
 
 mod command;
 pub use command::{EditorRowTarget, SegmentCommand};
+use livesplit_gui::PopupValue;
+use std::cell::Cell;
 
 use crate::{
     localization::{Label, LanguageHandle, resolve},
@@ -81,7 +83,7 @@ pub struct PendingSegmentCellCommit {
 pub struct SelectedSegmentHandle {
     states: Rc<RefCell<Vec<SelectionState>>>,
     groups: Rc<RefCell<Vec<bool>>>,
-    focused_group: Rc<std::cell::Cell<Option<usize>>>,
+    focused_group: Rc<Cell<Option<usize>>>,
 }
 
 #[derive(Clone, Default)]
@@ -119,7 +121,7 @@ impl SelectedSegmentHandle {
         Self {
             states: Rc::new(RefCell::new(selection_states)),
             groups: Rc::new(RefCell::new(Vec::new())),
-            focused_group: Rc::new(std::cell::Cell::new(None)),
+            focused_group: Rc::new(Cell::new(None)),
         }
     }
 
@@ -388,9 +390,7 @@ impl SegmentsEditor {
         &self,
         result: &livesplit_gui::PopupResult,
     ) -> Option<(SegmentIconMenuAction, EditorRowTarget)> {
-        let livesplit_gui::PopupValue::Menu(id) =
-            result.for_source(&self.segment_icon_menu_source)?
-        else {
+        let PopupValue::Menu(id) = result.for_source(&self.segment_icon_menu_source)? else {
             return None;
         };
         let action = SegmentIconMenuAction::from_id(id)?;

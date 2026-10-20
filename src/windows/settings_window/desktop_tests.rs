@@ -3,9 +3,12 @@
 //! This fixture owns its hidden Windows event loop and must run alone with an
 //! available desktop. Windowless preference behavior is tested separately.
 
-use livesplit_gui::WindowPresentation;
+use livesplit_gui::{
+    PopupCommandQueue, WindowPresentation, skia_safe::FontMgr, theme::LiveAppearance,
+    widgets::RenderState,
+};
 
-use super::*;
+use crate::windows::settings_window::*;
 use livesplit_gui::theme::Appearance;
 
 #[cfg(all(test, target_os = "windows"))]
@@ -39,16 +42,15 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
                 },
                 SettingsWindowThemeInputs {
                     selected: ThemePreference::Automatic,
-                    appearance: livesplit_gui::theme::LiveAppearance::new(Appearance::Dark)
-                        .reader(),
+                    appearance: LiveAppearance::new(Appearance::Dark).reader(),
                 },
                 false,
                 false,
                 true,
                 None,
-                &livesplit_gui::PopupCommandQueue::new().producer(),
+                &PopupCommandQueue::new().producer(),
             );
-            let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+            let fonts = FontContext::new(FontMgr::new());
             let mut recorder = PictureRecorder::new();
             let canvas = recorder.begin_recording(Rect::from_xywh(0.0, 0.0, 520.0, 540.0), false);
             settings
@@ -57,7 +59,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
                     &fonts,
                     520.0,
                     540.0,
-                    livesplit_gui::widgets::RenderState {
+                    RenderState {
                         caret_visible: true,
                         pointer_position: None,
                     },

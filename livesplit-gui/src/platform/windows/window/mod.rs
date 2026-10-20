@@ -5,7 +5,9 @@
 //! on their UI thread and apply attributes before creation; native ownership does
 //! not retain Rust owners.
 
-use super::{super::window_geometry::fallback_surface_screen_position, handle::window_hwnd};
+use crate::platform::{
+    window_geometry::fallback_surface_screen_position, windows::handle::window_hwnd,
+};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT},
     Graphics::Gdi::ClientToScreen,

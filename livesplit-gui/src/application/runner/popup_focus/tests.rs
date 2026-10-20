@@ -8,10 +8,11 @@
 
 use std::{
     cell::RefCell,
+    mem,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
 };
 
-use super::*;
+use crate::application::runner::popup_focus::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Id {
@@ -310,7 +311,7 @@ fn resolution_observes_mutations_and_keeps_new_work_for_the_next_snapshot() {
             (Other, update(Second, &trace)),
         ],
     };
-    let pending = std::mem::take(&mut context.pending);
+    let pending = mem::take(&mut context.pending);
 
     resolve(&mut context, pending, check, |context, id, _update| {
         context.trace.borrow_mut().push(Apply(id));
@@ -344,7 +345,7 @@ fn resolution_observes_mutations_and_keeps_new_work_for_the_next_snapshot() {
     );
 
     trace.borrow_mut().clear();
-    let pending = std::mem::take(&mut context.pending);
+    let pending = mem::take(&mut context.pending);
     resolve(&mut context, pending, check, |context, id, _update| {
         context.trace.borrow_mut().push(Apply(id));
     });
@@ -372,7 +373,7 @@ fn assert_resolution_unwind(hook: Hook) {
             (Other, update(Skipped, &trace)),
         ],
     };
-    let pending = std::mem::take(&mut context.pending);
+    let pending = mem::take(&mut context.pending);
     defer(&mut context.pending, Missing, update(Fresh, &trace));
 
     let result = catch_unwind(AssertUnwindSafe(|| {

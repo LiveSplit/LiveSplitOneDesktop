@@ -4,7 +4,9 @@
 //! only the settings panel, keep runtime/persistence separate and never dispatch
 //! native chooser or popup events. Application commands are inspected as values.
 
-use livesplit_gui::WindowPresentation;
+use crate::localization::LanguageHandle;
+use livesplit_gui::{PopupCommandQueue, WindowPresentation, text_input::TextInputSingleLineAlign};
+use std::iter;
 
 use crate::{
     localization::{Label, LiveLanguage, resolve},
@@ -112,7 +114,7 @@ fn assert_buttons(
     root: &mut impl Widget<SplitsEditorAction>,
     fonts: &FontContext,
     appearance: Appearance,
-    language: &crate::localization::LanguageHandle,
+    language: &LanguageHandle,
     enabled: bool,
 ) {
     let pixels = paint(root, fonts);
@@ -362,7 +364,7 @@ fn compact_reference_style(appearance: Appearance) -> TextInputStyle {
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 10.0;
     style.padding_y = 6.0;
-    style.single_line_text_align = livesplit_gui::text_input::TextInputSingleLineAlign::Start;
+    style.single_line_text_align = TextInputSingleLineAlign::Start;
     style
 }
 
@@ -419,7 +421,7 @@ fn assert_compact_style(
 }
 
 fn text_models(editor: &SplitsEditorWindow) -> Vec<TextInputHandle<AutoSplitterSettingTextChrome>> {
-    std::iter::once(editor.auto_splitter.auto_splitter_path.clone())
+    iter::once(editor.auto_splitter.auto_splitter_path.clone())
         .chain(
             editor
                 .auto_splitter
@@ -482,10 +484,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
             // input width. Both layouts are independent real text controllers.
             let build = |handle| {
                 Row::new().push(FixedSize::new(
-                    TextInputWidget::new(
-                        handle,
-                        &livesplit_gui::PopupCommandQueue::new().producer(),
-                    ),
+                    TextInputWidget::new(handle, &PopupCommandQueue::new().producer()),
                     520.0,
                     32.0,
                 ))

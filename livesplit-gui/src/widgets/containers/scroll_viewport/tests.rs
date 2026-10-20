@@ -3,8 +3,10 @@
 //! CPU probes own their size and placement. No native surface, event loop or
 //! application state participates; external chrome must stay in caller-owned space.
 
-use super::*;
-use crate::{theme::Appearance, widgets::Insets};
+use crate::{
+    theme::Appearance,
+    widgets::{Insets, containers::scroll_viewport::*},
+};
 use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Paint, surfaces};
 use std::{cell::Cell, rc::Rc};
 

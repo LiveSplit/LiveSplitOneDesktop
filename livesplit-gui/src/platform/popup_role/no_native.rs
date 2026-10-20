@@ -5,7 +5,7 @@
 
 use winit::{raw_window_handle::RawWindowHandle, window::WindowAttributes};
 
-use super::PopupRole;
+use crate::platform::popup_role::PopupRole;
 
 pub(crate) fn apply(
     attributes: WindowAttributes,

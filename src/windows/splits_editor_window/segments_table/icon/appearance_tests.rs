@@ -9,13 +9,15 @@ use crate::{
     windows::splits_editor_window::{
         segments::EditorRowTarget,
         segments_table::{
+            SegmentIconMenuHandles,
             appearance_tests::{draw, layout, pixel},
             icon::SegmentIconCellWidget,
         },
     },
 };
+use livesplit_core::Lang;
 use livesplit_gui::{
-    FontContext, PopupSourceId,
+    FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
     skia_safe::{Color, FontMgr, Rect, surfaces},
     theme::{Appearance, LiveAppearance},
     widgets::{PopupMenuHandle, Widget, WidgetEvent},
@@ -26,7 +28,7 @@ use std::{cell::RefCell, rc::Rc};
 #[test]
 fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_across_palettes() {
     let fonts = FontContext::new(FontMgr::new());
-    let language = LiveLanguage::new(livesplit_core::Lang::Japanese);
+    let language = LiveLanguage::new(Lang::Japanese);
     let mut image = surfaces::raster_n32_premul((8, 8)).expect("the tiny CPU icon allocates");
     image.canvas().clear(Color::RED);
     let image = image.image_snapshot();
@@ -39,8 +41,8 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                     EditorRowTarget::Group(1),
                     has_icon.then(|| image.clone()),
                     explicit,
-                    super::super::SegmentIconMenuHandles {
-                        popups: livesplit_gui::PopupCommandQueue::new().producer(),
+                    SegmentIconMenuHandles {
+                        popups: PopupCommandQueue::new().producer(),
                         menu: PopupMenuHandle::new(Vec::new()),
                         source: PopupSourceId::new(),
                         row: target.clone(),
@@ -82,7 +84,7 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                 assert_eq!(cell.cursor_icon(), CursorIcon::Pointer);
                 assert!(cell.handle_event(WidgetEvent::CursorLeft).message.is_none());
                 assert_eq!(cell.cursor_icon(), CursorIcon::Default);
-                assert_eq!(cell.frame_request(), livesplit_gui::FrameRequest::default());
+                assert_eq!(cell.frame_request(), FrameRequest::default());
             }
         }
     }

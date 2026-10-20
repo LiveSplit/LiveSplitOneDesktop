@@ -4,7 +4,7 @@
 //! implementation. Interleaving both choices must neither alter snapshots nor
 //! affect one another. Fonts and rendering are not exercised.
 
-use super::*;
+use crate::theme::*;
 
 #[test]
 fn table_styles_preserve_both_palettes_grid_metrics_and_captured_styles() {

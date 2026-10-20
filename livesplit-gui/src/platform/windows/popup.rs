@@ -6,6 +6,7 @@
 //! backend does not establish that lifetime safety. Content, placement and focus
 //! policy remain with callers; this backend owns no windows or popup hierarchy.
 
+use std::{mem, ptr};
 use winit::{
     raw_window_handle::RawWindowHandle,
     window::{Window, WindowAttributes},
@@ -24,7 +25,7 @@ use windows_sys::Win32::{
 
 use winit::platform::windows::WindowAttributesWindows;
 
-use super::super::win32::{WindowHandle as PopupHandle, borrowed_window_handle};
+use crate::platform::win32::{WindowHandle as PopupHandle, borrowed_window_handle};
 
 /// Finish native styles before the runner explicitly shows the popup.
 pub(crate) fn popup_initially_visible() -> bool {
@@ -88,7 +89,7 @@ pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32) {
             handle.as_raw() as _,
             DWMWA_WINDOW_CORNER_PREFERENCE,
             &corner_preference as *const _ as _,
-            std::mem::size_of_val(&corner_preference) as u32,
+            mem::size_of_val(&corner_preference) as u32,
         );
 
         let transitions_disabled: i32 = 1;
@@ -96,7 +97,7 @@ pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32) {
             handle.as_raw() as _,
             DWMWA_TRANSITIONS_FORCEDISABLED,
             &transitions_disabled as *const _ as _,
-            std::mem::size_of_val(&transitions_disabled) as u32,
+            mem::size_of_val(&transitions_disabled) as u32,
         );
     }
 
@@ -140,7 +141,7 @@ fn sanitize_popup_window_style(hwnd: isize) {
 
         SetWindowPos(
             hwnd as _,
-            std::ptr::null_mut(),
+            ptr::null_mut(),
             0,
             0,
             0,

@@ -5,6 +5,7 @@
 //! Construction captures caller-supplied styles and does not own preference policy.
 
 pub use crate::style_model::{ToggleColors, ToggleStyle};
+use skia_safe::paint;
 
 use crate::FrameRequest;
 use std::{cell::RefCell, rc::Rc, time::Instant};
@@ -24,7 +25,7 @@ use crate::{
     drawing::draw_round_rect_stroke,
 };
 
-use super::{
+use crate::widgets::{
     FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
     text::{build_paragraph, measure_text},
 };
@@ -500,7 +501,7 @@ where
 
         let mut border = Paint::default();
         border.set_anti_alias(true);
-        border.set_style(skia_safe::paint::Style::Stroke);
+        border.set_style(paint::Style::Stroke);
         border.set_stroke_width(if self.focus_visible {
             self.style.focused_border_width
         } else {

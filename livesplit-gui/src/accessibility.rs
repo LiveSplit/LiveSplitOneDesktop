@@ -1,3 +1,4 @@
+use accesskit::TreeId;
 use std::collections::HashMap;
 
 use accesskit::{Node, NodeId, Rect as AccessKitRect, Role, TreeInfo, TreeUpdate};
@@ -75,7 +76,7 @@ impl AccessibilityBuilder {
             tree_update: TreeUpdate {
                 nodes: self.nodes,
                 tree: Some(TreeInfo::new(ROOT_NODE_ID)),
-                tree_id: accesskit::TreeId::ROOT,
+                tree_id: TreeId::ROOT,
                 focus: self.focus.unwrap_or(DOCUMENT_NODE_ID),
             },
             node_paths: self.node_paths,

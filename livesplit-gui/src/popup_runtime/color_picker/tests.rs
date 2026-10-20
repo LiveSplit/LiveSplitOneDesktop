@@ -6,8 +6,10 @@
 //! Caller-authored request colors remain snapshots; only the text-input defaults
 //! identified by the helper may follow the supplied resolved appearance.
 
-use super::inputs::color_picker_text_input_style;
-use crate::theme::Appearance;
+use crate::{
+    popup_runtime::color_picker::inputs::color_picker_text_input_style,
+    theme::{Appearance, FONT_SIZE_BODY},
+};
 use skia_safe::Color;
 
 // Construction uses the Windows clipboard's empty wrapper; the test never opens
@@ -15,8 +17,11 @@ use skia_safe::Color;
 #[cfg(target_os = "windows")]
 #[test]
 fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::GuiResult<()> {
-    use super::*;
-    let queue = crate::PopupCommandQueue::new();
+    use crate::{PopupCommandQueue, PopupResult, popup_runtime::color_picker::*};
+    use skia_safe::{FontMgr, surfaces};
+    use std::io;
+
+    let queue = PopupCommandQueue::new();
     let style = Appearance::Dark.color_picker_style();
     let width = style.popup_width;
     let original = ColorValue::new(0.0, 0.0, 1.0, 1.0);
@@ -33,12 +38,11 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
     );
     let height = picker.popup_height() as f32;
     let point = picker.geometry().input_rect(0, width, height).center();
-    let mut surface =
-        skia_safe::surfaces::raster_n32_premul((width.ceil() as i32, height.ceil() as i32))
-            .ok_or_else(|| std::io::Error::other("picker result fixture allocation failed"))?;
+    let mut surface = surfaces::raster_n32_premul((width.ceil() as i32, height.ceil() as i32))
+        .ok_or_else(|| io::Error::other("picker result fixture allocation failed"))?;
     picker.render(
         surface.canvas(),
-        &FontContext::new(skia_safe::FontMgr::new()),
+        &FontContext::new(FontMgr::new()),
         width,
         height,
         true,
@@ -51,9 +55,9 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         TextInputContextMenuAction::SelectAll,
         TextInputContextMenuAction::Delete,
     ] {
-        let result = crate::PopupResult::new(
+        let result = PopupResult::new(
             picker.context_menu_source_id.clone(),
-            crate::PopupValue::TextInput(action),
+            PopupValue::TextInput(action),
         );
         assert!(picker.handle_result(&result).redraw_popup);
     }
@@ -69,9 +73,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
     let update = picker.handle_ime(Ime::Commit("#FF0000".into()));
     assert_eq!(
         update.result,
-        Some(crate::PopupValue::Color(ColorValue::new(
-            1.0, 0.0, 0.0, 1.0
-        )))
+        Some(PopupValue::Color(ColorValue::new(1.0, 0.0, 0.0, 1.0)))
     );
     Ok(())
 }
@@ -88,7 +90,7 @@ fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
     captured.colors.input_text = CAPTURED_TEXT;
     captured.colors.invalid_input_text = CAPTURED_INVALID;
     for appearance in [Appearance::Dark, Appearance::Light, Appearance::Dark] {
-        let live = appearance.text_input_style(crate::theme::FONT_SIZE_BODY);
+        let live = appearance.text_input_style(FONT_SIZE_BODY);
         for invalid in [false, true] {
             let input = color_picker_text_input_style(&captured, invalid, appearance);
             assert_eq!(input.invalid, invalid);
@@ -119,8 +121,10 @@ fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
 #[cfg(target_os = "windows")]
 #[test]
 fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_on_success() {
-    use super::*;
-    use crate::popup_runtime::commands::{PopupCommand, PopupCommandQueue, PopupOpen};
+    use crate::popup_runtime::{
+        color_picker::*,
+        commands::{PopupCommand, PopupCommandQueue, PopupOpen},
+    };
 
     let queue = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
@@ -138,7 +142,7 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
     let source = picker.context_menu_source_id.clone();
     let owner = WindowId::from_raw(49);
     let request = || TextInputContextMenuPopupRequest {
-        initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+        initial_selection: PopupMenuInitialSelection::None,
         state: TextInputContextMenuState::default(),
         logical_position: Point::new(4.0, 5.0),
         screen_position: PhysicalPosition::new(40, 50),

@@ -5,12 +5,12 @@
 //! The caller supplies language and apply messages. Preserve optional font visibility
 //! and control order so toggling the override retains the same behavior.
 
-use super::{
-    super::{
-        Column, DropdownWidget, Flexible, Label, Lang, Row, SettingBinding, SettingsFont,
-        ToggleVisibility, ToggleWidget, VerticalAlign, font::FontBinding, tr,
-    },
-    SettingRow, SettingRowWidgets, font_option_row, setting_value_cell,
+use crate::windows::settings_table::{
+    Column, DropdownWidget, Flexible, Label, Lang, Row, SettingBinding, SettingsFont,
+    ToggleVisibility, ToggleWidget, VerticalAlign,
+    font::FontBinding,
+    rows::{SettingRow, SettingRowWidgets, font_option_row, setting_value_cell},
+    tr,
 };
 use livesplit_gui::FontContext;
 

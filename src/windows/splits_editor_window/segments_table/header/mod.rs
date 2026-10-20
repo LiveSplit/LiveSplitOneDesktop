@@ -9,6 +9,7 @@
 use crate::{
     localization::LanguageHandle, windows::splits_editor_window::comparisons::ComparisonsCommand,
 };
+use livesplit_gui::accesskit::NodeId;
 use std::{cell::RefCell, rc::Rc};
 
 use livesplit_gui::{
@@ -155,7 +156,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         self.content.append_accessibility(builder, path, nodes);
     }
@@ -474,7 +475,7 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         self.target.append_accessibility(builder, path, nodes);
     }
@@ -558,15 +559,15 @@ mod tests {
     //! native positioning, focus and menu creation are outside this fixture.
 
     use crate::{
-        localization::{Label, SUPPORTED_LANGUAGES, resolve},
+        localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
         windows::splits_editor_window::segments_table::{
             SegmentsTableData, header::segments_table_header,
         },
     };
     use livesplit_gui::{
-        AccessibilityBuilder, FontContext, PopupSourceId,
+        AccessibilityBuilder, FontContext, PopupCommandQueue, PopupSourceId,
         skia_safe::{FontMgr, Rect},
-        theme::Appearance,
+        theme::{Appearance, LiveAppearance},
         widgets::{PopupMenuHandle, Widget},
     };
     use std::{cell::RefCell, rc::Rc};
@@ -588,9 +589,9 @@ mod tests {
                 menu.clone(),
                 source.clone(),
                 target.clone(),
-                crate::localization::LiveLanguage::new(lang).reader(),
-                livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
-                &livesplit_gui::PopupCommandQueue::new().producer(),
+                LiveLanguage::new(lang).reader(),
+                LiveAppearance::new(Appearance::Dark).reader(),
+                &PopupCommandQueue::new().producer(),
             );
             // The width includes every fixed heading and both comparison cells;
             // layout is logical and uses CPU fonts, without a native viewport.

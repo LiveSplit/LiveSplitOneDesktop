@@ -3,7 +3,7 @@
 //! Only color values participate; fonts, canvas surfaces and native services stay
 //! outside these tests. Floating conversions allow single-precision roundoff.
 
-use super::*;
+use crate::color_model::*;
 
 #[test]
 fn rgb_hsv_roundtrips_and_hex_notation_preserve_rgb_and_separate_alpha() {

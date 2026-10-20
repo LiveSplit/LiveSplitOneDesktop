@@ -26,7 +26,7 @@ pub(crate) fn validate_size(width: u32, height: u32) -> GuiResult<()> {
 #[cfg(test)]
 mod tests {
     //! Existing size-boundary regression; no window, GPU or allocation is required.
-    use super::*;
+    use crate::render_primitives::size::*;
 
     #[test]
     fn dimensions_reject_overflow_but_allow_minimized_windows() {

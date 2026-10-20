@@ -7,7 +7,10 @@
 //! Outer shell appearance is captured at construction; preference refresh keeps
 //! those widgets mounted while updating their shared labels and inner content.
 
-use crate::windows::splits_editor_window::util::RunEditorStateExt;
+use crate::{
+    auto_splitter_catalog::{CatalogService, PreparationGate, PreparedAutoSplitter},
+    windows::splits_editor_window::util::RunEditorStateExt,
+};
 use std::{
     cell::RefCell,
     path::PathBuf,
@@ -121,7 +124,7 @@ impl SplitsEditorWindow {
         active_auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
         timer: SharedTimer,
         config: SharedConfig,
-        preparation: crate::auto_splitter_catalog::PreparationGate,
+        preparation: PreparationGate,
         ui: SplitsEditorWindowUiInputs,
     ) -> Self {
         let SplitsEditorWindowUiInputs {
@@ -317,19 +320,14 @@ impl SplitsEditorWindow {
         &mut self,
         executor: livesplit_gui::BackgroundExecutor,
         sink: MainWindowCommandSink,
-        service: crate::auto_splitter_catalog::CatalogService,
+        service: CatalogService,
     ) {
         let game = self.metadata.game_name.text();
         self.auto_splitter_edit()
             .enable_background(executor, sink, service, game);
     }
 
-    pub fn take_background_result(
-        &mut self,
-    ) -> (
-        bool,
-        Option<crate::auto_splitter_catalog::PreparedAutoSplitter>,
-    ) {
+    pub fn take_background_result(&mut self) -> (bool, Option<PreparedAutoSplitter>) {
         self.auto_splitter_edit().take_background_result()
     }
 

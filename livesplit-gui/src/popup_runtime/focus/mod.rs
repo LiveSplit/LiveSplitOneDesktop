@@ -5,7 +5,7 @@
 //! updates are requests: the runner still defers blur and queries live interaction
 //! before closing anything. Content focus callbacks must run before fallback policy.
 
-use super::PopupUpdate;
+use crate::popup_runtime::PopupUpdate;
 
 #[cfg(test)]
 mod tests;

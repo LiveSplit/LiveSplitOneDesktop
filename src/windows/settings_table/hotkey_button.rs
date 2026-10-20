@@ -6,20 +6,20 @@
 //! The supplied appearance reader preserves live colors without retaining the
 //! window or publishing preferences. Recording and selection share only the handle.
 
-use super::*;
+use crate::windows::settings_table::*;
+use livesplit_gui::{skia_safe::paint as skia_safe_paint, widgets::ButtonStyle};
+use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone)]
-pub struct HotkeyButtonHandle(std::rc::Rc<std::cell::RefCell<HotkeyButtonState>>);
+pub struct HotkeyButtonHandle(Rc<RefCell<HotkeyButtonState>>);
 
 impl HotkeyButtonHandle {
     pub fn new(value: Option<Hotkey>, resolver: Option<HotkeyDisplayResolver>) -> Self {
-        Self(std::rc::Rc::new(std::cell::RefCell::new(
-            HotkeyButtonState {
-                value,
-                recording: false,
-                resolver,
-            },
-        )))
+        Self(Rc::new(RefCell::new(HotkeyButtonState {
+            value,
+            recording: false,
+            resolver,
+        })))
     }
 
     pub fn value(&self) -> Option<Hotkey> {
@@ -99,7 +99,7 @@ impl HotkeyButtonWidget {
         rect_contains(self.rect, point)
     }
 
-    fn button_style(&self) -> livesplit_gui::widgets::ButtonStyle {
+    fn button_style(&self) -> ButtonStyle {
         // Measurement and painting already observe the live button palette.
         // Retaining a reader preserves that boundary without rebuilding rows.
         let mut style = self.appearance.get().dialog_button_style();
@@ -350,7 +350,7 @@ fn draw_recording_dot(canvas: &Canvas, rect: Rect) {
     let mut paint = Paint::default();
     paint.set_anti_alias(true);
     paint.set_color(HotkeyButtonWidget::RECORDING_COLOR);
-    paint.set_style(livesplit_gui::skia_safe::paint::Style::Fill);
+    paint.set_style(skia_safe_paint::Style::Fill);
     canvas.draw_circle(
         (rect.center_x(), rect.center_y()),
         HotkeyButtonWidget::RECORDING_DOT_DIAMETER * 0.5,

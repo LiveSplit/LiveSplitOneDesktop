@@ -5,8 +5,8 @@
 //! cleanup tokens before requesting another candidate, and retain a prompt only
 //! while its question is open. Native windows remain owned by the GUI runtime.
 
-use super::LiveSplitOne;
 use crate::{
+    app::LiveSplitOne,
     cleaning_workflow::CleaningStep,
     localization,
     window_commands::DialogContinuation,

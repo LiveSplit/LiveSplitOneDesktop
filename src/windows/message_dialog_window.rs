@@ -4,17 +4,21 @@
 //! Callers supply localized text, live language and captured appearance; the body
 //! remains retained and responses carry only the owning dialog's continuation.
 
-use super::{
-    DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
-    dialog_shell::{
-        ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
-        InitialFocus,
+use crate::{
+    localization::LanguageHandle,
+    window_commands::MessageDialogCommand,
+    windows::{
+        DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
+        dialog_shell::{
+            ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
+            InitialFocus,
+        },
     },
 };
-use crate::{localization::LanguageHandle, window_commands::MessageDialogCommand};
 use livesplit_gui::{
     WindowKey,
     icons::{CIRCLE_QUESTION_MARK_ICON, CIRCLE_X_ICON},
+    skia_safe::Color,
     theme::Appearance,
     widgets::{
         Align, ButtonData, ButtonWidget, Column, DialogScaffold, Flexible, HorizontalAlign,
@@ -260,7 +264,7 @@ fn error_icon() -> IconWidget {
         .expect("message dialog icon definition should be valid")
         .with_style(IconStyle {
             size: 28.0,
-            color: livesplit_gui::skia_safe::Color::from_rgb(255, 0, 0),
+            color: Color::from_rgb(255, 0, 0),
             stroke_width: 2.0,
             absolute_stroke_width: true,
         })

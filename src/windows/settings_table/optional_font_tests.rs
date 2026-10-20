@@ -4,9 +4,13 @@
 //! never discover fonts for the font selector, open a popup or use native windows.
 //! Assertions cover values and visible focus targets, not private callback order.
 
-use super::*;
-use crate::localization::SUPPORTED_LANGUAGES;
-use livesplit_gui::{accesskit::Role, skia_safe::FontMgr, theme::LiveAppearance};
+use crate::{localization, localization::SUPPORTED_LANGUAGES, windows::settings_table::*};
+use livesplit_gui::{
+    PopupCommandQueue,
+    accesskit::{Role, TreeUpdate},
+    skia_safe::FontMgr,
+    theme::LiveAppearance,
+};
 
 fn description(value: Value) -> SettingsDescription {
     SettingsDescription::with_fields(vec![Field::new("fixture".into(), "".into(), value)])
@@ -18,7 +22,7 @@ fn build(value: Value, lang: Lang, appearance: Appearance) -> BuiltSettingsPanel
         SettingsPanelMessages::new((), |_| ()),
         None,
         lang,
-        &SettingsUiContext::new(&livesplit_gui::PopupCommandQueue::new().producer()),
+        &SettingsUiContext::new(&PopupCommandQueue::new().producer()),
         SettingsPanelAppearance::capture(&LiveAppearance::new(appearance).reader()),
     )
 }
@@ -156,11 +160,7 @@ fn font_choices_retain_unavailable_families_and_drafts_across_override_toggles()
     }
 }
 
-fn tree(
-    panel: &mut Table<()>,
-    fonts: &FontContext,
-    width: f32,
-) -> livesplit_gui::accesskit::TreeUpdate {
+fn tree(panel: &mut Table<()>, fonts: &FontContext, width: f32) -> TreeUpdate {
     // Logical client bounds cover compact and wide settings hosts without windows.
     let bounds = Rect::from_wh(width, 600.0);
     panel.layout(fonts, bounds).expect("CPU rows lay out");
@@ -237,7 +237,7 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                             (actual.width, actual.height),
                             (expected.width, expected.height),
                             "language {}, font {font}, visible {show}, width {width}",
-                            crate::localization::locale(lang),
+                            localization::locale(lang),
                         );
                         assert!(retained.panel.focus_first());
                         for (index, (id, _)) in controls.iter().enumerate() {

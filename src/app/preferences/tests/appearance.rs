@@ -4,7 +4,7 @@
 //! projections have separate coverage; these assertions concern resolved paint,
 //! restoration, independent readers and unchanged redraw admission under overrides.
 
-use super::*;
+use crate::app::preferences::tests::*;
 use livesplit_gui::theme::Appearance;
 
 #[test]

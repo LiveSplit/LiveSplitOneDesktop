@@ -5,30 +5,35 @@
 //! preferences, opening popups or changing native focus and source identity.
 //! Accessibility-close cases publish only to their explicitly owned fixture queues.
 
-use super::*;
+use crate::{
+    PopupCommandQueue as CratePopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
+    widgets::dropdown::*,
+};
+use accesskit::TreeId;
+use winit::event::KeyEvent;
 
 #[test]
 fn popup_result_updates_only_its_opener_without_follow_up_input() {
-    let queue = crate::PopupCommandQueue::new();
+    let queue = CratePopupCommandQueue::new();
     let model = DropdownHandle::new(["first", "second"], Some(0));
     let mut widget = DropdownWidget::new_with_style(
         model.clone(),
         "",
-        crate::theme::Appearance::Dark.dropdown_style(),
+        Appearance::Dark.dropdown_style(),
         &queue.producer(),
     );
     for (source, expected, redraw) in [
-        (crate::PopupSourceId::new(), Some(0), false),
+        (PopupSourceId::new(), Some(0), false),
         (widget.popup_source_id.clone(), Some(1), true),
     ] {
-        let result = crate::PopupResult::new(source, crate::PopupValue::Dropdown(1));
+        let result = PopupResult::new(source, PopupValue::Dropdown(1));
         let update = Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&result));
         assert_eq!(model.selected_index(), expected);
         assert_eq!(update.needs_redraw, redraw);
     }
-    let stale = crate::PopupResult::new(
+    let stale = PopupResult::new(
         widget.popup_source_id.clone(),
-        crate::PopupValue::Dropdown(usize::MAX),
+        PopupValue::Dropdown(usize::MAX),
     );
     Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&stale));
     assert_eq!(model.selected_index(), None);
@@ -46,7 +51,7 @@ const ITEMS: [&str; 3] = ["module.first", "module.選択", "module.last"];
 
 #[test]
 fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases() {
-    let queue = crate::PopupCommandQueue::new();
+    let queue = CratePopupCommandQueue::new();
     let mut widget = DropdownWidget::new_with_style(
         DropdownHandle::new(ITEMS, None),
         "",
@@ -111,7 +116,7 @@ fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_d
     // adapter or window is constructed for a source-specific close request.
     let blur = ActionRequest {
         action: Action::Blur,
-        target_tree: accesskit::TreeId::ROOT,
+        target_tree: TreeId::ROOT,
         target_node: accesskit::NodeId(1),
         data: None,
     };
@@ -209,8 +214,8 @@ fn assert_same(actual: &mut DropdownWidget, reference: &mut DropdownWidget, font
     }
 }
 
-fn key(key: NamedKey) -> winit::event::KeyEvent {
-    winit::event::KeyEvent {
+fn key(key: NamedKey) -> KeyEvent {
+    KeyEvent {
         physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
         logical_key: Key::Named(key),
         text: None,
@@ -231,13 +236,13 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 custom_style(appearance),
-                &crate::PopupCommandQueue::new().producer(),
+                &CratePopupCommandQueue::new().producer(),
             );
             let mut reference = DropdownWidget::new_with_style(
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 Appearance::Dark.dropdown_style(),
-                &crate::PopupCommandQueue::new().producer(),
+                &CratePopupCommandQueue::new().producer(),
             )
             .with_style(custom_style(appearance));
             let measure = Widget::<()>::measure(&mut actual, &fonts, WIDTH as f32 - INSET * 2.0)
@@ -292,7 +297,7 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                     &[],
                     &ActionRequest {
                         action: Action::SetValue,
-                        target_tree: accesskit::TreeId::ROOT,
+                        target_tree: TreeId::ROOT,
                         target_node,
                         data: Some(ActionData::Value(ITEMS[1].into())),
                     },
@@ -333,7 +338,7 @@ fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
             handle,
             placeholder,
             custom_style(appearance),
-            &crate::PopupCommandQueue::new().producer(),
+            &CratePopupCommandQueue::new().producer(),
         );
         assert_eq!(widget.handle.selected_index(), Some(1));
         assert_eq!(widget.placeholder, "module.placeholder");
@@ -350,7 +355,7 @@ fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
         handle.clone(),
         "module.placeholder",
         custom_style(Appearance::Dark),
-        &crate::PopupCommandQueue::new().producer(),
+        &CratePopupCommandQueue::new().producer(),
     );
     // A fixed logical rectangle makes retention independent of host font metrics.
     let bounds = Rect::from_xywh(INSET, INSET, 300.0, 42.0);

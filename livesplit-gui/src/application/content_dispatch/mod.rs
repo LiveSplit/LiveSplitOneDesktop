@@ -4,11 +4,12 @@
 //! UI-thread entry points also support windowless tests of real application
 //! boundaries. A missing logical key produces an empty update.
 
-use super::{Application, WindowContent, WindowKey, WindowPresentation};
 use crate::{
     accesskit::ActionRequest,
-    widgets::{WidgetEvent, WidgetUpdate},
+    application::{Application, WindowContent, WindowKey, WindowPresentation},
+    widgets::{RenderState, WidgetEvent, WidgetUpdate},
 };
+use winit::{cursor::CursorIcon, dpi::LogicalSize, window::Window};
 
 #[cfg(test)]
 mod tests;
@@ -45,11 +46,9 @@ pub(crate) fn ime_cursor_area<A: Application>(
         .and_then(WindowPresentation::ime_cursor_area)
 }
 
-pub(crate) fn cursor_icon<A: Application>(app: &A, key: WindowKey) -> winit::cursor::CursorIcon {
-    app.content(key).map_or(
-        winit::cursor::CursorIcon::Default,
-        WindowPresentation::cursor_icon,
-    )
+pub(crate) fn cursor_icon<A: Application>(app: &A, key: WindowKey) -> CursorIcon {
+    app.content(key)
+        .map_or(CursorIcon::Default, WindowPresentation::cursor_icon)
 }
 
 pub(crate) fn render<A: Application>(
@@ -59,8 +58,8 @@ pub(crate) fn render<A: Application>(
     fonts: &crate::FontContext,
     width: f32,
     height: f32,
-    state: crate::widgets::RenderState,
-) -> crate::GuiResult<Option<winit::dpi::LogicalSize<f64>>> {
+    state: RenderState,
+) -> crate::GuiResult<Option<LogicalSize<f64>>> {
     app.content_mut(key)
         .map(|mut content| content.render(canvas, fonts, width, height, state))
         .unwrap_or(Ok(None))
@@ -69,7 +68,7 @@ pub(crate) fn render<A: Application>(
 pub(crate) fn resized<A: Application>(
     app: &mut A,
     key: WindowKey,
-    size: winit::dpi::LogicalSize<f64>,
+    size: LogicalSize<f64>,
     scale_factor: f64,
 ) {
     if let Some(mut content) = app.content_mut(key) {
@@ -82,7 +81,7 @@ pub(crate) fn resized<A: Application>(
 pub(crate) fn scale_factor_changed<A: Application>(
     app: &mut A,
     key: WindowKey,
-    size: winit::dpi::LogicalSize<f64>,
+    size: LogicalSize<f64>,
     scale_factor: f64,
 ) {
     if let Some(mut content) = app.content_mut(key) {
@@ -93,7 +92,7 @@ pub(crate) fn scale_factor_changed<A: Application>(
 pub(crate) fn accessibility_update<A: Application>(
     app: &mut A,
     key: WindowKey,
-    window: &dyn winit::window::Window,
+    window: &dyn Window,
     fonts: &crate::FontContext,
     width: f32,
     height: f32,

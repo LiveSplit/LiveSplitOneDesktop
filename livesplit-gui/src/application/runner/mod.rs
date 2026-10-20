@@ -5,7 +5,12 @@
 //! Bulk teardown releases popup descendants before ordinary-window storage, using
 //! the same resource-only operation as implicit runner destruction.
 
-use crate::application::content_dispatch;
+use crate::{
+    application::{content_dispatch, window_registry::WindowRegistry},
+    text_input::TextInputContextMenuLabelsHandle,
+    theme::AppearanceHandle,
+};
+use skia_safe::{FontMgr, FontStyle};
 
 mod frames;
 mod popup_delivery;
@@ -32,27 +37,29 @@ use winit::{
     window::WindowId,
 };
 
-use super::{
-    Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
+use crate::{
+    application::{
+        Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
+    },
+    rendering::RenderContext,
 };
-use crate::rendering::RenderContext;
 
 impl<A: Application> Runner<A> {
     pub(crate) fn new(
         context: RenderContext,
         app: A,
         frame_wake_scheduler: FrameWakeScheduler,
-        text_input_menu_labels: crate::text_input::TextInputContextMenuLabelsHandle,
-        appearance: crate::theme::AppearanceHandle,
+        text_input_menu_labels: TextInputContextMenuLabelsHandle,
+        appearance: AppearanceHandle,
         popups: crate::PopupCommandQueue,
     ) -> GuiResult<Self> {
         // Fonts can fail before Runner owns the fields. Preserve the same
         // application-before-consumer destruction order on this error path.
         let popup_commands = popups;
         let mut app = app;
-        let manager = skia_safe::FontMgr::new();
+        let manager = FontMgr::new();
         let _typeface = manager
-            .legacy_make_typeface(None, skia_safe::FontStyle::default())
+            .legacy_make_typeface(None, FontStyle::default())
             .ok_or_else(|| io::Error::other("failed to load a default typeface"))?;
         let fonts = FontContext::new(manager);
         let _ = fonts.collection();
@@ -63,7 +70,7 @@ impl<A: Application> Runner<A> {
             accessibility_events: Arc::default(),
             frame_clock: FrameClock::new(frame_wake_scheduler),
             app,
-            windows: super::window_registry::WindowRegistry::default(),
+            windows: WindowRegistry::default(),
             popups: PopupHierarchy::new(),
             fonts,
             text_input_menu_labels,

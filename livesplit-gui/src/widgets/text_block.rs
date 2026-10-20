@@ -15,7 +15,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
 };
 
-use super::{
+use crate::widgets::{
     Widget, WidgetMeasure, WidgetUpdate,
     text::{build_paragraph, build_paragraph_aligned, measure_text},
 };

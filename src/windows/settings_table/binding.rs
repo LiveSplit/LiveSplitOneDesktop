@@ -5,13 +5,14 @@
 //! surface localized errors; this module owns no window workflow. Background-image
 //! extraction may populate the optional image cache.
 
-use super::{
+use crate::windows::settings_table::{
     ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache,
     ModifiersState, SettingTextChrome, SettingsDescription, TextInputHandle, TextSettingKind,
     ToggleHandle, Value, background::settings_color_from_color_value, font::FontBinding,
     gradient::GradientBinding, hotkey_from_key_event, layout_background::LayoutBackgroundBinding,
     optional_text::OptionalTextBinding,
 };
+use livesplit_gui::winit::event::KeyEvent;
 
 // Keep the closed setting vocabulary here, while compound controls own their
 // retained choices and extraction. Primitive handles need no additional controller
@@ -180,11 +181,7 @@ impl SettingBinding {
         matches!(self, Self::Hotkey { handle, .. } if handle.recording())
     }
 
-    pub fn record_hotkey_input(
-        &self,
-        event: &livesplit_gui::winit::event::KeyEvent,
-        modifiers: ModifiersState,
-    ) -> bool {
+    pub fn record_hotkey_input(&self, event: &KeyEvent, modifiers: ModifiersState) -> bool {
         match self {
             Self::Hotkey { handle, .. } if handle.recording() => {
                 hotkey_from_key_event(event, modifiers)

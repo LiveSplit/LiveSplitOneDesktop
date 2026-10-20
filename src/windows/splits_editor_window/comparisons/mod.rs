@@ -6,6 +6,9 @@
 
 mod command;
 pub use command::ComparisonsCommand;
+use livesplit_gui::PopupValue;
+use rfd::FileDialog;
+use std::fs;
 
 use crate::{
     file_dialog,
@@ -218,9 +221,7 @@ impl ComparisonsEditor {
         &self,
         result: &livesplit_gui::PopupResult,
     ) -> Option<ComparisonsMenuAction> {
-        let livesplit_gui::PopupValue::Menu(id) =
-            result.for_source(&self.comparisons_menu_source)?
-        else {
+        let PopupValue::Menu(id) = result.for_source(&self.comparisons_menu_source)? else {
             return None;
         };
         ComparisonsMenuAction::from_id(id)
@@ -230,8 +231,7 @@ impl ComparisonsEditor {
         &self,
         result: &livesplit_gui::PopupResult,
     ) -> Option<CleaningMenuAction> {
-        let livesplit_gui::PopupValue::Menu(id) = result.for_source(&self.cleaning_menu_source)?
-        else {
+        let PopupValue::Menu(id) = result.for_source(&self.cleaning_menu_source)? else {
             return None;
         };
         CleaningMenuAction::from_id(id)
@@ -241,9 +241,7 @@ impl ComparisonsEditor {
         &self,
         result: &livesplit_gui::PopupResult,
     ) -> Option<(ComparisonHeaderMenuAction, String)> {
-        let livesplit_gui::PopupValue::Menu(id) =
-            result.for_source(&self.comparison_header_menu_source)?
-        else {
+        let PopupValue::Menu(id) = result.for_source(&self.comparison_header_menu_source)? else {
             return None;
         };
         let action = ComparisonHeaderMenuAction::from_id(id)?;
@@ -259,7 +257,7 @@ impl ComparisonsEditor {
         lang: Lang,
     ) -> Result<Option<(Run, String)>, String> {
         let Some(path) = file_dialog::with_initial_path(
-            rfd::FileDialog::new()
+            FileDialog::new()
                 .set_title(resolve(Label::OpenSplitsTitle, lang))
                 .add_filter(resolve(Label::LiveSplitSplits, lang), &["lss"])
                 .add_filter(resolve(Label::AllFiles, lang), &["*"]),
@@ -269,7 +267,7 @@ impl ComparisonsEditor {
             return Ok(None);
         };
 
-        let file = std::fs::read(&path).map_err(|error| error.to_string())?;
+        let file = fs::read(&path).map_err(|error| error.to_string())?;
         let parsed =
             composite::parse(&file, Some(path.as_path())).map_err(|error| error.to_string())?;
         let default_name = path

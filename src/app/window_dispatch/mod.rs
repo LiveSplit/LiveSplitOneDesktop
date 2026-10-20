@@ -8,7 +8,9 @@
 
 use livesplit_gui::{
     accesskit::ActionRequest,
-    widgets::{WidgetEvent, WidgetUpdate},
+    skia_safe::Canvas,
+    widgets::{RenderState, WidgetEvent, WidgetUpdate},
+    winit::{cursor::CursorIcon, dpi::LogicalSize},
 };
 
 use crate::{
@@ -90,12 +92,12 @@ impl livesplit_gui::WindowPresentation for RoutedContent<'_> {
     }
     fn render(
         &mut self,
-        canvas: &livesplit_gui::skia_safe::Canvas,
+        canvas: &Canvas,
         fonts: &livesplit_gui::FontContext,
         width: f32,
         height: f32,
-        state: livesplit_gui::widgets::RenderState,
-    ) -> livesplit_gui::GuiResult<Option<livesplit_gui::winit::dpi::LogicalSize<f64>>> {
+        state: RenderState,
+    ) -> livesplit_gui::GuiResult<Option<LogicalSize<f64>>> {
         self.window.render(canvas, fonts, width, height, state)
     }
     fn ime_allowed(&self) -> bool {
@@ -104,23 +106,15 @@ impl livesplit_gui::WindowPresentation for RoutedContent<'_> {
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.window.ime_cursor_area()
     }
-    fn cursor_icon(&self) -> livesplit_gui::winit::cursor::CursorIcon {
+    fn cursor_icon(&self) -> CursorIcon {
         self.window.cursor_icon()
     }
-    fn resized(
-        &mut self,
-        size: livesplit_gui::winit::dpi::LogicalSize<f64>,
-        scale_factor: f64,
-    ) -> bool {
+    fn resized(&mut self, size: LogicalSize<f64>, scale_factor: f64) -> bool {
         let changed = self.window.resized(size, scale_factor);
         *self.redraw |= changed;
         changed
     }
-    fn scale_factor_changed(
-        &mut self,
-        size: livesplit_gui::winit::dpi::LogicalSize<f64>,
-        scale_factor: f64,
-    ) -> bool {
+    fn scale_factor_changed(&mut self, size: LogicalSize<f64>, scale_factor: f64) -> bool {
         let changed = self.window.scale_factor_changed(size, scale_factor);
         *self.redraw |= changed;
         changed

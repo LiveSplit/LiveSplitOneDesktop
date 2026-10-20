@@ -4,8 +4,11 @@
 //! thread; path ownership, debounce,
 //! cancellation, CAS publication and save ordering happen there too.
 
+use crate::window_commands::SplitsEditorWindowCommand;
+use rfd::FileDialog;
 use std::{
     collections::HashMap,
+    mem,
     path::{Path, PathBuf},
     sync::Arc,
     time::Instant,
@@ -38,7 +41,7 @@ use crate::{
 impl AutoSplitterEdit<'_> {
     pub fn choose_auto_splitter(&mut self) -> bool {
         let dialog = auto_splitter_file_dialog_with_initial_path(
-            rfd::FileDialog::new()
+            FileDialog::new()
                 .set_title(self.resolve(Label::ChooseAutoSplitterTitle))
                 .add_filter(self.resolve(Label::WebAssemblyModules), &["wasm"])
                 .add_filter(self.resolve(Label::AllFiles), &["*"]),
@@ -104,7 +107,7 @@ impl AutoSplitterEdit<'_> {
     pub fn auto_splitter_path_edit_command(
         &mut self,
         now: Instant,
-    ) -> Option<crate::window_commands::SplitsEditorWindowCommand> {
+    ) -> Option<SplitsEditorWindowCommand> {
         if self
             .state
             .auto_splitter_path_edit_deadline
@@ -114,11 +117,9 @@ impl AutoSplitterEdit<'_> {
         }
 
         self.state.auto_splitter_path_edit_deadline = None;
-        Some(
-            crate::window_commands::SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
-                auto_splitter_path: self.selected_auto_splitter_path(),
-            },
-        )
+        Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
+            auto_splitter_path: self.selected_auto_splitter_path(),
+        })
     }
 
     pub fn sync_auto_splitter_settings_from_runtime(&mut self) -> AutoSplitterSettingsSyncResult {
@@ -183,7 +184,7 @@ impl AutoSplitterEdit<'_> {
                 .map(String::as_str)
                 .ne(settings_widgets.iter().map(|widget| widget.key.as_ref()));
 
-        let mut existing_bindings = std::mem::take(&mut self.state.auto_splitter_settings.bindings)
+        let mut existing_bindings = mem::take(&mut self.state.auto_splitter_settings.bindings)
             .into_iter()
             .map(|binding| (binding.key().to_owned(), binding))
             .collect::<HashMap<_, _>>();

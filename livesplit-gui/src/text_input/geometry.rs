@@ -8,8 +8,9 @@ use skia_safe::{
     Rect,
     textlayout::{Paragraph, RectHeightStyle, RectWidthStyle},
 };
+use std::{ops::Range, slice};
 
-use super::{
+use crate::text_input::{
     TextInputSingleLineAlign,
     text::{next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16},
 };
@@ -47,11 +48,8 @@ pub(crate) fn secret_text_origin_y(paragraph: &mut Paragraph, text_bounds: Rect)
             return;
         };
         let mut bounds = Rect::default();
-        run.font().get_bounds(
-            std::slice::from_ref(glyph),
-            std::slice::from_mut(&mut bounds),
-            None,
-        );
+        run.font()
+            .get_bounds(slice::from_ref(glyph), slice::from_mut(&mut bounds), None);
         if !bounds.is_empty() {
             circle_center = Some(run.origin().y + position.y + bounds.center_y());
         }
@@ -115,7 +113,7 @@ pub(crate) fn caret_rect_for_display(
     Rect::from_xywh(0.0, 0.0, caret_width, fallback_height)
 }
 
-fn is_single_grapheme_range(text: &str, range: &std::ops::Range<usize>) -> bool {
+fn is_single_grapheme_range(text: &str, range: &Range<usize>) -> bool {
     if range.start >= range.end || range.end > text.len() {
         return false;
     }
@@ -126,8 +124,8 @@ fn is_single_grapheme_range(text: &str, range: &std::ops::Range<usize>) -> bool 
 pub(crate) fn caret_rect_for_range(
     paragraph: &Paragraph,
     display_text: &str,
-    preedit_range: Option<std::ops::Range<usize>>,
-    active_range: Option<std::ops::Range<usize>>,
+    preedit_range: Option<Range<usize>>,
+    active_range: Option<Range<usize>>,
     display_index: usize,
     fallback_height: f32,
     caret_width: f32,

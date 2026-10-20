@@ -7,7 +7,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
-    accesskit::ActionRequest,
+    accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Point, Rect},
     widgets::{
         Column, Widget, WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate,
@@ -255,7 +255,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<crate::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         self.root.append_accessibility(builder, path, nodes);
     }

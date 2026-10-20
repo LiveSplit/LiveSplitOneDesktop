@@ -15,23 +15,25 @@ use std::{
     task::{Context, Poll, Waker},
     time::Duration,
 };
-use tokio::{runtime::Runtime, sync::TryAcquireError, task::JoinHandle};
+use tokio::{
+    runtime::{Builder, Runtime},
+    sync::{TryAcquireError, oneshot},
+    task::{JoinError, JoinHandle},
+    time,
+};
 
-use super::*;
+use crate::auto_splitter_catalog::preparation::*;
 
 // Ten seconds bounds deadlock failures while allowing a busy test machine to
 // schedule fixture workers. Ordering assertions use handshakes, never this delay.
 const FIXTURE_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn runtime() -> Runtime {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
+    Builder::new_current_thread().enable_all().build().unwrap()
 }
 
 async fn blocked_job(gate: PreparationGate) -> (JoinHandle<Result<(), Error>>, mpsc::Sender<()>) {
-    let (entered, started) = tokio::sync::oneshot::channel();
+    let (entered, started) = oneshot::channel();
     let (release, released) = mpsc::channel();
     let task = tokio::spawn(async move {
         gate.run(move || {
@@ -44,7 +46,7 @@ async fn blocked_job(gate: PreparationGate) -> (JoinHandle<Result<(), Error>>, m
         })
         .await
     });
-    tokio::time::timeout(FIXTURE_TIMEOUT, started)
+    time::timeout(FIXTURE_TIMEOUT, started)
         .await
         .unwrap()
         .unwrap();
@@ -127,7 +129,7 @@ fn independent_gates_do_not_share_a_process_global_limit() {
         let (first, release) = blocked_job(first_gate.clone()).await;
         let independent = PreparationGate::new();
         assert_eq!(
-            tokio::time::timeout(FIXTURE_TIMEOUT, independent.run(|| "independent"))
+            time::timeout(FIXTURE_TIMEOUT, independent.run(|| "independent"))
                 .await
                 .unwrap()
                 .unwrap(),
@@ -154,8 +156,8 @@ fn work_errors_and_panics_release_admission() {
             .unwrap_err();
         assert!(
             error
-                .downcast_ref::<tokio::task::JoinError>()
-                .is_some_and(tokio::task::JoinError::is_panic)
+                .downcast_ref::<JoinError>()
+                .is_some_and(JoinError::is_panic)
         );
         assert_eq!(gate.run(|| "recovered").await.unwrap(), "recovered");
     });

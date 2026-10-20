@@ -7,7 +7,9 @@
 //! The application publishes resolved appearance before existing refresh callbacks;
 //! this window captures shell, section and row styles when rebuilding its root.
 
+use crate::{browser, the_run::TheRunSettings};
 use livesplit_core::{HotkeyConfig, Lang, settings::SettingsDescription};
+use livesplit_gui::widgets::{ButtonData, RenderState};
 #[cfg(test)]
 mod appearance_tests;
 #[cfg(all(test, target_os = "windows"))]
@@ -45,7 +47,7 @@ use crate::{
     window_commands::SettingsWindowCommand,
 };
 
-use super::{
+use crate::windows::{
     MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget,
     settings_table::{
         SettingBinding, SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
@@ -142,7 +144,7 @@ impl SettingsWindow {
             general_save_on_reset,
             general_hardware_acceleration,
             the_run: the_run::Controls::new(
-                crate::the_run::TheRunSettings::default(),
+                TheRunSettings::default(),
                 theme.appearance.clone(),
                 popups,
             ),
@@ -165,7 +167,7 @@ impl SettingsWindow {
         self
     }
 
-    pub fn with_the_run_settings(mut self, settings: crate::the_run::TheRunSettings) -> Self {
+    pub fn with_the_run_settings(mut self, settings: TheRunSettings) -> Self {
         self.the_run = the_run::Controls::new(settings, self.appearance.clone(), &self.popups);
         self.rebuild_root();
         self
@@ -330,7 +332,7 @@ impl SettingsWindow {
                 self.apply_control_updates(true, Some(description))
             }
             SettingsWindowAction::OpenTheRunSetup(_) => {
-                match crate::browser::open("https://therun.gg/livesplit") {
+                match browser::open("https://therun.gg/livesplit") {
                     Ok(()) => WidgetUpdate::none(),
                     Err(_) => WidgetUpdate::redraw_with(SettingsWindowCommand::OpenMessageDialog {
                         title: resolve(Label::TheRunGgIntegration, self.effective_language())
@@ -453,7 +455,7 @@ impl livesplit_gui::WindowPresentation for SettingsWindow {
         fonts: &FontContext,
         width: f32,
         height: f32,
-        render_state: livesplit_gui::widgets::RenderState,
+        render_state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.root
             .render(canvas, fonts, width, height, render_state)
@@ -543,7 +545,7 @@ enum SettingsSyncError {
     HotkeyAlreadyInUse,
 }
 
-impl livesplit_gui::widgets::ButtonData for SettingsWindowAction {
+impl ButtonData for SettingsWindowAction {
     fn label(&self) -> &str {
         match self {
             Self::ImageError { lang, .. } => resolve(Label::FailedToOpenImageTitle, *lang),

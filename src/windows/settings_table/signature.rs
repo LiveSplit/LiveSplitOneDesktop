@@ -5,7 +5,9 @@
 //! lists; embedding windows remain responsible for their other synchronization.
 //! This module constructs no widgets.
 
-use super::{DropdownSettingKind, Field, FieldHint, SettingsDescription, TextSettingKind, Value};
+use crate::windows::settings_table::{
+    DropdownSettingKind, Field, FieldHint, SettingsDescription, TextSettingKind, Value,
+};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct SettingsPanelSignature(Vec<SettingRowSignature>);

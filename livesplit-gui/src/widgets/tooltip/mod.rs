@@ -21,7 +21,7 @@ use crate::{
     window_surface_screen_position,
 };
 
-use super::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, text::measure_text};
+use crate::widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, text::measure_text};
 
 #[derive(Clone)]
 pub(crate) struct TooltipPopupRequest {

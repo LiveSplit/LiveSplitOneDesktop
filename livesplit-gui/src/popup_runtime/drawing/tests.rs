@@ -9,7 +9,7 @@ use std::io;
 
 use skia_safe::{Pixmap, Surface, surfaces};
 
-use super::*;
+use crate::popup_runtime::drawing::*;
 
 // All dimensions are logical pixels at the raster's unit scale. Padding keeps
 // the outside sample clear; a radius-eight corner is well outside the curve at

@@ -3,7 +3,7 @@
 //! Fixtures identify removals by history entries, never by localized descriptions.
 //! The caller applies tokens to its run just as the editor adapter does.
 
-use super::*;
+use crate::cleaning_workflow::*;
 use livesplit_core::{Segment, Time, TimeSpan};
 
 // A skipped split spanning two ten-second best segments yields two candidates

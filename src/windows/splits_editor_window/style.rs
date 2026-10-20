@@ -4,13 +4,14 @@
 //! Callers supply resolved appearance at each control's existing construction
 //! boundary. These factories neither resolve preferences nor own editing state.
 
+use crate::windows::splits_editor_window::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
 use livesplit_gui::{
     skia_safe::{Color, Point},
-    text_input::TextInputStyle,
+    text_input::{TextInputSingleLineAlign, TextInputStyle},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, FONT_SIZE_TEXT_BOX},
     widgets::{
-        CollapsibleSectionStyle, IconStyle, Insets, PanelStyle, TableStyle, TextBlockAlign,
-        TextBlockStyle,
+        ButtonStyle, CardStyle, CollapsibleSectionStyle, IconStyle, Insets, PanelStyle, TableStyle,
+        TextBlockAlign, TextBlockStyle,
     },
 };
 
@@ -18,8 +19,8 @@ pub const SPLITS_EDITOR_TAB_VERTICAL_PADDING: f32 = 12.0;
 
 /// Capture the shell's palette without changing the metadata/body layout metrics.
 /// Inner feature content chooses its own reconstruction and style observations.
-pub fn splits_editor_body_style(appearance: Appearance) -> livesplit_gui::widgets::CardStyle {
-    livesplit_gui::widgets::CardStyle {
+pub fn splits_editor_body_style(appearance: Appearance) -> CardStyle {
+    CardStyle {
         fill: appearance.panel_background_color(),
         border: Color::TRANSPARENT,
         shadow: Color::TRANSPARENT,
@@ -43,7 +44,7 @@ pub fn variables_table_style(appearance: Appearance) -> TableStyle {
     }
 }
 
-pub fn auto_splitter_tab_panel_style(appearance: Appearance) -> livesplit_gui::widgets::CardStyle {
+pub fn auto_splitter_tab_panel_style(appearance: Appearance) -> CardStyle {
     let mut style = appearance.card_style();
     style.fill = appearance.dark_row_color();
     style.border = appearance.border_color();
@@ -170,19 +171,17 @@ pub fn metadata_input_row_table_style() -> TableStyle {
     }
 }
 
-pub fn splits_editor_side_button_style(
-    appearance: Appearance,
-) -> livesplit_gui::widgets::ButtonStyle {
+pub fn splits_editor_side_button_style(appearance: Appearance) -> ButtonStyle {
     let mut style = appearance.button_style();
     style.font_size = FONT_SIZE_CONTROL;
-    style.min_width = super::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
+    style.min_width = SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
     style.min_height = 30.0;
     style
 }
 
 pub fn segment_cell_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
     let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
-    style.label_font_size = livesplit_gui::theme::FONT_SIZE_HIDDEN;
+    style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 8.0;
     style.padding_y = 4.0;
     style.border_radius = 0.0;
@@ -196,9 +195,9 @@ pub fn segment_cell_input_style(align_end: bool, appearance: Appearance) -> Text
     // validation state only changes the text color while editing.
     style.colors.invalid_border = Color::TRANSPARENT;
     style.single_line_text_align = if align_end {
-        livesplit_gui::text_input::TextInputSingleLineAlign::End
+        TextInputSingleLineAlign::End
     } else {
-        livesplit_gui::text_input::TextInputSingleLineAlign::Start
+        TextInputSingleLineAlign::Start
     };
     style
 }
@@ -206,9 +205,9 @@ pub fn segment_cell_input_style(align_end: bool, appearance: Appearance) -> Text
 pub fn metadata_text_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
     let mut style = appearance.text_input_style(FONT_SIZE_TEXT_BOX);
     style.single_line_text_align = if align_end {
-        livesplit_gui::text_input::TextInputSingleLineAlign::End
+        TextInputSingleLineAlign::End
     } else {
-        livesplit_gui::text_input::TextInputSingleLineAlign::Start
+        TextInputSingleLineAlign::Start
     };
     style
 }
@@ -218,7 +217,7 @@ pub fn variable_value_input_style(appearance: Appearance) -> TextInputStyle {
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 10.0;
     style.padding_y = 4.0;
-    style.single_line_text_align = livesplit_gui::text_input::TextInputSingleLineAlign::Start;
+    style.single_line_text_align = TextInputSingleLineAlign::Start;
     style
 }
 
@@ -231,13 +230,13 @@ pub fn auto_splitter_path_input_style(appearance: Appearance) -> TextInputStyle 
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 10.0;
     style.padding_y = 6.0;
-    style.single_line_text_align = livesplit_gui::text_input::TextInputSingleLineAlign::Start;
+    style.single_line_text_align = TextInputSingleLineAlign::Start;
     style
 }
 
-pub fn metadata_icon_card_style(appearance: Appearance) -> livesplit_gui::widgets::CardStyle {
+pub fn metadata_icon_card_style(appearance: Appearance) -> CardStyle {
     let mut style = appearance.card_style();
-    style.padding = livesplit_gui::widgets::Insets::all(12.0);
+    style.padding = Insets::all(12.0);
     style
 }
 

@@ -4,11 +4,15 @@
 //! idle disarming and phase reset. Only the ownership case creates the existing
 //! backend worker, with no deadline, display, GPU or process-global callback.
 
-use super::*;
-use crate::{platform::pacing::start_frame_wake_scheduler, wake::WakeHandle};
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
+use crate::{
+    application::frame_clock::*, platform::pacing::start_frame_wake_scheduler, wake::WakeHandle,
+};
+use std::{
+    iter,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 // Positive synthetic offsets avoid sleeping and subtraction from Instant's epoch.
@@ -79,7 +83,7 @@ fn deadline_publication_selects_earliest_work_and_disarms_when_idle() {
     assert_eq!(selected.get(), Some(now));
     assert_eq!(flow, frame_control_flow(Some(now)));
     assert_eq!(
-        publish_deadline(std::iter::empty(), |deadline| selected.set(deadline)),
+        publish_deadline(iter::empty(), |deadline| selected.set(deadline)),
         ControlFlow::Wait
     );
     assert_eq!(
@@ -151,7 +155,7 @@ fn frame_clock_drop_retains_the_backends_original_wake_owner() {
         let (scheduler, _retained_wake) = start_frame_wake_scheduler(wake);
         {
             let clock = FrameClock::new(scheduler);
-            assert_eq!(clock.control_flow(std::iter::empty()), ControlFlow::Wait);
+            assert_eq!(clock.control_flow(iter::empty()), ControlFlow::Wait);
             assert_eq!(drops.load(Ordering::SeqCst), 0);
         }
         assert_eq!(

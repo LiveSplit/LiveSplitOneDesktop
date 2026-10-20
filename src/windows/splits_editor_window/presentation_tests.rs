@@ -5,7 +5,7 @@
 //! history must survive rebuilding the surrounding localized content.
 
 use crate::{
-    localization::{Label, SUPPORTED_LANGUAGES, resolve},
+    localization::{Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
     windows::splits_editor_window::{
         action::SplitsEditorAction,
         layout::SPLITS_EDITOR_COLUMN_WIDTH,
@@ -16,10 +16,10 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, PopupSourceId,
-    accesskit::TreeUpdate,
+    AccessibilityBuilder, FontContext, PopupCommandQueue, PopupSourceId, accesskit,
+    accesskit::{Role, TreeUpdate},
     skia_safe::{FontMgr, Rect, surfaces},
-    theme::Appearance,
+    theme::{Appearance, LiveAppearance},
     widgets::{PopupMenuEntry, PopupMenuHandle, Widget},
 };
 
@@ -85,7 +85,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                 inputs.clone(),
                 lang,
                 Appearance::Dark,
-                &livesplit_gui::PopupCommandQueue::new().producer(),
+                &PopupCommandQueue::new().producer(),
             );
             let tree = content_tree(&mut content, &fonts);
             assert_eq!(
@@ -110,14 +110,11 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                 .nodes
                 .iter()
                 .find(|(_, node)| {
-                    node.role() == livesplit_gui::accesskit::Role::Button
+                    node.role() == Role::Button
                         && node.label() == Some(resolve(Label::ChooseGameIconTitle, lang))
                 })
                 .unwrap();
-            assert!(
-                icon.1
-                    .supports_action(livesplit_gui::accesskit::Action::ShowContextMenu)
-            );
+            assert!(icon.1.supports_action(accesskit::Action::ShowContextMenu));
             assert!(content.focus_first());
             let icon_bounds = content.focused_rect().unwrap();
             assert_eq!(icon_bounds.width(), SPLITS_EDITOR_COLUMN_WIDTH);
@@ -162,9 +159,9 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
     for &lang in SUPPORTED_LANGUAGES {
         let mut empty = build_variables_editor_content(
             &[],
-            crate::localization::LiveLanguage::new(lang).reader(),
-            &livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            LiveLanguage::new(lang).reader(),
+            &LiveAppearance::new(Appearance::Dark).reader(),
+            &PopupCommandQueue::new().producer(),
         );
         let empty_tree = content_tree(&mut empty, &fonts);
         assert!(
@@ -175,9 +172,9 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
         );
         let mut content = build_variables_editor_content(
             &rows,
-            crate::localization::LiveLanguage::new(lang).reader(),
-            &livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            LiveLanguage::new(lang).reader(),
+            &LiveAppearance::new(Appearance::Dark).reader(),
+            &PopupCommandQueue::new().producer(),
         );
         let tree = content_tree(&mut content, &fonts);
         assert!(

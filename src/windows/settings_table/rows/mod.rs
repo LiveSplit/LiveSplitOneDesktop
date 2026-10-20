@@ -9,7 +9,7 @@ mod basic;
 mod colors;
 mod font;
 
-use super::{
+use crate::windows::settings_table::{
     Align, Appearance, ColorPickerHandle, ColorPickerWidget, DropdownHandle,
     DropdownSelectionVisibility, DropdownSettingKind, DropdownWidget, Field, FieldHint, Flexible,
     HorizontalAlign, HotkeyDisplayResolver, Label, Lang, Row, SettingBinding,

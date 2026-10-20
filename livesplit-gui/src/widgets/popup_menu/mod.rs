@@ -4,7 +4,7 @@
 //! Callers keep shared model and owner windows on the UI thread. Native owner
 //! observation follows platform/popup's selected backend, including portable skips.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, ptr, rc::Rc};
 
 mod action_map;
 pub use action_map::PopupMenuActionMap;
@@ -19,7 +19,7 @@ use crate::{
     window_surface_screen_position,
 };
 
-use super::IconDefinition;
+use crate::widgets::IconDefinition;
 
 #[derive(Clone, Copy)]
 pub struct PopupMenuButton {
@@ -172,7 +172,7 @@ impl PartialEq for PopupMenuEntry {
                             && left.enabled == right.enabled
                             && left.tooltip == right.tooltip
                             && left.icon_stroke_width == right.icon_stroke_width
-                            && std::ptr::eq(left.icon, right.icon)
+                            && ptr::eq(left.icon, right.icon)
                     })
             }
             (
@@ -216,7 +216,7 @@ fn same_icon(
     right: Option<&'static IconDefinition>,
 ) -> bool {
     match (left, right) {
-        (Some(left), Some(right)) => std::ptr::eq(left, right),
+        (Some(left), Some(right)) => ptr::eq(left, right),
         (None, None) => true,
         _ => false,
     }

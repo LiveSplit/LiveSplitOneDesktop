@@ -5,31 +5,29 @@
 //! native popups. Source identity allocation is inspected separately; native popup
 //! lifecycles remain outside these fixtures.
 
-use super::*;
+use crate::{PopupCommandQueue, PopupResult, PopupSourceId, PopupValue, widgets::color_picker::*};
+use accesskit::TreeId;
 
 #[test]
 fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
-    let queue = crate::PopupCommandQueue::new();
+    let queue = PopupCommandQueue::new();
     let original = ColorValue::from_rgb8(20, 40, 80);
     let replacement = ColorValue::from_rgb8(80, 40, 20);
     let handle = ColorPickerHandle::new(original);
     let mut widget = ColorPickerWidget::new_with_style(
         handle.clone(),
         "fixture.color",
-        crate::theme::Appearance::Dark.color_picker_style(),
+        Appearance::Dark.color_picker_style(),
         &queue.producer(),
     );
-    let unrelated = crate::PopupResult::new(
-        crate::PopupSourceId::new(),
-        crate::PopupValue::Color(replacement),
-    );
+    let unrelated = PopupResult::new(PopupSourceId::new(), PopupValue::Color(replacement));
     assert!(
         !Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&unrelated)).needs_redraw
     );
     assert_eq!(handle.get(), original);
-    let result = crate::PopupResult::new(
+    let result = PopupResult::new(
         widget.popup_source_id.clone(),
-        crate::PopupValue::Color(replacement),
+        PopupValue::Color(replacement),
     );
     assert!(
         Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&result)).needs_redraw
@@ -156,13 +154,13 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 ColorPickerHandle::new(color),
                 "module.色",
                 style(appearance),
-                &crate::PopupCommandQueue::new().producer(),
+                &PopupCommandQueue::new().producer(),
             );
             let mut reference = ColorPickerWidget::new_with_style(
                 ColorPickerHandle::new(color),
                 "module.色",
                 Appearance::Dark.color_picker_style(),
-                &crate::PopupCommandQueue::new().producer(),
+                &PopupCommandQueue::new().producer(),
             )
             .with_style(style(appearance));
             let measure = Widget::<()>::measure(&mut actual, &fonts, WIDTH as f32)
@@ -204,7 +202,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                     &[],
                     &ActionRequest {
                         action: Action::Focus,
-                        target_tree: accesskit::TreeId::ROOT,
+                        target_tree: TreeId::ROOT,
                         target_node,
                         data: None,
                     },
@@ -221,7 +219,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                     &[],
                     &ActionRequest {
                         action: Action::Blur,
-                        target_tree: accesskit::TreeId::ROOT,
+                        target_tree: TreeId::ROOT,
                         target_node,
                         data: None,
                     },
@@ -265,7 +263,7 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
             handle.clone(),
             label,
             style(appearance),
-            &crate::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         assert_eq!(conversions.get(), 1);
         assert!(Rc::ptr_eq(&handle.0, &widget.handle.0));
@@ -295,14 +293,14 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
                     retained,
                     "module.label",
                     style(Appearance::Dark),
-                    &crate::PopupCommandQueue::new().producer(),
+                    &PopupCommandQueue::new().producer(),
                 )
             } else {
                 ColorPickerWidget::new_with_style(
                     retained,
                     "module.label",
                     Appearance::Dark.color_picker_style(),
-                    &crate::PopupCommandQueue::new().producer(),
+                    &PopupCommandQueue::new().producer(),
                 )
                 .with_style(style(Appearance::Dark))
             }

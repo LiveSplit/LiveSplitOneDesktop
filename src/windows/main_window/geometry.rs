@@ -13,8 +13,7 @@ use livesplit_gui::{
     },
 };
 
-use super::MainWindow;
-use crate::skia_renderer::recommended_layout_resolution;
+use crate::{skia_renderer::recommended_layout_resolution, windows::main_window::MainWindow};
 
 const RESIZE_BORDER_THICKNESS: f32 = 6.0;
 

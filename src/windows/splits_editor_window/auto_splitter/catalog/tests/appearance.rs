@@ -6,7 +6,10 @@
 //! Full content references use the expected text/toggle metrics; local input models
 //! remain separate from the cached Open button's captured style.
 
-use livesplit_gui::WindowPresentation;
+use livesplit_gui::{
+    PopupCommandQueue, WindowPresentation, accesskit,
+    accesskit::{ActionRequest, Rect as AccesskitRect},
+};
 
 use crate::{
     auto_splitter_catalog::{CatalogEntry, CatalogError},
@@ -37,7 +40,7 @@ use livesplit_gui::{
 // Enough logical space for primary/website buttons with the 8-pixel gap.
 const WIDTH: i32 = 200;
 const HEIGHT: i32 = 100;
-type ButtonSnapshot = (String, livesplit_gui::accesskit::Rect, [u8; 4]);
+type ButtonSnapshot = (String, AccesskitRect, [u8; 4]);
 
 fn snapshot(editor: &SplitsEditorWindow, fonts: &FontContext) -> Vec<ButtonSnapshot> {
     let mut actions = WidgetSlot::new(editor.auto_splitter.catalog.actions.clone());
@@ -381,7 +384,7 @@ fn local_reference(
             .push(
                 Flexible::new(TextInputWidget::new(
                     input.clone(),
-                    &livesplit_gui::PopupCommandQueue::new().producer(),
+                    &PopupCommandQueue::new().producer(),
                 ))
                 .grow(1.0)
                 .shrink(1.0),
@@ -520,9 +523,9 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
         .expect("the local chooser retains its localized accessible button");
     let update = controls.handle_accessibility_action(
         &paths[id],
-        &livesplit_gui::accesskit::ActionRequest {
-            action: livesplit_gui::accesskit::Action::Click,
-            target_tree: livesplit_gui::accesskit::TreeId::ROOT,
+        &ActionRequest {
+            action: accesskit::Action::Click,
+            target_tree: accesskit::TreeId::ROOT,
             target_node: *id,
             data: None,
         },

@@ -3,7 +3,7 @@
 //! Fixtures exercise explicit direction/endpoint policy and borrowed eligibility.
 //! Selection publication, scrolling and redraw contracts belong to consumer tests.
 
-use super::*;
+use crate::list_navigation::*;
 
 #[test]
 fn adjacent_rows_preserve_edge_entry_wrap_clamp_and_full_width_indices() {

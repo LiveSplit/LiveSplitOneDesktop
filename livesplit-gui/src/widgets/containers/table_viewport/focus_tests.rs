@@ -1,12 +1,12 @@
 //! Windowless header/body focus traversal and accessibility identity.
 //! Real buttons supply focus behavior; native menu opening is tested separately.
 
-use super::*;
 use crate::{
     theme::Appearance,
-    widgets::{ButtonData, ButtonWidget},
+    widgets::{ButtonData, ButtonWidget, containers::table_viewport::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
+use skia_safe::FontMgr;
 
 #[derive(Clone)]
 struct Target(&'static str);
@@ -31,7 +31,7 @@ fn header_and_body_traverse_as_distinct_focus_groups_with_unique_accessible_path
     );
     let rect = Rect::from_wh(320.0, 160.0);
     panel
-        .layout(&FontContext::new(skia_safe::FontMgr::new()), rect)
+        .layout(&FontContext::new(FontMgr::new()), rect)
         .unwrap();
     assert!(panel.focus_first());
     assert!(panel.header.has_focus() && !panel.body.has_focus());

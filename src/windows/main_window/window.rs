@@ -9,22 +9,24 @@ use livesplit_gui::{
     WindowDefinition,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Rect},
-    widgets::{WidgetEvent, WidgetUpdate},
+    widgets::{RenderState, WidgetEvent, WidgetUpdate},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
-        event::{ElementState, MouseScrollDelta},
+        event::{ElementState, MouseButton, MouseScrollDelta},
         window::{Theme, WindowAttributes, WindowLevel},
     },
 };
 
-use super::MainWindow;
 use crate::{
     config::Config,
     localization::Label,
     platform::input::should_ignore_focus_event,
     window_commands::MainWindowCommand,
-    windows::{MAIN_WINDOW_KEY, WindowContent, WindowWidget, with_main_window_icon},
+    windows::{
+        MAIN_WINDOW_KEY, WindowContent, WindowWidget, main_window::MainWindow,
+        with_main_window_icon,
+    },
 };
 
 impl WindowContent for MainWindow {
@@ -78,7 +80,7 @@ impl livesplit_gui::WindowPresentation for MainWindow {
         _fonts: &FontContext,
         width: f32,
         height: f32,
-        _render_state: livesplit_gui::widgets::RenderState,
+        _render_state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         let render_width = width.max(1.0).round() as u32;
         let render_height = height.max(1.0).round() as u32;
@@ -197,7 +199,7 @@ impl WindowWidget for MainWindow {
             }
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
-                button: livesplit_gui::winit::event::MouseButton::Left,
+                button: MouseButton::Left,
                 window,
                 ..
             } => {
@@ -210,7 +212,7 @@ impl WindowWidget for MainWindow {
             }
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
-                button: livesplit_gui::winit::event::MouseButton::Right,
+                button: MouseButton::Right,
                 window,
                 position,
             } => WidgetUpdate::redraw_if(self.open_context_menu(window, position)),

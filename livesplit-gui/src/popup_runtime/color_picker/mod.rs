@@ -8,7 +8,7 @@
 //! Paint callers supply resolved appearance for live input defaults; the request's
 //! colors and controller/clipboard construction remain independent of that input.
 
-use crate::FontContext;
+use crate::{FontContext, PopupValue, widgets::PopupMenuInitialSelection};
 use skia_safe::{Canvas, Point};
 use winit::{
     cursor::CursorIcon,
@@ -27,7 +27,7 @@ use crate::{
     window_surface_screen_position,
 };
 
-use super::{
+use crate::popup_runtime::{
     PopupClose, PopupCommandProducer, PopupSourceId, PopupUpdate, PopupWindow,
     content::{PopupContent, PopupPaintInputs},
     geometry::rect_contains,
@@ -224,7 +224,7 @@ impl ColorPickerPopup {
         let redraw_owner = parsed.is_some_and(|color| self.set_color(color));
         let _ = self.sync_inputs_from_color(true);
         PopupUpdate {
-            result: redraw_owner.then_some(crate::PopupValue::Color(self.current_color())),
+            result: redraw_owner.then_some(PopupValue::Color(self.current_color())),
             redraw_popup: true,
             redraw_owner,
             close: PopupClose::None,
@@ -232,8 +232,7 @@ impl ColorPickerPopup {
     }
 
     pub(crate) fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
-        let Some(crate::PopupValue::TextInput(action)) =
-            result.for_source(&self.context_menu_source_id)
+        let Some(PopupValue::TextInput(action)) = result.for_source(&self.context_menu_source_id)
         else {
             return PopupUpdate::none();
         };
@@ -257,7 +256,7 @@ impl ColorPickerPopup {
     ) -> Option<TextInputContextMenuPopupRequest> {
         Some(TextInputContextMenuPopupRequest {
             state,
-            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+            initial_selection: PopupMenuInitialSelection::None,
             logical_position: position,
             screen_position: PhysicalPosition::new(
                 self.window_screen_position.x
@@ -321,7 +320,7 @@ impl ColorPickerPopup {
         }
 
         PopupUpdate {
-            result: redraw_owner.then_some(crate::PopupValue::Color(self.current_color())),
+            result: redraw_owner.then_some(PopupValue::Color(self.current_color())),
             redraw_popup: changed,
             redraw_owner,
             close: PopupClose::None,
@@ -394,7 +393,7 @@ impl ColorPickerPopup {
                         redraw_owner: true,
                         close: PopupClose::None,
                     }
-                    .with_result(crate::PopupValue::Color(self.current_color()));
+                    .with_result(PopupValue::Color(self.current_color()));
                 }
 
                 if self.inputs.contains(self.cursor_position) {
@@ -427,7 +426,7 @@ impl ColorPickerPopup {
                         redraw_owner: true,
                         close: PopupClose::None,
                     }
-                    .with_result(crate::PopupValue::Color(self.current_color()));
+                    .with_result(PopupValue::Color(self.current_color()));
                 }
 
                 PopupUpdate::from(
@@ -465,7 +464,7 @@ impl ColorPickerPopup {
             else {
                 return PopupUpdate::none();
             };
-            request.initial_selection = crate::widgets::PopupMenuInitialSelection::FirstSelectable;
+            request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
             return self.publish_context_menu(window, request);
         }
         if self.inputs.handle_keyboard_input(event) {

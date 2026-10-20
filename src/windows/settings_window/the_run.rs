@@ -19,10 +19,10 @@ use livesplit_gui::{
     },
 };
 
-use super::{SettingsWindowAction, view::general_label_cell};
 use crate::{
     localization::{Label, resolve},
     the_run::TheRunSettings,
+    windows::settings_window::{SettingsWindowAction, view::general_label_cell},
 };
 
 fn upload_key_link(
@@ -231,25 +231,28 @@ impl TextInputChrome for KeyChrome {
 mod tests {
     //! CPU key-controller, visibility and captured/live appearance coverage. Native
     //! windows, uploads and preference globals are outside these fixtures.
-    use super::*;
-    use livesplit_gui::{FontContext, widgets::Widget};
+    use crate::windows::settings_window::the_run::*;
+    use livesplit_gui::{
+        FontContext, PopupCommandQueue, skia_safe::FontMgr,
+        theme::LiveAppearance as ThemeLiveAppearance, widgets::Widget,
+    };
 
     #[test]
     fn initial_empty_table_captures_owner_before_panel_population() {
-        use super::super::appearance_tests::paint;
+        use crate::windows::settings_window::appearance_tests::paint;
         use livesplit_gui::theme::LiveAppearance;
-        let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+        let fonts = FontContext::new(FontMgr::new());
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let mut other = LiveAppearance::new(Appearance::Light);
         let controls = Controls::new(
             TheRunSettings::default(),
             owner.reader(),
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         let independent = Controls::new(
             TheRunSettings::default(),
             other.reader(),
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         // panel() replaces the slot. Observe the actual initial child first;
         // even an empty table paints its captured border when given a viewport.
@@ -277,7 +280,7 @@ mod tests {
         let fresh = Controls::new(
             TheRunSettings::default(),
             owner.reader(),
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         let mut fresh_slot = WidgetSlot::new(fresh.table.clone());
         assert!(paint(&mut fresh_slot, &fonts).1 == light);
@@ -290,23 +293,23 @@ mod tests {
 
     #[test]
     fn cached_table_rebuilds_follow_owner_without_replacing_key_selection_or_history() {
-        use super::super::appearance_tests::{
+        use crate::windows::settings_window::appearance_tests::{
             assert_changed_only_within, assert_table_palette, input_bounds, paint,
         };
         use livesplit_gui::theme::LiveAppearance;
-        let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+        let fonts = FontContext::new(FontMgr::new());
         let lang = Lang::German;
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let mut other = LiveAppearance::new(Appearance::Light);
         let controls = Controls::new(
             TheRunSettings::default(),
             owner.reader(),
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         let independent = Controls::new(
             TheRunSettings::default(),
             other.reader(),
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         let mut panel = controls.panel(lang);
         let mut other_panel = independent.panel(lang);
@@ -416,15 +419,15 @@ mod tests {
 
     #[test]
     fn retained_key_paints_live_owner_without_changing_secret_selection_or_history() {
-        use super::super::appearance_tests::paint;
+        use crate::windows::settings_window::appearance_tests::paint;
         use livesplit_gui::theme::LiveAppearance;
-        let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+        let fonts = FontContext::new(FontMgr::new());
         let lang = Lang::Japanese;
         let build = |appearance| {
             let controls = Controls::new(
                 TheRunSettings::default(),
                 appearance,
-                &livesplit_gui::PopupCommandQueue::new().producer(),
+                &PopupCommandQueue::new().producer(),
             );
             // Use the real label initialization and actual retained controller;
             // this fixture paints only its key slot, without a native window.
@@ -508,11 +511,11 @@ mod tests {
     fn optional_rows_take_no_space_and_changes_preserve_key_focus() {
         let controls = Controls::new(
             TheRunSettings::default(),
-            livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader(),
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            ThemeLiveAppearance::new(Appearance::Dark).reader(),
+            &PopupCommandQueue::new().producer(),
         );
         let lang = Lang::English;
-        let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+        let fonts = FontContext::new(FontMgr::new());
         let mut panel = controls.panel(lang);
         let empty_height = panel.measure(&fonts, 520.0).unwrap().height;
         controls.key_widget.focus_first();

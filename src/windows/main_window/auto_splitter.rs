@@ -4,17 +4,23 @@
 //! unload/activation, persisted settings and background-result publication happen in
 //! this order. (Cancelling the editor does not roll back settings; see todo.md.)
 
+use crate::{
+    auto_splitter_catalog,
+    auto_splitter_catalog::{
+        CatalogError as AutoSplitterCatalogCatalogError, CatalogService, PreparationGate,
+        PreparedAutoSplitter,
+    },
+};
 use std::{path::PathBuf, sync::Arc};
 
 use livesplit_core::{Lang, Run, auto_splitting};
 use livesplit_gui::widgets::WidgetUpdate;
 
-use super::MainWindow;
 use crate::{
     localization::{Label, resolve},
     timer_command_sink::MainWindowCommandSink,
     window_commands::{MainWindowCommand, MessageDialogKind},
-    windows::catalog_error_text::catalog_error_text,
+    windows::{catalog_error_text::catalog_error_text, main_window::MainWindow},
 };
 
 impl MainWindow {
@@ -28,7 +34,7 @@ impl MainWindow {
 
     pub fn adopt_auto_splitter(
         &mut self,
-        prepared: crate::auto_splitter_catalog::PreparedAutoSplitter,
+        prepared: PreparedAutoSplitter,
     ) -> Arc<auto_splitting::Runtime<MainWindowCommandSink>> {
         // Only the UI thread publishes a candidate. Unload the old module
         // before enabling the new sink so two modules cannot drive the timer.
@@ -80,13 +86,13 @@ impl MainWindow {
         Ok(())
     }
 
-    pub fn catalog_service(&self) -> crate::auto_splitter_catalog::CatalogService {
+    pub fn catalog_service(&self) -> CatalogService {
         self.catalog_service.clone()
     }
 
     /// Editors retain the same admission domain as startup and earlier jobs,
     /// including blocking jobs whose result receiver has already been dropped.
-    pub fn auto_splitter_preparation(&self) -> crate::auto_splitter_catalog::PreparationGate {
+    pub fn auto_splitter_preparation(&self) -> PreparationGate {
         self.auto_splitter_preparation.clone()
     }
 
@@ -136,16 +142,9 @@ impl MainWindow {
         let preparation = self.auto_splitter_preparation.clone();
         let sink = self.command_sink.clone();
         self.auto_splitter_load = Some(executor.spawn(async move {
-            let settings =
-                settings.map_err(crate::auto_splitter_catalog::CatalogError::Diagnostic)?;
-            crate::auto_splitter_catalog::prepare_configured(
-                game,
-                settings,
-                sink,
-                catalog,
-                preparation,
-            )
-            .await
+            let settings = settings.map_err(AutoSplitterCatalogCatalogError::Diagnostic)?;
+            auto_splitter_catalog::prepare_configured(game, settings, sink, catalog, preparation)
+                .await
         }));
     }
 
@@ -223,10 +222,10 @@ mod tests {
     //! CPU delivery-time presentation with owned errors and injected language.
     //! No MainWindow, hotkeys, runtime work, native UI or global publication.
 
-    use super::*;
     use crate::{
         auto_splitter_catalog::CatalogError,
         localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+        windows::main_window::auto_splitter::*,
     };
 
     #[test]

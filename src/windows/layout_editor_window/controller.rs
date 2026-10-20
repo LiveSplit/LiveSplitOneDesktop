@@ -3,10 +3,18 @@
 //! own helpers. UI-thread callers preserve selection/tab precedence over setting
 //! extraction; close actions report the same explicit apply/discard commands to the app.
 
+use crate::localization;
 use livesplit_gui::widgets::WidgetUpdate;
 
-use super::{LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult};
-use crate::{window_commands::LayoutEditorWindowCommand, windows::MessageDialogKind};
+use crate::{
+    window_commands::LayoutEditorWindowCommand,
+    windows::{
+        MessageDialogKind,
+        layout_editor_window::{
+            LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult,
+        },
+    },
+};
 
 impl LayoutEditorWindow {
     pub fn apply_non_action_update(
@@ -52,8 +60,8 @@ impl LayoutEditorWindow {
                 // message slot, as the chooser error did before.
                 self.apply_non_action_update(
                     WidgetUpdate::redraw_with(LayoutEditorWindowCommand::OpenMessageDialog {
-                        title: crate::localization::resolve(
-                            crate::localization::Label::FailedToOpenImageTitle,
+                        title: localization::resolve(
+                            localization::Label::FailedToOpenImageTitle,
                             self.language.get(),
                         )
                         .to_owned(),

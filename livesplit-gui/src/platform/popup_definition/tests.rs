@@ -6,6 +6,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    ffi,
     num::{NonZeroIsize, NonZeroU32},
     ptr::NonNull,
 };
@@ -14,8 +15,7 @@ use winit::raw_window_handle::{
     AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle, XlibWindowHandle,
 };
 
-use super::*;
-use crate::platform::popup::x11_popup_role;
+use crate::platform::{popup::x11_popup_role, popup_definition::*};
 
 // Distinct coordinate spaces make each callback's purpose explicit. Their values
 // are intentionally unrelated to runtime sizing, which runtime tests cover.
@@ -35,7 +35,7 @@ enum Input {
 fn parents() -> [(Option<RawWindowHandle>, Input, bool); 6] {
     // These safe constructors do not borrow a native resource. The arbitrary XID
     // only distinguishes the Xlib variant; it is never passed to a native API.
-    const XLIB_TOKEN: std::ffi::c_ulong = 1;
+    const XLIB_TOKEN: ffi::c_ulong = 1;
     [
         (
             Some(RawWindowHandle::Wayland(WaylandWindowHandle::new(

@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, mem, rc::Rc};
 
 use livesplit_core::{
     Lang, Layout, LayoutEditor,
@@ -54,7 +54,7 @@ impl LayoutSession {
         match self {
             Self::Closed(_) => false,
             Self::Open { .. } => {
-                let next = match std::mem::replace(self, Self::Closed(Layout::default())) {
+                let next = match mem::replace(self, Self::Closed(Layout::default())) {
                     Self::Open { editor, .. } => editor.close(),
                     Self::Closed(layout) => layout,
                 };
@@ -66,7 +66,7 @@ impl LayoutSession {
 
     fn close_and_discard(&mut self) {
         if let Self::Open { .. } = self {
-            let next = match std::mem::replace(self, Self::Closed(Layout::default())) {
+            let next = match mem::replace(self, Self::Closed(Layout::default())) {
                 Self::Open {
                     committed_layout, ..
                 } => committed_layout,
@@ -107,7 +107,7 @@ impl LayoutSession {
         let Self::Open {
             committed_layout,
             editor,
-        } = std::mem::replace(self, Self::Closed(Layout::default()))
+        } = mem::replace(self, Self::Closed(Layout::default()))
         else {
             unreachable!()
         };
@@ -291,7 +291,7 @@ fn window_sizes_equivalent(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::shared_layout::*;
 
     #[test]
     fn save_and_scroll_keep_editor_selection_and_cancel_snapshot() {

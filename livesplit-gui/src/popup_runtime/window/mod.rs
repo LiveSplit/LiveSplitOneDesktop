@@ -14,29 +14,31 @@ use crate::FontContext;
 use skia_safe::{Canvas, Point};
 use winit::{
     cursor::CursorIcon,
-    dpi::PhysicalPosition,
-    event::{ButtonSource, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
+    dpi::{LogicalPosition, PhysicalPosition},
+    event::{
+        ButtonSource, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent,
+    },
     keyboard::ModifiersState,
     raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
     window::{Window, WindowAttributes, WindowId},
 };
 
-use super::{
-    PopupCommandProducer, PopupSourceId, PopupUpdate,
-    color_picker::ColorPickerPopup,
-    content::{PopupContent, PopupPaintInputs},
-    dropdown::DropdownPopup,
-    focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
-    menu::MenuPopup,
-    text_input_context_menu::TextInputContextMenuPopup,
-    tooltip::TooltipPopup,
-};
 use crate::{
     GuiResult, ImeCursorArea,
     platform::popup::{
         PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
         clears_owner_blur_suppression, hide_popup_window, popup_definition_attributes,
         popup_window_handle, show_popup_window,
+    },
+    popup_runtime::{
+        PopupCommandProducer, PopupSourceId, PopupUpdate,
+        color_picker::ColorPickerPopup,
+        content::{PopupContent, PopupPaintInputs},
+        dropdown::DropdownPopup,
+        focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
+        menu::MenuPopup,
+        text_input_context_menu::TextInputContextMenuPopup,
+        tooltip::TooltipPopup,
     },
     theme::AppearanceHandle,
     widgets::{
@@ -271,10 +273,10 @@ impl PopupWindow {
         self.kind.content_mut().handle_ime(event)
     }
 
-    pub(crate) fn handle_owner_event(&mut self, event: &winit::event::WindowEvent) -> PopupUpdate {
+    pub(crate) fn handle_owner_event(&mut self, event: &WindowEvent) -> PopupUpdate {
         let input = match event {
-            winit::event::WindowEvent::Focused(false) => OwnerInput::FocusLost,
-            winit::event::WindowEvent::PointerButton {
+            WindowEvent::Focused(false) => OwnerInput::FocusLost,
+            WindowEvent::PointerButton {
                 state: ElementState::Pressed,
                 button: ButtonSource::Mouse(_),
                 ..
@@ -412,6 +414,6 @@ impl PopupKind {
     }
 }
 
-fn skia_point_to_logical_position(position: Point) -> winit::dpi::LogicalPosition<f64> {
-    winit::dpi::LogicalPosition::new(position.x as f64, position.y as f64)
+fn skia_point_to_logical_position(position: Point) -> LogicalPosition<f64> {
+    LogicalPosition::new(position.x as f64, position.y as f64)
 }

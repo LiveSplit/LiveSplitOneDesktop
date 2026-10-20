@@ -14,6 +14,7 @@ use crate::{
     auto_splitter_catalog::{
         CatalogEntry, CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter,
     },
+    browser,
     localization::{Label, resolve},
     timer_command_sink::MainWindowCommandSink,
     windows::{
@@ -39,6 +40,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use tokio::task;
 
 type LookupTask = BackgroundTask<Result<Option<CatalogEntry>, CatalogError>>;
 type InstallTask = BackgroundTask<Result<PreparedAutoSplitter, CatalogError>>;
@@ -358,7 +360,7 @@ impl AutoSplitterEdit<'_> {
         // Starting the default browser can wait on the shell or DDE. Keep that
         // operation off the UI thread too, even though it needs no HTTP here.
         self.state.catalog.website = Some(executor.spawn(async move {
-            tokio::task::spawn_blocking(move || crate::browser::open(&url))
+            task::spawn_blocking(move || browser::open(&url))
                 .await
                 .map_err(|error| error.to_string())?
                 .map_err(|error| error.to_string())
@@ -662,15 +664,13 @@ mod tests {
     mod presentation;
 
     fn window() -> SplitsEditorWindow {
-        window_with_appearance(livesplit_gui::theme::LiveAppearance::new(Appearance::Dark).reader())
+        window_with_appearance(LiveAppearance::new(Appearance::Dark).reader())
     }
 
     fn window_with_appearance(appearance: AppearanceHandle) -> SplitsEditorWindow {
         let mut run = Run::new();
-        run.push_segment(livesplit_core::Segment::new("Test"));
-        let timer = livesplit_core::Timer::new(run.clone())
-            .unwrap()
-            .into_shared();
+        run.push_segment(Segment::new("Test"));
+        let timer = Timer::new(run.clone()).unwrap().into_shared();
         SplitsEditorWindow::new(
             run,
             None,
@@ -679,8 +679,8 @@ mod tests {
             SharedConfig::default(),
             PreparationGate::new(),
             SplitsEditorWindowUiInputs {
-                popups: livesplit_gui::PopupCommandQueue::new().producer(),
-                language: crate::localization::LiveLanguage::new(Lang::English).reader(),
+                popups: PopupCommandQueue::new().producer(),
+                language: LiveLanguage::new(Lang::English).reader(),
                 appearance,
             },
         )
@@ -688,9 +688,16 @@ mod tests {
     use crate::{
         auto_splitter_catalog::{CatalogEntry, CatalogError, PreparationGate},
         config::SharedConfig,
-        localization::Label,
+        localization::{Label, LiveLanguage},
         windows::splits_editor_window::action::SplitsEditorTab,
     };
+    use livesplit_core::{Segment, Timer};
+    use livesplit_gui::{
+        PopupCommandQueue,
+        skia_safe::{EncodedImageFormat, FontMgr, surfaces},
+        theme::LiveAppearance,
+    };
+    use std::{env, fs};
 
     use crate::windows::{
         WindowContent,
@@ -719,7 +726,7 @@ mod tests {
         use crate::localization::resolve;
 
         let lang = Lang::English;
-        let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+        let fonts = FontContext::new(FontMgr::new());
         for (error, expected) in [
             (
                 CatalogError::InvalidDownload,
@@ -805,7 +812,7 @@ mod tests {
             window.auto_splitter_edit().refresh_catalog(lang)
         };
         window.rebuild_root();
-        let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+        let fonts = FontContext::new(FontMgr::new());
         let labels = |window: &mut SplitsEditorWindow| {
             let (tree, _) = window
                 .accessibility_tree("editor", &fonts, 1000.0, 700.0)
@@ -830,9 +837,8 @@ mod tests {
                 .any(|text| text == window.resolve(Label::LocalAutoSplitterDescription))
         );
         let render = |window: &mut SplitsEditorWindow, suffix: &str| {
-            if let Some(path) = std::env::var_os("LSO_TEST_CATALOG_RENDER_PATH") {
-                let mut surface =
-                    livesplit_gui::skia_safe::surfaces::raster_n32_premul((1000, 700)).unwrap();
+            if let Some(path) = env::var_os("LSO_TEST_CATALOG_RENDER_PATH") {
+                let mut surface = surfaces::raster_n32_premul((1000, 700)).unwrap();
                 window
                     .shell
                     .root
@@ -840,13 +846,9 @@ mod tests {
                     .unwrap();
                 let png = surface
                     .image_snapshot()
-                    .encode(
-                        None,
-                        livesplit_gui::skia_safe::EncodedImageFormat::PNG,
-                        None,
-                    )
+                    .encode(None, EncodedImageFormat::PNG, None)
                     .unwrap();
-                std::fs::write(PathBuf::from(path).with_extension(suffix), png.as_bytes()).unwrap();
+                fs::write(PathBuf::from(path).with_extension(suffix), png.as_bytes()).unwrap();
             }
         };
         render(&mut window, "png");

@@ -72,13 +72,14 @@ use livesplit_gui::{
         keyboard::{Key, ModifiersState, NamedKey},
     },
 };
+use std::rc::Rc;
 
 use crate::{
     hotkey::{HotkeyDisplayResolver, hotkey_from_key_event},
     localization::{Label, resolve},
 };
 
-use super::editor_common::TRASH_ICON;
+use crate::windows::editor_common::TRASH_ICON;
 use dropdown_selection_visibility::DropdownSelectionVisibility;
 use hotkey_button::{HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget};
 use image_select_button::{ImageSelectButtonHandle, ImageSelectButtonWidget};
@@ -97,14 +98,14 @@ pub use text::{SettingTextChrome, TextSettingKind};
 #[derive(Clone)]
 pub struct SettingsPanelMessages<Message> {
     apply: Message,
-    image_error: std::rc::Rc<dyn Fn(String) -> Message>,
+    image_error: Rc<dyn Fn(String) -> Message>,
 }
 
 impl<Message> SettingsPanelMessages<Message> {
     pub fn new(apply: Message, image_error: impl Fn(String) -> Message + 'static) -> Self {
         Self {
             apply,
-            image_error: std::rc::Rc::new(image_error),
+            image_error: Rc::new(image_error),
         }
     }
 }

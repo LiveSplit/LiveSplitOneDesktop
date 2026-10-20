@@ -4,7 +4,11 @@
 //! supplies local fonts/style; no native windows, clipboard or global preferences
 //! participate in selection, hit-testing and IME assertions.
 
-use super::*;
+use crate::{
+    text_input::render::*,
+    theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
+};
+use skia_safe::{FontMgr, surfaces};
 
 #[test]
 fn secret_selection_and_caret_are_centered_like_the_circles() {
@@ -13,24 +17,21 @@ fn secret_selection_and_caret_are_centered_like_the_circles() {
             .into_iter()
             .map(move |scale| (height, scale))
     }) {
-        let mut surface = skia_safe::surfaces::raster_n32_premul((
-            (300.0 * scale) as i32,
-            (height as f32 * scale) as i32,
-        ))
-        .unwrap();
+        let mut surface =
+            surfaces::raster_n32_premul(((300.0 * scale) as i32, (height as f32 * scale) as i32))
+                .unwrap();
         surface.canvas().scale((scale, scale));
         let mut input = TextInput::new("password".into(), false);
         input.set_secret(true);
         input.select_all();
-        let mut style =
-            crate::theme::Appearance::Dark.text_input_style(crate::theme::FONT_SIZE_CONTROL);
+        let mut style = Appearance::Dark.text_input_style(FONT_SIZE_CONTROL);
         style.colors.fill = Color::TRANSPARENT;
         style.colors.focused_border = Color::TRANSPARENT;
         style.colors.selection = Color::RED;
         style.colors.text = Color::WHITE;
         let layout = draw_text_input(
             surface.canvas(),
-            &FontContext::new(skia_safe::FontMgr::new()),
+            &FontContext::new(FontMgr::new()),
             &mut input,
             &style,
             TextInputProps {
@@ -83,22 +84,19 @@ fn secret_circles_are_vertically_centered_in_the_textbox() {
             .into_iter()
             .map(move |scale| (height, scale))
     }) {
-        let mut surface = skia_safe::surfaces::raster_n32_premul((
-            (300.0 * scale) as i32,
-            (height as f32 * scale) as i32,
-        ))
-        .unwrap();
+        let mut surface =
+            surfaces::raster_n32_premul(((300.0 * scale) as i32, (height as f32 * scale) as i32))
+                .unwrap();
         surface.canvas().scale((scale, scale));
         let mut input = TextInput::new("password".into(), false);
         input.set_secret(true);
-        let mut style =
-            crate::theme::Appearance::Dark.text_input_style(crate::theme::FONT_SIZE_CONTROL);
+        let mut style = Appearance::Dark.text_input_style(FONT_SIZE_CONTROL);
         style.colors.fill = Color::TRANSPARENT;
         style.colors.border = Color::TRANSPARENT;
         style.colors.text = Color::WHITE;
         draw_text_input(
             surface.canvas(),
-            &FontContext::new(skia_safe::FontMgr::new()),
+            &FontContext::new(FontMgr::new()),
             &mut input,
             &style,
             TextInputProps {
@@ -140,14 +138,14 @@ fn secret_circles_are_vertically_centered_in_the_textbox() {
 #[test]
 fn secret_inputs_render_identically_without_breaking_unicode_hit_testing_or_undo() {
     fn render(text: &str) -> (Vec<u8>, TextInput, TextInputLayout) {
-        let mut surface = skia_safe::surfaces::raster_n32_premul((300, 50)).unwrap();
+        let mut surface = surfaces::raster_n32_premul((300, 50)).unwrap();
         let mut input = TextInput::new(text.to_owned(), false);
         input.set_secret(true);
         let layout = draw_text_input(
             surface.canvas(),
-            &FontContext::new(skia_safe::FontMgr::new()),
+            &FontContext::new(FontMgr::new()),
             &mut input,
-            &crate::theme::Appearance::Dark.text_input_style(crate::theme::FONT_SIZE_TEXT_BOX),
+            &Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX),
             TextInputProps {
                 label: "",
                 placeholder: "",

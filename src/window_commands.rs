@@ -6,6 +6,7 @@
 //! their own key. The application sequences close, persistence and dialog effects.
 //! Dialog continuations are acyclic workflow responses, never arbitrary commands.
 
+use crate::localization;
 use std::path::PathBuf;
 
 use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
@@ -106,10 +107,10 @@ pub enum DialogButtonLabel {
 impl DialogButtonLabel {
     pub fn resolve(self, lang: livesplit_core::Lang) -> &'static str {
         match self {
-            Self::Ok => crate::localization::resolve(crate::localization::Label::Ok, lang),
-            Self::Yes => crate::localization::resolve(crate::localization::Label::Yes, lang),
-            Self::No => crate::localization::resolve(crate::localization::Label::No, lang),
-            Self::Cancel => crate::localization::resolve(crate::localization::Label::Cancel, lang),
+            Self::Ok => localization::resolve(localization::Label::Ok, lang),
+            Self::Yes => localization::resolve(localization::Label::Yes, lang),
+            Self::No => localization::resolve(localization::Label::No, lang),
+            Self::Cancel => localization::resolve(localization::Label::Cancel, lang),
         }
     }
 }

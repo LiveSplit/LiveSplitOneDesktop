@@ -7,25 +7,38 @@
 
 pub(crate) mod popup_focus_flow;
 
-use super::{frame_clock::SOFTWARE_FRAME_INTERVAL, *};
 use crate::{
-    FrameRequest,
+    FrameRequest, PopupCommandQueue,
+    application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
     platform::{
         window::{apply_platform_window_attributes, center_owned_window, native_owner_window},
         windows::present::window_hwnd,
     },
+    text_input,
+    theme::{Appearance, LiveAppearance},
+    widgets::{
+        DropdownHandle, DropdownWidget as WidgetsDropdownWidget, RenderState as WidgetsRenderState,
+        Widget as WidgetsWidget, WidgetEvent as WidgetsWidgetEvent, WidgetUpdate,
+    },
 };
-use skia_safe::Point;
+use skia_safe::{Color, FontMgr, Point, Rect, surfaces};
 use std::{
     cell::Cell,
     rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    SendMessageW as WindowsandmessagingSendMessageW, WM_MOUSEMOVE,
 };
 use winit::{
     application::ApplicationHandler,
     cursor::CursorIcon,
-    dpi::{LogicalPosition, PhysicalPosition, PhysicalSize},
+    dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize},
     event::{ElementState, MouseButton, WindowEvent},
     event_loop::ActiveEventLoop,
 };
@@ -66,14 +79,14 @@ pub(crate) fn assert_frame_pacing(
         let timeout = Instant::now() + Duration::from_secs(2);
         while !state.begin_redraw().unwrap() {
             assert!(Instant::now() < timeout, "window frame admission stalled");
-            std::thread::sleep(Duration::from_millis(1));
+            thread::sleep(Duration::from_millis(1));
         }
         // A permit remains available until actually drawn, including if winit
         // coalesces several readiness/input events before RedrawRequested.
         assert!(state.begin_redraw().unwrap());
         state
             .render(|canvas, _, _, _| {
-                canvas.clear(skia_safe::Color::RED);
+                canvas.clear(Color::RED);
                 Ok(None)
             })
             .unwrap();
@@ -210,8 +223,8 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 use crate::widgets::{DropdownWidget, Widget, WidgetEvent};
                 <DropdownWidget as Widget<()>>::layout(
                     dropdown,
-                    &FontContext::new(skia_safe::FontMgr::new()),
-                    skia_safe::Rect::from_xywh(5.0, 5.0, 180.0, 30.0),
+                    &FontContext::new(FontMgr::new()),
+                    Rect::from_xywh(5.0, 5.0, 180.0, 30.0),
                 )
                 .unwrap();
                 <DropdownWidget as Widget<()>>::handle_event(
@@ -341,23 +354,23 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         hardware_acceleration,
         WakeHandle::new(event_loop.create_proxy()),
     );
-    let popup_commands = crate::PopupCommandQueue::new();
+    let popup_commands = PopupCommandQueue::new();
     let runner = Runner::new(
         context,
         MenuApp {
             dropdown: dropdown.then(|| {
-                crate::widgets::DropdownWidget::new_with_style(
-                    crate::widgets::DropdownHandle::new(["One", "Two"], Some(0)),
+                WidgetsDropdownWidget::new_with_style(
+                    DropdownHandle::new(["One", "Two"], Some(0)),
                     "",
-                    crate::theme::Appearance::Dark.dropdown_style(),
+                    Appearance::Dark.dropdown_style(),
                     &popup_commands.producer(),
                 )
             }),
             ..MenuApp::default()
         },
         FrameWakeScheduler::new(WakeHandle::new(event_loop.create_proxy())),
-        crate::text_input::test_context_menu_labels(),
-        crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
+        text_input::test_context_menu_labels(),
+        LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
     )
     .unwrap();
@@ -432,7 +445,7 @@ fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
 
 #[derive(Default)]
 struct MenuApp {
-    dropdown: Option<crate::widgets::DropdownWidget>,
+    dropdown: Option<WidgetsDropdownWidget>,
     animate: bool,
     frames: Rc<Cell<usize>>,
 }
@@ -445,7 +458,7 @@ impl Application for MenuApp {
     fn content_mut(&mut self, _key: WindowKey) -> Option<Self::Content<'_>> {
         Some(self)
     }
-    fn apply_window_update(&mut self, update: crate::widgets::WidgetUpdate<()>) -> bool {
+    fn apply_window_update(&mut self, update: WidgetUpdate<()>) -> bool {
         update.needs_redraw
     }
     fn hardware_acceleration(&self) -> bool {
@@ -486,10 +499,10 @@ impl crate::WindowPresentation for MenuApp {
         _fonts: &FontContext,
         _width: f32,
         _height: f32,
-        _state: crate::widgets::RenderState,
-    ) -> GuiResult<Option<winit::dpi::LogicalSize<f64>>> {
+        _state: WidgetsRenderState,
+    ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.frames.set(self.frames.get() + 1);
-        canvas.clear(skia_safe::Color::WHITE);
+        canvas.clear(Color::WHITE);
         Ok(None)
     }
     fn ime_allowed(&self) -> bool {
@@ -502,35 +515,29 @@ impl crate::WindowPresentation for MenuApp {
 
 impl crate::WindowContent for MenuApp {
     type Command = ();
-    fn handle_event(
-        &mut self,
-        event: crate::widgets::WidgetEvent<'_>,
-    ) -> crate::widgets::WidgetUpdate<()> {
-        let crate::widgets::WidgetEvent::Focused(focused) = event else {
-            return crate::widgets::WidgetUpdate::none();
+    fn handle_event(&mut self, event: WidgetsWidgetEvent<'_>) -> WidgetUpdate<()> {
+        let WidgetsWidgetEvent::Focused(focused) = event else {
+            return WidgetUpdate::none();
         };
         let changed = self.dropdown.as_mut().is_some_and(|dropdown| {
-            let update =
-                <crate::widgets::DropdownWidget as crate::widgets::Widget<()>>::handle_event(
-                    dropdown,
-                    crate::widgets::WidgetEvent::Focused(focused),
-                );
+            let update = <WidgetsDropdownWidget as WidgetsWidget<()>>::handle_event(
+                dropdown,
+                WidgetsWidgetEvent::Focused(focused),
+            );
             if !focused {
                 // Containers clear their focused child as part of native blur.
-                <crate::widgets::DropdownWidget as crate::widgets::Widget<()>>::clear_focus(
-                    dropdown,
-                );
+                <WidgetsDropdownWidget as WidgetsWidget<()>>::clear_focus(dropdown);
             }
             update.needs_redraw
         });
-        crate::widgets::WidgetUpdate::redraw_if(changed)
+        WidgetUpdate::redraw_if(changed)
     }
     fn handle_accessibility_action(
         &mut self,
         _path: &[usize],
         _request: &accesskit::ActionRequest,
-    ) -> crate::widgets::WidgetUpdate<()> {
-        crate::widgets::WidgetUpdate::none()
+    ) -> WidgetUpdate<()> {
+        WidgetUpdate::none()
     }
 }
 
@@ -561,8 +568,8 @@ fn replaced_widgets_accept_stationary_clicks() {
             let window = event_loop
                 .create_window(WindowAttributes::default().with_visible(false))
                 .unwrap();
-            let fonts = FontContext::new(skia_safe::FontMgr::new());
-            let mut surface = skia_safe::surfaces::raster_n32_premul((300, 120)).unwrap();
+            let fonts = FontContext::new(FontMgr::new());
+            let mut surface = surfaces::raster_n32_premul((300, 120)).unwrap();
             let pointer = Some(Point::new(80.0, 25.0));
             let frame = RenderState {
                 caret_visible: false,
@@ -589,13 +596,13 @@ fn replaced_widgets_accept_stationary_clicks() {
             };
             let slot = WidgetSlotHandle::new(ButtonWidget::with_style(
                 Action(0),
-                crate::theme::Appearance::Dark.button_style(),
+                Appearance::Dark.button_style(),
             ));
             let mut root = Column::new().push(WidgetSlot::new(slot.clone()));
             for action in 0..4 {
                 slot.set_child(ButtonWidget::with_style(
                     Action(action),
-                    crate::theme::Appearance::Dark.button_style(),
+                    Appearance::Dark.button_style(),
                 ));
                 root.render(surface.canvas(), &fonts, 300.0, 120.0, frame)
                     .unwrap();
@@ -608,19 +615,18 @@ fn replaced_widgets_accept_stationary_clicks() {
             }
             // Even without a render/motion between layout and input, buttons
             // must use the position carried by the click, not a cached origin.
-            let mut fresh =
-                ButtonWidget::with_style(Action(9), crate::theme::Appearance::Dark.button_style());
+            let mut fresh = ButtonWidget::with_style(Action(9), Appearance::Dark.button_style());
             fresh
-                .layout(&fonts, skia_safe::Rect::from_xywh(20.0, 10.0, 150.0, 40.0))
+                .layout(&fonts, Rect::from_xywh(20.0, 10.0, 150.0, 40.0))
                 .unwrap();
             assert_eq!(click(&mut fresh), Some(Action(9)));
 
             // A new scroll container must also recover its routing state. Its
             // child extends below the viewport; clipped content must not click.
-            let mut style = crate::theme::Appearance::Dark.dialog_scroll_style();
+            let mut style = Appearance::Dark.dialog_scroll_style();
             style.content_padding = Insets::default();
             style.viewport_padding = 0.0;
-            let mut tall = crate::theme::Appearance::Dark.button_style();
+            let mut tall = Appearance::Dark.button_style();
             tall.min_height = 200.0;
             let mut scroll = ScrollViewport::new(style, ButtonWidget::with_style(Action(5), tall));
             scroll
@@ -639,7 +645,7 @@ fn replaced_widgets_accept_stationary_clicks() {
                     top: 70.0,
                     ..Insets::default()
                 },
-                ButtonWidget::with_style(Action(6), crate::theme::Appearance::Dark.button_style()),
+                ButtonWidget::with_style(Action(6), Appearance::Dark.button_style()),
             ));
             root.render(surface.canvas(), &fonts, 300.0, 120.0, frame)
                 .unwrap();
@@ -690,7 +696,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
     use winit::platform::windows::EventLoopBuilderExtWindows;
     struct Harness {
         runner: Runner<MenuApp>,
-        finished: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        finished: Arc<AtomicBool>,
         submenu: bool,
         child: Rc<Cell<Option<WindowId>>>,
         movements: Rc<Cell<usize>>,
@@ -733,7 +739,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         }
         fn proxy_wake_up(&mut self, el: &dyn ActiveEventLoop) {
             self.runner.proxy_wake_up(el);
-            if self.finished.load(std::sync::atomic::Ordering::Acquire) {
+            if self.finished.load(Ordering::Acquire) {
                 el.exit();
                 return;
             }
@@ -772,12 +778,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     self.child.set(None);
                 }
                 unsafe {
-                    windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW(
-                        hwnd,
-                        windows_sys::Win32::UI::WindowsAndMessaging::WM_MOUSEMOVE,
-                        0,
-                        x | (y << 16),
-                    );
+                    WindowsandmessagingSendMessageW(hwnd, WM_MOUSEMOVE, 0, x | (y << 16));
                 }
             }
         }
@@ -787,7 +788,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
     }
     let el = EventLoop::builder().with_any_thread(true).build().unwrap();
     let proxy = el.create_proxy();
-    let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finished = Arc::new(AtomicBool::new(false));
     let worker_finished = finished.clone();
     let worker = thread::spawn(move || {
         for _ in 0..12 {
@@ -798,13 +799,13 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                 proxy.wake_up();
             }
         }
-        worker_finished.store(true, std::sync::atomic::Ordering::Release);
+        worker_finished.store(true, Ordering::Release);
         proxy.wake_up();
     });
     let frames = Rc::new(Cell::new(0));
     let child = Rc::new(Cell::new(None));
     let movements = Rc::new(Cell::new(0));
-    let popup_commands = crate::PopupCommandQueue::new();
+    let popup_commands = PopupCommandQueue::new();
     let runner = Runner::new(
         RenderContext::new(
             el.owned_display_handle(),
@@ -817,8 +818,8 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
             ..MenuApp::default()
         },
         FrameWakeScheduler::new(WakeHandle::new(el.create_proxy())),
-        crate::text_input::test_context_menu_labels(),
-        crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
+        text_input::test_context_menu_labels(),
+        LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
     )
     .unwrap();

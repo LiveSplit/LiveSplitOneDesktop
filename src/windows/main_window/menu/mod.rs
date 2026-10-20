@@ -6,15 +6,18 @@
 
 use livesplit_core::event::CommandSink;
 use livesplit_gui::{
+    PopupValue,
     skia_safe::Point,
     widgets::{WidgetUpdate, open_popup_menu},
     winit::{dpi::PhysicalSize, window::Window},
 };
 
-use super::{FileActionResult, MainWindow};
 use crate::{
     window_commands::{AuxiliaryWindow, MainWindowCommand},
-    windows::MainWindowWorkflow,
+    windows::{
+        MainWindowWorkflow,
+        main_window::{FileActionResult, MainWindow},
+    },
 };
 pub use model::MainWindowMenuAction;
 use model::MainWindowMenuState;
@@ -60,8 +63,7 @@ impl MainWindow {
         &mut self,
         result: &livesplit_gui::PopupResult,
     ) -> Option<WidgetUpdate<MainWindowCommand>> {
-        let livesplit_gui::PopupValue::Menu(id) = result.for_source(&self.context_menu_source)?
-        else {
+        let PopupValue::Menu(id) = result.for_source(&self.context_menu_source)? else {
             return None;
         };
         let action = *self.context_menu_actions.get(id)?;
@@ -203,7 +205,7 @@ mod tests {
     //! Keyboard menu placement without native windows or persisted layout state.
     //! The anchor is the menu's top-left corner, expressed in logical client units.
 
-    use super::*;
+    use crate::windows::main_window::menu::*;
 
     #[test]
     fn keyboard_menu_starts_at_client_center_after_resizing_or_scaling() {

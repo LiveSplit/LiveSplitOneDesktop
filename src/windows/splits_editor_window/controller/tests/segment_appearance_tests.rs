@@ -6,7 +6,11 @@
 //! follows core presentation rows independently of semantic segment/group identity.
 
 use crate::windows::splits_editor_window::util::RunEditorStateExt;
-use livesplit_gui::WindowPresentation;
+use livesplit_gui::{
+    PopupCommandQueue, WindowPresentation,
+    accesskit::{Role, TreeUpdate},
+    text_input::TextInputSingleLineAlign,
+};
 
 use crate::{
     localization::LiveLanguage,
@@ -82,7 +86,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
     });
     let slot = WidgetSlot::new(editor.shell.editor_panel.clone());
     let before_tree = tree(&slot).into_parts().0;
-    let bounds = |state: &livesplit_gui::accesskit::TreeUpdate| {
+    let bounds = |state: &TreeUpdate| {
         state
             .nodes
             .iter()
@@ -92,7 +96,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
     let mut rows: Vec<_> = before_tree
         .nodes
         .iter()
-        .filter(|(_, node)| node.role() == livesplit_gui::accesskit::Role::TextInput)
+        .filter(|(_, node)| node.role() == Role::TextInput)
         .map(|(_, node)| {
             let rect = node.bounds().expect("table inputs expose bounds");
             (rect.y0 + rect.y1) / 2.0
@@ -117,7 +121,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
     let column = before_tree
         .nodes
         .iter()
-        .filter(|(_, node)| node.role() == livesplit_gui::accesskit::Role::TextInput)
+        .filter(|(_, node)| node.role() == Role::TextInput)
         .map(|(_, node)| node.bounds().expect("table inputs expose bounds").x0)
         .min_by(f64::total_cmp)
         .expect("the table contains inputs")
@@ -208,9 +212,9 @@ fn reference_style(kind: SegmentCellKind, captured: Appearance) -> TextInputStyl
     style.colors.invalid_border = Color::TRANSPARENT;
     style.single_line_text_align =
         if matches!(kind, SegmentCellKind::Name | SegmentCellKind::GroupName) {
-            livesplit_gui::text_input::TextInputSingleLineAlign::Start
+            TextInputSingleLineAlign::Start
         } else {
-            livesplit_gui::text_input::TextInputSingleLineAlign::End
+            TextInputSingleLineAlign::End
         };
     style
 }
@@ -410,10 +414,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
         // The time cell is 110 by 30 logical pixels; the row lays it out.
         let model = editor.segments.segment_rows[1].segment_time.clone();
         let mut actual: Row<SplitsEditorAction> = Row::new().push(FixedSize::new(
-            TextInputWidget::new(
-                model.clone(),
-                &livesplit_gui::PopupCommandQueue::new().producer(),
-            ),
+            TextInputWidget::new(model.clone(), &PopupCommandQueue::new().producer()),
             110.0,
             30.0,
         ));
@@ -448,7 +449,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                     let mut expected: Row<SplitsEditorAction> = Row::new().push(FixedSize::new(
                         TextInputWidget::new(
                             reference.clone(),
-                            &livesplit_gui::PopupCommandQueue::new().producer(),
+                            &PopupCommandQueue::new().producer(),
                         ),
                         110.0,
                         30.0,

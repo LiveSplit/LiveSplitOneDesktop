@@ -8,8 +8,8 @@
 use livesplit_core::event;
 use livesplit_gui::widgets::WidgetUpdate;
 
-use super::LiveSplitOne;
 use crate::{
+    app::LiveSplitOne,
     config::Config,
     localization,
     run_workflow::{SaveTarget, WorkflowAnswer, WorkflowQuestion, WorkflowReset, WorkflowStep},

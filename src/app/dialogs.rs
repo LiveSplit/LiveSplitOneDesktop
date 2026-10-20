@@ -5,10 +5,12 @@
 
 use livesplit_gui::WindowKey;
 
-use super::LiveSplitOne;
-use crate::windows::{
-    MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow, QuestionDialogConfig,
-    TextPromptDialogConfig, TextPromptDialogWindow,
+use crate::{
+    app::LiveSplitOne,
+    windows::{
+        MAIN_WINDOW_KEY, MessageDialogKind, MessageDialogWindow, QuestionDialogConfig,
+        TextPromptDialogConfig, TextPromptDialogWindow,
+    },
 };
 
 impl LiveSplitOne {

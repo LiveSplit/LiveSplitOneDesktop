@@ -13,10 +13,9 @@ use winit::{
     keyboard::ModifiersState,
 };
 
-use super::PopupUpdate;
 use crate::{
-    FontContext, GuiResult, ImeCursorArea, text_input::TextInputContextMenuLabelsHandle,
-    theme::Appearance,
+    FontContext, GuiResult, ImeCursorArea, popup_runtime::PopupUpdate,
+    text_input::TextInputContextMenuLabelsHandle, theme::Appearance,
 };
 
 /// Read-only data for one popup paint. Fonts remain a separately borrowed service;

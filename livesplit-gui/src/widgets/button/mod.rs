@@ -4,6 +4,8 @@
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 
 pub use crate::style_model::{ButtonColors, ButtonStyle};
+use accesskit::HasPopup;
+use skia_safe::{RRect, paint, textlayout::TextAlign};
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -22,7 +24,7 @@ use crate::{
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect},
 };
 
-use super::{
+use crate::widgets::{
     Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
     text::{build_paragraph_aligned, measure_text},
 };
@@ -358,7 +360,7 @@ where
         node.set_label(self.data.label());
         node.set_bounds(rect_to_accesskit(layout.rect()));
         if self.opens_menu {
-            node.set_has_popup(accesskit::HasPopup::Menu);
+            node.set_has_popup(HasPopup::Menu);
         }
         if self.is_enabled() {
             node.add_action(Action::Click);
@@ -570,9 +572,9 @@ fn draw_button_with_wrapping(
         false,
         false,
         if wrap_label {
-            skia_safe::textlayout::TextAlign::Center
+            TextAlign::Center
         } else {
-            skia_safe::textlayout::TextAlign::Left
+            TextAlign::Left
         },
     );
     let text_x = props.rect.left
@@ -620,7 +622,7 @@ fn draw_button_background(
 
     let mut border = Paint::default();
     border.set_anti_alias(true);
-    border.set_style(skia_safe::paint::Style::Stroke);
+    border.set_style(paint::Style::Stroke);
     border.set_stroke_width(if props.focused {
         style.focused_border_width
     } else {
@@ -654,11 +656,7 @@ fn draw_vertical_gradient_rounded(
     bottom: Color,
 ) {
     let save_count = canvas.save();
-    canvas.clip_rrect(
-        skia_safe::RRect::new_rect_xy(rect, radius, radius),
-        None,
-        true,
-    );
+    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), None, true);
     draw_vertical_gradient_rect(canvas, rect, top, bottom);
     canvas.restore_to_count(save_count);
 }
@@ -698,8 +696,11 @@ mod wrapping_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::widgets::RenderState;
+    use crate::{
+        theme::Appearance,
+        widgets::{RenderState, button::*},
+    };
+    use skia_safe::{FontMgr, surfaces};
     use winit::cursor::CursorIcon;
 
     #[derive(Clone)]
@@ -712,8 +713,8 @@ mod tests {
 
     #[test]
     fn render_restores_hover_after_replacement_and_enable_changes() {
-        let fonts = FontContext::new(skia_safe::FontMgr::new());
-        let mut surface = skia_safe::surfaces::raster_n32_premul((160, 40)).unwrap();
+        let fonts = FontContext::new(FontMgr::new());
+        let mut surface = surfaces::raster_n32_premul((160, 40)).unwrap();
         let enabled = ButtonEnabledHandle::new(true);
         let frame = RenderState {
             pointer_position: Some(Point::new(80.0, 20.0)),
@@ -722,9 +723,8 @@ mod tests {
         for _ in 0..3 {
             // No CursorMoved is sent, just as when an async completion replaces
             // Activate with Deactivate beneath a stationary mouse.
-            let mut button =
-                ButtonWidget::with_style(Action, crate::theme::Appearance::Dark.button_style())
-                    .with_enabled_handle(enabled.clone());
+            let mut button = ButtonWidget::with_style(Action, Appearance::Dark.button_style())
+                .with_enabled_handle(enabled.clone());
             assert!(!button.visual_state().hovered);
             button
                 .render(surface.canvas(), &fonts, 160.0, 40.0, frame)
@@ -760,9 +760,11 @@ mod tests {
 #[cfg(test)]
 mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
+    use crate::drawing::tests;
+    use std::io;
     #[test]
-    fn vertical_gradient_matches_raster_baseline() -> std::io::Result<()> {
-        crate::drawing::tests::assert_gradient_pixels(
+    fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
+        tests::assert_gradient_pixels(
             |canvas, rect, top, bottom, _| {
                 super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
             },

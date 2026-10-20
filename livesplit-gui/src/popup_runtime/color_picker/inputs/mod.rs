@@ -6,18 +6,19 @@
 //! keeps field creation before clipboard/controller setup. Geometry must match the
 //! current mode; drawing reuses layout storage without copying validity or bounds.
 
-use super::{
-    geometry::ColorPickerGeometry,
-    input_model::{ColorInputFields, ColorPickerMode},
-};
 use crate::{
     FontContext, ImeCursorArea,
     color_model::ColorValue,
+    popup_runtime::color_picker::{
+        geometry::ColorPickerGeometry,
+        input_model::{ColorInputFields, ColorPickerMode},
+    },
     text_input::{
         TextInputColors, TextInputContextMenuAction, TextInputContextMenuState,
-        TextInputController, TextInputLayout, TextInputProps, TextInputStyle, draw_text_input,
+        TextInputController, TextInputLayout, TextInputProps, TextInputSingleLineAlign,
+        TextInputStyle, draw_text_input,
     },
-    theme::Appearance,
+    theme::{Appearance, FONT_FAMILIES, FONT_SIZE_BODY, FONT_SIZE_HIDDEN},
     widgets::ColorPickerStyle,
 };
 use skia_safe::{Canvas, Color, Point, Size};
@@ -181,10 +182,10 @@ pub(crate) fn color_picker_text_input_style(
     appearance: Appearance,
 ) -> TextInputStyle {
     let colors = &style.colors;
-    let base_style = appearance.text_input_style(crate::theme::FONT_SIZE_BODY);
+    let base_style = appearance.text_input_style(FONT_SIZE_BODY);
     TextInputStyle {
-        label_font_size: crate::theme::FONT_SIZE_HIDDEN,
-        text_font_size: crate::theme::FONT_SIZE_BODY,
+        label_font_size: FONT_SIZE_HIDDEN,
+        text_font_size: FONT_SIZE_BODY,
         padding_x: 6.0,
         padding_y: 5.0,
         border_radius: 5.0,
@@ -194,10 +195,10 @@ pub(crate) fn color_picker_text_input_style(
         caret_width: 1.0,
         single_line_layout_width: 100_000.0,
         single_line_scroll_padding: 4.0,
-        single_line_text_align: crate::text_input::TextInputSingleLineAlign::Center,
+        single_line_text_align: TextInputSingleLineAlign::Center,
         reserve_trailing_text_space: false,
         trailing_text_gap: 3.0,
-        font_families: crate::theme::FONT_FAMILIES,
+        font_families: FONT_FAMILIES,
         invalid,
         colors: TextInputColors {
             fill: colors.input_fill,

@@ -3,8 +3,8 @@
 //! UI-thread callers preserve live auto-splitter selection, reconciliation on
 //! failure and early returns before opening error dialogs or publishing redraws.
 
-use super::super::LiveSplitOne;
 use crate::{
+    app::LiveSplitOne,
     localization,
     window_commands::{MessageDialogKind, SplitsEditorWindowCommand},
     windows::SPLITS_EDITOR_WINDOW_KEY,

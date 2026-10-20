@@ -17,7 +17,7 @@ use winit::{
 
 use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea};
 
-use super::{
+use crate::widgets::{
     Card, CardStyle, Column, Flexible, PanelStyle, ScrollPanel, Widget, WidgetEvent, WidgetMeasure,
     WidgetSlot, WidgetSlotHandle, WidgetUpdate,
 };

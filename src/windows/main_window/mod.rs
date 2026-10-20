@@ -4,6 +4,10 @@
 //! thread and supply live/automatic language inputs plus the shared command gate/queue;
 //! field order determines implicit resource teardown.
 
+use crate::auto_splitter_catalog::{
+    CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter,
+};
+use livesplit_gui::widgets::PopupMenuActionMap;
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, RwLock},
@@ -42,12 +46,8 @@ mod hotkeys;
 mod menu;
 mod window;
 
-type AutoSplitterLoad = livesplit_gui::BackgroundTask<
-    Result<
-        Option<crate::auto_splitter_catalog::PreparedAutoSplitter>,
-        crate::auto_splitter_catalog::CatalogError,
-    >,
->;
+type AutoSplitterLoad =
+    livesplit_gui::BackgroundTask<Result<Option<PreparedAutoSplitter>, CatalogError>>;
 
 /// Presentation follows live previews; saved rendering/default choices resolve
 /// Automatic through the same application's independent observation cache.
@@ -58,8 +58,8 @@ pub struct MainWindowLanguageInputs {
 
 pub struct MainWindow {
     background: Option<livesplit_gui::BackgroundExecutor>,
-    catalog_service: crate::auto_splitter_catalog::CatalogService,
-    auto_splitter_preparation: crate::auto_splitter_catalog::PreparationGate,
+    catalog_service: CatalogService,
+    auto_splitter_preparation: PreparationGate,
     auto_splitter_load: Option<AutoSplitterLoad>,
     catalog_warmup: Option<livesplit_gui::BackgroundTask<()>>,
     config: SharedConfig,
@@ -79,7 +79,7 @@ pub struct MainWindow {
     always_on_top_suspended: bool,
     suppress_focus_loss_from_context_menu: bool,
     context_menu: PopupMenuHandle,
-    context_menu_actions: livesplit_gui::widgets::PopupMenuActionMap<menu::MainWindowMenuAction>,
+    context_menu_actions: PopupMenuActionMap<menu::MainWindowMenuAction>,
     context_menu_source: PopupSourceId,
     initial_resize_sync_pending: bool,
     pending_programmatic_resize: Option<LogicalSize<f64>>,
@@ -109,7 +109,7 @@ impl MainWindow {
         config: SharedConfig,
         command_blocker: MainWindowCommandBlocker,
         pending_commands: PendingMainWindowCommandQueue,
-        preparation: crate::auto_splitter_catalog::PreparationGate,
+        preparation: PreparationGate,
         languages: MainWindowLanguageInputs,
         popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
@@ -127,7 +127,7 @@ impl MainWindow {
 
         Self {
             background: None,
-            catalog_service: crate::auto_splitter_catalog::CatalogService::default(),
+            catalog_service: CatalogService::default(),
             auto_splitter_preparation: preparation,
             auto_splitter_load: None,
             catalog_warmup: None,
@@ -148,7 +148,7 @@ impl MainWindow {
             always_on_top_suspended: false,
             suppress_focus_loss_from_context_menu: false,
             context_menu: PopupMenuHandle::new(Vec::<PopupMenuEntry>::new()),
-            context_menu_actions: livesplit_gui::widgets::PopupMenuActionMap::new(),
+            context_menu_actions: PopupMenuActionMap::new(),
             context_menu_source: PopupSourceId::new(),
             initial_resize_sync_pending: true,
             pending_programmatic_resize: None,
@@ -212,8 +212,11 @@ mod tests {
     //! Saved/live language policy without constructing native hotkey resources.
     //! In-memory config is read only; each live publisher belongs to this fixture.
 
-    use super::*;
-    use crate::localization::{LiveLanguage, SUPPORTED_LANGUAGES, get_locale_opt, locale};
+    use crate::{
+        localization::{LiveLanguage, SUPPORTED_LANGUAGES, get_locale_opt, locale},
+        windows::main_window::*,
+    };
+    use std::iter;
 
     #[test]
     fn saved_selection_observes_automatic_once_and_never_uses_live_preview() {
@@ -256,7 +259,7 @@ mod tests {
     fn configured_language_stays_saved_across_live_previews_and_automatic_selection() {
         let mut live = LiveLanguage::new(Lang::Japanese);
         let reader = live.reader();
-        for selected in std::iter::once(None).chain(SUPPORTED_LANGUAGES.iter().copied().map(Some)) {
+        for selected in iter::once(None).chain(SUPPORTED_LANGUAGES.iter().copied().map(Some)) {
             let config: Config = match selected {
                 Some(lang) => {
                     serde_yaml::from_str(&format!("general:\n  lang: {}\n", locale(lang)))

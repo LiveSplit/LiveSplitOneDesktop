@@ -4,21 +4,28 @@
 //! native effects. Callers provide current logical dimensions, fonts and resolved
 //! appearance. Control paint retains request colors without reading preferences.
 
-use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style};
+use crate::{drawing, theme::FONT_FAMILIES};
+use skia_safe::{
+    Canvas, Color, Paint, Point, RRect, Rect, Size,
+    paint::{Cap, Join, Style},
+};
 
 #[cfg(test)]
 mod drawing_tests;
 
-use super::{
-    super::drawing::{
-        build_paragraph, draw_divider, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow,
-    },
-    ColorPickerPopup,
-    geometry::{ColorPickerGeometry, SLIDER_KNOB_RADIUS, slider_value_to_x},
-};
 use crate::{
     FontContext, GuiResult,
     color_model::{ColorValue, PREDEFINED_COLORS, hsv_to_rgb, rgb_to_hsv},
+    popup_runtime::{
+        color_picker::{
+            ColorPickerPopup,
+            geometry::{ColorPickerGeometry, SLIDER_KNOB_RADIUS, slider_value_to_x},
+        },
+        drawing::{
+            build_paragraph, draw_divider, draw_popup_border, draw_popup_panel_fill,
+            draw_popup_shadow,
+        },
+    },
     theme::Appearance,
 };
 
@@ -148,7 +155,7 @@ impl ColorPickerPopup {
             canvas,
             fonts,
             &geometry,
-            skia_safe::Size::new(width, height),
+            Size::new(width, height),
             appearance,
             caret_visible,
         );
@@ -168,7 +175,7 @@ impl ColorPickerPopup {
                 fonts,
                 mode.input_caption(index),
                 12.0,
-                crate::theme::FONT_FAMILIES,
+                FONT_FAMILIES,
                 colors.muted_text,
                 input_rect.width(),
             );
@@ -225,7 +232,7 @@ fn draw_checkerboard_oval(canvas: &Canvas, rect: Rect, cell_size: f32, light: Co
         None,
         true,
     );
-    crate::drawing::draw_checkerboard(canvas, rect, cell_size, light, dark);
+    drawing::draw_checkerboard(canvas, rect, cell_size, light, dark);
     canvas.restore_to_count(save_count);
 }
 
@@ -239,7 +246,7 @@ fn draw_checkerboard_rounded(
     let radius = rect.height() * 0.5;
     let save_count = canvas.save();
     canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), None, true);
-    crate::drawing::draw_checkerboard(canvas, rect, cell_size, light, dark);
+    drawing::draw_checkerboard(canvas, rect, cell_size, light, dark);
     canvas.restore_to_count(save_count);
 }
 
@@ -360,7 +367,7 @@ fn draw_linear_gradient_rect<const N: usize>(
     colors: &[Color; N],
     positions: Option<&[f32; N]>,
 ) {
-    crate::drawing::draw_linear_gradient_rect(canvas, rect, (start, end), colors, positions, true);
+    drawing::draw_linear_gradient_rect(canvas, rect, (start, end), colors, positions, true);
 }
 
 fn draw_linear_gradient_rounded<const N: usize>(
@@ -420,8 +427,8 @@ fn draw_mode_toggle_button(
     icon.set_anti_alias(true);
     icon.set_style(Style::Stroke);
     icon.set_stroke_width(1.5);
-    icon.set_stroke_cap(skia_safe::paint::Cap::Round);
-    icon.set_stroke_join(skia_safe::paint::Join::Round);
+    icon.set_stroke_cap(Cap::Round);
+    icon.set_stroke_join(Join::Round);
     icon.set_color(icon_color);
 
     let center_x = rect.center_x();

@@ -7,7 +7,7 @@
 use windows_sys::Win32::Foundation::HWND;
 use winit::window::Window;
 
-use super::super::win32::borrowed_window_handle;
+use crate::platform::win32::borrowed_window_handle;
 
 pub(crate) fn window_hwnd(window: &dyn Window) -> Option<HWND> {
     borrowed_window_handle(window).map(|handle| handle.as_raw() as HWND)

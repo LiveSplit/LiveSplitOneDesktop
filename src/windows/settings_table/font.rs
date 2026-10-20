@@ -6,7 +6,7 @@
 //! explicit options. Disabling the override preserves its selections, and fixed
 //! style/weight/stretch index mappings remain independent of the host.
 
-use super::{
+use crate::windows::settings_table::{
     DropdownHandle, Label, Lang, SettingsFont, SettingsFontStretch, SettingsFontStyle,
     SettingsFontWeight, ToggleHandle, Value, tr,
 };
@@ -206,7 +206,7 @@ const fn font_stretch_from_index(index: usize) -> Option<SettingsFontStretch> {
 mod tests {
     //! Host-independent family-choice contracts; no discovery, widgets or runtime.
 
-    use super::font_family_dropdown_items;
+    use crate::windows::settings_table::font::font_family_dropdown_items;
 
     #[test]
     fn supplied_families_are_sorted_and_deduplicated_with_existing_current_in_place() {

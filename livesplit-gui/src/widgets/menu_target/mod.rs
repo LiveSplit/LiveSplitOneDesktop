@@ -7,15 +7,16 @@
 //! accessibility/Enter activation retains an explicit request until a Frame supplies
 //! that owner. Nothing opens as a side effect of painting or pointer refresh.
 
+use crate::{FrameRequest, widgets::containers::geometry};
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Rect};
+use skia_safe::{Canvas, Paint, Point, Rect, paint as skia_safe_paint};
 use winit::{
     event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
     window::Window,
 };
 
-use super::{ButtonStyle, PopupMenuHandle, WidgetEvent};
+use crate::widgets::{ButtonStyle, PopupMenuHandle, WidgetEvent};
 use std::time::Instant;
 
 #[cfg(test)]
@@ -127,9 +128,8 @@ impl MenuTarget {
                 position,
                 window,
             } if matches!(button, MouseButton::Left | MouseButton::Right) => {
-                let hit = position.is_some_and(|point| {
-                    super::containers::geometry::rect_contains(self.rect, point, 0.0)
-                });
+                let hit =
+                    position.is_some_and(|point| geometry::rect_contains(self.rect, point, 0.0));
                 changed = self.focused != hit || self.focus_visible;
                 self.focused = hit;
                 self.focus_visible = false;
@@ -149,7 +149,7 @@ impl MenuTarget {
                 self.focus_visible = true;
                 activation = Some(MenuInvocation {
                     window: *window,
-                    position: skia_safe::Point::new(self.rect.left, self.rect.bottom),
+                    position: Point::new(self.rect.left, self.rect.bottom),
                     keyboard: true,
                 });
                 changed = true;
@@ -171,7 +171,7 @@ impl MenuTarget {
                 self.pending_open = None;
                 activation = Some(MenuInvocation {
                     window: *window,
-                    position: skia_safe::Point::new(self.rect.left, self.rect.bottom),
+                    position: Point::new(self.rect.left, self.rect.bottom),
                     keyboard: true,
                 });
             }
@@ -242,10 +242,10 @@ impl MenuTarget {
         if !self.focus_visible {
             return;
         }
-        let mut paint = skia_safe::Paint::default();
+        let mut paint = Paint::default();
         paint.set_color(self.style.colors.focused_border);
         paint.set_anti_alias(true);
-        paint.set_style(skia_safe::paint::Style::Stroke);
+        paint.set_style(skia_safe_paint::Style::Stroke);
         paint.set_stroke_width(self.style.focused_border_width);
         draw_round_rect_stroke(
             canvas,
@@ -260,6 +260,6 @@ impl MenuTarget {
     /// accessibility action. A redraw alone does not guarantee a Frame event;
     /// the deadline disappears after delivery and never animates an idle target.
     pub fn frame_request(&self) -> crate::FrameRequest {
-        crate::FrameRequest::deadline(self.pending_open)
+        FrameRequest::deadline(self.pending_open)
     }
 }

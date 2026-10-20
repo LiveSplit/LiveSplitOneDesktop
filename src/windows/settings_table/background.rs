@@ -5,7 +5,7 @@
 //! this module does not load files or own dialog workflows. Percentage parsing and
 //! color ordering deliberately preserve the serialized settings contract.
 
-use super::{
+use crate::windows::settings_table::{
     ColorValue, ImageCache, ImageId, ImageSelectButtonHandle, Label, Lang, SettingsBackgroundImage,
     SettingsColor, SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground,
     SettingsListGradient, tr,

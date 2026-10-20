@@ -7,12 +7,15 @@
 use skia_safe::Point;
 use winit::dpi::PhysicalPosition;
 
-use super::{
-    super::{PopupSourceId, PopupWindow, drawing::build_paragraph},
-    MenuPopup, MenuTooltipTarget, action_grid_button_rects, menu_entry_height,
-};
-use crate::widgets::{
-    PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
+use crate::{
+    popup_runtime::{
+        PopupSourceId, PopupWindow,
+        drawing::build_paragraph,
+        menu::{MenuPopup, MenuTooltipTarget, action_grid_button_rects, menu_entry_height},
+    },
+    widgets::{
+        PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
+    },
 };
 
 #[cfg(test)]

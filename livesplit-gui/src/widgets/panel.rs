@@ -7,7 +7,7 @@ pub use crate::style_model::{Insets, PanelStyle};
 
 use skia_safe::{Canvas, Paint, Point, Rect};
 
-use super::containers::geometry::rect_contains;
+use crate::widgets::containers::geometry::rect_contains;
 
 #[derive(Clone, Copy)]
 struct ScrollbarLayout {

@@ -3,12 +3,13 @@
 //! Fixtures supply fonts explicitly or select the fixed-row fallback; no native
 //! window, clipboard or runtime lookup participates in measurement or CPU painting.
 
-use super::*;
 use crate::{
+    popup_runtime::dropdown::*,
     theme::{Appearance, LiveAppearance},
     widgets::DropdownStyle,
 };
-use skia_safe::{AlphaType, ColorType, ImageInfo};
+use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
+use std::io;
 use winit::dpi::PhysicalPosition;
 
 // More than one viewport of rows exercises initial selection visibility. A narrow
@@ -93,7 +94,7 @@ fn omitted_fonts_preserve_fixed_rows_and_initial_selection_visibility() {
 
 #[test]
 fn supplied_fonts_align_wrapped_rows_initial_scroll_hit_testing_and_paint() -> GuiResult<()> {
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let mut popup = DropdownPopup::new(
         request("wrapped row words wrapped row words wrapped row words"),
         Some(fonts.clone()),
@@ -127,8 +128,8 @@ fn supplied_fonts_align_wrapped_rows_initial_scroll_hit_testing_and_paint() -> G
         None
     );
     let mut surface =
-        skia_safe::surfaces::raster_n32_premul((WIDTH as i32, metrics.viewport_height as i32))
-            .ok_or_else(|| std::io::Error::other("dropdown fixture surface allocation failed"))?;
+        surfaces::raster_n32_premul((WIDTH as i32, metrics.viewport_height as i32))
+            .ok_or_else(|| io::Error::other("dropdown fixture surface allocation failed"))?;
     popup.render(surface.canvas(), &fonts, WIDTH, metrics.viewport_height)?;
     assert_eq!(
         popup.scroll_offset,
@@ -139,8 +140,8 @@ fn supplied_fonts_align_wrapped_rows_initial_scroll_hit_testing_and_paint() -> G
 
 fn pixels(popup: &mut DropdownPopup, fonts: &FontContext) -> GuiResult<Vec<u8>> {
     let height = popup.popup_height() as i32;
-    let mut surface = skia_safe::surfaces::raster_n32_premul((WIDTH as i32, height))
-        .ok_or_else(|| std::io::Error::other("dropdown paint fixture allocation failed"))?;
+    let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height))
+        .ok_or_else(|| io::Error::other("dropdown paint fixture allocation failed"))?;
     popup.render(surface.canvas(), fonts, WIDTH, height as f32)?;
     let info = ImageInfo::new(
         (WIDTH as i32, height),
@@ -154,14 +155,14 @@ fn pixels(popup: &mut DropdownPopup, fonts: &FontContext) -> GuiResult<Vec<u8>> 
         .canvas()
         .read_pixels(&info, &mut pixels, row_bytes, (0, 0))
     {
-        return Err(std::io::Error::other("dropdown paint fixture readback failed").into());
+        return Err(io::Error::other("dropdown paint fixture readback failed").into());
     }
     Ok(pixels)
 }
 
 #[test]
 fn live_scrollbar_appearance_preserves_captured_rows_selection_and_dragging() -> GuiResult<()> {
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let reader = owner.reader();
     let mut popup = DropdownPopup::new(request("fixture.row"), Some(fonts.clone()), reader.clone());

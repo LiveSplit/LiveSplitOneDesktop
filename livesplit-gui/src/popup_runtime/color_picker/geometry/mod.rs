@@ -4,12 +4,12 @@
 //! publication and canvas painting remain elsewhere; callers use the same latest
 //! dimensions for rendering and event routing, including the requested preview width.
 
-use super::{
-    super::geometry::rect_contains,
-    input_model::{ColorPickerMode, HUE_DEGREES},
-};
 use crate::{
     color_model::{ColorValue, PREDEFINED_COLORS, hsv_to_rgb, rgb_to_hsv},
+    popup_runtime::{
+        color_picker::input_model::{ColorPickerMode, HUE_DEGREES},
+        geometry::rect_contains,
+    },
     widgets::ColorPickerStyle,
 };
 use skia_safe::{Point, Rect};

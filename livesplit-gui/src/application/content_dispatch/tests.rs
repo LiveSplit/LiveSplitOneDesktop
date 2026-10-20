@@ -3,12 +3,16 @@
 //! A borrowed adapter records its actual release; application commands can then
 //! remove that content. No native window, global state, surface or GPU is used.
 
-use super::*;
-use crate::{FontContext, FrameRequest, GuiResult, ImeCursorArea};
+use crate::{
+    FontContext, FrameRequest, GuiResult, ImeCursorArea, PopupResult, PopupSourceId, PopupValue,
+    application::{WindowDefinition, content_dispatch::*},
+    widgets::RenderState,
+};
 use accesskit::{Action, NodeId, TreeId};
 use skia_safe::Canvas;
 use std::cell::Cell;
 use winit::{
+    cursor::CursorIcon,
     dpi::LogicalSize,
     window::{Theme, Window},
 };
@@ -33,7 +37,7 @@ impl WindowPresentation for Content {
         _: &FontContext,
         _: f32,
         _: f32,
-        _: crate::widgets::RenderState,
+        _: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         Ok(None)
     }
@@ -68,7 +72,7 @@ impl WindowPresentation for Borrowed<'_> {
         fonts: &FontContext,
         width: f32,
         height: f32,
-        state: crate::widgets::RenderState,
+        state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.content.render(canvas, fonts, width, height, state)
     }
@@ -153,7 +157,7 @@ impl Application for App {
         }
         update.needs_redraw
     }
-    fn windows(&self) -> Vec<super::super::WindowDefinition> {
+    fn windows(&self) -> Vec<WindowDefinition> {
         Vec::new()
     }
     fn take_global_redraw_request(&mut self) -> bool {
@@ -183,7 +187,7 @@ fn deliver(app: &mut App, key: WindowKey, input: Input) -> bool {
         Input::Popup => dispatch_popup_result(
             app,
             key,
-            &crate::PopupResult::new(crate::PopupSourceId::new(), crate::PopupValue::Menu(0)),
+            &PopupResult::new(PopupSourceId::new(), PopupValue::Menu(0)),
         ),
         Input::Accessibility => dispatch_accessibility_action(
             app,
@@ -222,10 +226,7 @@ fn missing_content_never_consumes_another_windows_command_or_requests_redraw() {
         assert!(!ime_allowed(&app, MISSING));
         assert!(ime_allowed(&app, OWNER));
         assert!(ime_cursor_area(&app, MISSING).is_none());
-        assert_eq!(
-            cursor_icon(&app, MISSING),
-            winit::cursor::CursorIcon::Default
-        );
+        assert_eq!(cursor_icon(&app, MISSING), CursorIcon::Default);
         let request = frame_request(&app, MISSING);
         let idle = FrameRequest::default();
         assert_eq!(request.animation, idle.animation);

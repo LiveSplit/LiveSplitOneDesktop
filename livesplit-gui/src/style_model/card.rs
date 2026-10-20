@@ -6,7 +6,7 @@
 
 use skia_safe::Point;
 
-use super::Insets;
+use crate::style_model::Insets;
 
 #[derive(Clone)]
 pub struct CardStyle {

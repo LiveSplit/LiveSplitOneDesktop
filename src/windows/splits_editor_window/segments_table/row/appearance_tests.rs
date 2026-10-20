@@ -13,7 +13,7 @@ use crate::{
             segment_row_input_handles_from_values,
         },
         segments_table::{
-            SegmentsTableRowData, TableRowInputs,
+            SegmentIconMenuHandles, SegmentsTableRowData, TableRowInputs,
             appearance_tests::{draw, layout, rasterize},
             row::SegmentsTableRowWidget,
         },
@@ -24,7 +24,7 @@ use livesplit_core::{
     Lang, Run, RunEditor, Segment, run::editor::SelectionState, settings::ImageCache,
 };
 use livesplit_gui::{
-    FontContext, PopupSourceId,
+    FontContext, PopupCommandQueue, PopupSourceId,
     drawing::draw_vertical_gradient_rect,
     skia_safe::{Color, FontMgr, Paint, Point, Rect},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
@@ -62,8 +62,8 @@ fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<Seg
         false,
         selected,
         TableRowInputs::Segment(inputs),
-        super::super::SegmentIconMenuHandles {
-            popups: livesplit_gui::PopupCommandQueue::new().producer(),
+        SegmentIconMenuHandles {
+            popups: PopupCommandQueue::new().producer(),
             menu: PopupMenuHandle::new(Vec::new()),
             source: PopupSourceId::new(),
             row: Rc::new(RefCell::new(None)),

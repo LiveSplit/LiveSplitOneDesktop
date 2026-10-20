@@ -10,7 +10,7 @@ use winit::{
     window::{Window, WindowAttributes},
 };
 
-use super::super::win32::WindowHandle as PopupHandle;
+use crate::platform::win32::WindowHandle as PopupHandle;
 
 /// Preserve configure-driven mapping rather than Windows' explicit-show policy.
 pub(crate) fn popup_initially_visible() -> bool {
@@ -83,7 +83,7 @@ fn hide_x11_popup(handle: RawWindowHandle, hide: impl FnOnce()) {
 #[cfg(test)]
 mod tests {
     //! The close barrier is X11-specific; fake tokens never reach native APIs.
-    use super::*;
+    use crate::platform::portable::popup::*;
     use std::{cell::Cell, num::NonZeroU32, ptr::NonNull};
     use winit::raw_window_handle::{
         AppKitWindowHandle, WaylandWindowHandle, XcbWindowHandle, XlibWindowHandle,

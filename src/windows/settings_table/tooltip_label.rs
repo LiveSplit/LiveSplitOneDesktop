@@ -3,8 +3,12 @@
 //! Row builders select content and localized text; the toolkit owns tooltip
 //! behavior. Both variants borrow caller fonts and stay on the UI thread.
 
-use super::*;
-use livesplit_gui::FrameRequest;
+use crate::windows::settings_table::*;
+use livesplit_gui::{
+    FrameRequest,
+    accesskit::NodeId,
+    widgets::{FlexProperties, WidgetMeasure},
+};
 
 pub enum TooltipLabel<Message> {
     Plain(Align<Message>),
@@ -19,7 +23,7 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         }
     }
 
-    fn flex_properties(&self) -> livesplit_gui::widgets::FlexProperties {
+    fn flex_properties(&self) -> FlexProperties {
         match self {
             Self::Plain(widget) => widget.flex_properties(),
             Self::WithTooltip(widget) => widget.flex_properties(),
@@ -30,7 +34,7 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         match self {
             Self::Plain(widget) => widget.append_accessibility(builder, path, nodes),
@@ -91,11 +95,7 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         }
     }
 
-    fn measure(
-        &mut self,
-        fonts: &FontContext,
-        available_width: f32,
-    ) -> GuiResult<livesplit_gui::widgets::WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
         match self {
             Self::Plain(widget) => widget.measure(fonts, available_width),
             Self::WithTooltip(widget) => widget.measure(fonts, available_width),

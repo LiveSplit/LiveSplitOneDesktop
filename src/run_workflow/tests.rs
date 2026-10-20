@@ -3,7 +3,7 @@
 //! Each inspection receives a caller-owned snapshot, including changes made while
 //! a question or save was active. Effects are observed, never executed here.
 
-use super::*;
+use crate::run_workflow::*;
 
 fn inspect(mut step: WorkflowStep, state: MainWindowDialogState) -> WorkflowStep {
     loop {

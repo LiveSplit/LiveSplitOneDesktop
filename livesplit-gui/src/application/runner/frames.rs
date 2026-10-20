@@ -6,13 +6,14 @@
 
 use crate::{
     application::{content_dispatch, frame_clock::FrameClock},
-    widgets::WidgetEvent,
+    popup_runtime::PopupPaintInputs,
+    widgets::{RenderState, WidgetEvent},
 };
 
 use std::time::Instant;
 use winit::{dpi::LogicalSize, window::WindowId};
 
-use super::super::{Application, GuiResult, Runner, WindowKey};
+use crate::application::{Application, GuiResult, Runner, WindowKey};
 
 impl<A: Application> Runner<A> {
     pub(crate) fn request_window_redraw(&self, key: WindowKey) {
@@ -88,7 +89,7 @@ impl<A: Application> Runner<A> {
                 &fonts,
                 width,
                 height,
-                crate::widgets::RenderState {
+                RenderState {
                     caret_visible,
                     pointer_position,
                 },
@@ -169,7 +170,7 @@ impl<A: Application> Runner<A> {
                         width,
                         height,
                         caret_visible,
-                        crate::popup_runtime::PopupPaintInputs {
+                        PopupPaintInputs {
                             appearance: self.appearance.get(),
                             text_input_menu_labels: &self.text_input_menu_labels,
                         },

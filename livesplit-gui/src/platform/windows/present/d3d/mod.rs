@@ -4,7 +4,12 @@
 //! This shares Skia's glyph/texture caches and avoids creating a D3D device for
 //! each short-lived popup. There is no GPU readback in the presentation path.
 
-use crate::{GuiResult, render_primitives::size::validate_size, wake::WakeHandle};
+use crate::{
+    GuiResult,
+    platform::windows::present::{frame_wait::FrameWaiter, styles},
+    render_primitives::size::validate_size,
+    wake::WakeHandle,
+};
 use skia_safe::{
     Canvas, ColorType, Surface,
     gpu::{
@@ -167,7 +172,7 @@ impl Device {
 }
 
 pub(crate) struct Presenter {
-    frame_waiter: Option<super::frame_wait::FrameWaiter>,
+    frame_waiter: Option<FrameWaiter>,
     frame_acquired: bool,
     // Release wrapped surfaces before their swap chain, shared context and HWND.
     surfaces: Vec<(Surface, BackendRenderTarget)>,
@@ -229,7 +234,7 @@ impl Presenter {
         unsafe {
             swap_chain.SetMaximumFrameLatency(1)?;
         }
-        let frame_waiter = super::frame_wait::FrameWaiter::new(
+        let frame_waiter = FrameWaiter::new(
             // SAFETY: This UI-thread-owned swap chain stays live for the call.
             // FrameWaiter takes ownership of the returned waitable handle.
             unsafe { swap_chain.GetFrameLatencyWaitableObject() },
@@ -255,7 +260,7 @@ impl Presenter {
             size,
         };
         presenter.wrap_buffers()?;
-        super::styles::set_gpu_composition_style(presenter.window.as_ref())?;
+        styles::set_gpu_composition_style(presenter.window.as_ref())?;
         Ok(presenter)
     }
 
@@ -355,7 +360,7 @@ impl Presenter {
             ..
         } = self;
         frame_admission::present(frame_acquired, || {
-            super::styles::set_gpu_composition_style(window.as_ref())?;
+            styles::set_gpu_composition_style(window.as_ref())?;
             // SAFETY: The presenter owns this live swap-chain COM reference;
             // buffer wrapping and resizing use the same UI thread.
             let index = unsafe { swap_chain.GetCurrentBackBufferIndex() } as usize;

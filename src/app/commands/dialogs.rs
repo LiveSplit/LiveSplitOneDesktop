@@ -3,8 +3,8 @@
 //! effects. Close a message dialog before following its response, preserving the
 //! cleaning state only for an explicit response rather than manual dismissal.
 
-use super::super::LiveSplitOne;
 use crate::{
+    app::LiveSplitOne,
     localization,
     window_commands::{
         DialogContinuation, MessageDialogCommand, MessageDialogKind, TextPromptCommand,

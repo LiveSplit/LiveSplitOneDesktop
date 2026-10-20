@@ -4,6 +4,7 @@
 //! application can display them before returning from a failed workflow step.
 
 use crate::window_commands::{MainWindowCommand, MessageDialogKind};
+use std::fmt::Display;
 
 /// Cancellation is `Ok(false)`; an I/O failure carries the already-localized
 /// title and the underlying diagnostic. Neither result requires another UI event.
@@ -15,7 +16,7 @@ pub struct FileActionError {
 }
 
 impl FileActionError {
-    pub fn new(title: &str, error: impl std::fmt::Display) -> Self {
+    pub fn new(title: &str, error: impl Display) -> Self {
         Self {
             title: title.to_owned(),
             description: error.to_string(),
@@ -52,20 +53,23 @@ mod tests {
     //! Failure delivery uses a real failing write without native windows, hotkeys
     //! or user configuration. The reporting callback stands in for owned dialogs.
 
-    use super::*;
-    use crate::localization::{self, Label, SUPPORTED_LANGUAGES};
+    use crate::{
+        localization::{self, Label, SUPPORTED_LANGUAGES},
+        windows::main_window::file_action::*,
+    };
+    use std::{env, fs};
 
     #[test]
     fn failed_save_reports_before_the_workflow_stops_and_cannot_leak_into_a_later_action() {
         // The test executable is a regular file, so appending a child path fails
         // on every supported platform without permissions or a writable fixture.
-        let path = std::env::current_exe()
+        let path = env::current_exe()
             .expect("the test harness has an executable path")
             .join("unwritable-splits.lss");
         for &lang in SUPPORTED_LANGUAGES {
             for label in [Label::SaveSplitsFailedTitle, Label::SaveLayoutFailedTitle] {
                 let title = localization::resolve(label, lang);
-                let error = std::fs::write(&path, b"fixture")
+                let error = fs::write(&path, b"fixture")
                     .expect_err("a regular executable cannot contain a child file");
                 let diagnostic = error.to_string();
                 let mut delivered = Vec::new();

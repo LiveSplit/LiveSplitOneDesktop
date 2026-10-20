@@ -11,7 +11,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
 };
 
-use super::*;
+use crate::application::window_registry::storage::*;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Key {

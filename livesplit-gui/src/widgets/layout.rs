@@ -1,6 +1,6 @@
 use skia_safe::{Point, Rect};
 
-use super::WidgetMeasure;
+use crate::widgets::WidgetMeasure;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StackItem {

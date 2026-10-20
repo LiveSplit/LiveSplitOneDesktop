@@ -12,6 +12,7 @@ use accesskit_xplat::{
 };
 use std::{
     collections::HashMap,
+    mem,
     sync::{Arc, Mutex},
 };
 use winit::{
@@ -20,7 +21,7 @@ use winit::{
     window::{Window, WindowId},
 };
 
-use super::WindowKey;
+use crate::application::WindowKey;
 
 pub(crate) struct AccessibilityWindowState {
     pub(crate) adapter: AccessKitAdapter,
@@ -48,7 +49,7 @@ impl AccessibilityEventQueue {
         // Winit 0.31 coalesces wakes, so a wake must consume every queued
         // payload. Release the lock before dispatch: callbacks can enqueue more
         // work, which must remain available for the next wake without deadlock.
-        std::mem::take(&mut *self.pending.lock().unwrap())
+        mem::take(&mut *self.pending.lock().unwrap())
     }
 }
 

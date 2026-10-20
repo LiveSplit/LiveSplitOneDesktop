@@ -4,7 +4,7 @@
 //! own fonts and local publishers, never create native windows or publish global
 //! preferences, and keep inner feature appearance separate from the outer shell.
 
-use livesplit_gui::WindowPresentation;
+use livesplit_gui::{WindowPresentation, accesskit::Rect as AccesskitRect, widgets::ButtonStyle};
 
 use crate::{
     localization::{Label, LiveLanguage, resolve},
@@ -125,7 +125,7 @@ pub fn tree(root: &impl Widget<SplitsEditorAction>) -> AccessibilityTreeState {
     builder.finish(nodes)
 }
 
-fn button(tree: &TreeUpdate, label: Label, lang: Lang) -> (NodeId, livesplit_gui::accesskit::Rect) {
+fn button(tree: &TreeUpdate, label: Label, lang: Lang) -> (NodeId, AccesskitRect) {
     tree.nodes
         .iter()
         .find_map(|(id, node)| {
@@ -162,13 +162,13 @@ fn assert_background(pixels: &[u8], appearance: Appearance) {
 /// Row footers keep intrinsic widths; fixed rails wrap labels within their width.
 /// Both policies compare the supplied style's measured height and all paint.
 pub enum ButtonReference {
-    Measured(livesplit_gui::widgets::ButtonStyle),
-    Stretched(livesplit_gui::widgets::ButtonStyle),
+    Measured(ButtonStyle),
+    Stretched(ButtonStyle),
 }
 
 pub fn assert_button_paint(
     pixels: &[u8],
-    bounds: livesplit_gui::accesskit::Rect,
+    bounds: AccesskitRect,
     action: SplitsEditorAction,
     appearance: Appearance,
     enabled: bool,

@@ -8,19 +8,21 @@
 
 use crate::FontContext;
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Rect};
+use skia_safe::{Canvas, Paint, Rect, paint};
 use winit::cursor::CursorIcon;
 
-use super::{
-    child_dispatch::{self, ChildEventRouter},
-    geometry::inset_rect,
-    table_layout::{TableLayoutCache, compute_table_layout, measure_table_row_heights},
-};
 use crate::{
     AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_rect_stroke,
     style_model::TableStyle,
-    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        containers::{
+            child_dispatch::{self, ChildEventRouter},
+            geometry::inset_rect,
+            table_layout::{TableLayoutCache, compute_table_layout, measure_table_row_heights},
+        },
+    },
 };
 
 pub struct Table<Message> {
@@ -145,7 +147,7 @@ impl<Message> Widget<Message> for Table<Message> {
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         for (row_index, row_rect) in self.layout_cache.row_rects().iter().enumerate() {
-            let mut fill = skia_safe::Paint::default();
+            let mut fill = Paint::default();
             fill.set_anti_alias(true);
             fill.set_color(if row_index % 2 == 0 {
                 self.style.odd_fill
@@ -159,9 +161,9 @@ impl<Message> Widget<Message> for Table<Message> {
             child.draw(canvas, fonts, caret_visible)?;
         }
 
-        let mut border = skia_safe::Paint::default();
+        let mut border = Paint::default();
         border.set_anti_alias(true);
-        border.set_style(skia_safe::paint::Style::Stroke);
+        border.set_style(paint::Style::Stroke);
         border.set_stroke_width(self.style.border_width);
         border.set_color(self.style.border);
         draw_rect_stroke(canvas, self.rect, self.style.border_width, &border);

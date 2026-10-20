@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use super::*;
+use crate::application::runner::popup_hierarchy::*;
 
 mod coordination;
 

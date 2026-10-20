@@ -6,22 +6,28 @@
 //! on process-current preferences. This module does not edit text or
 //! manage native focus, and pointer positions must be popup-local logical units.
 
-use crate::FontContext;
+use crate::{
+    FontContext, PopupValue, text_input::TextInputContextMenuAction,
+    widgets::PopupMenuInitialSelection,
+};
 use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
+    dpi::LogicalSize,
     event::{ElementState, KeyEvent, MouseButton},
     keyboard::{Key, NamedKey},
 };
 
-use super::{
-    PopupUpdate,
-    content::{PopupContent, PopupPaintInputs},
-    drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
-    geometry::rect_contains,
-};
 use crate::{
-    GuiResult, text_input::TextInputContextMenuLabels, theme,
+    GuiResult,
+    popup_runtime::{
+        PopupUpdate,
+        content::{PopupContent, PopupPaintInputs},
+        drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+        geometry::rect_contains,
+    },
+    text_input::TextInputContextMenuLabels,
+    theme,
     widgets::TextInputContextMenuPopupRequest,
 };
 
@@ -32,8 +38,8 @@ pub(crate) struct TextInputContextMenuPopup {
 }
 
 impl PopupContent for TextInputContextMenuPopup {
-    fn logical_size(&self) -> winit::dpi::LogicalSize<f64> {
-        winit::dpi::LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
+    fn logical_size(&self) -> LogicalSize<f64> {
+        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
 
     fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
@@ -63,7 +69,7 @@ impl PopupContent for TextInputContextMenuPopup {
                     .filter(|item| item.enabled)
                 {
                     return PopupUpdate::close_with_owner_redraw()
-                        .with_result(crate::PopupValue::TextInput(item.action));
+                        .with_result(PopupValue::TextInput(item.action));
                 }
                 return PopupUpdate::none();
             }
@@ -117,7 +123,7 @@ impl TextInputContextMenuPopup {
     pub(crate) fn new(request: TextInputContextMenuPopupRequest) -> Self {
         let select_first = matches!(
             request.initial_selection,
-            crate::widgets::PopupMenuInitialSelection::FirstSelectable
+            PopupMenuInitialSelection::FirstSelectable
         );
         let mut popup = Self {
             request,
@@ -165,8 +171,7 @@ impl TextInputContextMenuPopup {
             return PopupUpdate::close();
         }
 
-        PopupUpdate::close_with_owner_redraw()
-            .with_result(crate::PopupValue::TextInput(item.action))
+        PopupUpdate::close_with_owner_redraw().with_result(PopupValue::TextInput(item.action))
     }
 
     pub(crate) fn render(
@@ -243,23 +248,23 @@ impl TextInputContextMenuPopup {
     fn items(&self) -> [TextInputContextMenuItem; 5] {
         [
             TextInputContextMenuItem {
-                action: crate::text_input::TextInputContextMenuAction::Cut,
+                action: TextInputContextMenuAction::Cut,
                 enabled: self.request.state.can_cut,
             },
             TextInputContextMenuItem {
-                action: crate::text_input::TextInputContextMenuAction::Copy,
+                action: TextInputContextMenuAction::Copy,
                 enabled: self.request.state.can_copy,
             },
             TextInputContextMenuItem {
-                action: crate::text_input::TextInputContextMenuAction::Paste,
+                action: TextInputContextMenuAction::Paste,
                 enabled: self.request.state.can_paste,
             },
             TextInputContextMenuItem {
-                action: crate::text_input::TextInputContextMenuAction::Delete,
+                action: TextInputContextMenuAction::Delete,
                 enabled: self.request.state.can_delete,
             },
             TextInputContextMenuItem {
-                action: crate::text_input::TextInputContextMenuAction::SelectAll,
+                action: TextInputContextMenuAction::SelectAll,
                 enabled: self.request.state.can_select_all,
             },
         ]
@@ -282,7 +287,7 @@ impl TextInputContextMenuPopup {
 
 #[derive(Clone)]
 struct TextInputContextMenuItem {
-    action: crate::text_input::TextInputContextMenuAction,
+    action: TextInputContextMenuAction,
     enabled: bool,
 }
 

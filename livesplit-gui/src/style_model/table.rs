@@ -4,7 +4,7 @@
 //! depending on the widget that uses the layout engine. It owns no palette selection,
 //! rendering or layout behavior; callers supply styles and preserve field semantics.
 
-use super::Insets;
+use crate::style_model::Insets;
 
 #[derive(Clone)]
 pub struct TableStyle {

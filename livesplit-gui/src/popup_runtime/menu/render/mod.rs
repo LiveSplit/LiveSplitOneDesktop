@@ -6,20 +6,18 @@
 //! construction; this module retains the explicit antialias choice for toggle seams.
 
 use crate::FontContext;
-use skia_safe::{Canvas, Color, Paint, Point, Rect, paint::Style};
+use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style};
 
 #[cfg(test)]
 mod tests;
 
-use super::{
-    super::drawing::{
-        build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow,
-    },
-    MenuPopup, MenuToggleSide, action_grid_button_rects, menu_toggle_rect,
-};
 use crate::{
     GuiResult,
     drawing::{draw_vertical_gradient_rect, draw_vertical_gradient_rect_with_anti_alias},
+    popup_runtime::{
+        drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+        menu::{MenuPopup, MenuToggleSide, action_grid_button_rects, menu_toggle_rect},
+    },
     theme,
     widgets::{
         ButtonProps, ButtonStyle, ButtonVisualState, IconDefinition, IconStyle, IconWidget,
@@ -336,7 +334,7 @@ fn draw_menu_toggle(
     );
     let border_radius = style.border_radius;
     let border_width = style.border_width;
-    let outer_rrect = skia_safe::RRect::new_rect_xy(rect, border_radius, border_radius);
+    let outer_rrect = RRect::new_rect_xy(rect, border_radius, border_radius);
 
     let save_count = canvas.save();
     canvas.clip_rrect(outer_rrect, None, true);
@@ -496,9 +494,11 @@ fn draw_menu_button_grid(
 #[cfg(test)]
 mod drawing_tests {
     //! Raster baselines for ordinary rows and the explicit toggle antialias policy.
+    use crate::drawing::tests;
+    use std::io;
     #[test]
-    fn vertical_gradient_matches_raster_baseline() -> std::io::Result<()> {
-        crate::drawing::tests::assert_gradient_pixels(
+    fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
+        tests::assert_gradient_pixels(
             |canvas, rect, top, bottom, _| {
                 super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
             },
@@ -507,9 +507,9 @@ mod drawing_tests {
     }
 
     #[test]
-    fn explicit_antialias_gradient_matches_raster_baseline() -> std::io::Result<()> {
+    fn explicit_antialias_gradient_matches_raster_baseline() -> io::Result<()> {
         for anti_alias in [true, false] {
-            crate::drawing::tests::assert_gradient_pixels(
+            tests::assert_gradient_pixels(
                 super::draw_vertical_gradient_rect_with_anti_alias,
                 anti_alias,
             )?;

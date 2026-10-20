@@ -14,11 +14,13 @@ use crate::FontContext;
 use skia_safe::Rect;
 use taffy::prelude::{AvailableSpace, Display, FromLength, Style, TaffyTree, auto, length, zero};
 
-use super::{child_measurement::ChildMeasurement, layout_cache::LayoutCache};
 use crate::{
     GuiResult,
     style_model::TableStyle,
-    widgets::{Insets, Widget},
+    widgets::{
+        Insets, Widget,
+        containers::{child_measurement::ChildMeasurement, layout_cache::LayoutCache},
+    },
 };
 
 #[derive(Default)]

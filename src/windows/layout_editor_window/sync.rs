@@ -5,18 +5,20 @@
 //! so value-only changes keep the current settings controls and focus.
 
 use livesplit_core::{
-    layout::editor::State as LayoutEditorState,
+    layout::editor::{ButtonsState, State as LayoutEditorState},
     settings::{SettingsDescription, Value},
 };
 use livesplit_gui::widgets::SelectableListItem;
 
-use super::{
-    LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult, SettingsTab,
-    menu::build_add_component_menu_entries,
-};
-use crate::windows::settings_table::{
-    SettingsPanelAppearance, SettingsPanelMessages, SettingsPanelSignature, SettingsUiContext,
-    build_settings_panel, settings_panel_signature,
+use crate::windows::{
+    layout_editor_window::{
+        LayoutEditorAction, LayoutEditorCommand, LayoutEditorWindow, SettingsSyncResult,
+        SettingsTab, menu::build_add_component_menu_entries,
+    },
+    settings_table::{
+        SettingsPanelAppearance, SettingsPanelMessages, SettingsPanelSignature, SettingsUiContext,
+        build_settings_panel, settings_panel_signature,
+    },
 };
 
 impl LayoutEditorWindow {
@@ -84,7 +86,7 @@ impl LayoutEditorWindow {
         );
     }
 
-    fn sync_action_buttons(&self, buttons: &livesplit_core::layout::editor::ButtonsState) {
+    fn sync_action_buttons(&self, buttons: &ButtonsState) {
         let _ = self.action_buttons.remove.set(buttons.can_remove);
         let _ = self.action_buttons.duplicate.set(buttons.can_duplicate);
         let _ = self.action_buttons.move_up.set(buttons.can_move_up);

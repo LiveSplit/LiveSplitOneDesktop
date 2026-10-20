@@ -1,8 +1,15 @@
 //! Native presentation integration checks; pure primitives have their own tests.
 //!
 //! Cases here use real Windows resources and retain their explicit desktop opt-in.
-use super::{super::window_hwnd, *};
-use std::io;
+use crate::{
+    application::tests,
+    platform::windows::present::{context::*, window_hwnd},
+};
+use std::{
+    cell::Cell,
+    io, thread,
+    time::{Duration, Instant},
+};
 
 #[cfg(target_os = "windows")]
 mod native_teardown;
@@ -67,11 +74,11 @@ fn windows_presentation_lifecycle() {
 
     struct Smoke {
         context: RenderContext,
-        complete: Rc<std::cell::Cell<bool>>,
+        complete: Rc<Cell<bool>>,
     }
     impl ApplicationHandler for Smoke {
         fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-            crate::application::tests::assert_frame_pacing(&self.context, event_loop, true);
+            tests::assert_frame_pacing(&self.context, event_loop, true);
             let mut windows = Vec::new();
             for transparent in [false, true] {
                 let attributes = WindowAttributes::default()
@@ -165,7 +172,7 @@ fn windows_presentation_lifecycle() {
                 self.context.gpu.is_none(),
                 "software preference created a GPU device"
             );
-            crate::application::tests::assert_frame_pacing(&self.context, event_loop, false);
+            tests::assert_frame_pacing(&self.context, event_loop, false);
             for transparent in [false, true] {
                 let attributes = WindowAttributes::default()
                     .with_visible(false)
@@ -214,7 +221,7 @@ fn windows_presentation_lifecycle() {
     );
     // The new event loop owns its handler. Share only the completion flag so
     // returning without exercising the lifecycle cannot silently pass the test.
-    let complete = Rc::new(std::cell::Cell::new(false));
+    let complete = Rc::new(Cell::new(false));
     let smoke = Smoke {
         context,
         complete: complete.clone(),
@@ -229,13 +236,10 @@ impl Presenter {
         // Tests have no running app event loop to receive the frame-ready wake.
         // Production never sleeps here: it returns to winit until the worker's
         // single notification arrives. Bound this oracle so regressions fail.
-        let timeout = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let timeout = Instant::now() + Duration::from_secs(2);
         while !self.frame_ready()? {
-            assert!(
-                std::time::Instant::now() < timeout,
-                "DXGI frame admission stalled"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(1));
+            assert!(Instant::now() < timeout, "DXGI frame admission stalled");
+            thread::sleep(Duration::from_millis(1));
         }
         self.render(draw)
     }

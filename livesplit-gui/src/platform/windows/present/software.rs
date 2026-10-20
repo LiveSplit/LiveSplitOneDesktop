@@ -3,17 +3,21 @@
 //!
 //! The facade chooses fallback; callers retain the UI-thread window and release
 //! borrowed pixel memory before presentation, resize or native resource teardown.
-use super::{
-    bitmap::{WindowBitmap, present_layered_window},
-    compositor_clock::CompositorClock,
+use crate::{
+    GuiResult,
+    platform::windows::present::{
+        bitmap::{WindowBitmap, present_layered_window},
+        compositor_clock::CompositorClock,
+        styles::SoftwareWindowStyle,
+    },
+    render_primitives::raster,
 };
-use crate::{GuiResult, render_primitives::raster};
 use skia_safe::Canvas;
 use std::{io, rc::Rc};
 use winit::window::Window;
 
 pub(crate) struct Presenter {
-    _style: super::styles::SoftwareWindowStyle,
+    _style: SoftwareWindowStyle,
     bitmap: Option<WindowBitmap>,
     window: Rc<dyn Window>,
     transparent: bool,
@@ -28,7 +32,7 @@ impl Presenter {
         transparent: bool,
         clock: Option<Rc<CompositorClock>>,
     ) -> GuiResult<Self> {
-        let style = super::styles::SoftwareWindowStyle::new(window.clone(), transparent)?;
+        let style = SoftwareWindowStyle::new(window.clone(), transparent)?;
         Ok(Self {
             _style: style,
             bitmap: None,

@@ -4,10 +4,12 @@
 //! style replacement. Fixtures own CPU fonts/surfaces, publish no global preferences and
 //! create no native windows. Accessibility and native event policy are not covered here.
 
-use super::*;
-use crate::{FrameRequest, theme::Appearance};
+use crate::{FrameRequest, theme::Appearance, widgets::segmented_control::*};
 use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
-use winit::keyboard::{KeyLocation, NativeKeyCode, PhysicalKey};
+use winit::{
+    event::KeyEvent,
+    keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+};
 
 // Bounded logical-pixel viewport and fractional control bounds expose clipping,
 // lower-border and segment-division differences without depending on a display.
@@ -88,8 +90,8 @@ fn assert_same(
     );
 }
 
-fn key(named: NamedKey) -> winit::event::KeyEvent {
-    winit::event::KeyEvent {
+fn key(named: NamedKey) -> KeyEvent {
+    KeyEvent {
         physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
         logical_key: Key::Named(named),
         text: None,

@@ -13,7 +13,7 @@ use crate::windows::splits_editor_window::{
     style::auto_splitter_setting_section_style,
 };
 use livesplit_gui::{
-    FontContext,
+    FontContext, PopupCommandQueue,
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
     theme::{Appearance, FONT_SIZE_BODY, FONT_SIZE_CONTROL, FONT_SIZE_MENU, FONT_SIZE_TEXT_BOX},
     widgets::{Column, Insets, Padding, RenderState, TextBlockStyle, TextBlockWidget, Widget},
@@ -61,7 +61,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             AUTHORED,
             Some("module.help"),
             appearance,
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         let mut reference = Column::new().push(TextBlockWidget::new(
             AUTHORED,
@@ -83,7 +83,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
                 None,
                 level,
                 appearance,
-                &livesplit_gui::PopupCommandQueue::new().producer(),
+                &PopupCommandQueue::new().producer(),
             );
             let mut reference = Padding::new(
                 Insets {

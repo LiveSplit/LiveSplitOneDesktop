@@ -5,7 +5,7 @@
 //! all Skia, DXGI and window operations stay on the event-loop thread.
 use crate::{GuiResult, wake::WakeHandle};
 use std::{
-    io,
+    io, mem,
     sync::{Arc, Condvar, Mutex},
     thread::{self, JoinHandle},
 };
@@ -105,7 +105,7 @@ impl FrameWaiter {
         if state.failed {
             return Err(io::Error::other("DXGI frame-ready wait failed").into());
         }
-        if std::mem::take(&mut state.ready) {
+        if mem::take(&mut state.ready) {
             return Ok(true);
         }
         if state.waiting {
@@ -142,9 +142,9 @@ impl Drop for FrameWaiter {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        super::worker_tests::{SHUTDOWN_TIMEOUT, WorkerExit},
-        *,
+    use crate::platform::windows::present::{
+        frame_wait::*,
+        worker_tests::{SHUTDOWN_TIMEOUT, WorkerExit},
     };
     use std::{
         sync::{OnceLock, Weak, mpsc},

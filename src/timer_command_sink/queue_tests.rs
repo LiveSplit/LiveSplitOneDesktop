@@ -4,9 +4,13 @@
 //! references avoid queue/callback cycles; every observer checks lock release
 //! before draining, and scoped threads keep all producers within fixture lifetime.
 
-use std::sync::{Barrier, mpsc};
+use livesplit_core::{Run, Segment};
+use std::{
+    sync::{Barrier, atomic::AtomicUsize, mpsc},
+    thread,
+};
 
-use super::*;
+use crate::timer_command_sink::*;
 
 fn comparisons(queue: &PendingMainWindowCommandQueue) -> Vec<String> {
     queue
@@ -81,7 +85,7 @@ fn late_producers_keep_their_own_runtime_target() {
     let (second_wake, second_observed) = observer(&second);
     second.bind_wake(second_wake);
 
-    std::thread::spawn(move || {
+    thread::spawn(move || {
         late_producer.push(PendingMainWindowCommand::SetComparison("first".into()));
     })
     .join()
@@ -128,7 +132,7 @@ fn racing_binding_and_enqueue_preserve_a_wake() {
         let barrier = Arc::new(Barrier::new(2));
         let producer_barrier = barrier.clone();
         let (sender, wakes) = mpsc::channel();
-        std::thread::scope(|scope| {
+        thread::scope(|scope| {
             scope.spawn(move || {
                 producer_barrier.wait();
                 producer.push(PendingMainWindowCommand::SetComparison("racing".into()));
@@ -148,13 +152,13 @@ fn racing_binding_and_enqueue_preserve_a_wake() {
 #[test]
 fn dropped_command_futures_still_publish_and_wake() {
     let queue = PendingMainWindowCommandQueue::default();
-    let notifications = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let notifications = Arc::new(AtomicUsize::new(0));
     let observed = notifications.clone();
     queue.bind_wake(WakeHandle::from_callback(move || {
         observed.fetch_add(1, Ordering::Relaxed);
     }));
-    let mut run = livesplit_core::Run::new();
-    run.push_segment(livesplit_core::Segment::new("Test"));
+    let mut run = Run::new();
+    run.push_segment(Segment::new("Test"));
     let sink = MainWindowCommandSink::new(
         Timer::new(run).unwrap().into_shared(),
         queue.clone(),

@@ -11,8 +11,14 @@
 pub(crate) mod app;
 mod scenarios;
 
-use super::super::{FrameWakeScheduler, GuiResult, Runner};
-use crate::{rendering::RenderContext, wake::WakeHandle};
+use crate::{
+    PopupCommandQueue,
+    application::{FrameWakeScheduler, GuiResult, Runner},
+    rendering::RenderContext,
+    text_input,
+    theme::{Appearance, LiveAppearance},
+    wake::WakeHandle,
+};
 use std::{
     cell::RefCell,
     io,
@@ -323,13 +329,13 @@ fn windows_popup_opening_focus_and_owner_input() -> GuiResult<()> {
         false,
         WakeHandle::new(event_loop.create_proxy()),
     );
-    let popup_commands = crate::PopupCommandQueue::new();
+    let popup_commands = PopupCommandQueue::new();
     let runner = Runner::new(
         context,
         TraceApp::new(false),
         FrameWakeScheduler::new(WakeHandle::new(event_loop.create_proxy())),
-        crate::text_input::test_context_menu_labels(),
-        crate::theme::LiveAppearance::new(crate::theme::Appearance::Dark).reader(),
+        text_input::test_context_menu_labels(),
+        LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
     )?;
     let result = Rc::new(RefCell::new(None));

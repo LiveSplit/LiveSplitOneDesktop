@@ -4,15 +4,20 @@
 //! these tests; focus and caret visibility may change paint without shifting the
 //! hit targets or the matching IME anchor. Canvas clip/save state must survive.
 
-use super::*;
-use crate::text_input::{TextInputSingleLineAlign, TextInputSpinButtons, TextInputSpinDirection};
+use crate::{
+    text_input::{
+        TextInputSingleLineAlign, TextInputSpinButtons, TextInputSpinDirection, render::*,
+    },
+    theme::Appearance,
+};
+use skia_safe::{FontMgr, surfaces};
 
 // Logical pixels; fractional origins exercise independent control-edge snapping.
 const OUTER: (f32, f32, f32, f32) = (10.25, 20.25, 200.0, 40.0);
 const SURFACE_SIZE: (i32, i32) = (320, 160);
 
 fn style() -> TextInputStyle {
-    let mut style = crate::theme::Appearance::Dark.text_input_style(12.0);
+    let mut style = Appearance::Dark.text_input_style(12.0);
     style.padding_x = 8.0;
     style.padding_y = 4.0;
     style.border_width = 1.0;
@@ -41,7 +46,7 @@ fn rasterize(
     style: &TextInputStyle,
     props: TextInputProps<'_>,
 ) -> (TextInputLayout, Vec<u8>) {
-    let mut surface = skia_safe::surfaces::raster_n32_premul(SURFACE_SIZE)
+    let mut surface = surfaces::raster_n32_premul(SURFACE_SIZE)
         .expect("the bounded text-input fixture surface allocates");
     let canvas = surface.canvas();
     canvas.clear(Color::TRANSPARENT);
@@ -66,7 +71,7 @@ fn rasterize(
 
 #[test]
 fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry() {
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let mut input = TextInput::new("short".to_owned(), false);
     let style = style();
     let mut spinner = props();
@@ -149,7 +154,7 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
 
 #[test]
 fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let mut input = TextInput::new("12".to_owned(), false);
     let mut style = style();
     style.single_line_text_align = TextInputSingleLineAlign::End;
@@ -173,7 +178,7 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
 
 #[test]
 fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mapping() {
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let style = style();
     for multiline in [false, true] {
         for composition in [None, Some(("あ", (0, 0))), Some(("あい", (0, 3)))] {
@@ -239,7 +244,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
 
 #[test]
 fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_unchanged() {
-    let fonts = FontContext::new(skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     let style = style();
     for width in [40.0, 200.0] {
         for label in ["", "fixture.項目"] {

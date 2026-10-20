@@ -5,15 +5,18 @@
 //! layout; they do not pin the private sequence of helper queries. CPU surfaces
 //! supply a Canvas for render's pointer refresh without native input or windows.
 
-use super::{Column, Row, Table, Wrap};
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     theme::Appearance,
-    widgets::{RenderState, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle},
+    widgets::{
+        RenderState, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle,
+        containers::{Column, Row, Table, Wrap},
+    },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
 use skia_safe::{Contains, FontMgr, Point, Rect, surfaces};
 use std::{
+    array,
     cell::RefCell,
     io,
     rc::Rc,
@@ -268,7 +271,7 @@ fn focused(controls: &[Control]) -> Vec<usize> {
 fn containers_traverse_tab_skip_unfocusable_children_and_forward_consumed_tab() {
     let tab = key(NamedKey::Tab, ElementState::Pressed);
     for kind in KINDS {
-        let controls = std::array::from_fn(Control::new);
+        let controls = array::from_fn(Control::new);
         controls[1].state.borrow_mut().focusable = false;
         let mut parent = container(kind, &controls);
         for next in [0, 2, 3, 0] {
@@ -324,7 +327,7 @@ fn containers_traverse_tab_skip_unfocusable_children_and_forward_consumed_tab() 
 #[test]
 fn broadcast_keeps_first_message_and_collects_later_redraw_and_effects() {
     for kind in KINDS {
-        let controls = std::array::from_fn(Control::new);
+        let controls = array::from_fn(Control::new);
         controls[3].state.borrow_mut().redraw = true;
         let mut parent = container(kind, &controls);
         let update = parent.handle_event(WidgetEvent::Ime(Ime::Commit("module.value".into())));
@@ -341,7 +344,7 @@ fn broadcast_keeps_first_message_and_collects_later_redraw_and_effects() {
 #[test]
 fn accessibility_paths_focus_and_actions_survive_container_routing() {
     for kind in KINDS {
-        let controls = std::array::from_fn(Control::new);
+        let controls = array::from_fn(Control::new);
         let mut parent = container(kind, &controls);
         assert!(parent.focus_first());
         // A nonempty caller prefix must survive appending the collection.
@@ -396,7 +399,7 @@ fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_orde
     let fonts = FontContext::new(FontMgr::new());
     let now = Instant::now();
     for kind in KINDS {
-        let controls = std::array::from_fn(Control::new);
+        let controls = array::from_fn(Control::new);
         controls[0].state.borrow_mut().request = FrameRequest::animation();
         controls[1].state.borrow_mut().request = FrameRequest::deadline(Some(now + LATE));
         controls[3].state.borrow_mut().request = FrameRequest::deadline(Some(now + EARLY));
@@ -438,7 +441,7 @@ fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_orde
 #[test]
 fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
-    let controls: [Control; 4] = std::array::from_fn(Control::new);
+    let controls: [Control; 4] = array::from_fn(Control::new);
     let mut parent = Column::new()
         .spacing(ROW_GAP)
         .push(

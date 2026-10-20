@@ -9,7 +9,7 @@ use livesplit_gui::{
     WindowDefinition,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Rect},
-    widgets::{Widget, WidgetEvent, WidgetUpdate},
+    widgets::{RenderState, Widget, WidgetEvent, WidgetUpdate},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
@@ -17,11 +17,14 @@ use livesplit_gui::{
     },
 };
 
-use super::{LayoutEditorCommand, LayoutEditorWindow};
 use crate::{
     localization::{Label, resolve},
     window_commands::LayoutEditorWindowCommand,
-    windows::{LAYOUT_EDITOR_WINDOW_KEY, WindowContent, WindowWidget, with_main_window_icon},
+    windows::{
+        LAYOUT_EDITOR_WINDOW_KEY, WindowContent, WindowWidget,
+        layout_editor_window::{LayoutEditorCommand, LayoutEditorWindow},
+        with_main_window_icon,
+    },
 };
 
 impl WindowContent for LayoutEditorWindow {
@@ -69,7 +72,7 @@ impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
         fonts: &FontContext,
         width: f32,
         height: f32,
-        render_state: livesplit_gui::widgets::RenderState,
+        render_state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.root
             .render(canvas, fonts, width, height, render_state)

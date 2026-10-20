@@ -7,7 +7,7 @@
 //! still alive. Suspension, surface destruction and Runner Drop share this order;
 //! native event-loop destruction is still a backend responsibility.
 
-use super::super::Runner;
+use crate::application::Runner;
 
 impl<A> Runner<A> {
     pub(crate) fn release_surfaces(&mut self) {

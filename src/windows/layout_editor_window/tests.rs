@@ -4,7 +4,8 @@
 //! windows, persistence, popup effects and global preference publication stay out
 //! of these tests; refreshes follow the application's existing callback contract.
 
-use livesplit_gui::WindowPresentation;
+use crate::window_commands::MessageDialogKind;
+use livesplit_gui::{PopupCommandQueue, WindowPresentation};
 
 use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
 use livesplit_gui::{
@@ -14,11 +15,10 @@ use livesplit_gui::{
     winit::dpi::LogicalSize,
 };
 
-use super::*;
 use crate::{
     localization::{LiveLanguage, SUPPORTED_LANGUAGES},
     window_commands::LayoutEditorWindowCommand,
-    windows::{WindowContent, WindowWidget},
+    windows::{WindowContent, WindowWidget, layout_editor_window::*},
 };
 
 pub fn window(language: &LiveLanguage, fonts: &FontContext) -> LayoutEditorWindow {
@@ -44,7 +44,7 @@ fn window_with_appearance(
         Some(fonts.clone()),
         language.reader(),
         LiveAppearance::new(appearance).reader(),
-        &livesplit_gui::PopupCommandQueue::new().producer(),
+        &PopupCommandQueue::new().producer(),
     )
 }
 
@@ -271,7 +271,7 @@ fn image_error_survives_selection_rebuilding_and_does_not_replace_the_next_actio
         ));
         assert!(update.needs_redraw);
         assert!(matches!(update.message,
-            Some(LayoutEditorWindowCommand::OpenMessageDialog { title, description, kind: crate::window_commands::MessageDialogKind::Error })
+            Some(LayoutEditorWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
             if title == resolve(Label::FailedToOpenImageTitle, lang) && description == "fixture.image: 診断"));
         assert_eq!(editor.editor_state().selected_component, 1);
         assert!(editor.active_settings_tab == SettingsTab::Component);

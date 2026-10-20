@@ -4,7 +4,7 @@
 //! tests establish strong ownership through nested guards; backend destruction and
 //! resource/guard field ordering additionally require native integration coverage.
 
-use super::*;
+use crate::application::window_lifetime::*;
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind},

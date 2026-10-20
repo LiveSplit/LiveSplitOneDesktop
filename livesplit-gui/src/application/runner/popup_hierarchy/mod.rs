@@ -7,12 +7,15 @@
 //! Missing links return no root; callers must query again after effects rather
 //! than retain this observation as an authoritative hierarchy cache.
 
-use super::{
-    popup_focus::{self, DeferredPopupFocus, PopupFocusSnapshot},
-    popup_input,
-    popup_lifecycle::{self, ClosingPopup},
+use crate::{
+    application::runner::{
+        popup_focus::{self, DeferredPopupFocus, PopupFocusSnapshot},
+        popup_input,
+        popup_lifecycle::{self, ClosingPopup},
+    },
+    popup_runtime::PopupClose,
 };
-use crate::popup_runtime::PopupClose;
+use std::slice::{Iter, IterMut};
 
 #[cfg(test)]
 mod tests;
@@ -44,11 +47,11 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
         self.entries.is_empty()
     }
 
-    pub(crate) fn iter(&self) -> std::slice::Iter<'_, P> {
+    pub(crate) fn iter(&self) -> Iter<'_, P> {
         self.entries.iter()
     }
 
-    pub(crate) fn iter_mut(&mut self) -> std::slice::IterMut<'_, P> {
+    pub(crate) fn iter_mut(&mut self) -> IterMut<'_, P> {
         self.entries.iter_mut()
     }
 

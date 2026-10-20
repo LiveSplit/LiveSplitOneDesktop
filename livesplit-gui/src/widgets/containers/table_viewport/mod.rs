@@ -7,8 +7,8 @@
 //! caller's live color callback, independently of scrolling and focus state.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
-    accesskit::ActionRequest,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, accesskit,
+    accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
     widgets::{PanelStyle, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
     winit::{
@@ -435,7 +435,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<crate::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         // Header controls and body cells are separate focus groups. Prefix both
         // paths so a comparison header cannot alias the first editable row.
@@ -457,20 +457,20 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         };
         let mut update = match group {
             0 => {
-                if request.action == crate::accesskit::Action::Focus {
+                if request.action == accesskit::Action::Focus {
                     self.body.clear_focus();
                 }
                 self.header.handle_accessibility_action(rest, request)
             }
             1 => {
-                if request.action == crate::accesskit::Action::Focus {
+                if request.action == accesskit::Action::Focus {
                     self.header.clear_focus();
                 }
                 self.body.handle_accessibility_action(rest, request)
             }
             _ => return WidgetUpdate::none(),
         };
-        if request.action == crate::accesskit::Action::Focus {
+        if request.action == accesskit::Action::Focus {
             self.request_scroll_to_focus();
             update.needs_redraw |= self.flush_pending_scroll_to_focus();
         }

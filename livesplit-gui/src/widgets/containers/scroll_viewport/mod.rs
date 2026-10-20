@@ -9,21 +9,20 @@
 //! content never reflows when scrolling becomes necessary. Callers must keep that
 //! gap free and allow chrome to paint there; it is outside the child's clip.
 
-use crate::FontContext;
+use crate::{FontContext, widgets::FlexProperties};
 use accesskit::{Action, ActionRequest, NodeId};
-use skia_safe::{Canvas, Point, Rect};
+use skia_safe::{Canvas, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
-    event::MouseButton,
+    event::{ElementState, MouseButton},
     keyboard::{Key, NamedKey},
 };
 
-use super::geometry::rect_contains;
 use crate::{
     AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
         PanelStyle, ScrollState, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
-        form_widget::ScrollLayout,
+        containers::geometry::rect_contains, form_widget::ScrollLayout,
     },
 };
 
@@ -328,10 +327,10 @@ impl<Message> ScrollViewport<Message> {
 }
 
 impl<Message> Widget<Message> for ScrollViewport<Message> {
-    fn flex_properties(&self) -> crate::widgets::FlexProperties {
+    fn flex_properties(&self) -> FlexProperties {
         match self.sizing {
-            ViewportSizing::Fill => crate::widgets::FlexProperties::default(),
-            ViewportSizing::ExternalScrollbar { width, .. } => crate::widgets::FlexProperties {
+            ViewportSizing::Fill => FlexProperties::default(),
+            ViewportSizing::ExternalScrollbar { width, .. } => FlexProperties {
                 grow: Some(0.0),
                 shrink: Some(0.0),
                 min_width: Some(width),
@@ -377,7 +376,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 self.handle_child_event(event, false)
             }
             WidgetEvent::MouseInput { state, button, .. } => {
-                if state == winit::event::ElementState::Released {
+                if state == ElementState::Released {
                     if self
                         .scroll
                         .handle_mouse_input(self.layout.as_ref(), state, button)
@@ -409,7 +408,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 update
             }
             WidgetEvent::KeyboardInput(key_event)
-                if key_event.state == winit::event::ElementState::Pressed
+                if key_event.state == ElementState::Pressed
                     && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
             {
                 self.handle_child_event(event, true)
@@ -555,7 +554,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             result?;
 
             if let Some(track_rect) = layout.scrollbar_track_rect {
-                let mut track = skia_safe::Paint::default();
+                let mut track = Paint::default();
                 track.set_anti_alias(true);
                 track.set_color(self.style.scrollbar_track);
                 canvas.draw_round_rect(
@@ -566,7 +565,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 );
 
                 if let Some(thumb_rect) = layout.scrollbar_thumb_rect {
-                    let mut thumb = skia_safe::Paint::default();
+                    let mut thumb = Paint::default();
                     thumb.set_anti_alias(true);
                     thumb.set_color(self.style.scrollbar_thumb);
                     canvas.draw_round_rect(

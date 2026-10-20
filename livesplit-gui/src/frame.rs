@@ -40,7 +40,7 @@ impl FrameRequest {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::frame::*;
     use std::time::Duration;
 
     #[test]

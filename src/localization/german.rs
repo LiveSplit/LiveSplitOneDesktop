@@ -1,4 +1,4 @@
-use super::Label;
+use crate::localization::Label;
 
 pub fn resolve(label: Label) -> &'static str {
     match label {

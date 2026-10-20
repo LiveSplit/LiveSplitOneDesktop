@@ -3,8 +3,8 @@
 //! their existing success/error ordering. A failed apply leaves Settings open,
 //! and closing it restores persisted inputs through the common lifetime path.
 
-use super::super::LiveSplitOne;
 use crate::{
+    app::LiveSplitOne,
     localization,
     window_commands::{MessageDialogKind, SettingsWindowCommand},
     windows::SETTINGS_WINDOW_KEY,

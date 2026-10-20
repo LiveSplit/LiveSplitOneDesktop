@@ -4,7 +4,7 @@
 //! bounds. Small byte rounding differences are accepted; native presentation,
 //! popup placement and text layout remain outside these fixtures.
 
-use super::*;
+use crate::popup_runtime::color_picker::render::*;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 use std::io;
 

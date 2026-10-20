@@ -6,23 +6,24 @@
 //! Live scrollbar styling uses the originating runtime's reader, independently of
 //! the request's captured row colors, font settings and initial selection.
 
-use crate::FontContext;
+use crate::{FontContext, PopupValue};
 use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
+    dpi::LogicalSize,
     event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta},
     keyboard::{Key, NamedKey},
 };
 
-use super::{
-    PopupUpdate,
-    content::{PopupContent, PopupPaintInputs},
-    drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
-    geometry::rect_contains,
-};
 use crate::{
     GuiResult,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
+    popup_runtime::{
+        PopupUpdate,
+        content::{PopupContent, PopupPaintInputs},
+        drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+        geometry::rect_contains,
+    },
     theme::AppearanceHandle,
     widgets::DropdownPopupRequest,
 };
@@ -46,8 +47,8 @@ pub(crate) struct DropdownPopup {
 }
 
 impl PopupContent for DropdownPopup {
-    fn logical_size(&self) -> winit::dpi::LogicalSize<f64> {
-        winit::dpi::LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
+    fn logical_size(&self) -> LogicalSize<f64> {
+        LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
 
     fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
@@ -242,8 +243,7 @@ impl DropdownPopup {
 
                 if let Some(index) = self.hit_test(width, self.cursor_position) {
                     self.active_index = Some(index);
-                    PopupUpdate::close_with_owner_redraw()
-                        .with_result(crate::PopupValue::Dropdown(index))
+                    PopupUpdate::close_with_owner_redraw().with_result(PopupValue::Dropdown(index))
                 } else {
                     PopupUpdate::none()
                 }
@@ -291,8 +291,7 @@ impl DropdownPopup {
             }
             Key::Named(NamedKey::Enter) => {
                 if let Some(index) = self.commit_active_selection() {
-                    PopupUpdate::close_with_owner_redraw()
-                        .with_result(crate::PopupValue::Dropdown(index))
+                    PopupUpdate::close_with_owner_redraw().with_result(PopupValue::Dropdown(index))
                 } else {
                     PopupUpdate::close()
                 }

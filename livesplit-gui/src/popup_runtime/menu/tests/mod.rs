@@ -3,14 +3,16 @@
 //! Fixtures own their command queue and menu model. No native owner, fonts or
 //! clipboard service participates; popup opening and platform focus stay outside.
 
-use super::*;
 use crate::{
-    PopupCommandQueue,
+    PopupCommandQueue, PopupValue,
+    icons::PLUS_ICON,
     popup_runtime::{
         PopupClose,
         commands::{PopupCommand, PopupOpen},
+        menu::*,
     },
     theme::{Appearance, LiveAppearance},
+    widgets::PopupMenuInitialSelection,
 };
 use winit::keyboard::{KeyLocation, NativeKeyCode, PhysicalKey};
 
@@ -186,8 +188,7 @@ pub(crate) fn grid_menu(queue: &PopupCommandQueue, enabled: &[bool], columns: us
                 .enumerate()
                 .map(|(id, &enabled)| PopupMenuButton {
                     enabled,
-                    ..PopupMenuButton::action(id, &crate::icons::PLUS_ICON)
-                        .with_tooltip("fixture.control")
+                    ..PopupMenuButton::action(id, &PLUS_ICON).with_tooltip("fixture.control")
                 }),
         ),
         PopupMenuEntry::action(enabled.len(), "fixture.after"),
@@ -225,7 +226,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
             let commit = menu.handle_keyboard_input(&key(NamedKey::Enter));
             assert_eq!(commit.close, PopupClose::Hierarchy);
             assert!(commit.redraw_owner);
-            assert_eq!(commit.result, Some(crate::PopupValue::Menu(action)));
+            assert_eq!(commit.result, Some(PopupValue::Menu(action)));
 
             let mut cancelled = toggle_menu(&queue, selected_right);
             cancelled.handle_keyboard_input(&key(NamedKey::Home));
@@ -266,7 +267,7 @@ fn leaving_a_toggle_discards_its_draft_and_pointer_clicks_still_commit_immediate
     let click = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
     assert_eq!(click.close, PopupClose::Hierarchy);
     assert!(click.redraw_owner);
-    assert_eq!(click.result, Some(crate::PopupValue::Menu(20)));
+    assert_eq!(click.result, Some(PopupValue::Menu(20)));
 }
 
 #[test]
@@ -290,7 +291,7 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
             logical_width: 200.0,
             native_owner: None,
             is_submenu: false,
-            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+            initial_selection: PopupMenuInitialSelection::None,
         },
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
@@ -354,7 +355,7 @@ fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
             logical_width: 240.0,
             native_owner: None,
             is_submenu: false,
-            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
+            initial_selection: PopupMenuInitialSelection::None,
         },
         None,
         LiveAppearance::new(Appearance::Dark).reader(),

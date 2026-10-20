@@ -4,7 +4,6 @@
 //! retained input and body/footer routing use the production content and scaffold.
 //! Browser links are traversed for focus only, never activated.
 
-use super::*;
 use crate::{
     localization::{Label, LiveLanguage, resolve},
     window_commands::{
@@ -13,15 +12,16 @@ use crate::{
     windows::{
         AboutWindow, DialogButtonConfig, DialogButtonLabel, FIRST_DIALOG_WINDOW_KEY_RAW,
         MAIN_WINDOW_KEY, MessageDialogWindow, QuestionDialogConfig, SumOfBestCleaningDecision,
-        TextPromptDialogConfig, TextPromptDialogWindow, TextPromptSubmit,
+        TextPromptDialogConfig, TextPromptDialogWindow, TextPromptSubmit, dialog_shell::*,
     },
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    WindowPresentation,
+    PopupCommandQueue, WindowPresentation,
     accesskit::{Action, NodeId, Role, TreeId, TreeUpdate},
-    skia_safe::FontMgr,
+    skia_safe::{FontMgr, surfaces},
     theme::Appearance,
+    widgets::RenderState,
     winit::{
         event::KeyEvent,
         keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
@@ -193,7 +193,7 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
         },
         LiveLanguage::new(Lang::German).reader(),
         Appearance::Dark,
-        &livesplit_gui::PopupCommandQueue::new().producer(),
+        &PopupCommandQueue::new().producer(),
     );
     let base = Instant::now();
     dialog.activation = ActivationGate::Guarded { opened_at: base };
@@ -201,16 +201,15 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
     tree(&mut dialog, &fonts);
     // Cursor geometry is computed while drawing text, rather than by ordinary
     // widget layout. Exercise that same path with a bounded CPU surface.
-    let mut surface =
-        livesplit_gui::skia_safe::surfaces::raster_n32_premul((WIDTH as i32, HEIGHT as i32))
-            .expect("the bounded CPU prompt surface allocates");
+    let mut surface = surfaces::raster_n32_premul((WIDTH as i32, HEIGHT as i32))
+        .expect("the bounded CPU prompt surface allocates");
     dialog
         .render(
             surface.canvas(),
             &fonts,
             WIDTH,
             HEIGHT,
-            livesplit_gui::widgets::RenderState::default(),
+            RenderState::default(),
         )
         .expect("the prompt renders without a native window");
     assert!(dialog.ime_allowed());

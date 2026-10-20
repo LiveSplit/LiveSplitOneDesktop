@@ -6,6 +6,7 @@
 //! and activation policy explicitly. Keyboard/button activation is guarded where
 //! requested, while accessibility actions retain their immediate response path.
 
+use livesplit_gui::widgets::RenderState;
 use std::{
     borrow::Cow,
     time::{Duration, Instant},
@@ -26,7 +27,7 @@ use livesplit_gui::{
     },
 };
 
-use super::{WindowContent, WindowWidget, with_main_window_icon};
+use crate::windows::{WindowContent, WindowWidget, with_main_window_icon};
 
 // Ignore the opening key/click for the established 150 ms interval. This prevents
 // a reset/confirmation shortcut from immediately accepting its new dialog too.
@@ -223,7 +224,7 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
         fonts: &FontContext,
         width: f32,
         height: f32,
-        state: livesplit_gui::widgets::RenderState,
+        state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.root
             .render(canvas, fonts, width, height, state)

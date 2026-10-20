@@ -3,13 +3,16 @@
 //! These CPU fixtures keep the opening and preview optional choices and exercise
 //! Apply/Cancel commands without a native window or preference publication.
 
-use super::*;
-use crate::localization::{SUPPORTED_LANGUAGES, get_locale_opt, locale};
+use crate::{
+    localization::{SUPPORTED_LANGUAGES, get_locale_opt, locale},
+    windows::settings_window::tests::*,
+};
+use livesplit_gui::{PopupCommandQueue, skia_safe::FontMgr};
 use std::{cell::Cell, rc::Rc};
 
 #[test]
 fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
-    let fonts = FontContext::new(livesplit_gui::skia_safe::FontMgr::new());
+    let fonts = FontContext::new(FontMgr::new());
     for &detected in SUPPORTED_LANGUAGES {
         let observations = Rc::new(Cell::new(0));
         let observed = observations.clone();
@@ -28,7 +31,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             false,
             true,
             None,
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         assert_eq!(observations.get(), 0);
         window.general_language.set_selected(Some(0));
@@ -86,7 +89,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             false,
             true,
             None,
-            &livesplit_gui::PopupCommandQueue::new().producer(),
+            &PopupCommandQueue::new().producer(),
         );
         assert!(reopened.original_language.is_none());
         assert_eq!(locale(reopened.effective_language()), locale(detected));

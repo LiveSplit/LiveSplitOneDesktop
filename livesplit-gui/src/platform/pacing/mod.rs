@@ -5,7 +5,7 @@
 //! startup scope, schedule deadlines before applying selected control flow and
 //! preserve scheduler lifetimes and independent native presentation waits.
 
-pub(crate) use super::pacing_backend::{
+pub(crate) use crate::platform::pacing_backend::{
     FrameWakeScheduler, frame_control_flow, start_frame_wake_scheduler,
 };
 

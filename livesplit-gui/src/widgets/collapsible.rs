@@ -3,7 +3,7 @@
 //! The caller owns content, labels, styles and messages. Shared UI-thread handles
 //! control expansion; this module neither persists it nor creates native windows.
 
-use crate::FrameRequest;
+use crate::{FrameRequest, widgets::IconDefinition};
 use std::{cell::RefCell, rc::Rc};
 
 use crate::FontContext;
@@ -21,7 +21,7 @@ use crate::{
     icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
 };
 
-use super::{
+use crate::widgets::{
     ButtonProps, ButtonStyle, ButtonVisualState, IconStyle, IconWidget, Insets, Widget,
     WidgetEvent, WidgetMeasure, WidgetUpdate, draw_button, merge_updates,
 };
@@ -180,7 +180,7 @@ impl<Message> CollapsibleSection<Message> {
         self.style.button_style.padding_x + self.style.icon_style.size + self.style.header_spacing
     }
 
-    fn indicator_icon(&self) -> &'static crate::widgets::IconDefinition {
+    fn indicator_icon(&self) -> &'static IconDefinition {
         if self.is_expanded() {
             &CHEVRON_DOWN_ICON
         } else {

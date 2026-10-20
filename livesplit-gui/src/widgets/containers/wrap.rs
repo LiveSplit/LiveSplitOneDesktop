@@ -8,13 +8,16 @@ use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
 
-use super::{
-    child_dispatch::{self, ChildEventRouter},
-    flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
-};
 use crate::{
     AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle, measure_wrap},
+    widgets::{
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle,
+        containers::{
+            child_dispatch::{self, ChildEventRouter},
+            flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
+        },
+        measure_wrap,
+    },
 };
 
 pub struct Wrap<Message> {

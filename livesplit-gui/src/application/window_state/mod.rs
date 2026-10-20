@@ -6,7 +6,8 @@
 //! the accessibility adapter is declared before the window, so it drops first.
 //! IME synchronization sends geometry and hints without surrounding editor text.
 
-use skia_safe::{Canvas, Point};
+use crate::application::window_registry::RegisteredWindow;
+use skia_safe::{Canvas, Color, Point};
 use std::{cell::Cell, rc::Rc, time::Instant};
 use winit::{
     cursor::{Cursor, CursorIcon},
@@ -18,11 +19,13 @@ use winit::{
     },
 };
 
-use super::{
-    GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
-    frame_clock::WindowFrameClock,
+use crate::{
+    application::{
+        GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
+        frame_clock::WindowFrameClock,
+    },
+    rendering::{Presenter, RenderContext},
 };
-use crate::rendering::{Presenter, RenderContext};
 
 mod frame_admission;
 mod render_completion;
@@ -64,7 +67,7 @@ pub(crate) struct WindowState {
     current_ime_cursor_area: Option<(f64, f64, f64, f64)>,
 }
 
-impl super::window_registry::RegisteredWindow for WindowState {
+impl RegisteredWindow for WindowState {
     type NativeId = WindowId;
 
     fn native_id(&self) -> WindowId {
@@ -206,7 +209,7 @@ impl WindowState {
             // GPU swap-chain surfaces persist across frames, unlike a temporary raster wrapper.
             let saved = canvas.save();
             canvas.reset_matrix();
-            canvas.clear(skia_safe::Color::TRANSPARENT);
+            canvas.clear(Color::TRANSPARENT);
             canvas.scale((scale, scale));
             let result = draw(
                 canvas,

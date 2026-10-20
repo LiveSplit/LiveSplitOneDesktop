@@ -19,7 +19,7 @@ use winit::{
 
 use crate::{AccessibilityBuilder, GuiResult, ImeCursorArea};
 
-use super::WidgetMeasure;
+use crate::widgets::WidgetMeasure;
 
 #[derive(Clone)]
 pub enum WidgetEvent<'a> {

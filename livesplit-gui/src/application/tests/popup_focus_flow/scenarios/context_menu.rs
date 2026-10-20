@@ -2,10 +2,16 @@
 //! This runs only inside the parent's ignored desktop case. Fixtures own their
 //! models and preserve the user's clipboard; native lifetime stays with the runner.
 
-use super::*;
-use crate::widgets::{
-    ButtonData, ButtonWidget, MenuTarget, Row, TextInputChrome, TextInputHandle, TextInputWidget,
-    Widget, WidgetEvent,
+use crate::{
+    FrameRequest, PopupValue,
+    application::tests::popup_focus_flow::scenarios::*,
+    skia_safe::surfaces,
+    text_input::{TextInput, TextInputStyle},
+    theme::{Appearance, FONT_SIZE_TEXT_BOX},
+    widgets::{
+        ButtonData, ButtonWidget, MenuTarget, Row, TextInputChrome, TextInputHandle,
+        TextInputWidget, Widget, WidgetEvent,
+    },
 };
 use skia_safe::Rect;
 
@@ -17,8 +23,8 @@ impl TextInputChrome for Chrome {
     fn placeholder(&self) -> &str {
         ""
     }
-    fn style(&self, _: &crate::text_input::TextInput) -> crate::text_input::TextInputStyle {
-        crate::theme::Appearance::Dark.text_input_style(crate::theme::FONT_SIZE_TEXT_BOX)
+    fn style(&self, _: &TextInput) -> TextInputStyle {
+        Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX)
     }
 }
 
@@ -91,7 +97,7 @@ pub(crate) fn check(
     let event = WidgetEvent::ContextMenu {
         window: window.as_ref(),
     };
-    let style = crate::theme::Appearance::Dark.button_style();
+    let style = Appearance::Dark.button_style();
     let mut ordinary = ButtonWidget::with_style(Button, style.clone());
     ordinary.focus_first();
     require(
@@ -128,7 +134,7 @@ pub(crate) fn check(
         .1
         .ok_or_else(|| io::Error::other("focused icon did not request a menu"))?;
     require(
-        target.frame_request() == crate::FrameRequest::default(),
+        target.frame_request() == FrameRequest::default(),
         "direct Menu request retained a duplicate deferred opening",
     )?;
     let handle = PopupMenuHandle::new([PopupMenuEntry::action(FIRST_ACTION, "fixture.action")]);
@@ -150,7 +156,7 @@ pub(crate) fn check(
             .results
             .last()
             .and_then(|result| result.for_source(&source))
-            == Some(crate::PopupValue::Menu(FIRST_ACTION))
+            == Some(PopupValue::Menu(FIRST_ACTION))
             && runner.popups.is_empty(),
         "keyboard-opened icon menu did not start on its first action",
     )?;
@@ -174,7 +180,7 @@ fn check_text_fields(
         .push(TextInputWidget::new(first.clone(), &producer))
         .push(TextInputWidget::new(second.clone(), &producer));
     row.layout(&runner.fonts, Rect::from_wh(400.0, 60.0))?;
-    let mut surface = crate::skia_safe::surfaces::raster_n32_premul((400, 60))
+    let mut surface = surfaces::raster_n32_premul((400, 60))
         .ok_or_else(|| io::Error::other("text fixture surface allocation failed"))?;
     row.draw(surface.canvas(), &runner.fonts, true)?;
     row.focus_first();

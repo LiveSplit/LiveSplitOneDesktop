@@ -2,6 +2,7 @@
 //! Callers provide window modifiers. X11 and Wayland use the same toolkit key
 //! bindings; focus, grabs and native placement remain with their popup backends.
 
+use crate::platform::input::control;
 use winit::{
     event::{ElementState, KeyEvent},
     keyboard::ModifiersState,
@@ -12,5 +13,5 @@ pub(crate) fn context_menu_requested(event: &KeyEvent, modifiers: ModifiersState
     // https://github.com/GNOME/gtk/blob/gtk-3-24/gtk/gtkwidget.c
     event.state == ElementState::Pressed
         && !event.repeat
-        && super::control::context_menu_shortcut(event.logical_key.as_ref(), modifiers)
+        && control::context_menu_shortcut(event.logical_key.as_ref(), modifiers)
 }

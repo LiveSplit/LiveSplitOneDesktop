@@ -23,6 +23,7 @@ mod russian;
 mod spanish;
 
 use livesplit_core::Lang;
+use livesplit_gui::text_input::TextInputContextMenuLabels;
 
 pub use automatic_language::{AutomaticLanguage, language_from_locale};
 pub use live_language::{LanguageHandle, LiveLanguage};
@@ -430,10 +431,8 @@ pub fn resolve(label: Label, lang: Lang) -> &'static str {
 
 /// Project every standard editing action from the supplied resolved language.
 /// Resolving labels does not change the current application language or GUI context.
-pub fn text_input_context_menu_labels(
-    lang: Lang,
-) -> livesplit_gui::text_input::TextInputContextMenuLabels {
-    livesplit_gui::text_input::TextInputContextMenuLabels {
+pub fn text_input_context_menu_labels(lang: Lang) -> TextInputContextMenuLabels {
+    TextInputContextMenuLabels {
         cut: resolve(Label::Cut, lang).to_owned(),
         copy: resolve(Label::Copy, lang).to_owned(),
         paste: resolve(Label::Paste, lang).to_owned(),
@@ -444,7 +443,7 @@ pub fn text_input_context_menu_labels(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::localization::*;
     use livesplit_core::TimeSpan;
 
     #[test]

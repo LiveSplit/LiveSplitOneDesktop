@@ -4,8 +4,10 @@
 //! or language globals. Cache sharing must not collapse optional preference identity
 //! or allow one application to borrow another application's observed language.
 
-use super::*;
-use crate::localization::{AutomaticLanguage, SUPPORTED_LANGUAGES, get_locale_opt, locale};
+use crate::{
+    app::preferences::tests::*,
+    localization::{AutomaticLanguage, SUPPORTED_LANGUAGES, get_locale_opt, locale},
+};
 use std::{cell::Cell, rc::Rc};
 
 #[test]

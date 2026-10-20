@@ -9,14 +9,16 @@ use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
 
-use super::{
-    align::VerticalAlign,
-    child_dispatch::{self, ChildEventRouter},
-    flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
-};
 use crate::{
     AccessibilityBuilder, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{
+        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        containers::{
+            align::VerticalAlign,
+            child_dispatch::{self, ChildEventRouter},
+            flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
+        },
+    },
 };
 
 pub struct Row<Message> {

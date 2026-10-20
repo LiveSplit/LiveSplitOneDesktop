@@ -2,6 +2,7 @@
 //! Callers supply current window modifiers; owner selection and popup placement
 //! belong to the runner and focused content. No OS query or state is retained.
 
+use crate::platform::input::control;
 use winit::{
     event::{ElementState, KeyEvent},
     keyboard::{Key, ModifiersState, NamedKey},
@@ -19,5 +20,5 @@ pub(crate) fn context_menu_requested(event: &KeyEvent, modifiers: ModifiersState
     };
     event.state == state
         && !event.repeat
-        && super::control::context_menu_shortcut(event.logical_key.as_ref(), modifiers)
+        && control::context_menu_shortcut(event.logical_key.as_ref(), modifiers)
 }

@@ -6,7 +6,7 @@
 
 use livesplit_core::hotkey::Hotkey;
 
-use super::GlobalHotkeyMode;
+use crate::platform::input::GlobalHotkeyMode;
 
 #[derive(Default)]
 pub struct HotkeyFocus {

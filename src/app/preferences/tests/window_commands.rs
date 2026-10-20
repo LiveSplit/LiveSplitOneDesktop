@@ -12,8 +12,8 @@ use livesplit_gui::{
     widgets::WidgetUpdate,
 };
 
-use super::*;
 use crate::{
+    app::preferences::tests::*,
     localization::{Label, get_locale_opt, resolve},
     window_commands::{AuxiliaryWindow, MainWindowCommand, SettingsWindowCommand},
     windows::{

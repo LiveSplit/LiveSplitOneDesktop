@@ -4,7 +4,7 @@
 //! fallback. These operations own no windows and do not enforce modal lifetimes.
 //! Callers retain windows on their UI thread and preserve creation/visibility order.
 
-pub(crate) use super::{
+pub(crate) use crate::platform::{
     window_alpha::preserve_window_alpha,
     window_backend::{
         WindowOwner, apply_platform_window_attributes, native_owner_window,

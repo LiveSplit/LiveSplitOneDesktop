@@ -6,9 +6,9 @@
 //! jobs must not capture UI-thread state or wait for callbacks into that thread.
 
 use std::sync::Arc;
-use tokio::sync::Semaphore;
+use tokio::{sync::Semaphore, task};
 
-use super::Error;
+use crate::auto_splitter_catalog::Error;
 
 // One replacement/compilation/rollback transaction at a time protects managed
 // files and bounds compiler memory use, including abandoned blocking jobs.
@@ -34,7 +34,7 @@ impl PreparationGate {
         work: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, Error> {
         let permit = self.0.clone().acquire_owned().await?;
-        tokio::task::spawn_blocking(move || {
+        task::spawn_blocking(move || {
             let _permit = permit;
             work()
         })

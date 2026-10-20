@@ -26,7 +26,7 @@ the repository.
    affected areas to make sure you understand the problem, before attempting a
    fix.
 5. All application-owned UI text (including placeholders, accessibility labels,
-   dialog errors, and file filters) must use `src/localization.rs` and provide
+   dialog errors, and file filters) must use `src/localization/mod.rs` and provide
    translations in every language module. Keep the language matches exhaustive;
    never add a wildcard or an English fallback for missing labels. GUI widgets
    must accept localized text from their caller instead of supplying English
@@ -65,6 +65,23 @@ the repository.
   preserves nested imports, so maintain the grouping when editing them. Preserve
   separate groups where cfg attributes, visibility or explanatory comments
   require distinct treatment.
+- Prefer crate-relative imports for project code. If a file already imports
+  from `crate`, fold `super`/`self` imports into the same crate-relative tree
+  rather than mixing path styles. Short relative imports are fine in a small,
+  self-contained module with no crate-relative imports.
+- Import long paths used in expressions and type annotations. Choose a binding
+  that stays unambiguous in the surrounding code: import distinct types by name,
+  but keep generic functions qualified by their meaningful module (`fs::write`,
+  not a bare `write`). Reuse existing aliases and avoid importing so deeply that
+  a call's purpose or subsystem becomes unclear.
+- Use blank lines to separate logical steps inside a block. Give substantial
+  multiline statements and control-flow blocks (`if`, `match`, `for`, `while`,
+  and `loop`) room before and after them when adjacent code performs a different
+  step. Keep closely related short statements together; do not insert blank
+  lines mechanically between every statement or inside one cohesive operation.
+- Separate adjacent function and method definitions with a blank line, including
+  short helpers and trait implementations. Keep their documentation and
+  attributes attached to the definition they describe.
 - Use `mod.rs` module layout consistently. Only `mod.rs`, `lib.rs` and `main.rs`
   may declare submodules loaded from separate files. Inline test modules may
   remain in any Rust source file. A module that gains file-backed children moves

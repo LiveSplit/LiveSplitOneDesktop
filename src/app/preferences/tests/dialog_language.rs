@@ -4,7 +4,7 @@
 //! native windows, persistence and browser effects. Selections change only through
 //! instance state; unrelated localization/appearance globals must remain untouched.
 
-use crate::windows::WindowContent;
+use crate::{localization::AutomaticLanguage, windows::WindowContent};
 
 use std::collections::HashMap;
 
@@ -15,9 +15,11 @@ use livesplit_gui::{
     widgets::WidgetEvent,
 };
 
-use super::*;
 use crate::{
-    app::window_dispatch::{RoutedWindow, WindowCommand},
+    app::{
+        preferences::tests::*,
+        window_dispatch::{RoutedWindow, WindowCommand},
+    },
     localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
     window_commands::{
         AboutWindowCommand, DialogContinuation, MessageDialogCommand, SumOfBestCleaningDecision,
@@ -352,10 +354,8 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
 
 #[test]
 fn automatic_selection_and_retained_readers_keep_instance_owned_values() {
-    let mut state = AppUiState::from_config(
-        &Config::default(),
-        crate::localization::AutomaticLanguage::new(|| Lang::English),
-    );
+    let mut state =
+        AppUiState::from_config(&Config::default(), AutomaticLanguage::new(|| Lang::English));
     let existing = state.language.reader();
     for &lang in SUPPORTED_LANGUAGES {
         state.set_preferences(Some(lang), ThemePreference::Dark);
@@ -371,10 +371,8 @@ fn automatic_selection_and_retained_readers_keep_instance_owned_values() {
     drop(state);
     // Readers own only their last published value, not the application. A new
     // owner must not repoint a retained handle or borrow its language implicitly.
-    let mut new_state = AppUiState::from_config(
-        &Config::default(),
-        crate::localization::AutomaticLanguage::new(|| Lang::English),
-    );
+    let mut new_state =
+        AppUiState::from_config(&Config::default(), AutomaticLanguage::new(|| Lang::English));
     new_state.set_preferences(Some(Lang::German), ThemePreference::Dark);
     assert_eq!(locale(existing.get()), locale(Lang::English));
 }

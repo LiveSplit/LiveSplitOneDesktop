@@ -5,6 +5,7 @@
 //! Construction captures caller-supplied styles and does not own preference policy.
 
 pub use crate::style_model::{SegmentedControlColors, SegmentedControlStyle};
+use skia_safe::paint as skia_safe_paint;
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -21,7 +22,7 @@ use crate::{
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
 };
 
-use super::{
+use crate::widgets::{
     Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
     text::{build_paragraph, measure_text},
 };
@@ -354,7 +355,7 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
 
         let mut border = Paint::default();
         border.set_anti_alias(true);
-        border.set_style(skia_safe::paint::Style::Stroke);
+        border.set_style(skia_safe_paint::Style::Stroke);
         border.set_stroke_width(if self.focus_visible {
             self.style.focused_border_width
         } else {
@@ -478,9 +479,11 @@ mod tests;
 #[cfg(test)]
 mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
+    use crate::drawing::tests;
+    use std::io;
     #[test]
-    fn vertical_gradient_matches_raster_baseline() -> std::io::Result<()> {
-        crate::drawing::tests::assert_gradient_pixels(
+    fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
+        tests::assert_gradient_pixels(
             |canvas, rect, top, bottom, _| {
                 super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
             },

@@ -4,7 +4,10 @@
 //! windows and focus. Callers keep model and borrowed owner windows on the UI thread.
 //! Construction captures caller-supplied styles and does not own preference policy.
 
+use crate::PopupValue;
 pub use crate::style_model::{DropdownColors, DropdownStyle};
+use skia_safe::paint;
+use winit::window::Window;
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -28,7 +31,7 @@ use crate::{
     window_surface_screen_position,
 };
 
-use super::{
+use crate::widgets::{
     Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
     text::{build_paragraph, measure_text},
 };
@@ -178,7 +181,7 @@ impl DropdownWidget {
         self
     }
 
-    fn popup_request(&self, window: &dyn winit::window::Window) -> Option<DropdownPopupRequest> {
+    fn popup_request(&self, window: &dyn Window) -> Option<DropdownPopupRequest> {
         let layout = self.layout?;
         let inner_position = window_surface_screen_position(window);
         let scale_factor = window.scale_factor();
@@ -223,9 +226,7 @@ impl<Message> Widget<Message> for DropdownWidget {
         match event {
             WidgetEvent::PopupResult(result) => {
                 let changed = match result.for_source(&self.popup_source_id) {
-                    Some(crate::PopupValue::Dropdown(index)) => {
-                        self.handle.set_selected(Some(index))
-                    }
+                    Some(PopupValue::Dropdown(index)) => self.handle.set_selected(Some(index)),
                     _ => false,
                 };
                 WidgetUpdate::redraw_if(changed)
@@ -523,7 +524,7 @@ impl<Message> Widget<Message> for DropdownWidget {
 
         let mut border = Paint::default();
         border.set_anti_alias(true);
-        border.set_style(skia_safe::paint::Style::Stroke);
+        border.set_style(paint::Style::Stroke);
         border.set_stroke_width(if self.focus_visible {
             self.style.focused_border_width
         } else {
@@ -575,9 +576,9 @@ impl<Message> Widget<Message> for DropdownWidget {
         let half_height = layout.indicator_rect.height() * 0.2;
         let mut indicator = Paint::default();
         indicator.set_anti_alias(true);
-        indicator.set_style(skia_safe::paint::Style::Stroke);
+        indicator.set_style(paint::Style::Stroke);
         indicator.set_stroke_width(self.style.indicator_stroke_width);
-        indicator.set_stroke_cap(skia_safe::paint::Cap::Round);
+        indicator.set_stroke_cap(paint::Cap::Round);
         indicator.set_color(self.style.colors.indicator);
         canvas.draw_line(
             (center_x - half_width, center_y - half_height),

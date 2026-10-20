@@ -4,6 +4,9 @@
 //! dependency wiring, field/drop order and the explicit logical ownership maps
 //! determine startup, close ordering and propagation between live windows.
 
+use livesplit_gui::{
+    PopupCommandQueue, text_input::TextInputContextMenuLabelsHandle, theme::LiveAppearance,
+};
 use std::collections::HashMap;
 
 use livesplit_core::{Lang, Timer};
@@ -36,7 +39,7 @@ mod workflow;
 pub fn run() -> GuiResult<()> {
     // One admission domain covers startup and every editor using the same
     // managed installation directory. Reopened editors receive clones.
-    let popup_commands = livesplit_gui::PopupCommandQueue::new();
+    let popup_commands = PopupCommandQueue::new();
     let app = LiveSplitOne::new(PreparationGate::new(), popup_commands.producer());
     let text_input_menu_labels = app.ui_state.text_input_menu_labels.clone();
     let appearance = app.ui_state.appearance.reader();
@@ -55,10 +58,10 @@ struct AppUiState {
     selected_theme: ThemePreference,
     system_theme: Option<Theme>,
     startup_hardware_acceleration: bool,
-    text_input_menu_labels: livesplit_gui::text_input::TextInputContextMenuLabelsHandle,
+    text_input_menu_labels: TextInputContextMenuLabelsHandle,
     // Only this preference owner publishes. Runtime readers retain the derived
     // value without retaining the application or its window resources.
-    appearance: livesplit_gui::theme::LiveAppearance,
+    appearance: LiveAppearance,
 }
 
 // AppBootstrap keeps startup sequencing in one place: load config, derive the

@@ -5,6 +5,7 @@
 //! Construction captures caller-supplied styles and does not own preference policy.
 
 pub use crate::style_model::{SelectableListColors, SelectableListStyle};
+use skia_safe::paint;
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -22,7 +23,7 @@ use crate::{
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
 };
 
-use super::{
+use crate::widgets::{
     Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
     text::{build_paragraph, measure_text},
 };
@@ -568,7 +569,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
             let indicator_rect = self.reorder_indicator_rect(indicator);
             match indicator {
                 ReorderIndicator::FillPlaceholder(_) => {
-                    marker.set_style(skia_safe::paint::Style::Stroke);
+                    marker.set_style(paint::Style::Stroke);
                     marker.set_stroke_width(2.0);
                     draw_rect_stroke(canvas, indicator_rect, 2.0, &marker);
                 }
@@ -580,7 +581,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
 
         let mut border = Paint::default();
         border.set_anti_alias(true);
-        border.set_style(skia_safe::paint::Style::Stroke);
+        border.set_style(paint::Style::Stroke);
         border.set_stroke_width(if self.focus_visible {
             self.style.focused_border_width
         } else {
@@ -628,17 +629,18 @@ mod tests;
 
 #[cfg(test)]
 mod pointer_tests {
-    use super::*;
+    use crate::{theme::Appearance, widgets::selectable_list::*};
+    use skia_safe::FontMgr;
 
     #[test]
     fn layout_refresh_does_not_start_a_drag() {
         let handle = SelectableListHandle::new([SelectableListItem::new("Test")], Some(0));
         let mut list = SelectableListWidget::<()>::new_with_style(
             handle.clone(),
-            crate::theme::Appearance::Dark.selectable_list_style(),
+            Appearance::Dark.selectable_list_style(),
         );
         list.layout(
-            &FontContext::new(skia_safe::FontMgr::new()),
+            &FontContext::new(FontMgr::new()),
             Rect::from_xywh(0.0, 0.0, 200.0, 100.0),
         )
         .unwrap();
@@ -663,9 +665,11 @@ mod pointer_tests {
 #[cfg(test)]
 mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
+    use crate::drawing::tests;
+    use std::io;
     #[test]
-    fn vertical_gradient_matches_raster_baseline() -> std::io::Result<()> {
-        crate::drawing::tests::assert_gradient_pixels(
+    fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
+        tests::assert_gradient_pixels(
             |canvas, rect, top, bottom, _| {
                 super::draw_vertical_gradient_rect(canvas, rect, top, bottom);
             },

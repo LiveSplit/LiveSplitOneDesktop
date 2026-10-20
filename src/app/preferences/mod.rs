@@ -4,13 +4,15 @@
 //! while publishing language and paint appearance before refreshing live windows.
 //! Native-window theme inputs are read directly from this application's state.
 
-use livesplit_gui::WindowPresentation;
+use livesplit_gui::{
+    WindowPresentation, text_input::TextInputContextMenuLabelsHandle, theme::LiveAppearance,
+};
 
 use livesplit_core::Lang;
 use livesplit_gui::winit::window::Theme;
 
-use super::{AppUiState, LiveSplitOne};
 use crate::{
+    app::{AppUiState, LiveSplitOne},
     appearance::ThemePreference,
     config::Config,
     localization::{self, get_locale_opt, text_input_context_menu_labels},
@@ -43,11 +45,10 @@ impl AppUiState {
             selected_theme,
             system_theme: None,
             startup_hardware_acceleration: config.hardware_acceleration(),
-            text_input_menu_labels:
-                livesplit_gui::text_input::TextInputContextMenuLabelsHandle::new(
-                    text_input_context_menu_labels(lang),
-                ),
-            appearance: livesplit_gui::theme::LiveAppearance::new(selected_theme.resolve(None)),
+            text_input_menu_labels: TextInputContextMenuLabelsHandle::new(
+                text_input_context_menu_labels(lang),
+            ),
+            appearance: LiveAppearance::new(selected_theme.resolve(None)),
         }
     }
 

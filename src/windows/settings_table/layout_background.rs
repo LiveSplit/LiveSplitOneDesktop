@@ -5,7 +5,7 @@
 //! current schema value, language and optional image cache explicitly. Image-cache
 //! publication happens before percentage parsing.
 
-use super::{
+use crate::windows::settings_table::{
     Appearance, ImageCache, ImageId, ImageSelectButtonHandle, Lang, SettingTextChrome,
     SettingsLayoutBackground, TextInputHandle, TextSettingKind, Value,
     background::{

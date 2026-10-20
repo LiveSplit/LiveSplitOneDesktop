@@ -5,11 +5,11 @@
 
 use crate::FontContext;
 use skia_safe::{
-    Color,
+    Color, FontStyle,
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextStyle},
 };
 
-use super::WidgetMeasure;
+use crate::widgets::WidgetMeasure;
 
 // Paragraph building requires several orthogonal parameters (font, color, size,
 // layout width, font style hints). Grouping them into a struct would add boilerplate
@@ -60,10 +60,10 @@ pub(crate) fn build_paragraph_aligned(
     // FontStyle encodes weight and slant together; setting them separately would
     // overwrite each other, so we must combine them in a single call.
     let font_style = match (italic_hint, bold_hint) {
-        (true, true) => skia_safe::FontStyle::bold_italic(),
-        (true, false) => skia_safe::FontStyle::italic(),
-        (false, true) => skia_safe::FontStyle::bold(),
-        (false, false) => skia_safe::FontStyle::normal(),
+        (true, true) => FontStyle::bold_italic(),
+        (true, false) => FontStyle::italic(),
+        (false, true) => FontStyle::bold(),
+        (false, false) => FontStyle::normal(),
     };
     style.set_font_style(font_style);
     builder.push_style(&style);

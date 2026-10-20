@@ -5,6 +5,7 @@
 //! existing ignored desktop fixtures; this checks enumeration and blocker laziness.
 
 use crate::platform::window::sync_modal_window_states;
+use std::iter;
 use winit::window::Window;
 
 #[test]
@@ -13,7 +14,7 @@ fn empty_registry_enumerates_once_without_blocker_queries() {
     sync_modal_window_states(
         || {
             enumerations += 1;
-            std::iter::empty::<((), &dyn Window)>()
+            iter::empty::<((), &dyn Window)>()
         },
         |()| panic!("an empty registry must not query modal blockers"),
     );

@@ -4,7 +4,7 @@
 //! allocation, flushing and measurement on this thread. This observes resource
 //! recovery, not individual handle identity or the order of GDI deletion calls.
 
-use super::*;
+use crate::platform::windows::present::bitmap::*;
 use windows_sys::Win32::{
     Foundation::{ERROR_SUCCESS, GetLastError, SetLastError},
     System::Threading::{GR_GDIOBJECTS, GetCurrentProcess, GetGuiResources},

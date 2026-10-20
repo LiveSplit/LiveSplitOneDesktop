@@ -6,11 +6,11 @@
 
 use crate::FontContext;
 use skia_safe::{
-    Color,
+    Color, FontStyle,
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
 };
 
-use super::{TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP};
+use crate::text_input::{TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP};
 
 /// Measure label and displayed-text/placeholder height, including vertical padding.
 /// Whitespace-only labels are omitted; single-line text uses the configured shaping
@@ -102,7 +102,7 @@ pub(crate) fn build_paragraph(
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
     let mut run_style = text_style.clone();
     if italic_hint {
-        run_style.set_font_style(skia_safe::FontStyle::italic());
+        run_style.set_font_style(FontStyle::italic());
     }
     builder.push_style(&run_style);
     builder.add_text(text);

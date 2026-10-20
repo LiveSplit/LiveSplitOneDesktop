@@ -4,7 +4,8 @@
 //! operation is retained only for the trusted application-owned source link;
 //! concrete windows own errors. No native pointer or child handle is retained.
 
-pub fn open_catalog_link(url: &str) -> std::io::Result<()> {
+use std::{io, process, ptr};
+pub fn open_catalog_link(url: &str) -> io::Result<()> {
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
     let url: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
     // Both pointers remain valid for the call; the shell copies the URL.
@@ -12,23 +13,23 @@ pub fn open_catalog_link(url: &str) -> std::io::Result<()> {
     // synchronous call. Optional arguments are null and no borrowed pointer escapes.
     let result = unsafe {
         ShellExecuteW(
-            std::ptr::null_mut(),
-            std::ptr::null(),
+            ptr::null_mut(),
+            ptr::null(),
             url.as_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
+            ptr::null(),
+            ptr::null(),
             SW_SHOWNORMAL,
         )
     } as isize;
     if result > 32 {
         Ok(())
     } else {
-        Err(std::io::Error::from_raw_os_error(result as i32))
+        Err(io::Error::from_raw_os_error(result as i32))
     }
 }
 
-pub fn open_source_link(url: &str) -> std::io::Result<()> {
-    std::process::Command::new("cmd")
+pub fn open_source_link(url: &str) -> io::Result<()> {
+    process::Command::new("cmd")
         .args(["/C", "start", "", url])
         .spawn()
         .map(|_| ())

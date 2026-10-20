@@ -4,7 +4,7 @@
 //! fixtures; no command reaches the editor controller or opens a native popup.
 //! Appearance publication must not replace cached controls or their focus.
 
-use livesplit_gui::WindowPresentation;
+use livesplit_gui::{WindowPresentation, accesskit::Rect};
 
 use crate::{
     localization::LiveLanguage,
@@ -50,7 +50,7 @@ fn assert_rail(
     fonts: &FontContext,
     appearance: Appearance,
     enabled: bool,
-) -> Vec<livesplit_gui::accesskit::Rect> {
+) -> Vec<Rect> {
     let pixels = paint(&mut editor.shell.root, fonts);
     let mut rail = WidgetSlot::new(editor.shell.action_panel.clone());
     let (tree, paths) = tree(&rail).into_parts();

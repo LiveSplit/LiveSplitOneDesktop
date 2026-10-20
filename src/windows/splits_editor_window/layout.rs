@@ -28,14 +28,14 @@ use crate::{
 };
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
-    accesskit::ActionRequest,
+    accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Point, Rect},
     theme::Appearance,
     widgets::{
-        Align, ButtonEnabledHandle, ButtonWidget, Card, Column, Flexible, HorizontalAlign, Insets,
-        Padding, PopupMenuHandle, Row, ScrollViewport, SegmentedControlHandle,
-        SegmentedControlWidget, VerticalAlign, Widget, WidgetEvent, WidgetMeasure, WidgetSlot,
-        WidgetSlotHandle, WidgetUpdate, open_popup_menu,
+        Align, ButtonEnabledHandle, ButtonWidget, Card, Column, FlexProperties, Flexible,
+        HorizontalAlign, Insets, Padding, PopupMenuHandle, Row, ScrollViewport,
+        SegmentedControlHandle, SegmentedControlWidget, VerticalAlign, Widget, WidgetEvent,
+        WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate, open_popup_menu,
     },
     winit::{cursor::CursorIcon, keyboard::ModifiersState, window::Window},
 };
@@ -328,8 +328,8 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         self.child.handle_event(event)
     }
 
-    fn flex_properties(&self) -> livesplit_gui::widgets::FlexProperties {
-        livesplit_gui::widgets::FlexProperties {
+    fn flex_properties(&self) -> FlexProperties {
+        FlexProperties {
             grow: Some(0.0),
             shrink: Some(0.0),
             min_width: Some(self.width),
@@ -341,7 +341,7 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         self.child.append_accessibility(builder, path, nodes);
     }
@@ -556,7 +556,7 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         &self,
         builder: &mut AccessibilityBuilder,
         path: &mut Vec<usize>,
-        nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
+        nodes: &mut Vec<NodeId>,
     ) {
         self.button.append_accessibility(builder, path, nodes);
     }

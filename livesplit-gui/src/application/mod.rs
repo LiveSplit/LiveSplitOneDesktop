@@ -11,6 +11,7 @@ mod accessibility_bridge;
 mod content_dispatch;
 mod frame_clock;
 mod window_content;
+use crate::{background::BackgroundRuntime, widgets::WidgetUpdate};
 pub use content_dispatch::{
     dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event,
 };
@@ -158,7 +159,7 @@ pub trait Application {
     fn content_mut(&mut self, key: WindowKey) -> Option<Self::Content<'_>>;
     /// Apply owned effects and return whether the originating window needs a
     /// redraw. Wider changes use the application's global redraw publication.
-    fn apply_window_update(&mut self, update: crate::widgets::WidgetUpdate<Self::Command>) -> bool;
+    fn apply_window_update(&mut self, update: WidgetUpdate<Self::Command>) -> bool;
     /// Receives an explicit executor once, before windows are opened. The
     /// runner owns its lifetime; windows may keep cheap cloned handles.
     fn on_background_ready(&mut self, _executor: crate::BackgroundExecutor) {}
@@ -221,7 +222,7 @@ pub fn run_application<A: Application + 'static>(
 
     let event_loop_proxy = event_loop.create_proxy();
     // One runtime per application, independent of rendering cadence.
-    let background = crate::background::BackgroundRuntime::new()?;
+    let background = BackgroundRuntime::new()?;
     // Bind each service to this loop so late notifications cannot be redirected
     // to another application instance. The handle owns the originating proxy.
     let wake = WakeHandle::new(event_loop_proxy);

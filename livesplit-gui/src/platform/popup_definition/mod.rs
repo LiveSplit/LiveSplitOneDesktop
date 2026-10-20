@@ -15,7 +15,7 @@ use winit::{
     },
 };
 
-use super::{
+use crate::platform::{
     popup_backend::popup_initially_visible,
     popup_role::{self, PopupRole},
 };

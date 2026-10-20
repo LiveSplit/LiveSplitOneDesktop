@@ -4,6 +4,7 @@
 //! settings with the selected module through the existing workflow below.
 
 mod command;
+use crate::{localization, localization::Label, windows::splits_editor_window::layout};
 pub use command::AutoSplitterCommand;
 
 use std::{path::PathBuf, sync::Arc};
@@ -103,7 +104,7 @@ pub fn build_auto_splitter_editor_content(
     catalog: &catalog::AutoSplitterSelection,
     appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
-    super::layout::build_scrollable_splits_editor_tab(
+    layout::build_scrollable_splits_editor_tab(
         Column::new()
             .spacing(16.0)
             .push(catalog.build())
@@ -151,7 +152,7 @@ impl AutoSplitterEditor {
 }
 
 impl AutoSplitterEdit<'_> {
-    fn resolve(&self, label: crate::localization::Label) -> &'static str {
-        crate::localization::resolve(label, self.state.language.get())
+    fn resolve(&self, label: Label) -> &'static str {
+        localization::resolve(label, self.state.language.get())
     }
 }

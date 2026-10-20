@@ -4,9 +4,14 @@
 //! tests assert surviving branches and required child/parent lifetime, without
 //! constructing windows or fixing private lookup counts and unrelated sibling order.
 
-use super::{Child, Grandchild, Id, OtherOwner, Owner, Root};
 use crate::{
-    application::runner::{popup_hierarchy::PopupHierarchy, popup_lifecycle::ClosingPopup},
+    application::runner::{
+        popup_hierarchy::{
+            PopupHierarchy,
+            tests::{Child, Grandchild, Id, OtherOwner, Owner, Root},
+        },
+        popup_lifecycle::ClosingPopup,
+    },
     popup_runtime::PopupClose,
 };
 use std::cell::RefCell;

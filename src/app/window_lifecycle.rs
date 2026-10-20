@@ -5,10 +5,12 @@
 
 use livesplit_gui::WindowKey;
 
-use super::{LiveSplitOne, window_dispatch::RoutedWindow};
-use crate::windows::{
-    ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
-    SPLITS_EDITOR_WINDOW_KEY,
+use crate::{
+    app::{LiveSplitOne, window_dispatch::RoutedWindow},
+    windows::{
+        ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
+        SPLITS_EDITOR_WINDOW_KEY,
+    },
 };
 
 impl LiveSplitOne {

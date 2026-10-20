@@ -29,8 +29,7 @@ mod tests {
     //! Checks table selection and borrowed diagnostic preservation with explicit
     //! languages only; no service work, global preference changes or native UI.
 
-    use super::*;
-    use crate::localization::SUPPORTED_LANGUAGES;
+    use crate::{localization::SUPPORTED_LANGUAGES, windows::catalog_error_text::*};
 
     #[test]
     fn structured_failures_use_the_supplied_language_at_each_presentation() {

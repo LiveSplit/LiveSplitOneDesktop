@@ -5,10 +5,9 @@
 //! value is inert and does not simulate native permits. Explicit fixture dirty
 //! resets do not stand in for testing actual successful-render acknowledgment.
 
-use std::{cell::RefCell, error::Error, io, time::Duration};
+use std::{cell::RefCell, error::Error, io, ptr, time::Duration};
 
-use super::*;
-use crate::application::frame_clock::animation_deadline;
+use crate::application::{frame_clock::animation_deadline, window_state::frame_admission::*};
 use std::time::Instant;
 
 // Any nonzero size admits the native minimization observation. These dimensions
@@ -190,7 +189,7 @@ fn readiness_errors_propagate_without_clearing_dirty_or_posting() {
         let Err(actual) = result else {
             panic!("{attempt:?} must propagate the injected readiness error");
         };
-        assert!(std::ptr::eq(actual.as_ref(), identity), "{attempt:?}");
+        assert!(ptr::eq(actual.as_ref(), identity), "{attempt:?}");
         assert!(pending.get());
         assert_eq!(
             trace.borrow().as_slice(),

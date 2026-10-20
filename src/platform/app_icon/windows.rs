@@ -4,7 +4,7 @@
 //! decoding thread, and every failure/cleanup path is handled here;
 //! no GDI object escapes the call or outlives the pixel conversion.
 
-use std::ptr;
+use std::{mem, ptr, slice};
 
 use windows_sys::Win32::{
     Graphics::Gdi::{
@@ -62,7 +62,7 @@ fn load_icon_rgba_from_resource(resource_id: u16, size: i32) -> Option<(Vec<u8>,
         }
 
         let mut info = BITMAPV5HEADER {
-            bV5Size: std::mem::size_of::<BITMAPV5HEADER>() as u32,
+            bV5Size: mem::size_of::<BITMAPV5HEADER>() as u32,
             bV5Width: size,
             // Negative height requests a top-down DIB so row order matches UI coordinates.
             bV5Height: -size,
@@ -103,7 +103,7 @@ fn load_icon_rgba_from_resource(resource_id: u16, size: i32) -> Option<(Vec<u8>,
         }
 
         let pixel_count = (size as usize) * (size as usize);
-        let bgra = std::slice::from_raw_parts_mut(pixels.cast::<u8>(), pixel_count * 4);
+        let bgra = slice::from_raw_parts_mut(pixels.cast::<u8>(), pixel_count * 4);
         bgra.fill(0);
 
         let draw_ok = DrawIconEx(

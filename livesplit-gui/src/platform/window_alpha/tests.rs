@@ -4,7 +4,7 @@
 //! native API. These tests observe the production facade without a desktop/GPU;
 //! they do not certify native visuals, compositor alpha or presenter output.
 
-use std::{cell::Cell, ptr::NonNull};
+use std::{cell::Cell, ffi, ptr::NonNull};
 
 use winit::raw_window_handle::{
     AppKitDisplayHandle, HandleError, RawDisplayHandle, WaylandDisplayHandle, WindowsDisplayHandle,
@@ -23,7 +23,7 @@ fn disabled_alpha_skips_display_observation() {
 #[test]
 fn requested_alpha_observes_once_and_preserves_protocol_policy() {
     // Screen zero is only a constructor fixture, not a queried native display.
-    const PRIMARY_SCREEN: std::ffi::c_int = 0;
+    const PRIMARY_SCREEN: ffi::c_int = 0;
     let cases = [
         (
             Ok(RawDisplayHandle::Wayland(WaylandDisplayHandle::new(

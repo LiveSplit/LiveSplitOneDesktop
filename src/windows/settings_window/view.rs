@@ -4,6 +4,7 @@
 //! and application. Builders capture caller-supplied language, appearance and
 //! popup producers; the startup renderer baseline stays distinct from its toggle.
 
+use crate::platform::capabilities;
 use livesplit_core::Lang;
 use livesplit_gui::{
     theme::Appearance,
@@ -14,10 +15,13 @@ use livesplit_gui::{
     },
 };
 
-use super::{SettingsWindowAction, ThemePreference};
 use crate::{
     localization::{Label, resolve},
-    windows::{editor_common::editor_shell, settings_table::ToggleVisibility},
+    windows::{
+        editor_common::editor_shell,
+        settings_table::ToggleVisibility,
+        settings_window::{SettingsWindowAction, ThemePreference},
+    },
 };
 
 pub fn settings_window_root(
@@ -178,7 +182,7 @@ pub fn build_general_panel(
             .vertical(VerticalAlign::Center),
         );
 
-    if crate::platform::capabilities::offers_hardware_acceleration_setting() {
+    if capabilities::offers_hardware_acceleration_setting() {
         panel.push_row(
             Column::new()
                 .spacing(2.0)

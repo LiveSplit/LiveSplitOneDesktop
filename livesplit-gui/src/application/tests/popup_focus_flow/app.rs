@@ -5,12 +5,13 @@
 //! owner lets failure/success cleanup use normal descendant-first removal.
 
 use crate::{
-    FontContext, FrameRequest, GuiResult, WindowDefinition,
+    FontContext, FrameRequest, GuiResult, PopupValue, WindowDefinition,
     application::{Application, WindowKey},
-    widgets::{Row, Widget, WidgetEvent},
+    widgets::{ColorPickerHandle, RenderState, Row, Widget, WidgetEvent, WidgetUpdate},
 };
+use skia_safe::Color;
 use winit::{
-    dpi::PhysicalSize,
+    dpi::{LogicalSize, PhysicalSize},
     event::Ime,
     keyboard::{Key, ModifiersState},
     window::{Theme, Window, WindowAttributes},
@@ -47,7 +48,7 @@ pub(crate) struct TraceApp {
     lifetime_test: bool,
     pub(crate) effects: Vec<Effect>,
     pub(crate) results: Vec<crate::PopupResult>,
-    pub(crate) color_target: Option<(crate::PopupSourceId, crate::widgets::ColorPickerHandle)>,
+    pub(crate) color_target: Option<(crate::PopupSourceId, ColorPickerHandle)>,
     pub(crate) text_fields: Option<Row<()>>,
 }
 
@@ -77,7 +78,7 @@ impl Application for TraceApp {
     fn content_mut(&mut self, _key: WindowKey) -> Option<Self::Content<'_>> {
         Some(self)
     }
-    fn apply_window_update(&mut self, update: crate::widgets::WidgetUpdate<()>) -> bool {
+    fn apply_window_update(&mut self, update: WidgetUpdate<()>) -> bool {
         update.needs_redraw
     }
     fn hardware_acceleration(&self) -> bool {
@@ -134,9 +135,9 @@ impl crate::WindowPresentation for TraceApp {
         _fonts: &FontContext,
         _width: f32,
         _height: f32,
-        _state: crate::widgets::RenderState,
-    ) -> GuiResult<Option<winit::dpi::LogicalSize<f64>>> {
-        canvas.clear(skia_safe::Color::WHITE);
+        _state: RenderState,
+    ) -> GuiResult<Option<LogicalSize<f64>>> {
+        canvas.clear(Color::WHITE);
         Ok(None)
     }
     fn ime_allowed(&self) -> bool {
@@ -149,39 +150,34 @@ impl crate::WindowPresentation for TraceApp {
 
 impl crate::WindowContent for TraceApp {
     type Command = ();
-    fn handle_event(
-        &mut self,
-        event: crate::widgets::WidgetEvent<'_>,
-    ) -> crate::widgets::WidgetUpdate<()> {
+    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<()> {
         match event {
-            crate::widgets::WidgetEvent::ContextMenu { .. } => {
+            WidgetEvent::ContextMenu { .. } => {
                 self.effects.push(Effect::ContextMenu);
             }
-            crate::widgets::WidgetEvent::Focused(focused) => {
-                self.effects.push(Effect::Focus(focused))
-            }
-            crate::widgets::WidgetEvent::ModifiersChanged(modifiers) => {
+            WidgetEvent::Focused(focused) => self.effects.push(Effect::Focus(focused)),
+            WidgetEvent::ModifiersChanged(modifiers) => {
                 self.effects.push(Effect::Modifiers(modifiers))
             }
-            crate::widgets::WidgetEvent::KeyboardInput(event) => self
+            WidgetEvent::KeyboardInput(event) => self
                 .effects
                 .push(Effect::Keyboard(event.logical_key.clone())),
-            crate::widgets::WidgetEvent::Ime(event) => self.effects.push(Effect::Ime(event)),
+            WidgetEvent::Ime(event) => self.effects.push(Effect::Ime(event)),
             _ => {}
         }
-        crate::widgets::WidgetUpdate::none()
+        WidgetUpdate::none()
     }
-    fn popup_result(&mut self, result: &crate::PopupResult) -> crate::widgets::WidgetUpdate<()> {
+    fn popup_result(&mut self, result: &crate::PopupResult) -> WidgetUpdate<()> {
         // Native text-menu checks install their widget tree on the opener. Route
         // the real callback into it, so no later input/frame has to apply edits.
         let update = self
             .text_fields
             .as_mut()
-            .map_or_else(crate::widgets::WidgetUpdate::none, |fields| {
+            .map_or_else(WidgetUpdate::none, |fields| {
                 fields.handle_event(WidgetEvent::PopupResult(result))
             });
         if let Some((source, handle)) = &self.color_target
-            && let Some(crate::PopupValue::Color(color)) = result.for_source(source)
+            && let Some(PopupValue::Color(color)) = result.for_source(source)
         {
             handle.set(color);
         }
@@ -192,7 +188,7 @@ impl crate::WindowContent for TraceApp {
         &mut self,
         _path: &[usize],
         _request: &accesskit::ActionRequest,
-    ) -> crate::widgets::WidgetUpdate<()> {
-        crate::widgets::WidgetUpdate::none()
+    ) -> WidgetUpdate<()> {
+        WidgetUpdate::none()
     }
 }
