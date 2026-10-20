@@ -7,7 +7,7 @@
 
 use crate::{
     AccessibilityTreeState, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::{RenderState, WidgetEvent, WidgetUpdate},
+    widgets::{Event, RenderState, Update},
 };
 use accesskit::ActionRequest;
 use skia_safe::Canvas;
@@ -67,11 +67,11 @@ pub trait WindowContent: WindowPresentation {
     type Command;
 
     /// Handle input or an admitted frame without applying application commands.
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Self::Command>;
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Self::Command>;
 
     /// Deliver a committed result after popup closure, independently of focus.
-    fn popup_result(&mut self, result: &crate::PopupResult) -> WidgetUpdate<Self::Command> {
-        self.handle_event(WidgetEvent::PopupResult(result))
+    fn popup_result(&mut self, result: &crate::PopupResult) -> Update<Self::Command> {
+        self.handle_event(Event::PopupResult(result))
     }
 
     /// Route a resolved content path. The runtime rejects stale native instances
@@ -80,7 +80,7 @@ pub trait WindowContent: WindowPresentation {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Self::Command>;
+    ) -> Update<Self::Command>;
 
     /// Publish an optional native tree after activation. `None` retains the last
     /// published tree; callers skip this work entirely while the adapter is idle.
@@ -140,11 +140,11 @@ impl<T: WindowPresentation + ?Sized> WindowPresentation for &mut T {
 impl<T: WindowContent + ?Sized> WindowContent for &mut T {
     type Command = T::Command;
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Self::Command> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Self::Command> {
         (**self).handle_event(event)
     }
 
-    fn popup_result(&mut self, result: &crate::PopupResult) -> WidgetUpdate<Self::Command> {
+    fn popup_result(&mut self, result: &crate::PopupResult) -> Update<Self::Command> {
         (**self).popup_result(result)
     }
 
@@ -152,7 +152,7 @@ impl<T: WindowContent + ?Sized> WindowContent for &mut T {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Self::Command> {
+    ) -> Update<Self::Command> {
         (**self).handle_accessibility_action(path, request)
     }
 

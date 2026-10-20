@@ -7,7 +7,7 @@
 use crate::{
     popup_runtime,
     theme::Appearance,
-    widgets::{Spacer, ToggleHandle, ToggleWidget, tooltip::*},
+    widgets::{Spacer, Toggle, ToggleHandle, tooltip::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
@@ -42,7 +42,7 @@ fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_dr
 
     let commands = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
-    let mut tooltip = TooltipWidget::new_with_style(
+    let mut tooltip = Tooltip::new_with_style(
         Spacer::new(0.0),
         "fixture.tooltip",
         Appearance::Dark.tooltip_style(),
@@ -50,7 +50,7 @@ fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_dr
     );
     // Emulate a visible request without creating a native popup or owner window.
     tooltip.popup_visible = true;
-    let update = Widget::<()>::handle_event(&mut tooltip, WidgetEvent::CursorLeft);
+    let update = Widget::<()>::handle_event(&mut tooltip, Event::CursorLeft);
     assert!(update.needs_redraw);
     assert!(!tooltip.popup_visible);
     assert!(matches!(
@@ -60,7 +60,7 @@ fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_dr
     assert!(independent.drain().is_empty());
     drop(commands);
     tooltip.popup_visible = true;
-    let update = Widget::<()>::handle_event(&mut tooltip, WidgetEvent::Focused(false));
+    let update = Widget::<()>::handle_event(&mut tooltip, Event::Focused(false));
     assert!(update.needs_redraw);
     assert!(!tooltip.popup_visible);
     assert!(independent.drain().is_empty());
@@ -78,16 +78,15 @@ fn style(appearance: Appearance) -> TooltipStyle {
     style
 }
 
-fn child(appearance: Appearance) -> ToggleWidget<u8> {
+fn child(appearance: Appearance) -> Toggle<u8> {
     let mut style = appearance.toggle_style();
     // Child activation is synchronous; hover deadlines remain the only clock in
     // these paint comparisons, so no sleep or native frame event is necessary.
     style.animation_duration = Duration::ZERO;
-    ToggleWidget::new_with_style("module.選択", ToggleHandle::new(false), style)
-        .with_message(MESSAGE)
+    Toggle::new_with_style("module.選択", ToggleHandle::new(false), style).with_message(MESSAGE)
 }
 
-fn paint(widget: &mut TooltipWidget<u8>, fonts: &FontContext) -> Vec<u8> {
+fn paint(widget: &mut Tooltip<u8>, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded tooltip child CPU surface allocates");
     surface.canvas().clear(Color::TRANSPARENT);
@@ -109,7 +108,7 @@ fn paint(widget: &mut TooltipWidget<u8>, fonts: &FontContext) -> Vec<u8> {
     pixels
 }
 
-fn tree(widget: &TooltipWidget<u8>) -> accesskit::TreeUpdate {
+fn tree(widget: &Tooltip<u8>) -> accesskit::TreeUpdate {
     let mut builder =
         AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
     let mut nodes = Vec::new();
@@ -117,11 +116,7 @@ fn tree(widget: &TooltipWidget<u8>) -> accesskit::TreeUpdate {
     builder.finish(nodes).into_parts().0
 }
 
-fn assert_same(
-    actual: &mut TooltipWidget<u8>,
-    reference: &mut TooltipWidget<u8>,
-    fonts: &FontContext,
-) {
+fn assert_same(actual: &mut Tooltip<u8>, reference: &mut Tooltip<u8>, fonts: &FontContext) {
     assert!(
         paint(actual, fonts) == paint(reference, fonts),
         "tooltip child paint matches the fluent replacement path"
@@ -166,13 +161,13 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
 
     for appearance in [Appearance::Dark, Appearance::Light] {
         for text in ["", "module.説明 module.long-help module.additional-help"] {
-            let mut actual = TooltipWidget::new_with_style(
+            let mut actual = Tooltip::new_with_style(
                 child(appearance),
                 text,
                 style(appearance),
                 &popup_runtime::PopupCommandQueue::new().producer(),
             );
-            let mut reference = TooltipWidget::new_with_style(
+            let mut reference = Tooltip::new_with_style(
                 child(appearance),
                 text,
                 Appearance::Dark.tooltip_style(),
@@ -204,7 +199,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
             let now = Instant::now();
 
             for widget in [&mut actual, &mut reference] {
-                let update = widget.handle_event(WidgetEvent::PointerPosition {
+                let update = widget.handle_event(Event::PointerPosition {
                     position: Point::new(10.0, 10.0),
                 });
                 assert!(
@@ -218,7 +213,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                     FrameRequest::deadline(Some(now + HOVER_DELAY))
                 );
                 assert!(widget.focus_first());
-                let update = widget.handle_event(WidgetEvent::KeyboardInput(&key));
+                let update = widget.handle_event(Event::KeyboardInput(&key));
                 assert_eq!(update.message, Some(MESSAGE));
                 assert!(update.needs_redraw);
             }
@@ -242,7 +237,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                     },
                 );
                 assert_eq!(update.message, Some(MESSAGE));
-                widget.handle_event(WidgetEvent::CursorLeft);
+                widget.handle_event(Event::CursorLeft);
                 assert!(
                     !widget.hovered && !widget.popup_visible && widget.hover_started_at.is_none()
                 );
@@ -262,8 +257,8 @@ struct ObservedChild {
 }
 
 impl Widget for ObservedChild {
-    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<()> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _event: Event<'_>) -> Update<()> {
+        Update::none()
     }
 
     fn frame_request(&self) -> FrameRequest {
@@ -286,7 +281,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
         deadline: Some(now + LATE_CHILD_DELAY),
     }));
     let drops = Rc::new(Cell::new(0));
-    let mut widget = TooltipWidget::new_with_style(
+    let mut widget = Tooltip::new_with_style(
         ObservedChild {
             frame: frame.clone(),
             drops: drops.clone(),
@@ -301,7 +296,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
     widget
         .layout(&fonts, bounds())
         .expect("the tooltip lays out");
-    widget.handle_event(WidgetEvent::PointerPosition {
+    widget.handle_event(Event::PointerPosition {
         position: Point::new(10.0, 10.0),
     });
     widget.start_hover(now);
@@ -337,7 +332,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
             deadline: Some(now)
         }
     );
-    widget.handle_event(WidgetEvent::CursorLeft);
+    widget.handle_event(Event::CursorLeft);
     assert_eq!(widget.frame_request(), frame.get());
     drop(widget);
     assert_eq!(drops.get(), 1);
@@ -375,7 +370,7 @@ fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
             conversions: conversions.clone(),
         };
 
-        let widget = TooltipWidget::new_with_style(
+        let widget = Tooltip::new_with_style(
             child,
             text,
             style(appearance),

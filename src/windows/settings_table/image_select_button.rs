@@ -87,19 +87,19 @@ impl<Message: Clone> ImageSelectButtonWidget<Message> {
     fn apply_selection_result(
         &mut self,
         result: Result<Option<SettingsImage>, String>,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         // Both success and failure leave with this event. The shared image model
         // retains the editable value only; it cannot replay a previous error.
         match result {
             Ok(Some(image)) => {
                 if self.handle.set_selected_image(image) {
-                    WidgetUpdate::redraw_with(self.messages.apply.clone())
+                    Update::redraw_with(self.messages.apply.clone())
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 }
             }
-            Ok(None) => WidgetUpdate::none(),
-            Err(error) => WidgetUpdate::redraw_with((self.messages.image_error)(error)),
+            Ok(None) => Update::none(),
+            Err(error) => Update::redraw_with((self.messages.image_error)(error)),
         }
     }
 
@@ -126,24 +126,23 @@ impl<Message: Clone> ImageSelectButtonWidget<Message> {
 }
 
 impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 // Pointer coordinates are needed for clicks, but only entering
                 // or leaving the hover state changes the pixels. Repainting on
                 // every move redraws the whole scroll panel at mouse poll rate.
                 let was_hovered = self.contains_cursor();
                 self.cursor_position = position;
-                WidgetUpdate::redraw_if(was_hovered != self.contains_cursor())
+                Update::redraw_if(was_hovered != self.contains_cursor())
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 let was_hovered = self.contains_cursor();
                 self.cursor_position = Point::new(-1.0, -1.0);
-                WidgetUpdate::redraw_if(was_hovered)
+                Update::redraw_if(was_hovered)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 position,
@@ -154,18 +153,18 @@ impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
                 }
 
                 if !self.contains_cursor() {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 self.apply_selection_result(choose_background_image(self.lang))
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let measure = measure_button(fonts, &self.style(), self.label());
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: measure.width.min(available_width.max(measure.width)),
             height: measure.height,
         })

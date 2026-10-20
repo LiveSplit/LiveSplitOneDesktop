@@ -39,7 +39,7 @@ fn row_navigation_clamps_and_preserves_first_arrow_and_placeholder_selection() {
     ] {
         widget.handle.set_selected(initial);
         let event = key(named);
-        let update = widget.handle_event(WidgetEvent::KeyboardInput(&event));
+        let update = widget.handle_event(Event::KeyboardInput(&event));
         assert_eq!(widget.handle.selected(), Some(expected));
         assert_eq!(update.needs_redraw, initial != Some(expected));
         assert!(update.message.is_none());
@@ -48,7 +48,7 @@ fn row_navigation_clamps_and_preserves_first_arrow_and_placeholder_selection() {
     let home = key(NamedKey::Home);
     assert!(
         !widget
-            .handle_event(WidgetEvent::KeyboardInput(&home))
+            .handle_event(Event::KeyboardInput(&home))
             .needs_redraw
     );
     assert_eq!(widget.handle.selected(), Some(5));
@@ -56,7 +56,7 @@ fn row_navigation_clamps_and_preserves_first_arrow_and_placeholder_selection() {
     let down = key(NamedKey::ArrowDown);
     assert!(
         !widget
-            .handle_event(WidgetEvent::KeyboardInput(&down))
+            .handle_event(Event::KeyboardInput(&down))
             .needs_redraw
     );
     assert_eq!(widget.handle.selected(), None);
@@ -95,7 +95,7 @@ fn list(
     appearance: Appearance,
     empty: bool,
     selected: Option<usize>,
-) -> SelectableListWidget<usize> {
+) -> SelectableList<usize> {
     let handle = SelectableListHandle::new(
         if empty {
             Vec::new()
@@ -106,18 +106,18 @@ fn list(
     );
 
     if explicit {
-        SelectableListWidget::new_with_style(handle, style(appearance))
+        SelectableList::new_with_style(handle, style(appearance))
             .with_reorder_message(|target| target)
     } else {
         // Keep callback-before-style replacement observable. The initial fixture
         // palette is explicit; the final supplied style must replace it completely.
-        SelectableListWidget::new_with_style(handle, Appearance::Dark.selectable_list_style())
+        SelectableList::new_with_style(handle, Appearance::Dark.selectable_list_style())
             .with_reorder_message(|target| target)
             .with_style(style(appearance))
     }
 }
 
-fn paint(widget: &mut SelectableListWidget<usize>, fonts: &FontContext) -> Vec<u8> {
+fn paint(widget: &mut SelectableList<usize>, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded list CPU surface allocates");
     surface.canvas().clear(Color::TRANSPARENT);
@@ -140,8 +140,8 @@ fn paint(widget: &mut SelectableListWidget<usize>, fonts: &FontContext) -> Vec<u
 }
 
 fn assert_same(
-    actual: &mut SelectableListWidget<usize>,
-    reference: &mut SelectableListWidget<usize>,
+    actual: &mut SelectableList<usize>,
+    reference: &mut SelectableList<usize>,
     fonts: &FontContext,
 ) {
     assert!(
@@ -206,7 +206,7 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                 assert!(widget.focus_first());
                 let selected = widget.handle.selected();
                 let row = widget.row_rect(1);
-                let update = widget.handle_event(WidgetEvent::PointerPosition {
+                let update = widget.handle_event(Event::PointerPosition {
                     position: row.center(),
                 });
                 assert!(update.message.is_none());
@@ -233,8 +233,8 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                 (NamedKey::ArrowUp, 4),
             ] {
                 let key = key(named);
-                let actual_update = actual.handle_event(WidgetEvent::KeyboardInput(&key));
-                let expected_update = reference.handle_event(WidgetEvent::KeyboardInput(&key));
+                let actual_update = actual.handle_event(Event::KeyboardInput(&key));
+                let expected_update = reference.handle_event(Event::KeyboardInput(&key));
                 assert_eq!(actual_update.needs_redraw, expected_update.needs_redraw);
                 assert!(actual_update.message.is_none() && expected_update.message.is_none());
                 assert_eq!(actual.handle.selected(), (!empty).then_some(selected));
@@ -242,7 +242,7 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
             }
 
             for widget in [&mut actual, &mut reference] {
-                widget.handle_event(WidgetEvent::CursorLeft);
+                widget.handle_event(Event::CursorLeft);
                 assert!(widget.clear_focus());
             }
 
@@ -272,7 +272,7 @@ fn explicit_style_preserves_before_after_descendants_and_placeholder_reorder_pai
                     .begin_press(source, widget.row_rect(source).center());
                 widget.handle.set_drag_origin(Some(source));
                 let drag = widget.handle.drag_state();
-                let update = widget.handle_event(WidgetEvent::PointerPosition {
+                let update = widget.handle_event(Event::PointerPosition {
                     position: widget.row_rect(hovered).center(),
                 });
                 assert!(update.message.is_none());
@@ -316,19 +316,16 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
         handle.set_drag_origin(Some(1));
         let drag = handle.drag_state();
         let retained = handle.clone();
-        let mut widget: SelectableListWidget<usize> = {
+        let mut widget: SelectableList<usize> = {
             // Construction must not borrow or reset a model the caller currently
             // owns, including an interaction already shared with an older tree.
             let _state = handle.0.borrow_mut();
 
             if explicit {
-                SelectableListWidget::new_with_style(retained, style(Appearance::Dark))
+                SelectableList::new_with_style(retained, style(Appearance::Dark))
             } else {
-                SelectableListWidget::new_with_style(
-                    retained,
-                    Appearance::Dark.selectable_list_style(),
-                )
-                .with_style(style(Appearance::Dark))
+                SelectableList::new_with_style(retained, Appearance::Dark.selectable_list_style())
+                    .with_style(style(Appearance::Dark))
             }
         };
 
@@ -347,7 +344,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
             .layout(&fonts, bounds())
             .expect("the retained list lays out");
         widget.focus_first();
-        widget.handle_event(WidgetEvent::PointerPosition {
+        widget.handle_event(Event::PointerPosition {
             position: widget.row_rect(4).center(),
         });
         let cursor = widget.cursor_position;
@@ -384,7 +381,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
         handle.set_items_and_selected([SelectableListItem::new("module.changed")], Some(0));
         assert_eq!(widget.handle.selected(), Some(0));
         assert_eq!(widget.handle.drag_state(), (false, None, None, None));
-        let update = widget.handle_event(WidgetEvent::PointerPosition {
+        let update = widget.handle_event(Event::PointerPosition {
             position: widget.row_rect(0).center(),
         });
         assert!(update.needs_redraw && update.message.is_none());

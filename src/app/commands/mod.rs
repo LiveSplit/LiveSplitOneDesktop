@@ -8,7 +8,7 @@ use crate::{
     window_commands::{AboutWindowCommand, LayoutEditorWindowCommand},
     windows::{ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY},
 };
-use livesplit_gui::widgets::WidgetUpdate;
+use livesplit_gui::widgets::Update;
 
 mod dialogs;
 mod main_window;
@@ -37,7 +37,7 @@ impl LiveSplitOne {
         }
     }
 
-    pub fn apply_update<C: Into<WindowCommand>>(&mut self, update: WidgetUpdate<C>) -> bool {
+    pub fn apply_update<C: Into<WindowCommand>>(&mut self, update: Update<C>) -> bool {
         if let Some(command) = update.message {
             self.handle_command(command.into());
         }

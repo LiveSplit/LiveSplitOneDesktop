@@ -54,8 +54,8 @@ fn press<C: DialogContent>(
     dialog: &mut DialogWindow<C>,
     name: NamedKey,
     now: Instant,
-) -> WidgetUpdate<C::Command> {
-    dialog.handle_event_with_clock(WidgetEvent::KeyboardInput(&key(Key::Named(name))), || now)
+) -> Update<C::Command> {
+    dialog.handle_event_with_clock(Event::KeyboardInput(&key(Key::Named(name))), || now)
 }
 
 fn tree<C: DialogContent>(
@@ -101,7 +101,7 @@ fn question() -> MessageDialogWindow {
     )
 }
 
-fn decision(update: WidgetUpdate<MessageDialogCommand>) -> SumOfBestCleaningDecision {
+fn decision(update: Update<MessageDialogCommand>) -> SumOfBestCleaningDecision {
     let Some(MessageDialogCommand {
         dialog: KEY,
         next: Some(DialogContinuation::RespondSumOfBestCleaning(decision)),
@@ -125,7 +125,7 @@ fn question_preserves_default_focused_footer_cancel_and_opening_guard() {
     assert!(
         dialog
             .handle_event_with_clock(
-                WidgetEvent::KeyboardInput(&key(Key::Character(" ".into()))),
+                Event::KeyboardInput(&key(Key::Character(" ".into()))),
                 || base + GUARDED
             )
             .message
@@ -135,7 +135,7 @@ fn question_preserves_default_focused_footer_cancel_and_opening_guard() {
         decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)),
         SumOfBestCleaningDecision::Skip
     ));
-    dialog.handle_event_with_clock(WidgetEvent::Focused(true), || base);
+    dialog.handle_event_with_clock(Event::Focused(true), || base);
     assert!(matches!(
         decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)),
         SumOfBestCleaningDecision::Apply
@@ -199,7 +199,7 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
     );
     let base = Instant::now();
     dialog.activation = ActivationGate::Guarded { opened_at: base };
-    dialog.handle_event_with_clock(WidgetEvent::Focused(true), || base);
+    dialog.handle_event_with_clock(Event::Focused(true), || base);
     tree(&mut dialog, &fonts);
     // Cursor geometry is computed while drawing text, rather than by ordinary
     // widget layout. Exercise that same path with a bounded CPU surface.
@@ -237,7 +237,7 @@ fn about_focuses_ok_only_once_and_keeps_immediate_escape() {
     let language = LiveLanguage::new(Lang::German);
     let mut dialog = AboutWindow::new(language.reader(), Appearance::Dark);
     let now = Instant::now();
-    dialog.handle_event_with_clock(WidgetEvent::Focused(true), || now);
+    dialog.handle_event_with_clock(Event::Focused(true), || now);
     let initial = tree(&mut dialog, &fonts).0;
     let ok = initial
         .nodes
@@ -254,7 +254,7 @@ fn about_focuses_ok_only_once_and_keeps_immediate_escape() {
         traversed, ok,
         "the informational links remain reachable through Tab"
     );
-    dialog.handle_event_with_clock(WidgetEvent::Focused(true), || now);
+    dialog.handle_event_with_clock(Event::Focused(true), || now);
     assert_eq!(tree(&mut dialog, &fonts).0.focus, traversed);
     assert!(matches!(
         press(&mut dialog, NamedKey::Escape, now).message,

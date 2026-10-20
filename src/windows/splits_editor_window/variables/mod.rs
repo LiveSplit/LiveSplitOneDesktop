@@ -27,12 +27,12 @@ use livesplit_gui::{
     FontContext, GuiResult,
     drawing::draw_rect_stroke,
     skia_safe::{Canvas, Paint, Point, Rect, paint},
-    text_input::{TextInput, TextInputStyle},
+    text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        Align, Card, Column, Flexible, IconStyle, IconWidget, Insets, Padding, Row, Table,
-        TextBlockStyle, TextBlockWidget, TextInputChrome, TextInputHandle, TextInputWidget,
-        TooltipWidget, VerticalAlign, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        Align, Card, Column, Event, Flexible, Icon, IconStyle, Insets, Measure, Padding, Row,
+        Table, TextBlock, TextBlockStyle, TextInput, TextInputChrome, TextInputHandle, Tooltip,
+        Update, VerticalAlign, Widget,
     },
     winit::{
         cursor::CursorIcon,
@@ -67,7 +67,7 @@ impl TextInputChrome for VariableValueChrome {
         ""
     }
 
-    fn style(&self, _input: &TextInput) -> TextInputStyle {
+    fn style(&self, _input: &TextInputModel) -> TextInputStyle {
         self.style.clone()
     }
 }
@@ -107,31 +107,30 @@ impl VariableRemoveWidget {
 }
 
 impl Widget<SplitsEditorAction> for VariableRemoveWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
         match event {
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 if !focused {
                     let changed = self.focused || self.focus_visible;
                     self.focused = false;
                     self.focus_visible = false;
-                    return WidgetUpdate::redraw_if(changed);
+                    return Update::redraw_if(changed);
                 }
 
-                WidgetUpdate::none()
+                Update::none()
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 let hovered = self.contains(self.cursor_position);
                 self.cursor_position = Point::new(-1.0, -1.0);
-                WidgetUpdate::redraw_if(hovered)
+                Update::redraw_if(hovered)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 position,
@@ -144,20 +143,20 @@ impl Widget<SplitsEditorAction> for VariableRemoveWidget {
                 if self.contains(self.cursor_position) {
                     self.focused = true;
                     self.focus_visible = false;
-                    WidgetUpdate::redraw_with(self.action.clone())
+                    Update::redraw_with(self.action.clone())
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 }
             }
 
-            WidgetEvent::KeyboardInput(event)
+            Event::KeyboardInput(event)
                 if self.focused
                     && event.state == ElementState::Pressed
                     && is_activation_key(event.logical_key.as_ref()) =>
             {
-                WidgetUpdate::redraw_with(self.action.clone())
+                Update::redraw_with(self.action.clone())
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -183,8 +182,8 @@ impl Widget<SplitsEditorAction> for VariableRemoveWidget {
         self.focus_first()
     }
 
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width: Self::SIZE,
             height: Self::SIZE,
         })
@@ -217,7 +216,7 @@ impl Widget<SplitsEditorAction> for VariableRemoveWidget {
 
         // Mirror the hotkey clear affordance so destructive variable removal
         // uses the same trash icon treatment users already know elsewhere.
-        let mut icon = IconWidget::from_definition(&TRASH_ICON)
+        let mut icon = Icon::from_definition(&TRASH_ICON)
             .expect("trash icon definition should be valid")
             .with_style(IconStyle {
                 size: self.rect.width().min(self.rect.height()),
@@ -229,8 +228,8 @@ impl Widget<SplitsEditorAction> for VariableRemoveWidget {
                 stroke_width: 2.5,
                 absolute_stroke_width: true,
             });
-        let _ = <IconWidget as Widget<()>>::layout(&mut icon, fonts, self.rect);
-        let _ = <IconWidget as Widget<()>>::draw(&mut icon, canvas, fonts, false);
+        let _ = <Icon as Widget<()>>::layout(&mut icon, fonts, self.rect);
+        let _ = <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false);
         Ok(())
     }
 
@@ -285,7 +284,7 @@ fn build_no_variables_placeholder(
             top: 2.0,
             bottom: 2.0,
         },
-        TextBlockWidget::new(
+        TextBlock::new(
             resolve(Label::NoVariables, lang),
             TextBlockStyle {
                 wrap: true,
@@ -311,7 +310,7 @@ fn build_variables_table(
                 .spacing(8.0)
                 .vertical_align(VerticalAlign::Center)
                 .push(
-                    Flexible::new(TextInputWidget::new(row.value.clone(), popups))
+                    Flexible::new(TextInput::new(row.value.clone(), popups))
                         .grow(1.0)
                         .shrink(1.0),
                 )
@@ -331,11 +330,11 @@ fn build_variable_name_cell(
     lang: Lang,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> TooltipWidget<SplitsEditorAction> {
+) -> Tooltip<SplitsEditorAction> {
     // Match the web editor: hovering or focusing the custom variable key explains
     // that this is a permanent custom variable rather than a generic metadata field.
-    TooltipWidget::new_with_style(
-        Align::new(TextBlockWidget::new(
+    Tooltip::new_with_style(
+        Align::new(TextBlock::new(
             name,
             TextBlockStyle {
                 wrap: false,

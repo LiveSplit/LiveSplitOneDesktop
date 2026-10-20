@@ -30,7 +30,7 @@ use livesplit_gui::{
     accesskit::{Action, ActionRequest, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate},
     skia_safe::{AlphaType, Canvas, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
     theme::Appearance,
-    widgets::{self, ButtonData, Column, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{self, ButtonData, Column, Event, Measure, Update, Widget},
     winit::event::MouseScrollDelta,
 };
 use std::{cell::Cell, rc::Rc};
@@ -105,12 +105,12 @@ fn side_labels_wrap_within_the_shared_square_icon_width() {
 struct ContentBounds(Rc<Cell<Rect>>);
 
 impl Widget<SplitsEditorAction> for ContentBounds {
-    fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _: Event<'_>) -> Update<SplitsEditorAction> {
+        Update::none()
     }
 
-    fn measure(&mut self, _: &FontContext, _: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _: &FontContext, _: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width: 0.0,
             height: 0.0,
         })
@@ -443,15 +443,12 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
 
                 assert_eq!(visited, side.iter().map(|(id, _)| *id).collect::<Vec<_>>());
                 editor.shell.root.clear_focus();
-                editor
-                    .shell
-                    .root
-                    .handle_event(WidgetEvent::PointerPosition {
-                        position: Point::new(first_action_center_x(&side), area_top as f32 + 1.0),
-                    });
+                editor.shell.root.handle_event(Event::PointerPosition {
+                    position: Point::new(first_action_center_x(&side), area_top as f32 + 1.0),
+                });
 
                 for direction in [1.0, -1.0] {
-                    editor.shell.root.handle_event(WidgetEvent::MouseWheel(
+                    editor.shell.root.handle_event(Event::MouseWheel(
                         &MouseScrollDelta::LineDelta(0.0, direction * SCROLL_TO_END_LINES),
                     ));
                     let (scrolled, _) = tree(&mut editor, &fonts, size).into_parts();

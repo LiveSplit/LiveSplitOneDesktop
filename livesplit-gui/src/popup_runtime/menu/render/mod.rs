@@ -14,7 +14,7 @@ use crate::{
     },
     theme,
     widgets::{
-        ButtonProps, ButtonStyle, ButtonVisualState, IconDefinition, IconStyle, IconWidget,
+        ButtonProps, ButtonStyle, ButtonVisualState, Icon, IconDefinition, IconStyle,
         PopupMenuButton, PopupMenuEntry, SegmentedControlStyle, Widget, draw_button,
     },
 };
@@ -308,7 +308,7 @@ fn draw_icon_in_rect(
     size: f32,
     stroke_width: f32,
 ) -> GuiResult<()> {
-    let mut icon = IconWidget::from_definition(definition)
+    let mut icon = Icon::from_definition(definition)
         .expect("popup menu icon definition should be valid")
         .with_style(IconStyle {
             size,
@@ -316,8 +316,8 @@ fn draw_icon_in_rect(
             stroke_width,
             absolute_stroke_width: true,
         });
-    <IconWidget as Widget<()>>::layout(&mut icon, fonts, icon_rect)?;
-    <IconWidget as Widget<()>>::draw(&mut icon, canvas, fonts, false)
+    <Icon as Widget<()>>::layout(&mut icon, fonts, icon_rect)?;
+    <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false)
 }
 
 fn draw_menu_toggle(

@@ -12,7 +12,7 @@ use crate::{
     drawing::{draw_checkerboard, draw_round_rect_stroke},
     platform::popup::{PopupHandle, popup_owner},
     popup_runtime::PopupSourceId,
-    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{Event, Measure, Update, Widget},
     window_surface_screen_position,
 };
 pub use crate::{
@@ -85,7 +85,7 @@ pub(crate) struct ColorPickerPopupRequest {
     pub native_owner: Option<PopupHandle>,
 }
 
-pub struct ColorPickerWidget {
+pub struct ColorPicker {
     handle: ColorPickerHandle,
     style: ColorPickerStyle,
     popup_source_id: PopupSourceId,
@@ -99,7 +99,7 @@ pub struct ColorPickerWidget {
     popups: PopupCommandProducer,
 }
 
-impl ColorPickerWidget {
+impl ColorPicker {
     // Require an application-supplied label, just as for visible widget text:
     // a screen reader must not receive a hard-coded English fallback.
     /// Captures the supplied style; the caller chooses its appearance.
@@ -161,18 +161,18 @@ impl ColorPickerWidget {
     }
 }
 
-impl<Message> Widget<Message> for ColorPickerWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+impl<Message> Widget<Message> for ColorPicker {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::PopupResult(result) => {
+            Event::PopupResult(result) => {
                 let changed = match result.for_source(&self.popup_source_id) {
                     Some(PopupValue::Color(color)) => self.handle.set(color),
                     _ => false,
                 };
 
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 let changed =
                     self.focused != focused || (!focused && (self.focus_visible || self.pressed));
                 self.focused = focused;
@@ -182,11 +182,10 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                     self.pressed = false;
                 }
 
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hovered = self
                     .layout
@@ -194,17 +193,17 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                     .is_some_and(|layout| layout.contains(position));
                 let changed = self.hovered != hovered;
                 self.hovered = hovered;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered || self.pressed;
                 self.hovered = false;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state,
                 button: MouseButton::Left,
                 window,
@@ -225,7 +224,7 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                         self.pressed = hovered;
                         self.focused = hovered;
                         self.focus_visible = false;
-                        WidgetUpdate::redraw_if(changed)
+                        Update::redraw_if(changed)
                     }
                     ElementState::Released => {
                         let activated = self.pressed && hovered;
@@ -234,11 +233,11 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                         self.pressed = false;
 
                         if !activated {
-                            return WidgetUpdate::redraw_if(changed);
+                            return Update::redraw_if(changed);
                         }
 
                         let Some(request) = self.popup_request(window) else {
-                            return WidgetUpdate::redraw_if(changed);
+                            return Update::redraw_if(changed);
                         };
 
                         if let Err(error) = self.popups.request_color_picker_open(
@@ -247,14 +246,14 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                             request,
                         ) {
                             eprintln!("Failed to request color picker: {error}");
-                            return WidgetUpdate::redraw_if(changed);
+                            return Update::redraw_if(changed);
                         }
 
-                        WidgetUpdate::redraw()
+                        Update::redraw()
                     }
                 }
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -293,9 +292,9 @@ impl<Message> Widget<Message> for ColorPickerWidget {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         if !path.is_empty() {
-            return WidgetUpdate::none();
+            return Update::none();
         }
 
         match request.action {
@@ -304,16 +303,16 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                 self.focused = true;
                 self.focus_visible = true;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
             Action::Blur => {
                 let changed = self.focused || self.focus_visible || self.pressed;
                 self.focused = false;
                 self.focus_visible = false;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -345,12 +344,8 @@ impl<Message> Widget<Message> for ColorPickerWidget {
         changed
     }
 
-    fn measure(
-        &mut self,
-        _fonts: &FontContext,
-        available_width: f32,
-    ) -> crate::GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
+        Ok(Measure {
             width: self.style.button_width.min(available_width.max(0.0)),
             height: self.style.button_height,
         })

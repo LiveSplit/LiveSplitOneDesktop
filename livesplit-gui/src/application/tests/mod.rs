@@ -16,7 +16,7 @@ use crate::{
     },
     text_input,
     theme::{Appearance, LiveAppearance},
-    widgets::{self, DropdownHandle, WidgetUpdate},
+    widgets::{self, DropdownHandle, Update},
 };
 use skia_safe::{Color, FontMgr, Point, Rect, surfaces};
 use std::{
@@ -221,24 +221,24 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             let expected_position = PhysicalPosition::new(origin.x + offset.x, origin.y + offset.y);
 
             if let Some(dropdown) = self.runner.app.dropdown.as_mut() {
-                use crate::widgets::{DropdownWidget, Widget, WidgetEvent};
-                <DropdownWidget as Widget<()>>::layout(
+                use crate::widgets::{Dropdown, Event, Widget};
+                <Dropdown as Widget<()>>::layout(
                     dropdown,
                     &FontContext::new(FontMgr::new()),
                     Rect::from_xywh(5.0, 5.0, 180.0, 30.0),
                 )
                 .unwrap();
-                <DropdownWidget as Widget<()>>::handle_event(
+                <Dropdown as Widget<()>>::handle_event(
                     dropdown,
-                    WidgetEvent::PointerPosition {
+                    Event::PointerPosition {
                         position: Point::new(10.0, 10.0),
                     },
                 );
 
                 for state in [ElementState::Pressed, ElementState::Released] {
-                    <DropdownWidget as Widget<()>>::handle_event(
+                    <Dropdown as Widget<()>>::handle_event(
                         dropdown,
-                        WidgetEvent::MouseInput {
+                        Event::MouseInput {
                             state,
                             button: MouseButton::Left,
                             position: Some(Point::new(10.0, 10.0)),
@@ -374,7 +374,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         context,
         MenuApp {
             dropdown: dropdown.then(|| {
-                widgets::DropdownWidget::new_with_style(
+                widgets::Dropdown::new_with_style(
                     DropdownHandle::new(["One", "Two"], Some(0)),
                     "",
                     Appearance::Dark.dropdown_style(),
@@ -464,7 +464,7 @@ fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
 
 #[derive(Default)]
 struct MenuApp {
-    dropdown: Option<widgets::DropdownWidget>,
+    dropdown: Option<widgets::Dropdown>,
     animate: bool,
     frames: Rc<Cell<usize>>,
 }
@@ -480,7 +480,7 @@ impl Application for MenuApp {
         Some(self)
     }
 
-    fn apply_window_update(&mut self, update: WidgetUpdate<()>) -> bool {
+    fn apply_window_update(&mut self, update: Update<()>) -> bool {
         update.needs_redraw
     }
 
@@ -547,33 +547,33 @@ impl crate::WindowPresentation for MenuApp {
 impl crate::WindowContent for MenuApp {
     type Command = ();
 
-    fn handle_event(&mut self, event: widgets::WidgetEvent<'_>) -> WidgetUpdate<()> {
-        let widgets::WidgetEvent::Focused(focused) = event else {
-            return WidgetUpdate::none();
+    fn handle_event(&mut self, event: widgets::Event<'_>) -> Update<()> {
+        let widgets::Event::Focused(focused) = event else {
+            return Update::none();
         };
 
         let changed = self.dropdown.as_mut().is_some_and(|dropdown| {
-            let update = <widgets::DropdownWidget as widgets::Widget<()>>::handle_event(
+            let update = <widgets::Dropdown as widgets::Widget<()>>::handle_event(
                 dropdown,
-                widgets::WidgetEvent::Focused(focused),
+                widgets::Event::Focused(focused),
             );
 
             if !focused {
                 // Containers clear their focused child as part of native blur.
-                <widgets::DropdownWidget as widgets::Widget<()>>::clear_focus(dropdown);
+                <widgets::Dropdown as widgets::Widget<()>>::clear_focus(dropdown);
             }
 
             update.needs_redraw
         });
-        WidgetUpdate::redraw_if(changed)
+        Update::redraw_if(changed)
     }
 
     fn handle_accessibility_action(
         &mut self,
         _path: &[usize],
         _request: &accesskit::ActionRequest,
-    ) -> WidgetUpdate<()> {
-        WidgetUpdate::none()
+    ) -> Update<()> {
+        Update::none()
     }
 }
 
@@ -584,8 +584,8 @@ impl crate::WindowContent for MenuApp {
 #[ignore = "requires a Windows desktop; run this test separately"]
 fn replaced_widgets_accept_stationary_clicks() {
     use crate::widgets::{
-        ButtonData, ButtonWidget, Column, Insets, Padding, RenderState, ScrollViewport, Widget,
-        WidgetEvent, WidgetSlot, WidgetSlotHandle,
+        Button, ButtonData, Column, Event, Insets, Padding, RenderState, ScrollViewport, Slot,
+        SlotHandle, Widget,
     };
     use winit::platform::windows::EventLoopBuilderExtWindows;
 
@@ -614,7 +614,7 @@ fn replaced_widgets_accept_stationary_clicks() {
 
             let click = |root: &mut dyn Widget<Action>| {
                 assert!(
-                    root.handle_event(WidgetEvent::MouseInput {
+                    root.handle_event(Event::MouseInput {
                         state: ElementState::Pressed,
                         button: MouseButton::Left,
                         position: pointer,
@@ -623,7 +623,7 @@ fn replaced_widgets_accept_stationary_clicks() {
                     .message
                     .is_none()
                 );
-                root.handle_event(WidgetEvent::MouseInput {
+                root.handle_event(Event::MouseInput {
                     state: ElementState::Released,
                     button: MouseButton::Left,
                     position: pointer,
@@ -632,14 +632,14 @@ fn replaced_widgets_accept_stationary_clicks() {
                 .message
             };
 
-            let slot = WidgetSlotHandle::new(ButtonWidget::with_style(
+            let slot = SlotHandle::new(Button::with_style(
                 Action(0),
                 Appearance::Dark.button_style(),
             ));
-            let mut root = Column::new().push(WidgetSlot::new(slot.clone()));
+            let mut root = Column::new().push(Slot::new(slot.clone()));
 
             for action in 0..4 {
-                slot.set_child(ButtonWidget::with_style(
+                slot.set_child(Button::with_style(
                     Action(action),
                     Appearance::Dark.button_style(),
                 ));
@@ -654,7 +654,7 @@ fn replaced_widgets_accept_stationary_clicks() {
             }
             // Even without a render/motion between layout and input, buttons
             // must use the position carried by the click, not a cached origin.
-            let mut fresh = ButtonWidget::with_style(Action(9), Appearance::Dark.button_style());
+            let mut fresh = Button::with_style(Action(9), Appearance::Dark.button_style());
             fresh
                 .layout(&fonts, Rect::from_xywh(20.0, 10.0, 150.0, 40.0))
                 .unwrap();
@@ -667,7 +667,7 @@ fn replaced_widgets_accept_stationary_clicks() {
             style.viewport_padding = 0.0;
             let mut tall = Appearance::Dark.button_style();
             tall.min_height = 200.0;
-            let mut scroll = ScrollViewport::new(style, ButtonWidget::with_style(Action(5), tall));
+            let mut scroll = ScrollViewport::new(style, Button::with_style(Action(5), tall));
             scroll
                 .render(surface.canvas(), &fonts, 300.0, 60.0, frame)
                 .unwrap();
@@ -684,7 +684,7 @@ fn replaced_widgets_accept_stationary_clicks() {
                     top: 70.0,
                     ..Insets::default()
                 },
-                ButtonWidget::with_style(Action(6), Appearance::Dark.button_style()),
+                Button::with_style(Action(6), Appearance::Dark.button_style()),
             ));
             root.render(surface.canvas(), &fonts, 300.0, 120.0, frame)
                 .unwrap();

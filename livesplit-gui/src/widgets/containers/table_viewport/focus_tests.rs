@@ -3,7 +3,7 @@
 
 use crate::{
     theme::Appearance,
-    widgets::{ButtonData, ButtonWidget, containers::table_viewport::*},
+    widgets::{Button, ButtonData, containers::table_viewport::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 use skia_safe::FontMgr;
@@ -22,8 +22,8 @@ fn header_and_body_traverse_as_distinct_focus_groups_with_unique_accessible_path
     let mut panel = TableViewport::new(
         appearance.panel_style(),
         320.0,
-        ButtonWidget::with_style(Target("fixture.header"), appearance.button_style()).opens_menu(),
-        ButtonWidget::with_style(Target("fixture.body"), appearance.button_style()).opens_menu(),
+        Button::with_style(Target("fixture.header"), appearance.button_style()).opens_menu(),
+        Button::with_style(Target("fixture.body"), appearance.button_style()).opens_menu(),
         || TableViewportColors {
             fill: Color::TRANSPARENT,
             border: Color::TRANSPARENT,

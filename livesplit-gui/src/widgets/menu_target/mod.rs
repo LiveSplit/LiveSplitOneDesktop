@@ -11,7 +11,7 @@ use crate::{
     AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_round_rect_stroke,
-    widgets::{self, ButtonStyle, PopupMenuHandle, WidgetEvent, containers::geometry},
+    widgets::{self, ButtonStyle, Event, PopupMenuHandle, containers::geometry},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use skia_safe::{Canvas, Paint, Point, Rect, paint};
@@ -117,16 +117,13 @@ impl MenuTarget {
 
     /// Return a redraw flag and optional opening intent. Pointer refresh cannot
     /// select/open anything, and unfocused keyboard requests have no effect.
-    pub fn handle_event<'a>(
-        &mut self,
-        event: &WidgetEvent<'a>,
-    ) -> (bool, Option<MenuInvocation<'a>>) {
+    pub fn handle_event<'a>(&mut self, event: &Event<'a>) -> (bool, Option<MenuInvocation<'a>>) {
         let mut changed = false;
         let mut activation = None;
 
         match event {
-            WidgetEvent::Focused(false) => changed = self.clear_focus(),
-            WidgetEvent::MouseInput {
+            Event::Focused(false) => changed = self.clear_focus(),
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button,
                 position,
@@ -147,7 +144,7 @@ impl MenuTarget {
                     });
                 }
             }
-            WidgetEvent::ContextMenu { window } if self.focused => {
+            Event::ContextMenu { window } if self.focused => {
                 // A direct request supersedes an Enter/accessibility request
                 // that has not yet received its owner callback.
                 self.pending_open = None;
@@ -160,7 +157,7 @@ impl MenuTarget {
                 changed = true;
             }
 
-            WidgetEvent::KeyboardInput(event)
+            Event::KeyboardInput(event)
                 if self.focused
                     && event.state == ElementState::Pressed
                     && !event.repeat
@@ -173,7 +170,7 @@ impl MenuTarget {
                 self.focus();
                 changed = true;
             }
-            WidgetEvent::Frame { window, .. } if self.pending_open.is_some() => {
+            Event::Frame { window, .. } if self.pending_open.is_some() => {
                 self.pending_open = None;
                 activation = Some(MenuInvocation {
                     window: *window,

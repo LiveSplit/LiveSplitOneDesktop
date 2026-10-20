@@ -5,7 +5,7 @@
 
 use crate::{
     FontContext, GuiResult,
-    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{Event, Measure, Update, Widget},
 };
 use skia_safe::Rect;
 
@@ -24,12 +24,12 @@ impl Spacer {
 }
 
 impl<Message> Widget<Message> for Spacer {
-    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _event: Event<'_>) -> Update<Message> {
+        Update::none()
     }
 
-    fn measure(&mut self, _fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width: available_width.max(0.0),
             height: self.height,
         })

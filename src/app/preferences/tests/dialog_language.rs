@@ -23,7 +23,7 @@ use livesplit_gui::{
     AccessibilityTreeState, FontContext,
     accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
     skia_safe::FontMgr,
-    widgets::WidgetEvent,
+    widgets::Event,
 };
 use std::collections::HashMap;
 
@@ -230,7 +230,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         app.ui_state.language.reader(),
         app.ui_state.appearance.get(),
     );
-    about.handle_event(WidgetEvent::Focused(true));
+    about.handle_event(Event::Focused(true));
     let initial_about = tree(&mut about, &fonts);
     let mut other = application(Config::default());
     other
@@ -246,7 +246,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     );
     let input = node(&initial.0, Role::TextInput, "fixture.input");
     let dialog = app.dialogs.get_mut(&prompt).expect("prompt remains open");
-    dialog.dispatch_event(WidgetEvent::Focused(true));
+    dialog.dispatch_event(Event::Focused(true));
     assert!(
         action(
             dialog.as_mut(),

@@ -6,11 +6,11 @@
 //! control visibility are preserved so merely opening an editor cannot erase them.
 
 use crate::windows::settings_table::{
-    Align, AppearanceHandle, DropdownHandle, DropdownSettingKind, DropdownWidget, Flexible,
+    Align, AppearanceHandle, Dropdown, DropdownHandle, DropdownSettingKind, Flexible,
     HorizontalAlign, Hotkey, HotkeyButtonHandle, HotkeyButtonWidget, HotkeyClearWidget,
-    HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlockAlign, TextBlockStyle,
-    TextBlockWidget, TextInputWidget, TextSettingKind, ToggleVisibility, ToggleWidget,
-    TooltipWidget, Value, VerticalAlign,
+    HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, TextBlock, TextBlockAlign,
+    TextBlockStyle, TextInput, TextSettingKind, Toggle, ToggleVisibility, Tooltip, Value,
+    VerticalAlign,
     optional_text::OptionalTextBinding,
     rows::{SettingRow, SettingRowWidgets, setting_value_cell, value_text_style},
     text::setting_text_input_handle,
@@ -27,7 +27,7 @@ pub fn build_text_row<Message: 'static>(
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let handle = setting_text_input_handle(value, "", kind, row.appearance);
     (
-        row.widgets(setting_value_cell(TextInputWidget::new(
+        row.widgets(setting_value_cell(TextInput::new(
             handle.clone(),
             row.popups,
         ))),
@@ -51,7 +51,7 @@ pub fn build_hotkey_row<Message: 'static>(
         .spacing(10.0)
         .vertical_align(VerticalAlign::Center)
         .push(
-            Flexible::new(TooltipWidget::new_with_style(
+            Flexible::new(Tooltip::new_with_style(
                 HotkeyButtonWidget::new(handle.clone(), appearance.clone()),
                 tr(Label::HotkeyButtonTooltip, lang),
                 row.appearance.tooltip_style(),
@@ -91,7 +91,7 @@ fn build_optional_text_row<Message: Clone + 'static>(
         .spacing(OPTIONAL_TEXT_GAP)
         .vertical_align(VerticalAlign::Center)
         .push(
-            ToggleWidget::<Message>::new_with_style(
+            Toggle::<Message>::new_with_style(
                 "",
                 control.enabled.clone(),
                 row.appearance.toggle_style(),
@@ -99,7 +99,7 @@ fn build_optional_text_row<Message: Clone + 'static>(
             .with_message(apply_message),
         )
         .push(ToggleVisibility::new(
-            Flexible::new(TextInputWidget::new(control.handle.clone(), row.popups)).grow(1.0),
+            Flexible::new(TextInput::new(control.handle.clone(), row.popups)).grow(1.0),
             control.enabled.clone(),
         ));
     (
@@ -147,7 +147,7 @@ pub fn build_comparison_row<Message: Clone + 'static>(
 
     let handle = DropdownHandle::new(items, selected_index);
     (
-        row.widgets(setting_value_cell(DropdownWidget::new_with_style(
+        row.widgets(setting_value_cell(Dropdown::new_with_style(
             handle.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
@@ -170,8 +170,8 @@ pub fn build_custom_variable_row<Message: 'static>(
     if custom_variables.is_empty() {
         return (
             row.widgets(setting_value_cell(
-                Align::new(TooltipWidget::new_with_style(
-                    TextBlockWidget::new(
+                Align::new(Tooltip::new_with_style(
+                    TextBlock::new(
                         tr(Label::CustomVariableNoneAvailable, lang),
                         TextBlockStyle {
                             wrap: true,
@@ -208,7 +208,7 @@ pub fn build_custom_variable_row<Message: 'static>(
     let selected_index = values.iter().position(|candidate| candidate == value);
     let handle = DropdownHandle::new(items, selected_index.or(Some(0)));
     (
-        row.widgets(setting_value_cell(DropdownWidget::new_with_style(
+        row.widgets(setting_value_cell(Dropdown::new_with_style(
             handle.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
@@ -240,7 +240,7 @@ pub fn build_dropdown_row<Message: 'static>(
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let handle = DropdownHandle::new(kind.labels(lang), kind.selected_index(value));
     (
-        row.widgets(setting_value_cell(DropdownWidget::new_with_style(
+        row.widgets(setting_value_cell(Dropdown::new_with_style(
             handle.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),

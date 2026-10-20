@@ -17,7 +17,7 @@ use crate::{
 };
 use livesplit_gui::{
     Application, FontContext, GuiResult, WindowDefinition, WindowKey, WindowPresentation,
-    widgets::WidgetUpdate,
+    widgets::Update,
     winit::window::{Theme, Window},
 };
 use std::mem;
@@ -36,7 +36,7 @@ impl Application for LiveSplitOne {
             .map(|(window, redraw)| RoutedContent { window, redraw })
     }
 
-    fn apply_window_update(&mut self, update: WidgetUpdate<Self::Command>) -> bool {
+    fn apply_window_update(&mut self, update: Update<Self::Command>) -> bool {
         self.apply_update(update)
     }
 

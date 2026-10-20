@@ -22,9 +22,9 @@ use crate::{
 use livesplit_gui::{
     theme::{Appearance, FONT_SIZE_BODY, FONT_SIZE_CONTROL, FONT_SIZE_MENU, FONT_SIZE_TEXT_BOX},
     widgets::{
-        Align, ButtonWidget, CollapsibleSection, Column, DropdownHandle, DropdownWidget, Flexible,
-        HorizontalAlign, Insets, Padding, Row, TextBlockStyle, TextBlockWidget, TextInputHandle,
-        TextInputWidget, ToggleHandle, ToggleWidget, TooltipWidget, VerticalAlign,
+        Align, Button, CollapsibleSection, Column, Dropdown, DropdownHandle, Flexible,
+        HorizontalAlign, Insets, Padding, Row, TextBlock, TextBlockStyle, TextInput,
+        TextInputHandle, Toggle, ToggleHandle, Tooltip, VerticalAlign,
     },
 };
 
@@ -56,7 +56,7 @@ pub fn build_auto_splitter_settings_panel_content(
         ))
         .push(
             Align::new(
-                ButtonWidget::with_style(
+                Button::with_style(
                     SplitsEditorCommand::AutoSplitter(
                         AutoSplitterCommand::ResetAutoSplitterSettings,
                     )
@@ -196,7 +196,7 @@ fn build_auto_splitter_settings_group_content(
                             appearance,
                             popups,
                         ))
-                        .push(TextInputWidget::new(handle.clone(), popups)),
+                        .push(TextInput::new(handle.clone(), popups)),
                 ));
                 *index += 1;
             }
@@ -231,7 +231,7 @@ fn build_auto_splitter_setting_label(
     tooltip: Option<&str>,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> TooltipWidget<SplitsEditorAction> {
+) -> Tooltip<SplitsEditorAction> {
     build_auto_splitter_setting_label_with_style(
         description,
         tooltip,
@@ -250,13 +250,13 @@ fn build_auto_splitter_setting_label_with_style(
     text_style: TextBlockStyle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> TooltipWidget<SplitsEditorAction> {
+) -> Tooltip<SplitsEditorAction> {
     // The auto splitter runtime can refresh these settings frequently. Keeping
     // the help text in hover tooltips preserves a compact, stable layout while
     // still exposing the runtime-provided descriptions when the user needs
     // them.
-    TooltipWidget::new_with_style(
-        Column::new().push(TextBlockWidget::new(description, text_style)),
+    Tooltip::new_with_style(
+        Column::new().push(TextBlock::new(description, text_style)),
         tooltip.unwrap_or_default(),
         appearance.tooltip_style(),
         popups,
@@ -343,13 +343,11 @@ fn build_auto_splitter_bool_setting_row(
                 .grow(1.0)
                 .shrink(1.0),
             )
-            .push(Align::new(
-                ToggleWidget::<SplitsEditorAction>::new_with_style(
-                    "",
-                    handle,
-                    appearance.toggle_style(),
-                ),
-            )),
+            .push(Align::new(Toggle::<SplitsEditorAction>::new_with_style(
+                "",
+                handle,
+                appearance.toggle_style(),
+            ))),
     )
 }
 
@@ -376,7 +374,7 @@ fn build_auto_splitter_choice_setting_row(
                 popups,
             ))
             .push(
-                Flexible::new(DropdownWidget::new_with_style(
+                Flexible::new(Dropdown::new_with_style(
                     handle,
                     resolve(Label::SelectOption, language.get()),
                     appearance.dropdown_style(),
@@ -420,12 +418,12 @@ fn build_auto_splitter_file_setting_row(
                     .spacing(12.0)
                     .vertical_align(VerticalAlign::Center)
                     .push(
-                        Flexible::new(TextInputWidget::new(handle, popups))
+                        Flexible::new(TextInput::new(handle, popups))
                             .grow(1.0)
                             .shrink(1.0),
                     )
                     .push(FixedSize::new(
-                        ButtonWidget::with_style(
+                        Button::with_style(
                             SplitsEditorCommand::AutoSplitter(
                                 AutoSplitterCommand::ChooseAutoSplitterSettingFile(key.to_owned()),
                             )

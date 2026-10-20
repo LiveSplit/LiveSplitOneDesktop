@@ -27,13 +27,13 @@ fn wrapping_grows_to_paint_every_line_and_tracks_label_changes() {
         style.min_width = 0.0;
         let label = "Test Test Test";
         let intrinsic = measure_button(&fonts, &style, label);
-        let mut ordinary = ButtonWidget::with_style(Label(label), style.clone());
+        let mut ordinary = Button::with_style(Label(label), style.clone());
         let ordinary = ordinary.measure(&fonts, WIDTH).unwrap();
         assert_eq!(
             (ordinary.width, ordinary.height),
             (intrinsic.width, intrinsic.height)
         );
-        let mut button = ButtonWidget::with_style(Label(label), style).wrap_label();
+        let mut button = Button::with_style(Label(label), style).wrap_label();
         let wrapped = button.measure(&fonts, WIDTH).unwrap();
         assert!(wrapped.width <= WIDTH && wrapped.height > ordinary.height);
         button

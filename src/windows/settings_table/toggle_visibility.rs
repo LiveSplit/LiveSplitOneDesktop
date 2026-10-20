@@ -8,7 +8,7 @@ use crate::windows::settings_table::*;
 use livesplit_gui::{
     FrameRequest,
     accesskit::NodeId,
-    widgets::{FlexProperties, WidgetMeasure},
+    widgets::{FlexProperties, Measure},
 };
 
 pub struct ToggleVisibility<Message> {
@@ -38,12 +38,12 @@ impl<Message> ToggleVisibility<Message> {
 }
 
 impl<Message> Widget<Message> for ToggleVisibility<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         if self.is_visible() {
             self.child.handle_event(event)
         } else {
             let _ = self.child.clear_focus();
-            WidgetUpdate::none()
+            Update::none()
         }
     }
 
@@ -70,11 +70,11 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         if self.is_visible() {
             self.child.handle_accessibility_action(path, request)
         } else {
-            WidgetUpdate::none()
+            Update::none()
         }
     }
 
@@ -106,7 +106,7 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         }
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         if self.is_visible() {
             self.child.measure(fonts, available_width)
         } else {

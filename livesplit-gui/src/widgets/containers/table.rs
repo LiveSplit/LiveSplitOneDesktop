@@ -11,7 +11,7 @@ use crate::{
     drawing::draw_rect_stroke,
     style_model::TableStyle,
     widgets::{
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        Event, Measure, Update, Widget,
         containers::{
             child_dispatch::{self, ChildEventRouter},
             geometry::inset_rect,
@@ -63,7 +63,7 @@ impl<Message> Table<Message> {
 }
 
 impl<Message> Widget<Message> for Table<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         self.event_router.dispatch(&mut self.children, event)
     }
 
@@ -80,7 +80,7 @@ impl<Message> Widget<Message> for Table<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         child_dispatch::route_accessibility_action(&mut self.children, path, request)
     }
 
@@ -112,11 +112,11 @@ impl<Message> Widget<Message> for Table<Message> {
         child_dispatch::frame_request_in_children(&self.children)
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let row_heights =
             measure_table_row_heights(&mut self.children, fonts, available_width, &self.style)?;
 
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: available_width.max(0.0),
             height: row_heights.into_iter().sum(),
         })

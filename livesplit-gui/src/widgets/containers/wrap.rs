@@ -6,7 +6,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle,
+        Event, Measure, Update, Widget, WrapLayoutStyle,
         containers::{
             child_dispatch::{self, ChildEventRouter},
             flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
@@ -47,7 +47,7 @@ impl<Message> Wrap<Message> {
 }
 
 impl<Message> Widget<Message> for Wrap<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         self.event_router.dispatch(&mut self.children, event)
     }
 
@@ -64,7 +64,7 @@ impl<Message> Widget<Message> for Wrap<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         child_dispatch::route_accessibility_action(&mut self.children, path, request)
     }
 
@@ -96,7 +96,7 @@ impl<Message> Widget<Message> for Wrap<Message> {
         child_dispatch::frame_request_in_children(&self.children)
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let measures = self
             .children
             .iter_mut()

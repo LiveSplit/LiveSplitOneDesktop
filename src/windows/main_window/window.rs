@@ -19,7 +19,7 @@ use livesplit_gui::{
     WindowDefinition,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Rect},
-    widgets::{RenderState, WidgetEvent, WidgetUpdate},
+    widgets::{Event, RenderState, Update},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
@@ -162,8 +162,8 @@ impl livesplit_gui::WindowPresentation for MainWindow {
 impl WindowWidget for MainWindow {
     type Command = MainWindowCommand;
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<MainWindowCommand> {
-        if let WidgetEvent::PopupResult(result) = &event
+    fn handle_event(&mut self, event: Event<'_>) -> Update<MainWindowCommand> {
+        if let Event::PopupResult(result) = &event
             && let Some(update) = self.apply_popup_result(result)
         {
             self.suppress_focus_loss_from_context_menu = false;
@@ -171,35 +171,35 @@ impl WindowWidget for MainWindow {
         }
 
         match event {
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 if should_ignore_focus_event(focused, self.suppress_focus_loss_from_context_menu) {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 self.set_focus_state(focused);
-                WidgetUpdate::none()
+                Update::none()
             }
-            WidgetEvent::ModifiersChanged(modifiers) => {
+            Event::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers;
-                WidgetUpdate::none()
+                Update::none()
             }
-            WidgetEvent::Frame { .. } => WidgetUpdate::redraw(),
-            WidgetEvent::CursorMoved { position, window } => {
+            Event::Frame { .. } => Update::redraw(),
+            Event::CursorMoved { position, window } => {
                 self.cursor_position = Some(position);
                 self.resize_direction = self.resize_direction_for(window, position);
-                WidgetUpdate::none()
+                Update::none()
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = None;
                 self.resize_direction = None;
-                WidgetUpdate::none()
+                Update::none()
             }
-            WidgetEvent::KeyboardInput(event) => self.handle_focused_timer_hotkey(event),
-            WidgetEvent::ContextMenu { window } => {
-                WidgetUpdate::redraw_if(self.open_keyboard_context_menu(window))
+            Event::KeyboardInput(event) => self.handle_focused_timer_hotkey(event),
+            Event::ContextMenu { window } => {
+                Update::redraw_if(self.open_keyboard_context_menu(window))
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 window,
@@ -211,16 +211,16 @@ impl WindowWidget for MainWindow {
                     let _ = window.drag_window();
                 }
 
-                WidgetUpdate::none()
+                Update::none()
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Right,
                 window,
                 position,
-            } => WidgetUpdate::redraw_if(self.open_context_menu(window, position)),
-            WidgetEvent::MouseWheel(delta) => {
+            } => Update::redraw_if(self.open_context_menu(window, position)),
+            Event::MouseWheel(delta) => {
                 match delta {
                     MouseScrollDelta::LineDelta(_, y) if *y > 0.0 => self.shared_layout.scroll_up(),
                     MouseScrollDelta::LineDelta(_, y) if *y < 0.0 => {
@@ -232,12 +232,12 @@ impl WindowWidget for MainWindow {
                     MouseScrollDelta::PixelDelta(delta) if delta.y < 0.0 => {
                         self.shared_layout.scroll_down()
                     }
-                    _ => return WidgetUpdate::none(),
+                    _ => return Update::none(),
                 }
 
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -245,7 +245,7 @@ impl WindowWidget for MainWindow {
         &mut self,
         _path: &[usize],
         _request: &ActionRequest,
-    ) -> WidgetUpdate<MainWindowCommand> {
-        WidgetUpdate::none()
+    ) -> Update<MainWindowCommand> {
+        Update::none()
     }
 }

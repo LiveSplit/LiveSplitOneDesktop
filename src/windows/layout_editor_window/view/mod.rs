@@ -17,9 +17,9 @@ use livesplit_gui::{
     skia_safe::{Canvas, Rect},
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        ButtonEnabledHandle, ButtonWidget, Column, Flexible, IconDefinition, IconStyle, IconWidget,
-        Row, SegmentedControlHandle, SelectableListHandle, SelectableListWidget, VerticalAlign,
-        Widget, WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate,
+        Button, ButtonEnabledHandle, Column, Event, Flexible, Icon, IconDefinition, IconStyle,
+        Measure, Row, SegmentedControlHandle, SelectableList, SelectableListHandle, Slot,
+        SlotHandle, Update, VerticalAlign, Widget,
     },
 };
 
@@ -35,7 +35,7 @@ fn action_rail_and_settings(
     buttons: ActionRailHandles,
     component_list: SelectableListHandle,
     settings_tab: SegmentedControlHandle,
-    settings_panel: WidgetSlotHandle<LayoutEditorAction>,
+    settings_panel: SlotHandle<LayoutEditorAction>,
     language: LanguageHandle,
     appearance: Appearance,
     live_appearance: &AppearanceHandle,
@@ -58,7 +58,7 @@ fn action_rail_and_settings(
                 Column::new()
                     .spacing(16.0)
                     .push(
-                        SelectableListWidget::new_with_style(
+                        SelectableList::new_with_style(
                             component_list,
                             appearance.selectable_list_style(),
                         )
@@ -71,7 +71,7 @@ fn action_rail_and_settings(
                     )
                     .push(editor_tabbed_panel(
                         settings_tab,
-                        WidgetSlot::new(settings_panel),
+                        Slot::new(settings_panel),
                         appearance,
                     )),
             )
@@ -133,7 +133,7 @@ pub fn layout_editor_root(
     action_buttons: ActionRailHandles,
     component_list: SelectableListHandle,
     settings_tab: SegmentedControlHandle,
-    settings_panel: WidgetSlotHandle<LayoutEditorAction>,
+    settings_panel: SlotHandle<LayoutEditorAction>,
     language: LanguageHandle,
     appearance: AppearanceHandle,
 ) -> Column<LayoutEditorAction> {
@@ -183,12 +183,12 @@ impl ActionIcon {
 }
 
 impl Widget<LayoutEditorAction> for ActionIcon {
-    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<LayoutEditorAction> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _event: Event<'_>) -> Update<LayoutEditorAction> {
+        Update::none()
     }
 
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width: ACTION_ICON_SIZE,
             height: ACTION_ICON_SIZE,
         })
@@ -206,7 +206,7 @@ impl Widget<LayoutEditorAction> for ActionIcon {
         _caret_visible: bool,
     ) -> GuiResult<()> {
         let appearance = self.appearance.get();
-        let mut icon = IconWidget::from_definition(self.icon)
+        let mut icon = Icon::from_definition(self.icon)
             .expect("layout editor icon definition should be valid")
             .with_style(IconStyle {
                 size: ACTION_ICON_SIZE,
@@ -218,8 +218,8 @@ impl Widget<LayoutEditorAction> for ActionIcon {
                 stroke_width: ACTION_ICON_STROKE_WIDTH,
                 absolute_stroke_width: true,
             });
-        <IconWidget as Widget<LayoutEditorAction>>::layout(&mut icon, fonts, self.rect)?;
-        <IconWidget as Widget<LayoutEditorAction>>::draw(&mut icon, canvas, fonts, false)
+        <Icon as Widget<LayoutEditorAction>>::layout(&mut icon, fonts, self.rect)?;
+        <Icon as Widget<LayoutEditorAction>>::draw(&mut icon, canvas, fonts, false)
     }
 }
 
@@ -228,8 +228,8 @@ fn icon_button(
     icon: &'static IconDefinition,
     captured: Appearance,
     appearance: AppearanceHandle,
-) -> ButtonWidget<LayoutEditorAction> {
-    ButtonWidget::with_style(action, captured.icon_button_style())
+) -> Button<LayoutEditorAction> {
+    Button::with_style(action, captured.icon_button_style())
         .with_content(ActionIcon::new(icon, None, appearance))
 }
 
@@ -239,8 +239,8 @@ fn enabled_icon_button(
     enabled: ButtonEnabledHandle,
     captured: Appearance,
     appearance: AppearanceHandle,
-) -> ButtonWidget<LayoutEditorAction> {
-    ButtonWidget::with_style(action, captured.icon_button_style())
+) -> Button<LayoutEditorAction> {
+    Button::with_style(action, captured.icon_button_style())
         .with_enabled_handle(enabled.clone())
         .with_content(ActionIcon::new(icon, Some(enabled), appearance))
 }

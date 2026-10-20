@@ -33,8 +33,8 @@ use livesplit_gui::{
     text_input::{TextInputSingleLineAlign, TextInputStyle},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
     widgets::{
-        ButtonData, ButtonWidget, Card, CollapsibleHandle, DropdownHandle, Row, TextInputChrome,
-        TextInputHandle, TextInputWidget, ToggleHandle, Widget, WidgetSlot,
+        Button, ButtonData, Card, CollapsibleHandle, DropdownHandle, Row, Slot, TextInput,
+        TextInputChrome, TextInputHandle, ToggleHandle, Widget,
     },
 };
 use std::iter;
@@ -151,8 +151,7 @@ fn assert_buttons(
             assert_eq!((bounds.width(), bounds.height()), (96.0, 32.0));
             let expected = rasterize(|canvas| {
                 canvas.clear(Appearance::Dark.panel_background_color());
-                let mut reference =
-                    ButtonWidget::with_style(action, appearance.dialog_button_style());
+                let mut reference = Button::with_style(action, appearance.dialog_button_style());
                 reference
                     .layout(
                         fonts,
@@ -206,11 +205,11 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
         .settings_panel
         .clone();
     let mut root = Card::with_style(
-        WidgetSlot::new(slot.clone()),
+        Slot::new(slot.clone()),
         splits_editor_body_style(Appearance::Dark),
     );
     let mut other_root = Card::with_style(
-        WidgetSlot::new(
+        Slot::new(
             independent
                 .auto_splitter
                 .auto_splitter_settings
@@ -492,7 +491,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
             // input width. Both layouts are independent real text controllers.
             let build = |handle| {
                 Row::new().push(FixedSize::new(
-                    TextInputWidget::new(handle, &PopupCommandQueue::new().producer()),
+                    TextInput::new(handle, &PopupCommandQueue::new().producer()),
                     520.0,
                     32.0,
                 ))

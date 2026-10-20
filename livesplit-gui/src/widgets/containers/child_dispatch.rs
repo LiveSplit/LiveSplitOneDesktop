@@ -9,7 +9,7 @@
 
 use crate::{
     AccessibilityBuilder, FrameRequest, ImeCursorArea,
-    widgets::{Widget, WidgetEvent, WidgetUpdate, merge_updates},
+    widgets::{Event, Update, Widget, merge_updates},
 };
 use accesskit::{Action, ActionRequest, NodeId};
 use skia_safe::Rect;
@@ -32,10 +32,10 @@ impl ChildEventRouter {
     pub(crate) fn dispatch<Message>(
         &mut self,
         children: &mut [Box<dyn Widget<Message>>],
-        event: WidgetEvent<'_>,
-    ) -> WidgetUpdate<Message> {
+        event: Event<'_>,
+    ) -> Update<Message> {
         match &event {
-            WidgetEvent::ModifiersChanged(modifiers) => {
+            Event::ModifiersChanged(modifiers) => {
                 self.modifiers = *modifiers;
                 merge_updates(
                     children
@@ -44,7 +44,7 @@ impl ChildEventRouter {
                 )
             }
 
-            WidgetEvent::KeyboardInput(key_event)
+            Event::KeyboardInput(key_event)
                 if key_event.state == ElementState::Pressed
                     && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
             {
@@ -54,14 +54,14 @@ impl ChildEventRouter {
                     self.modifiers.contains(ModifiersState::SHIFT),
                 )
             }
-            WidgetEvent::KeyboardInput(_) | WidgetEvent::ContextMenu { .. } => {
+            Event::KeyboardInput(_) | Event::ContextMenu { .. } => {
                 dispatch_keyboard_to_focused_child(children, event)
             }
-            WidgetEvent::MouseInput { state, button, .. } => {
+            Event::MouseInput { state, button, .. } => {
                 dispatch_mouse_input_to_children(children, event.clone(), *state, *button)
             }
-            WidgetEvent::Focused(focused) => {
-                WidgetUpdate::redraw_if(dispatch_focus_to_children(children, *focused))
+            Event::Focused(focused) => {
+                Update::redraw_if(dispatch_focus_to_children(children, *focused))
             }
             _ => merge_updates(
                 children
@@ -131,9 +131,9 @@ pub(crate) fn route_accessibility_action<Message>(
     children: &mut [Box<dyn Widget<Message>>],
     path: &[usize],
     request: &ActionRequest,
-) -> WidgetUpdate<Message> {
+) -> Update<Message> {
     let Some((&index, rest)) = path.split_first() else {
-        return WidgetUpdate::none();
+        return Update::none();
     };
 
     if request.action == Action::Focus {
@@ -145,7 +145,7 @@ pub(crate) fn route_accessibility_action<Message>(
     }
 
     let Some(child) = children.get_mut(index) else {
-        return WidgetUpdate::none();
+        return Update::none();
     };
 
     child.handle_accessibility_action(rest, request)
@@ -153,23 +153,23 @@ pub(crate) fn route_accessibility_action<Message>(
 
 pub(crate) fn dispatch_keyboard_to_focused_child<Message>(
     children: &mut [Box<dyn Widget<Message>>],
-    event: WidgetEvent<'_>,
-) -> WidgetUpdate<Message> {
+    event: Event<'_>,
+) -> Update<Message> {
     for child in children {
         if child.has_focus() {
             return child.handle_event(event);
         }
     }
 
-    WidgetUpdate::none()
+    Update::none()
 }
 
 pub(crate) fn dispatch_mouse_input_to_children<Message>(
     children: &mut [Box<dyn Widget<Message>>],
-    event: WidgetEvent<'_>,
+    event: Event<'_>,
     state: ElementState,
     button: MouseButton,
-) -> WidgetUpdate<Message> {
+) -> Update<Message> {
     let cleared_focus = state == ElementState::Pressed
         && button == MouseButton::Left
         && clear_focus_in_children(children);
@@ -282,12 +282,12 @@ pub(crate) fn should_dispatch_tab_to_focused_child<Message>(
 
 pub(crate) fn handle_tab_key<Message>(
     children: &mut [Box<dyn Widget<Message>>],
-    event: WidgetEvent<'_>,
+    event: Event<'_>,
     backwards: bool,
-) -> WidgetUpdate<Message> {
+) -> Update<Message> {
     if should_dispatch_tab_to_focused_child(children, backwards) {
         dispatch_keyboard_to_focused_child(children, event)
     } else {
-        WidgetUpdate::redraw_if(advance_focus(children, backwards))
+        Update::redraw_if(advance_focus(children, backwards))
     }
 }

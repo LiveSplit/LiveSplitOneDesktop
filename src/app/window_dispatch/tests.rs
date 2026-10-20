@@ -66,16 +66,16 @@ impl WindowContent for View {
 impl WindowWidget for View {
     type Command = AboutWindowCommand;
 
-    fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<Self::Command> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _: Event<'_>) -> Update<Self::Command> {
+        Update::none()
     }
 
     fn handle_accessibility_action(
         &mut self,
         _: &[usize],
         _: &ActionRequest,
-    ) -> WidgetUpdate<Self::Command> {
-        WidgetUpdate::none()
+    ) -> Update<Self::Command> {
+        Update::none()
     }
 }
 

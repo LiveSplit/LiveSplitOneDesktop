@@ -1,0 +1,160 @@
+//! Text-input widget API, UI-thread model storage and shared popup contracts.
+//!
+//! Owns the model handle, widget state, construction and focus-transition helpers.
+//! Private child impls provide suggestions, context-menu bridging and the complete
+//! Widget interface; chrome holds the caller-supplied configuration contract. The
+//! text-input subsystem owns editing/layout primitives and the runner owns native
+//! windows. Callers keep Rc/RefCell state on the UI thread and avoid reentering a
+//! model while with_field_mut holds its borrow. Preserve field/drop and callback
+//! order across edit notifications and popup cleanup.
+
+use crate::{
+    PopupCommandProducer,
+    platform::popup::PopupHandle,
+    popup_runtime::PopupSourceId,
+    text_input::{TextInputContextMenuState, TextInputController, TextInputField, TextInputLayout},
+    widgets::{PopupMenuActionMap, PopupMenuHandle, PopupMenuInitialSelection, Widget},
+};
+use secret_visibility::SecretVisibilityToggle;
+use skia_safe::{Point, Rect};
+use std::{cell::RefCell, rc::Rc, slice};
+use winit::dpi::PhysicalPosition;
+
+mod chrome;
+mod context_menu;
+mod secret_visibility;
+mod suggestions;
+#[cfg(test)]
+mod tests;
+mod widget;
+
+pub use chrome::TextInputChrome;
+
+#[derive(Clone)]
+pub(crate) struct TextInputContextMenuPopupRequest {
+    pub state: TextInputContextMenuState,
+    pub initial_selection: PopupMenuInitialSelection,
+    pub logical_position: Point,
+    pub screen_position: PhysicalPosition<i32>,
+    pub logical_width: f64,
+    pub native_owner: Option<PopupHandle>,
+}
+
+pub struct TextInputHandle<T>(Rc<RefCell<TextInputField<T>>>);
+
+impl<T> Clone for TextInputHandle<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T> TextInputHandle<T> {
+    pub fn new(data: T, text: String, multiline: bool) -> Self {
+        Self(Rc::new(RefCell::new(TextInputField::new(
+            data, text, multiline,
+        ))))
+    }
+
+    pub fn text(&self) -> String {
+        self.0.borrow().input.text().to_owned()
+    }
+
+    pub fn with_field_mut<R>(&self, apply: impl FnOnce(&mut TextInputField<T>) -> R) -> R {
+        apply(&mut self.0.borrow_mut())
+    }
+}
+
+pub struct TextInput<T> {
+    model: TextInputHandle<T>,
+    controller: TextInputController,
+    layouts: Vec<TextInputLayout>,
+    rect: Rect,
+    cursor_position: Point,
+    context_menu_source_id: PopupSourceId,
+    suggestion_menu_source_id: PopupSourceId,
+    suggestion_menu: PopupMenuHandle,
+    suggestion_actions: PopupMenuActionMap<String>,
+    suggestion_popup_visible: bool,
+    dismissed_inline_suggestion: Option<DismissedInlineSuggestion>,
+    preserve_selection_on_next_blur: bool,
+    // Ordinary inputs do not need to carry two compiled icons and button state.
+    secret_visibility: Option<Box<SecretVisibilityToggle>>,
+    // Context/suggestion menus share this weak originating producer.
+    popups: PopupCommandProducer,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct DismissedInlineSuggestion {
+    input_text: String,
+    suggestion_value: String,
+}
+
+impl<T> TextInput<T>
+where
+    T: TextInputChrome,
+{
+    /// Initialize editing state for this model and retain a weak popup producer.
+    /// Controller/model callbacks keep their construction order; context menus and
+    /// suggestions cannot select an unrelated runtime from ambient state.
+    pub fn new(model: TextInputHandle<T>, popups: &PopupCommandProducer) -> Self {
+        let mut controller = TextInputController::new();
+        model.with_field_mut(|field| controller.set_focused_field(slice::from_mut(field), None));
+        Self {
+            model,
+            controller,
+            layouts: Vec::new(),
+            rect: Rect::new_empty(),
+            cursor_position: Point::new(0.0, 0.0),
+            context_menu_source_id: PopupSourceId::new(),
+            suggestion_menu_source_id: PopupSourceId::new(),
+            suggestion_menu: PopupMenuHandle::new(Vec::new()),
+            suggestion_actions: PopupMenuActionMap::new(),
+            suggestion_popup_visible: false,
+            dismissed_inline_suggestion: None,
+            preserve_selection_on_next_blur: false,
+            secret_visibility: None,
+            popups: popups.clone(),
+        }
+    }
+
+    fn clear_focus_state(&mut self) -> bool {
+        let button_changed = self.secret_visibility.as_mut().is_some_and(|toggle| {
+            toggle.pointer_pressed = false;
+            toggle.button.clear_focus()
+        });
+        let preserve_selection = self.preserve_selection_on_next_blur;
+        self.preserve_selection_on_next_blur = false;
+        self.dismissed_inline_suggestion = None;
+        self.model.with_field_mut(|field| {
+            let blur_changed = if preserve_selection {
+                self.controller.blur(slice::from_mut(field), false)
+            } else {
+                self.controller.blur(slice::from_mut(field), true)
+            };
+
+            let data_changed = field.data.on_blur(&mut field.input);
+            blur_changed || data_changed || button_changed
+        })
+    }
+
+    fn toggle_secret_visibility(&mut self) {
+        self.model.with_field_mut(|field| {
+            field
+                .input
+                .set_secret_visible(!field.input.is_secret_visible());
+        });
+    }
+
+    fn focus_visibility_button(&mut self) -> bool {
+        let Some(toggle) = self.secret_visibility.as_mut() else {
+            return false;
+        };
+        // Moving within the field must retain its selection. The controller is
+        // blurred only to stop keyboard/IME events editing while the button has
+        // focus; the button never replaces or resets the input model.
+        self.model.with_field_mut(|field| {
+            self.controller.blur(slice::from_mut(field), false);
+        });
+        toggle.button.focus_first()
+    }
+}

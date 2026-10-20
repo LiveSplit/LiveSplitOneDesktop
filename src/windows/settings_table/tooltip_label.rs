@@ -7,16 +7,16 @@ use crate::windows::settings_table::*;
 use livesplit_gui::{
     FrameRequest,
     accesskit::NodeId,
-    widgets::{FlexProperties, WidgetMeasure},
+    widgets::{FlexProperties, Measure},
 };
 
 pub enum TooltipLabel<Message> {
     Plain(Align<Message>),
-    WithTooltip(TooltipWidget<Message>),
+    WithTooltip(Tooltip<Message>),
 }
 
 impl<Message> Widget<Message> for TooltipLabel<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match self {
             Self::Plain(widget) => widget.handle_event(event),
             Self::WithTooltip(widget) => widget.handle_event(event),
@@ -46,7 +46,7 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         match self {
             Self::Plain(widget) => widget.handle_accessibility_action(path, request),
             Self::WithTooltip(widget) => widget.handle_accessibility_action(path, request),
@@ -95,7 +95,7 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         }
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         match self {
             Self::Plain(widget) => widget.measure(fonts, available_width),
             Self::WithTooltip(widget) => widget.measure(fonts, available_width),

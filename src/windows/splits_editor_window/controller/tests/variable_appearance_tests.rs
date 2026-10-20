@@ -23,7 +23,7 @@ use livesplit_gui::{
     skia_safe::FontMgr,
     text_input::TextInputSingleLineAlign,
     theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
-    widgets::{TextInputChrome, WidgetSlot},
+    widgets::{Slot, TextInputChrome},
 };
 
 const NAME: &str = "  authored.変数 <tag>  ";
@@ -193,7 +193,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
         editor.shell.active_tab = tab;
         editor.rebuild_root();
         editor.theme_changed();
-        let mut view = WidgetSlot::new(editor.shell.editor_panel.clone());
+        let mut view = Slot::new(editor.shell.editor_panel.clone());
         let dark = paint(&mut view, &fonts);
         assert_frame(&dark, Appearance::Dark);
         let initial = tree(&view).into_parts();

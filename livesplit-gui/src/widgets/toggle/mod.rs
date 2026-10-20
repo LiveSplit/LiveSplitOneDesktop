@@ -10,7 +10,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_round_rect_stroke,
     widgets::{
-        FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        Event, FlexProperties, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
@@ -74,7 +74,7 @@ impl ToggleLayout {
     }
 }
 
-pub struct ToggleWidget<Message = ()> {
+pub struct Toggle<Message = ()> {
     label: String,
     accessibility_label: Option<String>,
     handle: ToggleHandle,
@@ -90,7 +90,7 @@ pub struct ToggleWidget<Message = ()> {
     animation: Option<ToggleAnimation>,
 }
 
-impl<Message> ToggleWidget<Message> {
+impl<Message> Toggle<Message> {
     /// Captures the supplied style; the caller chooses its appearance.
     /// Initial progress follows the shared handle without an entrance animation;
     /// subsequent handle changes use this style's animation duration.
@@ -202,7 +202,7 @@ impl<Message> ToggleWidget<Message> {
     }
 }
 
-impl<Message> Widget<Message> for ToggleWidget<Message>
+impl<Message> Widget<Message> for Toggle<Message>
 where
     Message: Clone,
 {
@@ -220,42 +220,41 @@ where
         }
     }
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 if !focused {
                     let changed = self.focused || self.focus_visible || self.pressed;
                     self.focused = false;
                     self.focus_visible = false;
                     self.pressed = false;
-                    return WidgetUpdate::redraw_if(changed);
+                    return Update::redraw_if(changed);
                 }
 
-                WidgetUpdate::none()
+                Update::none()
             }
-            WidgetEvent::Frame { now, .. } => {
+            Event::Frame { now, .. } => {
                 let was_animating = self.animation.is_some();
                 let changed = self.sync_animation(now);
-                WidgetUpdate::redraw_if(was_animating || changed)
+                Update::redraw_if(was_animating || changed)
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hovered = self.layout.is_some_and(|layout| layout.contains(position));
                 let changed = self.hovered != hovered;
                 self.hovered = hovered;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered || self.pressed;
                 self.hovered = false;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state,
                 button: MouseButton::Left,
                 ..
@@ -274,7 +273,7 @@ where
                         self.pressed = hovered;
                         self.focused = hovered;
                         self.focus_visible = false;
-                        WidgetUpdate::redraw_if(changed)
+                        Update::redraw_if(changed)
                     }
                     ElementState::Released => {
                         let toggled = self.pressed && hovered;
@@ -287,18 +286,18 @@ where
                             self.start_animation_to_current_state(Instant::now());
 
                             if let Some(message) = self.message.clone() {
-                                WidgetUpdate::redraw_with(message)
+                                Update::redraw_with(message)
                             } else {
-                                WidgetUpdate::redraw()
+                                Update::redraw()
                             }
                         } else {
-                            WidgetUpdate::redraw_if(changed)
+                            Update::redraw_if(changed)
                         }
                     }
                 }
             }
 
-            WidgetEvent::KeyboardInput(event)
+            Event::KeyboardInput(event)
                 if self.focused
                     && event.state == ElementState::Pressed
                     && is_activation_key(event.logical_key.as_ref()) =>
@@ -308,12 +307,12 @@ where
                 self.pressed = false;
 
                 if let Some(message) = self.message.clone() {
-                    WidgetUpdate::redraw_with(message)
+                    Update::redraw_with(message)
                 } else {
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 }
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -355,9 +354,9 @@ where
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         if !path.is_empty() {
-            return WidgetUpdate::none();
+            return Update::none();
         }
 
         match request.action {
@@ -367,9 +366,9 @@ where
                 self.pressed = false;
 
                 if let Some(message) = self.message.clone() {
-                    WidgetUpdate::redraw_with(message)
+                    Update::redraw_with(message)
                 } else {
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 }
             }
             Action::Focus => {
@@ -377,16 +376,16 @@ where
                 self.focused = true;
                 self.focus_visible = true;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
             Action::Blur => {
                 let changed = self.focused || self.focus_visible || self.pressed;
                 self.focused = false;
                 self.focus_visible = false;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -425,11 +424,7 @@ where
         }
     }
 
-    fn measure(
-        &mut self,
-        fonts: &FontContext,
-        available_width: f32,
-    ) -> crate::GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
         let label = measure_text(
             fonts,
             &self.label,
@@ -445,7 +440,7 @@ where
             self.style.label_gap
         };
 
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: (self.style.track_width + label_gap + label.width).min(available_width.max(0.0)),
             height: self.style.track_height.max(label.height),
         })

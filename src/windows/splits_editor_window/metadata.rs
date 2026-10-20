@@ -25,13 +25,12 @@ use livesplit_gui::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId, PopupValue,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Image as SkiaImage, Point, Rect},
-    text_input::{TextInput, TextInputStyle, TextInputSuggestion},
+    text_input::{TextInput as TextInputModel, TextInputStyle, TextInputSuggestion},
     theme::Appearance,
     widgets::{
-        Align, Card, Column, FlexProperties, Flexible, HorizontalAlign, ImageStyle, ImageWidget,
-        MenuTarget, PopupMenuEntry, PopupMenuHandle, Row, Spacer, Table, TextBlockWidget,
-        TextInputChrome, TextInputHandle, TextInputWidget, VerticalAlign, Widget, WidgetEvent,
-        WidgetMeasure, WidgetUpdate,
+        Align, Card, Column, Event, FlexProperties, Flexible, HorizontalAlign, Image, ImageStyle,
+        Measure, MenuTarget, PopupMenuEntry, PopupMenuHandle, Row, Spacer, Table, TextBlock,
+        TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign, Widget,
     },
     winit::cursor::CursorIcon,
 };
@@ -56,13 +55,13 @@ impl TextInputChrome for MetadataFieldChrome {
         self.placeholder
     }
 
-    fn style(&self, _input: &TextInput) -> TextInputStyle {
+    fn style(&self, _input: &TextInputModel) -> TextInputStyle {
         let mut style = self.style.clone();
         style.invalid = self.invalid;
         style
     }
 
-    fn on_blur(&mut self, input: &mut TextInput) -> bool {
+    fn on_blur(&mut self, input: &mut TextInputModel) -> bool {
         if !self.invalid {
             return false;
         }
@@ -72,7 +71,7 @@ impl TextInputChrome for MetadataFieldChrome {
         true
     }
 
-    fn suggestions(&self, _input: &TextInput) -> Option<Vec<TextInputSuggestion>> {
+    fn suggestions(&self, _input: &TextInputModel) -> Option<Vec<TextInputSuggestion>> {
         let suggestions = self.suggestions.borrow();
 
         if suggestions.is_empty() {
@@ -147,10 +146,8 @@ fn metadata_input_row(
     right: TextInputHandle<MetadataFieldChrome>,
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> Table<SplitsEditorAction> {
-    Table::with_style(metadata_input_row_table_style()).push_row(
-        TextInputWidget::new(left, popups),
-        TextInputWidget::new(right, popups),
-    )
+    Table::with_style(metadata_input_row_table_style())
+        .push_row(TextInput::new(left, popups), TextInput::new(right, popups))
 }
 
 fn game_icon_card(
@@ -163,7 +160,7 @@ fn game_icon_card(
 ) -> GameIconCardWidget {
     let card = if let Some(game_icon) = game_icon {
         Card::with_style(
-            Align::new(ImageWidget::new(game_icon).with_style(ImageStyle {
+            Align::new(Image::new(game_icon).with_style(ImageStyle {
                 max_width: Some(136.0),
                 max_height: Some(136.0),
                 ..ImageStyle::default()
@@ -174,7 +171,7 @@ fn game_icon_card(
         )
     } else {
         Card::with_style(
-            Align::new(TextBlockWidget::new(
+            Align::new(TextBlock::new(
                 resolve(Label::NoGameIcon, lang),
                 no_game_icon_text_style(appearance),
             ))
@@ -230,7 +227,7 @@ impl GameIconCardWidget {
 }
 
 impl Widget<SplitsEditorAction> for GameIconCardWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
         let mut update = self.card.handle_event(event.clone());
         let (changed, invocation) = self.target.handle_event(&event);
         update.needs_redraw |= changed;
@@ -245,8 +242,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         }
 
         match event {
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 let hovered = self.hit_test(position);
 
                 if hovered != self.hovered {
@@ -254,11 +250,11 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
                     update.needs_redraw = true;
                 }
             }
-            WidgetEvent::CursorLeft if self.hovered => {
+            Event::CursorLeft if self.hovered => {
                 self.hovered = false;
                 update.needs_redraw = true;
             }
-            WidgetEvent::CursorLeft => {}
+            Event::CursorLeft => {}
             _ => {}
         }
 
@@ -287,8 +283,8 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<SplitsEditorAction> {
-        WidgetUpdate::redraw_if(self.target.handle_accessibility_action(path, request))
+    ) -> Update<SplitsEditorAction> {
+        Update::redraw_if(self.target.handle_accessibility_action(path, request))
     }
 
     fn has_focus(&self) -> bool {
@@ -316,7 +312,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         self.card.frame_request().merge(self.target.frame_request())
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         self.card.measure(fonts, available_width)
     }
 

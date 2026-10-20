@@ -25,12 +25,12 @@ struct Content {
 }
 
 impl Widget<()> for Content {
-    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<()> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _event: Event<'_>) -> Update<()> {
+        Update::none()
     }
 
-    fn measure(&mut self, _fonts: &FontContext, width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _fonts: &FontContext, width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width,
             height: self.height,
         })
@@ -146,12 +146,11 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
         assert_eq!(panel.vertical_scrollbar_track_rect().is_some(), overflow);
 
         if overflow {
-            panel.handle_event(WidgetEvent::PointerPosition {
+            panel.handle_event(Event::PointerPosition {
                 position: panel.content_rect.center(),
             });
-            let update = panel.handle_event(WidgetEvent::MouseWheel(&MouseScrollDelta::LineDelta(
-                -1.0, -1.0,
-            )));
+            let update =
+                panel.handle_event(Event::MouseWheel(&MouseScrollDelta::LineDelta(-1.0, -1.0)));
             assert!(update.needs_redraw);
             assert!(update.message.is_none());
             assert_eq!((panel.scroll_offset_x, panel.scroll_offset_y), (56.0, 56.0));

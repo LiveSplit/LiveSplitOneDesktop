@@ -9,7 +9,7 @@ use crate::{
     application::{
         Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
     },
-    widgets::WidgetEvent,
+    widgets::Event,
 };
 use std::time::Instant;
 use winit::event_loop::ActiveEventLoop;
@@ -74,7 +74,7 @@ impl<A: Application> Runner<A> {
             if content_dispatch::dispatch_window_event(
                 &mut self.app,
                 key,
-                WidgetEvent::Frame {
+                Event::Frame {
                     now,
                     window: window.as_ref(),
                 },

@@ -18,7 +18,7 @@ use crate::{
     },
 };
 use livesplit_core::event;
-use livesplit_gui::widgets::WidgetUpdate;
+use livesplit_gui::widgets::Update;
 
 impl LiveSplitOne {
     fn main_window_dialog_state(&self) -> MainWindowDialogState {
@@ -37,7 +37,7 @@ impl LiveSplitOne {
         // End the content borrow before constructing a modal owned by that same
         // window. A failed save stops its workflow only after publishing its error.
         finish_file_action(result, |command| {
-            self.global_redraw_requested |= self.apply_update(WidgetUpdate::redraw_with(command));
+            self.global_redraw_requested |= self.apply_update(Update::redraw_with(command));
         })
     }
 
@@ -65,7 +65,7 @@ impl LiveSplitOne {
         // Saving follows the timer mutation. Report persistence errors now, but
         // keep the actual reset event as the queued caller's completion result.
         finish_file_action(saved, |command| {
-            self.global_redraw_requested |= self.apply_update(WidgetUpdate::redraw_with(command));
+            self.global_redraw_requested |= self.apply_update(Update::redraw_with(command));
         });
         self.complete_reset_request(completion, result);
         result.is_ok()

@@ -17,19 +17,18 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     theme::Appearance,
     widgets::{
-        Align, Column, DropdownHandle, DropdownWidget, HorizontalAlign, Spacer, Table,
-        TextBlockWidget, ToggleHandle, ToggleWidget, TooltipWidget, VerticalAlign, Widget,
-        WidgetSlot, WidgetSlotHandle,
+        Align, Column, Dropdown, DropdownHandle, HorizontalAlign, Slot, SlotHandle, Spacer, Table,
+        TextBlock, Toggle, ToggleHandle, Tooltip, VerticalAlign, Widget,
     },
 };
 
 pub fn settings_window_root(
     lang: Lang,
-    settings_panel: WidgetSlotHandle<SettingsWindowAction>,
+    settings_panel: SlotHandle<SettingsWindowAction>,
     appearance: Appearance,
 ) -> Column<SettingsWindowAction> {
     editor_shell(
-        WidgetSlot::new(settings_panel),
+        Slot::new(settings_panel),
         SettingsWindowAction::ConfirmClose(lang),
         SettingsWindowAction::CancelClose(lang),
         appearance,
@@ -59,7 +58,7 @@ pub fn build_settings_sections(
         .push(section(
             // The overview belongs to the section; the key row has its own
             // instructions so neither tooltip has to explain both concepts.
-            TooltipWidget::new_with_style(
+            Tooltip::new_with_style(
                 section_heading(resolve(Label::TheRunGgIntegration, lang), appearance),
                 resolve(Label::TheRunGgIntegrationDescription, lang),
                 appearance.tooltip_style(),
@@ -84,11 +83,8 @@ where
 }
 
 fn section_heading<Message: 'static>(text: &str, appearance: Appearance) -> Align<Message> {
-    Align::new(TextBlockWidget::new(
-        text,
-        appearance.heading_text_style(22.0),
-    ))
-    .vertical(VerticalAlign::Center)
+    Align::new(TextBlock::new(text, appearance.heading_text_style(22.0)))
+        .vertical(VerticalAlign::Center)
 }
 
 /// Construction-only handles for the general panel, in their existing clone order.
@@ -125,7 +121,7 @@ pub fn build_general_panel(
                 appearance,
                 popups,
             ),
-            Align::new(DropdownWidget::new_with_style(
+            Align::new(Dropdown::new_with_style(
                 language,
                 resolve(Label::SelectOption, lang),
                 appearance.dropdown_style(),
@@ -141,7 +137,7 @@ pub fn build_general_panel(
                 appearance,
                 popups,
             ),
-            Align::new(DropdownWidget::new_with_style(
+            Align::new(Dropdown::new_with_style(
                 theme,
                 resolve(Label::SelectOption, lang),
                 appearance.dropdown_style(),
@@ -157,7 +153,7 @@ pub fn build_general_panel(
                 appearance,
                 popups,
             ),
-            Align::new(ToggleWidget::<SettingsWindowAction>::new_with_style(
+            Align::new(Toggle::<SettingsWindowAction>::new_with_style(
                 "",
                 always_on_top,
                 appearance.toggle_style(),
@@ -172,7 +168,7 @@ pub fn build_general_panel(
                 appearance,
                 popups,
             ),
-            Align::new(ToggleWidget::<SettingsWindowAction>::new_with_style(
+            Align::new(Toggle::<SettingsWindowAction>::new_with_style(
                 "",
                 save_on_reset,
                 appearance.toggle_style(),
@@ -196,7 +192,7 @@ pub fn build_general_panel(
                 // losing focus. Toggling back to the startup choice hides it.
                 .push(
                     ToggleVisibility::new(
-                        TextBlockWidget::new(
+                        TextBlock::new(
                             resolve(Label::RestartRequired, lang),
                             appearance.muted_text_style(),
                         ),
@@ -205,7 +201,7 @@ pub fn build_general_panel(
                     .when_value(!startup_hardware_acceleration),
                 ),
             Align::new(
-                ToggleWidget::<SettingsWindowAction>::new_with_style(
+                Toggle::<SettingsWindowAction>::new_with_style(
                     "",
                     hardware_acceleration,
                     appearance.toggle_style(),
@@ -249,8 +245,8 @@ pub fn general_label_cell<Message: 'static>(
     tooltip: &str,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> TooltipWidget<Message> {
-    let label = Align::new(TextBlockWidget::new(label, appearance.body_text_style()))
+) -> Tooltip<Message> {
+    let label = Align::new(TextBlock::new(label, appearance.body_text_style()))
         .vertical(VerticalAlign::Center);
-    TooltipWidget::new_with_style(label, tooltip, appearance.tooltip_style(), popups)
+    Tooltip::new_with_style(label, tooltip, appearance.tooltip_style(), popups)
 }

@@ -11,7 +11,7 @@ use crate::{
     accesskit::{self, ActionRequest, NodeId},
     drawing::draw_rect_stroke,
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
-    widgets::{PanelStyle, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{Event, Measure, PanelStyle, Update, Widget},
     winit::{
         cursor::CursorIcon,
         event::{ElementState, MouseButton, MouseScrollDelta},
@@ -172,9 +172,9 @@ impl<Message, P> TableViewport<Message, P> {
 
     fn handle_header_event(
         &mut self,
-        event: WidgetEvent<'_>,
+        event: Event<'_>,
         request_scroll_to_focus: bool,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         let mut update = self.header.handle_event(event);
 
         if request_scroll_to_focus {
@@ -187,9 +187,9 @@ impl<Message, P> TableViewport<Message, P> {
 
     fn handle_body_event(
         &mut self,
-        event: WidgetEvent<'_>,
+        event: Event<'_>,
         request_scroll_to_focus: bool,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         let mut update = self.body.handle_event(event);
 
         if request_scroll_to_focus {
@@ -202,10 +202,9 @@ impl<Message, P> TableViewport<Message, P> {
 }
 
 impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<Message, P> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let cursor_in_bounds = self.contains_cursor(position);
                 let cursor_in_header = self.contains_header_cursor(position);
@@ -217,36 +216,36 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 self.cursor_in_header = cursor_in_header;
                 self.cursor_in_viewport = cursor_in_viewport;
 
-                if matches!(event, WidgetEvent::CursorMoved { .. })
+                if matches!(event, Event::CursorMoved { .. })
                     && let Some(thumb_offset_x) = self.thumb_drag_offset_x
                 {
                     let Some(next_scroll_offset) =
                         self.horizontal_scroll_offset_for_thumb_drag(position.x, thumb_offset_x)
                     else {
-                        return WidgetUpdate::redraw_if(bounds_changed);
+                        return Update::redraw_if(bounds_changed);
                     };
 
                     let next_scroll_offset =
                         next_scroll_offset.clamp(0.0, self.max_scroll_offset_x);
                     let changed = (next_scroll_offset - self.scroll_offset_x).abs() > f32::EPSILON;
                     self.scroll_offset_x = next_scroll_offset;
-                    return WidgetUpdate::redraw_if(changed || bounds_changed);
+                    return Update::redraw_if(changed || bounds_changed);
                 }
 
-                if matches!(event, WidgetEvent::CursorMoved { .. })
+                if matches!(event, Event::CursorMoved { .. })
                     && let Some(thumb_offset_y) = self.thumb_drag_offset_y
                 {
                     let Some(next_scroll_offset) =
                         self.vertical_scroll_offset_for_thumb_drag(position.y, thumb_offset_y)
                     else {
-                        return WidgetUpdate::redraw_if(bounds_changed);
+                        return Update::redraw_if(bounds_changed);
                     };
 
                     let next_scroll_offset =
                         next_scroll_offset.clamp(0.0, self.max_scroll_offset_y);
                     let changed = (next_scroll_offset - self.scroll_offset_y).abs() > f32::EPSILON;
                     self.scroll_offset_y = next_scroll_offset;
-                    return WidgetUpdate::redraw_if(changed || bounds_changed);
+                    return Update::redraw_if(changed || bounds_changed);
                 }
 
                 if cursor_in_viewport {
@@ -254,7 +253,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
                     if cursor_in_header {
                         update.needs_redraw |= self
-                            .handle_header_event(WidgetEvent::CursorLeft, false)
+                            .handle_header_event(Event::CursorLeft, false)
                             .needs_redraw;
                     }
 
@@ -263,25 +262,25 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 } else if cursor_in_header {
                     let mut update = self.handle_header_event(event, false);
                     update.needs_redraw |= self
-                        .handle_body_event(WidgetEvent::CursorLeft, false)
+                        .handle_body_event(Event::CursorLeft, false)
                         .needs_redraw;
                     update.needs_redraw |= bounds_changed;
                     update
                 } else {
-                    let mut update = WidgetUpdate::redraw_if(bounds_changed);
+                    let mut update = Update::redraw_if(bounds_changed);
 
                     if bounds_changed {
                         update.needs_redraw |= self
-                            .handle_body_event(WidgetEvent::CursorLeft, false)
+                            .handle_body_event(Event::CursorLeft, false)
                             .needs_redraw;
                         update.needs_redraw |= self
-                            .handle_header_event(WidgetEvent::CursorLeft, false)
+                            .handle_header_event(Event::CursorLeft, false)
                             .needs_redraw;
                     }
                     update
                 }
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_in_bounds = false;
                 self.cursor_in_header = false;
                 self.cursor_in_viewport = false;
@@ -290,7 +289,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 update
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state,
                 button: MouseButton::Left,
                 ..
@@ -298,12 +297,12 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 ElementState::Pressed => {
                     if let Some(thumb_offset_y) = self.vertical_scrollbar_thumb_drag_offset() {
                         self.thumb_drag_offset_y = Some(thumb_offset_y);
-                        return WidgetUpdate::redraw();
+                        return Update::redraw();
                     }
 
                     if let Some(thumb_offset_x) = self.horizontal_scrollbar_thumb_drag_offset() {
                         self.thumb_drag_offset_x = Some(thumb_offset_x);
-                        return WidgetUpdate::redraw();
+                        return Update::redraw();
                     }
 
                     if self.vertical_scrollbar_track_contains() {
@@ -314,7 +313,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                         let changed =
                             (next_scroll_offset - self.scroll_offset_y).abs() > f32::EPSILON;
                         self.scroll_offset_y = next_scroll_offset;
-                        return WidgetUpdate::redraw_if(changed);
+                        return Update::redraw_if(changed);
                     }
 
                     if self.horizontal_scrollbar_track_contains() {
@@ -326,7 +325,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                         let changed =
                             (next_scroll_offset - self.scroll_offset_x).abs() > f32::EPSILON;
                         self.scroll_offset_x = next_scroll_offset;
-                        return WidgetUpdate::redraw_if(changed);
+                        return Update::redraw_if(changed);
                     }
 
                     if self.cursor_in_viewport {
@@ -334,7 +333,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     } else if self.cursor_in_header {
                         self.handle_header_event(event, true)
                     } else {
-                        WidgetUpdate::none()
+                        Update::none()
                     }
                 }
                 ElementState::Released => {
@@ -342,7 +341,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                         || self.thumb_drag_offset_y.take().is_some();
 
                     if was_dragging {
-                        WidgetUpdate::redraw()
+                        Update::redraw()
                     } else {
                         let mut update = self.handle_header_event(event.clone(), true);
 
@@ -360,9 +359,9 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     }
                 }
             },
-            WidgetEvent::MouseWheel(delta) => {
+            Event::MouseWheel(delta) => {
                 if !self.cursor_in_bounds {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 let mut changed = false;
@@ -399,11 +398,11 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     update.needs_redraw |= changed;
                     update
                 } else {
-                    WidgetUpdate::redraw_if(changed)
+                    Update::redraw_if(changed)
                 }
             }
 
-            WidgetEvent::KeyboardInput(key_event)
+            Event::KeyboardInput(key_event)
                 if key_event.state == ElementState::Pressed
                     && matches!(
                         key_event.logical_key.as_ref(),
@@ -422,16 +421,16 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 } else if self.body.has_focus() {
                     self.handle_body_event(event, true)
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 }
             }
-            WidgetEvent::ContextMenu { .. } => {
+            Event::ContextMenu { .. } => {
                 if self.header.has_focus() {
                     self.handle_header_event(event, true)
                 } else if self.body.has_focus() {
                     self.handle_body_event(event, true)
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 }
             }
             _ => {
@@ -467,9 +466,9 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         let Some((&group, rest)) = path.split_first() else {
-            return WidgetUpdate::none();
+            return Update::none();
         };
 
         let mut update = match group {
@@ -487,7 +486,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
                 self.body.handle_accessibility_action(rest, request)
             }
-            _ => return WidgetUpdate::none(),
+            _ => return Update::none(),
         };
 
         if request.action == accesskit::Action::Focus {
@@ -546,13 +545,13 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         self.header.frame_request().merge(self.body.frame_request())
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let child_width = self
             .content_width
             .max((available_width - self.style.scrollbar_width).max(0.0));
         let header = self.header.measure(fonts, child_width)?;
         let body = self.body.measure(fonts, child_width)?;
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: available_width,
             height: header.height + body.height,
         })

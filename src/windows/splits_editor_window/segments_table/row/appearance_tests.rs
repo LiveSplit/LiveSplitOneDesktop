@@ -28,7 +28,7 @@ use livesplit_gui::{
     drawing::draw_vertical_gradient_rect,
     skia_safe::{Color, FontMgr, Paint, Point, Rect},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
-    widgets::{PopupMenuHandle, TextInputHandle, Widget, WidgetEvent},
+    widgets::{Event, PopupMenuHandle, TextInputHandle, Widget},
     winit::keyboard::ModifiersState,
 };
 use std::{cell::RefCell, rc::Rc};
@@ -170,9 +170,9 @@ fn publication_preserves_row_gestures_focus_drafts_and_independent_owner_lifetim
         *field.data.pending_value.borrow_mut() = Some("queued value".into());
     });
     let position = Point::new(100.0, 15.0);
-    let update = row.handle_event(WidgetEvent::PointerPosition { position });
+    let update = row.handle_event(Event::PointerPosition { position });
     assert!(update.message.is_none());
-    let update = row.handle_event(WidgetEvent::ModifiersChanged(ModifiersState::SHIFT));
+    let update = row.handle_event(Event::ModifiersChanged(ModifiersState::SHIFT));
     assert!(update.message.is_none());
     row.pressed = true;
     let focus = row.focused_rect();

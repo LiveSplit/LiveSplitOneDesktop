@@ -6,8 +6,8 @@
 //! and control order so toggling the override retains the same behavior.
 
 use crate::windows::settings_table::{
-    Column, DropdownWidget, Flexible, Label, Lang, Row, SettingBinding, SettingsFont,
-    ToggleVisibility, ToggleWidget, VerticalAlign,
+    Column, Dropdown, Flexible, Label, Lang, Row, SettingBinding, SettingsFont, Toggle,
+    ToggleVisibility, VerticalAlign,
     font::FontBinding,
     rows::{SettingRow, SettingRowWidgets, font_option_row, setting_value_cell},
     tr,
@@ -40,7 +40,7 @@ pub fn build_font_row<Message: Clone + 'static>(
         details = details.push(font_option_row(
             row,
             tr(label, lang),
-            DropdownWidget::new_with_style(
+            Dropdown::new_with_style(
                 handle.clone(),
                 tr(Label::SelectOption, lang),
                 row.appearance.dropdown_style(),
@@ -54,7 +54,7 @@ pub fn build_font_row<Message: Clone + 'static>(
         .vertical_align(VerticalAlign::Center)
         .push(
             Flexible::new(
-                ToggleWidget::<Message>::new_with_style(
+                Toggle::<Message>::new_with_style(
                     "",
                     control.enabled.clone(),
                     row.appearance.toggle_style(),
@@ -65,7 +65,7 @@ pub fn build_font_row<Message: Clone + 'static>(
             .min_width(56.0),
         )
         .push(ToggleVisibility::new(
-            Flexible::new(DropdownWidget::new_with_style(
+            Flexible::new(Dropdown::new_with_style(
                 control.family.clone(),
                 tr(Label::FontFamilyPlaceholder, lang),
                 row.appearance.dropdown_style(),

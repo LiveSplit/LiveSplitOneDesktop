@@ -12,7 +12,7 @@ use livesplit_gui::{
     WindowDefinition, WindowKey,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Rect},
-    widgets::{DialogScaffold, RenderState, Widget, WidgetEvent, WidgetUpdate},
+    widgets::{DialogScaffold, Event, RenderState, Update, Widget},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
@@ -45,7 +45,7 @@ pub trait DialogContent {
 
     fn cancel_command(&self, key: WindowKey) -> Option<Self::Command>;
 
-    fn activate(&self, key: WindowKey, action: Self::Action) -> WidgetUpdate<Self::Command>;
+    fn activate(&self, key: WindowKey, action: Self::Action) -> Update<Self::Command>;
 }
 
 #[derive(Clone, Copy)]
@@ -131,10 +131,10 @@ impl<C: DialogContent> DialogWindow<C> {
 
     fn handle_event_with_clock(
         &mut self,
-        event: WidgetEvent<'_>,
+        event: Event<'_>,
         mut now: impl FnMut() -> Instant,
-    ) -> WidgetUpdate<C::Command> {
-        if matches!(&event, WidgetEvent::Focused(true))
+    ) -> Update<C::Command> {
+        if matches!(&event, Event::Focused(true))
             && let Some(focus) = self.initial_focus.take()
         {
             let changed = match focus {
@@ -142,11 +142,11 @@ impl<C: DialogContent> DialogWindow<C> {
                 InitialFocus::Last => self.root.focus_last(),
             };
 
-            return WidgetUpdate::redraw_if(changed);
+            return Update::redraw_if(changed);
         }
 
         match &event {
-            WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+            Event::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
                 // Winit reports Space as a character. Suppress it too so the
                 // key that opened the dialog cannot immediately activate it.
                 if self.activation.suppressed(&mut now)
@@ -155,7 +155,7 @@ impl<C: DialogContent> DialogWindow<C> {
                         Key::Named(NamedKey::Enter | NamedKey::Escape) | Key::Character(" ")
                     )
                 {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 let command = match key_event.logical_key {
@@ -167,7 +167,7 @@ impl<C: DialogContent> DialogWindow<C> {
                 };
 
                 if let Some(command) = command {
-                    return WidgetUpdate::redraw_with(command);
+                    return Update::redraw_with(command);
                 }
             }
             _ => {}
@@ -176,9 +176,9 @@ impl<C: DialogContent> DialogWindow<C> {
         let update = self.root.handle_event(event);
 
         match update.message {
-            Some(_) if self.activation.suppressed(&mut now) => WidgetUpdate::none(),
+            Some(_) if self.activation.suppressed(&mut now) => Update::none(),
             Some(action) => self.content.activate(self.key, action),
-            None => WidgetUpdate {
+            None => Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
             },
@@ -241,7 +241,7 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
         // Text prompt dialogs own a real OS window. If the window boundary does
         // not surface the focused text field's IME state, the application keeps
         // native IME disabled for that dialog even though the inner
-        // `TextInputWidget` is ready to handle `WidgetEvent::Ime` updates.
+        // `TextInput` is ready to handle `Event::Ime` updates.
         // Forwarding the scaffold's state here fixes all prompt-style dialogs,
         // including "Add Variable", without duplicating input-specific logic.
         self.root.ime_allowed()
@@ -259,7 +259,7 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
 impl<C: DialogContent> WindowWidget for DialogWindow<C> {
     type Command = C::Command;
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<C::Command> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<C::Command> {
         self.handle_event_with_clock(event, Instant::now)
     }
 
@@ -267,12 +267,12 @@ impl<C: DialogContent> WindowWidget for DialogWindow<C> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<C::Command> {
+    ) -> Update<C::Command> {
         let update = self.root.handle_accessibility_action(path, request);
 
         match update.message {
             Some(action) => self.content.activate(self.key, action),
-            None => WidgetUpdate {
+            None => Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
             },

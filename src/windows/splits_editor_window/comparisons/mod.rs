@@ -18,7 +18,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId, PopupValue,
-    widgets::{PopupMenuEntry, PopupMenuHandle, WidgetUpdate},
+    widgets::{PopupMenuEntry, PopupMenuHandle, Update},
 };
 use rfd::FileDialog;
 use std::{cell::RefCell, fs, path::PathBuf, rc::Rc};
@@ -281,13 +281,13 @@ impl ComparisonsEditor {
         &self,
         result: Result<Option<(Run, String)>, String>,
         lang: Lang,
-    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+    ) -> Update<SplitsEditorWindowCommand> {
         // A failed read/parse and a successful import are exclusive outcomes.
         // Return either dialog directly, rather than leaving an error to compete
         // with another menu action through a window-owned handoff slot.
         match result {
             Ok(Some((run, default_name))) => {
-                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
                     config: comparison_name_prompt_config(
                         Label::ImportComparison,
                         Label::ImportComparisonPrompt,
@@ -298,14 +298,12 @@ impl ComparisonsEditor {
                     ),
                 })
             }
-            Ok(None) => WidgetUpdate::redraw(),
-            Err(description) => {
-                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenMessageDialog {
-                    title: resolve(Label::OpenSplitsFailedTitle, lang).to_owned(),
-                    description,
-                    kind: MessageDialogKind::Error,
-                })
-            }
+            Ok(None) => Update::redraw(),
+            Err(description) => Update::redraw_with(SplitsEditorWindowCommand::OpenMessageDialog {
+                title: resolve(Label::OpenSplitsFailedTitle, lang).to_owned(),
+                description,
+                kind: MessageDialogKind::Error,
+            }),
         }
     }
 

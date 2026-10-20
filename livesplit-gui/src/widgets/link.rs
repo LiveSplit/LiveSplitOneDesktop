@@ -9,7 +9,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_round_rect_stroke,
     widgets::{
-        ButtonData, IconWidget, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        ButtonData, Event, Icon, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
@@ -39,10 +39,10 @@ impl LinkLayout {
     }
 }
 
-pub struct LinkWidget<T> {
+pub struct Link<T> {
     data: T,
     style: LinkStyle,
-    icon: Option<Box<IconWidget>>,
+    icon: Option<Box<Icon>>,
     layout: Option<LinkLayout>,
     cursor_position: Point,
     enabled: bool,
@@ -52,7 +52,7 @@ pub struct LinkWidget<T> {
     focus_visible: bool,
 }
 
-impl<T> LinkWidget<T> {
+impl<T> Link<T> {
     pub fn with_style(data: T, style: LinkStyle) -> Self {
         Self {
             data,
@@ -82,7 +82,7 @@ impl<T> LinkWidget<T> {
 
     /// Replace visible text with an icon while retaining the caller's localized
     /// action label for accessibility. Link colors also apply to the icon.
-    pub fn with_icon(mut self, icon: IconWidget) -> Self {
+    pub fn with_icon(mut self, icon: Icon) -> Self {
         self.icon = Some(Box::new(icon));
         self
     }
@@ -108,15 +108,15 @@ impl<T> LinkWidget<T> {
     }
 }
 
-impl<T> Widget<T> for LinkWidget<T>
+impl<T> Widget<T> for Link<T>
 where
     T: ButtonData + Clone,
 {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<T> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
         match event {
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 if !self.enabled {
-                    return WidgetUpdate::redraw_if(self.sync_disabled_state());
+                    return Update::redraw_if(self.sync_disabled_state());
                 }
 
                 if !focused {
@@ -124,36 +124,35 @@ where
                     self.focused = false;
                     self.focus_visible = false;
                     self.pressed = false;
-                    return WidgetUpdate::redraw_if(changed);
+                    return Update::redraw_if(changed);
                 }
 
-                WidgetUpdate::none()
+                Update::none()
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
 
                 if !self.enabled {
-                    return WidgetUpdate::redraw_if(self.sync_disabled_state());
+                    return Update::redraw_if(self.sync_disabled_state());
                 }
 
-                WidgetUpdate::redraw_if(self.sync_hover(position))
+                Update::redraw_if(self.sync_hover(position))
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered || self.pressed;
                 self.hovered = false;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::MouseInput { state, button, .. } => {
+            Event::MouseInput { state, button, .. } => {
                 if button != MouseButton::Left {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 if !self.enabled {
-                    return WidgetUpdate::redraw_if(self.sync_disabled_state());
+                    return Update::redraw_if(self.sync_disabled_state());
                 }
 
                 let hovered = self
@@ -168,7 +167,7 @@ where
                         self.pressed = hovered;
                         self.focused = hovered;
                         self.focus_visible = false;
-                        WidgetUpdate::redraw_if(changed || hovered)
+                        Update::redraw_if(changed || hovered)
                     }
                     ElementState::Released => {
                         let clicked = self.pressed && hovered;
@@ -179,24 +178,24 @@ where
                         if clicked {
                             self.focused = true;
                             self.focus_visible = false;
-                            WidgetUpdate::redraw_with(self.data.clone())
+                            Update::redraw_with(self.data.clone())
                         } else {
-                            WidgetUpdate::redraw_if(changed)
+                            Update::redraw_if(changed)
                         }
                     }
                 }
             }
 
-            WidgetEvent::KeyboardInput(event)
+            Event::KeyboardInput(event)
                 if self.enabled
                     && self.focused
                     && event.state == ElementState::Pressed
                     && is_activation_key(event.logical_key.as_ref()) =>
             {
                 self.pressed = false;
-                WidgetUpdate::redraw_with(self.data.clone())
+                Update::redraw_with(self.data.clone())
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -236,28 +235,28 @@ where
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<T> {
+    ) -> Update<T> {
         if !self.enabled || !path.is_empty() {
-            return WidgetUpdate::none();
+            return Update::none();
         }
 
         match request.action {
-            Action::Click => WidgetUpdate::redraw_with(self.data.clone()),
+            Action::Click => Update::redraw_with(self.data.clone()),
             Action::Focus => {
                 let changed = !self.focused || !self.focus_visible;
                 self.focused = true;
                 self.focus_visible = true;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
             Action::Blur => {
                 let changed = self.focused || self.focus_visible || self.pressed;
                 self.focused = false;
                 self.focus_visible = false;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -289,20 +288,16 @@ where
         self.focus_first()
     }
 
-    fn measure(
-        &mut self,
-        fonts: &FontContext,
-        available_width: f32,
-    ) -> crate::GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
         let _ = self.sync_disabled_state();
 
         if let Some(icon) = self.icon.as_mut() {
-            let measure = <IconWidget as Widget<T>>::measure(
+            let measure = <Icon as Widget<T>>::measure(
                 icon,
                 fonts,
                 (available_width - self.style.padding_x * 2.0).max(0.0),
             )?;
-            return Ok(WidgetMeasure {
+            return Ok(Measure {
                 width: (measure.width + self.style.padding_x * 2.0).max(self.style.min_width),
                 height: (measure.height + self.style.padding_y * 2.0).max(self.style.min_height),
             });
@@ -317,7 +312,7 @@ where
             false,
             false,
         );
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: (text.width + self.style.padding_x * 2.0).max(self.style.min_width),
             height: (text.height + self.style.padding_y * 2.0).max(self.style.min_height),
         })
@@ -330,9 +325,9 @@ where
         if let Some(icon) = self.icon.as_mut() {
             let width = (rect.width() - self.style.padding_x * 2.0).max(0.0);
             let height = (rect.height() - self.style.padding_y * 2.0).max(0.0);
-            let measure = <IconWidget as Widget<T>>::measure(icon, fonts, width)?;
+            let measure = <Icon as Widget<T>>::measure(icon, fonts, width)?;
             let side = measure.width.min(height);
-            <IconWidget as Widget<T>>::layout(
+            <Icon as Widget<T>>::layout(
                 icon,
                 fonts,
                 Rect::from_xywh(
@@ -387,7 +382,7 @@ where
         if let Some(icon) = self.icon.as_mut() {
             // Recolor the cached paths rather than rebuilding the icon on hover.
             icon.set_color(text_color);
-            return <IconWidget as Widget<T>>::draw(icon, canvas, fonts, false);
+            return <Icon as Widget<T>>::draw(icon, canvas, fonts, false);
         }
 
         let paragraph = build_paragraph(

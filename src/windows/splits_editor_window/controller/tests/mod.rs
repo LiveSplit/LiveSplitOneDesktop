@@ -30,7 +30,7 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupResult, PopupValue, WindowPresentation,
     skia_safe::{EncodedImageFormat, FontMgr, Rect, surfaces},
     theme::{self, Appearance, AppearanceHandle},
-    widgets::{TextInputChrome, TextInputHandle, ToggleHandle, Widget, WidgetEvent, WidgetUpdate},
+    widgets::{Event, TextInputChrome, TextInputHandle, ToggleHandle, Update, Widget},
     winit::{
         event::{ElementState, KeyEvent},
         keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
@@ -161,7 +161,7 @@ fn clearing_or_applying_a_path_cancels_its_old_deferred_command() {
         .auto_splitter_path_edit_deadline
         .expect("the first manual path is debounced");
     sync_text_input(&editor.auto_splitter.auto_splitter_path, "");
-    let update = editor.apply_non_action_update(WidgetUpdate::none());
+    let update = editor.apply_non_action_update(Update::none());
     assert!(matches!(
         update.message,
         Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
@@ -260,7 +260,7 @@ fn timing_tab_colors_capture_the_owner_without_replacing_focus_or_selection() {
     let mut appearance = LiveAppearance::new(Appearance::Dark);
     let mut editor = window_with_appearance(&language, appearance.get());
     focus_tabs(&mut editor.shell.root, &editor.shell.timing_tabs, &fonts);
-    editor.apply_non_action_update(WidgetUpdate::none());
+    editor.apply_non_action_update(Update::none());
     let captured = assert_tab_paint(
         &mut editor.shell.root,
         &editor.shell.timing_tabs,
@@ -281,7 +281,7 @@ fn timing_tab_colors_capture_the_owner_without_replacing_focus_or_selection() {
     );
     let mut fresh = window_with_appearance(&language, appearance.get());
     focus_tabs(&mut fresh.shell.root, &fresh.shell.timing_tabs, &fonts);
-    fresh.apply_non_action_update(WidgetUpdate::none());
+    fresh.apply_non_action_update(Update::none());
     let light = assert_tab_paint(
         &mut fresh.shell.root,
         &fresh.shell.timing_tabs,
@@ -632,7 +632,7 @@ fn tabbing_into_a_group_header_commits_the_previous_cell_and_selects_the_group()
             field.input.set_text_and_reset_history("9".into());
         });
     assert!(window.shell.editor_panel.advance_focus_within(false));
-    window.apply_non_action_update(WidgetUpdate::none());
+    window.apply_non_action_update(Update::none());
     assert_eq!(
         window.editor.run().segment(0).best_segment_time().real_time,
         Some(TimeSpan::from_seconds(9.0))
@@ -671,7 +671,7 @@ fn arrow_navigation_from_a_segment_icon_selects_the_next_semantic_row() {
     let update = window
         .shell
         .editor_panel
-        .handle_event(WidgetEvent::KeyboardInput(&event));
+        .handle_event(Event::KeyboardInput(&event));
     let action = update
         .message
         .expect("moving from the first icon selects the following group row");

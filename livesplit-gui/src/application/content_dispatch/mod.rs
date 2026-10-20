@@ -7,7 +7,7 @@
 use crate::{
     accesskit::ActionRequest,
     application::{Application, WindowContent, WindowKey, WindowPresentation},
-    widgets::{RenderState, WidgetEvent, WidgetUpdate},
+    widgets::{Event, RenderState, Update},
 };
 use winit::{cursor::CursorIcon, dpi::LogicalSize, window::Window};
 
@@ -18,12 +18,12 @@ mod tests;
 pub fn dispatch_window_event<A: Application>(
     app: &mut A,
     key: WindowKey,
-    event: WidgetEvent<'_>,
+    event: Event<'_>,
 ) -> bool {
     let update = app
         .content_mut(key)
         .map(|mut content| content.handle_event(event))
-        .unwrap_or_else(WidgetUpdate::none);
+        .unwrap_or_else(Update::none);
     app.apply_window_update(update)
 }
 
@@ -110,7 +110,7 @@ pub fn dispatch_popup_result<A: Application>(
     let update = app
         .content_mut(key)
         .map(|mut content| content.popup_result(result))
-        .unwrap_or_else(WidgetUpdate::none);
+        .unwrap_or_else(Update::none);
     app.apply_window_update(update)
 }
 
@@ -124,6 +124,6 @@ pub fn dispatch_accessibility_action<A: Application>(
     let update = app
         .content_mut(key)
         .map(|mut content| content.handle_accessibility_action(path, request))
-        .unwrap_or_else(WidgetUpdate::none);
+        .unwrap_or_else(Update::none);
     app.apply_window_update(update)
 }

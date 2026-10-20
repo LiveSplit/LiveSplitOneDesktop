@@ -7,10 +7,10 @@
 //! setting's bounds and committed text.
 
 use crate::windows::settings_table::{
-    Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInput, TextInputChrome, TextInputHandle,
+    Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInputChrome, TextInputHandle,
     TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value,
 };
-use livesplit_gui::text_input::TextInputSingleLineAlign;
+use livesplit_gui::text_input::{TextInput, TextInputSingleLineAlign};
 
 #[derive(Clone)]
 pub struct SettingTextChrome {

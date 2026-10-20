@@ -21,9 +21,8 @@ use livesplit_gui::{
     skia_safe::{Canvas, Paint, Point, Rect},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_BODY},
     widgets::{
-        Align, Flexible, HorizontalAlign, Insets, MenuTarget, Padding, PopupMenuHandle, Row,
-        TextBlockStyle, TextBlockWidget, VerticalAlign, Widget, WidgetEvent, WidgetMeasure,
-        WidgetUpdate,
+        Align, Event, Flexible, HorizontalAlign, Insets, Measure, MenuTarget, Padding,
+        PopupMenuHandle, Row, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
     },
     winit::{
         cursor::CursorIcon,
@@ -53,16 +52,15 @@ pub struct SegmentsTableHeaderWidget {
 const COMPARISON_HEADER_DRAG_START_DISTANCE_SQUARED: f32 = 16.0;
 
 impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
         match event {
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hovered_comparison = self.comparison_index_at_position(position);
                 let mut changed = hovered_comparison != self.hovered_comparison;
                 self.hovered_comparison = hovered_comparison;
 
-                if matches!(event, WidgetEvent::CursorMoved { .. })
+                if matches!(event, Event::CursorMoved { .. })
                     && self.pointer_down
                     && self.drag_origin.is_none()
                     && let (Some(pressed_comparison), Some(start)) =
@@ -83,14 +81,14 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
                 update.needs_redraw |= changed;
                 update
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 let changed = self.hovered_comparison.take().is_some();
                 let mut update = self.content.handle_event(event);
                 update.needs_redraw |= changed;
                 update
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
@@ -102,7 +100,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
                 self.content.handle_event(event)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Released,
                 button: MouseButton::Left,
                 ..
@@ -133,7 +131,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
                 update
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Released,
                 ..
             } => {
@@ -163,7 +161,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<SplitsEditorAction> {
+    ) -> Update<SplitsEditorAction> {
         self.content.handle_accessibility_action(path, request)
     }
 
@@ -191,9 +189,9 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
         self.content.advance_focus_within(backwards)
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let _ = self.content.measure(fonts, available_width)?;
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: available_width.max(0.0),
             height: 32.0,
         })
@@ -334,7 +332,7 @@ fn segments_table_header_text(
 ) -> Padding<SplitsEditorAction> {
     Padding::new(
         Insets::symmetric(8.0, 6.0),
-        Align::new(TextBlockWidget::new(
+        Align::new(TextBlock::new(
             text.into(),
             TextBlockStyle {
                 font_size: FONT_SIZE_BODY,
@@ -434,7 +432,7 @@ impl ComparisonHeaderCellWidget {
 }
 
 impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
         let mut update = self.content.handle_event(event.clone());
         let (changed, invocation) = self.target.handle_event(&event);
         update.needs_redraw |= changed;
@@ -452,8 +450,7 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
         }
 
         match event {
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 let hovered = self.hit_test(position);
 
                 if hovered != self.hovered {
@@ -461,11 +458,11 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
                     update.needs_redraw = true;
                 }
             }
-            WidgetEvent::CursorLeft if self.hovered => {
+            Event::CursorLeft if self.hovered => {
                 self.hovered = false;
                 update.needs_redraw = true;
             }
-            WidgetEvent::CursorLeft => {}
+            Event::CursorLeft => {}
             _ => {}
         }
 
@@ -485,8 +482,8 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<SplitsEditorAction> {
-        WidgetUpdate::redraw_if(self.target.handle_accessibility_action(path, request))
+    ) -> Update<SplitsEditorAction> {
+        Update::redraw_if(self.target.handle_accessibility_action(path, request))
     }
 
     fn has_focus(&self) -> bool {
@@ -516,7 +513,7 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
             .merge(self.target.frame_request())
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         self.content.measure(fonts, available_width)
     }
 

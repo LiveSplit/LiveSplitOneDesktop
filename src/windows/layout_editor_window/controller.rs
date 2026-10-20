@@ -13,20 +13,20 @@ use crate::{
         },
     },
 };
-use livesplit_gui::widgets::WidgetUpdate;
+use livesplit_gui::widgets::Update;
 
 impl LayoutEditorWindow {
     pub fn apply_non_action_update(
         &mut self,
-        update: WidgetUpdate<LayoutEditorWindowCommand>,
+        update: Update<LayoutEditorWindowCommand>,
         sync_settings: bool,
-    ) -> WidgetUpdate<LayoutEditorWindowCommand> {
+    ) -> Update<LayoutEditorWindowCommand> {
         let selection_changed = self.sync_editor_from_selection();
         let tab_changed = self.sync_settings_tab_from_handle();
 
         if selection_changed || tab_changed {
             self.rebuild_root();
-            return WidgetUpdate {
+            return Update {
                 needs_redraw: true,
                 message: update.message,
             };
@@ -42,7 +42,7 @@ impl LayoutEditorWindow {
             self.rebuild_root();
         }
 
-        WidgetUpdate {
+        Update {
             needs_redraw: update.needs_redraw || settings_sync.changed(),
             message: update.message,
         }
@@ -51,14 +51,14 @@ impl LayoutEditorWindow {
     pub fn handle_action(
         &mut self,
         action: LayoutEditorAction,
-    ) -> WidgetUpdate<LayoutEditorWindowCommand> {
+    ) -> Update<LayoutEditorWindowCommand> {
         match action.command {
             LayoutEditorCommand::ImageError(description) => {
                 // Keep selection/tab synchronization ahead of value extraction.
                 // The owned error survives any rebuild and wins this event's
                 // message slot, as the chooser error did before.
                 self.apply_non_action_update(
-                    WidgetUpdate::redraw_with(LayoutEditorWindowCommand::OpenMessageDialog {
+                    Update::redraw_with(LayoutEditorWindowCommand::OpenMessageDialog {
                         title: localization::resolve(
                             localization::Label::FailedToOpenImageTitle,
                             self.language.get(),
@@ -70,48 +70,48 @@ impl LayoutEditorWindow {
                     false,
                 )
             }
-            LayoutEditorCommand::OpenAddComponentMenu => WidgetUpdate::none(),
+            LayoutEditorCommand::OpenAddComponentMenu => Update::none(),
             LayoutEditorCommand::MoveComponentTo(index) => {
                 self.with_open_editor(|editor| editor.move_component(index));
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             LayoutEditorCommand::RemoveComponent => {
                 if !self.with_open_editor(|editor| editor.can_remove_component()) {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 self.with_open_editor(|editor| editor.remove_component());
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             LayoutEditorCommand::DuplicateComponent => {
                 self.with_open_editor(|editor| editor.duplicate_component());
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             LayoutEditorCommand::MoveComponentUp => {
                 if !self.with_open_editor(|editor| editor.can_move_component_up()) {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 self.with_open_editor(|editor| editor.move_component_up());
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             LayoutEditorCommand::MoveComponentDown => {
                 if !self.with_open_editor(|editor| editor.can_move_component_down()) {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 self.with_open_editor(|editor| editor.move_component_down());
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             LayoutEditorCommand::ApplySettingsControls => {
                 let settings_sync = self.sync_settings_from_controls();
@@ -120,13 +120,13 @@ impl LayoutEditorWindow {
                     self.rebuild_root();
                 }
 
-                WidgetUpdate::redraw_if(settings_sync.changed())
+                Update::redraw_if(settings_sync.changed())
             }
             LayoutEditorCommand::ConfirmClose => {
-                WidgetUpdate::redraw_with(LayoutEditorWindowCommand::Close { apply: true })
+                Update::redraw_with(LayoutEditorWindowCommand::Close { apply: true })
             }
             LayoutEditorCommand::CancelClose => {
-                WidgetUpdate::redraw_with(LayoutEditorWindowCommand::Close { apply: false })
+                Update::redraw_with(LayoutEditorWindowCommand::Close { apply: false })
             }
         }
     }

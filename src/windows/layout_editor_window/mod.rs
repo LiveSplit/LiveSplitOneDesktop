@@ -21,8 +21,8 @@ use livesplit_gui::{
     theme::AppearanceHandle,
     widgets::{
         ButtonData, ButtonEnabledHandle, Column, PopupMenuActionMap, PopupMenuEntry,
-        PopupMenuHandle, SegmentedControlHandle, SelectableListHandle, SelectableListItem, Table,
-        WidgetSlotHandle,
+        PopupMenuHandle, SegmentedControlHandle, SelectableListHandle, SelectableListItem,
+        SlotHandle, Table,
     },
 };
 use view::layout_editor_root;
@@ -66,7 +66,7 @@ pub struct LayoutEditorWindow {
     add_component_menu_source: PopupSourceId,
     add_component_custom_variables: Vec<String>,
     settings_tab: SegmentedControlHandle,
-    settings_panel: WidgetSlotHandle<LayoutEditorAction>,
+    settings_panel: SlotHandle<LayoutEditorAction>,
     active_settings_tab: SettingsTab,
     setting_bindings: Vec<SettingBinding>,
     cursor_position: Option<Point>,
@@ -122,8 +122,7 @@ impl LayoutEditorWindow {
         );
         // Root assembly needs a slot before rebuild_root populates it. Capture
         // the same owner for its empty border without changing editor open order.
-        let settings_panel =
-            WidgetSlotHandle::new(Table::with_style(appearance.get().table_style()));
+        let settings_panel = SlotHandle::new(Table::with_style(appearance.get().table_style()));
         let root = layout_editor_root(
             action_buttons.clone(),
             component_list.clone(),

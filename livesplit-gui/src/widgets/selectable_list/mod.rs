@@ -10,7 +10,7 @@ use crate::{
     drawing::{draw_rect_stroke, draw_vertical_gradient_rect},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     widgets::{
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        Event, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
@@ -178,7 +178,7 @@ impl SelectableListHandle {
     }
 }
 
-pub struct SelectableListWidget<Message = ()> {
+pub struct SelectableList<Message = ()> {
     handle: SelectableListHandle,
     style: SelectableListStyle,
     rect: Rect,
@@ -189,7 +189,7 @@ pub struct SelectableListWidget<Message = ()> {
     on_drop: Option<Box<dyn Fn(usize) -> Message>>,
 }
 
-impl<Message> SelectableListWidget<Message> {
+impl<Message> SelectableList<Message> {
     /// Captures the supplied style; the caller chooses its appearance.
     /// Construction neither observes nor resets the shared selection/drag model;
     /// reorder callbacks remain caller-supplied through `with_reorder_message`.
@@ -304,10 +304,10 @@ impl<Message> SelectableListWidget<Message> {
     }
 }
 
-impl<Message> Widget<Message> for SelectableListWidget<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+impl<Message> Widget<Message> for SelectableList<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 let changed = self.focused != focused || (!focused && self.focus_visible);
                 self.focused = focused;
 
@@ -316,16 +316,16 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                     self.handle.clear_interaction_state();
                 }
 
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::PointerPosition { position } => {
+            Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hovered = self.hit_index(position);
                 let changed = hovered != self.hovered_index;
                 self.hovered_index = hovered;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::CursorMoved { position, .. } => {
+            Event::CursorMoved { position, .. } => {
                 self.cursor_position = position;
                 let hovered = self.hit_index(position);
                 let mut changed = hovered != self.hovered_index;
@@ -347,15 +347,15 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                     }
                 }
 
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered_index.take().is_some();
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state,
                 button: MouseButton::Left,
                 ..
@@ -375,7 +375,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                     let changed = self
                         .hovered_index
                         .is_some_and(|index| self.handle.set_selected(Some(index)));
-                    WidgetUpdate::redraw_if(changed || changed_focus)
+                    Update::redraw_if(changed || changed_focus)
                 }
                 ElementState::Released => {
                     let (pointer_down, _, _, drag_origin) = self.handle.drag_state();
@@ -385,29 +385,27 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                     if let (Some(_source), Some(target), Some(on_drop)) =
                         (drag_origin, reorder_target, self.on_drop.as_ref())
                     {
-                        return WidgetUpdate::redraw_with(on_drop(target));
+                        return Update::redraw_with(on_drop(target));
                     }
 
-                    WidgetUpdate::redraw_if(pointer_down || drag_origin.is_some())
+                    Update::redraw_if(pointer_down || drag_origin.is_some())
                 }
             },
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Released,
                 ..
             } => {
                 let (pointer_down, _, _, drag_origin) = self.handle.drag_state();
                 let changed = pointer_down || drag_origin.is_some();
                 self.handle.clear_interaction_state();
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::KeyboardInput(event)
-                if self.focused && event.state == ElementState::Pressed =>
-            {
+            Event::KeyboardInput(event) if self.focused && event.state == ElementState::Pressed => {
                 let direction = match event.logical_key.as_ref() {
                     Key::Named(NamedKey::ArrowUp) => RowDirection::Previous,
                     Key::Named(NamedKey::ArrowDown) => RowDirection::Next,
-                    _ => return WidgetUpdate::none(),
+                    _ => return Update::none(),
                 };
 
                 let next = {
@@ -422,9 +420,9 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                     )
                 };
 
-                WidgetUpdate::redraw_if(self.handle.set_selected(next))
+                Update::redraw_if(self.handle.set_selected(next))
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -450,7 +448,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
         changed
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let items = self.handle.items();
         let max_width = items
             .iter()
@@ -470,7 +468,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
             })
             .fold(0.0, f32::max);
 
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: max_width.min(available_width.max(0.0)),
             height: items.len() as f32 * self.style.row_height,
         })
@@ -649,7 +647,7 @@ mod pointer_tests {
     #[test]
     fn layout_refresh_does_not_start_a_drag() {
         let handle = SelectableListHandle::new([SelectableListItem::new("Test")], Some(0));
-        let mut list = SelectableListWidget::<()>::new_with_style(
+        let mut list = SelectableList::<()>::new_with_style(
             handle.clone(),
             Appearance::Dark.selectable_list_style(),
         );
@@ -659,7 +657,7 @@ mod pointer_tests {
         )
         .unwrap();
         handle.begin_press(0, Point::new(5.0, 5.0));
-        let update = list.handle_event(WidgetEvent::PointerPosition {
+        let update = list.handle_event(Event::PointerPosition {
             position: Point::new(150.0, 15.0),
         });
         assert!(update.message.is_none());

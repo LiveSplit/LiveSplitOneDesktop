@@ -24,12 +24,12 @@ struct Content {
 }
 
 impl Widget<()> for Content {
-    fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<()> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _: Event<'_>) -> Update<()> {
+        Update::none()
     }
 
-    fn measure(&mut self, _: &FontContext, width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _: &FontContext, width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width,
             height: self.height.get(),
         })

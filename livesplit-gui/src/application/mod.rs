@@ -20,7 +20,7 @@ use crate::{
     text_input::TextInputContextMenuLabelsHandle,
     theme::AppearanceHandle,
     wake::WakeHandle,
-    widgets::WidgetUpdate,
+    widgets::Update,
 };
 use accessibility_bridge::AccessibilityEventQueue;
 pub use content_dispatch::{
@@ -160,7 +160,7 @@ pub trait Application {
 
     /// Apply owned effects and return whether the originating window needs a
     /// redraw. Wider changes use the application's global redraw publication.
-    fn apply_window_update(&mut self, update: WidgetUpdate<Self::Command>) -> bool;
+    fn apply_window_update(&mut self, update: Update<Self::Command>) -> bool;
 
     /// Receives an explicit executor once, before windows are opened. The
     /// runner owns its lifetime; windows may keep cheap cloned handles.

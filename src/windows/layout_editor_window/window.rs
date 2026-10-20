@@ -18,7 +18,7 @@ use livesplit_gui::{
     WindowDefinition,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Rect},
-    widgets::{RenderState, Widget, WidgetEvent, WidgetUpdate},
+    widgets::{Event, RenderState, Update, Widget},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
@@ -102,34 +102,34 @@ impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
 impl WindowWidget for LayoutEditorWindow {
     type Command = LayoutEditorWindowCommand;
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<LayoutEditorWindowCommand> {
-        if let WidgetEvent::PopupResult(result) = &event
+    fn handle_event(&mut self, event: Event<'_>) -> Update<LayoutEditorWindowCommand> {
+        if let Event::PopupResult(result) = &event
             && self.apply_popup_result(result)
         {
-            return WidgetUpdate::redraw();
+            return Update::redraw();
         }
 
         let sync_settings = !matches!(
             event,
-            WidgetEvent::CursorMoved { .. }
-                | WidgetEvent::CursorLeft
-                | WidgetEvent::MouseInput { .. }
-                | WidgetEvent::MouseWheel(_)
+            Event::CursorMoved { .. }
+                | Event::CursorLeft
+                | Event::MouseInput { .. }
+                | Event::MouseWheel(_)
         );
 
         match &event {
-            WidgetEvent::CursorMoved { position, .. } => {
+            Event::CursorMoved { position, .. } => {
                 self.cursor_position = Some(*position);
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = None;
             }
             _ => {}
         }
 
         let menu_input_window = match &event {
-            WidgetEvent::MouseInput { window, .. } => Some((*window, false)),
-            WidgetEvent::ContextMenu { window } => Some((*window, true)),
+            Event::MouseInput { window, .. } => Some((*window, false)),
+            Event::ContextMenu { window } => Some((*window, true)),
             _ => None,
         };
 
@@ -137,7 +137,7 @@ impl WindowWidget for LayoutEditorWindow {
 
         if let Some(action) = update.message {
             return if action.command == LayoutEditorCommand::OpenAddComponentMenu {
-                WidgetUpdate::redraw_if(menu_input_window.is_some_and(|(window, keyboard)| {
+                Update::redraw_if(menu_input_window.is_some_and(|(window, keyboard)| {
                     self.open_add_component_menu(window, keyboard)
                 }))
             } else {
@@ -146,7 +146,7 @@ impl WindowWidget for LayoutEditorWindow {
         }
 
         self.apply_non_action_update(
-            WidgetUpdate {
+            Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
             },
@@ -158,7 +158,7 @@ impl WindowWidget for LayoutEditorWindow {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<LayoutEditorWindowCommand> {
+    ) -> Update<LayoutEditorWindowCommand> {
         let update = self.root.handle_accessibility_action(path, request);
 
         if let Some(action) = update.message {
@@ -166,7 +166,7 @@ impl WindowWidget for LayoutEditorWindow {
         }
 
         self.apply_non_action_update(
-            WidgetUpdate {
+            Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
             },

@@ -33,7 +33,7 @@ use livesplit_gui::{
     skia_safe::{Color, FontMgr, surfaces},
     text_input::TextInputSingleLineAlign,
     theme::{Appearance, FONT_SIZE_TEXT_BOX, LiveAppearance},
-    widgets::{PopupMenuEntry, PopupMenuHandle, TextInputChrome, Widget, WidgetSlot},
+    widgets::{PopupMenuEntry, PopupMenuHandle, Slot, TextInputChrome, Widget},
 };
 
 fn inputs() -> MetadataInputHandles {
@@ -305,7 +305,7 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
     );
     editor.theme_changed();
     let refreshed = paint(&mut editor.shell.root, &fonts);
-    let action_bounds: Vec<_> = tree(&WidgetSlot::new(editor.shell.action_panel.clone()))
+    let action_bounds: Vec<_> = tree(&Slot::new(editor.shell.action_panel.clone()))
         .into_parts()
         .0
         .nodes

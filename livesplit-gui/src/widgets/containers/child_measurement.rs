@@ -7,17 +7,17 @@
 
 use crate::{
     FontContext, GuiResult,
-    widgets::{Widget, WidgetMeasure, containers::geometry::widget_measure_matches},
+    widgets::{Measure, Widget, containers::geometry::widget_measure_matches},
 };
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct ChildMeasurement {
     available_width: f32,
-    measure: WidgetMeasure,
+    measure: Measure,
 }
 
 impl ChildMeasurement {
-    pub(crate) fn new(available_width: f32, measure: WidgetMeasure) -> Self {
+    pub(crate) fn new(available_width: f32, measure: Measure) -> Self {
         Self {
             available_width,
             measure,

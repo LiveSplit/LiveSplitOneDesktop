@@ -1,0 +1,574 @@
+//! Existing secret-input editing, focus, accessibility and pointer regressions.
+//!
+//! Owns raster fixtures and widget-level assertions; production behavior belongs
+//! to the parent and its private impl modules. Hermetic tests use raster surfaces;
+//! the Windows pointer harness retains its separate-process desktop requirement
+//! and ignore/cfg attributes. Appearance fixtures use explicit readers and keep
+//! callback counts and input/controller lifetimes observable without global state.
+
+use crate::{
+    AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
+    text_input::{
+        TextInput as TextInputModel, TextInputContextMenuAction, TextInputStyle,
+        TextInputSuggestion,
+    },
+    theme,
+    theme::{FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
+    widgets::{Event, RenderState, text_input::*},
+};
+use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
+use skia_safe::{FontMgr, surfaces};
+use std::ptr;
+use winit::{cursor::CursorIcon, event::WindowEvent, keyboard::NamedKey, window::WindowId};
+
+struct Chrome;
+
+struct SuggestionChrome;
+
+impl TextInputChrome for SuggestionChrome {
+    fn label(&self) -> &str {
+        "fixture.suggestion"
+    }
+
+    fn placeholder(&self) -> &str {
+        ""
+    }
+
+    fn style(&self, input: &TextInputModel) -> TextInputStyle {
+        Chrome.style(input)
+    }
+
+    fn suggestions(&self, _: &TextInputModel) -> Option<Vec<TextInputSuggestion>> {
+        Some(
+            ["first", "fifth"]
+                .into_iter()
+                .map(|value| TextInputSuggestion {
+                    value: value.into(),
+                    tooltip: None,
+                })
+                .collect(),
+        )
+    }
+}
+
+#[test]
+fn suggestion_result_applies_in_the_owner_callback_without_a_frame() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(SuggestionChrome, "fi".into(), false);
+    let mut widget = TextInput::new(model.clone(), &queue.producer());
+    widget.suggestion_popup_visible = true;
+    widget.suggestion_actions.insert("first".into());
+    widget.suggestion_actions.insert("fifth".into());
+    let result = PopupResult::new(
+        widget.suggestion_menu_source_id.clone(),
+        PopupValue::Menu(1),
+    );
+    let update = Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result));
+    assert!(update.needs_redraw);
+    assert_eq!(model.text(), "fifth");
+    assert!(!widget.suggestion_popup_visible);
+    model.with_field_mut(|field| assert!(field.input.undo()));
+    assert_eq!(model.text(), "fi");
+}
+
+#[test]
+fn context_result_edits_retained_unicode_selection_before_any_paint() {
+    let (mut widget, model) = secret_widget();
+    Widget::<()>::focus_first(&mut widget);
+    model.with_field_mut(|field| field.input.set_selection(2, 6));
+    widget.preserve_selection_on_next_blur = true;
+    Widget::<()>::handle_event(&mut widget, Event::Focused(false));
+    let original = model.text();
+    render(&mut widget);
+    render(&mut widget);
+    assert_eq!(
+        model.text(),
+        original,
+        "painting cannot deliver a pending edit"
+    );
+    let unrelated = PopupResult::new(
+        PopupSourceId::new(),
+        PopupValue::TextInput(TextInputContextMenuAction::Delete),
+    );
+    assert!(!Widget::<()>::handle_event(&mut widget, Event::PopupResult(&unrelated)).needs_redraw);
+    let result = PopupResult::new(
+        widget.context_menu_source_id.clone(),
+        PopupValue::TextInput(TextInputContextMenuAction::Delete),
+    );
+    assert!(Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result)).needs_redraw);
+    assert_eq!(model.text(), "é中");
+    render(&mut widget);
+    assert_eq!(model.text(), "é中");
+    model.with_field_mut(|field| assert!(field.input.undo()));
+    assert_eq!(model.text(), original);
+}
+
+impl TextInputChrome for Chrome {
+    fn label(&self) -> &str {
+        ""
+    }
+
+    fn placeholder(&self) -> &str {
+        ""
+    }
+
+    fn secret_visibility_label(&self, visible: bool) -> Option<&str> {
+        Some(if visible { "Hide text" } else { "Show text" })
+    }
+
+    fn style(&self, _: &TextInputModel) -> TextInputStyle {
+        theme::Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX)
+    }
+}
+
+fn secret_widget() -> (TextInput<Chrome>, TextInputHandle<Chrome>) {
+    let model = TextInputHandle::new(Chrome, "é🔒中".to_owned(), false);
+    model.with_field_mut(|field| field.input.set_secret(true));
+    (
+        TextInput::new(model.clone(), &PopupCommandQueue::new().producer()),
+        model,
+    )
+}
+
+fn render(widget: &mut TextInput<Chrome>) -> Vec<u8> {
+    let mut surface = surfaces::raster_n32_premul((320, 40)).unwrap();
+    <TextInput<Chrome> as Widget>::render(
+        widget,
+        surface.canvas(),
+        &FontContext::new(FontMgr::new()),
+        320.0,
+        40.0,
+        RenderState {
+            caret_visible: true,
+            pointer_position: Some(Point::new(305.0, 20.0)),
+        },
+    )
+    .unwrap();
+    surface.peek_pixels().unwrap().bytes().unwrap().to_vec()
+}
+
+#[test]
+fn revealing_preserves_unicode_selection_undo_and_accessibility() {
+    let (mut widget, model) = secret_widget();
+    <TextInput<Chrome> as Widget>::focus_first(&mut widget);
+    model.with_field_mut(|field| {
+        field.input.set_selection(2, 6);
+        field.input.replace_selection("🔑");
+        field.input.set_selection(2, 6);
+    });
+    let hidden = render(&mut widget);
+    let toggle = widget.secret_visibility.as_ref().unwrap();
+    assert!(toggle.button.visual_state().hovered);
+    assert!(widget.layouts[0].text_bounds().right <= toggle.rect.left);
+    assert_eq!(
+        <TextInput<Chrome> as Widget>::cursor_icon(&widget),
+        CursorIcon::Pointer
+    );
+
+    let accessibility = |widget: &TextInput<Chrome>| {
+        let mut builder = AccessibilityBuilder::new("Test", widget.rect);
+        let mut nodes = Vec::new();
+        <TextInput<Chrome> as Widget>::append_accessibility(
+            widget,
+            &mut builder,
+            &mut vec![],
+            &mut nodes,
+        );
+        builder.finish(nodes).into_parts().0
+    };
+
+    let tree = accessibility(&widget);
+    let input = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::PasswordInput)
+        .unwrap();
+    assert_eq!(input.1.value(), Some("●●●●"));
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, node)| node.role() == Role::Button && node.label() == Some("Show text"))
+    );
+    let request = ActionRequest {
+        action: Action::Click,
+        target_tree: TreeId::ROOT,
+        target_node: NodeId(0),
+        data: None,
+    };
+    <TextInput<Chrome> as Widget>::handle_accessibility_action(&mut widget, &[0], &request);
+    let revealed = render(&mut widget);
+    assert_ne!(hidden, revealed);
+    model.with_field_mut(|field| {
+        assert!(field.input.is_secret());
+        assert!(field.input.is_secret_visible());
+        assert_eq!(field.input.selected_text().as_deref(), Some("🔑"));
+        assert_eq!(field.input.text(), "é🔑中");
+    });
+    let tree = accessibility(&widget);
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, node)| node.role() == Role::TextInput && node.value() == Some("é🔑中"))
+    );
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, node)| node.role() == Role::Button && node.label() == Some("Hide text"))
+    );
+    <TextInput<Chrome> as Widget>::handle_accessibility_action(&mut widget, &[0], &request);
+    model.with_field_mut(|field| {
+        assert!(!field.input.is_secret_visible());
+        assert!(field.input.undo());
+        assert_eq!(field.input.text(), "é🔒中");
+        assert!(!field.input.is_secret_visible());
+    });
+}
+
+#[test]
+fn masked_accessibility_hides_segmentation_and_selects_mask_positions() {
+    let (mut widget, model) = secret_widget();
+
+    for text in ["a b.c\nd!", "abcdefgh"] {
+        model.with_field_mut(|field| field.input.set_text_and_reset_history(text.to_owned()));
+        render(&mut widget);
+        let mut builder = AccessibilityBuilder::new("Test", widget.rect);
+        let mut nodes = Vec::new();
+        <TextInput<Chrome> as Widget>::append_accessibility(
+            &widget,
+            &mut builder,
+            &mut vec![],
+            &mut nodes,
+        );
+        let tree = builder.finish(nodes).into_parts().0;
+        let input = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::PasswordInput)
+            .unwrap();
+        assert_eq!(input.1.value(), Some("●●●●●●●●"));
+        // No text runs derived from the underlying words or lines may escape
+        // alongside the mask, even when the two values have different structure.
+        assert!(input.1.children().is_empty());
+    }
+
+    model.with_field_mut(|field| field.input.set_text_and_reset_history("aé中z".to_owned()));
+    let request = ActionRequest {
+        action: Action::SetTextSelection,
+        target_tree: TreeId::ROOT,
+        target_node: NodeId(0),
+        data: Some(ActionData::SetTextSelection(accesskit::TextSelection {
+            anchor: accesskit::TextPosition {
+                node: NodeId(0),
+                character_index: 1,
+            },
+            focus: accesskit::TextPosition {
+                node: NodeId(0),
+                character_index: 3,
+            },
+        })),
+    };
+    <TextInput<Chrome> as Widget>::handle_accessibility_action(&mut widget, &[], &request);
+    model.with_field_mut(|field| {
+        assert_eq!(field.input.selected_text().as_deref(), Some("é中"));
+        field.input.replace_selection("");
+        assert_eq!(field.input.text(), "az");
+    });
+}
+
+#[test]
+fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
+    let (mut widget, model) = secret_widget();
+    <TextInput<Chrome> as Widget>::layout(
+        &mut widget,
+        &FontContext::new(FontMgr::new()),
+        Rect::from_xywh(0.0, 0.0, 320.0, 40.0),
+    )
+    .unwrap();
+    <TextInput<Chrome> as Widget>::focus_first(&mut widget);
+    model.with_field_mut(|field| field.input.set_selection(2, 6));
+    assert!(<TextInput<Chrome> as Widget>::advance_focus_within(
+        &mut widget,
+        false
+    ));
+    assert!(
+        widget
+            .secret_visibility
+            .as_ref()
+            .unwrap()
+            .button
+            .has_focus()
+    );
+    assert!(!<TextInput<Chrome> as Widget>::ime_allowed(&widget));
+    assert!(<TextInput<Chrome> as Widget>::advance_focus_within(
+        &mut widget,
+        true
+    ));
+    assert!(<TextInput<Chrome> as Widget>::ime_allowed(&widget));
+    model.with_field_mut(|field| assert_eq!(field.input.selected_text().as_deref(), Some("🔒")));
+    assert!(<TextInput<Chrome> as Widget>::advance_focus_within(
+        &mut widget,
+        false
+    ));
+    assert!(!<TextInput<Chrome> as Widget>::advance_focus_within(
+        &mut widget,
+        false
+    ));
+    assert!(!<TextInput<Chrome> as Widget>::has_focus(&widget));
+    assert!(<TextInput<Chrome> as Widget>::focus_last(&mut widget));
+    assert!(
+        widget
+            .secret_visibility
+            .as_ref()
+            .unwrap()
+            .button
+            .has_focus()
+    );
+
+    model.with_field_mut(|field| field.input.set_secret(false));
+    render(&mut widget);
+    assert!(widget.secret_visibility.is_none());
+}
+
+#[test]
+fn secret_button_layout_retains_state_without_sampling_input_style() {
+    use crate::{
+        theme::{Appearance, AppearanceHandle, LiveAppearance},
+        widgets::Event,
+    };
+    use std::{cell::Cell, rc::Rc};
+    use winit::{
+        event::{ElementState, KeyEvent},
+        keyboard::{Key, KeyLocation, NativeKeyCode, PhysicalKey},
+    };
+
+    struct ExplicitChrome {
+        appearance: AppearanceHandle,
+        calls: Rc<Cell<usize>>,
+    }
+    impl TextInputChrome for ExplicitChrome {
+        fn label(&self) -> &str {
+            "module.key"
+        }
+
+        fn placeholder(&self) -> &str {
+            ""
+        }
+
+        fn secret_visibility_label(&self, visible: bool) -> Option<&str> {
+            Some(if visible {
+                "module.hide"
+            } else {
+                "module.show"
+            })
+        }
+
+        fn style(&self, _: &TextInputModel) -> TextInputStyle {
+            self.calls.set(self.calls.get() + 1);
+            self.appearance.get().text_input_style(FONT_SIZE_CONTROL)
+        }
+    }
+
+    let fonts = FontContext::new(FontMgr::new());
+    let mut owner = LiveAppearance::new(Appearance::Dark);
+    let calls = Rc::new(Cell::new(0));
+    let model = TextInputHandle::new(
+        ExplicitChrome {
+            appearance: owner.reader(),
+            calls: calls.clone(),
+        },
+        String::new(),
+        false,
+    );
+    model.with_field_mut(|field| field.input.set_secret(true));
+    let mut widget = TextInput::new(model.clone(), &PopupCommandQueue::new().producer());
+    // Match the existing secret-input viewport. Layout creates the interaction
+    // child before first paint, without adding a caller style observation.
+    let rect = Rect::from_wh(320.0, 40.0);
+    Widget::<()>::layout(&mut widget, &fonts, rect).expect("the secret field lays out");
+    assert_eq!(calls.get(), 0);
+    let retained = ptr::from_ref(
+        widget
+            .secret_visibility
+            .as_deref()
+            .expect("the secret field has its eye control"),
+    );
+    Widget::<()>::focus_first(&mut widget);
+    model.with_field_mut(|field| {
+        field.input.replace_selection("é🔒中");
+        field.input.set_selection(2, 6);
+    });
+    assert!(Widget::<()>::advance_focus_within(&mut widget, false));
+    assert!(!Widget::<()>::ime_allowed(&widget));
+    owner.set(Appearance::Light);
+    Widget::<()>::layout(&mut widget, &fonts, rect).expect("the retained field lays out");
+    assert_eq!(calls.get(), 0);
+    assert_eq!(
+        retained,
+        ptr::from_ref(
+            widget
+                .secret_visibility
+                .as_deref()
+                .expect("layout retains the eye control")
+        )
+    );
+    assert!(
+        widget
+            .secret_visibility
+            .as_ref()
+            .expect("the eye control remains mounted")
+            .button
+            .has_focus()
+    );
+    let mut surface =
+        surfaces::raster_n32_premul((320, 40)).expect("the bounded CPU surface allocates");
+    Widget::<()>::draw(&mut widget, surface.canvas(), &fonts, false)
+        .expect("the input and eye draw on CPU");
+    assert_eq!(
+        calls.get(),
+        2,
+        "only the original input and eye paint callbacks observe style"
+    );
+
+    for logical_key in [Key::Named(NamedKey::Enter), Key::Character(" ".into())] {
+        let event = KeyEvent {
+            physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+            logical_key: logical_key.clone(),
+            text: None,
+            location: KeyLocation::Standard,
+            state: ElementState::Pressed,
+            repeat: false,
+            key_without_modifiers: logical_key,
+            text_with_all_modifiers: None,
+        };
+
+        let before = model.with_field_mut(|field| field.input.is_secret_visible());
+        let update = Widget::<()>::handle_event(&mut widget, Event::KeyboardInput(&event));
+        assert!(update.needs_redraw && update.message.is_none());
+        model.with_field_mut(|field| {
+            assert_eq!(field.input.is_secret_visible(), !before);
+            assert_eq!(field.input.selected_text().as_deref(), Some("🔒"));
+        });
+    }
+
+    let mut builder = AccessibilityBuilder::new("fixture", rect);
+    let mut nodes = Vec::new();
+    Widget::<()>::append_accessibility(&widget, &mut builder, &mut Vec::new(), &mut nodes);
+    let tree = builder.finish(nodes).into_parts().0;
+    let button = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::Button)
+        .expect("the eye exposes its accessible action");
+    assert_eq!(button.1.label(), Some("module.show"));
+    assert_eq!(tree.focus, button.0);
+    assert!(button.1.supports_action(Action::Click));
+    model.with_field_mut(|field| {
+        assert!(field.input.undo());
+        assert!(field.input.text().is_empty());
+        assert!(field.input.redo());
+        assert_eq!(field.input.text(), "é🔒中");
+        assert!(field.input.is_secret());
+    });
+    assert_eq!(calls.get(), 2);
+}
+
+// Containers clear focus before delivering a press. Exercise that complete
+// route with a hidden native window, since MouseInput needs a popup owner.
+#[cfg(target_os = "windows")]
+#[test]
+#[ignore = "requires a Windows desktop; run this test separately"]
+fn secret_toggle_pointer_clicks() {
+    use crate::widgets::{Column, Event};
+    use std::{cell::Cell, rc::Rc};
+    use winit::{
+        application::ApplicationHandler,
+        event::{ElementState, MouseButton},
+        event_loop::{ActiveEventLoop, EventLoop},
+        platform::windows::EventLoopBuilderExtWindows,
+        window::WindowAttributes,
+    };
+
+    struct Harness(Rc<Cell<bool>>);
+    impl ApplicationHandler for Harness {
+        fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+            let window = event_loop
+                .create_window(WindowAttributes::default().with_visible(false))
+                .unwrap();
+            let (widget, model) = secret_widget();
+            let mut root: Column<()> = Column::new().push(widget);
+            let mut surface = surfaces::raster_n32_premul((320, 40)).unwrap();
+            let pointer = Some(Point::new(305.0, 20.0));
+            root.render(
+                surface.canvas(),
+                &FontContext::new(FontMgr::new()),
+                320.0,
+                40.0,
+                RenderState {
+                    caret_visible: true,
+                    pointer_position: pointer,
+                },
+            )
+            .unwrap();
+            root.focus_first();
+            model.with_field_mut(|field| field.input.set_selection(2, 6));
+            let click = |root: &mut Column<()>, state, position| {
+                root.handle_event(Event::MouseInput {
+                    state,
+                    button: MouseButton::Left,
+                    position,
+                    window: window.as_ref(),
+                });
+            };
+
+            for visible in [true, false] {
+                click(&mut root, ElementState::Pressed, pointer);
+                root.render(
+                    surface.canvas(),
+                    &FontContext::new(FontMgr::new()),
+                    320.0,
+                    40.0,
+                    RenderState {
+                        caret_visible: true,
+                        pointer_position: pointer,
+                    },
+                )
+                .unwrap();
+                click(&mut root, ElementState::Released, pointer);
+                root.render(
+                    surface.canvas(),
+                    &FontContext::new(FontMgr::new()),
+                    320.0,
+                    40.0,
+                    RenderState {
+                        caret_visible: true,
+                        pointer_position: pointer,
+                    },
+                )
+                .unwrap();
+                assert!(root.ime_allowed());
+                model.with_field_mut(|field| {
+                    assert_eq!(field.input.is_secret_visible(), visible);
+                    assert_eq!(field.input.selected_text().as_deref(), Some("🔒"));
+                    assert_eq!(field.input.text(), "é🔒中");
+                });
+            }
+
+            click(&mut root, ElementState::Pressed, pointer);
+            click(
+                &mut root,
+                ElementState::Released,
+                Some(Point::new(200.0, 20.0)),
+            );
+            model.with_field_mut(|field| assert!(!field.input.is_secret_visible()));
+            self.0.set(true);
+            event_loop.exit();
+        }
+
+        fn window_event(&mut self, _: &dyn ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+    }
+
+    let completed = Rc::new(Cell::new(false));
+    let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
+    event_loop.run_app(Harness(completed.clone())).unwrap();
+    assert!(completed.get());
+}

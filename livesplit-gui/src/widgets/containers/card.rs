@@ -12,7 +12,7 @@ pub use crate::style_model::CardStyle;
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_round_rect_stroke,
-    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Paint, Rect, paint};
@@ -40,7 +40,7 @@ impl<Message> Card<Message> {
 }
 
 impl<Message> Widget<Message> for Card<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         self.child.handle_event(event)
     }
 
@@ -57,7 +57,7 @@ impl<Message> Widget<Message> for Card<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         self.child.handle_accessibility_action(path, request)
     }
 
@@ -89,11 +89,11 @@ impl<Message> Widget<Message> for Card<Message> {
         self.child.frame_request()
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let content_width =
             (available_width - self.style.padding.left - self.style.padding.right).max(0.0);
         let child = self.child.measure(fonts, content_width)?;
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: available_width,
             height: child.height + self.style.padding.top + self.style.padding.bottom,
         })

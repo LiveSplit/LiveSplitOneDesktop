@@ -6,7 +6,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::{FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{Event, FlexProperties, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Rect};
@@ -50,7 +50,7 @@ impl<Message> Flexible<Message> {
 }
 
 impl<Message> Widget<Message> for Flexible<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         self.child.handle_event(event)
     }
 
@@ -71,7 +71,7 @@ impl<Message> Widget<Message> for Flexible<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         self.child.handle_accessibility_action(path, request)
     }
 
@@ -103,7 +103,7 @@ impl<Message> Widget<Message> for Flexible<Message> {
         self.child.frame_request()
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         self.child.measure(fonts, available_width)
     }
 

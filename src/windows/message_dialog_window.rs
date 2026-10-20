@@ -21,9 +21,8 @@ use livesplit_gui::{
     skia_safe::Color,
     theme::Appearance,
     widgets::{
-        Align, ButtonData, ButtonWidget, Column, DialogScaffold, Flexible, HorizontalAlign,
-        IconStyle, IconWidget, Row, Spacer, TextBlockStyle, TextBlockWidget, VerticalAlign, Widget,
-        WidgetUpdate,
+        Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Icon,
+        IconStyle, Row, Spacer, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
     },
     winit::dpi::LogicalSize,
 };
@@ -164,12 +163,8 @@ impl DialogContent for MessageDialogContent {
             .map(|index| self.button_command(key, index))
     }
 
-    fn activate(
-        &self,
-        key: WindowKey,
-        action: DialogButtonAction,
-    ) -> WidgetUpdate<MessageDialogCommand> {
-        WidgetUpdate::redraw_with(self.button_command(key, action.index))
+    fn activate(&self, key: WindowKey, action: DialogButtonAction) -> Update<MessageDialogCommand> {
+        Update::redraw_with(self.button_command(key, action.index))
     }
 }
 
@@ -199,7 +194,7 @@ fn message_dialog_root(
             .iter()
             .enumerate()
             .fold(Row::new().spacing(12.0), |row, (index, button)| {
-                row.push(ButtonWidget::with_style(
+                row.push(Button::with_style(
                     DialogButtonAction {
                         index,
                         label: button.label,
@@ -229,7 +224,7 @@ fn message_dialog_body(
     kind: MessageDialogKind,
     appearance: Appearance,
 ) -> impl Widget<DialogButtonAction> {
-    let content = TextBlockWidget::new(
+    let content = TextBlock::new(
         description,
         TextBlockStyle {
             wrap: true,
@@ -263,8 +258,8 @@ fn message_dialog_body(
         .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0))
 }
 
-fn error_icon() -> IconWidget {
-    IconWidget::from_definition(&CIRCLE_X_ICON)
+fn error_icon() -> Icon {
+    Icon::from_definition(&CIRCLE_X_ICON)
         .expect("message dialog icon definition should be valid")
         .with_style(IconStyle {
             size: 28.0,
@@ -274,8 +269,8 @@ fn error_icon() -> IconWidget {
         })
 }
 
-fn question_icon(appearance: Appearance) -> IconWidget {
-    IconWidget::from_definition(&CIRCLE_QUESTION_MARK_ICON)
+fn question_icon(appearance: Appearance) -> Icon {
+    Icon::from_definition(&CIRCLE_QUESTION_MARK_ICON)
         .expect("question dialog icon definition should be valid")
         .with_style(IconStyle {
             size: 28.0,

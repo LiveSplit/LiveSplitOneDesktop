@@ -10,12 +10,11 @@ mod colors;
 mod font;
 
 use crate::windows::settings_table::{
-    Align, Appearance, ColorPickerHandle, ColorPickerWidget, DropdownHandle,
-    DropdownSelectionVisibility, DropdownSettingKind, DropdownWidget, Field, FieldHint, Flexible,
-    HorizontalAlign, HotkeyDisplayResolver, Label, Lang, Row, SettingBinding,
-    SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext, TextBlockStyle,
-    TextBlockWidget, TextSettingKind, ToggleHandle, ToggleWidget, TooltipLabel, TooltipWidget,
-    Value, VerticalAlign, Widget, tr,
+    Align, Appearance, ColorPicker, ColorPickerHandle, Dropdown, DropdownHandle,
+    DropdownSelectionVisibility, DropdownSettingKind, Field, FieldHint, Flexible, HorizontalAlign,
+    HotkeyDisplayResolver, Label, Lang, Row, SettingBinding, SettingsPanelAppearance,
+    SettingsPanelMessages, SettingsUiContext, TextBlock, TextBlockStyle, TextSettingKind, Toggle,
+    ToggleHandle, Tooltip, TooltipLabel, Value, VerticalAlign, Widget, tr,
 };
 use basic::{
     build_comparison_row, build_custom_variable_row, build_dropdown_row, build_hotkey_row,
@@ -66,7 +65,7 @@ pub fn build_setting_row<Message: Clone + 'static>(
         Value::Bool(current) => {
             let handle = ToggleHandle::new(*current);
             let value = centered_setting_value_cell(
-                ToggleWidget::<Message>::new_with_style(
+                Toggle::<Message>::new_with_style(
                     "",
                     handle.clone(),
                     row.appearance.toggle_style(),
@@ -177,7 +176,7 @@ fn dropdown_only_variant<Message: 'static>(
     visible_indices: &'static [usize],
 ) -> DropdownSelectionVisibility<Message> {
     DropdownSelectionVisibility::new(
-        Flexible::new(DropdownWidget::new_with_style(
+        Flexible::new(Dropdown::new_with_style(
             kind.clone(),
             tr(Label::SelectOption, lang),
             row.appearance.dropdown_style(),
@@ -201,7 +200,7 @@ fn dropdown_trailing_variant<Message: 'static>(
             .spacing(10.0)
             .vertical_align(VerticalAlign::Center)
             .push(
-                Flexible::new(DropdownWidget::new_with_style(
+                Flexible::new(Dropdown::new_with_style(
                     kind.clone(),
                     tr(Label::SelectOption, lang),
                     row.appearance.dropdown_style(),
@@ -216,10 +215,10 @@ fn dropdown_trailing_variant<Message: 'static>(
 }
 
 impl SettingRow<'_> {
-    fn color_picker(self, handle: ColorPickerHandle, label: &str) -> ColorPickerWidget {
+    fn color_picker(self, handle: ColorPickerHandle, label: &str) -> ColorPicker {
         // Color controls retain their request style through popup opening; the
         // runtime supplies separate live paint inputs to the popup's own content.
-        ColorPickerWidget::new_with_style(
+        ColorPicker::new_with_style(
             handle,
             label,
             self.appearance.color_picker_style(),
@@ -249,13 +248,13 @@ fn setting_label_cell<Message: 'static>(
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> TooltipLabel<Message> {
-    let label = Align::new(TextBlockWidget::new(label, appearance.body_text_style()))
+    let label = Align::new(TextBlock::new(label, appearance.body_text_style()))
         .vertical(VerticalAlign::Center);
 
     if tooltip.is_empty() {
         TooltipLabel::Plain(label)
     } else {
-        TooltipLabel::WithTooltip(TooltipWidget::new_with_style(
+        TooltipLabel::WithTooltip(Tooltip::new_with_style(
             label,
             tooltip,
             appearance.tooltip_style(),
@@ -279,7 +278,7 @@ fn centered_setting_value_cell<Message: 'static>(
 }
 
 pub fn empty_setting_value_cell<Message: 'static>(appearance: Appearance) -> Align<Message> {
-    setting_value_cell(TextBlockWidget::new("", value_text_style(appearance)))
+    setting_value_cell(TextBlock::new("", value_text_style(appearance)))
 }
 
 pub fn value_text_style(appearance: Appearance) -> TextBlockStyle {
@@ -298,12 +297,9 @@ fn font_option_row<Message: 'static>(
         .spacing(8.0)
         .vertical_align(VerticalAlign::Center)
         .push(
-            Flexible::new(TextBlockWidget::new(
-                label,
-                value_text_style(row.appearance),
-            ))
-            .shrink(0.0)
-            .min_width(56.0),
+            Flexible::new(TextBlock::new(label, value_text_style(row.appearance)))
+                .shrink(0.0)
+                .min_width(56.0),
         )
         .push(Flexible::new(control).grow(1.0))
 }

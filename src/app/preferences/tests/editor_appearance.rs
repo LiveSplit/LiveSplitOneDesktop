@@ -22,7 +22,7 @@ use livesplit_gui::{
     accesskit::{Action, ActionRequest, Rect, Role, TreeId},
     skia_safe::FontMgr,
     theme::{Appearance, AppearanceHandle, LiveAppearance},
-    widgets::WidgetUpdate,
+    widgets::Update,
     winit::dpi::LogicalSize,
 };
 
@@ -33,7 +33,7 @@ const TIMER_SIZE: LogicalSize<f64> = LogicalSize::new(300.0, 500.0);
 const PIXEL_BYTES: usize = 4;
 
 fn open_settings(app: &mut LiveSplitOne) {
-    app.apply_update(WidgetUpdate::with_message(MainWindowCommand::OpenWindow(
+    app.apply_update(Update::with_message(MainWindowCommand::OpenWindow(
         AuxiliaryWindow::Settings,
     )));
 }

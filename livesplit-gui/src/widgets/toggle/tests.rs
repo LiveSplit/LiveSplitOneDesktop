@@ -35,7 +35,7 @@ fn custom_style(appearance: Appearance) -> ToggleStyle {
     style
 }
 
-fn paint(widget: &mut ToggleWidget<u8>, fonts: &FontContext) -> Vec<u8> {
+fn paint(widget: &mut Toggle<u8>, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded switch CPU surface allocates");
     surface.canvas().clear(Color::TRANSPARENT);
@@ -57,7 +57,7 @@ fn paint(widget: &mut ToggleWidget<u8>, fonts: &FontContext) -> Vec<u8> {
     pixels
 }
 
-fn tree(widget: &ToggleWidget<u8>) -> accesskit::TreeUpdate {
+fn tree(widget: &Toggle<u8>) -> accesskit::TreeUpdate {
     let mut builder =
         AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
     let mut nodes = Vec::new();
@@ -65,11 +65,7 @@ fn tree(widget: &ToggleWidget<u8>) -> accesskit::TreeUpdate {
     builder.finish(nodes).into_parts().0
 }
 
-fn assert_same(
-    actual: &mut ToggleWidget<u8>,
-    reference: &mut ToggleWidget<u8>,
-    fonts: &FontContext,
-) {
+fn assert_same(actual: &mut Toggle<u8>, reference: &mut Toggle<u8>, fonts: &FontContext) {
     assert!(
         paint(actual, fonts) == paint(reference, fonts),
         "switch paint matches the fluent replacement path"
@@ -97,14 +93,11 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
     for appearance in [Appearance::Dark, Appearance::Light] {
         for initial in [false, true] {
             let style = custom_style(appearance);
-            let mut actual = ToggleWidget::new_with_style(
-                "module.選択",
-                ToggleHandle::new(initial),
-                style.clone(),
-            )
-            .with_accessibility_label("module.accessible")
-            .with_message(MESSAGE);
-            let mut reference = ToggleWidget::new_with_style(
+            let mut actual =
+                Toggle::new_with_style("module.選択", ToggleHandle::new(initial), style.clone())
+                    .with_accessibility_label("module.accessible")
+                    .with_message(MESSAGE);
+            let mut reference = Toggle::new_with_style(
                 "module.選択",
                 ToggleHandle::new(initial),
                 Appearance::Dark.toggle_style(),
@@ -135,7 +128,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
             let position = Point::new(INSET + 1.0, INSET + 1.0);
 
             for widget in [&mut actual, &mut reference] {
-                let update = widget.handle_event(WidgetEvent::PointerPosition { position });
+                let update = widget.handle_event(Event::PointerPosition { position });
                 assert!(update.needs_redraw && update.message.is_none());
                 assert!(widget.focus_first());
             }
@@ -153,7 +146,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
             };
 
             for widget in [&mut actual, &mut reference] {
-                let update = widget.handle_event(WidgetEvent::KeyboardInput(&key));
+                let update = widget.handle_event(Event::KeyboardInput(&key));
                 assert_eq!(update.message, Some(MESSAGE));
                 assert!(update.needs_redraw && widget.frame_request().animation);
                 assert_eq!(widget.handle.get(), !initial);
@@ -208,8 +201,7 @@ fn constructor_samples_progress_before_caller_label_conversion() {
     for appearance in [Appearance::Dark, Appearance::Light] {
         let handle = ToggleHandle::new(false);
         let label = ChangingLabel(handle.clone());
-        let widget: ToggleWidget<()> =
-            ToggleWidget::new_with_style(label, handle, custom_style(appearance));
+        let widget: Toggle<()> = Toggle::new_with_style(label, handle, custom_style(appearance));
         assert_eq!(widget.label, "module.label");
         assert!(widget.handle.get());
         assert_eq!(widget.visual_progress, 0.0);
@@ -221,7 +213,7 @@ fn constructor_samples_progress_before_caller_label_conversion() {
 #[test]
 fn fluent_style_replacement_preserves_existing_focus_gesture_and_animation_state() {
     let fonts = FontContext::new(FontMgr::new());
-    let mut widget = ToggleWidget::new_with_style(
+    let mut widget = Toggle::new_with_style(
         "module.label",
         ToggleHandle::new(false),
         custom_style(Appearance::Dark),
@@ -233,7 +225,7 @@ fn fluent_style_replacement_preserves_existing_focus_gesture_and_animation_state
         .layout(&fonts, bounds)
         .expect("the retained switch lays out");
     widget.focus_first();
-    widget.handle_event(WidgetEvent::PointerPosition {
+    widget.handle_event(Event::PointerPosition {
         position: Point::new(10.0, 10.0),
     });
     widget.handle.toggle();

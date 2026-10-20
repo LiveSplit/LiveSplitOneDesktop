@@ -13,12 +13,12 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     icons::EXTERNAL_LINK_ICON,
-    text_input::{TextInput, TextInputStyle},
+    text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL},
     widgets::{
-        Align, Column, Flexible, HorizontalAlign, IconStyle, IconWidget, LinkWidget, Row, Table,
-        TextInputChrome, TextInputHandle, TextInputWidget, ToggleHandle, ToggleWidget,
-        TooltipWidget, VerticalAlign, WidgetSlot, WidgetSlotHandle,
+        Align, Column, Flexible, HorizontalAlign, Icon, IconStyle, Link, Row, Slot, SlotHandle,
+        Table, TextInput, TextInputChrome, TextInputHandle, Toggle, ToggleHandle, Tooltip,
+        VerticalAlign,
     },
 };
 use std::cell::Cell;
@@ -27,14 +27,14 @@ fn upload_key_link(
     lang: Lang,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> TooltipWidget<SettingsWindowAction> {
+) -> Tooltip<SettingsWindowAction> {
     let mut style = appearance.link_style();
     style.padding_x = 4.0;
     style.padding_y = 4.0;
     // Match nearby icon actions; the glyph and tooltip identify navigation.
     style.colors.text = appearance.muted_text_color();
     style.colors.hover_text = appearance.text_color();
-    let icon = IconWidget::from_definition(&EXTERNAL_LINK_ICON)
+    let icon = Icon::from_definition(&EXTERNAL_LINK_ICON)
         .expect("external link icon definition should be valid")
         .with_style(IconStyle {
             // Match the hotkey delete icon's size and stroke weight.
@@ -42,8 +42,8 @@ fn upload_key_link(
             stroke_width: 2.5,
             ..IconStyle::default()
         });
-    TooltipWidget::new_with_style(
-        LinkWidget::with_style(SettingsWindowAction::OpenTheRunSetup(lang), style).with_icon(icon),
+    Tooltip::new_with_style(
+        Link::with_style(SettingsWindowAction::OpenTheRunSetup(lang), style).with_icon(icon),
         resolve(Label::TheRunGgSetup, lang),
         appearance.tooltip_style(),
         popups,
@@ -55,8 +55,8 @@ pub struct Controls {
     pub live_tracking: ToggleHandle,
     pub stats_uploading: ToggleHandle,
     key_present: Cell<bool>,
-    key_widget: WidgetSlotHandle<SettingsWindowAction>,
-    table: WidgetSlotHandle<SettingsWindowAction>,
+    key_widget: SlotHandle<SettingsWindowAction>,
+    table: SlotHandle<SettingsWindowAction>,
     // The reader neither retains Settings nor requests frames. Rebuilding the
     // table must preserve the actual key widget and its controller/focus state.
     appearance: AppearanceHandle,
@@ -84,14 +84,14 @@ impl Controls {
         // Replacing the table must retain the actual input widget, not just
         // its value. Its controller owns focus/selection, so rebuilding it on
         // the first typed character would interrupt entry of the upload key.
-        let key_widget = WidgetSlotHandle::new(TextInputWidget::new(key.clone(), popups));
+        let key_widget = SlotHandle::new(TextInput::new(key.clone(), popups));
         Self {
             key,
             live_tracking: ToggleHandle::new(settings.live_tracking),
             stats_uploading: ToggleHandle::new(settings.stats_uploading),
             key_present,
             key_widget,
-            table: WidgetSlotHandle::new(Table::with_style(appearance.get().table_style())),
+            table: SlotHandle::new(Table::with_style(appearance.get().table_style())),
             appearance,
             popups: popups.clone(),
         }
@@ -129,7 +129,7 @@ impl Controls {
             .set_child(self.build_table(lang, self.appearance.get()));
         Column::new()
             .spacing(0.0)
-            .push(WidgetSlot::new(self.table.clone()))
+            .push(Slot::new(self.table.clone()))
     }
 
     fn build_table(&self, lang: Lang, appearance: Appearance) -> Table<SettingsWindowAction> {
@@ -146,7 +146,7 @@ impl Controls {
                 Row::new()
                     .spacing(6.0)
                     .push(
-                        Flexible::new(WidgetSlot::new(self.key_widget.clone()))
+                        Flexible::new(Slot::new(self.key_widget.clone()))
                             .grow(1.0)
                             .shrink(1.0)
                             .min_width(0.0),
@@ -182,7 +182,7 @@ impl Controls {
                     &self.popups,
                 ),
                 Align::new(
-                    ToggleWidget::<SettingsWindowAction>::new_with_style(
+                    Toggle::<SettingsWindowAction>::new_with_style(
                         "",
                         toggle,
                         appearance.toggle_style(),
@@ -227,7 +227,7 @@ impl TextInputChrome for KeyChrome {
         })
     }
 
-    fn style(&self, _: &TextInput) -> TextInputStyle {
+    fn style(&self, _: &TextInputModel) -> TextInputStyle {
         self.appearance.get().text_input_style(FONT_SIZE_CONTROL)
     }
 }
@@ -260,8 +260,8 @@ mod tests {
         );
         // panel() replaces the slot. Observe the actual initial child first;
         // even an empty table paints its captured border when given a viewport.
-        let mut initial = WidgetSlot::new(controls.table.clone());
-        let mut other_initial = WidgetSlot::new(independent.table.clone());
+        let mut initial = Slot::new(controls.table.clone());
+        let mut other_initial = Slot::new(independent.table.clone());
         let (geometry, dark) = paint(&mut initial, &fonts);
         let (other_geometry, light) = paint(&mut other_initial, &fonts);
         assert_eq!(geometry.height, 0.0);
@@ -288,7 +288,7 @@ mod tests {
             owner.reader(),
             &PopupCommandQueue::new().producer(),
         );
-        let mut fresh_slot = WidgetSlot::new(fresh.table.clone());
+        let mut fresh_slot = Slot::new(fresh.table.clone());
         assert!(paint(&mut fresh_slot, &fonts).1 == light);
         drop(owner);
         drop(other);
@@ -446,7 +446,7 @@ mod tests {
                 field.input.replace_selection("é🔒中");
                 field.input.set_selection(2, 6);
             });
-            let widget = WidgetSlot::new(controls.key_widget.clone());
+            let widget = Slot::new(controls.key_widget.clone());
             (controls, widget)
         };
 

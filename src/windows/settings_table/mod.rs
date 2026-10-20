@@ -65,14 +65,14 @@ use livesplit_gui::{
     AccessibilityBuilder, FontContext, GuiResult,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Color, Paint, Point, Rect},
-    text_input::{TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStyle},
+    text_input::{TextInputSpinButtons, TextInputSpinDirection, TextInputStyle},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN},
     widgets::{
-        Align, ButtonProps, ButtonVisualState, ColorPickerHandle, ColorPickerWidget, ColorValue,
-        Column, DropdownHandle, DropdownWidget, Flexible, HorizontalAlign, IconStyle, IconWidget,
-        Row, Table, TextBlockAlign, TextBlockStyle, TextBlockWidget, TextInputChrome,
-        TextInputHandle, TextInputWidget, ToggleHandle, ToggleWidget, TooltipWidget, VerticalAlign,
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, draw_button, measure_button,
+        Align, ButtonProps, ButtonVisualState, ColorPicker, ColorPickerHandle, ColorValue, Column,
+        Dropdown, DropdownHandle, Event, Flexible, HorizontalAlign, Icon, IconStyle, Measure, Row,
+        Table, TextBlock, TextBlockAlign, TextBlockStyle, TextInput, TextInputChrome,
+        TextInputHandle, Toggle, ToggleHandle, Tooltip, Update, VerticalAlign, Widget, draw_button,
+        measure_button,
     },
     winit::{
         cursor::CursorIcon,
@@ -172,7 +172,7 @@ pub fn build_settings_panel<Message: Clone + 'static>(
 
     if description.fields.is_empty() {
         content = content.push_row(
-            Align::new(TextBlockWidget::new(
+            Align::new(TextBlock::new(
                 tr(Label::NoSettingsAvailable, lang),
                 value_text_style(appearance.captured),
             ))

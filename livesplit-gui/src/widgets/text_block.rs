@@ -8,7 +8,7 @@ use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     widgets::{
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        Event, Measure, Update, Widget,
         text::{build_paragraph, build_paragraph_aligned, measure_text},
     },
 };
@@ -25,13 +25,13 @@ impl TextBlockAlign {
     }
 }
 
-pub struct TextBlockWidget {
+pub struct TextBlock {
     text: String,
     style: TextBlockStyle,
     rect: Rect,
 }
 
-impl TextBlockWidget {
+impl TextBlock {
     pub fn new(text: impl Into<String>, style: TextBlockStyle) -> Self {
         Self {
             text: text.into(),
@@ -41,9 +41,9 @@ impl TextBlockWidget {
     }
 }
 
-impl<Message> Widget<Message> for TextBlockWidget {
-    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
-        WidgetUpdate::none()
+impl<Message> Widget<Message> for TextBlock {
+    fn handle_event(&mut self, _event: Event<'_>) -> Update<Message> {
+        Update::none()
     }
 
     fn append_accessibility(
@@ -77,11 +77,7 @@ impl<Message> Widget<Message> for TextBlockWidget {
         nodes.push(builder.push_node(path, node, vec![text_run_id]));
     }
 
-    fn measure(
-        &mut self,
-        fonts: &FontContext,
-        available_width: f32,
-    ) -> crate::GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
         Ok(measure_text_block(
             fonts,
             &self.style,
@@ -111,7 +107,7 @@ pub fn measure_text_block(
     style: &TextBlockStyle,
     text: &str,
     max_width: f32,
-) -> WidgetMeasure {
+) -> Measure {
     if style.wrap {
         measure_text(
             fonts,
@@ -133,7 +129,7 @@ pub fn measure_text_block(
             style.italic_hint,
             style.bold_hint,
         );
-        WidgetMeasure {
+        Measure {
             width: paragraph.longest_line().ceil() + 1.0,
             height: paragraph.height(),
         }

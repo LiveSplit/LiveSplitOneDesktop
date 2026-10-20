@@ -9,7 +9,7 @@ use crate::{
         Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
     },
     popup_runtime::PopupPaintInputs,
-    widgets::{RenderState, WidgetEvent},
+    widgets::{Event, RenderState},
 };
 use std::time::Instant;
 use winit::{dpi::LogicalSize, window::WindowId};
@@ -71,7 +71,7 @@ impl<A: Application> Runner<A> {
             content_dispatch::dispatch_window_event(
                 &mut self.app,
                 key,
-                WidgetEvent::Frame {
+                Event::Frame {
                     now,
                     window: window.window.as_ref(),
                 },

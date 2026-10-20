@@ -18,9 +18,7 @@ use crate::{
 };
 use livesplit_gui::{
     theme::AppearanceHandle,
-    widgets::{
-        EditableTableBody, EditableTableRow, TableBodyInteraction, Widget, WidgetSlotHandle,
-    },
+    widgets::{EditableTableBody, EditableTableRow, SlotHandle, TableBodyInteraction, Widget},
 };
 
 struct SegmentTableInteraction {
@@ -80,7 +78,7 @@ pub fn build(
             language.clone(),
             appearance.clone(),
         );
-        EditableTableRow::new(WidgetSlotHandle::new(row_widget), cells)
+        EditableTableRow::new(SlotHandle::new(row_widget), cells)
             .expect("every segment/group row has at least its name cell")
     });
     EditableTableBody::new(SEGMENT_TABLE_ROW_HEIGHT, rows, interaction)

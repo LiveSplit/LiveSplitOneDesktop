@@ -17,8 +17,8 @@ struct CellWidget {
 }
 
 impl Widget<usize> for CellWidget {
-    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<usize> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _event: Event<'_>) -> Update<usize> {
+        Update::none()
     }
 
     fn has_focus(&self) -> bool {
@@ -37,8 +37,8 @@ impl Widget<usize> for CellWidget {
         self.focus_first()
     }
 
-    fn measure(&mut self, _fonts: &FontContext, width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _fonts: &FontContext, width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width,
             height: ROW_HEIGHT,
         })
@@ -70,12 +70,12 @@ fn row(count: usize) -> EditableTableRow<usize> {
     let mut cells = Vec::new();
 
     for _ in 0..count {
-        let cell = WidgetSlotHandle::new(CellWidget { focused: false });
-        widget = widget.push(WidgetSlot::new(cell.clone()));
+        let cell = SlotHandle::new(CellWidget { focused: false });
+        widget = widget.push(Slot::new(cell.clone()));
         cells.push(cell);
     }
 
-    EditableTableRow::new(WidgetSlotHandle::new(widget), cells)
+    EditableTableRow::new(SlotHandle::new(widget), cells)
         .expect("the row fixture supplies at least one cell")
 }
 
@@ -117,11 +117,11 @@ fn focus_and_hover_report_row_positions_without_consuming_idle_frames() {
         (Point::new(bounds.right, 55.0), None),
         (Point::new(20.0, bounds.bottom), None),
     ] {
-        body.handle_event(WidgetEvent::PointerPosition { position });
+        body.handle_event(Event::PointerPosition { position });
         assert_eq!(interaction.hovered.get(), expected);
     }
 
-    body.handle_event(WidgetEvent::CursorLeft);
+    body.handle_event(Event::CursorLeft);
     assert_eq!(interaction.hovered.get(), None);
     assert_eq!(body.frame_request(), FrameRequest::default());
     assert!(body.clear_focus());
@@ -131,9 +131,7 @@ fn focus_and_hover_report_row_positions_without_consuming_idle_frames() {
 
 #[test]
 fn empty_tables_are_inert_and_empty_cell_rows_are_rejected() {
-    assert!(
-        EditableTableRow::new(WidgetSlotHandle::new(Row::<usize>::new()), Vec::new()).is_none()
-    );
+    assert!(EditableTableRow::new(SlotHandle::new(Row::<usize>::new()), Vec::new()).is_none());
     let mut body = EditableTableBody::new(ROW_HEIGHT, [], Interaction::default());
     assert!(!body.focus_first());
     assert!(!body.focus_last());

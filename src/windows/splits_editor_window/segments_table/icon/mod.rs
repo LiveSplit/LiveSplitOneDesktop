@@ -23,9 +23,8 @@ use livesplit_gui::{
     skia_safe::{Canvas, Image as SkiaImage, Point, Rect},
     theme::{Appearance, FONT_SIZE_CONTROL},
     widgets::{
-        Align, HorizontalAlign, ImageStyle, ImageWidget, MenuTarget, PopupMenuHandle,
-        TextBlockStyle, TextBlockWidget, VerticalAlign, Widget, WidgetEvent, WidgetMeasure,
-        WidgetUpdate,
+        Align, Event, HorizontalAlign, Image, ImageStyle, Measure, MenuTarget, PopupMenuHandle,
+        TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
     },
     winit::{
         cursor::CursorIcon,
@@ -85,7 +84,7 @@ impl SegmentIconCellWidget {
         let has_icon = icon.is_some();
         let content: Box<dyn Widget<SplitsEditorAction>> = if let Some(icon) = icon {
             Box::new(
-                Align::new(ImageWidget::new(icon).with_style(ImageStyle {
+                Align::new(Image::new(icon).with_style(ImageStyle {
                     max_width: Some(20.0),
                     max_height: Some(20.0),
                     ..ImageStyle::default()
@@ -95,7 +94,7 @@ impl SegmentIconCellWidget {
             )
         } else {
             Box::new(
-                Align::new(TextBlockWidget::new(
+                Align::new(TextBlock::new(
                     "",
                     TextBlockStyle {
                         font_size: FONT_SIZE_CONTROL,
@@ -145,7 +144,7 @@ impl SegmentIconCellWidget {
 }
 
 impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
         let mut update = self.content.handle_event(event.clone());
         let (changed, invocation) = self.target.handle_event(&event);
         update.needs_redraw |= changed;
@@ -165,8 +164,7 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
         }
 
         match event {
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 let hovered = self.hit_test(position);
 
                 if hovered != self.hovered {
@@ -174,18 +172,18 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
                     update.needs_redraw = true;
                 }
             }
-            WidgetEvent::CursorLeft if self.hovered => {
+            Event::CursorLeft if self.hovered => {
                 self.hovered = false;
                 update.needs_redraw = true;
             }
-            WidgetEvent::CursorLeft => {}
-            WidgetEvent::MouseInput {
+            Event::CursorLeft => {}
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button,
                 position: Some(position),
                 ..
             } if self.hit_test(position) && !self.has_icon && button == MouseButton::Left => {
-                return WidgetUpdate::redraw_with(
+                return Update::redraw_with(
                     SplitsEditorCommand::Segments(SegmentCommand::ChooseSegmentIcon(self.index))
                         .with_language(&self.language),
                 );
@@ -209,8 +207,8 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<SplitsEditorAction> {
-        WidgetUpdate::redraw_if(self.target.handle_accessibility_action(path, request))
+    ) -> Update<SplitsEditorAction> {
+        Update::redraw_if(self.target.handle_accessibility_action(path, request))
     }
 
     fn has_focus(&self) -> bool {
@@ -240,7 +238,7 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
             .merge(self.target.frame_request())
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         self.content.measure(fonts, available_width)
     }
 

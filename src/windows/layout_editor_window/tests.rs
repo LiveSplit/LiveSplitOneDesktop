@@ -48,13 +48,13 @@ fn window_with_appearance(
 #[test]
 fn tab_colors_capture_the_owner_and_retain_keyboard_selection_and_focus() {
     use crate::windows::editor_common::tests::{assert_tab_paint, focus_tabs};
-    use livesplit_gui::{theme::LiveAppearance, widgets::WidgetUpdate};
+    use livesplit_gui::{theme::LiveAppearance, widgets::Update};
     let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::English);
     let mut appearance = LiveAppearance::new(Appearance::Dark);
     let mut editor = window_with_appearance(&language, &fonts, appearance.get());
     focus_tabs(&mut editor.root, &editor.settings_tab, &fonts);
-    editor.apply_non_action_update(WidgetUpdate::none(), true);
+    editor.apply_non_action_update(Update::none(), true);
     let captured = assert_tab_paint(
         &mut editor.root,
         &editor.settings_tab,
@@ -75,7 +75,7 @@ fn tab_colors_capture_the_owner_and_retain_keyboard_selection_and_focus() {
     );
     let mut fresh = window_with_appearance(&language, &fonts, appearance.get());
     focus_tabs(&mut fresh.root, &fresh.settings_tab, &fonts);
-    fresh.apply_non_action_update(WidgetUpdate::none(), true);
+    fresh.apply_non_action_update(Update::none(), true);
     let light = assert_tab_paint(
         &mut fresh.root,
         &fresh.settings_tab,

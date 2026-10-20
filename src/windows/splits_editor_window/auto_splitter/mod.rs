@@ -19,7 +19,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     theme::{Appearance, AppearanceHandle},
-    widgets::{ButtonEnabledHandle, Card, Column, TextInputHandle, WidgetSlot, WidgetSlotHandle},
+    widgets::{ButtonEnabledHandle, Card, Column, Slot, SlotHandle, TextInputHandle},
 };
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
@@ -57,7 +57,7 @@ pub struct AutoSplitterSettingsEditor {
     pub settings_widgets: Arc<Vec<AutoSplitterSettingsWidget>>,
     pub settings_map: AutoSplitterSettingsMap,
     pub bindings: Vec<AutoSplitterSettingBinding>,
-    pub settings_panel: WidgetSlotHandle<SplitsEditorAction>,
+    pub settings_panel: SlotHandle<SplitsEditorAction>,
     pub reset_enabled: ButtonEnabledHandle,
 }
 
@@ -74,7 +74,7 @@ impl AutoSplitterSettingsEditor {
             // runtime map changes can update the existing controls in place
             // without rebuilding the rest of the splits editor and dropping
             // focus in unrelated fields.
-            settings_panel: WidgetSlotHandle::new(Column::new()),
+            settings_panel: SlotHandle::new(Column::new()),
         }
     }
 
@@ -99,7 +99,7 @@ impl AutoSplitterSettingsSyncResult {
 }
 
 pub fn build_auto_splitter_editor_content(
-    settings_panel: WidgetSlotHandle<SplitsEditorAction>,
+    settings_panel: SlotHandle<SplitsEditorAction>,
     catalog: &catalog::AutoSplitterSelection,
     appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
@@ -107,7 +107,7 @@ pub fn build_auto_splitter_editor_content(
         Column::new()
             .spacing(16.0)
             .push(catalog.build())
-            .push(WidgetSlot::new(settings_panel)),
+            .push(Slot::new(settings_panel)),
         appearance,
     )
 }

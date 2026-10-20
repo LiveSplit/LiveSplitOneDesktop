@@ -16,7 +16,7 @@ use livesplit_gui::{
     FontContext,
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
     theme::Appearance,
-    widgets::{RenderState, WidgetEvent, WidgetUpdate},
+    widgets::{Event, RenderState, Update},
 };
 
 // A fixed logical viewport exercises body and footer together; it is not a
@@ -68,7 +68,7 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
             },
         ),
         Dialog::About => {
-            app.apply_update(WidgetUpdate::with_message(MainWindowCommand::OpenWindow(
+            app.apply_update(Update::with_message(MainWindowCommand::OpenWindow(
                 AuxiliaryWindow::About,
             )));
             return ABOUT_WINDOW_KEY;
@@ -154,7 +154,7 @@ fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_
             .set_preferences(Some(Lang::English), ThemePreference::Light);
         let old = open(&mut first, dialog);
         let independent = open(&mut other, dialog);
-        window(&mut first, old).dispatch_event(WidgetEvent::Focused(true));
+        window(&mut first, old).dispatch_event(Event::Focused(true));
         let captured = paint(window(&mut first, old), &fonts, Appearance::Dark);
         let light = paint(window(&mut other, independent), &fonts, Appearance::Light);
         assert_ne!(captured, light);

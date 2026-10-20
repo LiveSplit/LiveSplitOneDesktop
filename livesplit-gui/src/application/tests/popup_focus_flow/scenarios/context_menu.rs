@@ -6,11 +6,11 @@ use crate::{
     FrameRequest, PopupValue,
     application::tests::popup_focus_flow::scenarios::*,
     skia_safe::surfaces,
-    text_input::{TextInput, TextInputStyle},
+    text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
-        ButtonData, ButtonWidget, MenuTarget, Row, TextInputChrome, TextInputHandle,
-        TextInputWidget, Widget, WidgetEvent,
+        Button, ButtonData, Event, MenuTarget, Row, TextInput, TextInputChrome, TextInputHandle,
+        Widget,
     },
 };
 use skia_safe::Rect;
@@ -25,14 +25,14 @@ impl TextInputChrome for Chrome {
         ""
     }
 
-    fn style(&self, _: &TextInput) -> TextInputStyle {
+    fn style(&self, _: &TextInputModel) -> TextInputStyle {
         Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX)
     }
 }
 
 #[derive(Clone)]
-struct Button;
-impl ButtonData for Button {
+struct ButtonLabel;
+impl ButtonData for ButtonLabel {
     fn label(&self) -> &str {
         "fixture.button"
     }
@@ -98,18 +98,18 @@ pub(crate) fn check(
         .ok_or_else(|| io::Error::other("context-menu owner missing"))?
         .window
         .clone();
-    let event = WidgetEvent::ContextMenu {
+    let event = Event::ContextMenu {
         window: window.as_ref(),
     };
 
     let style = Appearance::Dark.button_style();
-    let mut ordinary = ButtonWidget::with_style(Button, style.clone());
+    let mut ordinary = Button::with_style(ButtonLabel, style.clone());
     ordinary.focus_first();
     require(
         ordinary.handle_event(event.clone()).message.is_none(),
         "Menu activated a plain button",
     )?;
-    let mut menu_button = ButtonWidget::with_style(Button, style.clone()).opens_menu();
+    let mut menu_button = Button::with_style(ButtonLabel, style.clone()).opens_menu();
     require(
         menu_button.handle_event(event.clone()).message.is_none(),
         "Menu activated an unfocused menu button",
@@ -129,7 +129,7 @@ pub(crate) fn check(
     target.focus();
 
     if let WindowEvent::KeyboardInput { event: enter, .. } = keyboard(Key::Named(NamedKey::Enter)) {
-        target.handle_event(&WidgetEvent::KeyboardInput(&enter));
+        target.handle_event(&Event::KeyboardInput(&enter));
         require(
             target.frame_request().deadline.is_some(),
             "Enter did not request its one owner callback",
@@ -184,8 +184,8 @@ fn check_text_fields(
     let second = TextInputHandle::new(Chrome, "second".into(), false);
     let producer = runner.popup_commands.producer();
     let mut row = Row::<()>::new()
-        .push(TextInputWidget::new(first.clone(), &producer))
-        .push(TextInputWidget::new(second.clone(), &producer));
+        .push(TextInput::new(first.clone(), &producer))
+        .push(TextInput::new(second.clone(), &producer));
     row.layout(&runner.fonts, Rect::from_wh(400.0, 60.0))?;
     let mut surface = surfaces::raster_n32_premul((400, 60))
         .ok_or_else(|| io::Error::other("text fixture surface allocation failed"))?;
@@ -194,10 +194,10 @@ fn check_text_fields(
     first.with_field_mut(|field| field.input.set_selection(2, 6));
     // Hover the other field without changing focus. A keyboard request must not
     // use that position for hit testing or replace the first field's selection.
-    row.handle_event(WidgetEvent::PointerPosition {
+    row.handle_event(Event::PointerPosition {
         position: Point::new(350.0, 25.0),
     });
-    row.handle_event(WidgetEvent::ContextMenu { window });
+    row.handle_event(Event::ContextMenu { window });
     require(
         first.with_field_mut(|field| field.input.selection_range()) == (2..6),
         "keyboard menu moved the Unicode selection",
@@ -224,7 +224,7 @@ fn check_text_fields(
         .take()
         .ok_or_else(|| io::Error::other("text fixture owner lost its widget tree"))?;
     row.clear_focus();
-    row.handle_event(WidgetEvent::ContextMenu { window });
+    row.handle_event(Event::ContextMenu { window });
     require(
         runner.popup_commands.drain().is_empty() && runner.popups.is_empty(),
         "unfocused text fields requested a menu",

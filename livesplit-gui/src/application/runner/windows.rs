@@ -21,7 +21,7 @@ use crate::{
             sync_modal_window_states,
         },
     },
-    widgets::WidgetEvent,
+    widgets::Event,
 };
 use accesskit_xplat::Adapter as AccessKitAdapter;
 use skia_safe::Point;
@@ -340,7 +340,7 @@ impl<A: Application> Runner<A> {
                 if content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
-                    WidgetEvent::Focused(focused),
+                    Event::Focused(focused),
                 ) {
                     self.request_window_redraw(key);
                 }
@@ -365,7 +365,7 @@ impl<A: Application> Runner<A> {
                 content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
-                    WidgetEvent::ModifiersChanged(modifiers.state()),
+                    Event::ModifiersChanged(modifiers.state()),
                 );
             }
             WindowEvent::PointerMoved { position, .. } => {
@@ -387,7 +387,7 @@ impl<A: Application> Runner<A> {
                     content_dispatch::dispatch_window_event(
                         &mut self.app,
                         key,
-                        WidgetEvent::CursorMoved {
+                        Event::CursorMoved {
                             position,
                             window: window.as_ref(),
                         },
@@ -403,11 +403,7 @@ impl<A: Application> Runner<A> {
                     window_state.current_cursor_position = None;
                 }
 
-                if content_dispatch::dispatch_window_event(
-                    &mut self.app,
-                    key,
-                    WidgetEvent::CursorLeft,
-                ) {
+                if content_dispatch::dispatch_window_event(&mut self.app, key, Event::CursorLeft) {
                     self.request_window_redraw(key);
                 }
 
@@ -450,7 +446,7 @@ impl<A: Application> Runner<A> {
                     content_dispatch::dispatch_window_event(
                         &mut self.app,
                         key,
-                        WidgetEvent::MouseInput {
+                        Event::MouseInput {
                             position,
                             state,
                             button,
@@ -484,7 +480,7 @@ impl<A: Application> Runner<A> {
                 if content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
-                    WidgetEvent::MouseWheel(&adjusted_delta),
+                    Event::MouseWheel(&adjusted_delta),
                 ) {
                     self.request_window_redraw(key);
                 }
@@ -505,11 +501,11 @@ impl<A: Application> Runner<A> {
 
                 let native_window = window.window.clone();
                 let widget_event = if input::context_menu_requested(&event, window.modifiers) {
-                    WidgetEvent::ContextMenu {
+                    Event::ContextMenu {
                         window: native_window.as_ref(),
                     }
                 } else {
-                    WidgetEvent::KeyboardInput(&event)
+                    Event::KeyboardInput(&event)
                 };
 
                 if content_dispatch::dispatch_window_event(&mut self.app, key, widget_event) {
@@ -533,11 +529,7 @@ impl<A: Application> Runner<A> {
                     return Ok(());
                 }
 
-                if content_dispatch::dispatch_window_event(
-                    &mut self.app,
-                    key,
-                    WidgetEvent::Ime(event),
-                ) {
+                if content_dispatch::dispatch_window_event(&mut self.app, key, Event::Ime(event)) {
                     if let Some(window) = self.windows.get_mut(&key) {
                         window.reset_caret_blink();
                     }

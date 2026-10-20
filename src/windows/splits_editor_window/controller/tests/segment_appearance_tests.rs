@@ -27,9 +27,9 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Role, TreeUpdate},
     skia_safe::{Color, FontMgr},
-    text_input::{TextInput, TextInputSingleLineAlign, TextInputStyle},
+    text_input::{TextInput as TextInputModel, TextInputSingleLineAlign, TextInputStyle},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
-    widgets::{Row, TextInputChrome, TextInputHandle, TextInputWidget, Widget, WidgetSlot},
+    widgets::{Row, Slot, TextInput, TextInputChrome, TextInputHandle, Widget},
 };
 
 fn cells(editor: &SplitsEditorWindow) -> Vec<TextInputHandle<SegmentCellChrome>> {
@@ -81,7 +81,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
         field.input.insert_text("retained draft");
         field.input.set_selection(0, 8);
     });
-    let slot = WidgetSlot::new(editor.shell.editor_panel.clone());
+    let slot = Slot::new(editor.shell.editor_panel.clone());
     let before_tree = tree(&slot).into_parts().0;
     let bounds = |state: &TreeUpdate| {
         state
@@ -293,7 +293,7 @@ impl TextInputChrome for ReferenceChrome {
         ""
     }
 
-    fn style(&self, _input: &TextInput) -> TextInputStyle {
+    fn style(&self, _input: &TextInputModel) -> TextInputStyle {
         self.0.clone()
     }
 }
@@ -436,7 +436,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
         // The time cell is 110 by 30 logical pixels; the row lays it out.
         let model = editor.segments.segment_rows[1].segment_time.clone();
         let mut actual: Row<SplitsEditorAction> = Row::new().push(FixedSize::new(
-            TextInputWidget::new(model.clone(), &PopupCommandQueue::new().producer()),
+            TextInput::new(model.clone(), &PopupCommandQueue::new().producer()),
             110.0,
             30.0,
         ));
@@ -473,10 +473,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                     let reference =
                         TextInputHandle::new(ReferenceChrome(style), "12.5".into(), false);
                     let mut expected: Row<SplitsEditorAction> = Row::new().push(FixedSize::new(
-                        TextInputWidget::new(
-                            reference.clone(),
-                            &PopupCommandQueue::new().producer(),
-                        ),
+                        TextInput::new(reference.clone(), &PopupCommandQueue::new().producer()),
                         110.0,
                         30.0,
                     ));

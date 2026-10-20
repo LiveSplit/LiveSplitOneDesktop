@@ -21,7 +21,7 @@ use livesplit_gui::{
     FontContext,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
     skia_safe::FontMgr,
-    widgets::WidgetUpdate,
+    widgets::Update,
 };
 use std::{
     future::Future,
@@ -209,7 +209,7 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
         .next()
         .expect("a run always exposes its built-in comparison")
         .to_owned();
-    app.apply_update(WidgetUpdate::with_message(
+    app.apply_update(Update::with_message(
         SplitsEditorWindowCommand::OpenTextPromptDialog {
             config: TextPromptDialogConfig {
                 title: "fixture.prompt".into(),

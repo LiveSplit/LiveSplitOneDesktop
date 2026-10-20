@@ -9,7 +9,7 @@ use crate::{
     FontContext, GuiResult,
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
     widgets::{
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        Event, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
@@ -92,7 +92,7 @@ impl SegmentedControlHandle {
     }
 }
 
-pub struct SegmentedControlWidget {
+pub struct SegmentedControl {
     handle: SegmentedControlHandle,
     style: SegmentedControlStyle,
     rect: Rect,
@@ -102,7 +102,7 @@ pub struct SegmentedControlWidget {
     focus_visible: bool,
 }
 
-impl SegmentedControlWidget {
+impl SegmentedControl {
     /// Captures the supplied style; the caller chooses its appearance.
     /// The shared model retains its selection and labels; construction neither
     /// reads nor modifies them and requests no frames.
@@ -154,10 +154,10 @@ impl SegmentedControlWidget {
     }
 }
 
-impl<Message> Widget<Message> for SegmentedControlWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+impl<Message> Widget<Message> for SegmentedControl {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 let changed = self.focused != focused || (!focused && self.focus_visible);
                 self.focused = focused;
 
@@ -165,24 +165,23 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
                     self.focus_visible = false;
                 }
 
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hovered_index = self.hit_index(position);
                 let changed = self.hovered_index != hovered_index;
                 self.hovered_index = hovered_index;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered_index.take().is_some();
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
@@ -194,16 +193,14 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
                 let changed = self
                     .hovered_index
                     .is_some_and(|index| self.handle.set_selected(index));
-                WidgetUpdate::redraw_if(changed || changed_focus)
+                Update::redraw_if(changed || changed_focus)
             }
 
-            WidgetEvent::KeyboardInput(event)
-                if self.focused && event.state == ElementState::Pressed =>
-            {
+            Event::KeyboardInput(event) if self.focused && event.state == ElementState::Pressed => {
                 let items = self.handle.items();
 
                 if items.is_empty() {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 let selected = self.handle.selected();
@@ -217,9 +214,9 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
                     _ => false,
                 };
 
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -241,7 +238,7 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
         changed
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let items = self.handle.items();
         let width = if items.is_empty() {
             0.0
@@ -264,7 +261,7 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
                 .sum()
         };
 
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: width.min(available_width.max(0.0)),
             height: self.style.min_height,
         })

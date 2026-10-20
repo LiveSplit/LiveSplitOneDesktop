@@ -16,7 +16,7 @@ use crate::{
 use livesplit_gui::{
     accesskit::ActionRequest,
     skia_safe::Canvas,
-    widgets::{RenderState, WidgetEvent, WidgetUpdate},
+    widgets::{Event, RenderState, Update},
     winit::{cursor::CursorIcon, dpi::LogicalSize},
 };
 
@@ -37,32 +37,32 @@ pub enum WindowCommand {
 
 /// Object-safe routing at the application boundary, independent of native windows.
 pub trait RoutedWindow: WindowContent {
-    fn dispatch_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<WindowCommand>;
+    fn dispatch_event(&mut self, event: Event<'_>) -> Update<WindowCommand>;
 
     fn dispatch_popup_result(
         &mut self,
         result: &livesplit_gui::PopupResult,
-    ) -> WidgetUpdate<WindowCommand>;
+    ) -> Update<WindowCommand>;
 
     fn dispatch_accessibility_action(
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<WindowCommand>;
+    ) -> Update<WindowCommand>;
 }
 
 impl<W: WindowWidget + WindowContent> RoutedWindow for W
 where
     W::Command: Into<WindowCommand>,
 {
-    fn dispatch_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<WindowCommand> {
+    fn dispatch_event(&mut self, event: Event<'_>) -> Update<WindowCommand> {
         self.handle_event(event).map_message(Into::into)
     }
 
     fn dispatch_popup_result(
         &mut self,
         result: &livesplit_gui::PopupResult,
-    ) -> WidgetUpdate<WindowCommand> {
+    ) -> Update<WindowCommand> {
         self.popup_result(result).map_message(Into::into)
     }
 
@@ -70,7 +70,7 @@ where
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<WindowCommand> {
+    ) -> Update<WindowCommand> {
         self.handle_accessibility_action(path, request)
             .map_message(Into::into)
     }
@@ -135,11 +135,11 @@ impl livesplit_gui::WindowPresentation for RoutedContent<'_> {
 impl livesplit_gui::WindowContent for RoutedContent<'_> {
     type Command = WindowCommand;
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Self::Command> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Self::Command> {
         self.window.dispatch_event(event)
     }
 
-    fn popup_result(&mut self, result: &livesplit_gui::PopupResult) -> WidgetUpdate<Self::Command> {
+    fn popup_result(&mut self, result: &livesplit_gui::PopupResult) -> Update<Self::Command> {
         self.window.dispatch_popup_result(result)
     }
 
@@ -147,7 +147,7 @@ impl livesplit_gui::WindowContent for RoutedContent<'_> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Self::Command> {
+    ) -> Update<Self::Command> {
         self.window.dispatch_accessibility_action(path, request)
     }
 

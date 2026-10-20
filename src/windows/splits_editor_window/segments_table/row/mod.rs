@@ -26,8 +26,8 @@ use livesplit_gui::{
     skia_safe::{Canvas, Paint, Point, Rect},
     theme::AppearanceHandle,
     widgets::{
-        Flexible, Insets, Padding, Row, TextInputHandle, TextInputWidget, VerticalAlign, Widget,
-        WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate,
+        Event, Flexible, Insets, Measure, Padding, Row, Slot, SlotHandle, TextInput,
+        TextInputHandle, Update, VerticalAlign, Widget,
     },
     winit::{
         cursor::CursorIcon,
@@ -60,12 +60,12 @@ impl SegmentsTableRowWidget {
         segment_icon_menu: SegmentIconMenuHandles,
         language: LanguageHandle,
         appearance: AppearanceHandle,
-    ) -> (Self, Vec<WidgetSlotHandle<SplitsEditorAction>>) {
+    ) -> (Self, Vec<SlotHandle<SplitsEditorAction>>) {
         let popups = segment_icon_menu.popups.clone();
         // Icons now own keyboard focus too. Include the same retained slot in
         // traversal and column identity so Up/Down can leave an icon cell and
         // group-row focus still selects its semantic target.
-        let icon = WidgetSlotHandle::new(segments_table_icon_cell(
+        let icon = SlotHandle::new(segments_table_icon_cell(
             row.target,
             row.icon.clone(),
             row.has_explicit_icon,
@@ -76,7 +76,7 @@ impl SegmentsTableRowWidget {
         let mut content = Row::new()
             .spacing(0.0)
             .vertical_align(VerticalAlign::Center)
-            .push(WidgetSlot::new(icon.clone()));
+            .push(Slot::new(icon.clone()));
 
         let mut cell_handles = vec![icon];
 
@@ -192,15 +192,14 @@ impl SegmentsTableRowWidget {
 }
 
 impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
         match event {
-            WidgetEvent::ModifiersChanged(modifiers) => {
+            Event::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers;
                 self.content.handle_event(event)
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 let mut content_update = self.content.handle_event(event.clone());
                 self.cursor_position = position;
                 let hovered = self.contains_cursor();
@@ -209,7 +208,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                 content_update.needs_redraw |= changed;
                 content_update
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 let mut content_update = self.content.handle_event(event.clone());
                 let changed = self.hovered || self.pressed;
                 self.hovered = false;
@@ -218,7 +217,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                 content_update
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state,
                 button: MouseButton::Left,
                 ..
@@ -234,7 +233,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                         content_update
                     } else {
                         let mut content_update = if self.should_preserve_focus_on_click() {
-                            WidgetUpdate::none()
+                            Update::none()
                         } else {
                             self.content.handle_event(event.clone())
                         };
@@ -258,7 +257,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                         content_update
                     } else {
                         let mut content_update = if self.should_preserve_focus_on_click() {
-                            WidgetUpdate::none()
+                            Update::none()
                         } else {
                             self.content.handle_event(event.clone())
                         };
@@ -271,7 +270,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                         content_update.needs_redraw |= changed;
 
                         if clicked {
-                            WidgetUpdate::redraw_with(
+                            Update::redraw_with(
                                 self.selection_action().with_language(&self.language),
                             )
                         } else {
@@ -297,7 +296,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<SplitsEditorAction> {
+    ) -> Update<SplitsEditorAction> {
         self.content.handle_accessibility_action(path, request)
     }
 
@@ -325,9 +324,9 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
         self.content.frame_request()
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let _ = self.content.measure(fonts, available_width)?;
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: available_width.max(0.0),
             height: 30.0,
         })
@@ -408,18 +407,15 @@ fn segments_table_name_input_cell(
     handle: TextInputHandle<SegmentCellChrome>,
     indented: bool,
     popups: &livesplit_gui::PopupCommandProducer,
-) -> (
-    Flexible<SplitsEditorAction>,
-    WidgetSlotHandle<SplitsEditorAction>,
-) {
-    let slot = WidgetSlotHandle::new(TextInputWidget::new(handle, popups));
+) -> (Flexible<SplitsEditorAction>, SlotHandle<SplitsEditorAction>) {
+    let slot = SlotHandle::new(TextInput::new(handle, popups));
     (
         Flexible::new(Padding::new(
             Insets {
                 left: if indented { 24.0 } else { 0.0 },
                 ..Insets::default()
             },
-            WidgetSlot::new(slot.clone()),
+            Slot::new(slot.clone()),
         ))
         .grow(1.0)
         .min_width(180.0)
@@ -433,13 +429,10 @@ fn segments_table_time_input_cell(
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> (
     FixedSize<SplitsEditorAction>,
-    WidgetSlotHandle<SplitsEditorAction>,
+    SlotHandle<SplitsEditorAction>,
 ) {
-    let slot = WidgetSlotHandle::new(TextInputWidget::new(handle, popups));
-    (
-        FixedSize::new(WidgetSlot::new(slot.clone()), 110.0, 30.0),
-        slot,
-    )
+    let slot = SlotHandle::new(TextInput::new(handle, popups));
+    (FixedSize::new(Slot::new(slot.clone()), 110.0, 30.0), slot)
 }
 
 fn segments_table_comparison_input_cell(
@@ -447,13 +440,10 @@ fn segments_table_comparison_input_cell(
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> (
     FixedSize<SplitsEditorAction>,
-    WidgetSlotHandle<SplitsEditorAction>,
+    SlotHandle<SplitsEditorAction>,
 ) {
-    let slot = WidgetSlotHandle::new(TextInputWidget::new(handle, popups));
-    (
-        FixedSize::new(WidgetSlot::new(slot.clone()), 120.0, 30.0),
-        slot,
-    )
+    let slot = SlotHandle::new(TextInput::new(handle, popups));
+    (FixedSize::new(Slot::new(slot.clone()), 120.0, 30.0), slot)
 }
 
 #[cfg(test)]

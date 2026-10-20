@@ -68,7 +68,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
             // Moving through an unchanged portion of the scroll panel must not
             // repaint every hotkey button. The initial entry may change hover.
             for i in 0..101 {
-                let update = settings.handle_event(WidgetEvent::CursorMoved {
+                let update = settings.handle_event(Event::CursorMoved {
                     position: Point::new(250.0 + i as f32 * 0.1, 180.0),
                     window: native.as_ref(),
                 });
@@ -80,9 +80,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
 
             assert!(
                 settings
-                    .handle_event(WidgetEvent::MouseWheel(&MouseScrollDelta::LineDelta(
-                        0.0, -1.0
-                    )))
+                    .handle_event(Event::MouseWheel(&MouseScrollDelta::LineDelta(0.0, -1.0)))
                     .needs_redraw,
                 "actual scrolling must still request a frame"
             );

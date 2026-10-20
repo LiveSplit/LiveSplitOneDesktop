@@ -12,8 +12,8 @@
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
-        FlexProperties, PanelStyle, ScrollState, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
-        containers::geometry::rect_contains, form_widget::ScrollLayout,
+        Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
+        containers::geometry::rect_contains, form::ScrollLayout,
     },
 };
 use accesskit::{Action, ActionRequest, NodeId};
@@ -205,7 +205,7 @@ impl<Message> ScrollViewport<Message> {
         fonts: &FontContext,
         panel_rect: Rect,
         right_inset: f32,
-    ) -> GuiResult<WidgetMeasure> {
+    ) -> GuiResult<Measure> {
         self.child.measure(
             fonts,
             (panel_rect.width() - self.style.content_padding.left - right_inset).max(0.0),
@@ -317,9 +317,9 @@ impl<Message> ScrollViewport<Message> {
 
     fn handle_child_event(
         &mut self,
-        event: WidgetEvent<'_>,
+        event: Event<'_>,
         request_scroll_to_focus: bool,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         let mut update = self.child.handle_event(event);
 
         if request_scroll_to_focus {
@@ -344,12 +344,11 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         }
     }
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 let cursor_in_bounds = self.contains_cursor_position(position);
-                let scroll_changed = if matches!(event, WidgetEvent::CursorMoved { .. }) {
+                let scroll_changed = if matches!(event, Event::CursorMoved { .. }) {
                     self.scroll
                         .handle_cursor_moved(self.layout.as_ref(), position)
                 } else {
@@ -361,55 +360,53 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 self.cursor_in_bounds = cursor_in_bounds;
 
                 if self.scroll.is_dragging() {
-                    WidgetUpdate::redraw_if(scroll_changed)
+                    Update::redraw_if(scroll_changed)
                 } else if cursor_in_bounds {
                     let mut update = self.handle_child_event(event, false);
                     update.needs_redraw |= scroll_changed || bounds_changed;
                     update
                 } else {
-                    let mut update = WidgetUpdate::redraw_if(bounds_changed);
+                    let mut update = Update::redraw_if(bounds_changed);
 
-                    if bounds_changed || matches!(event, WidgetEvent::PointerPosition { .. }) {
-                        update.needs_redraw |= self
-                            .child
-                            .handle_event(WidgetEvent::CursorLeft)
-                            .needs_redraw;
+                    if bounds_changed || matches!(event, Event::PointerPosition { .. }) {
+                        update.needs_redraw |=
+                            self.child.handle_event(Event::CursorLeft).needs_redraw;
                     }
                     update
                 }
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_in_bounds = false;
                 self.handle_child_event(event, false)
             }
-            WidgetEvent::MouseInput { state, button, .. } => {
+            Event::MouseInput { state, button, .. } => {
                 if state == ElementState::Released {
                     if self
                         .scroll
                         .handle_mouse_input(self.layout.as_ref(), state, button)
                     {
-                        return WidgetUpdate::redraw();
+                        return Update::redraw();
                     }
 
                     return self.handle_child_event(event, button == MouseButton::Left);
                 }
 
                 if !self.cursor_in_bounds && !self.scroll.is_dragging() {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 if self
                     .scroll
                     .handle_mouse_input(self.layout.as_ref(), state, button)
                 {
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 } else {
                     self.handle_child_event(event, button == MouseButton::Left)
                 }
             }
-            WidgetEvent::MouseWheel(delta) => {
+            Event::MouseWheel(delta) => {
                 if !self.cursor_in_bounds {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 let mut update = self.handle_child_event(event, false);
@@ -417,7 +414,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 update
             }
 
-            WidgetEvent::KeyboardInput(key_event)
+            Event::KeyboardInput(key_event)
                 if key_event.state == ElementState::Pressed
                     && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
             {
@@ -440,7 +437,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         let mut update = self.child.handle_accessibility_action(path, request);
 
         if request.action == Action::Focus {
@@ -494,7 +491,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         self.child.frame_request()
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let width = match self.sizing {
             ViewportSizing::Fill => available_width,
             ViewportSizing::ExternalScrollbar { width, .. } => width,
@@ -502,7 +499,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
         let panel_rect = self.panel_rect_for(Rect::from_xywh(0.0, 0.0, width, 0.0));
         let child = self.child_measure_for_width(fonts, panel_rect, self.right_inset(true))?;
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width,
             height: child.height
                 + self.style.viewport_padding * 2.0

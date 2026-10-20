@@ -7,7 +7,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        Event, Measure, Update, Widget,
         containers::{
             child_dispatch::{self, ChildEventRouter},
             flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
@@ -59,7 +59,7 @@ impl<Message> Column<Message> {
 }
 
 impl<Message> Widget<Message> for Column<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         self.event_router.dispatch(&mut self.children, event)
     }
 
@@ -76,7 +76,7 @@ impl<Message> Widget<Message> for Column<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         child_dispatch::route_accessibility_action(&mut self.children, path, request)
     }
 
@@ -108,7 +108,7 @@ impl<Message> Widget<Message> for Column<Message> {
         child_dispatch::frame_request_in_children(&self.children)
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let mut height = 0.0;
         let mut max_width: f32 = 0.0;
         let child_count = self.children.len();
@@ -123,7 +123,7 @@ impl<Message> Widget<Message> for Column<Message> {
             max_width = max_width.max(measure.width);
         }
 
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: max_width,
             height,
         })

@@ -10,7 +10,7 @@ use livesplit_gui::{
     accesskit::{Rect as AccesskitRect, Role},
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
     theme::{Appearance, LiveAppearance},
-    widgets::{Table, WidgetMeasure},
+    widgets::{Measure, Table},
 };
 
 // A logical viewport fits all general controls and isolated section headings.
@@ -22,7 +22,7 @@ const ROW_BYTES: usize = WIDTH as usize * PIXEL_BYTES;
 pub fn paint(
     widget: &mut impl Widget<SettingsWindowAction>,
     fonts: &FontContext,
-) -> (WidgetMeasure, Vec<u8>) {
+) -> (Measure, Vec<u8>) {
     let measure = widget
         .measure(fonts, WIDTH as f32)
         .expect("CPU controls measure");

@@ -10,7 +10,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer,
     platform::popup::{PopupHandle, popup_owner},
     popup_runtime::{PopupSourceId, PopupWindow},
-    widgets::{Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, text::measure_text},
+    widgets::{Event, Measure, Update, Widget, text::measure_text},
     window_surface_screen_position,
 };
 use accesskit::{ActionRequest, NodeId};
@@ -29,7 +29,7 @@ pub(crate) struct TooltipPopupRequest {
     pub native_owner: Option<PopupHandle>,
 }
 
-pub struct TooltipWidget<Message> {
+pub struct Tooltip<Message> {
     child: Box<dyn Widget<Message>>,
     text: String,
     style: TooltipStyle,
@@ -43,7 +43,7 @@ pub struct TooltipWidget<Message> {
     popups: PopupCommandProducer,
 }
 
-impl<Message> TooltipWidget<Message> {
+impl<Message> Tooltip<Message> {
     /// Captures supplied paint and timing data and owns the child through one box.
     /// Caller text conversion runs after boxing and before source identity allocation.
     /// Retains only a weak clone of the supplied UI-thread popup producer.
@@ -144,17 +144,17 @@ impl<Message> TooltipWidget<Message> {
     }
 }
 
-impl<Message> Widget<Message> for TooltipWidget<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+impl<Message> Widget<Message> for Tooltip<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         let mut update = self.child.handle_event(event.clone());
 
         match event {
-            WidgetEvent::Focused(false) | WidgetEvent::CursorLeft => {
+            Event::Focused(false) | Event::CursorLeft => {
                 self.hovered = false;
                 self.hover_started_at = None;
                 update.needs_redraw |= self.close_tooltip();
             }
-            WidgetEvent::PointerPosition { position } => {
+            Event::PointerPosition { position } => {
                 let hovered = point_in_rect(self.rect, position);
 
                 if hovered && !self.hovered {
@@ -166,7 +166,7 @@ impl<Message> Widget<Message> for TooltipWidget<Message> {
 
                 self.hovered = hovered;
             }
-            WidgetEvent::CursorMoved { position, window } => {
+            Event::CursorMoved { position, window } => {
                 let was_hovered = self.hovered;
                 self.hovered = point_in_rect(self.rect, position);
 
@@ -183,7 +183,7 @@ impl<Message> Widget<Message> for TooltipWidget<Message> {
                     update.needs_redraw |= self.close_tooltip();
                 }
             }
-            WidgetEvent::Frame { now, window } => {
+            Event::Frame { now, window } => {
                 if self.hovered
                     && !self.popup_visible
                     && self.hover_started_at.is_some_and(|started_at| {
@@ -194,18 +194,18 @@ impl<Message> Widget<Message> for TooltipWidget<Message> {
                 }
             }
 
-            WidgetEvent::MouseInput { .. }
-            | WidgetEvent::KeyboardInput(_)
-            | WidgetEvent::ContextMenu { .. }
-            | WidgetEvent::Ime(_)
-            | WidgetEvent::ModifiersChanged(_)
-            | WidgetEvent::MouseWheel(_) => {
+            Event::MouseInput { .. }
+            | Event::KeyboardInput(_)
+            | Event::ContextMenu { .. }
+            | Event::Ime(_)
+            | Event::ModifiersChanged(_)
+            | Event::MouseWheel(_) => {
                 if !self.hovered {
                     self.hover_started_at = None;
                     update.needs_redraw |= self.close_tooltip();
                 }
             }
-            WidgetEvent::Focused(true) | WidgetEvent::PopupResult(_) => {}
+            Event::Focused(true) | Event::PopupResult(_) => {}
         }
 
         update
@@ -224,7 +224,7 @@ impl<Message> Widget<Message> for TooltipWidget<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         self.child.handle_accessibility_action(path, request)
     }
 
@@ -263,11 +263,7 @@ impl<Message> Widget<Message> for TooltipWidget<Message> {
         ))
     }
 
-    fn measure(
-        &mut self,
-        fonts: &FontContext,
-        available_width: f32,
-    ) -> crate::GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
         let child = self.child.measure(fonts, available_width)?;
         let max_text_width = (self.style.max_width - self.style.padding_x * 2.0).max(1.0);
         let text = measure_text(

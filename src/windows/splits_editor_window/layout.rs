@@ -32,10 +32,10 @@ use livesplit_gui::{
     skia_safe::{Canvas, Point, Rect},
     theme::Appearance,
     widgets::{
-        Align, ButtonEnabledHandle, ButtonWidget, Card, Column, FlexProperties, Flexible,
-        HorizontalAlign, Insets, Padding, PopupMenuHandle, Row, ScrollViewport,
-        SegmentedControlHandle, SegmentedControlWidget, VerticalAlign, Widget, WidgetEvent,
-        WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate, open_popup_menu,
+        Align, Button, ButtonEnabledHandle, Card, Column, Event, FlexProperties, Flexible,
+        HorizontalAlign, Insets, Measure, Padding, PopupMenuHandle, Row, ScrollViewport,
+        SegmentedControl, SegmentedControlHandle, Slot, SlotHandle, Update, VerticalAlign, Widget,
+        open_popup_menu,
     },
     winit::{cursor::CursorIcon, keyboard::ModifiersState, window::Window},
 };
@@ -61,9 +61,9 @@ pub const SPLITS_EDITOR_MIN_HEIGHT: f32 = 660.0;
 // chrome helpers are scattered across unrelated feature modules.
 
 pub fn splits_editor_root(
-    action_panel: WidgetSlotHandle<SplitsEditorAction>,
-    editor_panel: WidgetSlotHandle<SplitsEditorAction>,
-    metadata_panel: WidgetSlotHandle<SplitsEditorAction>,
+    action_panel: SlotHandle<SplitsEditorAction>,
+    editor_panel: SlotHandle<SplitsEditorAction>,
+    metadata_panel: SlotHandle<SplitsEditorAction>,
     timing_tabs: SegmentedControlHandle,
     confirm_enabled: ButtonEnabledHandle,
     language: &LanguageHandle,
@@ -74,7 +74,7 @@ pub fn splits_editor_root(
             Flexible::new(Card::with_style(
                 Column::new()
                     .spacing(16.0)
-                    .push(WidgetSlot::new(metadata_panel))
+                    .push(Slot::new(metadata_panel))
                     .push(
                         Flexible::new(splits_editor_main_area(
                             action_panel,
@@ -96,8 +96,8 @@ pub fn splits_editor_root(
 }
 
 fn splits_editor_main_area(
-    action_panel: WidgetSlotHandle<SplitsEditorAction>,
-    editor_panel: WidgetSlotHandle<SplitsEditorAction>,
+    action_panel: SlotHandle<SplitsEditorAction>,
+    editor_panel: SlotHandle<SplitsEditorAction>,
     timing_tabs: SegmentedControlHandle,
     appearance: Appearance,
 ) -> Row<SplitsEditorAction> {
@@ -110,7 +110,7 @@ fn splits_editor_main_area(
             // showing it must never shift the tab panel away from metadata.
             ScrollViewport::new(
                 splits_editor_action_scroll_style(appearance),
-                Align::new(WidgetSlot::new(action_panel)),
+                Align::new(Slot::new(action_panel)),
             )
             .fixed_width_with_external_scrollbar(
                 SPLITS_EDITOR_COLUMN_WIDTH,
@@ -120,12 +120,12 @@ fn splits_editor_main_area(
         .push(
             Flexible::new(
                 Column::new()
-                    .push(SegmentedControlWidget::new_with_style(
+                    .push(SegmentedControl::new_with_style(
                         timing_tabs,
                         editor_tabs_style(appearance),
                     ))
                     .push(
-                        Flexible::new(WidgetSlot::new(editor_panel))
+                        Flexible::new(Slot::new(editor_panel))
                             .grow(1.0)
                             .shrink(1.0)
                             .min_height(0.0),
@@ -145,7 +145,7 @@ pub fn build_active_side_panel(
     buttons: SegmentActionHandles,
     comparisons_menu: (PopupMenuHandle, PopupSourceId),
     cleaning_menu: (PopupMenuHandle, PopupSourceId),
-    auto_splitter_actions: WidgetSlotHandle<SplitsEditorAction>,
+    auto_splitter_actions: SlotHandle<SplitsEditorAction>,
     language: &LanguageHandle,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
@@ -165,7 +165,7 @@ pub fn build_active_side_panel(
                 top: 30.0,
                 ..Insets::default()
             },
-            WidgetSlot::new(auto_splitter_actions),
+            Slot::new(auto_splitter_actions),
         ),
     }
 }
@@ -180,13 +180,13 @@ fn splits_editor_footer(
             Row::new()
                 .spacing(12.0)
                 .push(
-                    ButtonWidget::with_style(
+                    Button::with_style(
                         SplitsEditorCommand::ConfirmClose.with_language(language),
                         appearance.dialog_button_style(),
                     )
                     .with_enabled_handle(confirm_enabled),
                 )
-                .push(ButtonWidget::with_style(
+                .push(Button::with_style(
                     SplitsEditorCommand::CancelClose.with_language(language),
                     appearance.dialog_button_style(),
                 )),
@@ -324,7 +324,7 @@ impl<Message> FixedSize<Message> {
 }
 
 impl<Message> Widget<Message> for FixedSize<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         self.child.handle_event(event)
     }
 
@@ -350,7 +350,7 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         self.child.handle_accessibility_action(path, request)
     }
 
@@ -378,8 +378,8 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         self.child.frame_request()
     }
 
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width: self.width,
             height: self.height,
         })
@@ -435,8 +435,8 @@ pub fn side_button(
     action: SplitsEditorCommand,
     language: &LanguageHandle,
     appearance: Appearance,
-) -> ButtonWidget<SplitsEditorAction> {
-    ButtonWidget::with_style(
+) -> Button<SplitsEditorAction> {
+    Button::with_style(
         action.with_language(language),
         splits_editor_side_button_style(appearance),
     )
@@ -448,7 +448,7 @@ fn enabled_side_button(
     enabled: ButtonEnabledHandle,
     language: &LanguageHandle,
     appearance: Appearance,
-) -> ButtonWidget<SplitsEditorAction> {
+) -> Button<SplitsEditorAction> {
     side_button(action, language, appearance).with_enabled_handle(enabled)
 }
 
@@ -459,7 +459,7 @@ fn enabled_side_button(
 // fixed once for every menu-like button in the app.
 struct PopupSideButtonWidget {
     popups: livesplit_gui::PopupCommandProducer,
-    button: ButtonWidget<SplitsEditorAction>,
+    button: Button<SplitsEditorAction>,
     // The splits editor uses the same "button that opens a popup menu" chrome
     // for both Comparisons and Cleaning. Keeping the triggering action here
     // avoids baking any one menu into the widget itself.
@@ -473,7 +473,7 @@ struct PopupSideButtonWidget {
 
 impl PopupSideButtonWidget {
     fn new(
-        button: ButtonWidget<SplitsEditorAction>,
+        button: Button<SplitsEditorAction>,
         open_action: SplitsEditorCommand,
         popup_menu: PopupMenuHandle,
         popup_source_id: PopupSourceId,
@@ -510,13 +510,13 @@ impl PopupSideButtonWidget {
 }
 
 impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorAction> {
         if self.open_requested
-            && let WidgetEvent::Frame { window, .. }
-            | WidgetEvent::CursorMoved { window, .. }
-            | WidgetEvent::MouseInput { window, .. } = event
+            && let Event::Frame { window, .. }
+            | Event::CursorMoved { window, .. }
+            | Event::MouseInput { window, .. } = event
         {
-            return WidgetUpdate::redraw_if(self.open_popup(window, self.default_popup_origin()));
+            return Update::redraw_if(self.open_popup(window, self.default_popup_origin()));
         }
 
         let mut update = self.button.handle_event(event.clone());
@@ -525,7 +525,7 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
             update.message = None;
 
             match event {
-                WidgetEvent::ContextMenu { window } => {
+                Event::ContextMenu { window } => {
                     self.open_requested = false;
                     update.needs_redraw |= self.popup_menu.open_from_keyboard(
                         window,
@@ -536,14 +536,14 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
                     );
                 }
 
-                WidgetEvent::MouseInput {
+                Event::MouseInput {
                     position: Some(position),
                     window,
                     ..
                 } => {
                     update.needs_redraw |= self.open_popup(window, position);
                 }
-                WidgetEvent::Frame { window, .. } | WidgetEvent::CursorMoved { window, .. } => {
+                Event::Frame { window, .. } | Event::CursorMoved { window, .. } => {
                     update.needs_redraw |= self.open_popup(window, self.default_popup_origin());
                 }
                 _ => {
@@ -568,7 +568,7 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<SplitsEditorAction> {
+    ) -> Update<SplitsEditorAction> {
         let mut update = self.button.handle_accessibility_action(path, request);
 
         if update.message.as_ref().map(|action| &action.command) == Some(&self.open_action) {
@@ -603,7 +603,7 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         self.button.frame_request()
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         self.button.measure(fonts, available_width)
     }
 
@@ -641,8 +641,8 @@ pub struct EditorShell {
     pub active_tab: SplitsEditorTab,
     pub active_side_panel: Option<SplitsEditorSidePanelKind>,
     pub modifiers: ModifiersState,
-    pub action_panel: WidgetSlotHandle<SplitsEditorAction>,
-    pub editor_panel: WidgetSlotHandle<SplitsEditorAction>,
-    pub metadata_panel: WidgetSlotHandle<SplitsEditorAction>,
+    pub action_panel: SlotHandle<SplitsEditorAction>,
+    pub editor_panel: SlotHandle<SplitsEditorAction>,
+    pub metadata_panel: SlotHandle<SplitsEditorAction>,
     pub timing_tabs: SegmentedControlHandle,
 }

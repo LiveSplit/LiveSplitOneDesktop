@@ -30,9 +30,8 @@ use livesplit_core::{Lang, StoredAutoSplitterSettings, auto_splitting};
 use livesplit_gui::{
     BackgroundExecutor, BackgroundTask,
     widgets::{
-        ButtonEnabledHandle, ButtonWidget, Column, Flexible, Row, Spacer, TextBlockStyle,
-        TextBlockWidget, TextInputWidget, ToggleHandle, ToggleWidget, VerticalAlign, WidgetSlot,
-        WidgetSlotHandle,
+        Button, ButtonEnabledHandle, Column, Flexible, Row, Slot, SlotHandle, Spacer, TextBlock,
+        TextBlockStyle, TextInput, Toggle, ToggleHandle, VerticalAlign,
     },
 };
 use std::{
@@ -70,10 +69,10 @@ pub struct AutoSplitterSelection {
     was_local: bool,
     status: Option<Label>,
     error: Option<CatalogError>,
-    panel: WidgetSlotHandle<SplitsEditorAction>,
-    pub actions: WidgetSlotHandle<SplitsEditorAction>,
+    panel: SlotHandle<SplitsEditorAction>,
+    pub actions: SlotHandle<SplitsEditorAction>,
     pub actions_state: Option<CatalogActions>,
-    local_controls: WidgetSlotHandle<SplitsEditorAction>,
+    local_controls: SlotHandle<SplitsEditorAction>,
     pub local_controls_initialized: bool,
     pub inactive_settings: Option<StoredAutoSplitterSettings>,
     pub confirm_enabled: ButtonEnabledHandle,
@@ -96,18 +95,18 @@ impl AutoSplitterSelection {
             was_local: false,
             status: None,
             error: None,
-            panel: WidgetSlotHandle::new(Column::new()),
-            actions: WidgetSlotHandle::new(Column::new()),
+            panel: SlotHandle::new(Column::new()),
+            actions: SlotHandle::new(Column::new()),
             actions_state: None,
-            local_controls: WidgetSlotHandle::new(Column::new()),
+            local_controls: SlotHandle::new(Column::new()),
             local_controls_initialized: false,
             inactive_settings: None,
             confirm_enabled: ButtonEnabledHandle::new(true),
         }
     }
 
-    pub fn build(&self) -> WidgetSlot<SplitsEditorAction> {
-        WidgetSlot::new(self.panel.clone())
+    pub fn build(&self) -> Slot<SplitsEditorAction> {
+        Slot::new(self.panel.clone())
     }
 
     pub fn cancel(&mut self) {
@@ -523,27 +522,25 @@ impl AutoSplitterEdit<'_> {
         };
         // Keep the source selector anchored above source-specific content, so
         // toggling local mode or completing a lookup never moves the control.
-        let mut content = Column::new()
-            .spacing(12.0)
-            .push(ToggleWidget::new_with_style(
-                resolve(Label::UseLocalAutoSplitter, lang),
-                self.state.catalog.local_override.clone(),
-                content_appearance.toggle_style(),
-            ));
+        let mut content = Column::new().spacing(12.0).push(Toggle::new_with_style(
+            resolve(Label::UseLocalAutoSplitter, lang),
+            self.state.catalog.local_override.clone(),
+            content_appearance.toggle_style(),
+        ));
         let local = self.state.catalog.local_override.get();
         // Discovery describes the managed module for the game, not an arbitrary
         // local file. Keep it available when switching back, but do not present
         // its metadata or lookup status as information about the local module.
         if !local {
             if self.state.catalog.lookup.is_some() && self.state.catalog.entry.is_none() {
-                content = content.push(TextBlockWidget::new(
+                content = content.push(TextBlock::new(
                     resolve(Label::LoadingAutoSplitterCatalog, lang),
                     style.clone(),
                 ));
             } else if let Some(entry) = &self.state.catalog.entry {
-                content = content.push(TextBlockWidget::new(&entry.description, style.clone()));
+                content = content.push(TextBlock::new(&entry.description, style.clone()));
             } else if self.state.catalog.lookup_done && self.state.catalog.error.is_none() {
-                content = content.push(TextBlockWidget::new(
+                content = content.push(TextBlock::new(
                     resolve(Label::NoCompatibleAutoSplitters, lang),
                     style.clone(),
                 ));
@@ -623,11 +620,11 @@ impl AutoSplitterEdit<'_> {
             )
         {
             if let Some(status) = self.state.catalog.status {
-                content = content.push(TextBlockWidget::new(resolve(status, lang), style.clone()));
+                content = content.push(TextBlock::new(resolve(status, lang), style.clone()));
             }
 
             if let Some(error) = &self.state.catalog.error {
-                content = content.push(TextBlockWidget::new(
+                content = content.push(TextBlock::new(
                     catalog_error_text(error, lang),
                     style.clone(),
                 ));
@@ -636,7 +633,7 @@ impl AutoSplitterEdit<'_> {
                     && self.state.catalog.lookup.is_none()
                     && self.state.catalog.entry.is_none()
                 {
-                    content = content.push(ButtonWidget::with_style(
+                    content = content.push(Button::with_style(
                         SplitsEditorCommand::AutoSplitter(
                             AutoSplitterCommand::LoadAutoSplitterCatalog,
                         )
@@ -648,7 +645,7 @@ impl AutoSplitterEdit<'_> {
         }
 
         if local {
-            content = content.push(TextBlockWidget::new(
+            content = content.push(TextBlock::new(
                 resolve(Label::LocalAutoSplitterDescription, lang),
                 style,
             ));
@@ -659,7 +656,7 @@ impl AutoSplitterEdit<'_> {
                         .spacing(12.0)
                         .vertical_align(VerticalAlign::Center)
                         .push(
-                            Flexible::new(TextInputWidget::new(
+                            Flexible::new(TextInput::new(
                                 self.state.auto_splitter_path.clone(),
                                 &self.state.popups,
                             ))
@@ -669,7 +666,7 @@ impl AutoSplitterEdit<'_> {
                         // Let the path field absorb a narrow layout. The button
                         // needs its measured width for translated labels.
                         .push(
-                            Flexible::new(ButtonWidget::with_style(
+                            Flexible::new(Button::with_style(
                                 SplitsEditorCommand::AutoSplitter(
                                     AutoSplitterCommand::ChooseAutoSplitter,
                                 )
@@ -683,7 +680,7 @@ impl AutoSplitterEdit<'_> {
             }
             // Retain the input widget itself across async status updates, not
             // only its text handle, so downloads cannot steal keyboard focus.
-            content = content.push(WidgetSlot::new(self.state.catalog.local_controls.clone()));
+            content = content.push(Slot::new(self.state.catalog.local_controls.clone()));
         }
 
         self.state.catalog.panel.set_child(content);

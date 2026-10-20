@@ -5,7 +5,7 @@
 //! distinguishing signed zero and different NaN payloads. Callers remain responsible
 //! for checking every other layout input.
 
-use crate::widgets::{Insets, WidgetMeasure};
+use crate::widgets::{Insets, Measure};
 use skia_safe::{Point, Rect};
 
 pub(crate) fn rect_contains(rect: Rect, point: Point, hit_slop: f32) -> bool {
@@ -22,7 +22,7 @@ pub(crate) fn rect_matches(left: Rect, right: Rect) -> bool {
         && left.bottom.to_bits() == right.bottom.to_bits()
 }
 
-pub(crate) fn widget_measure_matches(left: WidgetMeasure, right: WidgetMeasure) -> bool {
+pub(crate) fn widget_measure_matches(left: Measure, right: Measure) -> bool {
     left.width.to_bits() == right.width.to_bits() && left.height.to_bits() == right.height.to_bits()
 }
 

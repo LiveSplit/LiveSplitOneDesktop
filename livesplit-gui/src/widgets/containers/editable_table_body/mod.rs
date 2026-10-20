@@ -9,9 +9,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Point, Rect},
-    widgets::{
-        Column, Widget, WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate,
-    },
+    widgets::{Column, Event, Measure, Slot, SlotHandle, Update, Widget},
     winit::{
         cursor::CursorIcon,
         event::{ElementState, MouseButton},
@@ -40,8 +38,8 @@ pub trait TableBodyInteraction<Message> {
 
 /// A retained row and its nonempty list of keyboard-addressable cells.
 pub struct EditableTableRow<Message> {
-    widget: WidgetSlotHandle<Message>,
-    cells: Vec<WidgetSlotHandle<Message>>,
+    widget: SlotHandle<Message>,
+    cells: Vec<SlotHandle<Message>>,
 }
 
 impl<Message> EditableTableRow<Message> {
@@ -49,10 +47,7 @@ impl<Message> EditableTableRow<Message> {
     ///
     /// Cells must belong to `widget` and support focus. Keeping their shared slots
     /// permits vertical navigation without inspecting the row's private layout.
-    pub fn new(
-        widget: WidgetSlotHandle<Message>,
-        cells: Vec<WidgetSlotHandle<Message>>,
-    ) -> Option<Self> {
+    pub fn new(widget: SlotHandle<Message>, cells: Vec<SlotHandle<Message>>) -> Option<Self> {
         (!cells.is_empty()).then_some(Self { widget, cells })
     }
 }
@@ -62,8 +57,8 @@ impl<Message> EditableTableRow<Message> {
 pub struct EditableTableBody<Message, I> {
     root: Column<Message>,
     interaction: I,
-    row_handles: Vec<WidgetSlotHandle<Message>>,
-    cell_handles: Vec<Vec<WidgetSlotHandle<Message>>>,
+    row_handles: Vec<SlotHandle<Message>>,
+    cell_handles: Vec<Vec<SlotHandle<Message>>>,
     row_height: f32,
     rect: Rect,
     cursor_position: Point,
@@ -89,7 +84,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
         let mut cell_handles = Vec::with_capacity(count);
 
         for row in rows {
-            root = root.push(WidgetSlot::new(row.widget.clone()));
+            root = root.push(Slot::new(row.widget.clone()));
             row_handles.push(row.widget);
             cell_handles.push(row.cells);
         }
@@ -118,15 +113,15 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
         (row < self.row_handles.len()).then_some(row)
     }
 
-    fn clear_pointer_state_except(&self, target_row: Option<usize>) -> WidgetUpdate<Message> {
-        let mut update = WidgetUpdate::none();
+    fn clear_pointer_state_except(&self, target_row: Option<usize>) -> Update<Message> {
+        let mut update = Update::none();
 
         for (row_index, row_handle) in self.row_handles.iter().enumerate() {
             if Some(row_index) == target_row {
                 continue;
             }
 
-            let row_update = row_handle.handle_event(WidgetEvent::CursorLeft);
+            let row_update = row_handle.handle_event(Event::CursorLeft);
             update.needs_redraw |= row_update.needs_redraw;
 
             if update.message.is_none() {
@@ -142,7 +137,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
             .enumerate()
             .find_map(|(row_index, row)| {
                 row.iter()
-                    .position(WidgetSlotHandle::has_focus)
+                    .position(SlotHandle::has_focus)
                     .map(|column_index| (row_index, column_index))
             })
     }
@@ -184,10 +179,9 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
 impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
     for EditableTableBody<Message, I>
 {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match &event {
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = *position;
                 let target_row = self.row_at_position(*position);
                 self.interaction.hovered_row_changed(target_row);
@@ -204,13 +198,13 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
 
                 return update;
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.interaction.hovered_row_changed(None);
                 self.pressed_row = None;
                 return self.clear_pointer_state_except(None);
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 button: MouseButton::Left,
                 state,
                 ..
@@ -240,7 +234,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
             _ => {}
         }
 
-        if let WidgetEvent::KeyboardInput(key_event) = &event
+        if let Event::KeyboardInput(key_event) = &event
             && key_event.state == ElementState::Pressed
         {
             let move_up = matches!(
@@ -254,12 +248,10 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
 
             if move_up || move_down {
                 if let Some(target_row_index) = self.move_focus_vertical(move_up) {
-                    return WidgetUpdate::redraw_with(
-                        self.interaction.select_row(target_row_index),
-                    );
+                    return Update::redraw_with(self.interaction.select_row(target_row_index));
                 }
 
-                return WidgetUpdate::none();
+                return Update::none();
             }
         }
 
@@ -279,7 +271,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         self.root.handle_accessibility_action(path, request)
     }
 
@@ -327,7 +319,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         self.root.frame_request()
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         self.root.measure(fonts, available_width)
     }
 

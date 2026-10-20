@@ -8,7 +8,7 @@ use crate::windows::editor_common::*;
 use livesplit_gui::{
     FontContext,
     skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces},
-    widgets::{RenderState, WidgetEvent},
+    widgets::{Event, RenderState},
     winit::{
         event::{ElementState, KeyEvent},
         keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
@@ -48,7 +48,7 @@ pub fn focus_tabs<Message>(
     };
 
     loop {
-        root.handle_event(WidgetEvent::KeyboardInput(&right));
+        root.handle_event(Event::KeyboardInput(&right));
 
         if tabs.selected() == 1 {
             assert!(root.has_focus());
@@ -99,15 +99,13 @@ pub fn assert_tab_paint<Message>(
     let mut reference = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the small reference surface can be allocated");
     reference.canvas().clear(Color::TRANSPARENT);
-    let mut control = SegmentedControlWidget::new_with_style(
-        tabs.clone(),
-        Appearance::Dark.segmented_control_style(),
-    )
-    .with_style(editor_tabs_style(appearance));
-    <SegmentedControlWidget as Widget<()>>::focus_first(&mut control);
-    <SegmentedControlWidget as Widget<()>>::layout(&mut control, fonts, rect)
+    let mut control =
+        SegmentedControl::new_with_style(tabs.clone(), Appearance::Dark.segmented_control_style())
+            .with_style(editor_tabs_style(appearance));
+    <SegmentedControl as Widget<()>>::focus_first(&mut control);
+    <SegmentedControl as Widget<()>>::layout(&mut control, fonts, rect)
         .expect("the reference tab control lays out");
-    <SegmentedControlWidget as Widget<()>>::draw(&mut control, reference.canvas(), fonts, false)
+    <SegmentedControl as Widget<()>>::draw(&mut control, reference.canvas(), fonts, false)
         .expect("the reference tab control draws");
     let count = tabs.items().len();
     let mut samples = Vec::with_capacity(count);

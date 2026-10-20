@@ -16,7 +16,7 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue,
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
     theme::{Appearance, FONT_SIZE_BODY, FONT_SIZE_CONTROL, FONT_SIZE_MENU, FONT_SIZE_TEXT_BOX},
-    widgets::{Column, Insets, Padding, RenderState, TextBlockStyle, TextBlockWidget, Widget},
+    widgets::{Column, Insets, Padding, RenderState, TextBlock, TextBlockStyle, Widget},
 };
 
 // Wide enough for authored text and tall enough for the largest heading token.
@@ -64,7 +64,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             appearance,
             &PopupCommandQueue::new().producer(),
         );
-        let mut reference = Column::new().push(TextBlockWidget::new(
+        let mut reference = Column::new().push(TextBlock::new(
             AUTHORED,
             TextBlockStyle {
                 wrap: true,
@@ -92,7 +92,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
                     top: if level == 0 { 4.0 } else { 0.0 },
                     ..Insets::default()
                 },
-                Column::new().push(TextBlockWidget::new(
+                Column::new().push(TextBlock::new(
                     AUTHORED,
                     TextBlockStyle {
                         wrap: true,

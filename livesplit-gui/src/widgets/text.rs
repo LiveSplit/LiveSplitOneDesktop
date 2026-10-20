@@ -3,7 +3,7 @@
 //! Callers supply text, font resources, styling and logical width. This module owns
 //! no widget state or cache; paragraph resources are shared by the supplied context.
 
-use crate::{FontContext, widgets::WidgetMeasure};
+use crate::{FontContext, widgets::Measure};
 use skia_safe::{
     Color, FontStyle,
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextStyle},
@@ -82,9 +82,9 @@ pub(crate) fn measure_text(
     max_width: f32,
     italic_hint: bool,
     bold_hint: bool,
-) -> WidgetMeasure {
+) -> Measure {
     if text.is_empty() {
-        return WidgetMeasure::default();
+        return Measure::default();
     }
 
     let effective_width = max_width.max(1.0);
@@ -115,7 +115,7 @@ pub(crate) fn measure_text(
 
     let intrinsic_width = intrinsic.longest_line().ceil() + 1.0;
 
-    WidgetMeasure {
+    Measure {
         width: intrinsic_width.min(effective_width),
         height: paragraph.height(),
     }

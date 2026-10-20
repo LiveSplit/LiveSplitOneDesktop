@@ -13,7 +13,7 @@ use crate::{
     platform::popup::{PopupHandle, popup_owner},
     popup_runtime::PopupSourceId,
     widgets::{
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        Event, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
     window_surface_screen_position,
@@ -122,7 +122,7 @@ impl DropdownLayout {
     }
 }
 
-pub struct DropdownWidget {
+pub struct Dropdown {
     handle: DropdownHandle,
     style: DropdownStyle,
     placeholder: String,
@@ -137,7 +137,7 @@ pub struct DropdownWidget {
     popups: PopupCommandProducer,
 }
 
-impl DropdownWidget {
+impl Dropdown {
     // UI text belongs to the application, which knows the selected language.
     // Requiring a placeholder prevents new dropdowns from silently inheriting
     // English; callers may explicitly pass an empty string when appropriate.
@@ -217,18 +217,18 @@ impl DropdownWidget {
 #[cfg(test)]
 mod tests;
 
-impl<Message> Widget<Message> for DropdownWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+impl<Message> Widget<Message> for Dropdown {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::PopupResult(result) => {
+            Event::PopupResult(result) => {
                 let changed = match result.for_source(&self.popup_source_id) {
                     Some(PopupValue::Dropdown(index)) => self.handle.set_selected(Some(index)),
                     _ => false,
                 };
 
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 let changed = self.focused != focused || (!focused && self.focus_visible);
                 self.focused = focused;
 
@@ -240,26 +240,25 @@ impl<Message> Widget<Message> for DropdownWidget {
                 // Opening the native dropdown can transfer focus away from this
                 // widget. The popup manager closes it when focus leaves the whole
                 // hierarchy; closing here would dismiss it as soon as it opens.
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hovered = self.layout.is_some_and(|layout| layout.contains(position));
                 let changed = self.hovered != hovered;
                 self.hovered = hovered;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered || self.pressed;
                 self.hovered = false;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state,
                 button: MouseButton::Left,
                 window,
@@ -279,7 +278,7 @@ impl<Message> Widget<Message> for DropdownWidget {
                         self.pressed = hovered;
                         self.focused = hovered;
                         self.focus_visible = false;
-                        WidgetUpdate::redraw_if(changed)
+                        Update::redraw_if(changed)
                     }
                     ElementState::Released => {
                         let activated = self.pressed && hovered;
@@ -288,11 +287,11 @@ impl<Message> Widget<Message> for DropdownWidget {
                         self.pressed = false;
 
                         if !activated {
-                            return WidgetUpdate::redraw_if(changed);
+                            return Update::redraw_if(changed);
                         }
 
                         let Some(request) = self.popup_request(window) else {
-                            return WidgetUpdate::redraw_if(changed);
+                            return Update::redraw_if(changed);
                         };
 
                         if let Err(error) = self.popups.request_dropdown_open(
@@ -301,38 +300,36 @@ impl<Message> Widget<Message> for DropdownWidget {
                             request,
                         ) {
                             eprintln!("Failed to request dropdown: {error}");
-                            return WidgetUpdate::redraw_if(changed);
+                            return Update::redraw_if(changed);
                         }
 
-                        WidgetUpdate::redraw()
+                        Update::redraw()
                     }
                 }
             }
 
-            WidgetEvent::KeyboardInput(event)
-                if self.focused && event.state == ElementState::Pressed =>
-            {
+            Event::KeyboardInput(event) if self.focused && event.state == ElementState::Pressed => {
                 match event.logical_key.as_ref() {
                     Key::Named(NamedKey::ArrowDown) => {
-                        WidgetUpdate::redraw_if(self.move_selection(RowDirection::Next))
+                        Update::redraw_if(self.move_selection(RowDirection::Next))
                     }
                     Key::Named(NamedKey::ArrowUp) => {
-                        WidgetUpdate::redraw_if(self.move_selection(RowDirection::Previous))
+                        Update::redraw_if(self.move_selection(RowDirection::Previous))
                     }
                     Key::Named(NamedKey::Home) => {
                         let changed = self.handle.set_selected(Some(0));
-                        WidgetUpdate::redraw_if(changed)
+                        Update::redraw_if(changed)
                     }
                     Key::Named(NamedKey::End) => {
                         let last = self.handle.0.borrow().items.len().checked_sub(1);
                         let changed =
                             last.is_some_and(|index| self.handle.set_selected(Some(index)));
-                        WidgetUpdate::redraw_if(changed)
+                        Update::redraw_if(changed)
                     }
-                    _ => WidgetUpdate::none(),
+                    _ => Update::none(),
                 }
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -376,9 +373,9 @@ impl<Message> Widget<Message> for DropdownWidget {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         if !path.is_empty() {
-            return WidgetUpdate::none();
+            return Update::none();
         }
 
         match (&request.action, &request.data) {
@@ -387,7 +384,7 @@ impl<Message> Widget<Message> for DropdownWidget {
                 self.focused = true;
                 self.focus_visible = true;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
             (Action::Blur, _) => {
                 let changed = self.focused || self.focus_visible || self.pressed;
@@ -399,7 +396,7 @@ impl<Message> Widget<Message> for DropdownWidget {
                     eprintln!("Failed to request dropdown close: {error}");
                 }
 
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
             (Action::SetValue, Some(ActionData::Value(value))) => {
                 let selected = self
@@ -407,9 +404,9 @@ impl<Message> Widget<Message> for DropdownWidget {
                     .items()
                     .iter()
                     .position(|item| item == value.as_ref());
-                WidgetUpdate::redraw_if(self.handle.set_selected(selected))
+                Update::redraw_if(self.handle.set_selected(selected))
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -443,11 +440,7 @@ impl<Message> Widget<Message> for DropdownWidget {
         changed
     }
 
-    fn measure(
-        &mut self,
-        fonts: &FontContext,
-        available_width: f32,
-    ) -> crate::GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
         let display_text = self
             .handle
             .selected_text()
@@ -469,7 +462,7 @@ impl<Message> Widget<Message> for DropdownWidget {
             .min(available_width.max(0.0));
         let height = (text.height + self.style.padding_y * 2.0).max(self.style.min_height);
 
-        Ok(WidgetMeasure { width, height })
+        Ok(Measure { width, height })
     }
 
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {

@@ -9,7 +9,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     theme::Appearance,
     widgets::{
-        RenderState, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle,
+        Event, Measure, RenderState, Update, Widget, WrapLayoutStyle,
         containers::{Column, Row, Table, Wrap},
     },
 };
@@ -83,38 +83,38 @@ impl Control {
 }
 
 impl Widget<usize> for Control {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<usize> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<usize> {
         let mut state = self.state.borrow_mut();
 
         match event {
-            WidgetEvent::KeyboardInput(key) => {
+            Event::KeyboardInput(key) => {
                 if key.state == ElementState::Pressed
                     && key.logical_key == Key::Named(NamedKey::Tab)
                 {
                     state.tabs += 1;
                 }
 
-                WidgetUpdate::with_message(self.id)
+                Update::with_message(self.id)
             }
-            WidgetEvent::Ime(Ime::Commit(_)) => {
+            Event::Ime(Ime::Commit(_)) => {
                 state.commits += 1;
-                WidgetUpdate {
+                Update {
                     needs_redraw: state.redraw,
                     message: Some(self.id),
                 }
             }
-            WidgetEvent::PointerPosition { position } => {
+            Event::PointerPosition { position } => {
                 let hovered = state.rect.contains(position);
                 let changed = state.hovered != hovered;
                 state.hovered = hovered;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 let changed = state.hovered;
                 state.hovered = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -148,8 +148,8 @@ impl Widget<usize> for Control {
         self.state.borrow().request
     }
 
-    fn measure(&mut self, _: &FontContext, _: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _: &FontContext, _: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width: CONTROL_WIDTH,
             height: self.state.borrow().height,
         })
@@ -211,7 +211,7 @@ impl Widget<usize> for Control {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<usize> {
+    ) -> Update<usize> {
         assert!(
             path.is_empty(),
             "the fixture leaf consumes its entire route"
@@ -221,10 +221,10 @@ impl Widget<usize> for Control {
             Action::Focus => {
                 let changed = !self.has_focus();
                 self.state.borrow_mut().focused = true;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            Action::Click => WidgetUpdate::with_message(self.id),
-            _ => WidgetUpdate::none(),
+            Action::Click => Update::with_message(self.id),
+            _ => Update::none(),
         }
     }
 }
@@ -296,55 +296,39 @@ fn containers_traverse_tab_skip_unfocusable_children_and_forward_consumed_tab() 
         let mut parent = container(kind, &controls);
 
         for next in [0, 2, 3, 0] {
-            assert!(
-                parent
-                    .handle_event(WidgetEvent::KeyboardInput(&tab))
-                    .needs_redraw
-            );
+            assert!(parent.handle_event(Event::KeyboardInput(&tab)).needs_redraw);
             assert_eq!(focused(&controls), [next]);
         }
 
-        parent.handle_event(WidgetEvent::ModifiersChanged(ModifiersState::SHIFT));
+        parent.handle_event(Event::ModifiersChanged(ModifiersState::SHIFT));
 
         for next in [3, 2, 0, 3] {
-            parent.handle_event(WidgetEvent::KeyboardInput(&tab));
+            parent.handle_event(Event::KeyboardInput(&tab));
             assert_eq!(focused(&controls), [next]);
         }
 
-        parent.handle_event(WidgetEvent::ModifiersChanged(ModifiersState::empty()));
+        parent.handle_event(Event::ModifiersChanged(ModifiersState::empty()));
         parent.clear_focus();
         assert!(parent.focus_first());
         controls[0].state.borrow_mut().accept_tab = true;
-        let update = parent.handle_event(WidgetEvent::KeyboardInput(&tab));
+        let update = parent.handle_event(Event::KeyboardInput(&tab));
         assert_eq!(update.message, Some(0));
         assert_eq!(focused(&controls), [0]);
         assert_eq!(controls[0].state.borrow().tabs, 1);
         // Released Tab and ordinary keys are forwarded rather than traversing.
         let released = key(NamedKey::Tab, ElementState::Released);
         assert_eq!(
-            parent
-                .handle_event(WidgetEvent::KeyboardInput(&released))
-                .message,
+            parent.handle_event(Event::KeyboardInput(&released)).message,
             Some(0)
         );
         let enter = key(NamedKey::Enter, ElementState::Pressed);
         assert_eq!(
-            parent
-                .handle_event(WidgetEvent::KeyboardInput(&enter))
-                .message,
+            parent.handle_event(Event::KeyboardInput(&enter)).message,
             Some(0)
         );
-        assert!(
-            parent
-                .handle_event(WidgetEvent::Focused(false))
-                .needs_redraw
-        );
+        assert!(parent.handle_event(Event::Focused(false)).needs_redraw);
         assert!(focused(&controls).is_empty());
-        assert!(
-            !parent
-                .handle_event(WidgetEvent::Focused(false))
-                .needs_redraw
-        );
+        assert!(!parent.handle_event(Event::Focused(false)).needs_redraw);
     }
 }
 
@@ -354,7 +338,7 @@ fn broadcast_keeps_first_message_and_collects_later_redraw_and_effects() {
         let controls = array::from_fn(Control::new);
         controls[3].state.borrow_mut().redraw = true;
         let mut parent = container(kind, &controls);
-        let update = parent.handle_event(WidgetEvent::Ime(Ime::Commit("module.value".into())));
+        let update = parent.handle_event(Event::Ime(Ime::Commit("module.value".into())));
         assert_eq!(update.message, Some(0));
         assert!(update.needs_redraw);
         assert!(
@@ -486,7 +470,7 @@ fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiR
     let tab = key(NamedKey::Tab, ElementState::Pressed);
 
     for next in [0, 1, 2, 3, 0] {
-        parent.handle_event(WidgetEvent::KeyboardInput(&tab));
+        parent.handle_event(Event::KeyboardInput(&tab));
         assert_eq!(focused(&controls), [next]);
     }
 

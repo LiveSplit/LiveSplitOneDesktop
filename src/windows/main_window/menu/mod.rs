@@ -15,7 +15,7 @@ use livesplit_core::event::CommandSink;
 use livesplit_gui::{
     PopupValue,
     skia_safe::Point,
-    widgets::{WidgetUpdate, open_popup_menu},
+    widgets::{Update, open_popup_menu},
     winit::{dpi::PhysicalSize, window::Window},
 };
 use model::MainWindowMenuState;
@@ -35,10 +35,10 @@ fn keyboard_context_menu_anchor(size: PhysicalSize<u32>, scale_factor: f64) -> P
 
 // File failures are returned with the selected action rather than stored for a
 // future menu selection. Workflow callers use the same owned error directly.
-fn file_action_update(result: FileActionResult) -> WidgetUpdate<MainWindowCommand> {
+fn file_action_update(result: FileActionResult) -> Update<MainWindowCommand> {
     match result {
-        Ok(changed) => WidgetUpdate::redraw_if(changed),
-        Err(error) => WidgetUpdate::redraw_with(error.into_command()),
+        Ok(changed) => Update::redraw_if(changed),
+        Err(error) => Update::redraw_with(error.into_command()),
     }
 }
 
@@ -62,7 +62,7 @@ impl MainWindow {
     pub fn apply_popup_result(
         &mut self,
         result: &livesplit_gui::PopupResult,
-    ) -> Option<WidgetUpdate<MainWindowCommand>> {
+    ) -> Option<Update<MainWindowCommand>> {
         let PopupValue::Menu(id) = result.for_source(&self.context_menu_source)? else {
             return None;
         };
@@ -70,28 +70,28 @@ impl MainWindow {
         let action = *self.context_menu_actions.get(id)?;
 
         let update = match action {
-            MainWindowMenuAction::EditSplits => WidgetUpdate::redraw_with(
-                MainWindowCommand::OpenWindow(AuxiliaryWindow::SplitsEditor),
-            ),
-            MainWindowMenuAction::EditLayout => WidgetUpdate::redraw_with(
-                MainWindowCommand::OpenWindow(AuxiliaryWindow::LayoutEditor),
-            ),
+            MainWindowMenuAction::EditSplits => {
+                Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::SplitsEditor))
+            }
+            MainWindowMenuAction::EditLayout => {
+                Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::LayoutEditor))
+            }
             MainWindowMenuAction::Settings => {
-                WidgetUpdate::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings))
+                Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings))
             }
             MainWindowMenuAction::About => {
-                WidgetUpdate::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::About))
+                Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::About))
             }
-            MainWindowMenuAction::NewSplits => WidgetUpdate::redraw_with(
+            MainWindowMenuAction::NewSplits => Update::redraw_with(
                 MainWindowCommand::BeginWorkflow(MainWindowWorkflow::NewSplits),
             ),
-            MainWindowMenuAction::NewLayout => WidgetUpdate::redraw_with(
+            MainWindowMenuAction::NewLayout => Update::redraw_with(
                 MainWindowCommand::BeginWorkflow(MainWindowWorkflow::NewLayout),
             ),
-            MainWindowMenuAction::OpenSplits => WidgetUpdate::redraw_with(
+            MainWindowMenuAction::OpenSplits => Update::redraw_with(
                 MainWindowCommand::BeginWorkflow(MainWindowWorkflow::OpenSplits),
             ),
-            MainWindowMenuAction::OpenLayout => WidgetUpdate::redraw_with(
+            MainWindowMenuAction::OpenLayout => Update::redraw_with(
                 MainWindowCommand::BeginWorkflow(MainWindowWorkflow::OpenLayout),
             ),
             MainWindowMenuAction::SaveSplits => file_action_update(self.save_splits()),
@@ -100,45 +100,45 @@ impl MainWindow {
             MainWindowMenuAction::SaveLayoutAs => file_action_update(self.save_layout_as()),
             MainWindowMenuAction::StartTimer | MainWindowMenuAction::Split => {
                 drop(self.command_sink.split_or_start());
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             MainWindowMenuAction::Reset => {
                 drop(self.command_sink.reset(None));
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             MainWindowMenuAction::UndoSplit => {
                 drop(self.command_sink.undo_split());
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             MainWindowMenuAction::SkipSplit => {
                 drop(self.command_sink.skip_split());
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             MainWindowMenuAction::TogglePause => {
                 drop(self.command_sink.toggle_pause_or_start());
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             MainWindowMenuAction::UndoAllPauses => {
                 drop(self.command_sink.undo_all_pauses());
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
-            MainWindowMenuAction::Exit => WidgetUpdate::redraw_with(
-                MainWindowCommand::BeginWorkflow(MainWindowWorkflow::Exit),
-            ),
+            MainWindowMenuAction::Exit => {
+                Update::redraw_with(MainWindowCommand::BeginWorkflow(MainWindowWorkflow::Exit))
+            }
             MainWindowMenuAction::SetComparison(comparison_index) => {
                 if let Some(comparison) = self.menu_state().comparisons.get(comparison_index) {
                     drop(
                         self.command_sink
                             .set_current_comparison(comparison.clone().into()),
                     );
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 }
             }
             MainWindowMenuAction::SetTimingMethod(timing_method) => {
                 drop(self.command_sink.set_current_timing_method(timing_method));
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
         };
 

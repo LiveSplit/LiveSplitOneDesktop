@@ -5,8 +5,7 @@
 //! each call, retaining one font-resource domain for a widget tree's cached layout.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::WidgetMeasure,
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea, widgets::Measure,
 };
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Point, Rect};
@@ -19,7 +18,7 @@ use winit::{
 };
 
 #[derive(Clone)]
-pub enum WidgetEvent<'a> {
+pub enum Event<'a> {
     /// A result for its source, delivered independently of current keyboard focus.
     PopupResult(&'a crate::PopupResult),
     Focused(bool),
@@ -64,7 +63,7 @@ pub struct RenderState {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-pub struct WidgetUpdate<Message> {
+pub struct Update<Message> {
     pub needs_redraw: bool,
     pub message: Option<Message>,
 }
@@ -77,7 +76,7 @@ pub struct FlexProperties {
     pub min_height: Option<f32>,
 }
 
-impl<Message> WidgetUpdate<Message> {
+impl<Message> Update<Message> {
     pub const fn none() -> Self {
         Self {
             needs_redraw: false,
@@ -114,8 +113,8 @@ impl<Message> WidgetUpdate<Message> {
         }
     }
 
-    pub fn map_message<Next>(self, map: impl FnOnce(Message) -> Next) -> WidgetUpdate<Next> {
-        WidgetUpdate {
+    pub fn map_message<Next>(self, map: impl FnOnce(Message) -> Next) -> Update<Next> {
+        Update {
             needs_redraw: self.needs_redraw,
             message: self.message.map(map),
         }
@@ -126,8 +125,8 @@ impl<Message> WidgetUpdate<Message> {
 /// collecting redraw requests from later children. Iteration must not stop when
 /// a message appears because later callbacks can publish their own visible state.
 pub(crate) fn merge_updates<Message>(
-    updates: impl IntoIterator<Item = WidgetUpdate<Message>>,
-) -> WidgetUpdate<Message> {
+    updates: impl IntoIterator<Item = Update<Message>>,
+) -> Update<Message> {
     let mut needs_redraw = false;
     let mut message = None;
 
@@ -139,14 +138,14 @@ pub(crate) fn merge_updates<Message>(
         }
     }
 
-    WidgetUpdate {
+    Update {
         needs_redraw,
         message,
     }
 }
 
 pub trait Widget<Message = ()> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message>;
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message>;
 
     fn flex_properties(&self) -> FlexProperties {
         FlexProperties::default()
@@ -164,8 +163,8 @@ pub trait Widget<Message = ()> {
         &mut self,
         _path: &[usize],
         _request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
-        WidgetUpdate::none()
+    ) -> Update<Message> {
+        Update::none()
     }
 
     fn has_focus(&self) -> bool {
@@ -199,8 +198,8 @@ pub trait Widget<Message = ()> {
         FrameRequest::default()
     }
 
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure::default())
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+        Ok(Measure::default())
     }
 
     fn layout(&mut self, _fonts: &FontContext, _rect: Rect) -> GuiResult<()> {
@@ -232,8 +231,8 @@ pub trait Widget<Message = ()> {
         let update = self.handle_event(
             state
                 .pointer_position
-                .map_or(WidgetEvent::CursorLeft, |position| {
-                    WidgetEvent::PointerPosition { position }
+                .map_or(Event::CursorLeft, |position| Event::PointerPosition {
+                    position,
                 }),
         );
         debug_assert!(

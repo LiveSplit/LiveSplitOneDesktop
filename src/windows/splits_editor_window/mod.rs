@@ -49,8 +49,7 @@ use livesplit_gui::{
     PopupSourceId,
     theme::AppearanceHandle,
     widgets::{
-        Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, WidgetSlotHandle,
-        WidgetUpdate,
+        Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, SlotHandle, Update,
     },
     winit::keyboard::ModifiersState,
 };
@@ -129,9 +128,9 @@ impl SplitsEditorWindow {
         let initial_state = editor.state(&mut image_cache, language.get());
         let active_tab = SplitsEditorTab::from_timing_method(initial_state.timing_method);
         let action_buttons = SegmentActionHandles::new();
-        let action_panel = WidgetSlotHandle::new(Column::new());
-        let editor_panel = WidgetSlotHandle::new(Column::new());
-        let metadata_panel = WidgetSlotHandle::new(Column::new());
+        let action_panel = SlotHandle::new(Column::new());
+        let editor_panel = SlotHandle::new(Column::new());
+        let metadata_panel = SlotHandle::new(Column::new());
         let game_icon_menu = PopupMenuHandle::new(build_game_icon_menu_entries(
             decode_cached_icon(&image_cache, &initial_state.icon).is_some(),
             language.get(),
@@ -522,8 +521,8 @@ impl SplitsEditorWindow {
 
     pub fn apply_non_action_update(
         &mut self,
-        update: WidgetUpdate<SplitsEditorWindowCommand>,
-    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+        update: Update<SplitsEditorWindowCommand>,
+    ) -> Update<SplitsEditorWindowCommand> {
         if self.sync_active_tab_from_tabs() {
             if self.shell.active_tab == SplitsEditorTab::AutoSplitter {
                 let runtime_sync = self
@@ -542,7 +541,7 @@ impl SplitsEditorWindow {
             }
 
             self.rebuild_root();
-            return WidgetUpdate {
+            return Update {
                 needs_redraw: true,
                 message: update.message,
             };
@@ -614,7 +613,7 @@ impl SplitsEditorWindow {
                 .sync_selection_state_from_editor(&state);
         }
 
-        WidgetUpdate {
+        Update {
             needs_redraw: update.needs_redraw
                 || catalog_changed
                 || selection_changed

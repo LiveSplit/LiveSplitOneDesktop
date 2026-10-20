@@ -23,7 +23,7 @@ use livesplit_gui::{
         surfaces,
     },
     theme::{Appearance, LiveAppearance},
-    widgets::{IconStyle, IconWidget, Widget, WidgetEvent},
+    widgets::{Event, Icon, IconStyle, Widget},
     winit::cursor::CursorIcon,
 };
 
@@ -63,7 +63,7 @@ fn reference(fonts: &FontContext, appearance: Appearance, hovered: bool, focus: 
             draw_rect_stroke(canvas, BOUNDS, 2.0, &border);
         }
 
-        let mut icon = IconWidget::from_definition(&TRASH_ICON)
+        let mut icon = Icon::from_definition(&TRASH_ICON)
             .expect("the fixture's static trash definition is valid")
             .with_style(IconStyle {
                 size: 24.0,
@@ -75,9 +75,9 @@ fn reference(fonts: &FontContext, appearance: Appearance, hovered: bool, focus: 
                 stroke_width: 2.5,
                 absolute_stroke_width: true,
             });
-        <IconWidget as Widget<()>>::layout(&mut icon, fonts, BOUNDS)
+        <Icon as Widget<()>>::layout(&mut icon, fonts, BOUNDS)
             .expect("the reference icon lays out");
-        <IconWidget as Widget<()>>::draw(&mut icon, canvas, fonts, false)
+        <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false)
             .expect("the reference icon draws");
     })
 }
@@ -107,7 +107,7 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
         }
 
         for hovered in [false, true] {
-            let update = widget.handle_event(WidgetEvent::PointerPosition {
+            let update = widget.handle_event(Event::PointerPosition {
                 position: if hovered {
                     BOUNDS.center()
                 } else {
@@ -158,12 +158,8 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
             .expect("the retained icon draws")),
         reference(&fonts, Appearance::Light, true, true)
     );
-    assert!(
-        widget
-            .handle_event(WidgetEvent::Focused(false))
-            .needs_redraw
-    );
+    assert!(widget.handle_event(Event::Focused(false)).needs_redraw);
     assert!(!widget.has_focus());
-    assert!(widget.handle_event(WidgetEvent::CursorLeft).needs_redraw);
+    assert!(widget.handle_event(Event::CursorLeft).needs_redraw);
     assert_eq!(widget.cursor_icon(), CursorIcon::Default);
 }

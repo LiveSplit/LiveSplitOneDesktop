@@ -39,7 +39,7 @@ fn custom_menu_target_keeps_bounds_and_exposes_named_focus_and_menu_actions() {
     // Layout hover refresh cannot consume an accessibility request or activate.
     assert!(
         target
-            .handle_event(&WidgetEvent::PointerPosition {
+            .handle_event(&Event::PointerPosition {
                 position: rect.center()
             })
             .1
@@ -63,7 +63,7 @@ fn custom_menu_focus_outline_is_visible_in_both_appearances_and_clears_on_blur()
         target.focus();
         target.draw_focus(surface.canvas());
         assert_ne!(surface.peek_pixels().unwrap().bytes().unwrap(), baseline);
-        assert!(target.handle_event(&WidgetEvent::Focused(false)).0);
+        assert!(target.handle_event(&Event::Focused(false)).0);
         surface.canvas().clear(Color::TRANSPARENT);
         target.draw_focus(surface.canvas());
         assert_eq!(surface.peek_pixels().unwrap().bytes().unwrap(), baseline);

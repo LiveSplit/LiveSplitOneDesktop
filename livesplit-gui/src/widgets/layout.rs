@@ -1,4 +1,4 @@
-use crate::widgets::WidgetMeasure;
+use crate::widgets::Measure;
 use skia_safe::{Point, Rect};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -45,15 +45,15 @@ pub fn layout_stack(origin: Point, width: f32, items: &[StackItem]) -> Vec<Rect>
     rects
 }
 
-pub fn measure_wrap(width: f32, items: &[WidgetMeasure], style: WrapLayoutStyle) -> WidgetMeasure {
+pub fn measure_wrap(width: f32, items: &[Measure], style: WrapLayoutStyle) -> Measure {
     let (_, height) = wrap_rows(Point::new(0.0, 0.0), width, items, style, false);
-    WidgetMeasure { width, height }
+    Measure { width, height }
 }
 
 pub fn layout_wrap(
     origin: Point,
     width: f32,
-    items: &[WidgetMeasure],
+    items: &[Measure],
     style: WrapLayoutStyle,
 ) -> Vec<Rect> {
     let (rects, _) = wrap_rows(origin, width, items, style, true);
@@ -63,7 +63,7 @@ pub fn layout_wrap(
 fn wrap_rows(
     origin: Point,
     width: f32,
-    items: &[WidgetMeasure],
+    items: &[Measure],
     style: WrapLayoutStyle,
     emit_rects: bool,
 ) -> (Vec<Rect>, f32) {

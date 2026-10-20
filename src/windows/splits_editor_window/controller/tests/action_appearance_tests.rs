@@ -28,7 +28,7 @@ use livesplit_gui::{
     accesskit::{Action, ActionRequest, Rect, Role, TreeId},
     skia_safe::FontMgr,
     theme::{Appearance, FONT_SIZE_CONTROL, LiveAppearance},
-    widgets::{ButtonData, Widget, WidgetSlot},
+    widgets::{ButtonData, Slot, Widget},
 };
 
 fn enable_actions(editor: &SplitsEditorWindow, enabled: bool) {
@@ -50,7 +50,7 @@ fn assert_rail(
     enabled: bool,
 ) -> Vec<Rect> {
     let pixels = paint(&mut editor.shell.root, fonts);
-    let mut rail = WidgetSlot::new(editor.shell.action_panel.clone());
+    let mut rail = Slot::new(editor.shell.action_panel.clone());
     let (tree, paths) = tree(&rail).into_parts();
     let expected =
         if editor.shell.active_tab.side_panel_kind() == SplitsEditorSidePanelKind::Variables {
@@ -172,7 +172,7 @@ fn action_rails_capture_owner_at_replacement_and_retain_cached_focus_geometry_an
         assert_rail(&mut editor, &fonts, Appearance::Dark, true),
         geometry
     );
-    let mut rail = WidgetSlot::new(editor.shell.action_panel.clone());
+    let mut rail = Slot::new(editor.shell.action_panel.clone());
     assert!(rail.focus_first());
     let captured = paint(&mut editor.shell.root, &fonts);
     let captured_table = paint_slot(&editor.shell.editor_panel, &fonts);

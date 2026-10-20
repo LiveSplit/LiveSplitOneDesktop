@@ -42,7 +42,7 @@ fn rasterize(icon: &mut impl Widget<LayoutEditorAction>, fonts: &FontContext) ->
 fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
     let fonts = FontContext::new(FontMgr::empty());
     let expected = |appearance: Appearance, enabled| {
-        let mut reference = IconWidget::from_definition(&TRASH_ICON)
+        let mut reference = Icon::from_definition(&TRASH_ICON)
             .expect("the static trash icon has valid geometry")
             .with_style(IconStyle {
                 size: ACTION_ICON_SIZE,

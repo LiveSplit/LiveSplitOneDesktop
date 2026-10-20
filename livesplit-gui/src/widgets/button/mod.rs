@@ -9,7 +9,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect},
     widgets::{
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate,
+        Event, Measure, Update, Widget,
         text::{build_paragraph_aligned, measure_text},
     },
 };
@@ -93,7 +93,7 @@ pub struct ButtonResponse {
     pub clicked: bool,
 }
 
-pub struct ButtonWidget<T> {
+pub struct Button<T> {
     data: T,
     style: ButtonStyle,
     content: Option<Box<dyn Widget<T>>>,
@@ -109,7 +109,7 @@ pub struct ButtonWidget<T> {
     opens_menu: bool,
 }
 
-impl<T> ButtonWidget<T> {
+impl<T> Button<T> {
     pub fn with_style(data: T, style: ButtonStyle) -> Self {
         Self {
             data,
@@ -247,15 +247,15 @@ impl<T> ButtonWidget<T> {
     }
 }
 
-impl<T> Widget<T> for ButtonWidget<T>
+impl<T> Widget<T> for Button<T>
 where
     T: ButtonData + Clone,
 {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<T> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
         let enabled = self.is_enabled();
 
         match event {
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 if !enabled {
                     let changed =
                         self.focused || self.focus_visible || self.pressed || self.hovered;
@@ -263,7 +263,7 @@ where
                     self.focus_visible = false;
                     self.pressed = false;
                     self.hovered = false;
-                    return WidgetUpdate::redraw_if(changed);
+                    return Update::redraw_if(changed);
                 }
 
                 if !focused {
@@ -271,35 +271,34 @@ where
                     self.focused = false;
                     self.focus_visible = false;
                     self.pressed = false;
-                    return WidgetUpdate::redraw_if(changed);
+                    return Update::redraw_if(changed);
                 }
 
-                WidgetUpdate::none()
+                Update::none()
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
 
                 if !enabled {
                     let changed = self.hovered || self.pressed;
                     self.hovered = false;
                     self.pressed = false;
-                    return WidgetUpdate::redraw_if(changed);
+                    return Update::redraw_if(changed);
                 }
 
                 let layout = self.layout;
-                WidgetUpdate::redraw_if(self.sync_hover(layout.as_ref(), position))
+                Update::redraw_if(self.sync_hover(layout.as_ref(), position))
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered || self.pressed;
                 self.hovered = false;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state,
                 button,
                 position,
@@ -313,7 +312,7 @@ where
                     self.hovered = false;
                     self.pressed = false;
                     self.focus_visible = false;
-                    return WidgetUpdate::redraw_if(changed);
+                    return Update::redraw_if(changed);
                 }
 
                 let layout = self.layout;
@@ -328,25 +327,25 @@ where
                 if response.clicked {
                     self.focused = true;
                     self.focus_visible = false;
-                    WidgetUpdate::redraw_with(self.data.clone())
+                    Update::redraw_with(self.data.clone())
                 } else {
-                    WidgetUpdate::redraw_if(response.changed || state == ElementState::Pressed)
+                    Update::redraw_if(response.changed || state == ElementState::Pressed)
                 }
             }
 
-            WidgetEvent::KeyboardInput(event)
+            Event::KeyboardInput(event)
                 if enabled
                     && self.focused
                     && event.state == ElementState::Pressed
                     && is_activation_key(event.logical_key.as_ref()) =>
             {
                 self.pressed = false;
-                WidgetUpdate::redraw_with(self.data.clone())
+                Update::redraw_with(self.data.clone())
             }
-            WidgetEvent::ContextMenu { .. } if enabled && self.focused && self.opens_menu => {
-                WidgetUpdate::redraw_with(self.data.clone())
+            Event::ContextMenu { .. } if enabled && self.focused && self.opens_menu => {
+                Update::redraw_with(self.data.clone())
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -390,32 +389,32 @@ where
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<T> {
+    ) -> Update<T> {
         if !self.is_enabled() {
-            return WidgetUpdate::none();
+            return Update::none();
         }
 
         if !path.is_empty() {
-            return WidgetUpdate::none();
+            return Update::none();
         }
 
         match request.action {
-            Action::Click => WidgetUpdate::redraw_with(self.data.clone()),
+            Action::Click => Update::redraw_with(self.data.clone()),
             Action::Focus => {
                 let changed = !self.focused || !self.focus_visible;
                 self.focused = true;
                 self.focus_visible = true;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
             Action::Blur => {
                 let changed = self.focused || self.focus_visible || self.pressed;
                 self.focused = false;
                 self.focus_visible = false;
                 self.pressed = false;
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -455,17 +454,13 @@ where
         changed
     }
 
-    fn measure(
-        &mut self,
-        fonts: &FontContext,
-        available_width: f32,
-    ) -> crate::GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
         let _ = self.sync_enabled_state();
 
         if let Some(content) = self.content.as_mut() {
             let content_width = (available_width - self.style.padding_x * 2.0).max(0.0);
             let measure = content.measure(fonts, content_width)?;
-            Ok(WidgetMeasure {
+            Ok(Measure {
                 width: (measure.width + self.style.padding_x * 2.0).max(self.style.min_width),
                 height: (measure.height + self.style.padding_y * 2.0).max(self.style.min_height),
             })
@@ -681,7 +676,7 @@ fn draw_vertical_gradient_rounded(
     canvas.restore_to_count(save_count);
 }
 
-pub fn measure_button(fonts: &FontContext, style: &ButtonStyle, label: &str) -> WidgetMeasure {
+pub fn measure_button(fonts: &FontContext, style: &ButtonStyle, label: &str) -> Measure {
     measure_button_with_width(fonts, style, label, None)
 }
 
@@ -690,7 +685,7 @@ fn measure_button_with_width(
     style: &ButtonStyle,
     label: &str,
     width: Option<f32>,
-) -> WidgetMeasure {
+) -> Measure {
     let text = measure_text(
         fonts,
         label,
@@ -701,7 +696,7 @@ fn measure_button_with_width(
         false,
     );
 
-    WidgetMeasure {
+    Measure {
         width: (text.width + style.padding_x * 2.0).max(style.min_width),
         height: (text.height + style.padding_y * 2.0).max(style.min_height),
     }
@@ -744,7 +739,7 @@ mod tests {
         for _ in 0..3 {
             // No CursorMoved is sent, just as when an async completion replaces
             // Activate with Deactivate beneath a stationary mouse.
-            let mut button = ButtonWidget::with_style(Action, Appearance::Dark.button_style())
+            let mut button = Button::with_style(Action, Appearance::Dark.button_style())
                 .with_enabled_handle(enabled.clone());
             assert!(!button.visual_state().hovered);
             button

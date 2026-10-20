@@ -5,7 +5,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::{Insets, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate},
+    widgets::{Event, Insets, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Rect};
@@ -33,7 +33,7 @@ impl<Message> Padding<Message> {
 }
 
 impl<Message> Widget<Message> for Padding<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         self.child.handle_event(event)
     }
 
@@ -50,7 +50,7 @@ impl<Message> Widget<Message> for Padding<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         self.child.handle_accessibility_action(path, request)
     }
 
@@ -82,12 +82,12 @@ impl<Message> Widget<Message> for Padding<Message> {
         self.child.frame_request()
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let child = self.child.measure(
             fonts,
             (available_width - self.insets.left - self.insets.right).max(0.0),
         )?;
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: child.width + self.insets.left + self.insets.right,
             height: child.height + self.insets.top + self.insets.bottom,
         })

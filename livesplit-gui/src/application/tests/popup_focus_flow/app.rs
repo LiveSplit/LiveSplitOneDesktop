@@ -7,7 +7,7 @@
 use crate::{
     FontContext, FrameRequest, GuiResult, PopupValue, WindowDefinition,
     application::{Application, WindowKey},
-    widgets::{ColorPickerHandle, RenderState, Row, Widget, WidgetEvent, WidgetUpdate},
+    widgets::{ColorPickerHandle, Event, RenderState, Row, Update, Widget},
 };
 use skia_safe::Color;
 use winit::{
@@ -81,7 +81,7 @@ impl Application for TraceApp {
         Some(self)
     }
 
-    fn apply_window_update(&mut self, update: WidgetUpdate<()>) -> bool {
+    fn apply_window_update(&mut self, update: Update<()>) -> bool {
         update.needs_redraw
     }
 
@@ -164,33 +164,31 @@ impl crate::WindowPresentation for TraceApp {
 impl crate::WindowContent for TraceApp {
     type Command = ();
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<()> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<()> {
         match event {
-            WidgetEvent::ContextMenu { .. } => {
+            Event::ContextMenu { .. } => {
                 self.effects.push(Effect::ContextMenu);
             }
-            WidgetEvent::Focused(focused) => self.effects.push(Effect::Focus(focused)),
-            WidgetEvent::ModifiersChanged(modifiers) => {
-                self.effects.push(Effect::Modifiers(modifiers))
-            }
-            WidgetEvent::KeyboardInput(event) => self
+            Event::Focused(focused) => self.effects.push(Effect::Focus(focused)),
+            Event::ModifiersChanged(modifiers) => self.effects.push(Effect::Modifiers(modifiers)),
+            Event::KeyboardInput(event) => self
                 .effects
                 .push(Effect::Keyboard(event.logical_key.clone())),
-            WidgetEvent::Ime(event) => self.effects.push(Effect::Ime(event)),
+            Event::Ime(event) => self.effects.push(Effect::Ime(event)),
             _ => {}
         }
 
-        WidgetUpdate::none()
+        Update::none()
     }
 
-    fn popup_result(&mut self, result: &crate::PopupResult) -> WidgetUpdate<()> {
+    fn popup_result(&mut self, result: &crate::PopupResult) -> Update<()> {
         // Native text-menu checks install their widget tree on the opener. Route
         // the real callback into it, so no later input/frame has to apply edits.
         let update = self
             .text_fields
             .as_mut()
-            .map_or_else(WidgetUpdate::none, |fields| {
-                fields.handle_event(WidgetEvent::PopupResult(result))
+            .map_or_else(Update::none, |fields| {
+                fields.handle_event(Event::PopupResult(result))
             });
 
         if let Some((source, handle)) = &self.color_target
@@ -207,7 +205,7 @@ impl crate::WindowContent for TraceApp {
         &mut self,
         _path: &[usize],
         _request: &accesskit::ActionRequest,
-    ) -> WidgetUpdate<()> {
-        WidgetUpdate::none()
+    ) -> Update<()> {
+        Update::none()
     }
 }

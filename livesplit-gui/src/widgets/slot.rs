@@ -1,0 +1,187 @@
+//! Replaceable child-widget storage and forwarding of the widget protocol.
+//!
+//! The application chooses replacements and processes messages. Keep slot handles
+//! and their widget on the same UI thread; native window lifetimes belong elsewhere.
+
+use crate::{
+    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    widgets::{Event, FlexProperties, Measure, Update, Widget},
+};
+use accesskit::{ActionRequest, NodeId};
+use skia_safe::{Canvas, Rect};
+use std::{cell::RefCell, rc::Rc};
+use winit::cursor::CursorIcon;
+
+struct SlotState<Message> {
+    child: Option<Box<dyn Widget<Message>>>,
+    replacement: Option<Box<dyn Widget<Message>>>,
+}
+
+pub struct SlotHandle<Message>(Rc<RefCell<SlotState<Message>>>);
+
+impl<Message> Clone for SlotHandle<Message> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<Message> SlotHandle<Message> {
+    pub fn new(child: impl Widget<Message> + 'static) -> Self {
+        Self(Rc::new(RefCell::new(SlotState {
+            child: Some(Box::new(child)),
+            replacement: None,
+        })))
+    }
+
+    pub fn handle_event(&self, event: Event<'_>) -> Update<Message> {
+        self.with_child(|child| child.handle_event(event))
+    }
+
+    pub fn set_child(&self, child: impl Widget<Message> + 'static) {
+        let mut state = self.0.borrow_mut();
+        let next_child = Box::new(child);
+
+        if state.child.is_some() {
+            state.child = Some(next_child);
+        } else {
+            // Rebuilds can swap the slot's child from inside the active child's
+            // own event handling. Queue the replacement until the callback
+            // returns so the slot no longer panics on that re-entrant path.
+            state.replacement = Some(next_child);
+        }
+    }
+
+    pub fn has_focus(&self) -> bool {
+        self.with_child(|child| child.has_focus())
+    }
+
+    pub fn clear_focus(&self) -> bool {
+        self.with_child(|child| child.clear_focus())
+    }
+
+    pub fn focus_first(&self) -> bool {
+        self.with_child(|child| child.focus_first())
+    }
+
+    pub fn focus_last(&self) -> bool {
+        self.with_child(|child| child.focus_last())
+    }
+
+    pub fn advance_focus_within(&self, backwards: bool) -> bool {
+        self.with_child(|child| child.advance_focus_within(backwards))
+    }
+
+    fn with_child<R>(&self, apply: impl FnOnce(&mut dyn Widget<Message>) -> R) -> R {
+        let mut child = {
+            let mut state = self.0.borrow_mut();
+            state.child.take().expect(
+                "widget slot child should be present unless the slot is re-entered while a callback is already active",
+            )
+        };
+
+        let result = apply(child.as_mut());
+
+        let mut state = self.0.borrow_mut();
+        state.child = Some(state.replacement.take().unwrap_or(child));
+        result
+    }
+}
+
+pub struct Slot<Message> {
+    handle: SlotHandle<Message>,
+}
+
+impl<Message> Slot<Message> {
+    pub fn new(handle: SlotHandle<Message>) -> Self {
+        Self { handle }
+    }
+}
+
+impl<Message> Widget<Message> for Slot<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        self.handle.with_child(|child| child.handle_event(event))
+    }
+
+    fn flex_properties(&self) -> FlexProperties {
+        self.handle.with_child(|child| child.flex_properties())
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        self.handle
+            .with_child(|child| child.append_accessibility(builder, path, nodes));
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<Message> {
+        self.handle
+            .with_child(|child| child.handle_accessibility_action(path, request))
+    }
+
+    fn has_focus(&self) -> bool {
+        self.handle.with_child(|child| child.has_focus())
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.handle.with_child(|child| child.clear_focus())
+    }
+
+    fn focus_first(&mut self) -> bool {
+        self.handle.with_child(|child| child.focus_first())
+    }
+
+    fn focus_last(&mut self) -> bool {
+        self.handle.with_child(|child| child.focus_last())
+    }
+
+    fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        self.handle
+            .with_child(|child| child.advance_focus_within(backwards))
+    }
+
+    fn should_dispatch_tab_to_focused_child(&self, backwards: bool) -> bool {
+        self.handle
+            .with_child(|child| child.should_dispatch_tab_to_focused_child(backwards))
+    }
+
+    fn frame_request(&self) -> FrameRequest {
+        self.handle.with_child(|child| child.frame_request())
+    }
+
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
+        self.handle
+            .with_child(|child| child.measure(fonts, available_width))
+    }
+
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.handle.with_child(|child| child.layout(fonts, rect))
+    }
+
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        self.handle
+            .with_child(|child| child.draw(canvas, fonts, caret_visible))
+    }
+
+    fn ime_allowed(&self) -> bool {
+        self.handle.with_child(|child| child.ime_allowed())
+    }
+
+    fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
+        self.handle.with_child(|child| child.ime_cursor_area())
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.handle.with_child(|child| child.focused_rect())
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        self.handle.with_child(|child| child.cursor_icon())
+    }
+}

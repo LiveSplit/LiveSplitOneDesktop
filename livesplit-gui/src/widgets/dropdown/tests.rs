@@ -19,7 +19,7 @@ use winit::{
 fn popup_result_updates_only_its_opener_without_follow_up_input() {
     let queue = popup_runtime::PopupCommandQueue::new();
     let model = DropdownHandle::new(["first", "second"], Some(0));
-    let mut widget = DropdownWidget::new_with_style(
+    let mut widget = Dropdown::new_with_style(
         model.clone(),
         "",
         Appearance::Dark.dropdown_style(),
@@ -31,7 +31,7 @@ fn popup_result_updates_only_its_opener_without_follow_up_input() {
         (widget.popup_source_id.clone(), Some(1), true),
     ] {
         let result = PopupResult::new(source, PopupValue::Dropdown(1));
-        let update = Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&result));
+        let update = Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result));
         assert_eq!(model.selected_index(), expected);
         assert_eq!(update.needs_redraw, redraw);
     }
@@ -40,7 +40,7 @@ fn popup_result_updates_only_its_opener_without_follow_up_input() {
         widget.popup_source_id.clone(),
         PopupValue::Dropdown(usize::MAX),
     );
-    Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&stale));
+    Widget::<()>::handle_event(&mut widget, Event::PopupResult(&stale));
     assert_eq!(model.selected_index(), None);
 }
 
@@ -54,7 +54,7 @@ const ITEMS: [&str; 3] = ["module.first", "module.選択", "module.last"];
 #[test]
 fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases() {
     let queue = popup_runtime::PopupCommandQueue::new();
-    let mut widget = DropdownWidget::new_with_style(
+    let mut widget = Dropdown::new_with_style(
         DropdownHandle::new(ITEMS, None),
         "",
         Appearance::Dark.dropdown_style(),
@@ -72,15 +72,14 @@ fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases(
     ] {
         widget.handle.set_selected(initial);
         let event = key(named);
-        let update = Widget::<()>::handle_event(&mut widget, WidgetEvent::KeyboardInput(&event));
+        let update = Widget::<()>::handle_event(&mut widget, Event::KeyboardInput(&event));
         assert_eq!(widget.handle.selected_index(), Some(expected));
         assert_eq!(update.needs_redraw, initial != Some(expected));
         assert!(update.message.is_none());
         let mut released = event;
         released.state = ElementState::Released;
         assert!(
-            !Widget::<()>::handle_event(&mut widget, WidgetEvent::KeyboardInput(&released))
-                .needs_redraw
+            !Widget::<()>::handle_event(&mut widget, Event::KeyboardInput(&released)).needs_redraw
         );
         assert_eq!(widget.handle.selected_index(), Some(expected));
     }
@@ -97,8 +96,7 @@ fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases(
         ] {
             let event = key(named);
             assert!(
-                !Widget::<()>::handle_event(&mut widget, WidgetEvent::KeyboardInput(&event))
-                    .needs_redraw
+                !Widget::<()>::handle_event(&mut widget, Event::KeyboardInput(&event)).needs_redraw
             );
         }
     }
@@ -112,7 +110,7 @@ fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_d
 
     let commands = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
-    let mut widget = DropdownWidget::new_with_style(
+    let mut widget = Dropdown::new_with_style(
         DropdownHandle::new(ITEMS, Some(1)),
         "fixture.placeholder",
         Appearance::Dark.dropdown_style(),
@@ -160,7 +158,7 @@ fn custom_style(appearance: Appearance) -> DropdownStyle {
     style
 }
 
-fn paint(widget: &mut DropdownWidget, fonts: &FontContext) -> Vec<u8> {
+fn paint(widget: &mut Dropdown, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded dropdown CPU surface allocates");
     surface.canvas().clear(Color::TRANSPARENT);
@@ -180,7 +178,7 @@ fn paint(widget: &mut DropdownWidget, fonts: &FontContext) -> Vec<u8> {
     pixels
 }
 
-fn tree(widget: &DropdownWidget) -> accesskit::TreeUpdate {
+fn tree(widget: &Dropdown) -> accesskit::TreeUpdate {
     let mut builder =
         AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
     let mut nodes = Vec::new();
@@ -188,7 +186,7 @@ fn tree(widget: &DropdownWidget) -> accesskit::TreeUpdate {
     builder.finish(nodes).into_parts().0
 }
 
-fn assert_same(actual: &mut DropdownWidget, reference: &mut DropdownWidget, fonts: &FontContext) {
+fn assert_same(actual: &mut Dropdown, reference: &mut Dropdown, fonts: &FontContext) {
     assert!(
         paint(actual, fonts) == paint(reference, fonts),
         "dropdown paint matches the fluent replacement path"
@@ -241,13 +239,13 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
 
     for appearance in [Appearance::Dark, Appearance::Light] {
         for (items, selected) in [(&ITEMS[..], None), (&ITEMS[..], Some(1)), (&[][..], None)] {
-            let mut actual = DropdownWidget::new_with_style(
+            let mut actual = Dropdown::new_with_style(
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 custom_style(appearance),
                 &popup_runtime::PopupCommandQueue::new().producer(),
             );
-            let mut reference = DropdownWidget::new_with_style(
+            let mut reference = Dropdown::new_with_style(
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
                 Appearance::Dark.dropdown_style(),
@@ -274,7 +272,7 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
             for widget in [&mut actual, &mut reference] {
                 let update = Widget::<()>::handle_event(
                     widget,
-                    WidgetEvent::PointerPosition {
+                    Event::PointerPosition {
                         position: Point::new(INSET + 1.0, INSET + 1.0),
                     },
                 );
@@ -292,9 +290,9 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
             ] {
                 let key = key(named);
                 let actual_update =
-                    Widget::<()>::handle_event(&mut actual, WidgetEvent::KeyboardInput(&key));
+                    Widget::<()>::handle_event(&mut actual, Event::KeyboardInput(&key));
                 let expected_update =
-                    Widget::<()>::handle_event(&mut reference, WidgetEvent::KeyboardInput(&key));
+                    Widget::<()>::handle_event(&mut reference, Event::KeyboardInput(&key));
                 assert_eq!(actual_update.needs_redraw, expected_update.needs_redraw);
                 assert!(actual_update.message.is_none() && expected_update.message.is_none());
                 assert_same(&mut actual, &mut reference, &fonts);
@@ -352,7 +350,7 @@ fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
     for appearance in [Appearance::Dark, Appearance::Light] {
         let handle = DropdownHandle::new(ITEMS, Some(0));
         let placeholder = ChangingPlaceholder(handle.clone());
-        let widget = DropdownWidget::new_with_style(
+        let widget = Dropdown::new_with_style(
             handle,
             placeholder,
             custom_style(appearance),
@@ -369,7 +367,7 @@ fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
 fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
     let fonts = FontContext::new(FontMgr::new());
     let handle = DropdownHandle::new(ITEMS, Some(1));
-    let mut widget = DropdownWidget::new_with_style(
+    let mut widget = Dropdown::new_with_style(
         handle.clone(),
         "module.placeholder",
         custom_style(Appearance::Dark),
@@ -381,7 +379,7 @@ fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
     Widget::<()>::focus_first(&mut widget);
     Widget::<()>::handle_event(
         &mut widget,
-        WidgetEvent::PointerPosition {
+        Event::PointerPosition {
             position: Point::new(INSET + 1.0, INSET + 1.0),
         },
     );

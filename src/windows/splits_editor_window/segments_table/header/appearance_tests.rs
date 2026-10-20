@@ -22,8 +22,8 @@ use livesplit_gui::{
     skia_safe::{FontMgr, Paint, Point, Rect},
     theme::{Appearance, FONT_SIZE_BODY, LiveAppearance},
     widgets::{
-        Align, Flexible, HorizontalAlign, Insets, Padding, PopupMenuHandle, Row, TextBlockStyle,
-        TextBlockWidget, VerticalAlign, Widget, WidgetEvent,
+        Align, Event, Flexible, HorizontalAlign, Insets, Padding, PopupMenuHandle, Row, TextBlock,
+        TextBlockStyle, VerticalAlign, Widget,
     },
     winit::cursor::CursorIcon,
 };
@@ -42,7 +42,7 @@ fn reference_text(
 ) -> Padding<SplitsEditorAction> {
     Padding::new(
         Insets::symmetric(8.0, 6.0),
-        Align::new(TextBlockWidget::new(
+        Align::new(TextBlock::new(
             text,
             TextBlockStyle {
                 font_size: FONT_SIZE_BODY,
@@ -153,7 +153,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
     let independent_pixels = draw(&mut independent, &fonts);
     let start = Point::new(563.0, 16.0);
     assert_eq!(header.comparison_index_at_position(start), Some(0));
-    let update = header.handle_event(WidgetEvent::PointerPosition { position: start });
+    let update = header.handle_event(Event::PointerPosition { position: start });
     assert!(update.message.is_none());
     assert_eq!(header.cursor_icon(), CursorIcon::Pointer);
     // Keep an in-flight drag while publishing; no native event/window is needed

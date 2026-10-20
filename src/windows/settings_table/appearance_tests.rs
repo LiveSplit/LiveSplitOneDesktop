@@ -152,8 +152,8 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
                 Point::new(-1.0, -1.0)
             };
 
-            let _: WidgetUpdate<()> = clear.handle_event(WidgetEvent::PointerPosition { position });
-            let mut reference = IconWidget::from_definition(&TRASH_ICON)
+            let _: Update<()> = clear.handle_event(Event::PointerPosition { position });
+            let mut reference = Icon::from_definition(&TRASH_ICON)
                 .expect("the static trash icon has valid geometry")
                 .with_style(IconStyle {
                     size: clear_rect.width(),
@@ -196,7 +196,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
     // Native mouse dispatch requires a real Window. Exercise the shared selection
     // handle and focus-loss path without fabricating a platform window instead.
     assert!(handle.set_value(None));
-    let cleared: WidgetUpdate<()> = button.handle_event(WidgetEvent::Focused(false));
+    let cleared: Update<()> = button.handle_event(Event::Focused(false));
     assert!(cleared.needs_redraw);
     assert_eq!(handle.value(), None);
     assert!(!handle.recording());

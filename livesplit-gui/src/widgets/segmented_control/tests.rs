@@ -41,7 +41,7 @@ fn style(appearance: Appearance, open_bottom: bool) -> SegmentedControlStyle {
     style
 }
 
-fn paint(widget: &mut SegmentedControlWidget, fonts: &FontContext) -> Vec<u8> {
+fn paint(widget: &mut SegmentedControl, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded segmented-control CPU surface allocates");
     surface.canvas().clear(Color::TRANSPARENT);
@@ -63,8 +63,8 @@ fn paint(widget: &mut SegmentedControlWidget, fonts: &FontContext) -> Vec<u8> {
 }
 
 fn assert_same(
-    actual: &mut SegmentedControlWidget,
-    reference: &mut SegmentedControlWidget,
+    actual: &mut SegmentedControl,
+    reference: &mut SegmentedControl,
     fonts: &FontContext,
 ) {
     assert!(
@@ -110,11 +110,11 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
     for appearance in [Appearance::Dark, Appearance::Light] {
         for open_bottom in [false, true] {
             for (items, selected) in [(&ITEMS[..], 0), (&ITEMS[..], usize::MAX), (&[][..], 0)] {
-                let mut actual = SegmentedControlWidget::new_with_style(
+                let mut actual = SegmentedControl::new_with_style(
                     SegmentedControlHandle::new(items.iter().copied(), selected),
                     style(appearance, open_bottom),
                 );
-                let mut reference = SegmentedControlWidget::new_with_style(
+                let mut reference = SegmentedControl::new_with_style(
                     SegmentedControlHandle::new(items.iter().copied(), selected),
                     Appearance::Dark.segmented_control_style(),
                 )
@@ -143,7 +143,7 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                     let selected = widget.handle.selected();
                     let update = Widget::<()>::handle_event(
                         widget,
-                        WidgetEvent::PointerPosition {
+                        Event::PointerPosition {
                             position: Point::new(bounds().center_x(), bounds().center_y()),
                         },
                     );
@@ -169,11 +169,9 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                 ] {
                     let key = key(named);
                     let actual_update =
-                        Widget::<()>::handle_event(&mut actual, WidgetEvent::KeyboardInput(&key));
-                    let expected_update = Widget::<()>::handle_event(
-                        &mut reference,
-                        WidgetEvent::KeyboardInput(&key),
-                    );
+                        Widget::<()>::handle_event(&mut actual, Event::KeyboardInput(&key));
+                    let expected_update =
+                        Widget::<()>::handle_event(&mut reference, Event::KeyboardInput(&key));
                     assert_eq!(actual_update.needs_redraw, expected_update.needs_redraw);
                     assert!(actual_update.message.is_none() && expected_update.message.is_none());
                     assert_eq!(
@@ -184,7 +182,7 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                 }
 
                 for widget in [&mut actual, &mut reference] {
-                    Widget::<()>::handle_event(widget, WidgetEvent::CursorLeft);
+                    Widget::<()>::handle_event(widget, Event::CursorLeft);
                     assert!(Widget::<()>::clear_focus(widget));
                 }
 
@@ -207,9 +205,9 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
             let _state = handle.0.borrow_mut();
 
             if explicit {
-                SegmentedControlWidget::new_with_style(retained, style(Appearance::Dark, true))
+                SegmentedControl::new_with_style(retained, style(Appearance::Dark, true))
             } else {
-                SegmentedControlWidget::new_with_style(
+                SegmentedControl::new_with_style(
                     retained,
                     Appearance::Dark.segmented_control_style(),
                 )
@@ -223,7 +221,7 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
         Widget::<()>::focus_first(&mut widget);
         Widget::<()>::handle_event(
             &mut widget,
-            WidgetEvent::PointerPosition {
+            Event::PointerPosition {
                 position: Point::new(bounds().center_x(), bounds().center_y()),
             },
         );
@@ -243,10 +241,8 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
         handle.set_items(["module.changed"]);
         assert_eq!(widget.handle.selected(), 0);
         assert_eq!(widget.handle.items(), ["module.changed"]);
-        let update = Widget::<()>::handle_event(
-            &mut widget,
-            WidgetEvent::PointerPosition { position: cursor },
-        );
+        let update =
+            Widget::<()>::handle_event(&mut widget, Event::PointerPosition { position: cursor });
         assert!(update.needs_redraw && update.message.is_none());
         assert_eq!(widget.hovered_index, Some(0));
         assert_eq!(widget.rect, bounds());

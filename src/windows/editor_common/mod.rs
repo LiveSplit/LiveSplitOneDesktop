@@ -7,9 +7,9 @@
 use livesplit_gui::{
     theme::Appearance,
     widgets::{
-        Align, ButtonData, ButtonWidget, Card, Column, Flexible, HorizontalAlign, IconDefinition,
-        IconElement, Row, ScrollPanel, SegmentedControlHandle, SegmentedControlStyle,
-        SegmentedControlWidget, Widget, dialog_footer,
+        Align, Button, ButtonData, Card, Column, Flexible, HorizontalAlign, IconDefinition,
+        IconElement, Row, ScrollPanel, SegmentedControl, SegmentedControlHandle,
+        SegmentedControlStyle, Widget, dialog_footer,
     },
 };
 
@@ -47,7 +47,7 @@ pub fn editor_tabbed_panel<Message>(
     appearance: Appearance,
 ) -> Column<Message> {
     Column::new()
-        .push(SegmentedControlWidget::new_with_style(
+        .push(SegmentedControl::new_with_style(
             tabs,
             editor_tabs_style(appearance),
         ))
@@ -85,6 +85,6 @@ fn editor_footer<Message: ButtonData + Clone + 'static>(
 fn editor_footer_button<Message: ButtonData + Clone + 'static>(
     action: Message,
     appearance: Appearance,
-) -> ButtonWidget<Message> {
-    ButtonWidget::with_style(action, appearance.dialog_button_style())
+) -> Button<Message> {
+    Button::with_style(action, appearance.dialog_button_style())
 }

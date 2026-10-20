@@ -17,12 +17,11 @@ use crate::{
 };
 use livesplit_gui::{
     WindowKey,
-    text_input::{TextInput, TextInputStyle},
+    text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
-        Align, ButtonData, ButtonWidget, Column, DialogScaffold, Flexible, HorizontalAlign, Row,
-        Spacer, TextBlockWidget, TextInputChrome, TextInputHandle, TextInputWidget, VerticalAlign,
-        WidgetUpdate,
+        Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Row, Spacer,
+        TextBlock, TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign,
     },
     winit::dpi::LogicalSize,
 };
@@ -117,8 +116,8 @@ impl DialogContent for TextPromptContent {
         &self,
         key: WindowKey,
         action: TextPromptDialogAction,
-    ) -> WidgetUpdate<TextPromptCommand> {
-        WidgetUpdate::redraw_with(match action {
+    ) -> Update<TextPromptCommand> {
+        Update::redraw_with(match action {
             TextPromptDialogAction::Confirm(_) => self.submit_command(key),
             TextPromptDialogAction::Cancel(_) => TextPromptCommand::Close(key),
         })
@@ -141,7 +140,7 @@ impl TextInputChrome for TextPromptFieldChrome {
         &self.placeholder
     }
 
-    fn style(&self, _input: &TextInput) -> TextInputStyle {
+    fn style(&self, _input: &TextInputModel) -> TextInputStyle {
         self.style.clone()
     }
 }
@@ -174,20 +173,17 @@ fn text_prompt_dialog_root(
     DialogScaffold::new(
         Column::new()
             .spacing(12.0)
-            .push(TextBlockWidget::new(
-                description,
-                appearance.muted_text_style(),
-            ))
-            .push(TextInputWidget::new(input, popups))
+            .push(TextBlock::new(description, appearance.muted_text_style()))
+            .push(TextInput::new(input, popups))
             .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0)),
         Align::new(
             Row::new()
                 .spacing(12.0)
-                .push(ButtonWidget::with_style(
+                .push(Button::with_style(
                     TextPromptDialogAction::Confirm(confirm_label),
                     appearance.dialog_button_style(),
                 ))
-                .push(ButtonWidget::with_style(
+                .push(Button::with_style(
                     TextPromptDialogAction::Cancel(language),
                     appearance.dialog_button_style(),
                 )),

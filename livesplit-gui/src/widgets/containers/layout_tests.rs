@@ -9,7 +9,7 @@ use crate::{
     FontContext, GuiResult,
     theme::Appearance,
     widgets::{
-        FlexProperties, Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, WrapLayoutStyle,
+        Event, FlexProperties, Measure, Update, Widget, WrapLayoutStyle,
         containers::{
             Column, Row, ScrollViewport, Table, VerticalAlign, Wrap,
             child_measurement::{ChildMeasurement, child_measurements_match},
@@ -52,7 +52,7 @@ fn fixed_scroll_viewport_excludes_the_external_gap_from_its_width() {
 
 #[derive(Clone, Copy)]
 struct Input {
-    size: WidgetMeasure,
+    size: Measure,
     flex: FlexProperties,
     fail: bool,
 }
@@ -67,7 +67,7 @@ impl Probe {
     fn new(index: usize) -> Self {
         Self {
             input: Rc::new(Cell::new(Input {
-                size: WidgetMeasure {
+                size: Measure {
                     width: CHILD_WIDTH,
                     height: CHILD_HEIGHT + HEIGHT_STEP * index as f32,
                 },
@@ -86,22 +86,22 @@ impl Probe {
 }
 
 impl Widget for Probe {
-    fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<()> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _: Event<'_>) -> Update<()> {
+        Update::none()
     }
 
     fn flex_properties(&self) -> FlexProperties {
         self.input.get().flex
     }
 
-    fn measure(&mut self, _: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, _: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let input = self.input.get();
 
         if input.fail {
             return Err(io::Error::other("injected measurement failure").into());
         }
 
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: input.size.width.min(available_width),
             // Reflow at narrow widths makes reuse of the recorded available
             // width significant, rather than merely comparing fixed sizes.

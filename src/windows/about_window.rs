@@ -27,9 +27,8 @@ use livesplit_gui::{
     },
     theme::Appearance,
     widgets::{
-        Align, ButtonData, ButtonWidget, Column, DialogScaffold, HorizontalAlign, LinkWidget, Row,
-        TextBlockStyle, TextBlockWidget, VerticalAlign, Widget, WidgetEvent, WidgetMeasure,
-        WidgetUpdate,
+        Align, Button, ButtonData, Column, DialogScaffold, Event, HorizontalAlign, Link, Measure,
+        Row, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
     },
     winit::dpi::LogicalSize,
 };
@@ -89,12 +88,12 @@ impl DialogContent for AboutContent {
         Some(AboutWindowCommand::Close)
     }
 
-    fn activate(&self, _key: WindowKey, action: AboutAction) -> WidgetUpdate<AboutWindowCommand> {
+    fn activate(&self, _key: WindowKey, action: AboutAction) -> Update<AboutWindowCommand> {
         match action {
-            AboutAction::Close(_) => WidgetUpdate::redraw_with(AboutWindowCommand::Close),
+            AboutAction::Close(_) => Update::redraw_with(AboutWindowCommand::Close),
             AboutAction::OpenRepositoryVersion(_) | AboutAction::OpenRepositorySource(_) => {
                 let _ = open_in_browser(SOURCE_URL);
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
         }
     }
@@ -121,7 +120,7 @@ impl ButtonData for AboutAction {
 fn about_root(language: LanguageHandle, appearance: Appearance) -> DialogScaffold<AboutAction> {
     DialogScaffold::new(
         about_body(&language, appearance),
-        Align::new(Row::new().push(ButtonWidget::with_style(
+        Align::new(Row::new().push(Button::with_style(
             AboutAction::Close(language),
             appearance.dialog_button_style(),
         )))
@@ -146,7 +145,7 @@ fn about_body(
                 .spacing(8.0)
                 .vertical_align(VerticalAlign::Center)
                 .push(LiveSplitLogoWidget::new(45.0))
-                .push(TextBlockWidget::new(
+                .push(TextBlock::new(
                     resolve(Label::MainWindowTitle, lang),
                     TextBlockStyle {
                         bold_hint: true,
@@ -155,7 +154,7 @@ fn about_body(
                 )),
         )
         .push(
-            Align::new(LinkWidget::with_style(
+            Align::new(Link::with_style(
                 AboutAction::OpenRepositoryVersion(language.clone()),
                 {
                     let mut style = appearance.link_style();
@@ -165,7 +164,7 @@ fn about_body(
             ))
             .horizontal(HorizontalAlign::Start),
         )
-        .push(TextBlockWidget::new(
+        .push(TextBlock::new(
             resolve(Label::AboutDescription, lang),
             TextBlockStyle {
                 wrap: true,
@@ -173,7 +172,7 @@ fn about_body(
             },
         ))
         .push(
-            Align::new(LinkWidget::with_style(
+            Align::new(Link::with_style(
                 AboutAction::OpenRepositorySource(language.clone()),
                 {
                     let mut style = appearance.link_style();
@@ -260,12 +259,12 @@ impl LiveSplitLogoWidget {
 }
 
 impl Widget<AboutAction> for LiveSplitLogoWidget {
-    fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<AboutAction> {
-        WidgetUpdate::none()
+    fn handle_event(&mut self, _event: Event<'_>) -> Update<AboutAction> {
+        Update::none()
     }
 
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width: self.width(),
             height: self.height,
         })

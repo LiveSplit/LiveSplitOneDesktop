@@ -20,7 +20,7 @@ use livesplit_gui::{
     FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
     skia_safe::{Color, FontMgr, Rect, surfaces},
     theme::{Appearance, LiveAppearance},
-    widgets::{PopupMenuHandle, Widget, WidgetEvent},
+    widgets::{Event, PopupMenuHandle, Widget},
     winit::cursor::CursorIcon,
 };
 use std::{cell::RefCell, rc::Rc};
@@ -80,12 +80,12 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                 assert!(Rc::ptr_eq(&cell.popup_row, &target));
                 assert!(*target.borrow() == Some(EditorRowTarget::Segment(3)));
                 assert_eq!(cell.rect, bounds);
-                let update = cell.handle_event(WidgetEvent::PointerPosition {
+                let update = cell.handle_event(Event::PointerPosition {
                     position: bounds.center(),
                 });
                 assert!(update.message.is_none());
                 assert_eq!(cell.cursor_icon(), CursorIcon::Pointer);
-                assert!(cell.handle_event(WidgetEvent::CursorLeft).message.is_none());
+                assert!(cell.handle_event(Event::CursorLeft).message.is_none());
                 assert_eq!(cell.cursor_icon(), CursorIcon::Default);
                 assert_eq!(cell.frame_request(), FrameRequest::default());
             }

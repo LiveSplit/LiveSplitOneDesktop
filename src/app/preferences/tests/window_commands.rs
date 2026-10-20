@@ -17,7 +17,7 @@ use livesplit_gui::{
     FontContext,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
     skia_safe::FontMgr,
-    widgets::WidgetUpdate,
+    widgets::Update,
 };
 
 // The common logical test bounds fit each real footer without a native surface.
@@ -93,7 +93,7 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
     let mut app = application(config);
     let saved_language = get_locale_opt(app.config.read(Config::selected_language));
     let saved_theme = app.config.read(Config::selected_theme);
-    app.apply_update(WidgetUpdate::with_message(MainWindowCommand::OpenWindow(
+    app.apply_update(Update::with_message(MainWindowCommand::OpenWindow(
         AuxiliaryWindow::Settings,
     )));
     set_settings_value(
@@ -114,7 +114,7 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
     );
     assert_eq!(app.ui_state.selected_theme, ThemePreference::Light);
 
-    app.apply_update(WidgetUpdate::with_message(
+    app.apply_update(Update::with_message(
         SettingsWindowCommand::OpenMessageDialog {
             title: "fixture.title".into(),
             description: "fixture.description".into(),
@@ -208,9 +208,7 @@ fn about_close_keeps_other_auxiliary_content_open() {
     let mut app = application(Config::default());
 
     for window in [AuxiliaryWindow::About, AuxiliaryWindow::Settings] {
-        app.apply_update(WidgetUpdate::with_message(MainWindowCommand::OpenWindow(
-            window,
-        )));
+        app.apply_update(Update::with_message(MainWindowCommand::OpenWindow(window)));
     }
 
     activate(&mut app, &fonts, ABOUT_WINDOW_KEY, Label::Ok);

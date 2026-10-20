@@ -9,8 +9,7 @@ use crate::windows::settings_table::{
     AppearanceHandle, ColorPickerHandle, Column, DropdownSelectionVisibility, Flexible, ImageId,
     ImageSelectButtonWidget, Label, Lang, Row, SettingBinding, SettingsColor,
     SettingsDeltaGradient, SettingsGradient, SettingsLayoutBackground, SettingsListGradient,
-    SettingsPanelMessages, TextInputWidget, ToggleHandle, ToggleVisibility, ToggleWidget,
-    VerticalAlign,
+    SettingsPanelMessages, TextInput, Toggle, ToggleHandle, ToggleVisibility, VerticalAlign,
     background::{
         DeltaGradientSettingKind, GradientSettingKind, LayoutBackgroundSettingKind,
         ListGradientSettingKind, color_value_from_settings_color,
@@ -202,17 +201,17 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
         .push(font_option_row(
             row,
             tr(Label::Brightness, lang),
-            TextInputWidget::new(control.brightness.clone(), row.popups),
+            TextInput::new(control.brightness.clone(), row.popups),
         ))
         .push(font_option_row(
             row,
             tr(Label::Opacity, lang),
-            TextInputWidget::new(control.opacity.clone(), row.popups),
+            TextInput::new(control.opacity.clone(), row.popups),
         ))
         .push(font_option_row(
             row,
             tr(Label::Blur, lang),
-            TextInputWidget::new(control.blur.clone(), row.popups),
+            TextInput::new(control.blur.clone(), row.popups),
         ));
     let widgets = Column::new().spacing(IMAGE_SECTION_GAP).push(top_row).push(
         DropdownSelectionVisibility::new(
@@ -245,7 +244,7 @@ pub fn build_color_row<Message: Clone + 'static>(
             .spacing(10.0)
             .vertical_align(VerticalAlign::Center)
             .push(
-                ToggleWidget::<Message>::new_with_style(
+                Toggle::<Message>::new_with_style(
                     "",
                     enabled.clone(),
                     row.appearance.toggle_style(),

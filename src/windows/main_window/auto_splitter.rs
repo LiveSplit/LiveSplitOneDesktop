@@ -12,7 +12,7 @@ use crate::{
     windows::{catalog_error_text::catalog_error_text, main_window::MainWindow},
 };
 use livesplit_core::{Lang, Run, auto_splitting};
-use livesplit_gui::widgets::WidgetUpdate;
+use livesplit_gui::widgets::Update;
 use std::{path::PathBuf, sync::Arc};
 
 impl MainWindow {
@@ -144,7 +144,7 @@ impl MainWindow {
         }));
     }
 
-    pub fn on_background_work(&mut self) -> WidgetUpdate<MainWindowCommand> {
+    pub fn on_background_work(&mut self) -> Update<MainWindowCommand> {
         if self
             .catalog_warmup
             .as_mut()
@@ -159,7 +159,7 @@ impl MainWindow {
             .as_mut()
             .and_then(|task| task.take_result())
         else {
-            return WidgetUpdate::none();
+            return Update::none();
         };
 
         self.auto_splitter_load = None;
@@ -180,7 +180,7 @@ impl MainWindow {
                 let (title, description) = load_error_dialog(&error, self.language.get());
                 // Background results use the same owned command boundary as
                 // content events, without waiting for a future menu selection.
-                return WidgetUpdate::redraw_with(MainWindowCommand::OpenMessageDialog {
+                return Update::redraw_with(MainWindowCommand::OpenMessageDialog {
                     title: title.to_owned(),
                     description,
                     kind: MessageDialogKind::Error,
@@ -188,7 +188,7 @@ impl MainWindow {
             }
         }
 
-        WidgetUpdate::redraw()
+        Update::redraw()
     }
 
     pub fn clear_auto_splitter(&mut self) -> Result<(), String> {

@@ -27,9 +27,8 @@ use livesplit_gui::{
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces},
     theme::{Appearance, FONT_SIZE_CONTROL, LiveAppearance},
     widgets::{
-        ButtonData, ButtonWidget, Column, Flexible, Row, TextBlockStyle, TextBlockWidget,
-        TextInputHandle, TextInputWidget, ToggleHandle, ToggleWidget, VerticalAlign, Widget,
-        WidgetSlot,
+        Button, ButtonData, Column, Flexible, Row, Slot, TextBlock, TextBlockStyle, TextInput,
+        TextInputHandle, Toggle, ToggleHandle, VerticalAlign, Widget,
     },
 };
 
@@ -39,7 +38,7 @@ const HEIGHT: i32 = 100;
 type ButtonSnapshot = (String, AccesskitRect, [u8; 4]);
 
 fn snapshot(editor: &SplitsEditorWindow, fonts: &FontContext) -> Vec<ButtonSnapshot> {
-    let mut actions = WidgetSlot::new(editor.auto_splitter.catalog.actions.clone());
+    let mut actions = Slot::new(editor.auto_splitter.catalog.actions.clone());
     let bounds = Rect::from_wh(WIDTH as f32, HEIGHT as f32);
     actions
         .layout(fonts, bounds)
@@ -103,7 +102,7 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
     let mut editor = window_with_appearance(owner.reader());
     editor.auto_splitter.catalog.entry = Some(entry());
     editor.auto_splitter_edit().refresh_catalog(lang);
-    let mut actions = WidgetSlot::new(editor.auto_splitter.catalog.actions.clone());
+    let mut actions = Slot::new(editor.auto_splitter.catalog.actions.clone());
     // Keyboard focus selects the hover fill. Re-establish the same visual state
     // after intentional replacement; status-only refreshes must retain it unaided.
     assert!(actions.focus_first());
@@ -181,8 +180,7 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
     let mut independent = window_with_appearance(other.reader());
     independent.auto_splitter.catalog.entry = Some(entry());
     independent.auto_splitter_edit().refresh_catalog(lang);
-    let mut independent_actions =
-        WidgetSlot::new(independent.auto_splitter.catalog.actions.clone());
+    let mut independent_actions = Slot::new(independent.auto_splitter.catalog.actions.clone());
     assert!(independent_actions.focus_first());
     assert_eq!(snapshot(&independent, &fonts), light);
     drop(owner);
@@ -296,7 +294,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                 editor.auto_splitter_edit().refresh_catalog(lang);
                 layout_content(&mut panel, &fonts);
                 let mut reference = Column::new().spacing(12.0).push(
-                    ToggleWidget::new_with_style(
+                    Toggle::new_with_style(
                         resolve(Label::UseLocalAutoSplitter, lang),
                         ToggleHandle::new(false),
                         captured.toggle_style(),
@@ -305,7 +303,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                 );
 
                 for label in &labels {
-                    reference = reference.push(TextBlockWidget::new(
+                    reference = reference.push(TextBlock::new(
                         *label,
                         TextBlockStyle {
                             wrap: true,
@@ -315,7 +313,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                 }
 
                 if retry {
-                    reference = reference.push(ButtonWidget::with_style(
+                    reference = reference.push(Button::with_style(
                         SplitsEditorCommand::AutoSplitter(
                             AutoSplitterCommand::LoadAutoSplitterCatalog,
                         )
@@ -389,7 +387,7 @@ fn local_reference(
             .spacing(12.0)
             .vertical_align(VerticalAlign::Center)
             .push(
-                Flexible::new(TextInputWidget::new(
+                Flexible::new(TextInput::new(
                     input.clone(),
                     &PopupCommandQueue::new().producer(),
                 ))
@@ -397,7 +395,7 @@ fn local_reference(
                 .shrink(1.0),
             )
             .push(
-                Flexible::new(ButtonWidget::with_style(
+                Flexible::new(Button::with_style(
                     SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitter)
                         .with_language(&editor.language),
                     captured.dialog_button_style(),
@@ -432,7 +430,7 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
             field.input.select_all();
             field.input.insert_text("é🔒中");
         });
-    let mut controls = WidgetSlot::new(editor.auto_splitter.catalog.local_controls.clone());
+    let mut controls = Slot::new(editor.auto_splitter.catalog.local_controls.clone());
     layout_content(&mut controls, &fonts);
     assert!(controls.focus_first());
     editor

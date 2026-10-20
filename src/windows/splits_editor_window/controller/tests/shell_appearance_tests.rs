@@ -23,8 +23,8 @@ use livesplit_gui::{
     skia_safe::{AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces},
     theme::{Appearance, LiveAppearance},
     widgets::{
-        ButtonEnabledHandle, ButtonStyle, ButtonWidget, Column, RenderState,
-        SegmentedControlHandle, Widget, WidgetSlot, WidgetSlotHandle,
+        Button, ButtonEnabledHandle, ButtonStyle, Column, RenderState, SegmentedControlHandle,
+        Slot, SlotHandle, Widget,
     },
 };
 
@@ -74,9 +74,9 @@ pub fn paint(root: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) ->
 /// Draw a slot in its actual root layout without remeasuring or refreshing input.
 /// Its opaque table fill lets callers attribute full-frame changes exactly, rather
 /// than guessing a rectangle or exempting unrelated controls from pixel checks.
-pub fn paint_slot(slot: &WidgetSlotHandle<SplitsEditorAction>, fonts: &FontContext) -> Vec<u8> {
+pub fn paint_slot(slot: &SlotHandle<SplitsEditorAction>, fonts: &FontContext) -> Vec<u8> {
     rasterize(|canvas| {
-        WidgetSlot::new(slot.clone())
+        Slot::new(slot.clone())
             .draw(canvas, fonts, false)
             .expect("the already-laid-out CPU slot draws");
     })
@@ -185,7 +185,7 @@ pub fn assert_button_paint(
             ButtonReference::Stretched(style) => (style, true),
         };
 
-        let mut reference = ButtonWidget::with_style(action, style)
+        let mut reference = Button::with_style(action, style)
             .with_enabled_handle(ButtonEnabledHandle::new(enabled));
 
         if stretched {
@@ -253,9 +253,9 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
     for appearance in [Appearance::Dark, Appearance::Light] {
         let confirm_enabled = ButtonEnabledHandle::new(true);
         let mut root = splits_editor_root(
-            WidgetSlotHandle::new(Column::new()),
-            WidgetSlotHandle::new(Column::new()),
-            WidgetSlotHandle::new(Column::new()),
+            SlotHandle::new(Column::new()),
+            SlotHandle::new(Column::new()),
+            SlotHandle::new(Column::new()),
             SegmentedControlHandle::new([resolve(Label::RealTime, language.get())], 0),
             confirm_enabled.clone(),
             &language.reader(),

@@ -8,8 +8,8 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
     widgets::{
-        ButtonProps, ButtonStyle, ButtonVisualState, IconDefinition, IconStyle, IconWidget, Insets,
-        Widget, WidgetEvent, WidgetMeasure, WidgetUpdate, draw_button, merge_updates,
+        ButtonProps, ButtonStyle, ButtonVisualState, Event, Icon, IconDefinition, IconStyle,
+        Insets, Measure, Update, Widget, draw_button, merge_updates,
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
@@ -187,9 +187,9 @@ impl<Message> CollapsibleSection<Message> {
 }
 
 impl<Message> Widget<Message> for CollapsibleSection<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event.clone() {
-            WidgetEvent::Focused(focused) => {
+            Event::Focused(focused) => {
                 let button_changed = if focused {
                     false
                 } else {
@@ -200,7 +200,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 let content_update = if self.is_expanded() {
                     self.content.handle_event(event)
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 };
 
                 let mut update = merge_updates([header_update, content_update]);
@@ -208,22 +208,21 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 update
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = position;
                 let hover_changed = self.sync_hover(position);
                 let header_update = self.header.handle_event(event.clone());
                 let content_update = if self.is_expanded() {
                     self.content.handle_event(event)
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 };
 
                 let mut update = merge_updates([header_update, content_update]);
                 update.needs_redraw |= hover_changed;
                 update
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
                 let changed = self.hovered || self.pressed;
                 self.hovered = false;
@@ -232,7 +231,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 let content_update = if self.is_expanded() {
                     self.content.handle_event(event)
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 };
 
                 let mut update = merge_updates([header_update, content_update]);
@@ -240,7 +239,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 update
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state,
                 button: MouseButton::Left,
                 ..
@@ -252,7 +251,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                                 self.focus_header(false) || !self.hovered || !self.pressed;
                             self.hovered = true;
                             self.pressed = true;
-                            WidgetUpdate::redraw_if(changed)
+                            Update::redraw_if(changed)
                         }
                         ElementState::Released => {
                             let clicked = self.pressed && self.hovered;
@@ -260,9 +259,9 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                             self.pressed = false;
 
                             if clicked {
-                                WidgetUpdate::redraw_if(self.toggle_expanded() || changed)
+                                Update::redraw_if(self.toggle_expanded() || changed)
                             } else {
-                                WidgetUpdate::redraw_if(changed)
+                                Update::redraw_if(changed)
                             }
                         }
                     }
@@ -270,7 +269,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                     let content_update = if self.is_expanded() {
                         self.content.handle_event(event)
                     } else {
-                        WidgetUpdate::none()
+                        Update::none()
                     };
 
                     let button_changed = if state == ElementState::Pressed {
@@ -286,19 +285,19 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 }
             }
 
-            WidgetEvent::KeyboardInput(input)
+            Event::KeyboardInput(input)
                 if self.focused
                     && input.state == ElementState::Pressed
                     && is_activation_key(input.logical_key.as_ref()) =>
             {
-                WidgetUpdate::redraw_if(self.toggle_expanded())
+                Update::redraw_if(self.toggle_expanded())
             }
             _ => {
                 let header_update = self.header.handle_event(event.clone());
                 let content_update = if self.is_expanded() {
                     self.content.handle_event(event)
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 };
 
                 merge_updates([header_update, content_update])
@@ -342,13 +341,13 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         let Some((&index, rest)) = path.split_first() else {
             return match request.action {
-                Action::Click => WidgetUpdate::redraw_if(self.toggle_expanded()),
-                Action::Focus => WidgetUpdate::redraw_if(self.focus_header(true)),
-                Action::Blur => WidgetUpdate::redraw_if(self.clear_button_focus_state()),
-                _ => WidgetUpdate::none(),
+                Action::Click => Update::redraw_if(self.toggle_expanded()),
+                Action::Focus => Update::redraw_if(self.focus_header(true)),
+                Action::Blur => Update::redraw_if(self.clear_button_focus_state()),
+                _ => Update::none(),
             };
         };
 
@@ -356,7 +355,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             return self.content.handle_accessibility_action(rest, request);
         }
 
-        WidgetUpdate::none()
+        Update::none()
     }
 
     fn has_focus(&self) -> bool {
@@ -427,7 +426,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             .merge(self.content.frame_request())
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let header_height = self.measured_header_height(fonts, available_width)?;
         let content_left = self.content_indent() + self.style.content_padding.left;
         let content = if self.is_expanded() {
@@ -436,10 +435,10 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 (available_width - content_left - self.style.content_padding.right).max(0.0),
             )?
         } else {
-            WidgetMeasure::default()
+            Measure::default()
         };
 
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: available_width.max(0.0),
             height: header_height
                 + if self.is_expanded() {
@@ -522,11 +521,11 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             },
         );
 
-        let mut icon = IconWidget::from_definition(self.indicator_icon())
+        let mut icon = Icon::from_definition(self.indicator_icon())
             .expect("collapsible section disclosure icon should be valid")
             .with_style(self.style.icon_style.clone());
-        <IconWidget as Widget<Message>>::layout(&mut icon, fonts, self.indicator_rect)?;
-        <IconWidget as Widget<Message>>::draw(&mut icon, canvas, fonts, false)?;
+        <Icon as Widget<Message>>::layout(&mut icon, fonts, self.indicator_rect)?;
+        <Icon as Widget<Message>>::draw(&mut icon, canvas, fonts, false)?;
 
         self.header.draw(canvas, fonts, caret_visible)?;
 

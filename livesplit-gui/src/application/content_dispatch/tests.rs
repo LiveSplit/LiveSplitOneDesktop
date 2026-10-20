@@ -98,8 +98,8 @@ impl WindowPresentation for Borrowed<'_> {
     }
 }
 impl Borrowed<'_> {
-    fn update(&mut self) -> WidgetUpdate<Command> {
-        WidgetUpdate {
+    fn update(&mut self) -> Update<Command> {
+        Update {
             needs_redraw: true,
             message: self.content.command.take(),
         }
@@ -108,19 +108,15 @@ impl Borrowed<'_> {
 impl WindowContent for Borrowed<'_> {
     type Command = Command;
 
-    fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<Command> {
+    fn handle_event(&mut self, _: Event<'_>) -> Update<Command> {
         self.update()
     }
 
-    fn popup_result(&mut self, _result: &crate::PopupResult) -> WidgetUpdate<Command> {
+    fn popup_result(&mut self, _result: &crate::PopupResult) -> Update<Command> {
         self.update()
     }
 
-    fn handle_accessibility_action(
-        &mut self,
-        _: &[usize],
-        _: &ActionRequest,
-    ) -> WidgetUpdate<Command> {
+    fn handle_accessibility_action(&mut self, _: &[usize], _: &ActionRequest) -> Update<Command> {
         self.update()
     }
 }
@@ -161,7 +157,7 @@ impl Application for App {
         })
     }
 
-    fn apply_window_update(&mut self, update: WidgetUpdate<Command>) -> bool {
+    fn apply_window_update(&mut self, update: Update<Command>) -> bool {
         assert!(
             !self.borrowed.get(),
             "command effects must run after the content adapter is released"
@@ -205,7 +201,7 @@ const INPUTS: [Input; 3] = [Input::Event, Input::Popup, Input::Accessibility];
 
 fn deliver(app: &mut App, key: WindowKey, input: Input) -> bool {
     match input {
-        Input::Event => dispatch_window_event(app, key, WidgetEvent::Focused(true)),
+        Input::Event => dispatch_window_event(app, key, Event::Focused(true)),
         Input::Popup => dispatch_popup_result(
             app,
             key,

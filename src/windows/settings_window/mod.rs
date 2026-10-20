@@ -31,8 +31,8 @@ use livesplit_gui::{
     skia_safe::{Canvas, Rect},
     theme::AppearanceHandle,
     widgets::{
-        ButtonData, Column, DropdownHandle, RenderState, ToggleHandle, Widget, WidgetEvent,
-        WidgetSlotHandle, WidgetUpdate,
+        ButtonData, Column, DropdownHandle, Event, RenderState, SlotHandle, ToggleHandle, Update,
+        Widget,
     },
     winit::{
         cursor::CursorIcon,
@@ -85,7 +85,7 @@ pub struct SettingsWindow {
     general_hardware_acceleration: ToggleHandle,
     the_run: the_run::Controls,
     startup_hardware_acceleration: bool,
-    settings_panel: WidgetSlotHandle<SettingsWindowAction>,
+    settings_panel: SlotHandle<SettingsWindowAction>,
     setting_bindings: Vec<SettingBinding>,
     modifiers: ModifiersState,
     // Root chrome captures this input at construction; custom hotkey buttons
@@ -124,7 +124,7 @@ impl SettingsWindow {
         let general_always_on_top = ToggleHandle::new(always_on_top);
         let general_save_on_reset = ToggleHandle::new(save_on_reset);
         let general_hardware_acceleration = ToggleHandle::new(hardware_acceleration);
-        let settings_panel = WidgetSlotHandle::new(Column::new());
+        let settings_panel = SlotHandle::new(Column::new());
         let root = settings_window_root(lang, settings_panel.clone(), theme.appearance.get());
 
         let mut window = Self {
@@ -281,7 +281,7 @@ impl SettingsWindow {
         &mut self,
         needs_redraw: bool,
         image_error: Option<String>,
-    ) -> WidgetUpdate<SettingsWindowCommand> {
+    ) -> Update<SettingsWindowCommand> {
         let language_changed = self.sync_language_preview();
         let preview_theme = self.sync_theme_preview();
         let changed = self.sync_settings_from_controls().unwrap_or(true);
@@ -306,35 +306,32 @@ impl SettingsWindow {
         let integration_changed = self.the_run.sync_visibility(self.effective_language());
         let redraw = needs_redraw || changed || language_changed || integration_changed;
 
-        WidgetUpdate {
+        Update {
             needs_redraw: redraw,
             message,
         }
     }
 
-    fn event_can_change_controls(event: &WidgetEvent<'_>) -> bool {
+    fn event_can_change_controls(event: &Event<'_>) -> bool {
         matches!(
             event,
-            WidgetEvent::PopupResult(_)
-                | WidgetEvent::KeyboardInput(_)
-                | WidgetEvent::Ime(_)
-                | WidgetEvent::MouseInput { .. }
-                | WidgetEvent::MouseWheel(_)
+            Event::PopupResult(_)
+                | Event::KeyboardInput(_)
+                | Event::Ime(_)
+                | Event::MouseInput { .. }
+                | Event::MouseWheel(_)
         )
     }
 
-    fn handle_action(
-        &mut self,
-        action: SettingsWindowAction,
-    ) -> WidgetUpdate<SettingsWindowCommand> {
+    fn handle_action(&mut self, action: SettingsWindowAction) -> Update<SettingsWindowCommand> {
         match action {
             SettingsWindowAction::ImageError { description, .. } => {
                 self.apply_control_updates(true, Some(description))
             }
             SettingsWindowAction::OpenTheRunSetup(_) => {
                 match browser::open("https://therun.gg/livesplit") {
-                    Ok(()) => WidgetUpdate::none(),
-                    Err(_) => WidgetUpdate::redraw_with(SettingsWindowCommand::OpenMessageDialog {
+                    Ok(()) => Update::none(),
+                    Err(_) => Update::redraw_with(SettingsWindowCommand::OpenMessageDialog {
                         title: resolve(Label::TheRunGgIntegration, self.effective_language())
                             .to_owned(),
                         description: resolve(Label::TheRunGgSetupFailed, self.effective_language())
@@ -345,13 +342,13 @@ impl SettingsWindow {
             }
             SettingsWindowAction::ApplySettingsControls(_) => {
                 match self.sync_settings_from_controls() {
-                    Ok(changed) => WidgetUpdate::redraw_if(changed),
-                    Err(SettingsSyncError::HotkeyAlreadyInUse) => WidgetUpdate::redraw(),
+                    Ok(changed) => Update::redraw_if(changed),
+                    Err(SettingsSyncError::HotkeyAlreadyInUse) => Update::redraw(),
                 }
             }
             SettingsWindowAction::ConfirmClose(_) => {
                 if self.has_invalid_settings_input() {
-                    return WidgetUpdate::redraw_with(SettingsWindowCommand::OpenMessageDialog {
+                    return Update::redraw_with(SettingsWindowCommand::OpenMessageDialog {
                         title: resolve(Label::InvalidHotkeyTitle, self.effective_language())
                             .to_owned(),
                         description: resolve(
@@ -366,24 +363,19 @@ impl SettingsWindow {
                 let changed = match self.sync_settings_from_controls() {
                     Ok(changed) => changed,
                     Err(SettingsSyncError::HotkeyAlreadyInUse) => {
-                        return WidgetUpdate::redraw_with(
-                            SettingsWindowCommand::OpenMessageDialog {
-                                title: resolve(
-                                    Label::InvalidHotkeyTitle,
-                                    self.effective_language(),
-                                )
+                        return Update::redraw_with(SettingsWindowCommand::OpenMessageDialog {
+                            title: resolve(Label::InvalidHotkeyTitle, self.effective_language())
                                 .to_owned(),
-                                description: resolve(
-                                    Label::HotkeyAlreadyInUseDescription,
-                                    self.effective_language(),
-                                )
-                                .to_owned(),
-                                kind: MessageDialogKind::Error,
-                            },
-                        );
+                            description: resolve(
+                                Label::HotkeyAlreadyInUseDescription,
+                                self.effective_language(),
+                            )
+                            .to_owned(),
+                            kind: MessageDialogKind::Error,
+                        });
                     }
                 };
-                WidgetUpdate {
+                Update {
                     needs_redraw: changed,
                     message: Some(SettingsWindowCommand::ApplySettings {
                         hotkeys: self.hotkeys,
@@ -401,7 +393,7 @@ impl SettingsWindow {
             }
             SettingsWindowAction::CancelClose(_) => {
                 self.preview_language = self.original_language;
-                WidgetUpdate::redraw_with(SettingsWindowCommand::Close)
+                Update::redraw_with(SettingsWindowCommand::Close)
             }
         }
     }
@@ -482,13 +474,13 @@ impl livesplit_gui::WindowPresentation for SettingsWindow {
 impl WindowWidget for SettingsWindow {
     type Command = SettingsWindowCommand;
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SettingsWindowCommand> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<SettingsWindowCommand> {
         match &event {
-            WidgetEvent::ModifiersChanged(modifiers) => {
+            Event::ModifiersChanged(modifiers) => {
                 self.modifiers = *modifiers;
             }
 
-            WidgetEvent::KeyboardInput(key_event)
+            Event::KeyboardInput(key_event)
                 if self
                     .setting_bindings
                     .iter()
@@ -498,7 +490,7 @@ impl WindowWidget for SettingsWindow {
                     .setting_bindings
                     .iter()
                     .any(|binding| binding.record_hotkey_input(key_event, self.modifiers));
-                return WidgetUpdate::redraw_if(changed);
+                return Update::redraw_if(changed);
             }
             _ => {}
         }
@@ -513,7 +505,7 @@ impl WindowWidget for SettingsWindow {
         if event_can_change_controls {
             self.apply_control_updates(update.needs_redraw, None)
         } else {
-            WidgetUpdate {
+            Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
             }
@@ -524,7 +516,7 @@ impl WindowWidget for SettingsWindow {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<SettingsWindowCommand> {
+    ) -> Update<SettingsWindowCommand> {
         let update = self.root.handle_accessibility_action(path, request);
 
         if let Some(action) = update.message {

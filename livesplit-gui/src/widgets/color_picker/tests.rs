@@ -19,28 +19,22 @@ fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
     let original = ColorValue::from_rgb8(20, 40, 80);
     let replacement = ColorValue::from_rgb8(80, 40, 20);
     let handle = ColorPickerHandle::new(original);
-    let mut widget = ColorPickerWidget::new_with_style(
+    let mut widget = ColorPicker::new_with_style(
         handle.clone(),
         "fixture.color",
         Appearance::Dark.color_picker_style(),
         &queue.producer(),
     );
     let unrelated = PopupResult::new(PopupSourceId::new(), PopupValue::Color(replacement));
-    assert!(
-        !Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&unrelated)).needs_redraw
-    );
+    assert!(!Widget::<()>::handle_event(&mut widget, Event::PopupResult(&unrelated)).needs_redraw);
     assert_eq!(handle.get(), original);
     let result = PopupResult::new(
         widget.popup_source_id.clone(),
         PopupValue::Color(replacement),
     );
-    assert!(
-        Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&result)).needs_redraw
-    );
+    assert!(Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result)).needs_redraw);
     assert_eq!(handle.get(), replacement);
-    assert!(
-        !Widget::<()>::handle_event(&mut widget, WidgetEvent::PopupResult(&result)).needs_redraw
-    );
+    assert!(!Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result)).needs_redraw);
 }
 
 // Bounded logical viewport and fractional button metrics expose snapping, border
@@ -71,7 +65,7 @@ fn style(appearance: Appearance) -> ColorPickerStyle {
     style
 }
 
-fn paint(widget: &mut ColorPickerWidget, fonts: &FontContext) -> Vec<u8> {
+fn paint(widget: &mut ColorPicker, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded picker CPU surface allocates");
     surface.canvas().clear(Color::TRANSPARENT);
@@ -91,7 +85,7 @@ fn paint(widget: &mut ColorPickerWidget, fonts: &FontContext) -> Vec<u8> {
     pixels
 }
 
-fn tree(widget: &ColorPickerWidget) -> accesskit::TreeUpdate {
+fn tree(widget: &ColorPicker) -> accesskit::TreeUpdate {
     let mut builder =
         AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
     let mut nodes = Vec::new();
@@ -99,11 +93,7 @@ fn tree(widget: &ColorPickerWidget) -> accesskit::TreeUpdate {
     builder.finish(nodes).into_parts().0
 }
 
-fn assert_same(
-    actual: &mut ColorPickerWidget,
-    reference: &mut ColorPickerWidget,
-    fonts: &FontContext,
-) {
+fn assert_same(actual: &mut ColorPicker, reference: &mut ColorPicker, fonts: &FontContext) {
     assert!(
         paint(actual, fonts) == paint(reference, fonts),
         "picker paint matches the fluent replacement path"
@@ -154,13 +144,13 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
             ColorValue::new(0.2, 0.4, 0.8, 0.0),
             ColorValue::new(-0.5, 1.5, 0.2, 1.2),
         ] {
-            let mut actual = ColorPickerWidget::new_with_style(
+            let mut actual = ColorPicker::new_with_style(
                 ColorPickerHandle::new(color),
                 "module.色",
                 style(appearance),
                 &PopupCommandQueue::new().producer(),
             );
-            let mut reference = ColorPickerWidget::new_with_style(
+            let mut reference = ColorPicker::new_with_style(
                 ColorPickerHandle::new(color),
                 "module.色",
                 Appearance::Dark.color_picker_style(),
@@ -189,7 +179,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
             for widget in [&mut actual, &mut reference] {
                 let update = Widget::<()>::handle_event(
                     widget,
-                    WidgetEvent::PointerPosition {
+                    Event::PointerPosition {
                         position: bounds().center(),
                     },
                 );
@@ -236,7 +226,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                     },
                 );
                 assert!(update.needs_redraw && update.message.is_none());
-                Widget::<()>::handle_event(widget, WidgetEvent::CursorLeft);
+                Widget::<()>::handle_event(widget, Event::CursorLeft);
             }
 
             assert_same(&mut actual, &mut reference, &fonts);
@@ -272,7 +262,7 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
             text: "module.converted",
         };
 
-        let widget = ColorPickerWidget::new_with_style(
+        let widget = ColorPicker::new_with_style(
             handle.clone(),
             label,
             style(appearance),
@@ -304,14 +294,14 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
             let _state = handle.0.borrow_mut();
 
             if explicit {
-                ColorPickerWidget::new_with_style(
+                ColorPicker::new_with_style(
                     retained,
                     "module.label",
                     style(Appearance::Dark),
                     &PopupCommandQueue::new().producer(),
                 )
             } else {
-                ColorPickerWidget::new_with_style(
+                ColorPicker::new_with_style(
                     retained,
                     "module.label",
                     Appearance::Dark.color_picker_style(),
@@ -325,7 +315,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
         Widget::<()>::focus_first(&mut widget);
         Widget::<()>::handle_event(
             &mut widget,
-            WidgetEvent::PointerPosition {
+            Event::PointerPosition {
                 position: bounds().center(),
             },
         );

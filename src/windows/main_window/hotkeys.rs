@@ -11,7 +11,7 @@ use crate::{
     windows::main_window::MainWindow,
 };
 use livesplit_core::{event::CommandSink, hotkey::Hotkey};
-use livesplit_gui::{widgets::WidgetUpdate, winit::event::KeyEvent};
+use livesplit_gui::{widgets::Update, winit::event::KeyEvent};
 
 impl MainWindow {
     pub fn set_focus_state(&mut self, focused: bool) {
@@ -29,12 +29,9 @@ impl MainWindow {
         )
     }
 
-    pub fn handle_focused_timer_hotkey(
-        &mut self,
-        event: &KeyEvent,
-    ) -> WidgetUpdate<MainWindowCommand> {
+    pub fn handle_focused_timer_hotkey(&mut self, event: &KeyEvent) -> Update<MainWindowCommand> {
         let Some(hotkey) = self.focused_hotkey(event) else {
-            return WidgetUpdate::none();
+            return Update::none();
         };
 
         let config = self
@@ -62,10 +59,10 @@ impl MainWindow {
         } else if config.toggle_timing_method == Some(hotkey) {
             drop(self.command_sink.toggle_timing_method());
         } else {
-            return WidgetUpdate::none();
+            return Update::none();
         }
 
-        WidgetUpdate::redraw()
+        Update::redraw()
     }
 
     pub fn apply_hotkey_config(

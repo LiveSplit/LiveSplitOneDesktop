@@ -39,7 +39,7 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     command_modifier_active,
     skia_safe::{Canvas, Rect},
-    widgets::{RenderState, Widget, WidgetEvent, WidgetUpdate},
+    widgets::{Event, RenderState, Update, Widget},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
@@ -62,14 +62,14 @@ impl SplitsEditorWindow {
     fn apply_popup_result(
         &mut self,
         result: &livesplit_gui::PopupResult,
-    ) -> Option<WidgetUpdate<SplitsEditorWindowCommand>> {
+    ) -> Option<Update<SplitsEditorWindowCommand>> {
         if let Some(action) = self.metadata.icon_action(result) {
             let update = match action {
-                GameIconMenuAction::SetIcon => WidgetUpdate::redraw_if(self.choose_game_icon()),
+                GameIconMenuAction::SetIcon => Update::redraw_if(self.choose_game_icon()),
                 GameIconMenuAction::RemoveIcon => {
                     self.editor.remove_game_icon();
                     self.rebuild_root();
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 }
             };
 
@@ -79,11 +79,11 @@ impl SplitsEditorWindow {
         if let Some((action, row_index)) = self.segments.icon_action(result) {
             let update = match action {
                 SegmentIconMenuAction::SetIcon => {
-                    WidgetUpdate::redraw_if(self.choose_segment_icon(row_index))
+                    Update::redraw_if(self.choose_segment_icon(row_index))
                 }
                 SegmentIconMenuAction::RemoveIcon => {
                     self.remove_segment_icon(row_index);
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 }
             };
 
@@ -93,7 +93,7 @@ impl SplitsEditorWindow {
         if let Some(action) = self.comparisons.menu_action(result) {
             let update = match action {
                 ComparisonsMenuAction::Add => {
-                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                    Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
                         config: comparison_name_prompt_config(
                             Label::AddComparison,
                             Label::AddComparisonPrompt,
@@ -113,7 +113,7 @@ impl SplitsEditorWindow {
                         .comparison_import_update(result, self.language.get())
                 }
                 ComparisonsMenuAction::GenerateGoal => {
-                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                    Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
                         config: TextPromptDialogConfig {
                             title: self.resolve(Label::GenerateGoalComparison).to_owned(),
                             description: self
@@ -128,7 +128,7 @@ impl SplitsEditorWindow {
                     })
                 }
                 ComparisonsMenuAction::Copy => {
-                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                    Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
                         config: comparison_name_prompt_config(
                             Label::CopyComparison,
                             Label::CopyComparisonPrompt,
@@ -148,14 +148,14 @@ impl SplitsEditorWindow {
             let update = match action {
                 CleaningMenuAction::ClearOnlyHistory => {
                     self.clear_history();
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 }
                 CleaningMenuAction::ClearAllTimes => {
                     self.clear_times();
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 }
                 CleaningMenuAction::CleanSumOfBest => {
-                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::BeginSumOfBestCleaning)
+                    Update::redraw_with(SplitsEditorWindowCommand::BeginSumOfBestCleaning)
                 }
             };
 
@@ -165,7 +165,7 @@ impl SplitsEditorWindow {
         if let Some((action, comparison_name)) = self.comparisons.header_action(result) {
             let update = match action {
                 ComparisonHeaderMenuAction::Rename => {
-                    WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                    Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
                         config: TextPromptDialogConfig {
                             title: self.resolve(Label::RenameComparison).to_owned(),
                             description: format!(
@@ -183,12 +183,12 @@ impl SplitsEditorWindow {
                     })
                 }
                 ComparisonHeaderMenuAction::Copy => {
-                    WidgetUpdate::redraw_if(self.copy_custom_comparison(&comparison_name))
+                    Update::redraw_if(self.copy_custom_comparison(&comparison_name))
                 }
                 ComparisonHeaderMenuAction::Remove => {
                     self.editor.remove_comparison(&comparison_name);
                     self.rebuild_root();
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 }
             };
 
@@ -323,10 +323,7 @@ impl SplitsEditorWindow {
         result
     }
 
-    fn handle_action(
-        &mut self,
-        action: SplitsEditorCommand,
-    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+    fn handle_action(&mut self, action: SplitsEditorCommand) -> Update<SplitsEditorWindowCommand> {
         // Blur may have queued a draft immediately before an action. Commit it
         // while its canonical row still exists, before selection or movement.
         self.segments_edit().commit_segment_drafts();
@@ -338,19 +335,19 @@ impl SplitsEditorWindow {
             SplitsEditorCommand::Variables(command) => self.handle_variables_command(command),
             SplitsEditorCommand::ConfirmClose => {
                 if !self.auto_splitter.catalog.confirm_enabled.get() {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 let mut run = self.editor.run().clone();
                 self.auto_splitter_edit()
                     .apply_auto_splitter_settings_to_run(&mut run);
-                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::Apply {
+                Update::redraw_with(SplitsEditorWindowCommand::Apply {
                     run: Box::new(run),
                     auto_splitter_path: self.auto_splitter_edit().selected_auto_splitter_path(),
                 })
             }
             SplitsEditorCommand::CancelClose => {
-                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::Cancel)
+                Update::redraw_with(SplitsEditorWindowCommand::Cancel)
             }
         }
     }
@@ -358,7 +355,7 @@ impl SplitsEditorWindow {
     fn handle_segments_command(
         &mut self,
         action: SegmentCommand,
-    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+    ) -> Update<SplitsEditorWindowCommand> {
         match action {
             SegmentCommand::SelectGroup(index)
             | SegmentCommand::ToggleGroup(index)
@@ -374,7 +371,7 @@ impl SplitsEditorWindow {
                 let state = self.editor_state();
                 self.segments_edit()
                     .sync_selection_state_from_editor(&state);
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::CreateGroup => {
                 if self
@@ -385,70 +382,70 @@ impl SplitsEditorWindow {
                     self.rebuild_root();
                 }
 
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::RemoveGroup => {
                 if self.editor.remove_selected_segment_groups().is_ok() {
                     self.rebuild_root();
                 }
 
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::SelectSegment(index) => {
                 self.editor.select_only(index);
                 let state = self.editor_state();
                 self.segments_edit()
                     .sync_selection_state_from_editor(&state);
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::SelectSegmentAdditionally(index) => {
                 self.editor.select_additionally(index);
                 let state = self.editor_state();
                 self.segments_edit()
                     .sync_selection_state_from_editor(&state);
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::SelectSegmentRange(index) => {
                 self.editor.select_range(index);
                 let state = self.editor_state();
                 self.segments_edit()
                     .sync_selection_state_from_editor(&state);
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::UnselectSegment(index) => {
                 self.editor.unselect(index);
                 let state = self.editor_state();
                 self.segments_edit()
                     .sync_selection_state_from_editor(&state);
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::ChooseSegmentIcon(index) => {
-                WidgetUpdate::redraw_if(self.choose_segment_icon(index))
+                Update::redraw_if(self.choose_segment_icon(index))
             }
             SegmentCommand::InsertSegmentAbove => {
                 self.editor.insert_segment_above();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::InsertSegmentBelow => {
                 self.editor.insert_segment_below();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::RemoveSegments => {
                 self.editor.remove_segments();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::MoveSegmentsUp => {
                 self.editor.move_segments_up();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             SegmentCommand::MoveSegmentsDown => {
                 self.editor.move_segments_down();
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
         }
     }
@@ -456,7 +453,7 @@ impl SplitsEditorWindow {
     fn handle_autosplitter_command(
         &mut self,
         action: AutoSplitterCommand,
-    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+    ) -> Update<SplitsEditorWindowCommand> {
         match action {
             AutoSplitterCommand::ChooseAutoSplitter => {
                 let changed = self.auto_splitter_edit().choose_auto_splitter();
@@ -469,7 +466,7 @@ impl SplitsEditorWindow {
                     self.auto_splitter.auto_splitter_path_edit_deadline = None;
                     self.auto_splitter_edit()
                         .refresh_auto_splitter_settings_panel();
-                    return WidgetUpdate::redraw_with(
+                    return Update::redraw_with(
                         SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
                             auto_splitter_path: self
                                 .auto_splitter_edit()
@@ -478,29 +475,29 @@ impl SplitsEditorWindow {
                     );
                 }
 
-                WidgetUpdate::redraw_if(changed || selection_changed)
+                Update::redraw_if(changed || selection_changed)
             }
             AutoSplitterCommand::LoadAutoSplitterCatalog => {
                 self.auto_splitter_edit().load_auto_splitter_catalog();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             AutoSplitterCommand::DeactivateAutoSplitter => {
                 self.auto_splitter_edit().deactivate_auto_splitter();
-                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
+                Update::redraw_with(SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
                     auto_splitter_path: None,
                 })
             }
             AutoSplitterCommand::AutoSplitterWebsite => {
                 self.auto_splitter_edit().open_auto_splitter_website();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             AutoSplitterCommand::DownloadAutoSplitter => {
                 self.auto_splitter_edit().download_auto_splitter();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             AutoSplitterCommand::CancelAutoSplitterDownload => {
                 self.auto_splitter_edit().cancel_auto_splitter_download();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
             AutoSplitterCommand::ChooseAutoSplitterSettingFile(key) => {
                 let changed = self
@@ -513,9 +510,9 @@ impl SplitsEditorWindow {
                     false
                 };
 
-                WidgetUpdate::redraw_if(changed || settings_changed)
+                Update::redraw_if(changed || settings_changed)
             }
-            AutoSplitterCommand::ResetAutoSplitterSettings => WidgetUpdate::redraw_if(
+            AutoSplitterCommand::ResetAutoSplitterSettings => Update::redraw_if(
                 self.auto_splitter_edit()
                     .reset_active_auto_splitter_settings(),
             ),
@@ -525,7 +522,7 @@ impl SplitsEditorWindow {
     fn handle_comparisons_command(
         &mut self,
         action: ComparisonsCommand,
-    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+    ) -> Update<SplitsEditorWindowCommand> {
         match action {
             ComparisonsCommand::MoveComparison(source_index, target_index) => {
                 if self
@@ -534,13 +531,13 @@ impl SplitsEditorWindow {
                     .is_ok()
                 {
                     self.rebuild_root();
-                    WidgetUpdate::redraw()
+                    Update::redraw()
                 } else {
-                    WidgetUpdate::none()
+                    Update::none()
                 }
             }
             ComparisonsCommand::OpenComparisonsMenu | ComparisonsCommand::OpenCleaningMenu => {
-                WidgetUpdate::none()
+                Update::none()
             }
         }
     }
@@ -548,17 +545,17 @@ impl SplitsEditorWindow {
     fn handle_variables_command(
         &mut self,
         action: VariablesCommand,
-    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+    ) -> Update<SplitsEditorWindowCommand> {
         match action {
             VariablesCommand::OpenAddVariablePrompt => {
-                WidgetUpdate::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
+                Update::redraw_with(SplitsEditorWindowCommand::OpenTextPromptDialog {
                     config: custom_variable_prompt_config(self.language.get()),
                 })
             }
             VariablesCommand::RemoveCustomVariable(name) => {
                 self.editor.remove_custom_variable(&name);
                 self.rebuild_root();
-                WidgetUpdate::redraw()
+                Update::redraw()
             }
         }
     }
@@ -713,34 +710,34 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
 impl WindowWidget for SplitsEditorWindow {
     type Command = SplitsEditorWindowCommand;
 
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorWindowCommand> {
-        if let WidgetEvent::PopupResult(result) = &event
+    fn handle_event(&mut self, event: Event<'_>) -> Update<SplitsEditorWindowCommand> {
+        if let Event::PopupResult(result) = &event
             && let Some(update) = self.apply_popup_result(result)
         {
             return update;
         }
 
         let frame_now = match &event {
-            WidgetEvent::Frame { now, .. } => Some(*now),
+            Event::Frame { now, .. } => Some(*now),
             _ => None,
         };
 
-        if let WidgetEvent::ModifiersChanged(modifiers) = &event {
+        if let Event::ModifiersChanged(modifiers) = &event {
             self.shell.modifiers = *modifiers;
         }
 
         let should_sync_editor = matches!(
             &event,
-            WidgetEvent::PopupResult(_)
-                | WidgetEvent::MouseInput { .. }
-                | WidgetEvent::KeyboardInput(_)
-                | WidgetEvent::Ime(_)
-                | WidgetEvent::Focused(_)
+            Event::PopupResult(_)
+                | Event::MouseInput { .. }
+                | Event::KeyboardInput(_)
+                | Event::Ime(_)
+                | Event::Focused(_)
         );
 
         if matches!(
             event,
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 ..
@@ -782,7 +779,7 @@ impl WindowWidget for SplitsEditorWindow {
             let auto_splitter_path_command = self
                 .auto_splitter_edit()
                 .auto_splitter_path_edit_command(now);
-            return WidgetUpdate {
+            return Update {
                 needs_redraw: update.needs_redraw
                     || self
                         .auto_splitter_edit()
@@ -792,13 +789,13 @@ impl WindowWidget for SplitsEditorWindow {
         }
 
         if !should_sync_editor {
-            return WidgetUpdate {
+            return Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
             };
         }
 
-        self.apply_non_action_update(WidgetUpdate {
+        self.apply_non_action_update(Update {
             needs_redraw: update.needs_redraw,
             message: None,
         })
@@ -808,14 +805,14 @@ impl WindowWidget for SplitsEditorWindow {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<SplitsEditorWindowCommand> {
+    ) -> Update<SplitsEditorWindowCommand> {
         let update = self.shell.root.handle_accessibility_action(path, request);
 
         if let Some(action) = update.message {
             return self.handle_action(action.command);
         }
 
-        self.apply_non_action_update(WidgetUpdate {
+        self.apply_non_action_update(Update {
             needs_redraw: update.needs_redraw,
             message: None,
         })

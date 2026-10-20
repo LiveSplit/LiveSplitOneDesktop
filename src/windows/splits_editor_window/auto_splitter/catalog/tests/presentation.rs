@@ -23,7 +23,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityBuilder, FontContext,
     skia_safe::{FontMgr, Rect},
-    widgets::{Widget, WidgetSlot},
+    widgets::{Slot, Widget},
 };
 use std::path::PathBuf;
 
@@ -126,8 +126,8 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
             field.input.insert_text(DRAFT);
         });
     editor.auto_splitter_edit().refresh_catalog(Lang::English);
-    let mut controls = WidgetSlot::new(editor.auto_splitter.catalog.local_controls.clone());
-    let mut actions = WidgetSlot::new(editor.auto_splitter.catalog.actions.clone());
+    let mut controls = Slot::new(editor.auto_splitter.catalog.local_controls.clone());
+    let mut actions = Slot::new(editor.auto_splitter.catalog.actions.clone());
     assert!(controls.focus_first());
     assert!(actions.focus_first());
 

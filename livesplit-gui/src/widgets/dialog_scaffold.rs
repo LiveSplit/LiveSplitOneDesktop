@@ -7,8 +7,8 @@
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
-        Card, CardStyle, Column, FlexProperties, Flexible, PanelStyle, ScrollPanel, Widget,
-        WidgetEvent, WidgetMeasure, WidgetSlot, WidgetSlotHandle, WidgetUpdate,
+        Card, CardStyle, Column, Event, FlexProperties, Flexible, Measure, PanelStyle, ScrollPanel,
+        Slot, SlotHandle, Update, Widget,
     },
 };
 use accesskit::{ActionRequest, NodeId};
@@ -20,7 +20,7 @@ use winit::{
 };
 
 pub struct DialogScaffold<Message> {
-    footer: WidgetSlotHandle<Message>,
+    footer: SlotHandle<Message>,
     root: Column<Message>,
 }
 
@@ -34,7 +34,7 @@ impl<Message: 'static> DialogScaffold<Message> {
         scroll_style: PanelStyle,
         footer_style: CardStyle,
     ) -> Self {
-        let footer = WidgetSlotHandle::new(footer);
+        let footer = SlotHandle::new(footer);
         Self {
             footer: footer.clone(),
             root: Column::new()
@@ -44,7 +44,7 @@ impl<Message: 'static> DialogScaffold<Message> {
                         .shrink(1.0)
                         .min_height(0.0),
                 )
-                .push(dialog_footer(WidgetSlot::new(footer), footer_style)),
+                .push(dialog_footer(Slot::new(footer), footer_style)),
         }
     }
 
@@ -62,8 +62,8 @@ pub fn dialog_footer<Message>(
 }
 
 impl<Message> Widget<Message> for DialogScaffold<Message> {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
-        if let WidgetEvent::KeyboardInput(key_event) = &event
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        if let Event::KeyboardInput(key_event) = &event
             && key_event.state == ElementState::Pressed
             && self.footer.has_focus()
         {
@@ -78,14 +78,14 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
             };
 
             if handled {
-                return WidgetUpdate::redraw();
+                return Update::redraw();
             }
 
             if matches!(
                 key_event.logical_key.as_ref(),
                 Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight)
             ) {
-                return WidgetUpdate::none();
+                return Update::none();
             }
         }
 
@@ -109,7 +109,7 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
         &mut self,
         path: &[usize],
         request: &ActionRequest,
-    ) -> WidgetUpdate<Message> {
+    ) -> Update<Message> {
         self.root.handle_accessibility_action(path, request)
     }
 
@@ -141,7 +141,7 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
         self.root.frame_request()
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         self.root.measure(fonts, available_width)
     }
 

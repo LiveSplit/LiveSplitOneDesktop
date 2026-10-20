@@ -121,32 +121,29 @@ impl HotkeyButtonWidget {
 }
 
 impl<Message> Widget<Message> for HotkeyButtonWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::Focused(false) => {
-                WidgetUpdate::redraw_if(self.handle.set_recording(false))
-            }
-            WidgetEvent::ModifiersChanged(modifiers) => {
+            Event::Focused(false) => Update::redraw_if(self.handle.set_recording(false)),
+            Event::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers;
-                WidgetUpdate::none()
+                Update::none()
             }
 
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 // Pointer coordinates are needed for clicks, but only entering
                 // or leaving the hover state changes the pixels. Repainting on
                 // every move redraws the whole scroll panel at mouse poll rate.
                 let was_hovered = self.contains(self.cursor_position);
                 self.cursor_position = position;
-                WidgetUpdate::redraw_if(was_hovered != self.contains(position))
+                Update::redraw_if(was_hovered != self.contains(position))
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 let was_hovered = self.contains(self.cursor_position);
                 self.cursor_position = Point::new(-1.0, -1.0);
-                WidgetUpdate::redraw_if(was_hovered)
+                Update::redraw_if(was_hovered)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 position,
@@ -157,35 +154,35 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
                 }
 
                 if self.handle.recording() {
-                    return WidgetUpdate::redraw_if(
+                    return Update::redraw_if(
                         !self.contains(self.cursor_position) && self.handle.set_recording(false),
                     );
                 }
 
                 if self.contains(self.cursor_position) {
-                    return WidgetUpdate::redraw_if(self.handle.set_recording(true));
+                    return Update::redraw_if(self.handle.set_recording(true));
                 }
 
-                WidgetUpdate::none()
+                Update::none()
             }
-            WidgetEvent::KeyboardInput(event) => {
+            Event::KeyboardInput(event) => {
                 if !self.handle.recording() {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 if matches!(event.logical_key, Key::Named(NamedKey::Escape))
                     && event.state == ElementState::Pressed
                     && !event.repeat
                 {
-                    return WidgetUpdate::redraw_if(self.handle.set_recording(false));
+                    return Update::redraw_if(self.handle.set_recording(false));
                 }
 
-                WidgetUpdate::redraw_if(
+                Update::redraw_if(
                     hotkey_from_key_event(event, self.modifiers)
                         .is_some_and(|hotkey| self.handle.set_value(Some(hotkey))),
                 )
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
@@ -197,11 +194,11 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
         self.handle.set_recording(false)
     }
 
-    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
+    fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let style = self.button_style();
         let label = self.button_label();
         let button = measure_button(fonts, &style, &label);
-        Ok(WidgetMeasure {
+        Ok(Measure {
             width: button.width.min(available_width.max(button.width)),
             height: button.height,
         })
@@ -283,21 +280,20 @@ impl HotkeyClearWidget {
 }
 
 impl<Message> Widget<Message> for HotkeyClearWidget {
-    fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Message> {
+    fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            WidgetEvent::CursorMoved { position, .. }
-            | WidgetEvent::PointerPosition { position } => {
+            Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 let was_hovered = self.contains(self.cursor_position);
                 self.cursor_position = position;
-                WidgetUpdate::redraw_if(was_hovered != self.contains(position))
+                Update::redraw_if(was_hovered != self.contains(position))
             }
-            WidgetEvent::CursorLeft => {
+            Event::CursorLeft => {
                 let changed = self.visible() && self.contains(self.cursor_position);
                 self.cursor_position = Point::new(-1.0, -1.0);
-                WidgetUpdate::redraw_if(changed)
+                Update::redraw_if(changed)
             }
 
-            WidgetEvent::MouseInput {
+            Event::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
                 position,
@@ -308,19 +304,19 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
                 }
 
                 if !self.contains(self.cursor_position) {
-                    return WidgetUpdate::none();
+                    return Update::none();
                 }
 
                 let cleared = self.handle.set_value(None);
                 let stopped_recording = self.handle.set_recording(false);
-                WidgetUpdate::redraw_if(cleared || stopped_recording)
+                Update::redraw_if(cleared || stopped_recording)
             }
-            _ => WidgetUpdate::none(),
+            _ => Update::none(),
         }
     }
 
-    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<WidgetMeasure> {
-        Ok(WidgetMeasure {
+    fn measure(&mut self, _fonts: &FontContext, _available_width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
             width: Self::CLEAR_WIDTH,
             height: Self::CLEAR_WIDTH,
         })
@@ -378,7 +374,7 @@ fn draw_hotkey_clear_icon(
     hovered: bool,
     appearance: Appearance,
 ) {
-    let mut icon = IconWidget::from_definition(&TRASH_ICON)
+    let mut icon = Icon::from_definition(&TRASH_ICON)
         .expect("trash icon definition should be valid")
         .with_style(IconStyle {
             size: rect.width().min(rect.height()),
@@ -391,8 +387,8 @@ fn draw_hotkey_clear_icon(
             // Scale the stroke with the icon when the available space shrinks.
             absolute_stroke_width: false,
         });
-    let _ = <IconWidget as Widget<()>>::layout(&mut icon, fonts, rect);
-    let _ = <IconWidget as Widget<()>>::draw(&mut icon, canvas, fonts, false);
+    let _ = <Icon as Widget<()>>::layout(&mut icon, fonts, rect);
+    let _ = <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false);
 }
 
 fn rect_contains(rect: Rect, point: Point) -> bool {
