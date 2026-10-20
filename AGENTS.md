@@ -166,10 +166,18 @@ the repository.
   `// SAFETY:` comment; `unsafe fn`s need a `# Safety` contract. Document
   ownership, thread affinity, callback lifetime and teardown order wherever
   relevant (prefer RAII/`Drop`).
-- Do not `unwrap()`/`expect()` on fallible runtime conditions (I/O, OS calls,
-  user data, poisoned locks, missing optional state). Propagate, degrade
-  gracefully, or log with context. `expect` is for genuine invariants and its
-  message must state the invariant.
+- Handle recoverable runtime failures (I/O, OS calls, invalid user data and
+  legitimately absent state) as errors: propagate them, report them to the user
+  where actionable, or degrade gracefully with diagnostics. Do not turn them
+  into panics with `unwrap()`/`expect()`.
+- `expect` is appropriate for genuine invariants; its message must explain the
+  invariant. A poisoned lock signals that an earlier panic crossed the lock,
+  potentially leaving protected state inconsistent. Keeping an `expect` at that
+  boundary is valid; do not mechanically recover with `into_inner`, clear poison,
+  or present poisoning as an ordinary user error. Fix a recoverable failure at
+  the original panic site instead. Recover poisoned state only when a specific,
+  documented invariant makes continuing safe. Test assertions may use
+  `unwrap()`/`expect()` for fixture setup and expected outcomes.
 - Do not silently swallow actionable errors (`let _ =`, `.ok()`). Log or surface
   them, and localize anything shown to users (rule 5).
 - Keep lock and `RefCell` borrow scopes short. Do not hold synchronous locks or
