@@ -11,7 +11,7 @@ use crate::{
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
-use std::{cell::Cell, ptr, rc::Rc};
+use std::{cell::Cell, ptr, rc::Rc, time::Instant};
 use winit::{
     event::{ElementState, KeyEvent},
     keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
@@ -49,20 +49,20 @@ fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_dr
         &commands.producer(),
     );
     // Emulate a visible request without creating a native popup or owner window.
-    tooltip.popup_visible = true;
+    tooltip.state.popup_visible = true;
     let update = Widget::<()>::handle_event(&mut tooltip, Event::CursorLeft);
     assert!(update.needs_redraw);
-    assert!(!tooltip.popup_visible);
+    assert!(!tooltip.state.popup_visible);
     assert!(matches!(
         &commands.drain()[..],
         [PopupCommand::Close { .. }]
     ));
     assert!(independent.drain().is_empty());
     drop(commands);
-    tooltip.popup_visible = true;
+    tooltip.state.popup_visible = true;
     let update = Widget::<()>::handle_event(&mut tooltip, Event::Focused(false));
     assert!(update.needs_redraw);
-    assert!(!tooltip.popup_visible);
+    assert!(!tooltip.state.popup_visible);
     assert!(independent.drain().is_empty());
 }
 
@@ -121,13 +121,16 @@ fn assert_same(actual: &mut Tooltip<u8>, reference: &mut Tooltip<u8>, fonts: &Fo
         paint(actual, fonts) == paint(reference, fonts),
         "tooltip child paint matches the fluent replacement path"
     );
-    assert_eq!(actual.popup_size, reference.popup_size);
-    assert_eq!(actual.rect, reference.rect);
-    assert_eq!(actual.text, reference.text);
-    assert_eq!(actual.style.background, reference.style.background);
-    assert_eq!(actual.style.border, reference.style.border);
-    assert_eq!(actual.style.text, reference.style.text);
-    assert_eq!(actual.style.offset_y, reference.style.offset_y);
+    assert_eq!(actual.state.popup_size, reference.state.popup_size);
+    assert_eq!(actual.state.rect, reference.state.rect);
+    assert_eq!(actual.state.text, reference.state.text);
+    assert_eq!(
+        actual.state.style.background,
+        reference.state.style.background
+    );
+    assert_eq!(actual.state.style.border, reference.state.style.border);
+    assert_eq!(actual.state.style.text, reference.state.style.text);
+    assert_eq!(actual.state.style.offset_y, reference.state.style.offset_y);
     assert_eq!(actual.frame_request(), reference.frame_request());
     assert_eq!(actual.has_focus(), reference.has_focus());
     assert_eq!(actual.focused_rect(), reference.focused_rect());
@@ -190,7 +193,9 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                     .layout(&fonts, bounds())
                     .expect("the tooltip child lays out");
                 assert!(
-                    !widget.hovered && !widget.popup_visible && widget.hover_started_at.is_none()
+                    !widget.state.hovered
+                        && !widget.state.popup_visible
+                        && widget.state.hover_started_at.is_none()
                 );
                 assert_eq!(widget.frame_request(), FrameRequest::default());
             }
@@ -203,11 +208,13 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                     position: Point::new(10.0, 10.0),
                 });
                 assert!(
-                    update.message.is_none() && widget.hovered && widget.hover_started_at.is_some()
+                    update.message.is_none()
+                        && widget.state.hovered
+                        && widget.state.hover_started_at.is_some()
                 );
                 // Align clocks after real pointer forwarding without sleeping or
                 // manufacturing a frame event that requires a native window.
-                widget.start_hover(now);
+                widget.state.start_hover(now);
                 assert_eq!(
                     widget.frame_request(),
                     FrameRequest::deadline(Some(now + HOVER_DELAY))
@@ -239,7 +246,9 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 assert_eq!(update.message, Some(MESSAGE));
                 widget.handle_event(Event::CursorLeft);
                 assert!(
-                    !widget.hovered && !widget.popup_visible && widget.hover_started_at.is_none()
+                    !widget.state.hovered
+                        && !widget.state.popup_visible
+                        && widget.state.hover_started_at.is_none()
                 );
                 assert_eq!(widget.frame_request(), FrameRequest::default());
             }
@@ -299,19 +308,19 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
     widget.handle_event(Event::PointerPosition {
         position: Point::new(10.0, 10.0),
     });
-    widget.start_hover(now);
+    widget.state.start_hover(now);
     let child = ptr::from_ref(widget.child.as_ref());
-    let popup_size = widget.popup_size;
+    let popup_size = widget.state.popup_size;
     widget = widget
         .with_style(style(Appearance::Light))
         .with_delay(SHORT_DELAY);
     assert!(ptr::eq(child, widget.child.as_ref()));
     assert_eq!(drops.get(), 0);
-    assert_eq!(widget.rect, bounds());
-    assert_eq!(widget.popup_size, popup_size);
-    assert_eq!(widget.text, "module.help");
-    assert!(widget.hovered && !widget.popup_visible);
-    assert_eq!(widget.hover_started_at, Some(now));
+    assert_eq!(widget.state.rect, bounds());
+    assert_eq!(widget.state.popup_size, popup_size);
+    assert_eq!(widget.state.text, "module.help");
+    assert!(widget.state.hovered && !widget.state.popup_visible);
+    assert_eq!(widget.state.hover_started_at, Some(now));
     assert_eq!(
         widget.frame_request(),
         FrameRequest {
@@ -378,9 +387,13 @@ fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
         );
         assert_eq!(conversions.get(), 1);
         assert_eq!(drops.get(), 0);
-        assert_eq!(widget.text, "module.help");
-        assert!(widget.rect.is_empty() && widget.popup_size == (0.0, 0.0));
-        assert!(!widget.hovered && !widget.popup_visible && widget.hover_started_at.is_none());
+        assert_eq!(widget.state.text, "module.help");
+        assert!(widget.state.rect.is_empty() && widget.state.popup_size == (0.0, 0.0));
+        assert!(
+            !widget.state.hovered
+                && !widget.state.popup_visible
+                && widget.state.hover_started_at.is_none()
+        );
         assert_eq!(widget.frame_request(), FrameRequest::default());
         drop(widget);
         assert_eq!(drops.get(), 1);
