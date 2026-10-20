@@ -91,6 +91,7 @@ impl LiveSplitOne {
                 localization::Label::SaveLayoutQuestionDescription,
             ),
         };
+
         let buttons = [
             (DialogButtonLabel::Yes, WorkflowAnswer::Yes),
             (DialogButtonLabel::No, WorkflowAnswer::No),
@@ -109,6 +110,7 @@ impl LiveSplitOne {
                     },
                 )),
             };
+
             DialogButtonConfig::new(label, command)
         })
         .collect();
@@ -149,6 +151,7 @@ impl LiveSplitOne {
             mut step,
             reset_completion,
         } = response;
+
         loop {
             step = match step {
                 WorkflowStep::CheckSplits(workflow) => {
@@ -173,6 +176,7 @@ impl LiveSplitOne {
                     let Some(next) = save.complete(succeeded) else {
                         return;
                     };
+
                     self.global_redraw_requested = true;
                     next
                 }
@@ -209,6 +213,7 @@ impl LiveSplitOne {
                 return;
             }
         };
+
         self.global_redraw_requested |= self.perform_main_window_action(action);
     }
 }

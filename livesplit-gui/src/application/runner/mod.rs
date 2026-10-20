@@ -95,6 +95,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             self.handle_error(event_loop, error);
             return;
         }
+
         self.apply_global_redraw_requests();
         self.request_all_window_redraws();
         self.sync_control_flow(event_loop, Instant::now());
@@ -113,6 +114,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             self.handle_error(event_loop, error);
             return;
         }
+
         self.apply_global_redraw_requests();
 
         // Presentation consumes the current frame permit. Before sleeping,
@@ -137,6 +139,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             if let Err(error) = self.handle_popup_event(event_loop, window_id, event) {
                 self.handle_error(event_loop, error);
             }
+
             return;
         }
 
@@ -146,6 +149,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             .filter(|popup| popup.popup.owner_window_id() == window_id)
             .map(PopupState::id)
             .collect::<Vec<_>>();
+
         for popup_window_id in owner_popup_ids {
             let update = self
                 .popups
@@ -153,6 +157,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
                 .find(|popup| popup.id() == popup_window_id)
                 .map(|popup| popup.popup.handle_owner_event(&event))
                 .unwrap_or_else(PopupUpdate::none);
+
             if matches!(event, WindowEvent::Focused(false)) && update.should_close() {
                 // On Windows, owner blur can happen as part of popup hierarchy focus
                 // transfers, so treat it like popup blur and only close after focus
@@ -177,6 +182,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             self.handle_error(event_loop, error);
         }
     }
+
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
         for pending in self.accessibility_events.drain() {
             let key = pending.key;
@@ -186,6 +192,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             if !self.windows.is_current(key, pending.window_id) {
                 continue;
             }
+
             match pending.event {
                 AccessKitWindowEvent::InitialTreeRequested => {
                     if let Some(accessibility) = self
@@ -195,6 +202,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
                     {
                         accessibility.active = true;
                     }
+
                     self.sync_accessibility_for(key);
                 }
                 AccessKitWindowEvent::ActionRequested(request) => {
@@ -205,6 +213,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
                         .and_then(|accessibility| {
                             accessibility.node_paths.get(&request.target_node).cloned()
                         });
+
                     if let Some(path) = path
                         && content_dispatch::dispatch_accessibility_action(
                             &mut self.app,
@@ -215,10 +224,12 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
                     {
                         self.request_window_redraw(key);
                     }
+
                     if let Err(error) = self.sync_windows(event_loop) {
                         self.handle_error(event_loop, error);
                         return;
                     }
+
                     self.apply_global_redraw_requests();
                     self.sync_accessibility_for(key);
                 }
@@ -239,6 +250,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         // here before syncing windows/redraws, including while input is idle.
         // take_result is nonblocking; frame-only wakes simply find no result.
         self.app.on_background_work();
+
         if let Err(error) = self.sync_windows(event_loop) {
             self.handle_error(event_loop, error);
             return;

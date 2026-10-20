@@ -114,6 +114,7 @@ fn begin_marks_dirty_before_queries_and_retains_it() -> GuiResult<()> {
             assert_eq!(trace.borrow().as_slice(), expected);
         }
     }
+
     Ok(())
 }
 
@@ -154,6 +155,7 @@ fn queued_redraw_waits_for_dirty_renderability_and_readiness() -> GuiResult<()> 
         assert_eq!(pending.get(), dirty);
         assert_eq!(trace.borrow().as_slice(), expected);
     }
+
     Ok(())
 }
 
@@ -175,20 +177,24 @@ fn readiness_errors_propagate_without_clearing_dirty_or_posting() {
             trace.borrow_mut().push(Effect::Renderability);
             true
         };
+
         let readiness = || {
             assert!(pending.get());
             trace.borrow_mut().push(Effect::Readiness);
             Err(expected)
         };
+
         let result = match attempt {
             Attempt::Begin => begin_redraw(&pending, renderable, readiness).map(|_| ()),
             Attempt::Queue => queue_ready_redraw(&pending, renderable, readiness, || {
                 post_redraw(&pending, &trace);
             }),
         };
+
         let Err(actual) = result else {
             panic!("{attempt:?} must propagate the injected readiness error");
         };
+
         assert!(ptr::eq(actual.as_ref(), identity), "{attempt:?}");
         assert!(pending.get());
         assert_eq!(
@@ -201,6 +207,7 @@ fn readiness_errors_propagate_without_clearing_dirty_or_posting() {
 #[test]
 fn animation_deadlines_preserve_short_circuit_query_order() {
     let now = Instant::now();
+
     for (animation, renderable, dirty, paced, expected) in [
         (false, true, false, false, &[][..]),
         (true, false, false, false, &[Effect::Renderability][..]),
@@ -245,6 +252,7 @@ fn software_deadline_uses_now_first_and_retains_existing_presentation_deadline()
     let base = Instant::now();
     let now = base + NOW_OFFSET;
     let future_last = now + EXPECTED_SOFTWARE_INTERVAL;
+
     for (last, expected) in [
         (None, now),
         (Some(base), base + EXPECTED_SOFTWARE_INTERVAL),
@@ -289,11 +297,13 @@ fn admission_trace_coalesces_waits_and_posts_without_clearing_dirty() -> GuiResu
             None
         })
     };
+
     let readiness = || {
         assert!(pending.get());
         trace.borrow_mut().push(Effect::Readiness);
         Ok(ready.get())
     };
+
     let post = || post_redraw(&pending, &trace);
 
     request_redraw(&pending, post);

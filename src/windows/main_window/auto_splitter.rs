@@ -72,6 +72,7 @@ impl MainWindow {
             .run()
             .stored_auto_splitter_settings()
             .ok();
+
         if auto_splitter_path == self.auto_splitter_path {
             // A disabled module may still have saved settings and a script path.
             // Compare the active selection, not that retained path, so Ok does
@@ -80,8 +81,10 @@ impl MainWindow {
                 self.auto_splitting_runtime
                     .set_settings_map(stored.settings_map().clone());
             }
+
             return Ok(());
         }
+
         self.load_run_auto_splitter_state();
         Ok(())
     }
@@ -131,6 +134,7 @@ impl MainWindow {
         let Some(executor) = &self.background else {
             return;
         };
+
         let timer = self.timer.read().unwrap();
         let game = timer.run().game_name().to_owned();
         let settings = timer
@@ -157,6 +161,7 @@ impl MainWindow {
         {
             self.catalog_warmup = None;
         }
+
         let Some(result) = self
             .auto_splitter_load
             .as_mut()
@@ -164,7 +169,9 @@ impl MainWindow {
         else {
             return WidgetUpdate::none();
         };
+
         self.auto_splitter_load = None;
+
         match result
             .map_err(|error| error.to_string())
             .and_then(|result| {
@@ -188,6 +195,7 @@ impl MainWindow {
                 });
             }
         }
+
         WidgetUpdate::redraw()
     }
 
@@ -232,6 +240,7 @@ mod tests {
     fn load_failure_presentation_uses_delivery_language_and_preserves_diagnostics() {
         let mut language = LiveLanguage::new(Lang::English);
         let reader = language.reader();
+
         for (error, label) in [
             (
                 CatalogError::InvalidDownload,
@@ -250,6 +259,7 @@ mod tests {
             // An error may already exist when the user previews another
             // language. Translation and prefix composition happen on delivery.
             let diagnostic = error.to_string();
+
             for &lang in SUPPORTED_LANGUAGES {
                 language.set(lang);
                 let (title, description) =
@@ -266,8 +276,10 @@ mod tests {
                 assert_eq!(error.to_string(), diagnostic);
             }
         }
+
         let external = "  module: <tag> {details}\n診断\r\n";
         let error = CatalogError::Diagnostic(external.to_owned());
+
         for &lang in SUPPORTED_LANGUAGES {
             language.set(lang);
             let (_, description) =

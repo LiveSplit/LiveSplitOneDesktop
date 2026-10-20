@@ -114,9 +114,11 @@ impl SelectableListHandle {
     pub fn set_selected(&self, selected: Option<usize>) -> bool {
         let mut state = self.0.borrow_mut();
         let selected = selected.filter(|&index| index < state.items.len());
+
         if state.selected == selected {
             return false;
         }
+
         state.selected = selected;
         true
     }
@@ -128,11 +130,14 @@ impl SelectableListHandle {
         let mut state = self.0.borrow_mut();
         let items = items.into_iter().collect::<Vec<_>>();
         let selected = selected.filter(|&index| index < items.len());
+
         if state.items == items && state.selected == selected {
             return false;
         }
+
         state.items = items;
         state.selected = selected;
+
         if state
             .pressed_index
             .is_some_and(|index| index >= state.items.len())
@@ -293,6 +298,7 @@ impl<Message> SelectableListWidget<Message> {
                 } else {
                     boundary_y - 1.0
                 };
+
                 Rect::from_xywh(self.rect.left, top, self.rect.width(), 2.0)
             }
             ReorderIndicator::After(target) => {
@@ -310,10 +316,12 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
             WidgetEvent::Focused(focused) => {
                 let changed = self.focused != focused || (!focused && self.focus_visible);
                 self.focused = focused;
+
                 if !focused {
                     self.focus_visible = false;
                     self.handle.clear_interaction_state();
                 }
+
                 WidgetUpdate::redraw_if(changed)
             }
             WidgetEvent::PointerPosition { position } => {
@@ -338,6 +346,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                 {
                     let delta_x = position.x - start.x;
                     let delta_y = position.y - start.y;
+
                     if delta_x * delta_x + delta_y * delta_y >= DRAG_START_DISTANCE_SQUARED {
                         self.handle.set_drag_origin(Some(pressed_index));
                         changed = true;
@@ -351,6 +360,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                 let changed = self.hovered_index.take().is_some();
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -361,6 +371,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                     let changed_focus = self.focused != focused || self.focus_visible;
                     self.focused = focused;
                     self.focus_visible = false;
+
                     if let Some(index) = self.hovered_index {
                         self.handle.begin_press(index, self.cursor_position);
                     } else {
@@ -395,6 +406,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                 self.handle.clear_interaction_state();
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::KeyboardInput(event)
                 if self.focused && event.state == ElementState::Pressed =>
             {
@@ -403,6 +415,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                     Key::Named(NamedKey::ArrowDown) => RowDirection::Next,
                     _ => return WidgetUpdate::none(),
                 };
+
                 let next = {
                     let state = self.handle.0.borrow();
                     // Lists step from row zero when selection is absent. Keep
@@ -414,6 +427,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                         RowBoundary::Clamp,
                     )
                 };
+
                 WidgetUpdate::redraw_if(self.handle.set_selected(next))
             }
             _ => WidgetUpdate::none(),
@@ -435,6 +449,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
+
         if self.handle.selected().is_none() {
             let _ = self.handle.set_selected(Some(0));
         }
@@ -479,6 +494,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
         _caret_visible: bool,
     ) -> GuiResult<()> {
         let items = self.handle.items();
+
         if items.is_empty() {
             return Ok(());
         }
@@ -503,8 +519,10 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
         } else {
             self.hovered_index
         };
+
         for (index, item) in items.iter().enumerate() {
             let row_rect = self.row_rect(index);
+
             if selected == Some(index) {
                 let (top, bottom) = if display_hovered_index == Some(index) {
                     (
@@ -517,6 +535,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
                         self.style.colors.selected_fill_bottom,
                     )
                 };
+
                 draw_vertical_gradient_rect(canvas, row_rect, top, bottom);
             } else {
                 let mut fill = Paint::default();
@@ -567,6 +586,7 @@ impl<Message> Widget<Message> for SelectableListWidget<Message> {
             marker.set_color(reorder_marker_color());
 
             let indicator_rect = self.reorder_indicator_rect(indicator);
+
             match indicator {
                 ReorderIndicator::FillPlaceholder(_) => {
                     marker.set_style(paint::Style::Stroke);
@@ -667,6 +687,7 @@ mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
     use crate::drawing::tests;
     use std::io;
+
     #[test]
     fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
         tests::assert_gradient_pixels(

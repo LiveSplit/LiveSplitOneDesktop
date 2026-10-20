@@ -68,8 +68,10 @@ fn side_commands() -> [SplitsEditorCommand; 14] {
 fn side_labels_wrap_within_the_shared_square_icon_width() {
     let fonts = FontContext::new(FontMgr::new());
     let mut wrapped = 0;
+
     for &lang in SUPPORTED_LANGUAGES {
         let language = LiveLanguage::new(lang);
+
         for appearance in [Appearance::Dark, Appearance::Light] {
             for command in side_commands() {
                 let action = command.clone().with_language(&language.reader());
@@ -79,6 +81,7 @@ fn side_labels_wrap_within_the_shared_square_icon_width() {
                 let mut button = side_button(command, &language.reader(), appearance);
                 let measure = button.measure(&fonts, SPLITS_EDITOR_COLUMN_WIDTH).unwrap();
                 assert_eq!(measure.width, SPLITS_EDITOR_COLUMN_WIDTH);
+
                 if intrinsic.width > SPLITS_EDITOR_COLUMN_WIDTH {
                     assert!(
                         measure.height > intrinsic.height,
@@ -93,6 +96,7 @@ fn side_labels_wrap_within_the_shared_square_icon_width() {
             }
         }
     }
+
     assert!(
         wrapped > 0,
         "fixtures include translations requiring another line"
@@ -105,16 +109,19 @@ impl Widget<SplitsEditorAction> for ContentBounds {
     fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
         WidgetUpdate::none()
     }
+
     fn measure(&mut self, _: &FontContext, _: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure {
             width: 0.0,
             height: 0.0,
         })
     }
+
     fn layout(&mut self, _: &FontContext, rect: Rect) -> GuiResult<()> {
         self.0.set(rect);
         Ok(())
     }
+
     fn draw(&mut self, _: &Canvas, _: &FontContext, _: bool) -> GuiResult<()> {
         Ok(())
     }
@@ -140,6 +147,7 @@ fn fixture(
     ] {
         handle.set(true);
     }
+
     let bounds = Rc::new(Cell::new(Rect::new_empty()));
     editor
         .shell
@@ -193,6 +201,7 @@ fn body_bottom(update: &TreeUpdate, lang: Lang) -> f64 {
 fn assert_alignment(update: &TreeUpdate, panel: Rect, lang: Lang) {
     let side = actions(update, lang);
     let column = side.first().unwrap().1;
+
     for label in [Label::Game, Label::Category] {
         let field = labeled_bounds(update, Role::TextInput, label, lang);
         assert_eq!(
@@ -208,6 +217,7 @@ fn assert_alignment(update: &TreeUpdate, panel: Rect, lang: Lang) {
             f64::from(SPLITS_EDITOR_COLUMN_WIDTH)
         );
     }
+
     for (_, bounds) in side {
         assert_eq!(bounds.width(), f64::from(SPLITS_EDITOR_COLUMN_WIDTH));
     }
@@ -255,6 +265,7 @@ fn localized_rows_align_and_minimum_fits_every_fixed_action_without_scrolling() 
     let fonts = FontContext::new(FontMgr::new());
     let minimum = (SPLITS_EDITOR_MIN_WIDTH, SPLITS_EDITOR_MIN_HEIGHT);
     let mut required_height = (0.0_f64, String::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         for appearance in [Appearance::Dark, Appearance::Light] {
             for tab in [SplitsEditorTab::RealTime, SplitsEditorTab::Variables] {
@@ -278,13 +289,17 @@ fn localized_rows_align_and_minimum_fits_every_fixed_action_without_scrolling() 
                         gap_has_scrollbar(&mut editor, &fonts, size, panel, bottom, appearance),
                         overflow
                     );
+
                     if size == minimum {
                         assert!(!overflow, "{} requires taller minimum", lang.name());
+
                         for (_, bounds) in &side {
                             assert!(bounds.y0 >= f64::from(panel.top), "action top is visible");
                             assert!(bounds.y1 <= bottom, "action bottom is visible");
                         }
+
                         let needed = f64::from(size.1) + side.last().unwrap().1.y1 - bottom;
+
                         if needed > required_height.0 {
                             required_height = (needed, lang.name().to_owned());
                         }
@@ -293,6 +308,7 @@ fn localized_rows_align_and_minimum_fits_every_fixed_action_without_scrolling() 
             }
         }
     }
+
     eprintln!(
         "required localized client height: {} px ({})",
         required_height.0, required_height.1
@@ -303,6 +319,7 @@ fn localized_rows_align_and_minimum_fits_every_fixed_action_without_scrolling() 
 #[test]
 fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action() {
     let fonts = FontContext::new(FontMgr::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         for appearance in [Appearance::Dark, Appearance::Light] {
             for tab in [
@@ -311,8 +328,10 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                 SplitsEditorTab::AutoSplitter,
             ] {
                 let (mut editor, panel) = fixture(lang, appearance, tab);
+
                 if tab == SplitsEditorTab::AutoSplitter {
                     let mut content = Column::new().spacing(8.0);
+
                     for _ in 0..MANY_ACTIONS {
                         content = content.push(side_button(
                             SplitsEditorCommand::AutoSplitter(
@@ -322,7 +341,9 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                             appearance,
                         ));
                     }
+
                     editor.auto_splitter.catalog.actions.set_child(content);
+
                     for size in [
                         FORCED_SIZES[0],
                         (SPLITS_EDITOR_MIN_WIDTH, SPLITS_EDITOR_MIN_HEIGHT),
@@ -373,6 +394,7 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                     bottom,
                     appearance
                 ));
+
                 for &(id, _) in &side {
                     editor.shell.root.handle_accessibility_action(
                         &paths[&id],
@@ -399,11 +421,14 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                         lang.name()
                     );
                 }
+
                 editor.shell.root.clear_focus();
                 assert!(editor.shell.root.focus_first());
                 let mut visited = Vec::new();
+
                 for _ in 0..initial.nodes.len() {
                     let (focused, _) = tree(&mut editor, &fonts, size).into_parts();
+
                     if let Some((id, bounds)) = actions(&focused, lang)
                         .into_iter()
                         .find(|(id, _)| *id == focused.focus)
@@ -411,10 +436,12 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                         assert!(bounds.y0 >= area_top && bounds.y1 <= bottom);
                         visited.push(id);
                     }
+
                     if !editor.shell.root.advance_focus_within(false) {
                         break;
                     }
                 }
+
                 assert_eq!(visited, side.iter().map(|(id, _)| *id).collect::<Vec<_>>());
                 editor.shell.root.clear_focus();
                 editor
@@ -423,6 +450,7 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                     .handle_event(WidgetEvent::PointerPosition {
                         position: Point::new(first_action_center_x(&side), area_top as f32 + 1.0),
                     });
+
                 for direction in [1.0, -1.0] {
                     editor.shell.root.handle_event(WidgetEvent::MouseWheel(
                         &MouseScrollDelta::LineDelta(0.0, direction * SCROLL_TO_END_LINES),
@@ -430,6 +458,7 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                     let (scrolled, _) = tree(&mut editor, &fonts, size).into_parts();
                     assert_alignment(&scrolled, panel.get(), lang);
                     let scrolled = actions(&scrolled, lang);
+
                     if direction > 0.0 {
                         assert_eq!(
                             scrolled.first().unwrap().1.y0,

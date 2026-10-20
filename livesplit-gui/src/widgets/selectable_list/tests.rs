@@ -28,6 +28,7 @@ const MESSAGE_OFFSET: usize = 100;
 fn row_navigation_clamps_and_preserves_first_arrow_and_placeholder_selection() {
     let mut widget = list(true, Appearance::Dark, false, None);
     widget.focus_first();
+
     for (initial, named, expected) in [
         (None, NamedKey::ArrowUp, 0),
         (None, NamedKey::ArrowDown, 1),
@@ -43,6 +44,7 @@ fn row_navigation_clamps_and_preserves_first_arrow_and_placeholder_selection() {
         assert_eq!(update.needs_redraw, initial != Some(expected));
         assert!(update.message.is_none());
     }
+
     let home = key(NamedKey::Home);
     assert!(
         !widget
@@ -102,6 +104,7 @@ fn list(
         },
         selected,
     );
+
     if explicit {
         SelectableListWidget::new_with_style(handle, style(appearance))
             .with_reorder_message(|target| target)
@@ -172,6 +175,7 @@ fn key(named: NamedKey) -> KeyEvent {
 #[test]
 fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selection() {
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         for (empty, selected) in [
             (false, None),
@@ -191,10 +195,13 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                 (measure.width, measure.height),
                 (expected.width, expected.height)
             );
+
             for widget in [&mut actual, &mut reference] {
                 widget.layout(&fonts, bounds()).expect("the list lays out");
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
+
             for widget in [&mut actual, &mut reference] {
                 assert!(widget.focus_first());
                 let selected = widget.handle.selected();
@@ -212,7 +219,9 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                 assert_eq!(widget.handle.drag_state(), (false, None, None, None));
                 widget.handle.set_selected(Some(0));
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
+
             for (named, selected) in [
                 (NamedKey::ArrowUp, 0),
                 (NamedKey::ArrowDown, 1),
@@ -231,10 +240,12 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                 assert_eq!(actual.handle.selected(), (!empty).then_some(selected));
                 assert_same(&mut actual, &mut reference, &fonts);
             }
+
             for widget in [&mut actual, &mut reference] {
                 widget.handle_event(WidgetEvent::CursorLeft);
                 assert!(widget.clear_focus());
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
         }
     }
@@ -243,12 +254,14 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
 #[test]
 fn explicit_style_preserves_before_after_descendants_and_placeholder_reorder_paint() {
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         // Moving before the first row, after a group including its child, and
         // into a placeholder exercise all three marker shapes.
         for (source, hovered, target) in [(5, 0, 0), (0, 2, 3), (0, 4, 4)] {
             let mut actual = list(true, appearance, false, Some(source));
             let mut reference = list(false, appearance, false, Some(source));
+
             for widget in [&mut actual, &mut reference] {
                 widget
                     .layout(&fonts, bounds())
@@ -267,6 +280,7 @@ fn explicit_style_preserves_before_after_descendants_and_placeholder_reorder_pai
                 assert_eq!(widget.reorder_drop_target(), Some(target));
                 assert_eq!(widget.cursor_icon(), CursorIcon::Grabbing);
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
         }
     }
@@ -295,6 +309,7 @@ impl Drop for ReorderCapture {
 #[test]
 fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_lifetime() {
     let fonts = FontContext::new(FontMgr::new());
+
     for explicit in [false, true] {
         let handle = SelectableListHandle::new(items(), Some(1));
         handle.begin_press(1, Point::new(INSET, INSET));
@@ -305,6 +320,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
             // Construction must not borrow or reset a model the caller currently
             // owns, including an interaction already shared with an older tree.
             let _state = handle.0.borrow_mut();
+
             if explicit {
                 SelectableListWidget::new_with_style(retained, style(Appearance::Dark))
             } else {
@@ -315,6 +331,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
                 .with_style(style(Appearance::Dark))
             }
         };
+
         assert!(Rc::ptr_eq(&handle.0, &widget.handle.0));
         assert_eq!(widget.handle.drag_state(), drag);
         assert!(widget.on_drop.is_none() && widget.rect.is_empty());

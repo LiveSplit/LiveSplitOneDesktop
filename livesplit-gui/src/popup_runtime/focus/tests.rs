@@ -100,6 +100,7 @@ fn local_blur_fallback_preserves_claimed_closes_and_their_redraws() {
                 redraw_owner: true,
                 close,
             };
+
             assert_eq!(
                 effects(focus.after_content_focus(focused, update)),
                 expected,
@@ -122,6 +123,7 @@ fn local_blur_fallback_preserves_claimed_closes_and_their_redraws() {
                 redraw_owner: true,
                 close,
             };
+
             assert_eq!(
                 effects(focus.after_content_focus(false, update)),
                 (true, true, close),

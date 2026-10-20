@@ -22,6 +22,7 @@ fn appearance_readers_follow_previews_observations_and_saved_restoration() {
         );
         assert_eq!(state.appearance.reader().get(), expected);
     }
+
     let saved: Config = serde_yaml::from_str("general:\n  theme: dark\n")
         .expect("the in-memory fixture contains a persisted dark theme");
     let mut state = AppUiState::from_config(
@@ -30,12 +31,14 @@ fn appearance_readers_follow_previews_observations_and_saved_restoration() {
     );
     let retained = state.appearance.reader();
     assert_eq!(retained.get(), Appearance::Dark);
+
     for (observed, automatic) in [
         (None, Appearance::Dark),
         (Some(Theme::Dark), Appearance::Dark),
         (Some(Theme::Light), Appearance::Light),
     ] {
         state.sync_system_theme(observed);
+
         for (selection, expected) in [
             (ThemePreference::Automatic, automatic),
             (ThemePreference::Dark, Appearance::Dark),
@@ -68,6 +71,7 @@ fn explicit_overrides_record_observations_without_redraw_or_cross_instance_publi
     second
         .ui_state
         .set_preferences(None, ThemePreference::Light);
+
     for observed in [
         Some(Theme::Light),
         Some(Theme::Dark),

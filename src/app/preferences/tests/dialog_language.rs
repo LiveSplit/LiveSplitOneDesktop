@@ -149,6 +149,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
             &fonts,
         );
         assert_eq!(buttons(&message.0), [resolve(Label::Ok, lang)]);
+
         for key in [existing, newly_opened] {
             let dialog = app.dialogs.get_mut(&key).expect("question remains open");
             let current = tree(dialog.as_mut(), &fonts);
@@ -168,6 +169,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
                     .iter()
                     .any(|(_, node)| node.label() == Some("fixture.body"))
             );
+
             if key == existing {
                 assert_eq!(current.0.focus, focused);
                 assert_eq!(current.1, initial.1);
@@ -187,7 +189,9 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
                 );
             }
         }
+
         app.ui_state.restore_from_config(&Config::default());
+
         for key in [existing, newly_opened] {
             let restored = tree(
                 app.dialogs
@@ -302,6 +306,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
                 .any(|(_, node)| node.label()
                     == Some(resolve(Label::AboutDescription, Lang::English)))
         );
+
         for text in [
             resolve(Label::AboutViewSource, lang).to_owned(),
             format!(
@@ -312,6 +317,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         ] {
             node(&about_tree.0, Role::Link, &text);
         }
+
         assert_eq!(
             about.definition(None).attributes.title,
             format!(
@@ -338,6 +344,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
             [resolve(Label::Ok, Lang::Japanese)]
         );
     }
+
     app.ui_state.restore_from_config(&Config::default());
     let restored = tree(
         app.dialogs
@@ -357,11 +364,13 @@ fn automatic_selection_and_retained_readers_keep_instance_owned_values() {
     let mut state =
         AppUiState::from_config(&Config::default(), AutomaticLanguage::new(|| Lang::English));
     let existing = state.language.reader();
+
     for &lang in SUPPORTED_LANGUAGES {
         state.set_preferences(Some(lang), ThemePreference::Dark);
         assert_eq!(locale(existing.get()), locale(lang));
         assert_eq!(locale(state.language.reader().get()), locale(lang));
     }
+
     state.set_preferences(None, ThemePreference::Light);
     assert!(state.selected_language.is_none());
     assert_eq!(locale(existing.get()), locale(Lang::English));

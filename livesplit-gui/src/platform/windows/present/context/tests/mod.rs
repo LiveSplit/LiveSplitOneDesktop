@@ -54,6 +54,7 @@ fn windows_presentation_lifecycle() {
             GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, WS_BORDER, WS_CAPTION, WS_EX_LAYERED,
             WS_POPUP,
         };
+
         let hwnd = window_hwnd(window).unwrap();
         let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
         let ex_style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
@@ -62,6 +63,7 @@ fn windows_presentation_lifecycle() {
             layered,
             "window mutation discarded the software surface style before the next frame"
         );
+
         if transparent {
             assert_eq!(
                 style & (WS_CAPTION | WS_BORDER),
@@ -80,6 +82,7 @@ fn windows_presentation_lifecycle() {
         fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
             tests::assert_frame_pacing(&self.context, event_loop, true);
             let mut windows = Vec::new();
+
             for transparent in [false, true] {
                 let attributes = WindowAttributes::default()
                     .with_title("Skia presentation test")
@@ -99,18 +102,22 @@ fn windows_presentation_lifecycle() {
                     matches!(presenter.backend, Some(Backend::Gpu(_))),
                     "GPU setup must not silently fall back in this test"
                 );
+
                 for (width, height) in [(64, 48), (91, 63), (91, 63), (0, 0), (64, 48)] {
                     presenter.resize(width, height).unwrap();
+
                     if width != 0 {
                         for _ in 0..4 {
                             presenter.render_ready(draw_and_verify).unwrap();
                         }
                     }
+
                     assert!(
                         matches!(presenter.backend, Some(Backend::Gpu(_))),
                         "resizing or presenting unexpectedly lost the GPU"
                     );
                 }
+
                 let error = presenter
                     .render_ready::<()>(|_| Err(io::Error::other("application draw error").into()));
                 assert!(
@@ -132,6 +139,7 @@ fn windows_presentation_lifecycle() {
                 .unwrap()
                 .borrow_mut()
                 .abandon_for_test();
+
             for presenter in &mut windows {
                 let mut calls = 0;
                 let result = presenter
@@ -173,6 +181,7 @@ fn windows_presentation_lifecycle() {
                 "software preference created a GPU device"
             );
             tests::assert_frame_pacing(&self.context, event_loop, false);
+
             for transparent in [false, true] {
                 let attributes = WindowAttributes::default()
                     .with_visible(false)
@@ -189,19 +198,23 @@ fn windows_presentation_lifecycle() {
                 presenter.resize(64, 48).unwrap();
                 presenter.render_ready(draw_and_verify).unwrap();
                 assert!(matches!(presenter.backend, Some(Backend::Software(_))));
+
                 for level in [WindowLevel::AlwaysOnTop, WindowLevel::Normal] {
                     presenter.window.set_window_level(level);
                     assert_software_styles(presenter.window.as_ref(), transparent, transparent);
                 }
+
                 for resizable in [false, true] {
                     presenter.window.set_resizable(resizable);
                     assert_software_styles(presenter.window.as_ref(), transparent, transparent);
                 }
+
                 for visible in [true, false] {
                     presenter.window.set_visible(visible);
                     assert_software_styles(presenter.window.as_ref(), transparent, transparent);
                 }
             }
+
             self.complete.set(true);
             event_loop.exit();
         }
@@ -226,6 +239,7 @@ fn windows_presentation_lifecycle() {
         context,
         complete: complete.clone(),
     };
+
     event_loop.run_app(smoke).unwrap();
     assert!(complete.get());
 }
@@ -237,10 +251,12 @@ impl Presenter {
         // Production never sleeps here: it returns to winit until the worker's
         // single notification arrives. Bound this oracle so regressions fail.
         let timeout = Instant::now() + Duration::from_secs(2);
+
         while !self.frame_ready()? {
             assert!(Instant::now() < timeout, "DXGI frame admission stalled");
             thread::sleep(Duration::from_millis(1));
         }
+
         self.render(draw)
     }
 }

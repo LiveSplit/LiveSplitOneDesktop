@@ -78,9 +78,11 @@ impl DropdownHandle {
     pub fn set_selected(&self, selected: Option<usize>) -> bool {
         let mut state = self.0.borrow_mut();
         let selected = selected.filter(|index| *index < state.items.len());
+
         if state.selected == selected {
             return false;
         }
+
         state.selected = selected;
         true
     }
@@ -214,6 +216,7 @@ impl DropdownWidget {
                 RowBoundary::Wrap,
             )
         };
+
         self.handle.set_selected(next)
     }
 }
@@ -229,20 +232,24 @@ impl<Message> Widget<Message> for DropdownWidget {
                     Some(PopupValue::Dropdown(index)) => self.handle.set_selected(Some(index)),
                     _ => false,
                 };
+
                 WidgetUpdate::redraw_if(changed)
             }
             WidgetEvent::Focused(focused) => {
                 let changed = self.focused != focused || (!focused && self.focus_visible);
                 self.focused = focused;
+
                 if !focused {
                     self.focus_visible = false;
                 }
+
                 self.pressed = false;
                 // Opening the native dropdown can transfer focus away from this
                 // widget. The popup manager closes it when focus leaves the whole
                 // hierarchy; closing here would dismiss it as soon as it opens.
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
@@ -258,6 +265,7 @@ impl<Message> Widget<Message> for DropdownWidget {
                 self.pressed = false;
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -267,6 +275,7 @@ impl<Message> Widget<Message> for DropdownWidget {
                 let hovered = self
                     .layout
                     .is_some_and(|layout| layout.contains(self.cursor_position));
+
                 match state {
                     ElementState::Pressed => {
                         let changed = self.hovered != hovered
@@ -301,10 +310,12 @@ impl<Message> Widget<Message> for DropdownWidget {
                             eprintln!("Failed to request dropdown: {error}");
                             return WidgetUpdate::redraw_if(changed);
                         }
+
                         WidgetUpdate::redraw()
                     }
                 }
             }
+
             WidgetEvent::KeyboardInput(event)
                 if self.focused && event.state == ElementState::Pressed =>
             {
@@ -341,6 +352,7 @@ impl<Message> Widget<Message> for DropdownWidget {
         let Some(layout) = self.layout else {
             return;
         };
+
         if !is_accessible_rect(layout.rect) {
             return;
         }
@@ -359,9 +371,11 @@ impl<Message> Widget<Message> for DropdownWidget {
         }
 
         let node_id = builder.push_node(path, node, Vec::new());
+
         if self.focused {
             builder.set_focus(node_id);
         }
+
         nodes.push(node_id);
     }
 
@@ -387,9 +401,11 @@ impl<Message> Widget<Message> for DropdownWidget {
                 self.focused = false;
                 self.focus_visible = false;
                 self.pressed = false;
+
                 if let Err(error) = self.popups.request_popup_close(&self.popup_source_id) {
                     eprintln!("Failed to request dropdown close: {error}");
                 }
+
                 WidgetUpdate::redraw_if(changed)
             }
             (Action::SetValue, Some(ActionData::Value(value))) => {

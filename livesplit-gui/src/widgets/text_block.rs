@@ -73,9 +73,11 @@ impl<Message> Widget<Message> for TextBlockWidget {
         let mut node = Node::new(role);
         node.set_bounds(rect_to_accesskit(self.rect));
         node.set_label(self.text.as_str());
+
         if let Some(level) = level {
             node.set_level(level);
         }
+
         nodes.push(builder.push_node(path, node, vec![text_run_id]));
     }
 

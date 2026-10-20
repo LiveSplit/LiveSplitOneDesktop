@@ -183,6 +183,7 @@ pub(crate) fn compute_flex_child_rects<'cache, Message>(
             .map(|child| child.flex_properties())
             .collect(),
     };
+
     cache.child_rects = child_rects;
     cache.inputs.publish(rect, key, measured_sizes);
 

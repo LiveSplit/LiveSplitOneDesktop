@@ -111,6 +111,7 @@ impl LayoutSession {
         else {
             unreachable!()
         };
+
         let selected = editor
             .state(&mut ImageCache::new(), Lang::English)
             .selected_component;
@@ -173,6 +174,7 @@ impl SharedLayout {
 
     pub fn open_editor(&self) {
         let mut state = self.0.borrow_mut();
+
         if !state.session.has_editor() {
             state.session.open();
             state.editor_modified = false;
@@ -181,9 +183,11 @@ impl SharedLayout {
 
     pub fn close_editor_and_commit(&self) {
         let mut state = self.0.borrow_mut();
+
         if state.session.close_and_commit() && state.editor_modified {
             state.is_modified = true;
         }
+
         state.editor_modified = false;
     }
 
@@ -213,6 +217,7 @@ impl SharedLayout {
 
     pub fn mark_editor_modified(&self) {
         let mut state = self.0.borrow_mut();
+
         if state.session.has_editor() {
             state.editor_modified = true;
         }
@@ -228,10 +233,12 @@ impl SharedLayout {
 
     pub fn set_window_size(&self, window_size: LogicalSize<f64>, scale_factor: f64) -> bool {
         let mut state = self.0.borrow_mut();
+
         if window_sizes_equivalent(state.window_size, window_size, scale_factor) {
             state.window_size = window_size;
             return false;
         }
+
         state.window_size = window_size;
         state.is_modified = state.editor_modified
             || !window_sizes_equivalent(state.window_size, state.saved_window_size, scale_factor);
@@ -240,9 +247,11 @@ impl SharedLayout {
 
     pub fn sync_window_size(&self, window_size: LogicalSize<f64>) -> bool {
         let mut state = self.0.borrow_mut();
+
         if state.window_size == window_size {
             return false;
         }
+
         state.window_size = window_size;
         true
     }

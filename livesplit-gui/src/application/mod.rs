@@ -153,13 +153,17 @@ pub trait Application {
     type Content<'a>: WindowContent<Command = Self::Command>
     where
         Self: 'a;
+
     /// Lend read-only queries for a live logical key; return None after closure.
     fn content(&self, key: WindowKey) -> Option<&dyn WindowPresentation>;
+
     /// Lend mutable content. Do not retain it while applying command effects.
     fn content_mut(&mut self, key: WindowKey) -> Option<Self::Content<'_>>;
+
     /// Apply owned effects and return whether the originating window needs a
     /// redraw. Wider changes use the application's global redraw publication.
     fn apply_window_update(&mut self, update: WidgetUpdate<Self::Command>) -> bool;
+
     /// Receives an explicit executor once, before windows are opened. The
     /// runner owns its lifetime; windows may keep cheap cloned handles.
     fn on_background_ready(&mut self, _executor: crate::BackgroundExecutor) {}

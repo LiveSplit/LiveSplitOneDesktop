@@ -64,6 +64,7 @@ fn reference(
     let fixed = |text: &str, width, align| {
         FixedSize::new(reference_text(text, align, captured), width, HEADER_HEIGHT)
     };
+
     let mut row = Row::new()
         .spacing(0.0)
         .vertical_align(VerticalAlign::Center)
@@ -96,9 +97,11 @@ fn reference(
             110.0,
             HorizontalAlign::End,
         ));
+
     for text in COMPARISONS {
         row = row.push(fixed(text, 120.0, HorizontalAlign::End));
     }
+
     let bounds = Rect::from_wh(HEADER_WIDTH, HEADER_HEIGHT);
     layout(&mut row, fonts, bounds);
     rasterize(|canvas| {
@@ -119,6 +122,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
         comparison_names: COMPARISONS.map(str::to_owned).to_vec(),
         rows: Vec::new(),
     };
+
     let target = Rc::new(RefCell::new(Some("unchanged.target".to_owned())));
     let build = |reader| {
         segments_table_header(
@@ -131,6 +135,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
             &PopupCommandQueue::new().producer(),
         )
     };
+
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Light);
     let mut header = build(owner.reader());
@@ -157,6 +162,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
     header.pressed_comparison = Some(0);
     header.drag_start_position = Some(start);
     header.drag_origin = Some(0);
+
     for appearance in [
         Appearance::Dark,
         Appearance::Light,
@@ -185,6 +191,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
             reference(&fonts, appearance, appearance, language.get())
         );
     }
+
     let retained = draw(&mut header, &fonts);
     drop(owner);
     other.set(Appearance::Dark);

@@ -130,6 +130,7 @@ mod tests {
                 let _ = self.0.send(());
             }
         }
+
         let runtime = BackgroundRuntime::new().unwrap();
         let (wake, wakes) = mpsc::channel();
         let executor = runtime.executor(WakeHandle::from_callback(move || {

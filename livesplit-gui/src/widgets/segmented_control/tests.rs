@@ -106,6 +106,7 @@ fn key(named: NamedKey) -> KeyEvent {
 #[test]
 fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selection() {
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         for open_bottom in [false, true] {
             for (items, selected) in [(&ITEMS[..], 0), (&ITEMS[..], usize::MAX), (&[][..], 0)] {
@@ -127,13 +128,16 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                     (expected.width, expected.height)
                 );
                 assert_eq!(measure.height, MIN_HEIGHT);
+
                 for widget in [&mut actual, &mut reference] {
                     assert!(widget.rect.is_empty() && widget.hovered_index.is_none());
                     assert!(!widget.focused && !widget.focus_visible);
                     Widget::<()>::layout(widget, &fonts, bounds())
                         .expect("the segmented control lays out");
                 }
+
                 assert_same(&mut actual, &mut reference, &fonts);
+
                 for widget in [&mut actual, &mut reference] {
                     assert!(Widget::<()>::focus_first(widget));
                     let selected = widget.handle.selected();
@@ -152,7 +156,9 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                     assert_eq!(widget.hovered_index, (!items.is_empty()).then_some(1));
                     widget.handle.set_selected(0);
                 }
+
                 assert_same(&mut actual, &mut reference, &fonts);
+
                 for (named, selected) in [
                     (NamedKey::ArrowRight, 1),
                     (NamedKey::ArrowRight, 2),
@@ -176,10 +182,12 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                     );
                     assert_same(&mut actual, &mut reference, &fonts);
                 }
+
                 for widget in [&mut actual, &mut reference] {
                     Widget::<()>::handle_event(widget, WidgetEvent::CursorLeft);
                     assert!(Widget::<()>::clear_focus(widget));
                 }
+
                 assert_same(&mut actual, &mut reference, &fonts);
             }
         }
@@ -189,6 +197,7 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
 #[test]
 fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state() {
     let fonts = FontContext::new(FontMgr::new());
+
     for explicit in [false, true] {
         let handle = SegmentedControlHandle::new(ITEMS, 1);
         let retained = handle.clone();
@@ -196,6 +205,7 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
             // Construction must not observe the model. A caller may already own
             // access while assembling a widget; only later widget operations read it.
             let _state = handle.0.borrow_mut();
+
             if explicit {
                 SegmentedControlWidget::new_with_style(retained, style(Appearance::Dark, true))
             } else {
@@ -206,6 +216,7 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
                 .with_style(style(Appearance::Dark, true))
             }
         };
+
         assert!(Rc::ptr_eq(&handle.0, &widget.handle.0));
         Widget::<()>::layout(&mut widget, &fonts, bounds())
             .expect("the segmented control lays out");

@@ -73,6 +73,7 @@ impl ScrollablePanelLayout {
     ) -> Option<f32> {
         let scrollbar = self.scrollbar?;
         let thumb_travel = (scrollbar.track_rect.height() - scrollbar.thumb_rect.height()).max(0.0);
+
         if thumb_travel <= f32::EPSILON || max_scroll_offset <= f32::EPSILON {
             return Some(0.0);
         }
@@ -219,6 +220,7 @@ fn compute_scrollbar_layout(
     } else {
         track_rect.top + (scroll_y / max_scroll).clamp(0.0, 1.0) * thumb_travel
     };
+
     let thumb_rect = Rect::from_xywh(track_rect.left, thumb_top, track_rect.width(), thumb_height);
 
     Some(ScrollbarLayout {

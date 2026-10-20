@@ -66,6 +66,7 @@ mod tests {
         let path = env::current_exe()
             .expect("the test harness has an executable path")
             .join("unwritable-splits.lss");
+
         for &lang in SUPPORTED_LANGUAGES {
             for label in [Label::SaveSplitsFailedTitle, Label::SaveLayoutFailedTitle] {
                 let title = localization::resolve(label, lang);
@@ -88,6 +89,7 @@ mod tests {
                 else {
                     panic!("the failure must deliver exactly one error before returning");
                 };
+
                 assert_eq!(actual_title, title);
                 assert_eq!(description, &diagnostic);
 

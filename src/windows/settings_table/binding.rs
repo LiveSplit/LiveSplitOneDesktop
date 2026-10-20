@@ -97,6 +97,7 @@ impl SettingBinding {
         image_cache: Option<&mut ImageCache>,
     ) -> Option<Value> {
         let field = description.fields.get(self.index())?;
+
         match self {
             Self::Bool { handle, .. } => match &field.value {
                 Value::Bool(current) => {

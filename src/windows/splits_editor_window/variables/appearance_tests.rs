@@ -62,6 +62,7 @@ fn reference(fonts: &FontContext, appearance: Appearance, hovered: bool, focus: 
             border.set_color(appearance.focus_border_color());
             draw_rect_stroke(canvas, BOUNDS, 2.0, &border);
         }
+
         let mut icon = IconWidget::from_definition(&TRASH_ICON)
             .expect("the fixture's static trash definition is valid")
             .with_style(IconStyle {
@@ -91,6 +92,7 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
     let mut widget = VariableRemoveWidget::new(NAME.into(), &language.reader(), owner.reader());
     let mut independent =
         VariableRemoveWidget::new(NAME.into(), &language.reader(), other.reader());
+
     for widget in [&mut widget, &mut independent] {
         let measured = widget
             .measure(&fonts, SIDE as f32)
@@ -98,10 +100,12 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
         assert_eq!((measured.width, measured.height), (24.0, 24.0));
         widget.layout(&fonts, BOUNDS).expect("the icon lays out");
     }
+
     for focus in [false, true] {
         if focus {
             assert!(widget.focus_first());
         }
+
         for hovered in [false, true] {
             let update = widget.handle_event(WidgetEvent::PointerPosition {
                 position: if hovered {
@@ -112,6 +116,7 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
             });
             assert!(update.needs_redraw);
             assert!(update.message.is_none());
+
             for appearance in [Appearance::Dark, Appearance::Light, Appearance::Dark] {
                 owner.set(appearance);
                 let actual =
@@ -143,6 +148,7 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
             }
         }
     }
+
     owner.set(Appearance::Light);
     drop(owner);
     other.set(Appearance::Dark);

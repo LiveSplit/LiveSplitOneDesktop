@@ -56,6 +56,7 @@ fn header_and_body_traverse_as_distinct_focus_groups_with_unique_accessible_path
         .collect();
     assert_eq!(buttons.len(), 2);
     assert_ne!(paths.get(&buttons[0].0), paths.get(&buttons[1].0));
+
     for (index, (id, _)) in buttons.into_iter().enumerate() {
         let request = ActionRequest {
             action: Action::Focus,
@@ -63,6 +64,7 @@ fn header_and_body_traverse_as_distinct_focus_groups_with_unique_accessible_path
             target_tree: TreeId::ROOT,
             data: None,
         };
+
         panel.handle_accessibility_action(paths.get(id).unwrap(), &request);
         assert_eq!(panel.header.has_focus(), index == 0);
         assert_eq!(panel.body.has_focus(), index == 1);

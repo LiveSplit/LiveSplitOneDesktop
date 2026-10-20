@@ -86,6 +86,7 @@ impl Fixture {
         let owner = WindowId::from_raw(OWNER_TOKEN);
         let source = PopupSourceId::new();
         let logical_position = Point::new(LOGICAL_X as f32, LOGICAL_Y as f32);
+
         match self {
             Self::Dropdown => PopupWindow::dropdown(
                 source,
@@ -440,6 +441,7 @@ fn local_focus_loss_requests_per_kind_closure_and_focus_gain_is_inert() {
 fn x11_roles_follow_popup_content_and_require_an_x11_parent() {
     for &fixture in FIXTURES {
         let popup = fixture.make();
+
         for parent in [xlib_handle(), xcb_handle()] {
             assert_eq!(
                 x11_popup_role(|| popup.kind.native_role(), Some(parent)),
@@ -447,6 +449,7 @@ fn x11_roles_follow_popup_content_and_require_an_x11_parent() {
                 "{fixture:?}, {parent:?}"
             );
         }
+
         for parent in [
             Some(win32_handle()),
             Some(wayland_handle()),
@@ -490,6 +493,7 @@ fn keyboard_escape_preserves_per_kind_pressed_and_released_updates() {
             #[cfg(target_os = "windows")]
             Fixture::ColorPicker => [CLOSE, CLOSE],
         };
+
         for (state, expected) in [ElementState::Pressed, ElementState::Released]
             .into_iter()
             .zip(expected)
@@ -578,6 +582,7 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
     let PopupKind::Menu(menu) = &mut parent.kind else {
         panic!("the menu fixture must contain menu content");
     };
+
     menu.request.entries.push(PopupMenuEntry::Submenu {
         label: String::new(),
         entries: Vec::new(),
@@ -610,7 +615,9 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
                 .map(|target| matches!(target, MenuTooltipTarget::Entry(ENTRY_INDEX))),
         )
     };
+
     let mut observed = vec![state(&parent)];
+
     for closed in [
         &old_child,
         &old_tooltip,
@@ -623,6 +630,7 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
         parent.child_closed(closed);
         observed.push(state(&parent));
     }
+
     assert_eq!(
         observed,
         [

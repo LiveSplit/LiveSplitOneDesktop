@@ -592,9 +592,11 @@ impl PopupMenuHandle {
     {
         let mut state = self.0.borrow_mut();
         let entries = entries.into_iter().collect::<Vec<_>>();
+
         if state.entries == entries {
             return false;
         }
+
         state.entries = entries;
         true
     }
@@ -612,6 +614,7 @@ impl PopupMenuHandle {
         let Some(mut request) = popup_request(window, self.clone(), anchor, logical_width) else {
             return false;
         };
+
         request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
         publish_menu(window, source_id, request, popups)
     }

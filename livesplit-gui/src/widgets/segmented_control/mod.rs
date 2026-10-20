@@ -53,6 +53,7 @@ impl SegmentedControlHandle {
         } else {
             selected.min(items.len() - 1)
         };
+
         Self(Rc::new(RefCell::new(SegmentedControlState {
             items,
             selected,
@@ -81,13 +82,17 @@ impl SegmentedControlHandle {
 
     pub fn set_selected(&self, selected: usize) -> bool {
         let mut state = self.0.borrow_mut();
+
         if state.items.is_empty() {
             return false;
         }
+
         let selected = selected.min(state.items.len() - 1);
+
         if state.selected == selected {
             return false;
         }
+
         state.selected = selected;
         true
     }
@@ -133,6 +138,7 @@ impl SegmentedControlWidget {
         } else {
             self.rect.left + width * (index as f32 + 1.0)
         };
+
         Rect::from_xywh(
             left,
             self.rect.top,
@@ -160,11 +166,14 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
             WidgetEvent::Focused(focused) => {
                 let changed = self.focused != focused || (!focused && self.focus_visible);
                 self.focused = focused;
+
                 if !focused {
                     self.focus_visible = false;
                 }
+
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
@@ -178,6 +187,7 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
                 let changed = self.hovered_index.take().is_some();
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
@@ -192,13 +202,16 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
                     .is_some_and(|index| self.handle.set_selected(index));
                 WidgetUpdate::redraw_if(changed || changed_focus)
             }
+
             WidgetEvent::KeyboardInput(event)
                 if self.focused && event.state == ElementState::Pressed =>
             {
                 let items = self.handle.items();
+
                 if items.is_empty() {
                     return WidgetUpdate::none();
                 }
+
                 let selected = self.handle.selected();
                 let changed = match event.logical_key.as_ref() {
                     Key::Named(NamedKey::ArrowLeft) => {
@@ -209,6 +222,7 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
                         .set_selected((selected + 1).min(items.len() - 1)),
                     _ => false,
                 };
+
                 WidgetUpdate::redraw_if(changed)
             }
             _ => WidgetUpdate::none(),
@@ -255,6 +269,7 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
                 })
                 .sum()
         };
+
         Ok(WidgetMeasure {
             width: width.min(available_width.max(0.0)),
             height: self.style.min_height,
@@ -273,6 +288,7 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
         _caret_visible: bool,
     ) -> GuiResult<()> {
         let items = self.handle.items();
+
         if items.is_empty() {
             return Ok(());
         }
@@ -295,6 +311,7 @@ impl<Message> Widget<Message> for SegmentedControlWidget {
         canvas.clip_rrect(clip_rrect, None, true);
 
         let selected = self.handle.selected();
+
         for (index, item) in items.iter().enumerate() {
             let segment_rect = self.segment_rect(index, items.len());
             let is_selected = index == selected;
@@ -481,6 +498,7 @@ mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
     use crate::drawing::tests;
     use std::io;
+
     #[test]
     fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
         tests::assert_gradient_pixels(

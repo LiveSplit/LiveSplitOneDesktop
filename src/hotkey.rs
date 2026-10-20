@@ -20,6 +20,7 @@ pub fn hotkey_from_key_event(event: &KeyEvent, modifiers: ModifiersState) -> Opt
 
     let key_code = convert_winit_key_code(code)?;
     let mut modifiers = modifiers_from_winit(modifiers);
+
     match key_code {
         HotkeyKeyCode::ShiftLeft | HotkeyKeyCode::ShiftRight => {
             modifiers.remove(HotkeyModifiers::SHIFT);
@@ -72,15 +73,19 @@ impl HotkeyDisplayResolver {
 
 fn modifiers_from_winit(modifiers: ModifiersState) -> HotkeyModifiers {
     let mut result = HotkeyModifiers::empty();
+
     if modifiers.shift_key() {
         result.insert(HotkeyModifiers::SHIFT);
     }
+
     if modifiers.control_key() {
         result.insert(HotkeyModifiers::CONTROL);
     }
+
     if modifiers.alt_key() {
         result.insert(HotkeyModifiers::ALT);
     }
+
     if modifiers.meta_key() {
         result.insert(HotkeyModifiers::META);
     }

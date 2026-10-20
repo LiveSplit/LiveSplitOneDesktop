@@ -29,17 +29,21 @@ impl WindowPresentation for View {
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         Ok(None)
     }
+
     fn ime_allowed(&self) -> bool {
         false
     }
+
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         None
     }
+
     fn resized(&mut self, size: LogicalSize<f64>, _: f64) -> bool {
         let changed = self.size != size;
         self.size = size;
         changed
     }
+
     fn scale_factor_changed(&mut self, size: LogicalSize<f64>, scale: f64) -> bool {
         self.resized(size, scale)
     }
@@ -48,6 +52,7 @@ impl WindowContent for View {
     fn definition(&self, _: Option<Theme>) -> WindowDefinition {
         WindowDefinition::new(WindowKey::new(1), WindowAttributes::default())
     }
+
     fn accessibility_tree(
         &mut self,
         title: &str,
@@ -60,9 +65,11 @@ impl WindowContent for View {
 }
 impl WindowWidget for View {
     type Command = AboutWindowCommand;
+
     fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<Self::Command> {
         WidgetUpdate::none()
     }
+
     fn handle_accessibility_action(
         &mut self,
         _: &[usize],
@@ -80,6 +87,7 @@ fn geometry_changes_retain_application_redraw_without_clearing_an_existing_reque
         let mut view = View {
             size: LogicalSize::new(640.0, 480.0),
         };
+
         let next = LogicalSize::new(320.0, 240.0);
         let update = |content: &mut RoutedContent<'_>| {
             if scale_change {
@@ -88,6 +96,7 @@ fn geometry_changes_retain_application_redraw_without_clearing_an_existing_reque
                 content.resized(next, 1.0)
             }
         };
+
         let mut redraw = false;
         assert!(update(&mut RoutedContent {
             window: &mut view,

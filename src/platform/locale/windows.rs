@@ -14,6 +14,7 @@ pub fn system_locale() -> Option<String> {
     // SAFETY: The buffer has exactly the writable UTF-16 capacity passed to the
     // call, and Windows neither retains its pointer nor writes beyond that bound.
     let len = unsafe { GetUserDefaultLocaleName(buffer.as_mut_ptr(), LOCALE_NAME_CAPACITY) };
+
     if len <= 1 {
         return None;
     }

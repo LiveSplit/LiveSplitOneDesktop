@@ -49,6 +49,7 @@ where
             .expect("hotkey system lock should not be poisoned")
             .activate()
     };
+
     let _ = result;
 }
 

@@ -118,6 +118,7 @@ impl<Message> Widget<Message> for Column<Message> {
         for (index, child) in self.children.iter_mut().enumerate() {
             let measure = child.measure(fonts, available_width)?;
             height += measure.height;
+
             if index + 1 != child_count {
                 height += self.spacing;
             }
@@ -153,6 +154,7 @@ impl<Message> Widget<Message> for Column<Message> {
         for child in &mut self.children {
             child.draw(canvas, fonts, caret_visible)?;
         }
+
         Ok(())
     }
 

@@ -22,9 +22,11 @@ pub(crate) fn horizontal_neighbor(
     if current >= buttons.len() {
         return None;
     }
+
     let columns = columns.max(1).min(buttons.len());
     let start = current / columns * columns;
     let end = (start + columns).min(buttons.len());
+
     match direction {
         RowDirection::Next => (current + 1..end).find(|&index| buttons[index].enabled),
         RowDirection::Previous => (start..current).rev().find(|&index| buttons[index].enabled),
@@ -40,15 +42,18 @@ pub(crate) fn vertical_neighbor(
     if current >= buttons.len() {
         return None;
     }
+
     let columns = columns.max(1).min(buttons.len());
     let column = current % columns;
     let rows = buttons.len().div_ceil(columns);
     let mut row = current / columns;
+
     loop {
         row = match direction {
             RowDirection::Next => row.checked_add(1).filter(|&next| next < rows)?,
             RowDirection::Previous => row.checked_sub(1)?,
         };
+
         let start = row * columns;
         // Prefer the same column, then its nearest enabled neighbor. A disabled
         // column or ragged last row must not make the other controls unreachable;

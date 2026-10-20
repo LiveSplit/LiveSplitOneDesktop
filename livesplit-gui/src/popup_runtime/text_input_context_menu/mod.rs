@@ -54,12 +54,14 @@ impl PopupContent for TextInputContextMenuPopup {
         if event.state != ElementState::Pressed {
             return PopupUpdate::none();
         }
+
         let items = self.items();
         use crate::list_navigation::{RowDirection, wrapping_matching_row};
         let edge = |direction| match direction {
             RowDirection::Next => items.iter().position(|item| item.enabled),
             RowDirection::Previous => items.iter().rposition(|item| item.enabled),
         };
+
         let next = match event.logical_key.as_ref() {
             Key::Named(NamedKey::Escape) => return PopupUpdate::close(),
             Key::Named(NamedKey::Enter) => {
@@ -71,6 +73,7 @@ impl PopupContent for TextInputContextMenuPopup {
                     return PopupUpdate::close_with_owner_redraw()
                         .with_result(PopupValue::TextInput(item.action));
                 }
+
                 return PopupUpdate::none();
             }
             Key::Named(NamedKey::Home) => edge(RowDirection::Next),
@@ -81,6 +84,7 @@ impl PopupContent for TextInputContextMenuPopup {
                 } else {
                     RowDirection::Previous
                 };
+
                 self.hovered_index.map_or_else(
                     || edge(direction),
                     |index| wrapping_matching_row(&items, index, direction, |item| item.enabled),
@@ -88,6 +92,7 @@ impl PopupContent for TextInputContextMenuPopup {
             }
             _ => return PopupUpdate::none(),
         };
+
         let changed = self.hovered_index != next;
         self.hovered_index = next;
         PopupUpdate::from(changed)
@@ -130,6 +135,7 @@ impl TextInputContextMenuPopup {
             hovered_index: None,
             cursor_position: Point::new(0.0, 0.0),
         };
+
         if select_first {
             popup.hovered_index = popup.items().iter().position(|item| item.enabled);
         }
@@ -167,6 +173,7 @@ impl TextInputContextMenuPopup {
 
         let items = self.items();
         let item = &items[index];
+
         if !item.enabled {
             return PopupUpdate::close();
         }
@@ -215,6 +222,7 @@ impl TextInputContextMenuPopup {
 
         for (index, item) in self.items().iter().enumerate() {
             let item_rect = self.item_rect(index, width);
+
             if self.hovered_index == Some(index) && item.enabled {
                 let mut hover_fill = Paint::default();
                 hover_fill.set_anti_alias(true);

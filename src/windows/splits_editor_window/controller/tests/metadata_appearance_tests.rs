@@ -72,6 +72,7 @@ fn assert_card_fill(pixels: &[u8], appearance: Appearance, origin: (usize, usize
 
 fn assert_fields(editor: &SplitsEditorWindow, appearance: Appearance) {
     let expected = appearance.text_input_style(FONT_SIZE_TEXT_BOX);
+
     for (handle, align_end) in [
         (&editor.metadata.game_name, false),
         (&editor.metadata.category_name, false),
@@ -123,6 +124,7 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
     let mut surface = surfaces::raster_n32_premul((2, 2)).expect("the tiny CPU icon allocates");
     surface.canvas().clear(Color::RED);
     let image = surface.image_snapshot();
+
     for has_icon in [false, true] {
         let inputs = inputs();
         let build = |appearance| {
@@ -136,23 +138,28 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
                 &PopupCommandQueue::new().producer(),
             )
         };
+
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let mut retained = build(owner.get());
         let dark = paint(&mut retained, &fonts);
         assert_card_fill(&dark, Appearance::Dark, (0, 0));
         let initial = tree(&retained).into_parts().0;
+
         for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
             owner.set(appearance);
             assert!(paint(&mut retained, &fonts) == dark);
             let mut refreshed = build(owner.get());
             let pixels = paint(&mut refreshed, &fonts);
             assert_card_fill(&pixels, appearance, (0, 0));
+
             if appearance == Appearance::Dark {
                 assert!(pixels == dark);
             } else {
                 assert!(pixels != dark);
             }
+
             let current = tree(&refreshed).into_parts().0;
+
             for label in [
                 "fixture.game",
                 "fixture.category",
@@ -166,8 +173,10 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
                         .and_then(|(_, node)| node.bounds())
                         .expect("metadata fields expose bounds")
                 };
+
                 assert_eq!(bounds(&current), bounds(&initial));
             }
+
             inputs.game_name.with_field_mut(|field| {
                 assert_eq!(
                     field.data.style.colors.fill,
@@ -176,6 +185,7 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
                 assert_eq!(field.input.text(), "fixture.value");
             });
         }
+
         drop(owner);
         assert!(paint(&mut retained, &fonts) == dark);
     }
@@ -203,6 +213,7 @@ fn assert_icon_column_changes(
         before != after,
         "rebuilding must capture the owner's new card palette"
     );
+
     for (index, (old, new)) in before
         .as_chunks::<PIXEL_BYTES>()
         .0
@@ -213,6 +224,7 @@ fn assert_icon_column_changes(
         if old != new {
             let x = (index % WIDTH as usize) as f64;
             let y = (index / WIDTH as usize) as f64;
+
             if !((x < game_bounds.x0 && y < game_bounds.y0 + ICON_SIDE + BODY_GAP)
                 || action_bounds.iter().any(|bounds| {
                     x >= bounds.x0 && x < bounds.x1 && y >= bounds.y0 && y < bounds.y1
@@ -253,6 +265,7 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
             .find(|(_, node)| node.label() == Some(resolve(label, language.get())))
             .expect("the real editor exposes localized metadata/footer nodes")
     };
+
     let (cancel, _) = find(Label::Cancel);
     let cancel = *cancel;
     let game_bounds = find(Label::Game)

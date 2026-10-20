@@ -43,9 +43,11 @@ impl MenuPopup {
         let Some((entries, enabled)) = self.submenu_entries(index) else {
             return false;
         };
+
         if !enabled {
             return false;
         }
+
         if self.open_submenu_index == Some(index) && self.child_source_id.is_some() {
             return false;
         }
@@ -55,6 +57,7 @@ impl MenuPopup {
         };
 
         let source_id = PopupSourceId::new();
+
         if let Err(error) = self.producer.request_menu_open(
             source_id.clone(),
             owner_window_id,
@@ -77,6 +80,7 @@ impl MenuPopup {
             eprintln!("Failed to request submenu: {error}");
             return false;
         }
+
         self.open_submenu_index = Some(index);
         self.child_source_id = Some(source_id);
         true
@@ -87,7 +91,9 @@ impl MenuPopup {
             self.open_submenu_index = None;
             return false;
         };
+
         self.open_submenu_index = None;
+
         if let Err(error) = self.producer.request_popup_close(&source_id) {
             eprintln!("Failed to request submenu close: {error}");
         }
@@ -96,17 +102,20 @@ impl MenuPopup {
 
     pub(crate) fn close_tooltip(&mut self) -> bool {
         let changed = self.tooltip_source_id.is_some() || self.open_tooltip_target.is_some();
+
         if let Some(source_id) = self.tooltip_source_id.take()
             && let Err(error) = self.producer.request_popup_close(&source_id)
         {
             eprintln!("Failed to request menu tooltip close: {error}");
         }
+
         self.open_tooltip_target = None;
         changed
     }
 
     pub(crate) fn sync_tooltip(&mut self) -> bool {
         let hovered = self.target_tooltip();
+
         if hovered.as_ref().map(|(target, _)| *target) == self.open_tooltip_target {
             return false;
         }
@@ -115,13 +124,17 @@ impl MenuPopup {
         let Some((target, tooltip)) = hovered else {
             return changed;
         };
+
         let Some(window_id) = self.window_id else {
             return changed;
         };
+
         let Some(source_id_and_request) = self.tooltip_request(target, tooltip) else {
             return changed;
         };
+
         let (source_id, request) = source_id_and_request;
+
         if let Err(error) = self.producer.request_popup_open(PopupWindow::tooltip(
             source_id.clone(),
             window_id,
@@ -130,6 +143,7 @@ impl MenuPopup {
             eprintln!("Failed to request menu tooltip: {error}");
             return changed;
         }
+
         self.tooltip_source_id = Some(source_id);
         self.open_tooltip_target = Some(target);
         changed = true;
@@ -143,16 +157,20 @@ impl MenuPopup {
         } else {
             self.keyboard_grid_button(entry_index)
         };
+
         if let Some(button_index) = button_index {
             let PopupMenuEntry::ButtonGrid { buttons, .. } =
                 self.request.entries.get(entry_index)?
             else {
                 return None;
             };
+
             let button = buttons.get(button_index)?;
+
             if !button.enabled {
                 return None;
             }
+
             let tooltip = button.tooltip?;
             return Some((
                 MenuTooltipTarget::GridButton(entry_index, button_index),
@@ -168,6 +186,7 @@ impl MenuPopup {
             PopupMenuEntry::Action { tooltip, .. } | PopupMenuEntry::Submenu { tooltip, .. } => {
                 *tooltip
             }
+
             PopupMenuEntry::Header { .. }
             | PopupMenuEntry::Toggle { .. }
             | PopupMenuEntry::ButtonGrid { .. }
@@ -191,6 +210,7 @@ impl MenuPopup {
                 else {
                     return None;
                 };
+
                 action_grid_button_rects(
                     self.item_rect(entry_index, self.request.logical_width as f32),
                     *columns,
@@ -200,6 +220,7 @@ impl MenuPopup {
                 .copied()?
             }
         };
+
         let style = self.appearance.get().tooltip_style();
         let max_text_width = (style.max_width - style.padding_x * 2.0).max(1.0);
         let fonts = self.fonts.as_ref()?;

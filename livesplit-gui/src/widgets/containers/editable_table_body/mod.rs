@@ -28,9 +28,11 @@ pub trait TableBodyInteraction<Message> {
     /// Publish the pointer's row, or `None` outside the body. Positions are valid
     /// for the supplied row list; repeated observations need not indicate a change.
     fn hovered_row_changed(&self, row: Option<usize>);
+
     /// Synchronize selection after first/last focus or Tab enters another row.
     /// Cell borrows have ended before this notification runs.
     fn row_focused(&self, row: usize);
+
     /// Produce the selection action after an arrow key successfully moves focus.
     /// Returning a message lets the caller apply domain edits after dispatch.
     fn select_row(&self, row: usize) -> Message;
@@ -85,6 +87,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
         let mut root = Column::new().spacing(0.0);
         let mut row_handles = Vec::with_capacity(count);
         let mut cell_handles = Vec::with_capacity(count);
+
         for row in rows {
             root = root.push(WidgetSlot::new(row.widget.clone()));
             row_handles.push(row.widget);
@@ -117,12 +120,15 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
 
     fn clear_pointer_state_except(&self, target_row: Option<usize>) -> WidgetUpdate<Message> {
         let mut update = WidgetUpdate::none();
+
         for (row_index, row_handle) in self.row_handles.iter().enumerate() {
             if Some(row_index) == target_row {
                 continue;
             }
+
             let row_update = row_handle.handle_event(WidgetEvent::CursorLeft);
             update.needs_redraw |= row_update.needs_redraw;
+
             if update.message.is_none() {
                 update.message = row_update.message;
             }
@@ -147,6 +153,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
             row_index.checked_sub(1)?
         } else {
             let next_index = row_index + 1;
+
             if next_index >= self.cell_handles.len() {
                 return None;
             }
@@ -159,6 +166,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
         let column_index = column_index.min(self.cell_handles[target_row_index].len() - 1);
         let target_cell = &self.cell_handles[target_row_index][column_index];
         let _ = current_cell.clear_focus();
+
         if !target_cell.focus_first() {
             return None;
         }
@@ -184,13 +192,16 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
                 let target_row = self.row_at_position(*position);
                 self.interaction.hovered_row_changed(target_row);
                 let mut update = self.clear_pointer_state_except(target_row);
+
                 if let Some(row_index) = target_row {
                     let row_update = self.row_handles[row_index].handle_event(event);
                     update.needs_redraw |= row_update.needs_redraw;
+
                     if update.message.is_none() {
                         update.message = row_update.message;
                     }
                 }
+
                 return update;
             }
             WidgetEvent::CursorLeft => {
@@ -198,6 +209,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
                 self.pressed_row = None;
                 return self.clear_pointer_state_except(None);
             }
+
             WidgetEvent::MouseInput {
                 button: MouseButton::Left,
                 state,
@@ -213,13 +225,16 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
                 };
 
                 let mut update = self.clear_pointer_state_except(active_row);
+
                 if let Some(row_index) = active_row {
                     let row_update = self.row_handles[row_index].handle_event(event);
                     update.needs_redraw |= row_update.needs_redraw;
+
                     if update.message.is_none() {
                         update.message = row_update.message;
                     }
                 }
+
                 return update;
             }
             _ => {}
@@ -278,6 +293,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
 
     fn focus_first(&mut self) -> bool {
         let changed = self.root.focus_first();
+
         if changed {
             self.sync_row_focus();
         }
@@ -286,6 +302,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
 
     fn focus_last(&mut self) -> bool {
         let changed = self.root.focus_last();
+
         if changed {
             self.sync_row_focus();
         }
@@ -295,8 +312,10 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
         let previous_row = self.focused_cell().map(|(row_index, _)| row_index);
         let changed = self.root.advance_focus_within(backwards);
+
         if changed {
             let next_row = self.focused_cell().map(|(row_index, _)| row_index);
+
             if next_row != previous_row {
                 self.sync_row_focus();
             }

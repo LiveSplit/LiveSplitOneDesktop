@@ -72,6 +72,7 @@ impl ClosingPopup for Entry<'_> {
 
     fn child_closed(&mut self, child: &Self) {
         self.trace.borrow_mut().push(Notified(self.id, child.id));
+
         if self.fault == Some(Hook::ChildClosed) {
             panic_any(Hook::ChildClosed);
         }
@@ -79,6 +80,7 @@ impl ClosingPopup for Entry<'_> {
 
     fn before_close(&self) {
         self.trace.borrow_mut().push(BeforeClose(self.id));
+
         if self.fault == Some(Hook::BeforeClose) {
             panic_any(Hook::BeforeClose);
         }
@@ -204,9 +206,11 @@ fn missing_popup_still_prunes_its_pending_updates() {
     for with_descendant in [false, true] {
         let trace = Trace::default();
         let mut popups = vec![popup(Root, Owner, &trace)];
+
         if with_descendant {
             popups.push(popup(Child, Missing, &trace));
         }
+
         let mut updates = vec![
             pending(Missing, &trace),
             pending(Root, &trace),
@@ -219,6 +223,7 @@ fn missing_popup_still_prunes_its_pending_updates() {
             Missing,
         );
         assert!(popups.iter().map(|popup| popup.id).eq([Root]));
+
         if with_descendant {
             assert!(updates.iter().map(|(id, _)| *id).eq([Root]));
             assert_eq!(
@@ -304,10 +309,12 @@ fn assert_close_unwind(hook: Hook) {
     let trace = Trace::default();
     let mut root = popup(Root, Owner, &trace);
     let mut child = popup(Child, Root, &trace);
+
     match hook {
         Hook::ChildClosed => root.fault = Some(hook),
         Hook::BeforeClose => child.fault = Some(hook),
     }
+
     let mut popups = vec![root, child, popup(Sibling, Root, &trace)];
     let mut updates = vec![
         pending(Root, &trace),
@@ -327,9 +334,11 @@ fn assert_close_unwind(hook: Hook) {
     let Err(payload) = caught else {
         panic!("the injected callback fault must unwind");
     };
+
     assert_eq!(payload.downcast_ref::<Hook>(), Some(&hook));
     assert!(popups.iter().map(|popup| popup.id).eq([Root, Sibling]));
     assert!(updates.iter().map(|(id, _)| *id).eq([Root, Sibling]));
+
     match hook {
         Hook::ChildClosed => assert_eq!(
             trace.borrow().as_slice(),
@@ -425,6 +434,7 @@ fn hierarchy_preserves_missing_start_pruning_and_orphaned_owner_boundaries() {
             &[Pruned(Child), BeforeClose(Child), Dropped(Child)],
         ),
     ];
+
     for &(start, kept_updates, expected) in cases {
         let trace = Trace::default();
         let mut popups = vec![popup(Root, Owner, &trace), popup(Child, Missing, &trace)];
@@ -488,10 +498,12 @@ fn hierarchy_callback_unwind_releases_removed_child_without_ascending() {
         let trace = Trace::default();
         let mut root = popup(Root, Owner, &trace);
         let mut child = popup(Child, Root, &trace);
+
         match hook {
             Hook::ChildClosed => root.fault = Some(hook),
             Hook::BeforeClose => child.fault = Some(hook),
         }
+
         let mut popups = vec![root, child, popup(Sibling, Root, &trace)];
         let mut updates = vec![
             pending(Root, &trace),
@@ -508,6 +520,7 @@ fn hierarchy_callback_unwind_releases_removed_child_without_ascending() {
         let Err(payload) = caught else {
             panic!("the injected hierarchy callback fault must unwind");
         };
+
         assert_eq!(payload.downcast_ref::<Hook>(), Some(&hook));
         assert!(popups.iter().map(|popup| popup.id).eq([Root, Sibling]));
         assert!(updates.iter().map(|(id, _)| *id).eq([Root, Sibling]));
@@ -520,6 +533,7 @@ fn hierarchy_callback_unwind_releases_removed_child_without_ascending() {
                 Dropped(Child),
             ],
         };
+
         assert_eq!(trace.borrow().as_slice(), expected);
     }
 }
@@ -545,9 +559,11 @@ fn bulk_release_obeys_parent_links_without_normal_close_callbacks() {
     assert_eq!(popups.capacity(), capacity);
     let effects = trace.borrow();
     assert_eq!(effects.len(), 4);
+
     for id in [Root, Child, Grandchild, SecondRoot] {
         assert!(effects.contains(&Dropped(id)));
     }
+
     assert!(
         effects
             .iter()

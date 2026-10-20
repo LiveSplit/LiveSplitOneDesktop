@@ -84,6 +84,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
     menu.set_entries(Vec::new());
     let snapshot = queue.drain();
     assert_eq!(snapshot.len(), 4);
+
     match &snapshot[0] {
         PopupCommand::Open {
             popup:
@@ -103,9 +104,11 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         }
         _ => panic!("the first queued fixture is a dropdown open"),
     }
+
     assert!(
         matches!(&snapshot[1], PopupCommand::Close { source_id } if source_id.matches(&dropdown_source))
     );
+
     match &snapshot[2] {
         PopupCommand::Open {
             popup:
@@ -128,6 +131,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         }
         _ => panic!("the third queued fixture is a submenu open"),
     }
+
     assert!(matches!(
         &snapshot[3],
         PopupCommand::Open {
@@ -143,6 +147,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
         Some((&menu_source, other_owner)),
         Some((&tooltip_source, owner)),
     ];
+
     for (command, expected) in snapshot.into_iter().zip(expected) {
         if let PopupCommand::Open { popup } = command {
             let popup = popup.into_popup(&fonts, &appearance);
@@ -154,6 +159,7 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
             assert!(expected.is_none());
         }
     }
+
     assert!(queue.drain().is_empty());
 }
 
@@ -221,6 +227,7 @@ fn cloned_producers_publish_after_a_detached_snapshot_without_holding_its_borrow
         })
         .expect("the fixture queue is still owned");
     let snapshot = queue.drain();
+
     for command in &snapshot {
         assert!(matches!(command, PopupCommand::Close { source_id } if source_id.matches(&first)));
         // Model a consumer callback while it processes the detached snapshot.
@@ -231,6 +238,7 @@ fn cloned_producers_publish_after_a_detached_snapshot_without_holding_its_borrow
             })
             .expect("the fixture queue remains owned during snapshot processing");
     }
+
     assert_eq!(snapshot.len(), 1);
     assert!(
         matches!(&queue.drain()[..], [PopupCommand::Close { source_id }] if source_id.matches(&later))
@@ -254,6 +262,7 @@ fn consumer_drop_releases_pending_storage_and_closes_every_producer() {
         storage.upgrade().is_none(),
         "producers cannot retain pending storage after consumer drop"
     );
+
     for producer in [producer, clone] {
         assert_eq!(
             producer.publish(PopupCommand::Close {
@@ -262,6 +271,7 @@ fn consumer_drop_releases_pending_storage_and_closes_every_producer() {
             Err(PopupQueueClosed)
         );
     }
+
     assert!(storage.upgrade().is_none());
 }
 
@@ -296,6 +306,7 @@ fn detached_prepared_payload_survives_consumer_drop_without_reviving_the_queue()
     else {
         panic!("the detached fixture is a prepared open");
     };
+
     let fonts = FontContext::new(FontMgr::new());
     let appearance = LiveAppearance::new(Appearance::Dark).reader();
     let popup = popup.into_popup(&fonts, &appearance);
@@ -349,6 +360,7 @@ fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_cons
     else {
         panic!("the detached payload is a typed menu");
     };
+
     assert!(source_id.matches(&source));
     assert_eq!(owner_window_id, owner);
     assert_eq!(request.logical_width, 180.0);

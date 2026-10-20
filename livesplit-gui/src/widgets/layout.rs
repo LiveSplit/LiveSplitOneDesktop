@@ -78,6 +78,7 @@ fn wrap_rows(
     } else {
         Vec::new()
     };
+
     let mut cursor_x = origin.x;
     let mut cursor_y = origin.y;
     let mut row_height = 0.0f32;
@@ -87,6 +88,7 @@ fn wrap_rows(
         let next_width = item.width.min(max_width);
         let wraps =
             placed_any && cursor_x > origin.x && cursor_x + next_width > origin.x + max_width;
+
         if wraps {
             cursor_x = origin.x;
             cursor_y += row_height + style.row_gap;

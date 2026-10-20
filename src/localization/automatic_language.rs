@@ -53,17 +53,21 @@ mod tests {
             Lang::German
         });
         let retained = automatic.clone();
+
         for &selected in SUPPORTED_LANGUAGES {
             assert_eq!(locale(automatic.resolve(Some(selected))), locale(selected));
         }
+
         assert_eq!(observations.get(), 0);
         assert_eq!(locale(retained.resolve(None)), locale(Lang::German));
         assert_eq!(observations.get(), 1);
         drop(automatic);
+
         for &selected in SUPPORTED_LANGUAGES {
             assert_eq!(locale(retained.resolve(Some(selected))), locale(selected));
             assert_eq!(locale(retained.resolve(None)), locale(Lang::German));
         }
+
         assert_eq!(observations.get(), 1);
     }
 
@@ -85,12 +89,14 @@ mod tests {
                 locale(lang)
             );
         }
+
         for observed in ["de-DE", "en_US", "pt-BR", "zh-Hant", "unknown-locale", ""] {
             assert_eq!(
                 locale(language_from_locale(Some(observed))),
                 locale(Lang::parse_locale(observed))
             );
         }
+
         assert_eq!(locale(language_from_locale(None)), locale(Lang::English));
         assert_eq!(
             locale(language_from_locale(Some("unknown-locale"))),

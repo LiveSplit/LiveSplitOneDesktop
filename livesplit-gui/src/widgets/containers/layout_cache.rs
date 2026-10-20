@@ -49,12 +49,14 @@ impl<Key> LayoutCache<Key> {
         let Some(inputs) = &self.inputs else {
             return Ok(false);
         };
+
         if !rect_matches(inputs.rect, rect)
             || inputs.children.len() != children.len()
             || !key_matches(&inputs.key, children)
         {
             return Ok(false);
         }
+
         child_measurements_match(&inputs.children, children, fonts)
     }
 

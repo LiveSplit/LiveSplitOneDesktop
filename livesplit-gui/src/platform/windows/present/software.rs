@@ -58,11 +58,13 @@ impl Presenter {
         if self.size == (width, height) {
             return Ok(());
         }
+
         let bitmap = if width == 0 || height == 0 {
             None
         } else {
             Some(WindowBitmap::new(width as usize, height as usize)?)
         };
+
         self.bitmap = bitmap;
         self.size = (width, height);
         Ok(())
@@ -74,6 +76,7 @@ impl Presenter {
             .as_mut()
             .ok_or_else(|| io::Error::other("missing software bitmap"))?;
         let result = raster::draw_pixels(bitmap.pixels_mut(), self.size, draw)?;
+
         if self.transparent {
             // UpdateLayeredWindow hit-tests alpha. Keep fully transparent
             // background draggable, as it is with DirectComposition. Opaque
@@ -84,7 +87,9 @@ impl Presenter {
                 }
             }
         }
+
         self.window.pre_present_notify();
+
         if self.transparent {
             present_layered_window(
                 self.window.as_ref(),
@@ -95,6 +100,7 @@ impl Presenter {
         } else {
             bitmap.present_opaque(self.window.as_ref())?;
         }
+
         self.ticket = None;
         Ok(result)
     }

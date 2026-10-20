@@ -167,6 +167,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
             .into_parts();
         assert_eq!(tree.focus, focused);
         assert_eq!(paths[&focused], initial.1[&focused]);
+
         for label in [
             Label::AddComponent,
             Label::RemoveComponent,
@@ -182,6 +183,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
                     .any(|(_, node)| node.label() == Some(resolve(label, lang)))
             );
         }
+
         for field in &expected.general_settings.fields {
             assert!(
                 tree.nodes
@@ -189,6 +191,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
                     .any(|(_, node)| node.label() == Some(field.text.as_ref()))
             );
         }
+
         for (label, apply) in [(Label::Ok, true), (Label::Cancel, false)] {
             let id = tree
                 .nodes
@@ -211,11 +214,13 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
                 matches!(update.message, Some(LayoutEditorWindowCommand::Close { apply: actual }) if actual == apply)
             );
         }
+
         assert_eq!(
             independent.definition(None).attributes.title,
             resolve(Label::LayoutEditorTitle, Lang::Japanese)
         );
     }
+
     language.set(Lang::English);
     editor.theme_changed();
     assert_eq!(
@@ -238,6 +243,7 @@ fn command_payloads_and_component_selection_survive_language_refresh() {
     editor.handle_action(duplicate);
     assert_eq!(editor.editor_state().components.len(), count + 1);
     let selected = editor.editor_state().selected_component;
+
     for &lang in SUPPORTED_LANGUAGES {
         language.set(lang);
         editor.theme_changed();
@@ -260,6 +266,7 @@ fn command_payloads_and_component_selection_survive_language_refresh() {
 #[test]
 fn image_error_survives_selection_rebuilding_and_does_not_replace_the_next_action() {
     let fonts = FontContext::new(FontMgr::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         let language = LiveLanguage::new(lang);
         let mut editor = window(&language, &fonts);

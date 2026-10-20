@@ -98,6 +98,7 @@ pub fn rgb_to_hsv(color: ColorValue) -> (f32, f32, f32) {
     } else {
         60.0 * (((color.r - color.g) / delta) + 4.0)
     };
+
     let saturation = if max == 0.0 { 0.0 } else { delta / max };
     (hue, saturation, max)
 }
@@ -126,6 +127,7 @@ pub fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
 pub fn parse_hex(hex: &str) -> Option<(f32, f32, f32)> {
     let hex = hex.trim().trim_start_matches('#');
     let number = u32::from_str_radix(hex, 16).ok()?;
+
     match hex.len() {
         6 => Some((
             ((number >> 16) & 0xff) as f32 / 255.0,

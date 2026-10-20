@@ -53,6 +53,7 @@ pub trait WindowContent: livesplit_gui::WindowPresentation {
     /// `None` follows the OS; undecorated content may retain its native default.
     /// Callers resupply the value on enumeration rather than caching a preview.
     fn definition(&self, theme: Option<Theme>) -> WindowDefinition;
+
     fn accessibility_tree(
         &mut self,
         _window_title: &str,

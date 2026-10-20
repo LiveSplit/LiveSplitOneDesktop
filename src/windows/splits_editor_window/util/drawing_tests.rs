@@ -20,6 +20,7 @@ const IMAGE_BYTES: usize = ROW_BYTES * SIDE as usize;
 fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color)) -> io::Result<Vec<u8>> {
     let mut actual = vec![0; IMAGE_BYTES * 2];
     let info = ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul, None);
+
     for (index, (rect, top, bottom, background)) in [
         (
             Rect::from_xywh(1.0, 1.0, 6.0, 6.0),
@@ -43,10 +44,12 @@ fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color)) -> io::Result<Ve
         canvas.clear(background);
         draw(canvas, rect, top, bottom);
         let pixels = &mut actual[index * IMAGE_BYTES..(index + 1) * IMAGE_BYTES];
+
         if !canvas.read_pixels(&info, pixels, ROW_BYTES, (0, 0)) {
             return Err(io::Error::other("editor drawing fixture readback failed"));
         }
     }
+
     Ok(actual)
 }
 

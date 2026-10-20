@@ -42,6 +42,7 @@ fn modes_keep_channel_order_notation_and_unedited_components() {
     ] {
         let fields = ColorInputFields::new(mode, ORIGINAL);
         assert_eq!(fields.fields().len(), values.len());
+
         for (index, field) in fields.fields().iter().enumerate() {
             assert_eq!(mode.input_caption(index), captions[index].to_string());
             assert_eq!(field.data.unit(), units[index]);
@@ -49,6 +50,7 @@ fn modes_keep_channel_order_notation_and_unedited_components() {
             assert!(!field.data.invalid());
         }
     }
+
     let hex = ColorInputFields::new(ColorPickerMode::Hex, ORIGINAL);
     assert_eq!(hex.fields()[0].input.text(), "#4080BF");
     assert_eq!(hex.fields()[1].input.text(), "40");
@@ -121,6 +123,7 @@ fn channel_limits_and_invalid_drafts_return_validation_without_a_color_effect() 
     ] {
         assert!(channel.parse(ORIGINAL, "0").is_some());
         assert!(channel.parse(ORIGINAL, max).is_some());
+
         for invalid in [above, "", "..", "1.2.3", "NaN", "∞"] {
             assert!(
                 channel.parse(ORIGINAL, invalid).is_none(),
@@ -128,6 +131,7 @@ fn channel_limits_and_invalid_drafts_return_validation_without_a_color_effect() 
             );
         }
     }
+
     for invalid in ["", "#12", "#1234", "#12345678", "#gggggg"] {
         assert!(ColorChannel::Hex.parse(ORIGINAL, invalid).is_none());
     }

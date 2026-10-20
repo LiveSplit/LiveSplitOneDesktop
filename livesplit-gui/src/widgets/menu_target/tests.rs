@@ -32,6 +32,7 @@ fn custom_menu_target_keeps_bounds_and_exposes_named_focus_and_menu_actions() {
         target_tree: TreeId::ROOT,
         data: None,
     };
+
     assert!(target.handle_accessibility_action(&[], &request));
     assert!(target.pending_open.is_some());
     assert!(target.frame_request().deadline.is_some() && !target.frame_request().animation);

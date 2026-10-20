@@ -30,10 +30,13 @@ impl ClosingPopup for Entry<'_> {
     fn id(&self) -> Id {
         self.id
     }
+
     fn owner_id(&self) -> Id {
         self.owner
     }
+
     fn child_closed(&mut self, _child: &Self) {}
+
     fn before_close(&self) {}
 }
 
@@ -142,6 +145,7 @@ fn explicit_and_implicit_teardown_discard_pending_work_before_releasing_children
             self.0.set(true);
         }
     }
+
     for implicit in [false, true] {
         let released = RefCell::default();
         let pending_released = Cell::new(false);
@@ -149,6 +153,7 @@ fn explicit_and_implicit_teardown_discard_pending_work_before_releasing_children
         hierarchy.insert(entry(Root, Owner, &released));
         hierarchy.insert(entry(Child, Root, &released));
         hierarchy.defer_focus(Root, Pending(&pending_released, &released));
+
         if implicit {
             drop(hierarchy);
         } else {
@@ -157,6 +162,7 @@ fn explicit_and_implicit_teardown_discard_pending_work_before_releasing_children
             assert!(hierarchy.pending_focus_is_empty());
             hierarchy.teardown();
         }
+
         assert!(pending_released.get());
         assert_eq!(*released.borrow(), [Child, Root]);
     }

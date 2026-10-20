@@ -22,6 +22,7 @@ fn popup_result_updates_only_its_opener_without_follow_up_input() {
         Appearance::Dark.dropdown_style(),
         &queue.producer(),
     );
+
     for (source, expected, redraw) in [
         (PopupSourceId::new(), Some(0), false),
         (widget.popup_source_id.clone(), Some(1), true),
@@ -31,6 +32,7 @@ fn popup_result_updates_only_its_opener_without_follow_up_input() {
         assert_eq!(model.selected_index(), expected);
         assert_eq!(update.needs_redraw, redraw);
     }
+
     let stale = PopupResult::new(
         widget.popup_source_id.clone(),
         PopupValue::Dropdown(usize::MAX),
@@ -59,6 +61,7 @@ fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases(
         &queue.producer(),
     );
     Widget::<()>::focus_first(&mut widget);
+
     for (initial, named, expected) in [
         (None, NamedKey::ArrowUp, 2),
         (None, NamedKey::ArrowDown, 0),
@@ -81,9 +84,11 @@ fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases(
         );
         assert_eq!(widget.handle.selected_index(), Some(expected));
     }
+
     for items in [&ITEMS[..1], &[][..]] {
         widget.handle.set_items(items.iter().copied());
         widget.handle.set_selected((!items.is_empty()).then_some(0));
+
         for named in [
             NamedKey::ArrowUp,
             NamedKey::ArrowDown,
@@ -97,6 +102,7 @@ fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases(
             );
         }
     }
+
     assert!(queue.drain().is_empty());
 }
 
@@ -120,6 +126,7 @@ fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_d
         target_node: accesskit::NodeId(1),
         data: None,
     };
+
     widget.focused = true;
     widget.focus_visible = true;
     widget.pressed = true;
@@ -204,6 +211,7 @@ fn assert_same(actual: &mut DropdownWidget, reference: &mut DropdownWidget, font
     let reference_tree = tree(reference);
     assert_eq!(actual_tree.focus, reference_tree.focus);
     assert_eq!(actual_tree.nodes.len(), reference_tree.nodes.len());
+
     for ((_, actual), (_, expected)) in actual_tree.nodes.iter().zip(&reference_tree.nodes) {
         assert_eq!(actual.role(), expected.role());
         assert_eq!(actual.bounds(), expected.bounds());
@@ -230,6 +238,7 @@ fn key(key: NamedKey) -> KeyEvent {
 #[test]
 fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         for (items, selected) in [(&ITEMS[..], None), (&ITEMS[..], Some(1)), (&[][..], None)] {
             let mut actual = DropdownWidget::new_with_style(
@@ -255,10 +264,13 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                 (expected.width, expected.height)
             );
             let bounds = Rect::from_xywh(INSET, INSET, measure.width, measure.height);
+
             for widget in [&mut actual, &mut reference] {
                 Widget::<()>::layout(widget, &fonts, bounds).expect("the dropdown lays out");
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
+
             for widget in [&mut actual, &mut reference] {
                 let update = Widget::<()>::handle_event(
                     widget,
@@ -269,7 +281,9 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                 assert!(update.needs_redraw && update.message.is_none());
                 assert!(Widget::<()>::focus_first(widget));
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
+
             for named in [
                 NamedKey::ArrowDown,
                 NamedKey::ArrowUp,
@@ -285,6 +299,7 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                 assert!(actual_update.message.is_none() && expected_update.message.is_none());
                 assert_same(&mut actual, &mut reference, &fonts);
             }
+
             for widget in [&mut actual, &mut reference] {
                 let target_node = tree(widget)
                     .nodes
@@ -308,11 +323,14 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                     (!items.is_empty()).then_some(1)
                 );
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
+
             for widget in [&mut actual, &mut reference] {
                 widget.handle.set_items(["module.changed"]);
                 widget.handle.set_selected(Some(0));
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
         }
     }

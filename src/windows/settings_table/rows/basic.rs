@@ -144,6 +144,7 @@ pub fn build_comparison_row<Message: Clone + 'static>(
             .iter()
             .position(|candidate| candidate.as_deref() == Some(current)),
     };
+
     let handle = DropdownHandle::new(items, selected_index);
     (
         row.widgets(setting_value_cell(DropdownWidget::new_with_style(

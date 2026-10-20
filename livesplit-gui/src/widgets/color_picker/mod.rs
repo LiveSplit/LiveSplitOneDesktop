@@ -72,9 +72,11 @@ impl ColorPickerHandle {
 
     pub fn set(&self, color: ColorValue) -> bool {
         let mut state = self.0.borrow_mut();
+
         if state.color == color {
             return false;
         }
+
         state.color = color;
         true
     }
@@ -174,18 +176,22 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                     Some(PopupValue::Color(color)) => self.handle.set(color),
                     _ => false,
                 };
+
                 WidgetUpdate::redraw_if(changed)
             }
             WidgetEvent::Focused(focused) => {
                 let changed =
                     self.focused != focused || (!focused && (self.focus_visible || self.pressed));
                 self.focused = focused;
+
                 if !focused {
                     self.focus_visible = false;
                     self.pressed = false;
                 }
+
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
@@ -204,6 +210,7 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                 self.pressed = false;
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -214,6 +221,7 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                     .layout
                     .as_ref()
                     .is_some_and(|layout| layout.contains(self.cursor_position));
+
                 match state {
                     ElementState::Pressed => {
                         let changed = self.hovered != hovered
@@ -248,6 +256,7 @@ impl<Message> Widget<Message> for ColorPickerWidget {
                             eprintln!("Failed to request color picker: {error}");
                             return WidgetUpdate::redraw_if(changed);
                         }
+
                         WidgetUpdate::redraw()
                     }
                 }
@@ -265,6 +274,7 @@ impl<Message> Widget<Message> for ColorPickerWidget {
         let Some(layout) = self.layout.as_ref() else {
             return;
         };
+
         if !is_accessible_rect(layout.rect) {
             return;
         }
@@ -278,9 +288,11 @@ impl<Message> Widget<Message> for ColorPickerWidget {
         node.add_action(Action::Focus);
 
         let node_id = builder.push_node(path, node, Vec::new());
+
         if self.focused {
             builder.set_focus(node_id);
         }
+
         nodes.push(node_id);
     }
 
@@ -376,6 +388,7 @@ impl<Message> Widget<Message> for ColorPickerWidget {
         } else {
             self.style.colors.button_border
         };
+
         let mut outline = Paint::default();
         outline.set_anti_alias(true);
         outline.set_style(paint::Style::Stroke);

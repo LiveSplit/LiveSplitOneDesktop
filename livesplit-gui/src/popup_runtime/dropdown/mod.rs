@@ -121,6 +121,7 @@ impl DropdownPopup {
             fonts,
             appearance,
         };
+
         if let Some(index) = popup.active_index {
             popup.scroll_to_item(index);
         }
@@ -145,9 +146,11 @@ impl DropdownPopup {
         let Some(&item_top) = metrics.item_tops.get(index) else {
             return;
         };
+
         let Some(&item_height) = metrics.item_heights.get(index) else {
             return;
         };
+
         let item_bottom = item_top + item_height;
         let viewport_height = metrics.viewport_height;
 
@@ -169,6 +172,7 @@ impl DropdownPopup {
             // Future delta units need an explicit conversion before scrolling.
             _ => 0.0,
         };
+
         let next_scroll_offset =
             (self.scroll_offset - scroll_amount).clamp(0.0, self.max_scroll_offset());
         let changed = (next_scroll_offset - self.scroll_offset).abs() > f32::EPSILON;
@@ -204,12 +208,15 @@ impl DropdownPopup {
         } else {
             self.hit_test(width, position)
         };
+
         let changed = hovered != previous_hovered
             || (self.scroll_offset - previous_scroll_offset).abs() > f32::EPSILON;
         self.hovered_index = hovered;
+
         if hovered.is_some() {
             self.active_index = hovered;
         }
+
         PopupUpdate::from(changed)
     }
 
@@ -271,9 +278,11 @@ impl DropdownPopup {
             Key::Named(NamedKey::Home) => {
                 let changed = self.active_index != Some(0) || self.hovered_index.is_some();
                 self.active_index = (!self.request.items.is_empty()).then_some(0);
+
                 if let Some(index) = self.active_index {
                     self.scroll_to_item(index);
                 }
+
                 self.hovered_index = None;
                 PopupUpdate::from(changed)
             }
@@ -283,9 +292,11 @@ impl DropdownPopup {
                     self.active_index != Some(index) || self.hovered_index.is_some()
                 });
                 self.active_index = last;
+
                 if let Some(index) = self.active_index {
                     self.scroll_to_item(index);
                 }
+
                 self.hovered_index = None;
                 PopupUpdate::from(changed)
             }
@@ -345,9 +356,11 @@ impl DropdownPopup {
 
         for (index, item) in self.request.items.iter().enumerate() {
             let item_rect = self.item_rect_with_metrics(index, content_width, &metrics);
+
             if item_rect.bottom <= panel_rect.top || item_rect.top >= panel_rect.bottom {
                 continue;
             }
+
             if self.hovered_index == Some(index) || self.active_index == Some(index) {
                 let mut row_fill = Paint::default();
                 row_fill.set_anti_alias(true);
@@ -413,6 +426,7 @@ impl DropdownPopup {
 
     fn hit_test(&self, width: f32, point: Point) -> Option<usize> {
         let metrics = self.metrics();
+
         if point.x < 0.0
             || point.x > width
             || point.y < 0.0
@@ -441,6 +455,7 @@ impl DropdownPopup {
         ) else {
             return false;
         };
+
         let changed = self.active_index != Some(next) || self.hovered_index.is_some();
         self.active_index = Some(next);
         self.scroll_to_item(next);
@@ -513,6 +528,7 @@ impl DropdownPopup {
             track_rect.top
                 + (self.scroll_offset / self.max_scroll_offset()).clamp(0.0, 1.0) * thumb_travel
         };
+
         let thumb_rect =
             Rect::from_xywh(track_rect.left, thumb_top, track_rect.width(), thumb_height);
 
@@ -535,6 +551,7 @@ impl DropdownPopup {
 
     fn scroll_offset_for_track_click(&self, width: f32, pointer_y: f32) -> Option<f32> {
         let scrollbar = self.scrollbar_layout(width)?;
+
         if !rect_contains(scrollbar.track_rect, self.cursor_position)
             || rect_contains(scrollbar.thumb_rect, self.cursor_position)
         {
@@ -546,6 +563,7 @@ impl DropdownPopup {
             scrollbar.track_rect.bottom - scrollbar.thumb_rect.height(),
         );
         let thumb_travel = (scrollbar.track_rect.height() - scrollbar.thumb_rect.height()).max(0.0);
+
         if thumb_travel <= f32::EPSILON {
             return Some(0.0);
         }
@@ -562,6 +580,7 @@ impl DropdownPopup {
     ) -> Option<f32> {
         let scrollbar = self.scrollbar_layout(width)?;
         let thumb_travel = (scrollbar.track_rect.height() - scrollbar.thumb_rect.height()).max(0.0);
+
         if thumb_travel <= f32::EPSILON {
             return Some(0.0);
         }
@@ -580,6 +599,7 @@ impl DropdownPopup {
             let full_width_metrics = self.metrics_with_width_and_fonts(popup_width, fonts);
             let max_viewport_height =
                 self.request.style.popup_item_height * Self::MAX_VISIBLE_ITEMS as f32;
+
             if full_width_metrics.total_height <= max_viewport_height {
                 full_width_metrics
             } else {

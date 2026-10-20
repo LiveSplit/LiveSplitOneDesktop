@@ -183,10 +183,13 @@ fn assert_removal_unwind(hook: Hook) {
                 observe_unlinked(registry, &trace);
                 assert!(!dropped.get());
                 assert!(ptr::eq(value.as_ref(), identity));
+
                 if hook == Hook::BeforeFocus {
                     panic_any(hook);
                 }
+
                 trace.borrow_mut().push(Effect::RestoreFocus);
+
                 if hook == Hook::RestoreFocus {
                     panic_any(hook);
                 }
@@ -194,6 +197,7 @@ fn assert_removal_unwind(hook: Hook) {
             |_| {
                 assert!(dropped.get());
                 trace.borrow_mut().push(Effect::Sync);
+
                 if hook == Hook::Sync {
                     panic_any(hook);
                 }
@@ -203,8 +207,10 @@ fn assert_removal_unwind(hook: Hook) {
     let Err(payload) = caught else {
         panic!("the injected removal callback fault must unwind");
     };
+
     assert_eq!(payload.downcast_ref::<Hook>(), Some(&hook));
     assert!(dropped.get());
+
     match hook {
         Hook::BeforeFocus => assert_eq!(trace.borrow().as_slice(), &[Effect::Unlink, Effect::Drop]),
         Hook::RestoreFocus => assert_eq!(

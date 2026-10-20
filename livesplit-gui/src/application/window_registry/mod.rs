@@ -43,9 +43,11 @@ impl<K: Copy + Eq + Hash, W: RegisteredWindow> WindowRegistry<K, W> {
     /// incoming value so the caller controls its lifetime on registration failure.
     pub(crate) fn insert(&mut self, key: K, window: W) -> Result<(), W> {
         let id = window.native_id();
+
         if self.windows.contains_key(&key) || self.native_ids.contains_key(&id) {
             return Err(window);
         }
+
         self.native_ids.insert(id, key);
         self.windows.insert(key, window);
         Ok(())
@@ -102,6 +104,7 @@ impl<K: Copy + Eq + Hash, W: RegisteredWindow> WindowRegistry<K, W> {
     /// restoration; its caller releases it before synchronizing modal enablement.
     pub(crate) fn remove(&mut self, key: &K, close_descendants: impl FnOnce(&W)) -> Option<W> {
         let removed = storage::take(&mut self.windows, key, close_descendants);
+
         if let Some(window) = &removed {
             self.native_ids.remove(&window.native_id());
         }

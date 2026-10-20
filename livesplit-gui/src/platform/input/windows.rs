@@ -18,6 +18,7 @@ pub(crate) fn context_menu_requested(event: &KeyEvent, modifiers: ModifiersState
     } else {
         ElementState::Pressed
     };
+
     event.state == state
         && !event.repeat
         && control::context_menu_shortcut(event.logical_key.as_ref(), modifiers)

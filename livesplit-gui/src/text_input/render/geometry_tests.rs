@@ -96,6 +96,7 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
         Rect::from_xywh(44.25, 24.25, 132.0, 32.0)
     );
     assert_eq!(focused.text_bounds(), idle.text_bounds());
+
     for (position, direction) in [
         (
             Point::new(10.0, 24.0),
@@ -126,6 +127,7 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
         trailing_button_width: 24.0,
         ..props()
     };
+
     let (idle, _) = rasterize(&fonts, &mut input, &style, suggestion);
     let (focused, _) = rasterize(
         &fonts,
@@ -141,6 +143,7 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
         Rect::from_xywh(18.25, 24.25, 134.0, 32.0)
     );
     assert_eq!(focused.text_bounds(), idle.text_bounds());
+
     for (position, expected) in [
         (Point::new(183.0, 30.0), false),
         (Point::new(184.0, 24.0), true),
@@ -163,6 +166,7 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
         trailing_text: "ms",
         ..props()
     };
+
     style.reserve_trailing_text_space = true;
     let (reserved, _) = rasterize(&fonts, &mut input, &style, props);
     style.reserve_trailing_text_space = false;
@@ -180,15 +184,18 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
 fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mapping() {
     let fonts = FontContext::new(FontMgr::new());
     let style = style();
+
     for multiline in [false, true] {
         for composition in [None, Some(("あ", (0, 0))), Some(("あい", (0, 3)))] {
             let mut input =
                 TextInput::new("long prefix with several words é中".to_owned(), multiline);
+
             if let Some((text, cursor)) = composition {
                 let end = input.text().len();
                 input.set_selection(end - "中".len(), end);
                 input.set_preedit(text.to_owned(), Some(cursor));
             }
+
             let text = input.text().to_owned();
             let selection = input.selection_range();
             let props = TextInputProps {
@@ -196,6 +203,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
                 outer_rect: Rect::from_xywh(10.0, 10.0, 100.0, 120.0),
                 ..props()
             };
+
             let (hidden, hidden_pixels) = rasterize(&fonts, &mut input, &style, props);
             let scroll = input.horizontal_scroll();
             let (shown, shown_pixels) = rasterize(
@@ -218,6 +226,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
             assert_eq!(input.horizontal_scroll(), scroll);
             assert_eq!(input.text(), text);
             assert_eq!(input.selection_range(), selection);
+
             if multiline {
                 assert_eq!(scroll, 0.0)
             } else {
@@ -227,6 +236,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
             // always painted. Ordinary insertion points alone follow the blink.
             assert_eq!(hidden_pixels == shown_pixels, composition.is_some());
             let display = input.display_text();
+
             for y in (10..130).step_by(10) {
                 for x in (10..110).step_by(5) {
                     let point = Point::new(x as f32, y as f32);
@@ -246,6 +256,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
 fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_unchanged() {
     let fonts = FontContext::new(FontMgr::new());
     let style = style();
+
     for width in [40.0, 200.0] {
         for label in ["", "fixture.項目"] {
             for text in ["", "value"] {
@@ -258,6 +269,7 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
                     outer_rect: Rect::from_xywh(10.0, 10.0, width, 100.0),
                     ..props()
                 };
+
                 let (without, without_pixels) = rasterize(&fonts, &mut input, &style, props);
                 let (preview, preview_pixels) = rasterize(
                     &fonts,
@@ -274,6 +286,7 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
                 assert_eq!(before.position, after.position);
                 assert_eq!(before.size, after.size);
                 assert_eq!(input.text(), text);
+
                 if label.is_empty() {
                     assert_eq!(
                         without.text_bounds().top,
@@ -282,12 +295,14 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
                 } else {
                     assert!(without.text_bounds().top > props.outer_rect.top + style.padding_y);
                 }
+
                 if text.is_empty() {
                     // An empty value paints its placeholder rather than a completion.
                     assert_eq!(preview_pixels, without_pixels);
                 } else if width == 200.0 {
                     assert_ne!(preview_pixels, without_pixels);
                 }
+
                 for x in 10..(10 + width as i32) {
                     let point = Point::new(x as f32, without.text_bounds().top + 5.0);
                     assert_eq!(

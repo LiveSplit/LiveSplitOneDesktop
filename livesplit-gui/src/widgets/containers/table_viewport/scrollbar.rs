@@ -168,6 +168,7 @@ impl<Message, P> TableViewport<Message, P> {
         let track_rect = self.horizontal_scrollbar_track_rect()?;
         let thumb_rect = self.horizontal_scrollbar_thumb_rect()?;
         let thumb_travel = (track_rect.width() - thumb_rect.width()).max(0.0);
+
         if thumb_travel <= f32::EPSILON || self.max_scroll_offset_x <= f32::EPSILON {
             return Some(0.0);
         }
@@ -186,6 +187,7 @@ impl<Message, P> TableViewport<Message, P> {
         let track_rect = self.vertical_scrollbar_track_rect()?;
         let thumb_rect = self.vertical_scrollbar_thumb_rect()?;
         let thumb_travel = (track_rect.height() - thumb_rect.height()).max(0.0);
+
         if thumb_travel <= f32::EPSILON || self.max_scroll_offset_y <= f32::EPSILON {
             return Some(0.0);
         }

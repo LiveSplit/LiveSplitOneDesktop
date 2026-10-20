@@ -74,6 +74,7 @@ impl AboutWindow {
 impl DialogContent for AboutContent {
     type Action = AboutAction;
     type Command = AboutWindowCommand;
+
     fn title(&self) -> Cow<'_, str> {
         Cow::Owned(format!(
             "{} {}",
@@ -81,12 +82,15 @@ impl DialogContent for AboutContent {
             resolve(Label::MainWindowTitle, self.language.get())
         ))
     }
+
     fn default_command(&self, _key: WindowKey) -> Option<AboutWindowCommand> {
         None
     }
+
     fn cancel_command(&self, _key: WindowKey) -> Option<AboutWindowCommand> {
         Some(AboutWindowCommand::Close)
     }
+
     fn activate(&self, _key: WindowKey, action: AboutAction) -> WidgetUpdate<AboutWindowCommand> {
         match action {
             AboutAction::Close(_) => WidgetUpdate::redraw_with(AboutWindowCommand::Close),
@@ -304,6 +308,7 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
             // gets stretched when the destination slot aspect differs.
             let src_width = image.width() as f32;
             let src_height = image.height() as f32;
+
             if src_width <= 0.0 || src_height <= 0.0 {
                 return Ok(());
             }

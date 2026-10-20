@@ -47,42 +47,51 @@ pub fn draw_text_input(
 ) -> TextInputLayout {
     let prepared = prepare::prepare(fonts, input, style, props);
     draw_chrome(canvas, style, props);
+
     if let Some(label) = &prepared.adornments.label {
         label.paragraph.paint(canvas, label.origin);
     }
+
     let clip_save_count = prepared.geometry.clip.map(|rect| {
         let save_count = canvas.save();
         canvas.clip_rect(rect, None, true);
         save_count
     });
     draw_selection(canvas, input, style, &prepared, props.focused);
+
     match &prepared.paint {
         TextPaint::Text { inline_preview } => {
             prepared
                 .text
                 .paragraph
                 .paint(canvas, prepared.geometry.origin);
+
             if let Some(preview) = inline_preview {
                 preview.paragraph.paint(canvas, preview.origin);
             }
+
             draw_preedit(canvas, input, style, &prepared);
         }
         TextPaint::Placeholder(placeholder) => {
             placeholder.paragraph.paint(canvas, placeholder.origin)
         }
     }
+
     if let Some(rect) = prepared.caret.as_ref().and_then(|caret| caret.visible_rect) {
         let mut caret_paint = Paint::default();
         caret_paint.set_anti_alias(true);
         caret_paint.set_color(style.colors.text);
         canvas.draw_rect(rect, &caret_paint);
     }
+
     if let Some(save_count) = clip_save_count {
         canvas.restore_to_count(save_count);
     }
+
     if let Some(trailing) = &prepared.adornments.trailing_text {
         trailing.paragraph.paint(canvas, trailing.origin);
     }
+
     draw_controls(canvas, style, &prepared);
     TextInputLayout::new(
         props.outer_rect,
@@ -105,6 +114,7 @@ fn draw_chrome(canvas: &Canvas, style: &TextInputStyle, props: TextInputProps<'_
     } else {
         style.border_width
     };
+
     let mut border = Paint::default();
     border.set_anti_alias(true);
     border.set_style(PaintStyle::Stroke);
@@ -152,6 +162,7 @@ fn draw_selection(
     if !input.has_selection() || input.preedit().is_some() {
         return;
     }
+
     let mut paint = Paint::default();
     paint.set_anti_alias(true);
     paint.set_color(if focused {
@@ -160,6 +171,7 @@ fn draw_selection(
         style.colors.unfocused_selection
     });
     let range = utf8_range_to_utf16(&prepared.text.display_text, prepared.text.selection.clone());
+
     for text_box in prepared.text.paragraph.get_rects_for_range(
         range,
         RectHeightStyle::Tight,
@@ -178,6 +190,7 @@ fn draw_preedit(
     let Some(preedit) = input.preedit() else {
         return;
     };
+
     let start = prepared.text.selection.start;
     draw_preedit_underline(
         canvas,
@@ -186,6 +199,7 @@ fn draw_preedit(
         style.colors.preedit_text,
         PREEDIT_UNDERLINE_HEIGHT,
     );
+
     if let Some(range) = &prepared.text.active_preedit_range {
         draw_preedit_underline(
             canvas,
@@ -208,6 +222,7 @@ fn draw_preedit_underline(
     paint.set_anti_alias(true);
     paint.set_color(color);
     let range = utf8_range_to_utf16(&prepared.text.display_text, range);
+
     for text_box in prepared.text.paragraph.get_rects_for_range(
         range,
         RectHeightStyle::Tight,
@@ -268,6 +283,7 @@ fn draw_controls(canvas: &Canvas, style: &TextInputStyle, prepared: &PreparedTex
             },
         );
     }
+
     if let Some(rect) = prepared.adornments.suggestion_button {
         let mut divider = Paint::default();
         divider.set_anti_alias(false);
@@ -328,6 +344,7 @@ fn draw_spin_symbol(canvas: &Canvas, rect: Rect, symbol: SpinSymbol, color: Colo
         ),
         &paint,
     );
+
     if matches!(symbol, SpinSymbol::Plus) {
         canvas.draw_rect(
             Rect::from_xywh(

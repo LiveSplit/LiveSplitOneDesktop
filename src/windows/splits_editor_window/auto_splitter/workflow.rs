@@ -59,6 +59,7 @@ impl AutoSplitterEdit<'_> {
     pub fn sync_auto_splitter_selected_path(&mut self) -> bool {
         let selected_path = self.selected_auto_splitter_path();
         let changed = self.state.auto_splitter_settings.selected_path != selected_path;
+
         if !changed {
             return false;
         }
@@ -81,6 +82,7 @@ impl AutoSplitterEdit<'_> {
             settings.set_settings_map(self.state.auto_splitter_settings.settings_map.clone());
             self.state.catalog.inactive_settings = Some(settings);
         }
+
         self.state.auto_splitter_settings.selected_path = selected_path.clone();
         // Typing a new selection supersedes any in-flight download/compile.
         // Its private runtime remains gated even if blocking work finishes later.
@@ -138,6 +140,7 @@ impl AutoSplitterEdit<'_> {
                 values_changed: structure_changed,
             };
         };
+
         let Some(settings_map) = self.state.active_auto_splitting_runtime.settings_map() else {
             let structure_changed = !self
                 .state
@@ -166,6 +169,7 @@ impl AutoSplitterEdit<'_> {
             .auto_splitter_settings
             .reset_enabled
             .set(!settings_map.is_empty());
+
         if !widgets_changed && !map_changed {
             return AutoSplitterSettingsSyncResult::default();
         }
@@ -192,6 +196,7 @@ impl AutoSplitterEdit<'_> {
 
         for widget in settings_widgets.iter() {
             let key = widget.key.to_string();
+
             if let Some(mut binding) = existing_bindings.remove(&key) {
                 match binding.sync_from_widget(widget, &settings_map) {
                     Some(panel_changed) => {
@@ -218,6 +223,7 @@ impl AutoSplitterEdit<'_> {
                 ));
             }
         }
+
         if !existing_bindings.is_empty() {
             structure_changed = true;
         }
@@ -247,6 +253,7 @@ impl AutoSplitterEdit<'_> {
         self.state.next_auto_splitter_settings_poll_at = Instant::now();
 
         let runtime_sync = self.sync_auto_splitter_settings_from_runtime();
+
         if runtime_sync.structure_changed {
             self.refresh_auto_splitter_settings_panel();
         }
@@ -287,6 +294,7 @@ impl AutoSplitterEdit<'_> {
             let Some(old) = self.state.active_auto_splitting_runtime.settings_map() else {
                 return false;
             };
+
             let mut new = old.clone();
             new.insert(key.to_owned().into(), value.clone());
 
@@ -302,9 +310,11 @@ impl AutoSplitterEdit<'_> {
         }
 
         let runtime_sync = self.sync_auto_splitter_settings_from_runtime();
+
         if runtime_sync.structure_changed {
             self.refresh_auto_splitter_settings_panel();
         }
+
         self.sync_stored_auto_splitter_settings_to_run();
         true
     }
@@ -320,6 +330,7 @@ impl AutoSplitterEdit<'_> {
             let Some(old) = self.state.active_auto_splitting_runtime.settings_map() else {
                 return false;
             };
+
             let Some(defaults) = reset_auto_splitter_settings_map(&old) else {
                 return false;
             };
@@ -336,9 +347,11 @@ impl AutoSplitterEdit<'_> {
         }
 
         let runtime_sync = self.sync_auto_splitter_settings_from_runtime();
+
         if runtime_sync.structure_changed {
             self.refresh_auto_splitter_settings_panel();
         }
+
         self.sync_stored_auto_splitter_settings_to_run();
         true
     }
@@ -354,6 +367,7 @@ impl AutoSplitterEdit<'_> {
             settings.set_script_path(None::<String>);
             return settings;
         }
+
         let mut stored_settings = StoredAutoSplitterSettings::new();
         stored_settings.set_script_path(
             self.selected_auto_splitter_path()
@@ -407,6 +421,7 @@ impl AutoSplitterEdit<'_> {
                     ..
                 } => {
                     let next_value = handle.get();
+
                     if let Some(value) = explicit_auto_splitter_bool_setting_change(
                         self.state.auto_splitter_settings.settings_map.get(key),
                         *default_value,
@@ -416,6 +431,7 @@ impl AutoSplitterEdit<'_> {
                         break;
                     }
                 }
+
                 AutoSplitterSettingBinding::Choice {
                     key,
                     default_option_key,
@@ -426,9 +442,11 @@ impl AutoSplitterEdit<'_> {
                     let Some(selected_index) = handle.selected_index() else {
                         continue;
                     };
+
                     let Some(selected_key) = option_keys.get(selected_index) else {
                         continue;
                     };
+
                     let current_key = self
                         .state
                         .auto_splitter_settings
@@ -436,6 +454,7 @@ impl AutoSplitterEdit<'_> {
                         .get(key)
                         .and_then(AutoSplitterSettingValue::as_string)
                         .map_or_else(|| default_option_key.clone(), ToString::to_string);
+
                     if *selected_key != current_key {
                         pending_change = Some((
                             key.clone(),
@@ -444,6 +463,7 @@ impl AutoSplitterEdit<'_> {
                         break;
                     }
                 }
+
                 AutoSplitterSettingBinding::TextInput {
                     key,
                     default_value,
@@ -466,6 +486,7 @@ impl AutoSplitterEdit<'_> {
                     let current_value = auto_splitter_file_setting_display_value(
                         self.state.auto_splitter_settings.settings_map.get(key),
                     );
+
                     if next_value != current_value {
                         pending_change =
                             Some((key.clone(), auto_splitter_file_setting_value(&next_value)));
@@ -526,12 +547,15 @@ impl AutoSplitterEdit<'_> {
         self.state.next_auto_splitter_settings_poll_at = now + AUTO_SPLITTER_SETTINGS_POLL_INTERVAL;
 
         let runtime_sync = self.sync_auto_splitter_settings_from_runtime();
+
         if runtime_sync.structure_changed {
             self.refresh_auto_splitter_settings_panel();
         }
+
         if runtime_sync.changed() {
             self.sync_stored_auto_splitter_settings_to_run();
         }
+
         runtime_sync.changed()
     }
 }

@@ -103,6 +103,7 @@ impl ScrollLayout for ScrollViewportLayout {
         let track_rect = self.scrollbar_track_rect?;
         let thumb_rect = self.scrollbar_thumb_rect?;
         let thumb_travel = (track_rect.height() - thumb_rect.height()).max(0.0);
+
         if thumb_travel <= f32::EPSILON || max_scroll_offset <= f32::EPSILON {
             return Some(0.0);
         }
@@ -234,6 +235,7 @@ impl<Message> ScrollViewport<Message> {
                 }
                 ViewportSizing::ExternalScrollbar { gap, .. } => (self.rect.right, gap),
             };
+
             let track_width = self.style.scrollbar_width.min(lane_width);
             let track_left = lane_left + (lane_width - track_width) * 0.5;
             Rect::from_xywh(
@@ -256,6 +258,7 @@ impl<Message> ScrollViewport<Message> {
                 track_rect.top
                     + (self.scroll.scroll_offset() / max_scroll).clamp(0.0, 1.0) * thumb_travel
             };
+
             Rect::from_xywh(track_rect.left, thumb_top, track_rect.width(), thumb_height)
         });
 
@@ -281,6 +284,7 @@ impl<Message> ScrollViewport<Message> {
         let Some(layout) = self.layout.as_ref() else {
             return false;
         };
+
         let Some(focused_rect) = self.child.focused_rect().or_else(|| {
             self.child.ime_cursor_area().map(|area| {
                 Rect::from_xywh(area.position.x, area.position.y, area.size.0, area.size.1)
@@ -306,6 +310,7 @@ impl<Message> ScrollViewport<Message> {
         }
 
         let changed = self.sync_scroll_to_focused_area();
+
         if self.layout.is_some() {
             self.pending_scroll_to_focus = false;
         }
@@ -318,9 +323,11 @@ impl<Message> ScrollViewport<Message> {
         request_scroll_to_focus: bool,
     ) -> WidgetUpdate<Message> {
         let mut update = self.child.handle_event(event);
+
         if request_scroll_to_focus {
             self.request_scroll_to_focus();
         }
+
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
         update
     }
@@ -351,6 +358,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     self.scroll.set_pointer_position(position);
                     false
                 };
+
                 let bounds_changed = self.cursor_in_bounds != cursor_in_bounds;
                 self.cursor_in_bounds = cursor_in_bounds;
 
@@ -362,6 +370,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     update
                 } else {
                     let mut update = WidgetUpdate::redraw_if(bounds_changed);
+
                     if bounds_changed || matches!(event, WidgetEvent::PointerPosition { .. }) {
                         update.needs_redraw |= self
                             .child
@@ -390,6 +399,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 if !self.cursor_in_bounds && !self.scroll.is_dragging() {
                     return WidgetUpdate::none();
                 }
+
                 if self
                     .scroll
                     .handle_mouse_input(self.layout.as_ref(), state, button)
@@ -403,10 +413,12 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 if !self.cursor_in_bounds {
                     return WidgetUpdate::none();
                 }
+
                 let mut update = self.handle_child_event(event, false);
                 update.needs_redraw |= self.scroll.handle_mouse_wheel(delta);
                 update
             }
+
             WidgetEvent::KeyboardInput(key_event)
                 if key_event.state == ElementState::Pressed
                     && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
@@ -432,9 +444,11 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         request: &ActionRequest,
     ) -> WidgetUpdate<Message> {
         let mut update = self.child.handle_accessibility_action(path, request);
+
         if request.action == Action::Focus {
             self.request_scroll_to_focus();
         }
+
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
         update
     }
@@ -449,6 +463,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
     fn focus_first(&mut self) -> bool {
         let changed = self.child.focus_first();
+
         if changed {
             self.request_scroll_to_focus();
         }
@@ -457,6 +472,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
     fn focus_last(&mut self) -> bool {
         let changed = self.child.focus_last();
+
         if changed {
             self.request_scroll_to_focus();
         }
@@ -465,6 +481,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
         let changed = self.child.advance_focus_within(backwards);
+
         if changed {
             self.request_scroll_to_focus();
         }
@@ -484,6 +501,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             ViewportSizing::Fill => available_width,
             ViewportSizing::ExternalScrollbar { width, .. } => width,
         };
+
         let panel_rect = self.panel_rect_for(Rect::from_xywh(0.0, 0.0, width, 0.0));
         let child = self.child_measure_for_width(fonts, panel_rect, self.right_inset(true))?;
         Ok(WidgetMeasure {
@@ -508,6 +526,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             child_measure =
                 self.child_measure_for_width(fonts, panel_rect, self.right_inset(true))?;
             scrollbar_visible = child_measure.height > visible_content_height;
+
             if !scrollbar_visible {
                 child_measure =
                     self.child_measure_for_width(fonts, panel_rect, self.right_inset(false))?;

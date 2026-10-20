@@ -90,6 +90,7 @@ impl TextInputChrome for SettingTextChrome {
         let Some(next_text) = next_text else {
             return false;
         };
+
         if next_text == input.text() {
             return false;
         }

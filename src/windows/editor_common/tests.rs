@@ -46,12 +46,15 @@ pub fn focus_tabs<Message>(
         repeat: false,
         text_with_all_modifiers: None,
     };
+
     loop {
         root.handle_event(WidgetEvent::KeyboardInput(&right));
+
         if tabs.selected() == 1 {
             assert!(root.has_focus());
             return;
         }
+
         assert!(
             root.advance_focus_within(false),
             "tabs are keyboard reachable"
@@ -108,6 +111,7 @@ pub fn assert_tab_paint<Message>(
         .expect("the reference tab control draws");
     let count = tabs.items().len();
     let mut samples = Vec::with_capacity(count);
+
     for index in 0..count {
         let x =
             (rect.left + rect.width() * index as f32 / count as f32 + FILL_INSET).floor() as i32;

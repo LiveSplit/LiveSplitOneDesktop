@@ -33,6 +33,7 @@ fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {
         // away from labels/toggles, and the vertical border below the final row.
         const STRIPE_X: usize = 2;
         const PIXEL_BYTES: usize = 4;
+
         for (x, y, color) in [
             (
                 STRIPE_X,
@@ -53,8 +54,10 @@ fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {
             );
         }
     };
+
     assert_chrome(&dark, Appearance::Dark);
     assert_chrome(&light, Appearance::Light);
+
     for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
         owner.set(appearance);
         assert!(paint(&mut retained.panel, &fonts, rect) == dark);
@@ -74,9 +77,11 @@ fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {
         } else {
             &light
         };
+
         assert!(&pixels == expected);
         assert!(paint(&mut independent.panel, &fonts, rect) == light);
     }
+
     drop(owner);
     other.set(Appearance::Dark);
     assert!(paint(&mut retained.panel, &fonts, rect) == dark);
@@ -175,6 +180,7 @@ fn build(
 fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geometry() {
     let fonts = FontContext::new(FontMgr::new());
     let rect = Rect::from_wh(WIDTH as f32, HEIGHT as f32);
+
     for (index, field) in fields().into_iter().enumerate() {
         let live = matches!(
             field.value,
@@ -224,6 +230,7 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
         // live buttons still have the independent owner's last published value.
         assert!(paint(&mut refreshed.panel, &fonts, rect) != initial);
         assert!(paint(&mut independent.panel, &fonts, rect) == light);
+
         for binding in &retained.bindings {
             assert_eq!(binding.index(), 0);
             assert!(!binding.has_invalid_input(&description));
@@ -232,6 +239,7 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
                 "row {index} must not change its serialized value merely by being built"
             );
         }
+
         drop(owner);
         other.set(Appearance::Dark);
         assert!(paint(&mut retained.panel, &fonts, rect) == initial);
@@ -250,6 +258,7 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
         )
         .with_hint(FieldHint::CustomVariable),
     ]);
+
     for description in [&SettingsDescription::default(), &unavailable] {
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let build = |owner: &AppearanceHandle| {
@@ -262,6 +271,7 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
                 SettingsPanelAppearance::capture(owner),
             )
         };
+
         let mut retained = build(&owner.reader());
         assert!(retained.bindings.is_empty());
         let dark = paint(&mut retained.panel, &fonts, rect);
@@ -277,6 +287,7 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
 fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
     use livesplit_gui::text_input::TextInputSingleLineAlign;
     let unsigned_max = u64::MAX.to_string();
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         for (kind, text, increment) in [
             (TextSettingKind::String, "fixture.text", None),

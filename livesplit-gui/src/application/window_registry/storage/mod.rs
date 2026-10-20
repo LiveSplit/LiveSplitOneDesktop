@@ -32,5 +32,6 @@ pub(crate) fn take<K: Eq + Hash, W>(
     if let Some(window) = windows.get(key) {
         close_descendants(window);
     }
+
     windows.remove(key)
 }

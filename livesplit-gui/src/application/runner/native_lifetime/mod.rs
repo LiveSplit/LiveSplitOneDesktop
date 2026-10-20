@@ -182,6 +182,7 @@ impl Harness {
             )
             .into());
         };
+
         eprintln!("[popup-lifetime] starting {mode:?}, GPU={}", self.gpu);
         let context = RenderContext::new(
             event_loop.owned_display_handle(),
@@ -232,6 +233,7 @@ impl Harness {
                 .map(|entry| Rc::downgrade(&entry.window_state.window))
                 .ok_or_else(|| io::Error::other("native fixture popup missing"))
         };
+
         let windows = [
             opening.owner_window.clone(),
             popup_window(root)?,
@@ -273,6 +275,7 @@ impl Harness {
             session.runner.popups.pending_focus().count() == 2,
             "native fixture did not stage both blur decisions",
         )?;
+
         if matches!(session.mode, Mode::ExitWithLiveWindows) {
             self.exit_windows
                 .borrow_mut()
@@ -282,7 +285,9 @@ impl Harness {
             event_loop.exit();
             return Ok(());
         }
+
         session.runner.app.close_owner();
+
         match session.mode {
             Mode::OwnerClose => {
                 session
@@ -311,6 +316,7 @@ impl Harness {
             Mode::RunnerDrop => {}
             Mode::ExitWithLiveWindows => unreachable!("live-exit mode returned above"),
         }
+
         if matches!(
             session.mode,
             Mode::OwnerClose | Mode::Suspended | Mode::DestroySurfaces
@@ -320,6 +326,7 @@ impl Harness {
                 "native lifecycle left popup entries or stale blur decisions",
             )?;
         }
+
         let windows = session.windows.clone();
         // This also releases the fixture's independent keepalive window.
         drop(session);
@@ -336,6 +343,7 @@ impl Harness {
             destroyed: Vec::new(),
             deadline: Instant::now() + OBSERVATION_TIMEOUT,
         };
+
         Ok(())
     }
 
@@ -347,9 +355,11 @@ impl Harness {
                     "native owner presentation timed out",
                 )?;
                 let keys: Vec<_> = opening.runner.windows.keys().copied().collect();
+
                 for key in keys {
                     opening.runner.render_window(key)?;
                 }
+
                 if opening
                     .runner
                     .windows
@@ -365,6 +375,7 @@ impl Harness {
                     "native root presentation timed out",
                 )?;
                 opening.runner.render_popup(*root)?;
+
                 if opening
                     .runner
                     .popups
@@ -379,9 +390,11 @@ impl Harness {
                     Instant::now() < session.deadline,
                     "native popup presentation timed out",
                 )?;
+
                 for id in &session.ids[1..] {
                     session.runner.render_popup(*id)?;
                 }
+
                 if session
                     .runner
                     .popups
@@ -392,6 +405,7 @@ impl Harness {
                     return Ok(());
                 }
             }
+
             Phase::Released {
                 ids,
                 destroyed,
@@ -401,9 +415,11 @@ impl Harness {
                     Instant::now() < *deadline,
                     "native window destruction timed out",
                 )?;
+
                 if destroyed.len() != ids.len() {
                     return Ok(());
                 }
+
                 require(
                     destroyed.iter().position(|id| *id == ids[2])
                         < destroyed.iter().position(|id| *id == ids[1])
@@ -415,6 +431,7 @@ impl Harness {
             }
             Phase::Initial | Phase::ExitWithLiveWindows { .. } | Phase::Complete => return Ok(()),
         }
+
         match mem::replace(&mut self.phase, Phase::Complete) {
             Phase::PresentingOwners(mut opening) => {
                 let root = open_popup(&mut opening.runner, event_loop, opening.owner)?;
@@ -431,6 +448,7 @@ impl Harness {
                 unreachable!("only a ready presentation phase advances to its next stage");
             }
         }
+
         Ok(())
     }
 }
@@ -441,6 +459,7 @@ impl ApplicationHandler for Harness {
             self.finish(event_loop, Err(error));
         }
     }
+
     fn window_event(&mut self, _: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
         // No native focus/input callback may alter the scripted lifetime scenario.
         if matches!(event, WindowEvent::Destroyed)
@@ -451,10 +470,12 @@ impl ApplicationHandler for Harness {
             destroyed.push(id);
         }
     }
+
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
         if let Err(error) = self.advance(event_loop) {
             self.finish(event_loop, Err(error));
         }
+
         if !event_loop.exiting() {
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + POLL_INTERVAL));
         }
@@ -476,6 +497,7 @@ fn run(gpu: bool) -> GuiResult<()> {
         EventLoopBuilderExtWayland::with_any_thread(&mut builder, true);
         EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
     }
+
     let event_loop = builder.build()?;
     let result = Rc::new(RefCell::new(None));
     let exit_windows = Rc::new(RefCell::new(Vec::new()));

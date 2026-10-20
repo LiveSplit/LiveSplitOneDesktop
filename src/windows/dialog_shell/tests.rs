@@ -117,9 +117,11 @@ fn question_preserves_default_focused_footer_cancel_and_opening_guard() {
     let mut dialog = question();
     let base = Instant::now();
     dialog.activation = ActivationGate::Guarded { opened_at: base };
+
     for name in [NamedKey::Enter, NamedKey::Escape] {
         assert!(press(&mut dialog, name, base + GUARDED).message.is_none());
     }
+
     assert!(
         dialog
             .handle_event_with_clock(

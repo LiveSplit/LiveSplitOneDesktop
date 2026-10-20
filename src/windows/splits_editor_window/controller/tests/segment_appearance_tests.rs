@@ -39,6 +39,7 @@ use livesplit_gui::{
 
 fn cells(editor: &SplitsEditorWindow) -> Vec<TextInputHandle<SegmentCellChrome>> {
     let mut cells = editor.segments.group_names.clone();
+
     for row in &editor.segments.segment_rows {
         cells.extend([
             row.name.clone(),
@@ -67,6 +68,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
     use crate::windows::splits_editor_window::controller::tests::shell_appearance_tests::{
         PIXEL_BYTES, WIDTH, paint_slot,
     };
+
     let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::Japanese);
     let mut owner = LiveAppearance::new(Appearance::Dark);
@@ -93,6 +95,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
             .filter_map(|(_, node)| node.bounds())
             .collect::<Vec<_>>()
     };
+
     let mut rows: Vec<_> = before_tree
         .nodes
         .iter()
@@ -138,11 +141,14 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
             })
             .collect()
     };
+
     let dark = paint_slot(&editor.shell.editor_panel, &fonts);
     let dark_samples = samples(&dark);
+
     for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
         owner.set(appearance);
         let pixels = paint_slot(&editor.shell.editor_panel, &fonts);
+
         for (index, sample) in samples(&pixels).iter().enumerate() {
             if !selected[index] {
                 let color = if index % 2 == 0 {
@@ -150,8 +156,10 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
                 } else {
                     appearance.dark_row_color()
                 };
+
                 assert_eq!(*sample, [color.r(), color.g(), color.b(), color.a()]);
             }
+
             if appearance == Appearance::Light {
                 assert_ne!(
                     *sample, dark_samples[index],
@@ -161,6 +169,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
                 assert_eq!(*sample, dark_samples[index]);
             }
         }
+
         assert_eq!(bounds(&tree(&slot).into_parts().0), bounds(&before_tree));
         assert_eq!(
             paint_slot(&independent.shell.editor_panel, &fonts),
@@ -236,6 +245,7 @@ fn assert_style(actual: &TextInputStyle, expected: &TextInputStyle) {
             s.trailing_text_gap,
         ]
     };
+
     let colors = |s: &TextInputStyle| {
         let c = s.colors;
         [
@@ -253,6 +263,7 @@ fn assert_style(actual: &TextInputStyle, expected: &TextInputStyle) {
             c.preedit_background,
         ]
     };
+
     assert_eq!(metrics(actual), metrics(expected));
     assert_eq!(colors(actual), colors(expected));
     assert_eq!(actual.font_families, expected.font_families);
@@ -282,9 +293,11 @@ impl TextInputChrome for ReferenceChrome {
     fn label(&self) -> &str {
         ""
     }
+
     fn placeholder(&self) -> &str {
         ""
     }
+
     fn style(&self, _input: &TextInput) -> TextInputStyle {
         self.0.clone()
     }
@@ -294,6 +307,7 @@ impl TextInputChrome for ReferenceChrome {
 fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_stay_live() {
     let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::Japanese);
+
     for captured in [Appearance::Dark, Appearance::Light] {
         let mut owner = LiveAppearance::new(captured);
         let mut editor = window_with_appearance_reader(&language, owner.reader());
@@ -314,11 +328,13 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                 Some(TimeSpan::from_seconds(comparison)),
             );
         }
+
         editor.rebuild_root();
         group(&mut editor);
         let independent = window_with_appearance(&language, captured);
         assert_bases(&editor, captured);
         let initial = editor.editor_state();
+
         for (row, segment) in editor.segments.segment_rows.iter().zip(initial.segments()) {
             let values = [
                 (&row.name, SegmentCellKind::Name, segment.name.as_str()),
@@ -338,6 +354,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                     segment.best_segment_time.as_str(),
                 ),
             ];
+
             for (model, kind, text) in values.into_iter().chain(
                 row.comparison_times
                     .iter()
@@ -362,17 +379,22 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                 });
             }
         }
+
         for appearance in [Appearance::Dark, Appearance::Light, Appearance::Dark] {
             owner.set(appearance);
+
             for selected in [false, true] {
                 editor.editor.select_only(if selected { 1 } else { 0 });
+
                 if selected {
                     editor.editor.select_range(2);
                 }
+
                 let state = editor.editor_state();
                 editor
                     .segments_edit()
                     .sync_selection_state_from_editor(&state);
+
                 for handle in cells(&editor) {
                     handle.with_field_mut(|field| {
                         let selected = if field.data.kind == SegmentCellKind::GroupName {
@@ -384,15 +406,18 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                                 .selection_state(field.data.row_index)
                                 .is_selected_or_active()
                         };
+
                         for highlight in [false, true] {
                             for invalid in [false, true] {
                                 field.data.highlight_as_best_segment = highlight;
                                 field.data.invalid = invalid;
                                 let mut expected = reference_style(field.data.kind, captured);
                                 expected.invalid = invalid;
+
                                 if selected {
                                     expected.colors.text = Color::WHITE;
                                 }
+
                                 if highlight {
                                     expected.colors.text = if selected {
                                         appearance.best_segment_selected_color()
@@ -400,12 +425,14 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                                         appearance.best_segment_color()
                                     };
                                 }
+
                                 assert_style(&field.data.style(&field.input), &expected);
                             }
                         }
                     });
                 }
             }
+
             assert_bases(&independent, captured);
         }
 
@@ -424,6 +451,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
             field.input.set_selection(0, 2);
             field.data.highlight_as_best_segment = true;
         });
+
         for selected in [false, true] {
             editor.segments.selected_segment.set_states(vec![
                 SelectionState::NotSelected,
@@ -433,8 +461,10 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                     SelectionState::NotSelected
                 },
             ]);
+
             for appearance in [Appearance::Dark, Appearance::Light] {
                 owner.set(appearance);
+
                 for invalid in [false, true] {
                     model.with_field_mut(|field| field.data.invalid = invalid);
                     let mut style = reference_style(SegmentCellKind::SegmentTime, captured);
@@ -444,6 +474,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                     } else {
                         appearance.best_segment_color()
                     };
+
                     let reference =
                         TextInputHandle::new(ReferenceChrome(style), "12.5".into(), false);
                     let mut expected: Row<SplitsEditorAction> = Row::new().push(FixedSize::new(
@@ -466,6 +497,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                             .filter_map(|(_, node)| node.bounds())
                             .collect::<Vec<_>>()
                     };
+
                     assert_eq!(bounds(&actual), bounds(&expected));
                     assert_eq!(actual.frame_request(), expected.frame_request());
                     assert!(actual.has_focus());
@@ -476,6 +508,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                 }
             }
         }
+
         let retained = paint(&mut actual, &fonts);
         drop(owner);
         assert!(paint(&mut actual, &fonts) == retained);
@@ -491,6 +524,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
     let name = editor.segments.segment_rows[0].name.clone();
     let group_name = editor.segments.group_names[0].clone();
     const DRAFT: &str = "é🔒中";
+
     for model in [&name, &group_name] {
         model.with_field_mut(|field| {
             field.input.select_all();
@@ -499,6 +533,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
             field.data.on_blur(&mut field.input);
         });
     }
+
     let invalid = editor.segments.segment_rows[2].split_time.clone();
     invalid.with_field_mut(|field| {
         field
@@ -510,6 +545,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
     let selected: Vec<_> = state.segments().map(|row| row.selected.clone()).collect();
     let inherited = group_name.with_field_mut(|field| field.data.placeholder.clone());
     assert!(!inherited.is_empty());
+
     for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
         owner.set(appearance);
         // Publishing paint data alone must leave the Unicode selection intact.
@@ -520,6 +556,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
                 assert_eq!(field.input.selected_text().as_deref(), Some("🔒"))
             });
         }
+
         editor.theme_changed();
         assert_bases(&editor, Appearance::Dark);
         assert_eq!(editor.segments.segment_rows[0].name.text(), DRAFT);
@@ -537,6 +574,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
             group_name.with_field_mut(|field| field.data.placeholder.clone()),
             inherited
         );
+
         for (model, original) in [(&name, "Start"), (&group_name, "")] {
             model.with_field_mut(|field| {
                 assert_eq!(field.data.stored_value.borrow().as_str(), original);
@@ -548,6 +586,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
                 field.input.set_selection(2, 6);
             });
         }
+
         invalid.with_field_mut(|field| {
             assert!(field.data.invalid);
             assert!(field.data.style(&field.input).invalid);
@@ -581,6 +620,7 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
         &editor.segments.group_names[0].with_field_mut(|field| field.data.style.clone()),
         &reference_style(SegmentCellKind::GroupName, Appearance::Light),
     );
+
     for row in &editor.segments.segment_rows {
         row.name.with_field_mut(|field| {
             assert_style(
@@ -589,6 +629,7 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
             )
         });
     }
+
     let group_name = editor.segments.group_names[0].clone();
     editor
         .editor
@@ -623,6 +664,7 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
         .segments_edit()
         .sync_segment_inputs_from_editor(&state);
     assert_eq!(editor.segments.segment_rows.len(), 5);
+
     for row in &editor.segments.segment_rows {
         row.name.with_field_mut(|field| {
             assert_style(
@@ -631,6 +673,7 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
             )
         });
     }
+
     assert_style(
         &group_name.with_field_mut(|field| field.data.style.clone()),
         &reference_style(SegmentCellKind::GroupName, Appearance::Light),
@@ -646,6 +689,7 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
         .segments_edit()
         .sync_segment_inputs_from_editor(&state);
     assert_bases(&independent, Appearance::Light);
+
     for cell in cells(&editor)
         .into_iter()
         .skip(editor.segments.group_names.len())

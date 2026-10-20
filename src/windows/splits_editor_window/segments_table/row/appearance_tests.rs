@@ -77,12 +77,15 @@ fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<Seg
 #[test]
 fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
     let fonts = FontContext::new(FontMgr::new());
+
     for captured in [Appearance::Dark, Appearance::Light] {
         let mut owner = LiveAppearance::new(captured);
         let (mut row, _) = row(owner.reader());
         layout(&mut row, &fonts, BOUNDS);
+
         for appearance in [Appearance::Dark, Appearance::Light, captured] {
             owner.set(appearance);
+
             for selection in [
                 SelectionState::NotSelected,
                 SelectionState::Selected,
@@ -90,6 +93,7 @@ fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
             ] {
                 row.selected_segment
                     .set_states(vec![SelectionState::NotSelected, selection.clone()]);
+
                 for (hovered, even, section) in [
                     (false, false, false),
                     (false, true, false),
@@ -118,6 +122,7 @@ fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
                         (false, false, true) => (appearance.light_row_color(), Color::TRANSPARENT),
                         (false, false, false) => (appearance.dark_row_color(), Color::TRANSPARENT),
                     };
+
                     let reference = rasterize(|canvas| {
                         if selection.is_selected_or_active() {
                             draw_vertical_gradient_rect(canvas, BOUNDS, top, bottom);
@@ -127,12 +132,14 @@ fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
                             paint.set_color(top);
                             canvas.draw_rect(BOUNDS, &paint);
                         }
+
                         if section {
                             let mut paint = Paint::default();
                             // Divider alpha on the 0..255 opacity scale.
                             paint.set_color(appearance.text_color().with_a(70));
                             canvas.draw_line((0.0, 0.0), (682.0, 0.0), &paint);
                         }
+
                         row.content
                             .draw(canvas, &fonts, false)
                             .expect("the unchanged cells draw");

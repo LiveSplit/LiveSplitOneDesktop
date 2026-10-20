@@ -291,6 +291,7 @@ impl SplitsEditorWindow {
                 timing_tabs,
             },
         };
+
         let _ = window
             .auto_splitter_edit()
             .sync_auto_splitter_settings_from_runtime();
@@ -372,6 +373,7 @@ impl SplitsEditorWindow {
             .timing_tabs
             .set_selected(self.shell.active_tab.index());
         self.sync_action_panel();
+
         match self.shell.active_tab {
             SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => {
                 self.shell.editor_panel.set_child(build_segments_table(
@@ -427,6 +429,7 @@ impl SplitsEditorWindow {
                     ));
             }
         }
+
         let _ = self
             .metadata
             .game_icon_menu
@@ -442,6 +445,7 @@ impl SplitsEditorWindow {
             .comparisons
             .cleaning_menu
             .set_entries(build_cleaning_menu_entries(self.language.get()));
+
         self.shell
             .metadata_panel
             .set_child(build_splits_editor_metadata_section(
@@ -462,6 +466,7 @@ impl SplitsEditorWindow {
 
     fn sync_action_panel(&mut self) {
         let next_side_panel = self.shell.active_tab.side_panel_kind();
+
         if self.shell.active_side_panel == Some(next_side_panel) {
             return;
         }
@@ -485,6 +490,7 @@ impl SplitsEditorWindow {
             self.appearance.get(),
             &self.popups,
         ));
+
         self.shell.active_side_panel = Some(next_side_panel);
     }
 }
@@ -531,15 +537,18 @@ impl SplitsEditorWindow {
                 let runtime_sync = self
                     .auto_splitter_edit()
                     .sync_auto_splitter_settings_from_runtime();
+
                 if runtime_sync.structure_changed {
                     self.auto_splitter_edit()
                         .refresh_auto_splitter_settings_panel();
                 }
+
                 if runtime_sync.changed() {
                     self.auto_splitter_edit()
                         .sync_stored_auto_splitter_settings_to_run();
                 }
             }
+
             self.rebuild_root();
             return WidgetUpdate {
                 needs_redraw: true,
@@ -553,10 +562,12 @@ impl SplitsEditorWindow {
             &metadata_state,
             self.language.get(),
         );
+
         let game = self.metadata.game_name.text();
         let catalog_changed = self.auto_splitter_edit().sync_catalog_controls(game);
         let auto_splitter_selection_changed =
             self.auto_splitter_edit().sync_auto_splitter_selected_path();
+
         if auto_splitter_selection_changed {
             if self
                 .auto_splitter_edit()
@@ -565,9 +576,11 @@ impl SplitsEditorWindow {
             {
                 self.auto_splitter_edit().deactivate_auto_splitter();
             }
+
             self.auto_splitter_edit()
                 .refresh_auto_splitter_settings_panel();
         }
+
         let auto_splitter_path_command = auto_splitter_selection_changed
             .then(|| self.auto_splitter_edit().selected_auto_splitter_path())
             .filter(Option::is_none)
@@ -576,9 +589,11 @@ impl SplitsEditorWindow {
                     auto_splitter_path,
                 },
             );
+
         let auto_splitter_settings_changed = self
             .auto_splitter_edit()
             .sync_auto_splitter_settings_from_controls();
+
         let (selection_changed, segment_validation_changed, segment_changed, variable_changed) =
             match self.shell.active_tab {
                 SplitsEditorTab::RealTime | SplitsEditorTab::GameTime => (

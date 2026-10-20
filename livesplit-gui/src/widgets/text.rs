@@ -65,6 +65,7 @@ pub(crate) fn build_paragraph_aligned(
         (false, true) => FontStyle::bold(),
         (false, false) => FontStyle::normal(),
     };
+
     style.set_font_style(font_style);
     builder.push_style(&style);
     builder.add_text(text);

@@ -9,6 +9,7 @@ use crate::list_navigation::*;
 fn adjacent_rows_preserve_edge_entry_wrap_clamp_and_full_width_indices() {
     use RowBoundary::{Clamp, Wrap};
     use RowDirection::{Next, Previous};
+
     for (current, direction, boundary, expected) in [
         (None, Previous, Wrap, 2),
         (None, Next, Wrap, 0),
@@ -26,6 +27,7 @@ fn adjacent_rows_preserve_edge_entry_wrap_clamp_and_full_width_indices() {
             Some(expected)
         );
     }
+
     for direction in [Previous, Next] {
         for boundary in [Clamp, Wrap] {
             assert_eq!(adjacent_row(None, 0, direction, boundary), None);
@@ -54,6 +56,7 @@ fn adjacent_rows_preserve_edge_entry_wrap_clamp_and_full_width_indices() {
 #[test]
 fn matching_rows_skip_gaps_wrap_and_retain_a_sole_eligible_row() {
     let rows = [false, true, false, false, true, false];
+
     for (current, next, previous) in [
         (0, 1, 4),
         (1, 4, 4),
@@ -71,6 +74,7 @@ fn matching_rows_skip_gaps_wrap_and_retain_a_sole_eligible_row() {
             Some(previous)
         );
     }
+
     for direction in [RowDirection::Previous, RowDirection::Next] {
         assert_eq!(
             wrapping_matching_row(&[] as &[bool], 0, direction, |&row| row),

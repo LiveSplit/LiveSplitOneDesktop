@@ -26,6 +26,7 @@ fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
         LiveAppearance::new(Appearance::Dark).reader(),
     );
     let original = popup.request.selected;
+
     for (initial, direction, expected) in [
         (Some(ITEM_COUNT - 1), RowDirection::Next, 0),
         (Some(0), RowDirection::Previous, ITEM_COUNT - 1),
@@ -42,6 +43,7 @@ fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
         assert!(rect.top >= 0.0 && rect.bottom <= metrics.viewport_height);
         assert_eq!(popup.request.selected, original);
     }
+
     popup.active_index = Some(0);
     assert_eq!(popup.commit_active_selection(), Some(0));
     assert_eq!(popup.request.selected, original);
@@ -151,12 +153,14 @@ fn pixels(popup: &mut DropdownPopup, fonts: &FontContext) -> GuiResult<Vec<u8>> 
     );
     let row_bytes = WIDTH as usize * 4;
     let mut pixels = vec![0; row_bytes * height as usize];
+
     if !surface
         .canvas()
         .read_pixels(&info, &mut pixels, row_bytes, (0, 0))
     {
         return Err(io::Error::other("dropdown paint fixture readback failed").into());
     }
+
     Ok(pixels)
 }
 

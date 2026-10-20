@@ -80,6 +80,7 @@ impl Device {
     pub(crate) fn new() -> GuiResult<Self> {
         let factory: IDXGIFactory4 = unsafe { CreateDXGIFactory1()? };
         let mut selected = None;
+
         for index in 0.. {
             let adapter = match unsafe { factory.EnumAdapters1(index) } {
                 Ok(adapter) => adapter,
@@ -90,11 +91,15 @@ impl Device {
                 }
                 Err(error) => return Err(error.into()),
             };
+
             let description = unsafe { adapter.GetDesc1()? };
+
             if description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
                 continue;
             }
+
             let mut device: Option<ID3D12Device> = None;
+
             if unsafe { D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device) }.is_ok() {
                 let name = String::from_utf16_lossy(&description.Description);
                 eprintln!("[rendering] D3D12 adapter: {}", name.trim_end_matches('\0'));
@@ -102,6 +107,7 @@ impl Device {
                 break;
             }
         }
+
         let (adapter, device) =
             selected.ok_or_else(|| io::Error::other("no D3D12 hardware adapter"))?;
         let queue = unsafe { device.CreateCommandQueue(&Default::default())? };
@@ -140,9 +146,11 @@ impl Device {
         unsafe {
             self.backend.device.GetDeviceRemovedReason()?;
         }
+
         self.fence_value += 1;
         unsafe {
             self.backend.queue.Signal(&self.fence, self.fence_value)?;
+
             if self.fence.GetCompletedValue() < self.fence_value {
                 self.fence
                     .SetEventOnCompletion(self.fence_value, self.fence_event.0)?;
@@ -195,6 +203,7 @@ impl Presenter {
         unsafe {
             shared.backend.device.GetDeviceRemovedReason()?;
         }
+
         let hwnd = HWND(
             super::window_hwnd(window.as_ref())
                 .ok_or_else(|| io::Error::other("window has no HWND"))?,
@@ -234,6 +243,7 @@ impl Presenter {
         unsafe {
             swap_chain.SetMaximumFrameLatency(1)?;
         }
+
         let frame_waiter = FrameWaiter::new(
             // SAFETY: This UI-thread-owned swap chain stays live for the call.
             // FrameWaiter takes ownership of the returned waitable handle.
@@ -247,6 +257,7 @@ impl Presenter {
             target.SetRoot(&visual)?;
             shared.composition.Commit()?;
         }
+
         drop(shared);
         let mut presenter = Self {
             frame_waiter: Some(frame_waiter),
@@ -259,6 +270,7 @@ impl Presenter {
             window,
             size,
         };
+
         presenter.wrap_buffers()?;
         styles::set_gpu_composition_style(presenter.window.as_ref())?;
         Ok(presenter)
@@ -266,6 +278,7 @@ impl Presenter {
 
     fn wrap_buffers(&mut self) -> GuiResult<()> {
         let mut device = self.device.borrow_mut();
+
         for index in 0..BUFFER_COUNT {
             let resource = unsafe { self.swap_chain.GetBuffer(index)? };
             let target = gpu::backend_render_targets::make_d3d(
@@ -296,6 +309,7 @@ impl Presenter {
             .ok_or_else(|| io::Error::other("Skia could not wrap a DXGI back buffer"))?;
             self.surfaces.push((surface, target));
         }
+
         Ok(())
     }
 
@@ -303,6 +317,7 @@ impl Presenter {
         if width == 0 || height == 0 || self.size == (width, height) {
             return Ok(());
         }
+
         self.device.borrow_mut().wait_idle()?;
         self.surfaces.clear();
         unsafe {
@@ -314,6 +329,7 @@ impl Presenter {
                 DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
             )?;
         }
+
         self.size = (width, height);
         self.wrap_buffers()
     }
@@ -333,6 +349,7 @@ impl Presenter {
                 unsafe {
                     device.borrow().backend.device.GetDeviceRemovedReason()?;
                 }
+
                 Ok(())
             },
             || frame_waiter.as_ref().unwrap().try_acquire(),
@@ -372,9 +389,11 @@ impl Presenter {
                 BackendSurfaceAccess::Present,
                 &FlushInfo::default(),
             );
+
             if !device.context.submit(SyncCpu::No) {
                 return Err(io::Error::other("Skia GPU submission failed").into());
             }
+
             window.pre_present_notify();
             // DWM presents this flip-model chain at vblank. CPU and GPU work remain
             // asynchronous; there is no per-frame CPU fence or pixel readback.
@@ -383,6 +402,7 @@ impl Presenter {
             unsafe {
                 swap_chain.Present(1, DXGI_PRESENT(0)).ok()?;
             }
+
             Ok(())
         })
     }
@@ -396,12 +416,14 @@ impl Drop for Presenter {
             let _ = self.target.SetRoot(None::<&IDCompositionVisual>);
             let _ = device.composition.Commit();
         }
+
         if let Err(error) = device.wait_idle() {
             eprintln!("[rendering] GPU teardown: {error}");
             // Once the device is unusable, prevent Skia from sending more work
             // while destroying wrappers. Other windows will fall back on present.
             device.context.abandon();
         }
+
         self.surfaces.clear();
     }
 }

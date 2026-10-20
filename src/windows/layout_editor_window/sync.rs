@@ -102,9 +102,11 @@ impl LayoutEditorWindow {
         let Some(selected_component) = self.component_list.selected() else {
             return self.sync_selection_from_editor();
         };
+
         if self.editor_state().selected_component as usize == selected_component {
             return false;
         }
+
         self.with_open_editor(|editor| editor.select(selected_component));
         self.active_settings_tab = SettingsTab::Component;
         let _ = self
@@ -116,9 +118,11 @@ impl LayoutEditorWindow {
 
     pub fn sync_settings_tab_from_handle(&mut self) -> bool {
         let next_tab = SettingsTab::from_index(self.settings_tab.selected());
+
         if next_tab == self.active_settings_tab {
             return false;
         }
+
         self.active_settings_tab = next_tab;
         true
     }
@@ -131,11 +135,13 @@ impl LayoutEditorWindow {
             let fields = current_settings_description(&state, self.active_settings_tab);
 
             let mut pending_change = None;
+
             for binding in &self.setting_bindings {
                 let Some(next_value) = binding.current_value(fields, Some(&mut self.image_cache))
                 else {
                     continue;
                 };
+
                 if fields.fields[binding.index()].value != next_value {
                     pending_change = Some((binding.index(), next_value));
                     break;
@@ -161,6 +167,7 @@ impl LayoutEditorWindow {
                 let state = self.editor_state();
                 self.sync_component_list(&state);
             }
+
             SettingsSyncResult::ChangedNoRebuild
         }
     }
@@ -182,6 +189,7 @@ impl LayoutEditorWindow {
                 self.with_open_editor(|editor| editor.set_component_settings_value(index, value))
             }
         }
+
         self.shared_layout.mark_editor_modified();
     }
 }

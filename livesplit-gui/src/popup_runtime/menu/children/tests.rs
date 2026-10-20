@@ -35,6 +35,7 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
         matches!(&queue.drain()[..], [PopupCommand::Open { popup: PopupOpen::Prepared(tooltip) }]
         if tooltip.source_matches(&first))
     );
+
     for _ in 0..2 {
         assert!(
             !popup
@@ -52,6 +53,7 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
             "unchanged focus must retain its tooltip window"
         );
     }
+
     popup.handle_keyboard_input(&key(NamedKey::ArrowRight));
     assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::GridButton(0, 2)));
     assert!(
@@ -125,6 +127,7 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
     assert!(wrapped.logical_width > short.logical_width);
     assert!(wrapped.logical_width <= wrapped.style.max_width as f64);
     assert!(wrapped.logical_height > short.logical_height);
+
     for request in [short, wrapped] {
         let row = menu.item_rect(0, menu.request.logical_width as f32);
         assert!(request.logical_position.x >= 0.0);
@@ -158,6 +161,7 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
         original.logical_width,
         original.logical_height,
     );
+
     for appearance in [Appearance::Light, Appearance::Dark] {
         owner.set(appearance);
         let (source, request) = popup
@@ -185,6 +189,7 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
             Appearance::Dark.tooltip_style().background
         );
     }
+
     owner.set(Appearance::Light);
     let independent = menu(
         Some(fonts),
@@ -247,6 +252,7 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
     else {
         panic!("submenu open must precede its matching close");
     };
+
     assert!(source_id.matches(&source));
     assert!(closed.matches(&source));
     assert_eq!(owner_window_id, parent_owner);

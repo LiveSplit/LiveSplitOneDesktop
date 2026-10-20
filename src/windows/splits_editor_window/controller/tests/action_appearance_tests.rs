@@ -100,6 +100,7 @@ fn assert_rail(
                 ),
             ]
         };
+
     let nodes: Vec<_> = tree
         .nodes
         .iter()
@@ -107,6 +108,7 @@ fn assert_rail(
         .collect();
     assert_eq!(nodes.len(), expected.len());
     let mut geometry = Vec::new();
+
     for ((id, node), (command, enabled)) in nodes.into_iter().zip(expected) {
         let action = command.clone().with_language(&editor.language);
         assert_eq!(node.label(), Some(action.label()));
@@ -132,6 +134,7 @@ fn assert_rail(
             ButtonReference::Stretched(style),
         );
         geometry.push(bounds);
+
         if matches!(
             command,
             SplitsEditorCommand::Comparisons(ComparisonsCommand::OpenComparisonsMenu)
@@ -141,6 +144,7 @@ fn assert_rail(
             // without creating a deferred popup request in this CPU fixture.
             continue;
         }
+
         let update = rail.handle_accessibility_action(
             &paths[id],
             &ActionRequest {

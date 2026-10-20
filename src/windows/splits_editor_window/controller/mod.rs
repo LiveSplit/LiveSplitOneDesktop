@@ -72,6 +72,7 @@ impl SplitsEditorWindow {
                     WidgetUpdate::redraw()
                 }
             };
+
             return Some(update);
         }
 
@@ -85,6 +86,7 @@ impl SplitsEditorWindow {
                     WidgetUpdate::redraw()
                 }
             };
+
             return Some(update);
         }
 
@@ -138,6 +140,7 @@ impl SplitsEditorWindow {
                     })
                 }
             };
+
             return Some(update);
         }
 
@@ -155,6 +158,7 @@ impl SplitsEditorWindow {
                     WidgetUpdate::redraw_with(SplitsEditorWindowCommand::BeginSumOfBestCleaning)
                 }
             };
+
             return Some(update);
         }
 
@@ -187,6 +191,7 @@ impl SplitsEditorWindow {
                     WidgetUpdate::redraw()
                 }
             };
+
             return Some(update);
         }
 
@@ -216,6 +221,7 @@ impl SplitsEditorWindow {
         };
 
         let icon = RunImage::new(bytes.into(), RunImage::ICON);
+
         match target {
             EditorRowTarget::Segment(index) => {
                 self.editor.select_only(index);
@@ -225,6 +231,7 @@ impl SplitsEditorWindow {
                 let _ = self.editor.set_segment_group_icon(index, icon);
             }
         }
+
         self.rebuild_root();
         true
     }
@@ -239,6 +246,7 @@ impl SplitsEditorWindow {
                 let _ = self.editor.remove_segment_group_icon(index);
             }
         }
+
         self.rebuild_root();
     }
 
@@ -322,6 +330,7 @@ impl SplitsEditorWindow {
         // Blur may have queued a draft immediately before an action. Commit it
         // while its canonical row still exists, before selection or movement.
         self.segments_edit().commit_segment_drafts();
+
         match action {
             SplitsEditorCommand::Segments(command) => self.handle_segments_command(command),
             SplitsEditorCommand::AutoSplitter(command) => self.handle_autosplitter_command(command),
@@ -331,6 +340,7 @@ impl SplitsEditorWindow {
                 if !self.auto_splitter.catalog.confirm_enabled.get() {
                     return WidgetUpdate::none();
                 }
+
                 let mut run = self.editor.run().clone();
                 self.auto_splitter_edit()
                     .apply_auto_splitter_settings_to_run(&mut run);
@@ -360,6 +370,7 @@ impl SplitsEditorWindow {
                     }
                     _ => self.editor.select_segment_group_range(index),
                 };
+
                 let state = self.editor_state();
                 self.segments_edit()
                     .sync_selection_state_from_editor(&state);
@@ -373,12 +384,14 @@ impl SplitsEditorWindow {
                 {
                     self.rebuild_root();
                 }
+
                 WidgetUpdate::redraw()
             }
             SegmentCommand::RemoveGroup => {
                 if self.editor.remove_selected_segment_groups().is_ok() {
                     self.rebuild_root();
                 }
+
                 WidgetUpdate::redraw()
             }
             SegmentCommand::SelectSegment(index) => {
@@ -449,6 +462,7 @@ impl SplitsEditorWindow {
                 let changed = self.auto_splitter_edit().choose_auto_splitter();
                 let selection_changed =
                     self.auto_splitter_edit().sync_auto_splitter_selected_path();
+
                 if selection_changed {
                     // File-picker selections are complete paths and should not
                     // wait for the manual typing debounce.
@@ -463,6 +477,7 @@ impl SplitsEditorWindow {
                         },
                     );
                 }
+
                 WidgetUpdate::redraw_if(changed || selection_changed)
             }
             AutoSplitterCommand::LoadAutoSplitterCatalog => {
@@ -497,6 +512,7 @@ impl SplitsEditorWindow {
                 } else {
                     false
                 };
+
                 WidgetUpdate::redraw_if(changed || settings_changed)
             }
             AutoSplitterCommand::ResetAutoSplitterSettings => WidgetUpdate::redraw_if(
@@ -646,6 +662,7 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
             self.resolve(Label::Variables),
             self.resolve(Label::AutoSplitter),
         ]);
+
         for (handle, label, placeholder) in [
             (&self.metadata.game_name, Label::Game, Some(Label::GameName)),
             (
@@ -658,17 +675,20 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
         ] {
             handle.with_field_mut(|field| {
                 field.data.label = self.resolve(label);
+
                 if let Some(placeholder) = placeholder {
                     field.data.placeholder = self.resolve(placeholder);
                 }
             });
         }
+
         self.auto_splitter
             .auto_splitter_path
             .with_field_mut(|field| {
                 field.data.placeholder =
                     self.resolve(Label::AutoSplitterPathPlaceholder).to_owned();
             });
+
         for binding in &self.auto_splitter.auto_splitter_settings.bindings {
             if let AutoSplitterSettingBinding::FileSelect { handle, .. } = binding {
                 handle.with_field_mut(|field| {
@@ -678,6 +698,7 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
                 });
             }
         }
+
         self.auto_splitter_edit()
             .refresh_auto_splitter_settings_panel();
         // Theme changes really do need fresh button widgets because their
@@ -744,6 +765,7 @@ impl WindowWidget for SplitsEditorWindow {
                             self.segments.selected_segment.is_group_selected(index)
                         }
                     });
+
             if !preserve_focus {
                 let _ = self.shell.root.clear_focus();
             }
@@ -788,6 +810,7 @@ impl WindowWidget for SplitsEditorWindow {
         request: &ActionRequest,
     ) -> WidgetUpdate<SplitsEditorWindowCommand> {
         let update = self.shell.root.handle_accessibility_action(path, request);
+
         if let Some(action) = update.message {
             return self.handle_action(action.command);
         }

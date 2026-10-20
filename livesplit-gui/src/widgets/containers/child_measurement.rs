@@ -38,6 +38,7 @@ pub(crate) fn child_measurements_match<Message>(
     if cached.len() != children.len() {
         return Ok(false);
     }
+
     for (child, cached) in children.iter_mut().zip(cached) {
         if !widget_measure_matches(
             child.measure(fonts, cached.available_width)?,
@@ -46,5 +47,6 @@ pub(crate) fn child_measurements_match<Message>(
             return Ok(false);
         }
     }
+
     Ok(true)
 }

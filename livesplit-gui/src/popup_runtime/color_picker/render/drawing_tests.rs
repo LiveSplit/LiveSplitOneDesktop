@@ -33,9 +33,11 @@ fn rasterize(draw: impl FnOnce(&Canvas)) -> io::Result<Vec<u8>> {
         None,
     );
     let mut pixels = vec![0; ROW_BYTES * SIDE];
+
     if !canvas.read_pixels(&info, &mut pixels, ROW_BYTES, (0, 0)) {
         return Err(io::Error::other("picker gradient fixture readback failed"));
     }
+
     Ok(pixels)
 }
 
@@ -74,15 +76,19 @@ fn picker_gradient_hue_stops_keep_their_horizontal_positions_and_paint_bounds() 
             Some(&positions),
         )
     })?;
+
     for (index, color) in colors.into_iter().enumerate() {
         let actual = pixel(&pixels, 2 + index * 2, 8);
+
         for (&actual, expected) in actual.iter().zip([color.r(), color.g(), color.b(), 255]) {
             assert!(actual.abs_diff(expected) <= BYTE_TOLERANCE);
         }
     }
+
     for (x, y) in [(1, 8), (15, 8), (8, 1), (8, 15)] {
         assert_eq!(pixel(&pixels, x, y), &[0; 4]);
     }
+
     Ok(())
 }
 
@@ -102,14 +108,18 @@ fn picker_gradient_alpha_keeps_its_vertical_axis_and_premultiplied_channels() ->
             Some(&[0.0, 1.0]),
         )
     })?;
+
     for (y, alpha) in [(2, 0_u8), (8, 128), (14, 255)] {
         let actual = pixel(&pixels, 8, y);
         assert!(actual[3].abs_diff(alpha) <= BYTE_TOLERANCE);
+
         for (&actual, channel) in actual.iter().zip([40_u8, 100, 200]) {
             let expected = (f32::from(channel) * f32::from(alpha) / 255.0).round() as u8;
             assert!(actual.abs_diff(expected) <= BYTE_TOLERANCE);
         }
+
         assert_eq!(actual, pixel(&pixels, 3, y));
     }
+
     Ok(())
 }

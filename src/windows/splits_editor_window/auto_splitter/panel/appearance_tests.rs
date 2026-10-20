@@ -56,6 +56,7 @@ fn paint(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> V
 fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplied_palette() {
     let fonts = FontContext::new(FontMgr::new());
     const AUTHORED: &str = "  module: <tag> 選択  ";
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         let mut actual = build_auto_splitter_setting_label(
             AUTHORED,
@@ -71,6 +72,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             },
         ));
         assert_eq!(paint(&mut actual, &fonts), paint(&mut reference, &fonts));
+
         for (level, size) in [
             (0, FONT_SIZE_TEXT_BOX),
             (1, FONT_SIZE_MENU),
@@ -100,6 +102,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             );
             assert_eq!(paint(&mut actual, &fonts), paint(&mut reference, &fonts));
         }
+
         let section = auto_splitter_setting_section_style(appearance);
         let button = &section.button_style;
         assert_eq!(

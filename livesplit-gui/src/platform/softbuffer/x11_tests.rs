@@ -81,6 +81,7 @@ fn x11_argb_and_xrgb_native_pixels() {
             if !matches!(event, WindowEvent::RedrawRequested) {
                 return;
             }
+
             let Some(case) = self.cases.iter_mut().find(|case| {
                 case.presenter.window.id() == id
                     && !case.done
@@ -118,6 +119,7 @@ fn x11_argb_and_xrgb_native_pixels() {
                 case.presenter.pixel_alpha
             );
             case.done = true;
+
             if self.cases.iter().all(|case| case.done) {
                 self.complete.set(true);
                 event_loop.exit();
@@ -130,11 +132,13 @@ fn x11_argb_and_xrgb_native_pixels() {
                 now - self.started < Duration::from_secs(10),
                 "X11 window mapping timed out"
             );
+
             for case in &self.cases {
                 if !case.done && case.presenter.window.is_visible() == Some(true) {
                     case.presenter.window.request_redraw();
                 }
             }
+
             event_loop.set_control_flow(ControlFlow::WaitUntil(now + Duration::from_millis(20)));
         }
     }
@@ -151,6 +155,7 @@ fn x11_argb_and_xrgb_native_pixels() {
         complete: complete.clone(),
         started: Instant::now(),
     };
+
     event_loop.run_app(probe).unwrap();
     assert!(complete.get(), "native pixel checks did not complete");
 }

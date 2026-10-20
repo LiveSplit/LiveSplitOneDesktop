@@ -38,15 +38,18 @@ impl WindowBitmap {
             .map_err(|_| io::Error::other(format!("bitmap height is out of range: {height}")))?;
 
         let screen_dc = unsafe { GetDC(ptr::null_mut()) };
+
         if screen_dc.is_null() {
             return Err(win32_error("GetDC(NULL) for software bitmap"));
         }
 
         let dc = unsafe { CreateCompatibleDC(screen_dc) };
+
         if dc.is_null() {
             unsafe {
                 ReleaseDC(ptr::null_mut(), screen_dc);
             }
+
             return Err(win32_error("CreateCompatibleDC for software bitmap"));
         }
 
@@ -63,6 +66,7 @@ impl WindowBitmap {
             bV5AlphaMask: 0xff000000,
             ..Default::default()
         };
+
         let mut pixels = ptr::null_mut();
         let bitmap = unsafe {
             CreateDIBSection(
@@ -77,21 +81,25 @@ impl WindowBitmap {
         unsafe {
             ReleaseDC(ptr::null_mut(), screen_dc);
         }
+
         if bitmap.is_null() || pixels.is_null() {
             unsafe {
                 DeleteDC(dc);
             }
+
             return Err(win32_error(&format!(
                 "CreateDIBSection for software bitmap ({width}x{height})"
             )));
         }
 
         let previous_object = unsafe { SelectObject(dc, bitmap as HGDIOBJ) };
+
         if previous_object.is_null() {
             unsafe {
                 DeleteObject(bitmap as HGDIOBJ);
                 DeleteDC(dc);
             }
+
             return Err(win32_error("SelectObject for software bitmap"));
         }
 
@@ -109,6 +117,7 @@ impl WindowBitmap {
         let hwnd = window_hwnd(window).ok_or_else(|| io::Error::other("window has no HWND"))?;
         unsafe {
             let target = GetDC(hwnd);
+
             if target.is_null() {
                 return Err(win32_error("GetDC for opaque bitmap"));
             }
@@ -134,12 +143,16 @@ impl WindowBitmap {
             } else {
                 None
             };
+
             ReleaseDC(hwnd, target);
+
             if let Some(error) = error {
                 return Err(error);
             }
+
             ValidateRect(hwnd, ptr::null());
         }
+
         Ok(())
     }
 
@@ -183,6 +196,7 @@ pub(crate) fn present_layered_window(
             ))
         })?,
     };
+
     let source = POINT { x: 0, y: 0 };
     let blend = BLENDFUNCTION {
         BlendOp: AC_SRC_OVER as u8,
@@ -193,17 +207,20 @@ pub(crate) fn present_layered_window(
 
     let mut rect = RECT::default();
     let got_rect = unsafe { GetWindowRect(hwnd, &raw mut rect) };
+
     if got_rect == 0 {
         return Err(win32_error(&format!(
             "GetWindowRect for layered window ({width}x{height}, hwnd={hwnd:p})"
         )));
     }
+
     let destination = POINT {
         x: rect.left,
         y: rect.top,
     };
 
     let screen_dc = unsafe { GetDC(ptr::null_mut()) };
+
     if screen_dc.is_null() {
         return Err(win32_error("GetDC(NULL) for UpdateLayeredWindow"));
     }

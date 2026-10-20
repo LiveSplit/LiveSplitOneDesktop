@@ -8,6 +8,7 @@ use crate::color_model::*;
 #[test]
 fn rgb_hsv_roundtrips_and_hex_notation_preserve_rgb_and_separate_alpha() {
     const EPSILON: f32 = 0.00001;
+
     for color in [
         ColorValue::new(0.0, 0.0, 0.0, 0.5),
         ColorValue::new(1.0, 1.0, 1.0, 0.25),
@@ -20,6 +21,7 @@ fn rgb_hsv_roundtrips_and_hex_notation_preserve_rgb_and_separate_alpha() {
         assert!((g - color.g).abs() < EPSILON);
         assert!((b - color.b).abs() < EPSILON);
     }
+
     assert_eq!(hsv_to_rgb(-60.0, 1.0, 1.0), hsv_to_rgb(300.0, 1.0, 1.0));
     assert_eq!(hsv_to_rgb(360.0, 1.0, 1.0), hsv_to_rgb(0.0, 1.0, 1.0));
     let color = ColorValue::new(1.0, 0.5, 0.0, 0.25);

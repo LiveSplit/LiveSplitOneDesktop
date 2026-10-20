@@ -117,6 +117,7 @@ impl SegmentIconCellWidget {
                     resolve(Label::SetSegmentIcon, language.get()),
                     appearance.button_style(),
                 );
+
                 if has_icon {
                     target.open_on_primary_click()
                 } else {
@@ -150,6 +151,7 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
         let mut update = self.content.handle_event(event.clone());
         let (changed, invocation) = self.target.handle_event(&event);
         update.needs_redraw |= changed;
+
         if let Some(invocation) = invocation {
             self.popup_menu.set_entries(build_segment_icon_menu_entries(
                 self.has_explicit_icon,
@@ -168,6 +170,7 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 let hovered = self.hit_test(position);
+
                 if hovered != self.hovered {
                     self.hovered = hovered;
                     update.needs_redraw = true;
@@ -258,6 +261,7 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
             canvas.restore_to_count(save_count);
             result?;
         }
+
         self.target.draw_focus(canvas);
         Ok(())
     }

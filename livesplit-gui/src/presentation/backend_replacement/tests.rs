@@ -60,6 +60,7 @@ struct Value<'a> {
 impl Drop for Value<'_> {
     fn drop(&mut self) {
         self.trace.borrow_mut().push(Dropped(self.role));
+
         if let Some(hook) = self.fault {
             panic_any(hook);
         }
@@ -138,6 +139,7 @@ fn assert_successful_replacement(has_old: bool) -> GuiResult<()> {
     let Some(installed) = backend.as_ref() else {
         panic!("successful replacement must install the prepared value");
     };
+
     assert!(identity.get().is_some());
     assert_eq!(Some(ptr::from_ref(installed.as_ref())), identity.get());
     assert_trace(
@@ -255,9 +257,11 @@ fn preparation_error_drops_uninstalled_value_and_preserves_identity() {
 fn assert_replacement_unwind(hook: Hook) {
     let trace = Trace::default();
     let mut old = value(Old, &trace);
+
     if hook == Hook::DropOld {
         old.fault = Some(hook);
     }
+
     let mut backend = Some(old);
     let identity = Cell::new(None::<*const Value<'_>>);
     let caught = catch_unwind(AssertUnwindSafe(|| {
@@ -265,9 +269,11 @@ fn assert_replacement_unwind(hook: Hook) {
             &mut backend,
             || {
                 trace.borrow_mut().push(Created);
+
                 if hook == Hook::Create {
                     panic_any(hook);
                 }
+
                 let new = value(New, &trace);
                 identity.set(Some(ptr::from_ref(new.as_ref())));
                 Ok(new)
@@ -275,14 +281,17 @@ fn assert_replacement_unwind(hook: Hook) {
             |new| {
                 assert_eq!(Some(ptr::from_ref(new.as_ref())), identity.get());
                 trace.borrow_mut().push(Prepared);
+
                 if hook == Hook::Prepare {
                     panic_any(hook);
                 }
+
                 Ok(())
             },
             |new| {
                 assert_eq!(Some(ptr::from_ref(new.as_ref())), identity.get());
                 trace.borrow_mut().push(Wrapped);
+
                 if hook == Hook::Wrap {
                     panic_any(hook);
                 }
@@ -293,8 +302,10 @@ fn assert_replacement_unwind(hook: Hook) {
     let Err(payload) = caught else {
         panic!("the injected replacement hook must unwind");
     };
+
     assert_eq!(payload.downcast_ref::<Hook>(), Some(&hook));
     assert!(backend.is_none());
+
     match hook {
         Hook::DropOld => {
             assert!(identity.get().is_none());

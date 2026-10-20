@@ -56,6 +56,7 @@ fn requested_alpha_observes_once_and_preserves_protocol_policy() {
         (Err(HandleError::NotSupported), false),
         (Err(HandleError::Unavailable), false),
     ];
+
     for (case, (display, expected)) in cases.into_iter().enumerate() {
         let queries = Cell::new(0);
         let preserved = preserve_window_alpha(true, || {

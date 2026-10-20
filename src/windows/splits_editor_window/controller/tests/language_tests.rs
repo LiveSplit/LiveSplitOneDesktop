@@ -56,7 +56,9 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
         target_node: cancel,
         data: None,
     };
+
     editor.handle_accessibility_action(&initial.1[&cancel], &request(Action::Focus));
+
     for lang in SUPPORTED_LANGUAGES.iter().copied().chain([Lang::English]) {
         language.set(lang);
         editor.theme_changed();
@@ -83,6 +85,7 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
                 .label(),
             Some(resolve(Label::Cancel, lang))
         );
+
         for label in [
             Label::Icon,
             Label::SegmentName,
@@ -96,6 +99,7 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
                     .any(|(_, node)| node.label() == Some(resolve(label, lang)))
             );
         }
+
         assert_eq!(
             editor.shell.timing_tabs.items(),
             [
@@ -141,6 +145,7 @@ fn reader_refresh_preserves_selected_rows_shared_drafts_and_undo_history() {
         field.input.select_all();
         field.input.insert_text(SEGMENT_DRAFT);
     });
+
     for &lang in SUPPORTED_LANGUAGES {
         language.set(lang);
         editor.theme_changed();
@@ -155,6 +160,7 @@ fn reader_refresh_preserves_selected_rows_shared_drafts_and_undo_history() {
             assert_eq!(field.input.text(), SEGMENT_DRAFT);
         });
     }
+
     editor.metadata.game_name.with_field_mut(|field| {
         assert!(field.input.undo());
         assert_eq!(field.input.text(), "");
@@ -172,8 +178,10 @@ fn reader_refresh_preserves_selected_rows_shared_drafts_and_undo_history() {
 fn validation_commits_and_core_state_use_the_originating_language_reader() {
     let mut language = LiveLanguage::new(Lang::English);
     let mut editor = window_with_language(&language);
+
     for &lang in SUPPORTED_LANGUAGES {
         language.set(lang);
+
         for text in ["12.5", "12,5", "-1", "not a time", ""] {
             let parsed = TimeSpan::parse_opt_with_lang(text, lang);
             let valid = parsed
@@ -188,6 +196,7 @@ fn validation_commits_and_core_state_use_the_originating_language_reader() {
                     .with_field_mut(|field| field.data.invalid),
                 !valid
             );
+
             if valid {
                 editor.segments_edit().queue_segment_drafts();
                 editor.segments_edit().commit_segment_drafts();

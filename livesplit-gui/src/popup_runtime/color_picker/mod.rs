@@ -240,6 +240,7 @@ impl ColorPickerPopup {
         self.preserve_selection_on_next_blur = false;
 
         let action_changed = self.inputs.apply_context_menu_action(action);
+
         if action != TextInputContextMenuAction::Copy && action_changed {
             self.apply_text_input_state()
         } else if action_changed {
@@ -362,9 +363,11 @@ impl ColorPickerPopup {
             let Some(menu_state) = menu_state else {
                 return PopupUpdate::none();
             };
+
             let Some(window_id) = self.window_id else {
                 return PopupUpdate::none();
             };
+
             let Some(request) = self.context_menu_popup_request(menu_state, self.cursor_position)
             else {
                 return PopupUpdate::none();
@@ -451,9 +454,11 @@ impl ColorPickerPopup {
             let Some((index, state)) = self.inputs.focused_context_menu() else {
                 return PopupUpdate::none();
             };
+
             let Some(window) = self.window_id else {
                 return PopupUpdate::none();
             };
+
             let rect = self.geometry().input_rect(
                 index,
                 self.request.logical_width as f32,
@@ -464,9 +469,11 @@ impl ColorPickerPopup {
             else {
                 return PopupUpdate::none();
             };
+
             request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
             return self.publish_context_menu(window, request);
         }
+
         if self.inputs.handle_keyboard_input(event) {
             return self.apply_text_input_state();
         }
@@ -496,6 +503,7 @@ impl ColorPickerPopup {
     pub(crate) fn cursor_icon(&self) -> CursorIcon {
         let width = self.request.logical_width as f32;
         let height = self.popup_height() as f32;
+
         if self
             .geometry()
             .hit_input(width, height, self.cursor_position)
@@ -503,6 +511,7 @@ impl ColorPickerPopup {
         {
             return CursorIcon::Text;
         }
+
         if rect_contains(
             self.geometry().mode_button_rect(width, height),
             self.cursor_position,

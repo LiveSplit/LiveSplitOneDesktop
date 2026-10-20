@@ -252,9 +252,11 @@ impl LayoutEditorWindow {
         let Some(PopupValue::Menu(id)) = result.for_source(&self.add_component_menu_source) else {
             return false;
         };
+
         let Some(action) = self.add_component_actions.get(id).copied() else {
             return false;
         };
+
         self.apply_add_component_action(action);
         true
     }
@@ -264,6 +266,7 @@ impl LayoutEditorWindow {
             let Some(rect) = self.root.focused_rect() else {
                 return false;
             };
+
             return self.add_component_menu.open_from_keyboard(
                 window,
                 self.add_component_menu_source.clone(),
@@ -272,6 +275,7 @@ impl LayoutEditorWindow {
                 &self.popups,
             );
         }
+
         let Some(cursor_position) = self.cursor_position else {
             return false;
         };
@@ -306,6 +310,7 @@ mod tests {
     fn menu_language_preserves_action_ids_custom_names_and_new_splits_defaults() {
         let fonts = FontContext::new(FontMgr::new());
         let names = ["fixture.β".to_owned(), "fixture.中".to_owned()];
+
         for &lang in SUPPORTED_LANGUAGES {
             for (direction, group_label) in [
                 (LayoutDirection::Vertical, Label::Row),
@@ -320,6 +325,7 @@ mod tests {
                 else {
                     panic!("the first section contains primary components")
                 };
+
                 assert_eq!(label, resolve(Label::Primary, lang));
                 assert!(
                     matches!(&primary[1], PopupMenuEntry::Action {id, label, ..} if actions.get(*id) == Some(&AddComponentMenuAction::Splits) && label == resolve(Label::Splits, lang))
@@ -346,13 +352,16 @@ mod tests {
                 else {
                     panic!("custom variables form a submenu")
                 };
+
                 assert_eq!(label, resolve(Label::Variables, lang));
+
                 for (index, name) in names.iter().enumerate() {
                     assert!(
                         matches!(&variables[index], PopupMenuEntry::Action {id, label, ..} if actions.get(*id) == Some(&AddComponentMenuAction::CustomVariable(index)) && label == name)
                     );
                 }
             }
+
             let language = LiveLanguage::new(lang);
             let mut editor = tests::window(&language, &fonts);
             let before = editor.editor_state();
@@ -363,9 +372,11 @@ mod tests {
             else {
                 panic!("the primary component section exists");
             };
+
             let PopupMenuEntry::Action { id, .. } = primary[1] else {
                 panic!("the primary section includes Splits");
             };
+
             let result = PopupResult::new(
                 editor.add_component_menu_source.clone(),
                 PopupValue::Menu(id),
@@ -386,6 +397,7 @@ mod tests {
             else {
                 panic!("the menu selects the inserted splits component")
             };
+
             assert_eq!(
                 serde_yaml::to_value(actual_settings).expect("component settings serialize"),
                 serde_yaml::to_value(expected).expect("component settings serialize"),

@@ -57,7 +57,9 @@ pub(crate) fn apply_platform_popup_attributes(
     } else {
         attributes
     };
+
     let mut platform_attributes = WindowAttributesWindows::default().with_skip_taskbar(true);
+
     if let Some(native_owner) = native_owner {
         platform_attributes = platform_attributes.with_owner_window(native_owner.as_raw() as _);
     }
@@ -123,6 +125,7 @@ pub(crate) fn show_popup_window(
         } else {
             SW_SHOWNOACTIVATE
         };
+
         let _ = ShowWindow(handle.as_raw() as _, command);
     }
 }

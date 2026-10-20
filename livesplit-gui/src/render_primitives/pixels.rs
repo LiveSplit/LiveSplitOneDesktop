@@ -19,6 +19,7 @@ pub(crate) fn prepare_pixels(pixels: &mut [u32], alpha: PixelAlpha) {
     if cfg!(target_endian = "little") && matches!(alpha, PixelAlpha::Preserve) {
         return;
     }
+
     for pixel in pixels {
         let bgra = u32::from_le(*pixel);
         *pixel = match alpha {
@@ -55,6 +56,7 @@ mod tests {
         // together. Moving rasterization into its own module must not drop the
         // alpha policy for timer backgrounds, popup corners, or opaque editors.
         let mut pixels = [0xdead_beef; 4];
+
         for (alpha, translucent, clear) in [
             (PixelAlpha::Preserve, 0x8080_0000, 0),
             (PixelAlpha::Opaque, 0xff80_0000, 0xff00_0000),

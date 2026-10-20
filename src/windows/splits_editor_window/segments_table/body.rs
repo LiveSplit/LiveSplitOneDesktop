@@ -62,6 +62,7 @@ pub fn build(
         hovered_row,
         selected_segment: selected_segment.clone(),
     };
+
     let rows = data.rows.iter().enumerate().map(|(row_index, row)| {
         let (row_widget, cells) = SegmentsTableRowWidget::new(
             row.clone(),

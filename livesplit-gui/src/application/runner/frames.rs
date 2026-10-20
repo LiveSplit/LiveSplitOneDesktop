@@ -40,6 +40,7 @@ impl<A: Application> Runner<A> {
         for key in self.windows.keys().copied() {
             self.request_window_redraw(key);
         }
+
         for popup in self.popups.iter() {
             popup.window_state.request_redraw();
         }
@@ -47,6 +48,7 @@ impl<A: Application> Runner<A> {
 
     pub(crate) fn apply_global_redraw_requests(&mut self) {
         let needs_redraw = self.app.take_global_redraw_request();
+
         if needs_redraw {
             self.request_all_window_redraws();
         }
@@ -56,6 +58,7 @@ impl<A: Application> Runner<A> {
         let Some(window) = self.windows.get_mut(&key) else {
             return Ok(());
         };
+
         if !window.begin_redraw()? {
             return Ok(());
         }
@@ -75,11 +78,13 @@ impl<A: Application> Runner<A> {
                 },
             );
         }
+
         let app = &mut self.app;
         let fonts = self.fonts.clone();
         let Some(window) = self.windows.get_mut(&key) else {
             return Ok(());
         };
+
         let pointer_position = window.current_cursor_position;
         let requested_size = window.render(|canvas, width, height, caret_visible| {
             content_dispatch::render(
@@ -128,6 +133,7 @@ impl<A: Application> Runner<A> {
 
         let current_width = window.size.0 as f64 / window.scale_factor;
         let current_height = window.size.1 as f64 / window.scale_factor;
+
         if (current_width - requested_size.width).abs() < 0.5
             && (current_height - requested_size.height).abs() < 0.5
         {
@@ -155,9 +161,11 @@ impl<A: Application> Runner<A> {
         let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
             return Ok(());
         };
+
         if !popup.window_state.begin_redraw()? {
             return Ok(());
         }
+
         let fonts = self.fonts.clone();
         popup
             .window_state

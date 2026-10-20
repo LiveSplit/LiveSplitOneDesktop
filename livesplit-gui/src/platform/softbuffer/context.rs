@@ -57,9 +57,11 @@ impl ContextBackend for RenderContext {
             preserve_alpha,
             size: (0, 0),
         };
+
         if presenter.backend.is_none() {
             presenter.use_software()?;
         }
+
         Ok(presenter)
     }
 }
@@ -89,9 +91,11 @@ impl Presenter {
             || {
                 let software = {
                     let mut context = self.software.borrow_mut();
+
                     if context.is_none() {
                         *context = Some(Context::new(self.display.clone())?);
                     }
+
                     software::Presenter::new(
                         context.as_ref().unwrap(),
                         self.window.clone(),
@@ -99,6 +103,7 @@ impl Presenter {
                         self.preserve_alpha,
                     )?
                 };
+
                 Ok(software)
             },
             |software| software.resize(self.size.0, self.size.1),
@@ -119,13 +124,17 @@ impl PresenterBackend for Presenter {
 
     fn resize(&mut self, width: u32, height: u32) -> GuiResult<()> {
         validate_size(width, height)?;
+
         if self.size == (width, height) {
             return Ok(());
         }
+
         self.size = (width, height);
+
         match self.backend.as_mut().unwrap() {
             Backend::Software(software) => software.resize(width, height)?,
         }
+
         Ok(())
     }
 

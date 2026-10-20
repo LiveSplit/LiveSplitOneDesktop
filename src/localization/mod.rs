@@ -454,6 +454,7 @@ mod tests {
             assert_eq!(choices[0], resolve(Label::Automatic, display_language));
             assert_eq!(dropdown_selected_index(None), Some(0));
             assert!(dropdown_lang(Some(0)).is_none());
+
             for (index, &selected_language) in SUPPORTED_LANGUAGES.iter().enumerate() {
                 let selected_index = Some(index + 1);
                 assert_eq!(choices[index + 1], selected_language.name());

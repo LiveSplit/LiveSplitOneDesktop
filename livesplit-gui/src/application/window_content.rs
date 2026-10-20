@@ -20,6 +20,7 @@ pub trait WindowPresentation {
     fn frame_request(&self) -> FrameRequest {
         FrameRequest::default()
     }
+
     /// Paint at logical dimensions; return a requested logical window size only
     /// when content needs one. Fonts and canvas remain borrowed for this call.
     fn render(
@@ -30,24 +31,30 @@ pub trait WindowPresentation {
         height: f32,
         state: RenderState,
     ) -> GuiResult<Option<LogicalSize<f64>>>;
+
     /// Whether a currently focused editable control accepts native IME input.
     fn ime_allowed(&self) -> bool;
+
     /// Logical caret geometry and input hints, absent when no input owns a caret.
     fn ime_cursor_area(&self) -> Option<ImeCursorArea>;
+
     /// The cursor for current content hover/focus; the default is the OS arrow.
     fn cursor_icon(&self) -> CursorIcon {
         CursorIcon::Default
     }
+
     /// Publish logical surface geometry after native resize. Return whether
     /// content changed; application adapters retain any wider redraw policy.
     fn resized(&mut self, _size: LogicalSize<f64>, _scale_factor: f64) -> bool {
         false
     }
+
     /// Synchronize logical geometry after a monitor scale change, independently
     /// of user resize policy. Return whether content changed.
     fn scale_factor_changed(&mut self, _size: LogicalSize<f64>, _scale_factor: f64) -> bool {
         false
     }
+
     /// Refresh cached chrome after the caller publishes its new appearance input.
     fn theme_changed(&mut self) {}
 }
@@ -58,12 +65,15 @@ pub trait WindowPresentation {
 pub trait WindowContent: WindowPresentation {
     /// Owned local intent; it must not borrow this content or its caller.
     type Command;
+
     /// Handle input or an admitted frame without applying application commands.
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Self::Command>;
+
     /// Deliver a committed result after popup closure, independently of focus.
     fn popup_result(&mut self, result: &crate::PopupResult) -> WidgetUpdate<Self::Command> {
         self.handle_event(WidgetEvent::PopupResult(result))
     }
+
     /// Route a resolved content path. The runtime rejects stale native instances
     /// before calling this method; missing local targets must be harmless.
     fn handle_accessibility_action(
@@ -71,6 +81,7 @@ pub trait WindowContent: WindowPresentation {
         path: &[usize],
         request: &ActionRequest,
     ) -> WidgetUpdate<Self::Command>;
+
     /// Publish an optional native tree after activation. `None` retains the last
     /// published tree; callers skip this work entirely while the adapter is idle.
     fn accessibility_update(
@@ -90,6 +101,7 @@ impl<T: WindowPresentation + ?Sized> WindowPresentation for &mut T {
     fn frame_request(&self) -> FrameRequest {
         (**self).frame_request()
     }
+
     fn render(
         &mut self,
         canvas: &Canvas,
@@ -100,33 +112,42 @@ impl<T: WindowPresentation + ?Sized> WindowPresentation for &mut T {
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         (**self).render(canvas, fonts, width, height, state)
     }
+
     fn ime_allowed(&self) -> bool {
         (**self).ime_allowed()
     }
+
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         (**self).ime_cursor_area()
     }
+
     fn cursor_icon(&self) -> CursorIcon {
         (**self).cursor_icon()
     }
+
     fn resized(&mut self, size: LogicalSize<f64>, scale_factor: f64) -> bool {
         (**self).resized(size, scale_factor)
     }
+
     fn scale_factor_changed(&mut self, size: LogicalSize<f64>, scale_factor: f64) -> bool {
         (**self).scale_factor_changed(size, scale_factor)
     }
+
     fn theme_changed(&mut self) {
         (**self).theme_changed()
     }
 }
 impl<T: WindowContent + ?Sized> WindowContent for &mut T {
     type Command = T::Command;
+
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<Self::Command> {
         (**self).handle_event(event)
     }
+
     fn popup_result(&mut self, result: &crate::PopupResult) -> WidgetUpdate<Self::Command> {
         (**self).popup_result(result)
     }
+
     fn handle_accessibility_action(
         &mut self,
         path: &[usize],
@@ -134,6 +155,7 @@ impl<T: WindowContent + ?Sized> WindowContent for &mut T {
     ) -> WidgetUpdate<Self::Command> {
         (**self).handle_accessibility_action(path, request)
     }
+
     fn accessibility_update(
         &mut self,
         title: &str,

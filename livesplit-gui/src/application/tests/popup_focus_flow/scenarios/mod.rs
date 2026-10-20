@@ -115,6 +115,7 @@ fn child(runner: &Runner<TraceApp>, parent: WindowId) -> GuiResult<&PopupState> 
 
 fn callbacks(runner: &mut Runner<TraceApp>, expected: &[Effect]) -> GuiResult<()> {
     let observed = mem::take(&mut runner.app.effects);
+
     if observed == expected {
         Ok(())
     } else {
@@ -141,6 +142,7 @@ fn pending(runner: &Runner<TraceApp>, expected: &[Pending]) -> GuiResult<()> {
             )
         })
         .collect();
+
     if observed == expected {
         Ok(())
     } else {
@@ -198,6 +200,7 @@ fn key(
     {
         event.state = ElementState::Released;
     }
+
     route(runner, event_loop, id, input)
 }
 
@@ -596,6 +599,7 @@ pub(crate) fn complete_menu_and_open_color(
         keyboard(Key::Character("a".into())),
     )?;
     callbacks(runner, &[])?;
+
     for event in [
         Ime::Enabled,
         Ime::Preedit(RED_HEX.into(), Some((0, RED_HEX.len()))),
@@ -605,6 +609,7 @@ pub(crate) fn complete_menu_and_open_color(
         route(runner, event_loop, owner, WindowEvent::Ime(event))?;
         callbacks(runner, &[])?;
     }
+
     require(
         handle.get() == ColorValue::new(1.0, 0.0, 0.0, 1.0),
         "owner IME commit did not update the shared color to red",

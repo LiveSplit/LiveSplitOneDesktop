@@ -28,11 +28,14 @@ pub(crate) fn set_gpu_composition_style(window: &dyn Window) -> GuiResult<()> {
     unsafe {
         let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let next = (old & !(WS_EX_LAYERED as isize)) | WS_EX_NOREDIRECTIONBITMAP as isize;
+
         if next != old {
             SetLastError(0);
+
             if SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next) == 0 && GetLastError() != 0 {
                 return Err(io::Error::last_os_error().into());
             }
+
             if SetWindowPos(
                 hwnd,
                 ptr::null_mut(),
@@ -47,6 +50,7 @@ pub(crate) fn set_gpu_composition_style(window: &dyn Window) -> GuiResult<()> {
             }
         }
     }
+
     Ok(())
 }
 
@@ -84,6 +88,7 @@ impl SoftwareWindowStyle {
             window,
             installed: false,
         };
+
         if flags != 0 {
             // The callback stores only immutable policy bits, not a pointer to
             // this movable Rust object. No borrowed state crosses the Win32 ABI.
@@ -100,10 +105,13 @@ impl SoftwareWindowStyle {
                     io::Error::other("SetWindowSubclass for software presentation failed").into(),
                 );
             }
+
             guard.installed = true;
         }
+
         let style = software_style(GWL_STYLE, old_style, flags);
         let ex_style = software_style(GWL_EXSTYLE, old_ex_style, flags);
+
         for (index, old, new) in [
             (GWL_STYLE, old_style, style),
             (GWL_EXSTYLE, old_ex_style, ex_style),
@@ -112,6 +120,7 @@ impl SoftwareWindowStyle {
                 unsafe {
                     SetLastError(0);
                 }
+
                 if unsafe { SetWindowLongPtrW(hwnd, index, new as isize) } == 0
                     && unsafe { GetLastError() } != 0
                 {
@@ -119,6 +128,7 @@ impl SoftwareWindowStyle {
                 }
             }
         }
+
         if (style != old_style || ex_style != old_ex_style)
             && unsafe {
                 SetWindowPos(
@@ -144,6 +154,7 @@ impl SoftwareWindowStyle {
         {
             return Err(io::Error::last_os_error().into());
         }
+
         Ok(guard)
     }
 }
@@ -182,16 +193,20 @@ unsafe extern "system" fn software_style_proc(
             _ => {}
         }
     }
+
     if message == WM_NCDESTROY {
         unsafe {
             RemoveWindowSubclass(hwnd, Some(software_style_proc), subclass_id);
         }
     }
+
     let result = unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
+
     if message == WM_STYLECHANGING {
         if let Some(styles) = unsafe { (lparam as *mut STYLESTRUCT).as_mut() } {
             styles.styleNew = software_style(wparam as i32, styles.styleNew, flags);
         }
+
         return 0;
     }
     result

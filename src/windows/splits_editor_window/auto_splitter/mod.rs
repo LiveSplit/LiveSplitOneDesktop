@@ -143,6 +143,7 @@ impl AutoSplitterEditor {
             editor,
         }
     }
+
     pub fn should_poll_auto_splitter_settings(&self, visible: bool) -> bool {
         visible
             && self.auto_splitter_settings.active_runtime_path.is_some()

@@ -40,6 +40,7 @@ fn changed_in_half(before: &[u8], after: &[u8], rect: Rect, side: MenuToggleSide
         MenuToggleSide::Left => (rect.left, rect.center_x()),
         MenuToggleSide::Right => (rect.center_x(), rect.right),
     };
+
     changed_in_rect(before, after, Rect::new(left, rect.top, right, rect.bottom))
 }
 
@@ -54,14 +55,17 @@ fn changed_in_rect(before: &[u8], after: &[u8], rect: Rect) -> bool {
 #[test]
 fn grid_keyboard_focus_marks_only_the_enabled_target_and_follows_arrow_keys() {
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let queue = PopupCommandQueue::new();
         let mut menu = grid_menu(&queue, &[false, true, true, true, true, true], 3);
         let PopupMenuEntry::ButtonGrid { columns, buttons } = &menu.request.entries[0] else {
             panic!("the fixture starts with a grid");
         };
+
         let rects = action_grid_button_rects(menu.item_rect(0, WIDTH as f32), *columns, buttons);
         let baseline = pixels(&mut menu, &fonts, appearance);
+
         for (named, target) in [
             (NamedKey::Home, 1),
             (NamedKey::ArrowRight, 2),
@@ -69,9 +73,11 @@ fn grid_keyboard_focus_marks_only_the_enabled_target_and_follows_arrow_keys() {
         ] {
             menu.handle_keyboard_input(&key(named));
             let focused = pixels(&mut menu, &fonts, appearance);
+
             for (index, &rect) in rects.iter().enumerate() {
                 assert_eq!(changed_in_rect(&baseline, &focused, rect), index == target);
             }
+
             assert!(queue.drain().is_empty());
         }
     }
@@ -80,6 +86,7 @@ fn grid_keyboard_focus_marks_only_the_enabled_target_and_follows_arrow_keys() {
 #[test]
 fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() {
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         let queue = PopupCommandQueue::new();
         let mut pointer = toggle_menu(&queue, false);
@@ -97,6 +104,7 @@ fn keyboard_opening_paints_initial_selection_without_waiting_for_an_arrow_key() 
 #[test]
 fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
         for selected_right in [false, true] {
             let queue = PopupCommandQueue::new();
@@ -110,6 +118,7 @@ fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
                 initial, unfocused,
                 "entering the toggle row must show keyboard focus"
             );
+
             for (named, focused, untouched) in [
                 (
                     NamedKey::ArrowLeft,

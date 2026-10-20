@@ -219,6 +219,7 @@ struct Context<'a> {
 
 fn reset_if_present(context: &mut Context<'_>, id: Id) {
     context.trace.borrow_mut().push(Lookup(id));
+
     if context.present {
         context.trace.borrow_mut().push(At(Caret, id));
     }
@@ -288,12 +289,14 @@ fn completion_preserves_flags_and_only_popup_redraw_triggers_caret_lookup() {
             ],
         ),
     ];
+
     for &(input, expected) in cases {
         let trace = Trace::default();
         let mut context = Context {
             trace: &trace,
             present: true,
         };
+
         finish(&mut context, Root, update(input));
         assert_eq!(trace.borrow().as_slice(), expected);
     }
@@ -306,6 +309,7 @@ fn apply_removal_precedes_fresh_caret_lookup_and_later_synchronization() {
         trace: &trace,
         present: true,
     };
+
     let closing_redraw = (true, false, true, false);
     finish_input_update(
         &mut context,
@@ -337,6 +341,7 @@ fn selected_dispatch_composes_forwarding_with_ordered_input_completion() {
         trace: &trace,
         present: true,
     };
+
     let entries = [entry(Root, Owner, true), entry(Child, Root, true)];
     let target = select(&entries, Owner);
     let payload = Payload(&trace);
@@ -366,6 +371,7 @@ fn selected_dispatch_composes_forwarding_with_ordered_input_completion() {
 
 fn record_or_interrupt(context: &mut &Trace, id: Id, hook: Hook, fault: Hook) {
     context.borrow_mut().push(At(hook, id));
+
     if hook == fault {
         panic_any(hook);
     }
@@ -380,6 +386,7 @@ fn interrupted_callbacks_stop_later_input_effects() {
         (Ime, &[Handle, Apply, Caret, Ime]),
         (Cursor, &[Handle, Apply, Caret, Ime, Cursor]),
     ];
+
     for &(fault, expected) in cases {
         let trace = Trace::default();
         let result = catch_unwind(AssertUnwindSafe(|| {
@@ -406,6 +413,7 @@ fn interrupted_callbacks_stop_later_input_effects() {
         let Err(payload) = result else {
             panic!("the injected input callback fault must unwind");
         };
+
         assert_eq!(payload.downcast_ref::<Hook>(), Some(&fault));
         let expected: Vec<_> = expected.iter().map(|hook| At(*hook, Root)).collect();
         assert_eq!(*trace.borrow(), expected);

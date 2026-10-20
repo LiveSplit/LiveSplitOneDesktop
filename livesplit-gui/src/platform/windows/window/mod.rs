@@ -45,6 +45,7 @@ pub(crate) fn apply_platform_window_attributes(
     show_in_taskbar: bool,
 ) -> WindowAttributes {
     let mut platform_attributes = WindowAttributesWindows::default();
+
     if let Some(owner) = owner {
         platform_attributes = platform_attributes.with_owner_window(owner.0);
     }

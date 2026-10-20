@@ -17,6 +17,7 @@ pub(crate) fn center_owned_window(window: &dyn Window, owner: &dyn Window) {
 
     let owner_size = owner.outer_size();
     let window_size = window.outer_size();
+
     if owner_size.width == 0
         || owner_size.height == 0
         || window_size.width == 0
@@ -49,6 +50,7 @@ pub(crate) fn center_owned_window(window: &dyn Window, owner: &dyn Window) {
     let Ok(x) = i32::try_from(x) else {
         return;
     };
+
     let Ok(y) = i32::try_from(y) else {
         return;
     };
@@ -58,6 +60,7 @@ pub(crate) fn center_owned_window(window: &dyn Window, owner: &dyn Window) {
 
 pub(crate) fn fallback_surface_screen_position(window: &dyn Window) -> PhysicalPosition<i32> {
     let surface_position = window.surface_position();
+
     if let Ok(outer_position) = window.outer_position() {
         PhysicalPosition::new(
             outer_position.x + surface_position.x,

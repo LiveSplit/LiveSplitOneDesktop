@@ -94,6 +94,7 @@ pub fn assert_only_slot_paint_changed(
     assert_eq!(before.len(), slot_before.len());
     assert_eq!(before.len(), slot_after.len());
     assert!(before != after, "the live slot must observe publication");
+
     for (index, (old, new)) in before
         .as_chunks::<PIXEL_BYTES>()
         .0
@@ -153,6 +154,7 @@ fn assert_background(pixels: &[u8], appearance: Appearance) {
     let expected = [color.r(), color.g(), color.b(), color.a()];
     // Both samples are outside content and footer controls, inside the flat cards.
     const INSET: usize = 2;
+
     for y in [INSET, HEIGHT as usize - INSET] {
         let offset = y * ROW_BYTES + INSET * PIXEL_BYTES;
         assert_eq!(&pixels[offset..offset + PIXEL_BYTES], expected);
@@ -184,11 +186,14 @@ pub fn assert_button_paint(
             ButtonReference::Measured(style) => (style, false),
             ButtonReference::Stretched(style) => (style, true),
         };
+
         let mut reference = ButtonWidget::with_style(action, style)
             .with_enabled_handle(ButtonEnabledHandle::new(enabled));
+
         if stretched {
             reference = reference.wrap_label();
         }
+
         let measured = reference
             .measure(
                 fonts,
@@ -199,11 +204,13 @@ pub fn assert_button_paint(
                 },
             )
             .expect("the reference button measures");
+
         if stretched {
             assert!(f64::from(measured.width) <= bounds.width());
         } else {
             assert_eq!(f64::from(measured.width), bounds.width());
         }
+
         assert_eq!(f64::from(measured.height), bounds.height());
         reference
             .layout(
@@ -220,6 +227,7 @@ pub fn assert_button_paint(
             .draw(canvas, fonts, false)
             .expect("the reference button paints");
     });
+
     for y in bounds.y0.floor() as usize..bounds.y1.ceil() as usize {
         let start = y * ROW_BYTES + bounds.x0.floor() as usize * PIXEL_BYTES;
         let end = y * ROW_BYTES + bounds.x1.ceil() as usize * PIXEL_BYTES;
@@ -243,6 +251,7 @@ pub fn assert_button_paint(
 fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_or_commands() {
     let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::German);
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         let confirm_enabled = ButtonEnabledHandle::new(true);
         let mut root = splits_editor_root(
@@ -255,6 +264,7 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
             appearance,
         );
         let mut geometry = None;
+
         for enabled in [true, false, true] {
             confirm_enabled.set(enabled);
             let pixels = paint(&mut root, &fonts);
@@ -271,9 +281,11 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
                 f64::from(HEIGHT) - FOOTER_VERTICAL_PADDING
             );
             assert_eq!(cancel_bounds.x0 - confirm_bounds.x1, FOOTER_BUTTON_GAP);
+
             if let Some(previous) = geometry.replace((confirm_bounds, cancel_bounds)) {
                 assert_eq!((confirm_bounds, cancel_bounds), previous);
             }
+
             for (bounds, command, enabled) in [
                 (confirm_bounds, SplitsEditorCommand::ConfirmClose, enabled),
                 (cancel_bounds, SplitsEditorCommand::CancelClose, true),
@@ -288,6 +300,7 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
                     ButtonReference::Measured(appearance.dialog_button_style()),
                 );
             }
+
             let update = root
                 .handle_accessibility_action(&paths[&confirm], &request(Action::Click, confirm));
             assert!(

@@ -138,9 +138,11 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
             .map(|(label, bounds, _)| (label, bounds))
             .collect::<Vec<_>>()
     );
+
     for (old, new) in dark.iter().zip(&light) {
         assert_ne!(old.2, new.2);
     }
+
     editor.auto_splitter.catalog.status = None;
     editor.auto_splitter_edit().refresh_catalog(lang);
     assert!(actions.has_focus());
@@ -249,12 +251,14 @@ fn content_tree(widget: &impl Widget<SplitsEditorAction>) -> AccessibilityTreeSt
 fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
     const DIAGNOSTIC: &str = "  module: <tag> 診断  ";
     let fonts = FontContext::new(FontMgr::new());
+
     for captured in [Appearance::Dark, Appearance::Light] {
         let opposite = if captured == Appearance::Dark {
             Appearance::Light
         } else {
             Appearance::Dark
         };
+
         let mut owner = LiveAppearance::new(captured);
         let independent = window_with_appearance(LiveAppearance::new(opposite).reader());
         let mut other_panel = independent.auto_splitter.catalog.build();
@@ -288,6 +292,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
             let mut panel = editor.auto_splitter.catalog.build();
             layout_content(&mut panel, &fonts);
             let retained = draw_content(&mut panel, &fonts);
+
             for appearance in [opposite, captured, opposite] {
                 owner.set(appearance);
                 // Publication alone must not restyle this mounted content.
@@ -302,6 +307,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                     )
                     .with_style(appearance.toggle_style()),
                 );
+
                 for label in &labels {
                     reference = reference.push(TextBlockWidget::new(
                         *label,
@@ -311,6 +317,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                         },
                     ));
                 }
+
                 if retry {
                     reference = reference.push(ButtonWidget::with_style(
                         SplitsEditorCommand::AutoSplitter(
@@ -320,6 +327,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                         appearance.dialog_button_style(),
                     ));
                 }
+
                 layout_content(&mut reference, &fonts);
                 assert_eq!(
                     draw_content(&mut panel, &fonts),
@@ -335,6 +343,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                         })
                         .collect::<Vec<_>>()
                 };
+
                 assert_eq!(
                     geometry(content_tree(&panel)),
                     geometry(content_tree(&reference))
@@ -352,8 +361,10 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                 layout_content(&mut panel, &fonts);
                 assert_eq!(draw_content(&mut panel, &fonts), retained);
             }
+
             drop(panel);
         }
+
         let mut retained_panel = editor.auto_splitter.catalog.build();
         layout_content(&mut retained_panel, &fonts);
         let retained = draw_content(&mut retained_panel, &fonts);
@@ -434,6 +445,7 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
         .with_field_mut(|field| field.input.set_selection(2, 6));
     let focus = controls.focused_rect();
     let mut button_capture = Appearance::Dark;
+
     for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
         let retained = draw_content(&mut controls, &fonts);
         let focused = content_tree(&controls).into_parts().0.focus;
@@ -446,6 +458,7 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
             let lang = editor.language.get();
             editor.auto_splitter_edit().refresh_catalog(lang)
         };
+
         assert_eq!(draw_content(&mut controls, &fonts), retained);
         assert_eq!(content_tree(&controls).into_parts().0.focus, focused);
         assert_eq!(controls.focused_rect(), focus);
@@ -513,6 +526,7 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
                 field.input.set_selection(2, 6);
             });
     }
+
     let (tree, paths) = content_tree(&controls).into_parts();
     let action = SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitter)
         .with_language(&editor.language);

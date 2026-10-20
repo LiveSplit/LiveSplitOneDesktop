@@ -43,6 +43,7 @@ pub fn gradient_value_from_controls(
 ) -> Option<SettingsGradient> {
     let primary = settings_color_from_color_value(primary);
     let secondary = settings_color_from_color_value(secondary);
+
     match GradientSettingKind::from_index(selected_kind)? {
         GradientSettingKind::Transparent => Some(SettingsGradient::Transparent),
         GradientSettingKind::Plain => Some(SettingsGradient::Plain(primary)),
@@ -68,6 +69,7 @@ pub fn list_gradient_value_from_controls(
 ) -> Option<SettingsListGradient> {
     let primary = settings_color_from_color_value(primary);
     let secondary = settings_color_from_color_value(secondary);
+
     match ListGradientSettingKind::from_index(selected_kind)? {
         ListGradientSettingKind::Transparent => {
             Some(SettingsListGradient::Same(SettingsGradient::Transparent))
@@ -106,6 +108,7 @@ pub fn delta_gradient_value_from_controls(
 ) -> Option<SettingsDeltaGradient> {
     let primary = settings_color_from_color_value(primary);
     let secondary = settings_color_from_color_value(secondary);
+
     match DeltaGradientSettingKind::from_index(selected_kind)? {
         DeltaGradientSettingKind::Transparent => Some(SettingsDeltaGradient::Gradient(
             SettingsGradient::Transparent,

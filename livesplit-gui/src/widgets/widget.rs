@@ -136,6 +136,7 @@ pub(crate) fn merge_updates<Message>(
 
     for update in updates {
         needs_redraw |= update.needs_redraw;
+
         if message.is_none() {
             message = update.message;
         }

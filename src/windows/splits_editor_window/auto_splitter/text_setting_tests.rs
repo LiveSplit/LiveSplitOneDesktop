@@ -14,6 +14,7 @@ fn empty_and_whitespace_text_overrides_survive_serialization() {
     assert!(
         explicit_auto_splitter_text_setting_change(None, "default", "default".into()).is_none()
     );
+
     for text in ["", "  route / with spaces  "] {
         let value =
             explicit_auto_splitter_text_setting_change(None, "default", text.into()).unwrap();

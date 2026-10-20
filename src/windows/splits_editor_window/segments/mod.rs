@@ -143,9 +143,11 @@ impl SelectedSegmentHandle {
     pub fn set_active_only(&self, index: usize) {
         self.focused_group.set(None);
         let mut states = self.states.borrow_mut();
+
         for state in states.iter_mut() {
             *state = SelectionState::NotSelected;
         }
+
         if let Some(state) = states.get_mut(index) {
             *state = SelectionState::Active;
         }
@@ -191,9 +193,11 @@ impl TextInputChrome for SegmentCellChrome {
                 .selection_state(self.row_index)
                 .is_selected_or_active()
         };
+
         if selected {
             style.colors.text = Color::WHITE;
         }
+
         if self.highlight_as_best_segment {
             // Highlight colors are live, independently of the cached input style.
             // Non-highlighted cells need no appearance observation in this path.
@@ -209,6 +213,7 @@ impl TextInputChrome for SegmentCellChrome {
 
     fn on_blur(&mut self, input: &mut TextInput) -> bool {
         let current_text = input.text().to_owned();
+
         if current_text == *self.stored_value.borrow() {
             self.pending_value.borrow_mut().take();
             self.invalid = false;
@@ -393,6 +398,7 @@ impl SegmentsEditor {
         let PopupValue::Menu(id) = result.for_source(&self.segment_icon_menu_source)? else {
             return None;
         };
+
         let action = SegmentIconMenuAction::from_id(id)?;
         let target = self.segment_icon_menu_row.borrow_mut().take()?;
         Some((action, target))

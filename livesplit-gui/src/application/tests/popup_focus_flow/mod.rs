@@ -127,6 +127,7 @@ impl Harness {
                     Instant::now() < *deadline,
                     "timed out awaiting native submenu focus",
                 )?;
+
                 if scenarios::child_has_focus(&self.runner, session)? {
                     let session = scenarios::complete_menu_and_open_color(
                         &mut self.runner,
@@ -146,6 +147,7 @@ impl Harness {
                     Instant::now() < *deadline,
                     "timed out awaiting native color-popup focus",
                 )?;
+
                 if scenarios::color_has_focus(&self.runner, session)? {
                     let session = scenarios::focus_external(&mut self.runner, event_loop, session)?;
                     Some(Phase::External {
@@ -157,6 +159,7 @@ impl Harness {
                     None
                 }
             }
+
             Phase::External {
                 session,
                 focus,
@@ -166,6 +169,7 @@ impl Harness {
                     Instant::now() < *deadline,
                     "timed out awaiting native external focus and popup dismissal",
                 )?;
+
                 if matches!(focus, ExternalFocus::Observed)
                     && session.window.has_focus()
                     && self.runner.popups.is_empty()
@@ -194,9 +198,11 @@ impl Harness {
             }
             Phase::Complete => return Ok(()),
         };
+
         if let Some(next) = next {
             self.phase = next;
         }
+
         let deadline = match &self.phase {
             Phase::Child { deadline, .. }
             | Phase::Color { deadline, .. }
@@ -233,6 +239,7 @@ impl ApplicationHandler for Harness {
         if matches!(self.phase, Phase::Complete) {
             return;
         }
+
         self.finish(
             event_loop,
             Err(io::Error::other("desktop suspended during popup-flow observations").into()),
@@ -258,6 +265,7 @@ impl ApplicationHandler for Harness {
         if matches!(self.phase, Phase::Complete) {
             return;
         }
+
         self.runner.resumed(event_loop);
         self.check_exit(event_loop);
     }
@@ -266,10 +274,13 @@ impl ApplicationHandler for Harness {
         if !matches!(self.phase, Phase::Initial) {
             return;
         }
+
         self.runner.can_create_surfaces(event_loop);
+
         if self.check_exit(event_loop) {
             return;
         }
+
         match scenarios::open_menu(&mut self.runner, event_loop) {
             Ok(session) => {
                 self.phase = Phase::Child {
@@ -285,8 +296,10 @@ impl ApplicationHandler for Harness {
         if matches!(self.phase, Phase::Complete) || unscripted_input(&event) {
             return;
         }
+
         if let WindowEvent::Focused(focused) = &event {
             eprintln!("[popup-flow] native focus {id:?}: {focused}");
+
             if *focused
                 && let Phase::External { session, focus, .. } = &mut self.phase
                 && session.window.id() == id
@@ -294,6 +307,7 @@ impl ApplicationHandler for Harness {
                 *focus = ExternalFocus::Observed;
             }
         }
+
         self.runner.window_event(event_loop, id, event);
         self.check_exit(event_loop);
     }
@@ -302,6 +316,7 @@ impl ApplicationHandler for Harness {
         if matches!(self.phase, Phase::Complete) {
             return;
         }
+
         self.runner.proxy_wake_up(event_loop);
         self.check_exit(event_loop);
     }
@@ -310,10 +325,13 @@ impl ApplicationHandler for Harness {
         if matches!(self.phase, Phase::Complete) {
             return;
         }
+
         self.runner.about_to_wait(event_loop);
+
         if self.check_exit(event_loop) {
             return;
         }
+
         if let Err(error) = self.advance(event_loop) {
             self.finish(event_loop, Err(error));
         }

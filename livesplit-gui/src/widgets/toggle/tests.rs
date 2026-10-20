@@ -81,6 +81,7 @@ fn assert_same(
     let reference_tree = tree(reference);
     assert_eq!(actual_tree.focus, reference_tree.focus);
     assert_eq!(actual_tree.nodes.len(), reference_tree.nodes.len());
+
     for ((_, actual), (_, expected)) in actual_tree.nodes.iter().zip(&reference_tree.nodes) {
         assert_eq!(actual.role(), expected.role());
         assert_eq!(actual.label(), expected.label());
@@ -92,6 +93,7 @@ fn assert_same(
 #[test]
 fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         for initial in [false, true] {
             let style = custom_style(appearance);
@@ -131,11 +133,13 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
                 .expect("the replacement switch lays out");
             assert_same(&mut actual, &mut reference, &fonts);
             let position = Point::new(INSET + 1.0, INSET + 1.0);
+
             for widget in [&mut actual, &mut reference] {
                 let update = widget.handle_event(WidgetEvent::PointerPosition { position });
                 assert!(update.needs_redraw && update.message.is_none());
                 assert!(widget.focus_first());
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
             let key = KeyEvent {
                 physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
@@ -147,6 +151,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
                 key_without_modifiers: Key::Named(NamedKey::Enter),
                 text_with_all_modifiers: None,
             };
+
             for widget in [&mut actual, &mut reference] {
                 let update = widget.handle_event(WidgetEvent::KeyboardInput(&key));
                 assert_eq!(update.message, Some(MESSAGE));
@@ -159,6 +164,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
             actual.sync_animation(settled);
             reference.sync_animation(settled);
             assert_same(&mut actual, &mut reference, &fonts);
+
             for widget in [&mut actual, &mut reference] {
                 let target_node = tree(widget)
                     .nodes
@@ -178,6 +184,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
                 assert_eq!(update.message, Some(MESSAGE));
                 assert_eq!(widget.handle.get(), initial);
             }
+
             let settled = Instant::now() + TRANSITION;
             actual.sync_animation(settled);
             reference.sync_animation(settled);

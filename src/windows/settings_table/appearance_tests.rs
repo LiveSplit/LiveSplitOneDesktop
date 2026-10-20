@@ -99,6 +99,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
     let clear_rect = Rect::from_xywh(4.0, 4.0, 20.0, 20.0);
     let independent_pixels = paint(&mut independent, &fonts, BUTTON_RECT);
     let mut previous = None;
+
     for appearance in [
         Appearance::Dark,
         Appearance::Light,
@@ -106,12 +107,15 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
         Appearance::Light,
     ] {
         owner.set(appearance);
+
         for recording in [false, true] {
             handle.set_recording(recording);
             let mut style = reference_style(appearance, false);
+
             if recording {
                 style.colors.text = Color::RED;
             }
+
             let expected = measure_button(&fonts, &style, &hotkey.to_string());
             let actual =
                 <HotkeyButtonWidget as Widget<()>>::measure(&mut button, &fonts, WIDTH as f32)
@@ -125,6 +129,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
                 pixels,
                 reference_button(&fonts, &style, &hotkey.to_string())
             );
+
             if !recording {
                 if let Some(previous) = previous.replace(pixels.clone()) {
                     assert_ne!(
@@ -132,18 +137,21 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
                         "both palettes must reach the real control"
                     );
                 }
+
                 assert_eq!(
                     paint(&mut independent, &fonts, BUTTON_RECT),
                     independent_pixels
                 );
             }
         }
+
         for hovered in [false, true] {
             let position = if hovered {
                 clear_rect.center()
             } else {
                 Point::new(-1.0, -1.0)
             };
+
             let _: WidgetUpdate<()> = clear.handle_event(WidgetEvent::PointerPosition { position });
             let mut reference = IconWidget::from_definition(&TRASH_ICON)
                 .expect("the static trash icon has valid geometry")
@@ -162,12 +170,14 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
                 paint(&mut reference, &fonts, clear_rect)
             );
         }
+
         let mut fresh = HotkeyButtonWidget::new(handle.clone(), owner.reader());
         assert_eq!(
             paint(&mut fresh, &fonts, BUTTON_RECT),
             paint(&mut button, &fonts, BUTTON_RECT)
         );
     }
+
     drop(owner);
     other.set(Appearance::Light);
     handle.set_value(None);
@@ -217,6 +227,7 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
     let label = resolve(Label::ChooseImage, Lang::German);
     let independent_pixels = paint(&mut independent, &fonts, BUTTON_RECT);
     let mut previous = None;
+
     for appearance in [
         Appearance::Dark,
         Appearance::Light,
@@ -235,9 +246,11 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
         );
         let pixels = paint(&mut button, &fonts, BUTTON_RECT);
         assert_eq!(pixels, reference_button(&fonts, &style, label));
+
         if let Some(previous) = previous.replace(pixels.clone()) {
             assert_ne!(pixels, previous);
         }
+
         assert_eq!(
             paint(&mut independent, &fonts, BUTTON_RECT),
             independent_pixels
@@ -252,6 +265,7 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
         assert!(handle.image_id().is_empty());
         assert!(handle.selected_image().is_none());
     }
+
     drop(owner);
     other.set(Appearance::Light);
     assert_eq!(
@@ -296,6 +310,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
                 },
             )
         };
+
         let mut panel = build(&owner.reader());
         let mut independent = build(&other.reader());
         let rect = Rect::from_wh(WIDTH as f32, HEIGHT as f32);
@@ -305,6 +320,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
             .expect("the table measures on CPU");
         let captured = paint(&mut panel.panel, &fonts, rect);
         let independent_pixels = paint(&mut independent.panel, &fonts, rect);
+
         for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
             owner.set(appearance);
             let current_measure = panel
@@ -316,17 +332,20 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
                 (measure.width, measure.height)
             );
             let pixels = paint(&mut panel.panel, &fonts, rect);
+
             if appearance == Appearance::Dark || !live {
                 assert_eq!(pixels, captured);
             } else {
                 assert_ne!(pixels, captured);
             }
+
             let mut fresh = build(&owner.reader());
             assert_eq!(paint(&mut fresh.panel, &fonts, rect), pixels);
             assert_eq!(
                 paint(&mut independent.panel, &fonts, rect),
                 independent_pixels
             );
+
             match &panel.bindings[..] {
                 [SettingBinding::Hotkey { index: 0, handle }] => {
                     assert!(handle.value().is_none());
@@ -344,6 +363,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
                 _ => panic!("row assembly must preserve the fixture binding and index"),
             }
         }
+
         drop(owner);
         assert_eq!(
             paint(&mut panel.panel, &fonts, rect),

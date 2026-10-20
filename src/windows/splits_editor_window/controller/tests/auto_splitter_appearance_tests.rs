@@ -119,6 +119,7 @@ fn assert_buttons(
 ) {
     let pixels = paint(root, fonts);
     let (state, paths) = tree(root).into_parts();
+
     for command in [
         SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ChooseAutoSplitterSettingFile(
             "file".into(),
@@ -138,6 +139,7 @@ fn assert_buttons(
             command,
             SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ResetAutoSplitterSettings)
         );
+
         if is_reset {
             assert_button_paint(
                 &pixels,
@@ -170,12 +172,14 @@ fn assert_buttons(
                     .expect("the fixed reference button draws");
             });
             assert!(bounds.y1 <= f64::from(HEIGHT));
+
             for y in bounds.y0.floor() as usize..bounds.y1.ceil() as usize {
                 let start = (y * WIDTH as usize + bounds.x0.floor() as usize) * PIXEL_BYTES;
                 let end = (y * WIDTH as usize + bounds.x1.ceil() as usize) * PIXEL_BYTES;
                 assert_eq!(&pixels[start..end], &expected[start..end]);
             }
         }
+
         let update = root.handle_accessibility_action(
             &paths[id],
             &ActionRequest {
@@ -231,6 +235,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
     else {
         panic!("the fixture contains its text binding");
     };
+
     let text = text.clone();
     text.with_field_mut(|field| {
         field.input.select_all();
@@ -252,7 +257,9 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
             .filter_map(|(_, node)| node.bounds())
             .collect::<Vec<_>>()
     };
+
     let original_bounds = geometry(&root);
+
     for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
         owner.set(appearance);
         assert_eq!(paint_slot(&slot, &fonts), captured);
@@ -318,12 +325,14 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
     else {
         panic!("the fixture contains its bool binding");
     };
+
     assert!(handle.get());
     let AutoSplitterSettingBinding::Choice { handle, .. } =
         &editor.auto_splitter.auto_splitter_settings.bindings[3]
     else {
         panic!("the fixture contains its choice binding");
     };
+
     assert_eq!(handle.selected_index(), Some(1));
     assert_eq!(handle.items(), ["module.α", "module.β"]);
     let (state, paths) = tree(&root).into_parts();
@@ -441,6 +450,7 @@ fn text_models(editor: &SplitsEditorWindow) -> Vec<TextInputHandle<AutoSplitterS
 fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() {
     let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::Japanese);
+
     for captured in [Appearance::Dark, Appearance::Light] {
         let mut owner = LiveAppearance::new(captured);
         let editor = window_with_appearance_reader(&language, owner.reader());
@@ -465,6 +475,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
                 "",
             ),
         ];
+
         for (model, placeholder, original) in &models {
             assert_compact_style(model, captured);
             model.with_field_mut(|field| {
@@ -489,10 +500,12 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
                     32.0,
                 ))
             };
+
             let mut actual = build(model.clone());
             let mut expected = build(reference.clone());
             assert_eq!(paint(&mut actual, &fonts), paint(&mut expected, &fonts));
             assert!(actual.focus_first() && expected.focus_first());
+
             for handle in [model, &reference] {
                 handle.with_field_mut(|field| {
                     field.input.select_all();
@@ -500,6 +513,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
                     field.input.set_selection(2, 6);
                 });
             }
+
             let pixels = paint(&mut actual, &fonts);
             assert_eq!(pixels, paint(&mut expected, &fonts));
             let bounds = tree(&actual)
@@ -536,7 +550,9 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
             });
             owner.set(captured);
         }
+
         drop(owner);
+
         for (model, _, _) in &models {
             assert_compact_style(model, captured);
         }
@@ -546,6 +562,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
 #[test]
 fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and_value_sync() {
     let language = LiveLanguage::new(Lang::Japanese);
+
     for captured in [Appearance::Dark, Appearance::Light] {
         let mut owner = LiveAppearance::new(captured);
         let mut editor = window_with_appearance_reader(&language, owner.reader());
@@ -554,6 +571,7 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
         let models = text_models(&editor);
         assert_eq!(models.len(), 3);
         let originals: Vec<_> = models.iter().map(TextInputHandle::text).collect();
+
         for model in &models {
             model.with_field_mut(|field| {
                 field.input.select_all();
@@ -561,8 +579,10 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
                 field.input.set_selection(2, 6);
             });
         }
+
         for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
             owner.set(appearance);
+
             for model in &models {
                 // Equal-value sync must take its existing early return, keeping
                 // selection and undo rather than reconstructing the model.
@@ -571,8 +591,10 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
                     assert_eq!(field.input.selected_text().as_deref(), Some("🔒"))
                 });
             }
+
             editor.shell.active_tab = SplitsEditorTab::AutoSplitter;
             editor.theme_changed();
+
             for ((current, retained), original) in
                 text_models(&editor).iter().zip(&models).zip(&originals)
             {
@@ -586,6 +608,7 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
                 });
                 assert_eq!(current.text(), retained.text());
             }
+
             assert_compact_style(&independent.auto_splitter.auto_splitter_path, captured);
             // New models take the newly supplied palette while retained models
             // keep their old snapshot. Runtime binding reuse follows that same
@@ -593,12 +616,15 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
             let fresh = auto_splitter_compact_text_input_handle("", String::new(), owner.get());
             assert_compact_style(&fresh, appearance);
         }
+
         for model in &models {
             sync_text_input(model, "runtime.value");
             assert_eq!(model.text(), "runtime.value");
             assert_compact_style(model, captured);
         }
+
         drop(owner);
+
         for model in text_models(&editor) {
             assert_compact_style(&model, captured);
         }

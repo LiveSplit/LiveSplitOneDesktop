@@ -68,6 +68,7 @@ impl AppUiState {
             self.text_input_menu_labels
                 .set(text_input_context_menu_labels(self.effective_language()));
         }
+
         self.publish_resolved_appearance();
     }
 
@@ -118,21 +119,27 @@ impl LiveSplitOne {
         if let Some(window) = self.main_window.as_mut() {
             window.theme_changed();
         }
+
         if let Some(window) = self.splits_editor.as_mut() {
             window.theme_changed();
         }
+
         if let Some(window) = self.layout_editor.as_mut() {
             window.theme_changed();
         }
+
         if let Some(window) = self.settings_window.as_mut() {
             window.theme_changed();
         }
+
         if let Some(window) = self.about_window.as_mut() {
             window.theme_changed();
         }
+
         for window in self.dialogs.values_mut() {
             window.theme_changed();
         }
+
         self.global_redraw_requested = true;
     }
 
@@ -140,7 +147,9 @@ impl LiveSplitOne {
         if !self.ui_state.sync_system_theme(theme) {
             return;
         }
+
         let selected_theme = self.ui_state.selected_theme();
+
         if selected_theme == ThemePreference::Automatic {
             self.sync_ui_appearance();
         }

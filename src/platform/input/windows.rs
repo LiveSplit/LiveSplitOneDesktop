@@ -45,5 +45,6 @@ pub fn focused_hotkey(
     if global_active() {
         return None;
     }
+
     resolve()
 }

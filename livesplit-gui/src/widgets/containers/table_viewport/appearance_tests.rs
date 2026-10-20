@@ -28,19 +28,23 @@ impl Widget<()> for Content {
     fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<()> {
         WidgetUpdate::none()
     }
+
     fn measure(&mut self, _fonts: &FontContext, width: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure {
             width,
             height: self.height,
         })
     }
+
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect.set(rect);
         Ok(())
     }
+
     fn has_focus(&self) -> bool {
         self.focused
     }
+
     fn focused_rect(&self) -> Option<Rect> {
         self.focused
             .then(|| Rect::from_xywh(self.rect.get().left, self.rect.get().top, 20.0, 20.0))
@@ -99,6 +103,7 @@ fn assert_style<P>(panel: &TableViewport<(), P>, captured: Appearance) {
 #[test]
 fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_paint_is_live() {
     let fonts = FontContext::new(FontMgr::new());
+
     for overflow in [false, true] {
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let mut other = LiveAppearance::new(Appearance::Light);
@@ -128,6 +133,7 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
                     },
                 )
             };
+
         let mut panel = build(owner.reader(), header_rect.clone(), body_rect.clone());
         let bounds = Rect::from_wh(WIDTH, HEIGHT);
         layout(&mut panel, &fonts, bounds);
@@ -138,6 +144,7 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
         );
         assert_eq!(panel.horizontal_scrollbar_track_rect().is_some(), overflow);
         assert_eq!(panel.vertical_scrollbar_track_rect().is_some(), overflow);
+
         if overflow {
             panel.handle_event(WidgetEvent::PointerPosition {
                 position: panel.content_rect.center(),
@@ -154,6 +161,7 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             panel.thumb_drag_offset_x = Some(3.0);
             panel.thumb_drag_offset_y = Some(4.0);
         }
+
         let state = (
             panel.scroll_offset_x,
             panel.scroll_offset_y,
@@ -174,6 +182,7 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
         );
         layout(&mut independent, &fonts, bounds);
         let independent_pixels = draw(&mut independent, &fonts);
+
         for appearance in [
             Appearance::Dark,
             Appearance::Light,
@@ -205,11 +214,14 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             );
             assert!(panel.has_focus());
             assert_eq!(panel.frame_request(), FrameRequest::default());
+
             if appearance == Appearance::Dark {
                 assert_eq!(pixels, dark);
             }
+
             assert_eq!(draw(&mut independent, &fonts), independent_pixels);
         }
+
         let retained = draw(&mut panel, &fonts);
         drop(owner);
         other.set(Appearance::Dark);

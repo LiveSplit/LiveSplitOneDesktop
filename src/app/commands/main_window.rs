@@ -62,6 +62,7 @@ impl LiveSplitOne {
                     popups: self.popups.clone(),
                 },
             ));
+
             if let (Some(editor), Some(executor), Some(main)) = (
                 &mut self.splits_editor,
                 &self.background,
@@ -74,6 +75,7 @@ impl LiveSplitOne {
                     main.catalog_service(),
                 );
             }
+
             self.sync_main_window_dialog_state();
         }
     }
@@ -102,6 +104,7 @@ impl LiveSplitOne {
             .main_window
             .as_ref()
             .map(MainWindow::hotkey_display_resolver);
+
         if self.settings_window.is_none() {
             self.settings_window = Some(
                 SettingsWindow::new(

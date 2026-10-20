@@ -132,6 +132,7 @@ pub fn build_segments_table(
             })
             .collect(),
     };
+
     let header = segments_table_header(
         &data,
         comparison_header_menu,

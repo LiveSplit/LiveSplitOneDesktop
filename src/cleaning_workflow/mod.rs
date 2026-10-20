@@ -84,6 +84,7 @@ impl CleaningPrompt {
             clean_up,
             ..
         } = self;
+
         match decision {
             SumOfBestCleaningDecision::Apply => {
                 replay.decisions.push(RecordedDecision::Apply);
@@ -123,13 +124,16 @@ impl CleaningReplay {
         // This work happens only on dialog responses, never on frame updates.
         let mut replay = self.initial_run.clone();
         let mut cleaner = SumOfBestCleaner::new(&mut replay, lang);
+
         for decision in &self.decisions {
             let potential = cleaner.next_potential_clean_up()?;
+
             if matches!(decision, RecordedDecision::Apply) {
                 let clean_up = potential.into();
                 cleaner.apply(clean_up);
             }
         }
+
         let potential = cleaner.next_potential_clean_up()?;
         Some((potential.to_string(), potential.into()))
     }

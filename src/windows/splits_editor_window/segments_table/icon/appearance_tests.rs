@@ -34,6 +34,7 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
     let image = image.image_snapshot();
     let target = Rc::new(RefCell::new(Some(EditorRowTarget::Segment(3))));
     let mut owner = LiveAppearance::new(Appearance::Dark);
+
     for has_icon in [false, true] {
         for explicit in [false, true] {
             let build = |captured| {
@@ -51,6 +52,7 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                     captured,
                 )
             };
+
             let mut cell = build(owner.get());
             let bounds = Rect::from_wh(52.0, 30.0);
             layout(&mut cell, &fonts, bounds);
@@ -65,6 +67,7 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
                     &[128, 0, 0, 128]
                 }
             );
+
             for appearance in [Appearance::Light, Appearance::Dark] {
                 owner.set(appearance);
                 assert_eq!(draw(&mut cell, &fonts), captured);

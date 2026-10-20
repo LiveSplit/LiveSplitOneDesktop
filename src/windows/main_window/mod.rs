@@ -231,6 +231,7 @@ mod tests {
             live: LiveLanguage::new(Lang::Japanese).reader(),
             automatic: automatic.clone(),
         };
+
         for &selected in SUPPORTED_LANGUAGES {
             let config: Config =
                 serde_yaml::from_str(&format!("general:\n  lang: {}\n", locale(selected)))
@@ -240,7 +241,9 @@ mod tests {
                 locale(selected)
             );
         }
+
         assert_eq!(observations.get(), 0);
+
         for _ in SUPPORTED_LANGUAGES {
             assert_eq!(
                 locale(MainWindow::configured_language(
@@ -251,6 +254,7 @@ mod tests {
             );
             assert_eq!(locale(inputs.live.get()), locale(Lang::Japanese));
         }
+
         assert_eq!(locale(automatic.resolve(None)), locale(Lang::German));
         assert_eq!(observations.get(), 1);
     }
@@ -259,6 +263,7 @@ mod tests {
     fn configured_language_stays_saved_across_live_previews_and_automatic_selection() {
         let mut live = LiveLanguage::new(Lang::Japanese);
         let reader = live.reader();
+
         for selected in iter::once(None).chain(SUPPORTED_LANGUAGES.iter().copied().map(Some)) {
             let config: Config = match selected {
                 Some(lang) => {
@@ -267,7 +272,9 @@ mod tests {
                 }
                 None => Config::default(),
             };
+
             let saved = selected.unwrap_or(Lang::English);
+
             for &preview in SUPPORTED_LANGUAGES {
                 live.set(preview);
                 assert_eq!(locale(reader.get()), locale(preview));

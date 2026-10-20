@@ -65,6 +65,7 @@ impl<A: Application> Runner<A> {
                     let Some(parent) = self.parent_window_for_id(popup.owner_window_id()) else {
                         continue;
                     };
+
                     let parent_window_handle = match parent.window().window_handle() {
                         Ok(handle) => Some(handle.as_raw()),
                         Err(error) => {
@@ -75,6 +76,7 @@ impl<A: Application> Runner<A> {
                             continue;
                         }
                     };
+
                     let window: Rc<dyn Window> = event_loop
                         .create_window(
                             self.context
@@ -158,6 +160,7 @@ impl<A: Application> Runner<A> {
         let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
             return;
         };
+
         let ime_allowed = popup.popup.ime_allowed();
         let hint = popup
             .popup
@@ -170,6 +173,7 @@ impl<A: Application> Runner<A> {
         let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == window_id) else {
             return;
         };
+
         let area = popup
             .popup
             .ime_cursor_area()
@@ -288,6 +292,7 @@ impl<A: Application> Runner<A> {
             } else {
                 popup_window_id
             };
+
             let popup = self.popups.iter().find(|popup| popup.id() == target_id)?;
             Some((
                 popup.popup.owner_window_id(),
@@ -300,9 +305,11 @@ impl<A: Application> Runner<A> {
             |this| this.popups.close(popup_window_id, update.close),
             |this, (owner, result)| this.deliver_popup_result(owner, &result),
         );
+
         if update.redraw_popup {
             self.request_popup_redraw(popup_window_id);
         }
+
         if (update.redraw_owner || owner_window_needs_redraw)
             && let Some(owner_window_id) = owner_window_id
         {
@@ -334,6 +341,7 @@ impl<A: Application> Runner<A> {
             .filter(|popup| popup.popup.owner_window_id() == popup_window_id)
             .map(PopupState::id)
             .collect::<Vec<_>>();
+
         for child_popup_id in child_popup_ids {
             let update = self
                 .popups
@@ -362,11 +370,13 @@ impl<A: Application> Runner<A> {
                     .find(|popup| popup.id() == popup_window_id)
                     .map(|popup| popup.popup.handle_focused(focused))
                     .unwrap_or_else(PopupUpdate::none);
+
                 if !focused && update.should_close() {
                     self.defer_popup_focus_update(popup_window_id, update);
                 } else {
                     self.apply_popup_update(popup_window_id, update);
                 }
+
                 self.sync_popup_ime_allowed(popup_window_id);
                 self.sync_popup_cursor_icon(popup_window_id);
             }
@@ -389,6 +399,7 @@ impl<A: Application> Runner<A> {
                     position.x as f32 / scale_factor as f32,
                     position.y as f32 / scale_factor as f32,
                 );
+
                 if let Some(popup) = self
                     .popups
                     .iter_mut()
@@ -396,6 +407,7 @@ impl<A: Application> Runner<A> {
                 {
                     popup.window_state.current_cursor_position = Some(position);
                 }
+
                 let update = self
                     .popups
                     .iter_mut()
@@ -413,8 +425,10 @@ impl<A: Application> Runner<A> {
                 {
                     popup.window_state.current_cursor_position = None;
                 }
+
                 self.sync_popup_cursor_icon(popup_window_id);
             }
+
             WindowEvent::PointerButton {
                 state,
                 button,
@@ -425,6 +439,7 @@ impl<A: Application> Runner<A> {
                     self.sync_windows(event_loop)?;
                     return Ok(());
                 };
+
                 let scale_factor = self
                     .popups
                     .iter()
@@ -434,6 +449,7 @@ impl<A: Application> Runner<A> {
                     position.x as f32 / scale_factor as f32,
                     position.y as f32 / scale_factor as f32,
                 );
+
                 if let Some(popup) = self
                     .popups
                     .iter_mut()
@@ -446,6 +462,7 @@ impl<A: Application> Runner<A> {
                     // prior motion event.
                     popup.window_state.current_cursor_position = Some(position);
                 }
+
                 let update = self
                     .popups
                     .iter_mut()
@@ -467,6 +484,7 @@ impl<A: Application> Runner<A> {
                     // Only pixel deltas carry physical coordinates; preserve other units.
                     other => other,
                 };
+
                 let update = self
                     .popups
                     .iter_mut()
@@ -504,6 +522,7 @@ impl<A: Application> Runner<A> {
                         .window_state
                         .resize_render_targets(size.width, size.height)?;
                 }
+
                 self.request_popup_redraw(popup_window_id);
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
@@ -514,6 +533,7 @@ impl<A: Application> Runner<A> {
                 {
                     popup.window_state.scale_factor = scale_factor;
                 }
+
                 self.sync_popup_ime_cursor_area(popup_window_id);
                 self.request_popup_redraw(popup_window_id);
             }
@@ -524,6 +544,7 @@ impl<A: Application> Runner<A> {
                     .find(|popup| popup.id() == popup_window_id)
                 {
                     popup.window_state.occluded = occluded;
+
                     if !occluded {
                         popup.window_state.request_redraw();
                     }

@@ -56,6 +56,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
         else {
             panic!("explicit entry must open a menu");
         };
+
         assert_eq!(Some(owner_window_id), menu.window_id);
         assert!(request.is_submenu && source_id.matches(menu.child_source_id.as_ref().unwrap()));
         let mut child = MenuPopup::new(*request, None, menu.appearance.clone(), producer);
@@ -64,6 +65,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
             Some(0),
             "keyboard entry must highlight the first child immediately"
         );
+
         for exit in [NamedKey::ArrowLeft, NamedKey::Escape] {
             let update = child.handle_keyboard_input(&key(exit));
             assert_eq!(update.close, PopupClose::Subtree);
@@ -72,6 +74,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
             assert!(queue.drain().is_empty());
         }
     }
+
     let queue = PopupCommandQueue::new();
     let mut menu = navigable_menu(&queue);
     let point = menu
@@ -90,6 +93,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
     else {
         panic!("pointer hover opens a menu");
     };
+
     let child = MenuPopup::new(*request, None, menu.appearance.clone(), producer);
     assert_eq!(
         child.keyboard_index(),
@@ -126,6 +130,7 @@ fn initial_submenu_focus_skips_disabled_rows_without_opening_a_descendant() {
     else {
         panic!("keyboard entry opens a menu");
     };
+
     let mut child = MenuPopup::new(*request, None, parent.appearance.clone(), producer);
     child.window_id = parent.window_id;
     assert_eq!(child.keyboard_index(), Some(2));
@@ -215,6 +220,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
                     MenuToggleSide::Left
                 })
             );
+
             for _ in 0..2 {
                 let update = menu.handle_keyboard_input(&key(named));
                 assert!(!update.should_close() && !update.redraw_owner);
@@ -223,6 +229,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
                 assert!(queue.drain().is_empty());
                 assert!(menu.request.entries == original);
             }
+
             let commit = menu.handle_keyboard_input(&key(NamedKey::Enter));
             assert_eq!(commit.close, PopupClose::Hierarchy);
             assert!(commit.redraw_owner);
@@ -297,6 +304,7 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     for (initial, named, expected) in [
         (None, NamedKey::ArrowDown, 1),
         (None, NamedKey::ArrowUp, 7),
@@ -317,10 +325,12 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
         assert_eq!(menu.keyboard_index(), Some(expected));
         assert!(menu.hovered_index.is_none());
     }
+
     menu.request.entries = vec![
         PopupMenuEntry::Separator,
         PopupMenuEntry::disabled_action(40, "disabled"),
     ];
+
     for named in [
         NamedKey::ArrowDown,
         NamedKey::ArrowUp,
@@ -332,6 +342,7 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
         assert!(!menu.handle_keyboard_input(&key(named)).redraw_popup);
         assert_eq!(menu.keyboard_index(), None);
     }
+
     assert!(queue.drain().is_empty());
 }
 
@@ -371,6 +382,7 @@ fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
 fn vertical_navigation_selects_submenu_rows_without_opening_them() {
     let queue = PopupCommandQueue::new();
     let mut menu = navigable_menu(&queue);
+
     for (named, expected) in [
         (NamedKey::Home, 0),
         (NamedKey::ArrowDown, 1),

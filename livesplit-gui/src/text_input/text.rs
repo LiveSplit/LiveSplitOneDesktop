@@ -36,6 +36,7 @@ pub(crate) fn previous_word_boundary(text: &str, index: usize) -> usize {
     }
 
     let mut cursor = clamp_to_char_boundary(text, index);
+
     while cursor > 0 {
         let previous = previous_grapheme_boundary(text, cursor);
         let Some(category) = grapheme_category(text, previous) else {
@@ -49,6 +50,7 @@ pub(crate) fn previous_word_boundary(text: &str, index: usize) -> usize {
 
         while cursor > 0 {
             let previous = previous_grapheme_boundary(text, cursor);
+
             if grapheme_category(text, previous) != Some(category) {
                 break;
             }
@@ -63,6 +65,7 @@ pub(crate) fn previous_word_boundary(text: &str, index: usize) -> usize {
 
 pub(crate) fn next_word_boundary(text: &str, index: usize) -> usize {
     let mut cursor = clamp_to_char_boundary(text, index);
+
     if cursor >= text.len() {
         return text.len();
     }
@@ -72,9 +75,11 @@ pub(crate) fn next_word_boundary(text: &str, index: usize) -> usize {
     {
         while cursor < text.len() {
             let next = next_grapheme_boundary(text, cursor);
+
             if next == cursor {
                 break;
             }
+
             if grapheme_category(text, next) != Some(category) {
                 cursor = next;
                 break;
@@ -87,10 +92,13 @@ pub(crate) fn next_word_boundary(text: &str, index: usize) -> usize {
         let Some(category) = grapheme_category(text, cursor) else {
             break;
         };
+
         if !category.is_whitespace() {
             break;
         }
+
         let next = next_grapheme_boundary(text, cursor);
+
         if next == cursor {
             break;
         }
@@ -115,11 +123,14 @@ pub(crate) fn utf16_to_utf8(text: &str, utf16_index: usize) -> usize {
     }
 
     let mut utf16_count = 0;
+
     for (utf8_index, ch) in text.char_indices() {
         let next_utf16_count = utf16_count + ch.len_utf16();
+
         if utf16_index < next_utf16_count {
             return utf8_index;
         }
+
         if utf16_index == next_utf16_count {
             return utf8_index + ch.len_utf8();
         }
@@ -142,11 +153,13 @@ pub(crate) fn clamp_to_char_boundary(text: &str, index: usize) -> usize {
     if index >= text.len() {
         return text.len();
     }
+
     if text.is_char_boundary(index) {
         return index;
     }
 
     let mut clamped = index;
+
     while clamped > 0 && !text.is_char_boundary(clamped) {
         clamped -= 1;
     }
@@ -168,6 +181,7 @@ pub(crate) fn adjust_single_line_scroll(
     if visible_left < scroll_padding {
         scroll = (caret_rect.left - scroll_padding).max(0.0);
     }
+
     if visible_right > viewport_width - scroll_padding {
         scroll = (caret_rect.right - (viewport_width - scroll_padding)).max(0.0);
     }

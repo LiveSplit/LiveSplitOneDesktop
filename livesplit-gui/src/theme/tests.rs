@@ -31,6 +31,7 @@ fn table_styles_preserve_both_palettes_grid_metrics_and_captured_styles() {
     let geometry = [1.0, 8.0, 4.0, 4.0, 4.0, 4.0, 8.0, 4.0, 4.0, 30.0, 300.0];
     let retained = Appearance::Light.table_style();
     let captured = contract(&retained);
+
     for (appearance, colors) in [
         (
             Appearance::Dark,
@@ -85,6 +86,7 @@ fn explicit_colors_keep_both_palettes_independent() {
             rgb(245, 247, 251),
         ),
     ];
+
     for &(color, dark, light) in cases {
         assert_eq!(color(Appearance::Light), light);
         assert_eq!(color(Appearance::Dark), dark);
@@ -165,6 +167,7 @@ fn explicit_style_snapshots_keep_geometry_and_supplied_font_sizes() {
         assert_eq!(scroll.scrollbar_gutter, 0.0);
         assert_eq!(appearance.segmented_control_style().min_height, 30.0);
         assert_eq!(appearance.color_picker_style().popup_width, 272.0);
+
         for size in [
             FONT_SIZE_HIDDEN,
             FONT_SIZE_BODY,
@@ -182,5 +185,6 @@ fn explicit_style_snapshots_keep_geometry_and_supplied_font_sizes() {
             );
         }
     }
+
     assert_eq!(retained.colors.text, rgb(32, 39, 51));
 }

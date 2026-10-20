@@ -131,6 +131,7 @@ pub(crate) fn has_interaction<P, I: Copy + Eq>(
     let Some(root_id) = root_id else {
         return false;
     };
+
     let owner_window_focused = owner_focused();
 
     popups.iter().any(|popup| {

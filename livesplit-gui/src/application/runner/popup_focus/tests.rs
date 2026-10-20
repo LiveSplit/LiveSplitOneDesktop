@@ -121,6 +121,7 @@ fn owned_snapshot_observes_live_changes_and_leaves_callback_work_for_the_next_ba
         interacting: None,
         pending: DeferredPopupFocus::new(),
     };
+
     context.pending.defer(Root, update(First, &trace));
     context.pending.defer(Child, update(Skipped, &trace));
     context.pending.defer(Other, update(Second, &trace));
@@ -133,6 +134,7 @@ fn owned_snapshot_observes_live_changes_and_leaves_callback_work_for_the_next_ba
         },
         |context, id, _update| {
             context.trace.borrow_mut().push(Apply(id));
+
             if id == Root {
                 context.interacting = Some(Child);
                 context.pending.defer(Missing, update(Fresh, context.trace));
@@ -311,10 +313,12 @@ fn resolution_observes_mutations_and_keeps_new_work_for_the_next_snapshot() {
             (Other, update(Second, &trace)),
         ],
     };
+
     let pending = mem::take(&mut context.pending);
 
     resolve(&mut context, pending, check, |context, id, _update| {
         context.trace.borrow_mut().push(Apply(id));
+
         if id == Root {
             context.interacting = Some(Child);
             defer(&mut context.pending, Missing, update(Fresh, context.trace));
@@ -373,6 +377,7 @@ fn assert_resolution_unwind(hook: Hook) {
             (Other, update(Skipped, &trace)),
         ],
     };
+
     let pending = mem::take(&mut context.pending);
     defer(&mut context.pending, Missing, update(Fresh, &trace));
 
@@ -382,6 +387,7 @@ fn assert_resolution_unwind(hook: Hook) {
             pending,
             |context, id| {
                 let interacting = check(context, id);
+
                 if hook == Hook::Interaction {
                     panic_any(hook);
                 }
@@ -396,6 +402,7 @@ fn assert_resolution_unwind(hook: Hook) {
     let Err(payload) = result else {
         panic!("the injected resolution callback fault must unwind");
     };
+
     assert_eq!(payload.downcast_ref::<Hook>(), Some(&hook));
     let expected = match hook {
         Hook::Interaction => vec![
@@ -412,6 +419,7 @@ fn assert_resolution_unwind(hook: Hook) {
             Dropped(Skipped),
         ],
     };
+
     assert_eq!(*trace.borrow(), expected);
     assert!(
         context
@@ -559,6 +567,7 @@ fn interaction_truth_table_preserves_lazy_native_and_pointer_queries() {
             &[OwnerFocus, RootOf(Child), NativeFocus(Child)],
         ),
     ];
+
     for &(owner, native, pointer, expected, effects) in cases {
         let trace = Trace::default();
         let entries = [Observation {
@@ -667,6 +676,7 @@ fn resolution_distinguishes_internal_transfer_owner_pointer_and_external_blur() 
             ],
         ),
     ];
+
     for &(owner, native, pointer, expected) in cases {
         trace.borrow_mut().clear();
         let entries = [Observation {

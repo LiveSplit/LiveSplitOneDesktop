@@ -20,9 +20,11 @@ impl TextInputChrome for Chrome {
     fn label(&self) -> &str {
         "fixture.text"
     }
+
     fn placeholder(&self) -> &str {
         ""
     }
+
     fn style(&self, _: &TextInput) -> TextInputStyle {
         Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX)
     }
@@ -52,6 +54,7 @@ pub(crate) fn check(
         )),
     )?;
     callbacks(runner, &[Effect::Modifiers(ModifiersState::empty())])?;
+
     if cfg!(target_os = "windows") {
         route(
             runner,
@@ -64,6 +67,7 @@ pub(crate) fn check(
             &[Effect::Keyboard(Key::Named(NamedKey::ContextMenu))],
         )?;
     }
+
     key(runner, event_loop, owner, NamedKey::ContextMenu)?;
     callbacks(runner, &[Effect::ContextMenu])?;
     route(
@@ -97,6 +101,7 @@ pub(crate) fn check(
     let event = WidgetEvent::ContextMenu {
         window: window.as_ref(),
     };
+
     let style = Appearance::Dark.button_style();
     let mut ordinary = ButtonWidget::with_style(Button, style.clone());
     ordinary.focus_first();
@@ -122,6 +127,7 @@ pub(crate) fn check(
         "unfocused icon requested a menu",
     )?;
     target.focus();
+
     if let WindowEvent::KeyboardInput { event: enter, .. } = keyboard(Key::Named(NamedKey::Enter)) {
         target.handle_event(&WidgetEvent::KeyboardInput(&enter));
         require(
@@ -129,6 +135,7 @@ pub(crate) fn check(
             "Enter did not request its one owner callback",
         )?;
     }
+
     let invocation = target
         .handle_event(&event)
         .1

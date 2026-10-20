@@ -27,16 +27,19 @@ impl Widget<()> for Content {
     fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<()> {
         WidgetUpdate::none()
     }
+
     fn measure(&mut self, _: &FontContext, width: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure {
             width,
             height: self.height.get(),
         })
     }
+
     fn layout(&mut self, _: &FontContext, rect: Rect) -> GuiResult<()> {
         self.placed.set(rect);
         Ok(())
     }
+
     fn draw(&mut self, canvas: &Canvas, _: &FontContext, _: bool) -> GuiResult<()> {
         // Intentionally paint past the child: the viewport must enforce its clip
         // before drawing external chrome, independently of the child's behavior.
@@ -79,11 +82,14 @@ fn external_overflow_never_changes_width_and_chrome_hits_only_the_gap() {
     let fonts = FontContext::new(FontMgr::new());
     let (viewport, height, placed) = fixture();
     let mut viewport = viewport.fixed_width_with_external_scrollbar(WIDTH, GAP);
+
     for child_height in [SHORT, TALL, SHORT, TALL] {
         height.set(child_height);
+
         for available in [WIDTH * 0.5, WIDTH * 2.0] {
             assert_eq!(viewport.measure(&fonts, available).unwrap().width, WIDTH);
         }
+
         viewport.layout(&fonts, bounds()).unwrap();
         assert_eq!(placed.get().width(), WIDTH);
         let layout = viewport.layout.as_ref().unwrap();
@@ -96,6 +102,7 @@ fn external_overflow_never_changes_width_and_chrome_hits_only_the_gap() {
             viewport.contains_cursor_position(center),
             child_height > VIEW_HEIGHT
         );
+
         if let Some(track) = layout.scrollbar_track_rect {
             assert!(track.left >= bounds().right && track.right <= bounds().right + GAP);
             assert!(layout.scrollbar_track_contains(center));
@@ -153,6 +160,7 @@ fn external_chrome_paints_in_the_gap_after_clipping_the_child() {
         ));
         rgba
     };
+
     assert_eq!(pixel(180, 15), [255, 0, 0, 255]);
     assert_eq!(pixel(195, 15), [0, 255, 0, 255]);
     assert_eq!(pixel(204, 15), [0, 0, 0, 0]);

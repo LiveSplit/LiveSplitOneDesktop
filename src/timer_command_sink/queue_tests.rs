@@ -126,6 +126,7 @@ fn racing_binding_and_enqueue_preserve_a_wake() {
     // A bounded set of fresh queues lets both operations compete without sleeps
     // or a timing assertion. Duplicate notifications are allowed to coalesce.
     const RACE_ATTEMPTS: usize = 32;
+
     for _ in 0..RACE_ATTEMPTS {
         let queue = PendingMainWindowCommandQueue::default();
         let producer = queue.clone();

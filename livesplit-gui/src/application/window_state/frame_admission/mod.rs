@@ -53,5 +53,6 @@ pub(crate) fn queue_ready_redraw(
     if pending.get() && can_render() && frame_ready()? {
         request();
     }
+
     Ok(())
 }

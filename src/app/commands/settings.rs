@@ -16,6 +16,7 @@ impl LiveSplitOne {
             SettingsWindowCommand::PreviewUiPreferences { lang, theme } => {
                 self.preview_ui_preferences(lang, theme);
             }
+
             SettingsWindowCommand::ApplySettings {
                 hotkeys,
                 lang,
@@ -29,6 +30,7 @@ impl LiveSplitOne {
                     .main_window
                     .as_mut()
                     .map(|main_window| main_window.apply_hotkey_config(hotkeys));
+
                 match result {
                     Some(Ok(())) => {
                         self.config.update(|config| {
@@ -42,9 +44,11 @@ impl LiveSplitOne {
                                 hardware_acceleration,
                             )
                         });
+
                         if let Some(main_window) = &self.main_window {
                             main_window.apply_the_run_settings();
                         }
+
                         self.apply_ui_preferences(lang, theme);
                         self.close_window(SETTINGS_WINDOW_KEY);
                     }

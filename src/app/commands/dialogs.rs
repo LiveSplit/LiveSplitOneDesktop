@@ -23,6 +23,7 @@ impl LiveSplitOne {
             .then(|| self.sum_of_best_cleaning.take())
             .flatten();
         self.close_window(dialog);
+
         if let Some(state) = saved_sum_of_best_cleaning
             && self.sum_of_best_cleaning.is_none()
         {
@@ -31,6 +32,7 @@ impl LiveSplitOne {
             // dismissal should behave like cancel.
             self.sum_of_best_cleaning = Some(state);
         }
+
         if let Some(next) = next {
             self.handle_dialog_continuation(next);
         }
@@ -68,10 +70,12 @@ impl LiveSplitOne {
                         .resolve(localization::Label::ComparisonsMenu)
                         .to_owned(),
                 };
+
                 let result = self
                     .splits_editor
                     .as_mut()
                     .map(|window| window.submit_text_prompt(submit, text));
+
                 match result {
                     Some(Ok(())) => {
                         self.close_window(dialog);

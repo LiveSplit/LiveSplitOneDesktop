@@ -38,18 +38,23 @@ pub(crate) fn secret_text_origin_y(paragraph: &mut Paragraph, text_bounds: Rect)
         if line != 0 || circle_center.is_some() {
             return;
         }
+
         let Some(run) = run else {
             return;
         };
+
         let Some(position) = run.positions().first() else {
             return;
         };
+
         let Some(glyph) = run.glyphs().first() else {
             return;
         };
+
         let mut bounds = Rect::default();
         run.font()
             .get_bounds(slice::from_ref(glyph), slice::from_mut(&mut bounds), None);
+
         if !bounds.is_empty() {
             circle_center = Some(run.origin().y + position.y + bounds.center_y());
         }
@@ -71,6 +76,7 @@ pub(crate) fn caret_rect_for_display(
             RectHeightStyle::Tight,
             RectWidthStyle::Tight,
         );
+
         if let Some(text_box) = rects.first() {
             return Rect::from_xywh(
                 text_box.rect.left,
@@ -83,6 +89,7 @@ pub(crate) fn caret_rect_for_display(
 
     if display_index > 0 {
         let previous = previous_grapheme_boundary(display_text, display_index);
+
         if &display_text[previous..display_index] == "\n"
             && let Some(previous_line) = paragraph.get_line_number_at(previous)
             && let Some(line_metrics) = paragraph.get_line_metrics_at(previous_line + 1)
@@ -100,6 +107,7 @@ pub(crate) fn caret_rect_for_display(
             RectHeightStyle::Tight,
             RectWidthStyle::Tight,
         );
+
         if let Some(text_box) = rects.last() {
             return Rect::from_xywh(
                 text_box.rect.right,
@@ -141,6 +149,7 @@ pub(crate) fn caret_rect_for_range(
             RectHeightStyle::Tight,
             RectWidthStyle::Tight,
         );
+
         if let Some(text_box) = rects.last() {
             return Rect::from_xywh(
                 text_box.rect.right,

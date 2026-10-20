@@ -129,9 +129,11 @@ fn active_wake_shutdown_clears_deadline_before_callback_release() -> GuiResult<(
             let deadline = state.next_deadline;
             drop(state);
             drop(shared);
+
             if !shutdown {
                 return Err(io::Error::other("shutdown observer timed out"));
             }
+
             if deadline.is_some() {
                 return Err(io::Error::other("shutdown retained the pending deadline"));
             }

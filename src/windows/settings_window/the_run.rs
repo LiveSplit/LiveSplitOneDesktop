@@ -109,9 +109,11 @@ impl Controls {
 
     pub fn sync_visibility(&self, lang: Lang) -> bool {
         let present = !self.key.text().is_empty();
+
         if self.key_present.get() == present {
             return false;
         }
+
         self.key_present.set(present);
         self.table
             .set_child(self.build_table(lang, self.appearance.get()));
@@ -161,6 +163,7 @@ impl Controls {
         if !self.key_present.get() {
             return table;
         }
+
         for (label, description, toggle) in [
             (
                 Label::TheRunGgLiveTracking,
@@ -209,12 +212,15 @@ impl TextInputChrome for KeyChrome {
     fn label(&self) -> &str {
         ""
     }
+
     fn accessibility_label(&self) -> &str {
         &self.label
     }
+
     fn placeholder(&self) -> &str {
         ""
     }
+
     fn secret_visibility_label(&self, visible: bool) -> Option<&str> {
         Some(if visible {
             self.hide_text
@@ -222,6 +228,7 @@ impl TextInputChrome for KeyChrome {
             self.show_text
         })
     }
+
     fn style(&self, _: &TextInput) -> TextInputStyle {
         self.appearance.get().text_input_style(FONT_SIZE_CONTROL)
     }
@@ -269,10 +276,12 @@ mod tests {
             dark != light,
             "the empty border distinguishes both palettes"
         );
+
         for (appearance, expected) in [(Appearance::Dark, &dark), (Appearance::Light, &light)] {
             let mut reference = Table::with_style(appearance.table_style());
             assert!(&paint(&mut reference, &fonts).1 == expected);
         }
+
         owner.set(Appearance::Light);
         other.set(Appearance::Dark);
         assert!(paint(&mut initial, &fonts).1 == dark);
@@ -336,6 +345,7 @@ mod tests {
                 assert!(field.input.has_selection());
             })
         };
+
         assert_selection();
         owner.set(Appearance::Dark);
         assert!(!controls.sync_visibility(lang));
@@ -389,6 +399,7 @@ mod tests {
                 style.trailing_text_gap,
             ]
         };
+
         let colors = |style: &TextInputStyle| {
             let colors = style.colors;
             [
@@ -406,6 +417,7 @@ mod tests {
                 colors.preedit_background,
             ]
         };
+
         assert_eq!(metrics(actual), metrics(&expected));
         assert_eq!(colors(actual), colors(&expected));
         assert_eq!(actual.font_families, expected.font_families);
@@ -440,15 +452,18 @@ mod tests {
             let widget = WidgetSlot::new(controls.key_widget.clone());
             (controls, widget)
         };
+
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let other = LiveAppearance::new(Appearance::Dark);
         let (controls, mut widget) = build(owner.reader());
         let (independent, mut other_widget) = build(other.reader());
         let (geometry, independent_pixels) = paint(&mut other_widget, &fonts);
+
         for visible in [false, true] {
             controls
                 .key
                 .with_field_mut(|field| field.input.set_secret_visible(visible));
+
             for appearance in [
                 Appearance::Dark,
                 Appearance::Light,
@@ -493,6 +508,7 @@ mod tests {
                 assert!(independent.key_widget.has_focus());
             }
         }
+
         let retained = paint(&mut widget, &fonts).1;
         drop(owner);
         assert!(paint(&mut widget, &fonts).1 == retained);

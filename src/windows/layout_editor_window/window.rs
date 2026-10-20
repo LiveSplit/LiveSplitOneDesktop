@@ -133,6 +133,7 @@ impl WindowWidget for LayoutEditorWindow {
             WidgetEvent::ContextMenu { window } => Some((*window, true)),
             _ => None,
         };
+
         let update = self.root.handle_event(event);
 
         if let Some(action) = update.message {
@@ -160,6 +161,7 @@ impl WindowWidget for LayoutEditorWindow {
         request: &ActionRequest,
     ) -> WidgetUpdate<LayoutEditorWindowCommand> {
         let update = self.root.handle_accessibility_action(path, request);
+
         if let Some(action) = update.message {
             return self.handle_action(action);
         }

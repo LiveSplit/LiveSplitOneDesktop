@@ -13,6 +13,7 @@ use std::{cell::Cell, rc::Rc};
 #[test]
 fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
     let fonts = FontContext::new(FontMgr::new());
+
     for &detected in SUPPORTED_LANGUAGES {
         let observations = Rc::new(Cell::new(0));
         let observed = observations.clone();
@@ -62,6 +63,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             .general_language
             .set_selected(localization::dropdown_selected_index(Some(detected)));
         assert!(window.sync_language_preview());
+
         match window
             .handle_action(SettingsWindowAction::ConfirmClose(detected))
             .message
@@ -71,6 +73,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             }
             _ => panic!("explicit matching language is retained by Apply"),
         }
+
         assert!(matches!(
             window
                 .handle_action(SettingsWindowAction::CancelClose(detected))

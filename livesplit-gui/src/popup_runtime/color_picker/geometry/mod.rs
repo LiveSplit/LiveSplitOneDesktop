@@ -251,6 +251,7 @@ pub(crate) fn slider_x_to_value(rect: Rect, x: f32) -> f32 {
     let min_x = rect.left + inset;
     let max_x = rect.right - inset;
     let available_width = (max_x - min_x).max(0.0);
+
     if available_width <= f32::EPSILON {
         0.0
     } else {

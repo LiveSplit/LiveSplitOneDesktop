@@ -126,16 +126,19 @@ impl<Message> TooltipWidget<Message> {
             self.popup_visible = false;
             return false;
         }
+
         self.popup_visible = true;
         true
     }
 
     fn close_tooltip(&mut self) -> bool {
         let changed = self.popup_visible;
+
         if changed {
             if let Err(error) = self.popups.request_popup_close(&self.popup_source_id) {
                 eprintln!("Failed to request widget tooltip close: {error}");
             }
+
             self.popup_visible = false;
         }
         changed
@@ -158,12 +161,14 @@ impl<Message> Widget<Message> for TooltipWidget<Message> {
             }
             WidgetEvent::PointerPosition { position } => {
                 let hovered = point_in_rect(self.rect, position);
+
                 if hovered && !self.hovered {
                     self.start_hover(Instant::now());
                 } else if !hovered {
                     self.hover_started_at = None;
                     update.needs_redraw |= self.close_tooltip();
                 }
+
                 self.hovered = hovered;
             }
             WidgetEvent::CursorMoved { position, window } => {
@@ -174,6 +179,7 @@ impl<Message> Widget<Message> for TooltipWidget<Message> {
                     if !was_hovered {
                         self.start_hover(Instant::now());
                     }
+
                     if self.style.delay.is_zero() && !self.popup_visible {
                         update.needs_redraw |= self.open_tooltip(window);
                     }
@@ -192,6 +198,7 @@ impl<Message> Widget<Message> for TooltipWidget<Message> {
                     update.needs_redraw |= self.open_tooltip(window);
                 }
             }
+
             WidgetEvent::MouseInput { .. }
             | WidgetEvent::KeyboardInput(_)
             | WidgetEvent::ContextMenu { .. }

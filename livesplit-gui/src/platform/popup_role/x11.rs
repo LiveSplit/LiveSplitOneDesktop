@@ -35,6 +35,7 @@ pub(crate) fn apply(
             PopupRole::Combo => X11WindowType::Combo,
             PopupRole::Tooltip => X11WindowType::Tooltip,
         };
+
         attributes.with_platform_attributes(Box::new(
             WindowAttributesX11::default()
                 .with_override_redirect(true)

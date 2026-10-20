@@ -520,8 +520,10 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         }
 
         let mut update = self.button.handle_event(event.clone());
+
         if update.message.as_ref().map(|action| &action.command) == Some(&self.open_action) {
             update.message = None;
+
             match event {
                 WidgetEvent::ContextMenu { window } => {
                     self.open_requested = false;
@@ -533,6 +535,7 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
                         &self.popups,
                     );
                 }
+
                 WidgetEvent::MouseInput {
                     position: Some(position),
                     window,
@@ -567,6 +570,7 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         request: &ActionRequest,
     ) -> WidgetUpdate<SplitsEditorAction> {
         let mut update = self.button.handle_accessibility_action(path, request);
+
         if update.message.as_ref().map(|action| &action.command) == Some(&self.open_action) {
             self.open_requested = true;
             update.message = None;

@@ -40,6 +40,7 @@ impl CollapsibleHandle {
 
     pub fn set(&self, expanded: bool) -> bool {
         let mut current = self.0.borrow_mut();
+
         if *current == expanded {
             return false;
         }
@@ -153,6 +154,7 @@ impl<Message> CollapsibleSection<Message> {
 
     fn toggle_expanded(&mut self) -> bool {
         let changed = self.handle.toggle();
+
         if changed && !self.is_expanded() {
             // Collapsing must evict focus from the hidden subtree immediately so
             // keyboard navigation and IME queries never target controls that are
@@ -198,16 +200,19 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 } else {
                     self.clear_button_focus_state()
                 };
+
                 let header_update = self.header.handle_event(event.clone());
                 let content_update = if self.is_expanded() {
                     self.content.handle_event(event)
                 } else {
                     WidgetUpdate::none()
                 };
+
                 let mut update = merge_updates([header_update, content_update]);
                 update.needs_redraw |= button_changed;
                 update
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
@@ -218,6 +223,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 } else {
                     WidgetUpdate::none()
                 };
+
                 let mut update = merge_updates([header_update, content_update]);
                 update.needs_redraw |= hover_changed;
                 update
@@ -233,10 +239,12 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 } else {
                     WidgetUpdate::none()
                 };
+
                 let mut update = merge_updates([header_update, content_update]);
                 update.needs_redraw |= changed;
                 update
             }
+
             WidgetEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -255,6 +263,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                             let clicked = self.pressed && self.hovered;
                             let changed = self.pressed;
                             self.pressed = false;
+
                             if clicked {
                                 WidgetUpdate::redraw_if(self.toggle_expanded() || changed)
                             } else {
@@ -268,17 +277,20 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                     } else {
                         WidgetUpdate::none()
                     };
+
                     let button_changed = if state == ElementState::Pressed {
                         self.pressed = false;
                         false
                     } else {
                         false
                     };
+
                     let mut update = content_update;
                     update.needs_redraw |= button_changed;
                     update
                 }
             }
+
             WidgetEvent::KeyboardInput(input)
                 if self.focused
                     && input.state == ElementState::Pressed
@@ -293,6 +305,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 } else {
                     WidgetUpdate::none()
                 };
+
                 merge_updates([header_update, content_update])
             }
         }
@@ -316,9 +329,11 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         node.add_action(Action::Focus);
 
         let node_id = builder.push_node(path, node, Vec::new());
+
         if self.focused {
             builder.set_focus(node_id);
         }
+
         nodes.push(node_id);
 
         if self.is_expanded() {
@@ -365,6 +380,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         if self.is_expanded() && self.content.focus_last() {
             return true;
         }
+
         self.focus_header(true)
     }
 
@@ -486,6 +502,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 - self.style.content_padding.bottom)
                 .max(0.0),
         );
+
         if self.is_expanded() {
             self.content.layout(fonts, self.content_rect)?;
         }
@@ -517,9 +534,11 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         <IconWidget as Widget<Message>>::draw(&mut icon, canvas, fonts, false)?;
 
         self.header.draw(canvas, fonts, caret_visible)?;
+
         if self.is_expanded() {
             self.content.draw(canvas, fonts, caret_visible)?;
         }
+
         Ok(())
     }
 

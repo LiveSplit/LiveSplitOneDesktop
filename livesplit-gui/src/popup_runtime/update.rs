@@ -34,6 +34,7 @@ impl PopupUpdate {
         self.result = Some(result);
         self
     }
+
     pub const fn none() -> Self {
         Self {
             result: None,

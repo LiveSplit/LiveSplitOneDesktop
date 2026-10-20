@@ -63,6 +63,7 @@ mod tests {
         let cloned = retained.clone();
         assert!(Rc::ptr_eq(&retained.0, &cloned.0));
         assert!(!Rc::ptr_eq(&retained.0, &second.reader().0));
+
         for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
             first.set(appearance);
             assert_eq!(first.get(), appearance);
@@ -71,6 +72,7 @@ mod tests {
             assert_eq!(first.reader().get(), appearance);
             assert_eq!(second.get(), Appearance::Light);
         }
+
         drop(first);
         second.set(Appearance::Dark);
         assert_eq!(retained.get(), Appearance::Light);

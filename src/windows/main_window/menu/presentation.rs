@@ -41,10 +41,12 @@ pub fn build_main_window_menu_entries(
 ) {
     let mut entries = Vec::new();
     let mut actions = PopupMenuActionMap::new();
+
     for (index, section) in MenuSection::ORDER.into_iter().enumerate() {
         if index > 0 {
             entries.push(PopupMenuEntry::separator());
         }
+
         match section {
             MenuSection::Timer => entries.push(timer_menu(state.timer_menu(), lang, &mut actions)),
             MenuSection::Comparison => {
@@ -96,6 +98,7 @@ fn action_entry(
     actions: &mut PopupMenuActionMap<MainWindowMenuAction>,
 ) -> PopupMenuEntry {
     let label = resolve(label, lang);
+
     if enabled {
         PopupMenuEntry::action(actions.insert(action), label)
     } else {
@@ -199,6 +202,7 @@ fn file_menu(
     // Each operation contributes one row; the sole divider separates Edit from
     // the four file operations. The capacity covers exactly those entries.
     let mut entries = Vec::with_capacity(FileOperation::ORDER.len() + 1);
+
     for operation in FileOperation::ORDER {
         let (label, icon) = match operation {
             FileOperation::Edit => (Label::Edit, &SQUARE_PEN_ICON),
@@ -207,16 +211,21 @@ fn file_menu(
             FileOperation::Save => (Label::Save, &SAVE_ICON),
             FileOperation::SaveAs => (Label::SaveAs, &SAVE_ICON),
         };
+
         if operation == FileOperation::New {
             entries.push(PopupMenuEntry::separator());
         }
+
         let command = description.command(operation);
         let mut entry = action_entry(command.action, label, icon, command.enabled, lang, actions);
+
         if !command.enabled {
             entry = entry.with_tooltip(resolve(Label::EditWhileRunningError, lang));
         }
+
         entries.push(entry);
     }
+
     PopupMenuEntry::submenu(resolve(title, lang), entries)
         .with_icon(icon)
         .with_dirty(description.dirty)

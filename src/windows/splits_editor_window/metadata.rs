@@ -74,6 +74,7 @@ impl TextInputChrome for MetadataFieldChrome {
 
     fn suggestions(&self, _input: &TextInput) -> Option<Vec<TextInputSuggestion>> {
         let suggestions = self.suggestions.borrow();
+
         if suggestions.is_empty() {
             return None;
         }
@@ -233,6 +234,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         let mut update = self.card.handle_event(event.clone());
         let (changed, invocation) = self.target.handle_event(&event);
         update.needs_redraw |= changed;
+
         if let Some(invocation) = invocation {
             update.needs_redraw |= invocation.open(
                 &self.popup_menu,
@@ -246,6 +248,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 let hovered = self.hit_test(position);
+
                 if hovered != self.hovered {
                     self.hovered = hovered;
                     update.needs_redraw = true;
@@ -440,6 +443,7 @@ impl MetadataEditor {
         let PopupValue::Menu(id) = result.for_source(&self.game_icon_menu_source)? else {
             return None;
         };
+
         GameIconMenuAction::from_id(id)
     }
 
@@ -459,23 +463,27 @@ impl MetadataEditor {
         let mut changed = false;
 
         let game_name = self.game_name.text();
+
         if game_name != state.game {
             editor.set_game_name(game_name);
             changed = true;
         }
 
         let category_name = self.category_name.text();
+
         if category_name != state.category {
             editor.set_category_name(category_name);
             changed = true;
         }
 
         let offset = self.offset.text();
+
         if offset == state.offset {
             set_metadata_input_invalid(&self.offset, false);
         } else {
             let valid = editor.parse_and_set_offset(&offset, lang).is_ok();
             set_metadata_input_invalid(&self.offset, !valid);
+
             if valid {
                 set_metadata_input_stored_value(&self.offset, &offset);
                 changed = true;
@@ -483,11 +491,13 @@ impl MetadataEditor {
         }
 
         let attempts = self.attempts.text();
+
         if attempts == state.attempts.to_string() {
             set_metadata_input_invalid(&self.attempts, false);
         } else {
             let valid = editor.parse_and_set_attempt_count(&attempts).is_ok();
             set_metadata_input_invalid(&self.attempts, !valid);
+
             if valid {
                 set_metadata_input_stored_value(&self.attempts, &attempts);
                 changed = true;

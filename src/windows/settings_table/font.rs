@@ -56,6 +56,7 @@ impl FontBinding {
         let Value::Font(current) = current else {
             return None;
         };
+
         if !self.enabled.get() {
             current.is_some().then_some(Value::Font(None))
         } else {

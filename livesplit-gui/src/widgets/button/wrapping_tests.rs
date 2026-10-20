@@ -21,6 +21,7 @@ fn wrapping_grows_to_paint_every_line_and_tracks_label_changes() {
     // deliberately too narrow for the three-word fixture on a single line.
     const WIDTH: f32 = 70.0;
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         let mut style = appearance.button_style();
         style.min_width = 0.0;

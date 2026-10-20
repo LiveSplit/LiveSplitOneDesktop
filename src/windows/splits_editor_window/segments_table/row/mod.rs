@@ -81,6 +81,7 @@ impl SegmentsTableRowWidget {
             .push(WidgetSlot::new(icon.clone()));
 
         let mut cell_handles = vec![icon];
+
         match inputs {
             TableRowInputs::Segment(row_inputs) => {
                 let name_cell =
@@ -102,6 +103,7 @@ impl SegmentsTableRowWidget {
                     .push(split_time_cell.0)
                     .push(segment_time_cell.0)
                     .push(best_segment_time_cell.0);
+
                 for handle in row_inputs.comparison_times {
                     let comparison_cell = segments_table_comparison_input_cell(handle, &popups);
                     cell_handles.push(comparison_cell.1);
@@ -174,7 +176,9 @@ impl SegmentsTableRowWidget {
                 };
             }
         };
+
         let selection_state = self.selected_segment.selection_state(index);
+
         if self.modifiers.shift_key() {
             SplitsEditorCommand::Segments(SegmentCommand::SelectSegmentRange(index))
         } else if command_modifier_active(self.modifiers) {
@@ -196,6 +200,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                 self.modifiers = modifiers;
                 self.content.handle_event(event)
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 let mut content_update = self.content.handle_event(event.clone());
@@ -214,6 +219,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                 content_update.needs_redraw |= changed;
                 content_update
             }
+
             WidgetEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -234,6 +240,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                         } else {
                             self.content.handle_event(event.clone())
                         };
+
                         let hovered = self.contains_cursor();
                         let changed = self.hovered != hovered || self.pressed != hovered;
                         self.hovered = hovered;
@@ -257,12 +264,14 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                         } else {
                             self.content.handle_event(event.clone())
                         };
+
                         let hovered = self.contains_cursor();
                         let clicked = self.pressed && hovered;
                         let changed = self.hovered != hovered || self.pressed;
                         self.hovered = hovered;
                         self.pressed = false;
                         content_update.needs_redraw |= changed;
+
                         if clicked {
                             WidgetUpdate::redraw_with(
                                 self.selection_action().with_language(&self.language),
@@ -335,6 +344,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
         // One consistent observation supplies every live role in this row. The
         // reader neither resolves preferences nor schedules additional frames.
         let appearance = self.appearance.get();
+
         if self.is_selected() {
             let (top, bottom) = if self.hovered {
                 (
@@ -347,6 +357,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
                     appearance.selected_row_bottom_color(),
                 )
             };
+
             draw_vertical_gradient_rect(canvas, self.rect, top, bottom);
         } else if self.hovered {
             let mut background = Paint::default();

@@ -143,12 +143,14 @@ impl MainWindow {
             .write()
             .expect("timer lock should not be poisoned");
         let result = timer.reset(update_times);
+
         if let Ok(event) = result {
             // Reset bypasses the command sink while the app resolves prompts.
             // Capture it here only after a successful reset, before saving or
             // opening another run can change the timer used for the upload.
             self.command_sink.the_run().handle_event(event, &timer);
         }
+
         drop(timer);
         // The web app's save-on-reset persists after the reset event has been
         // applied, so the native port does the same here. Saving the splits is

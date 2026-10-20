@@ -76,6 +76,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
     let image = surfaces::raster_n32_premul((2, 2))
         .expect("the CPU fixture image allocates")
         .image_snapshot();
+
     for &lang in SUPPORTED_LANGUAGES {
         for has_icon in [false, true] {
             let mut content = build_splits_editor_metadata_section(
@@ -94,6 +95,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                     .any(|(_, node)| node.label() == Some(resolve(Label::NoGameIcon, lang))),
                 !has_icon,
             );
+
             for label in [
                 "field.game",
                 "field.category",
@@ -106,6 +108,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                         .any(|(_, node)| node.label() == Some(label))
                 );
             }
+
             let icon = tree
                 .nodes
                 .iter()
@@ -132,6 +135,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
             assert_eq!(inputs.offset.text(), "0:00");
             assert_eq!(inputs.attempts.text(), "17");
         }
+
         inputs.game_name.with_field_mut(|field| {
             assert_eq!(field.data.stored_value.borrow().as_str(), "original.game");
             assert!(field.input.undo());
@@ -156,6 +160,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
         field.input.select_all();
         field.input.insert_text(DRAFT);
     });
+
     for &lang in SUPPORTED_LANGUAGES {
         let mut empty = build_variables_editor_content(
             &[],

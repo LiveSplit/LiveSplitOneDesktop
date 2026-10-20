@@ -141,6 +141,7 @@ fn assert_same(
     let reference_tree = tree(reference);
     assert_eq!(actual_tree.focus, reference_tree.focus);
     assert_eq!(actual_tree.nodes.len(), reference_tree.nodes.len());
+
     for ((_, actual), (_, expected)) in actual_tree.nodes.iter().zip(&reference_tree.nodes) {
         assert_eq!(actual.role(), expected.role());
         assert_eq!(actual.bounds(), expected.bounds());
@@ -162,6 +163,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
         key_without_modifiers: Key::Named(NamedKey::Enter),
         text_with_all_modifiers: None,
     };
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         for text in ["", "module.説明 module.long-help module.additional-help"] {
             let mut actual = TooltipWidget::new_with_style(
@@ -187,6 +189,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 (measure.width, measure.height),
                 (expected.width, expected.height)
             );
+
             for widget in [&mut actual, &mut reference] {
                 widget
                     .layout(&fonts, bounds())
@@ -196,8 +199,10 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 );
                 assert_eq!(widget.frame_request(), FrameRequest::default());
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
             let now = Instant::now();
+
             for widget in [&mut actual, &mut reference] {
                 let update = widget.handle_event(WidgetEvent::PointerPosition {
                     position: Point::new(10.0, 10.0),
@@ -217,7 +222,9 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 assert_eq!(update.message, Some(MESSAGE));
                 assert!(update.needs_redraw);
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
+
             for widget in [&mut actual, &mut reference] {
                 let target_node = tree(widget)
                     .nodes
@@ -241,6 +248,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 );
                 assert_eq!(widget.frame_request(), FrameRequest::default());
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
         }
     }
@@ -361,10 +369,12 @@ fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
             frame: Rc::new(Cell::new(FrameRequest::default())),
             drops: drops.clone(),
         };
+
         let text = ObservedText {
             child_drops: drops.clone(),
             conversions: conversions.clone(),
         };
+
         let widget = TooltipWidget::new_with_style(
             child,
             text,

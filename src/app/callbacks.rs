@@ -45,6 +45,7 @@ impl Application for LiveSplitOne {
         if let Some(main) = &mut self.main_window {
             main.enable_background(executor.clone());
         }
+
         self.background = Some(executor);
     }
 
@@ -56,6 +57,7 @@ impl Application for LiveSplitOne {
         if let Some(main) = &mut self.main_window {
             main.set_fonts(fonts.clone());
         }
+
         self.fonts = Some(fonts.clone());
     }
 
@@ -64,9 +66,11 @@ impl Application for LiveSplitOne {
             let update = main.on_background_work();
             self.global_redraw_requested |= self.apply_update(update);
         }
+
         if let Some(editor) = &mut self.splits_editor {
             let (changed, prepared) = editor.take_background_result();
             self.global_redraw_requested |= changed;
+
             if let Some(prepared) = prepared
                 && let Some(main) = &mut self.main_window
             {
@@ -85,6 +89,7 @@ impl Application for LiveSplitOne {
 
         for command in self.pending_main_window_commands.drain() {
             needs_redraw = true;
+
             match command {
                 PendingMainWindowCommand::Reset {
                     save_attempt,
@@ -125,21 +130,27 @@ impl Application for LiveSplitOne {
         // dialogs use the same preview (or restored) native-theme preference.
         let theme = self.ui_state.selected_theme.to_window_theme();
         let mut windows = Vec::new();
+
         if let Some(window) = self.main_window.as_ref() {
             windows.push(window.definition(theme));
         }
+
         if let Some(window) = self.splits_editor.as_ref() {
             windows.push(window.definition(theme));
         }
+
         if let Some(window) = self.layout_editor.as_ref() {
             windows.push(window.definition(theme));
         }
+
         if let Some(window) = self.settings_window.as_ref() {
             windows.push(window.definition(theme));
         }
+
         if let Some(window) = self.about_window.as_ref() {
             windows.push(window.definition(theme));
         }
+
         windows.extend(self.dialogs.values().map(|window| window.definition(theme)));
         windows.sort_by_key(|window| window.key.raw());
         windows

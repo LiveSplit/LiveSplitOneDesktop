@@ -46,6 +46,7 @@ fn variable_window(language: &LiveLanguage, appearance: AppearanceHandle) -> Spl
 
 fn assert_models(editor: &SplitsEditorWindow, appearance: Appearance) {
     let expected = appearance.text_input_style(FONT_SIZE_CONTROL);
+
     for row in &editor.variables.variable_rows {
         row.value.with_field_mut(|field| {
             let actual = field.data.style(&field.input);
@@ -186,11 +187,13 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
         } else {
             window_with_appearance_reader(&language, owner.reader())
         };
+
         for index in 1..row_count {
             editor
                 .editor
                 .add_custom_variable(format!("fixture.variable.{index}"));
         }
+
         editor.shell.active_tab = tab;
         editor.rebuild_root();
         editor.theme_changed();
@@ -211,6 +214,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
                 })
                 .collect::<Vec<_>>()
         };
+
         let mut independent = build_variables_editor_content(
             &[],
             language.reader(),
@@ -224,6 +228,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
         // frame is checked independently of that deliberately live content.
         let published = paint(&mut view, &fonts);
         assert_frame(&published, Appearance::Dark);
+
         if row_count == 0 {
             assert!(published == dark);
         } else {
@@ -258,6 +263,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
                 }
             }
         }
+
         assert!(paint(&mut independent, &fonts) == independent_pixels);
         editor.theme_changed();
         let light = paint(&mut view, &fonts);

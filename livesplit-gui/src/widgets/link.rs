@@ -75,6 +75,7 @@ impl<T> LinkWidget<T> {
 
     pub fn with_enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+
         if !enabled {
             self.hovered = false;
             self.pressed = false;
@@ -122,6 +123,7 @@ where
                 if !self.enabled {
                     return WidgetUpdate::redraw_if(self.sync_disabled_state());
                 }
+
                 if !focused {
                     let changed = self.focused || self.focus_visible || self.pressed;
                     self.focused = false;
@@ -129,14 +131,18 @@ where
                     self.pressed = false;
                     return WidgetUpdate::redraw_if(changed);
                 }
+
                 WidgetUpdate::none()
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
+
                 if !self.enabled {
                     return WidgetUpdate::redraw_if(self.sync_disabled_state());
                 }
+
                 WidgetUpdate::redraw_if(self.sync_hover(position))
             }
             WidgetEvent::CursorLeft => {
@@ -150,6 +156,7 @@ where
                 if button != MouseButton::Left {
                     return WidgetUpdate::none();
                 }
+
                 if !self.enabled {
                     return WidgetUpdate::redraw_if(self.sync_disabled_state());
                 }
@@ -173,6 +180,7 @@ where
                         let changed = self.hovered != hovered || self.pressed;
                         self.hovered = hovered;
                         self.pressed = false;
+
                         if clicked {
                             self.focused = true;
                             self.focus_visible = false;
@@ -183,6 +191,7 @@ where
                     }
                 }
             }
+
             WidgetEvent::KeyboardInput(event)
                 if self.enabled
                     && self.focused
@@ -205,6 +214,7 @@ where
         let Some(layout) = self.layout else {
             return;
         };
+
         if !is_accessible_rect(layout.rect()) {
             return;
         }
@@ -212,14 +222,18 @@ where
         let mut node = Node::new(Role::Link);
         node.set_label(self.data.label());
         node.set_bounds(rect_to_accesskit(layout.rect()));
+
         if self.enabled {
             node.add_action(Action::Click);
             node.add_action(Action::Focus);
         }
+
         let node_id = builder.push_node(path, node, Vec::new());
+
         if self.enabled && self.focused {
             builder.set_focus(node_id);
         }
+
         nodes.push(node_id);
     }
 
@@ -286,6 +300,7 @@ where
         available_width: f32,
     ) -> crate::GuiResult<WidgetMeasure> {
         let _ = self.sync_disabled_state();
+
         if let Some(icon) = self.icon.as_mut() {
             let measure = <IconWidget as Widget<T>>::measure(
                 icon,
@@ -297,6 +312,7 @@ where
                 height: (measure.height + self.style.padding_y * 2.0).max(self.style.min_height),
             });
         }
+
         let text = measure_text(
             fonts,
             self.data.label(),
@@ -315,6 +331,7 @@ where
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
         let _ = self.sync_disabled_state();
         self.layout = Some(LinkLayout { rect });
+
         if let Some(icon) = self.icon.as_mut() {
             let width = (rect.width() - self.style.padding_x * 2.0).max(0.0);
             let height = (rect.height() - self.style.padding_y * 2.0).max(0.0);
@@ -331,6 +348,7 @@ where
                 ),
             )?;
         }
+
         Ok(())
     }
 

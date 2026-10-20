@@ -65,6 +65,7 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
 
     pub(crate) fn close(&mut self, id: P::Id, scope: PopupClose) {
         let cancel = &mut |id| self.pending_focus.cancel(id);
+
         match scope {
             PopupClose::None => {}
             PopupClose::Subtree => popup_lifecycle::remove_subtree(&mut self.entries, cancel, id),
@@ -221,6 +222,7 @@ pub(crate) fn find_root<I: Copy>(
 
     loop {
         let owner_window_id = owner_of(current_popup_id)?;
+
         if is_ordinary_window(owner_window_id) {
             return Some(HierarchyRoot {
                 popup_id: current_popup_id,

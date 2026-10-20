@@ -133,12 +133,14 @@ impl<Message> Widget<Message> for Table<Message> {
             rect,
             &self.style,
         )?;
+
         for (index, &child_rect) in child_rects.iter().enumerate() {
             let padding = if index % 2 == 0 {
                 self.style.left_cell_padding
             } else {
                 self.style.right_cell_padding
             };
+
             self.children[index].layout(fonts, inset_rect(child_rect, padding))?;
         }
 

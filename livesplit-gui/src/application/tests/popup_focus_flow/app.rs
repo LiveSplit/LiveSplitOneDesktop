@@ -72,18 +72,23 @@ impl TraceApp {
 impl Application for TraceApp {
     type Command = ();
     type Content<'a> = &'a mut Self;
+
     fn content(&self, _key: WindowKey) -> Option<&dyn crate::WindowPresentation> {
         Some(self)
     }
+
     fn content_mut(&mut self, _key: WindowKey) -> Option<Self::Content<'_>> {
         Some(self)
     }
+
     fn apply_window_update(&mut self, update: WidgetUpdate<()>) -> bool {
         update.needs_redraw
     }
+
     fn hardware_acceleration(&self) -> bool {
         false
     }
+
     fn windows(&self) -> Vec<WindowDefinition> {
         let mut windows = match self.owner {
             Owner::Open => vec![WindowDefinition::new(
@@ -94,6 +99,7 @@ impl Application for TraceApp {
             )],
             Owner::Closed => Vec::new(),
         };
+
         if self.lifetime_test {
             windows.push(WindowDefinition::new(
                 KEEPALIVE_KEY,
@@ -108,17 +114,21 @@ impl Application for TraceApp {
     fn take_global_redraw_request(&mut self) -> bool {
         false
     }
+
     fn on_window_opened(&mut self, _key: WindowKey, _window: &dyn Window) -> GuiResult<()> {
         Ok(())
     }
+
     fn on_window_close_requested(&mut self, _key: WindowKey) -> bool {
         self.lifetime_test
     }
+
     fn on_window_closed(&mut self, key: WindowKey) {
         if self.lifetime_test && key == OWNER_KEY {
             self.owner = Owner::Closed;
         }
     }
+
     fn on_system_theme_changed(&mut self, _theme: Option<Theme>) {}
 }
 
@@ -129,6 +139,7 @@ impl crate::WindowPresentation for TraceApp {
             deadline: None,
         }
     }
+
     fn render(
         &mut self,
         canvas: &skia_safe::Canvas,
@@ -140,9 +151,11 @@ impl crate::WindowPresentation for TraceApp {
         canvas.clear(Color::WHITE);
         Ok(None)
     }
+
     fn ime_allowed(&self) -> bool {
         false
     }
+
     fn ime_cursor_area(&self) -> Option<crate::ImeCursorArea> {
         None
     }
@@ -150,6 +163,7 @@ impl crate::WindowPresentation for TraceApp {
 
 impl crate::WindowContent for TraceApp {
     type Command = ();
+
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<()> {
         match event {
             WidgetEvent::ContextMenu { .. } => {
@@ -165,8 +179,10 @@ impl crate::WindowContent for TraceApp {
             WidgetEvent::Ime(event) => self.effects.push(Effect::Ime(event)),
             _ => {}
         }
+
         WidgetUpdate::none()
     }
+
     fn popup_result(&mut self, result: &crate::PopupResult) -> WidgetUpdate<()> {
         // Native text-menu checks install their widget tree on the opener. Route
         // the real callback into it, so no later input/frame has to apply edits.
@@ -176,14 +192,17 @@ impl crate::WindowContent for TraceApp {
             .map_or_else(WidgetUpdate::none, |fields| {
                 fields.handle_event(WidgetEvent::PopupResult(result))
             });
+
         if let Some((source, handle)) = &self.color_target
             && let Some(PopupValue::Color(color)) = result.for_source(source)
         {
             handle.set(color);
         }
+
         self.results.push(result.clone());
         update
     }
+
     fn handle_accessibility_action(
         &mut self,
         _path: &[usize],

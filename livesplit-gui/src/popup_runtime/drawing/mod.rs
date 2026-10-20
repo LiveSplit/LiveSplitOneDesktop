@@ -64,6 +64,7 @@ pub(crate) fn draw_popup_panel_fill(canvas: &Canvas, rect: Rect, radius: f32, pa
 
 fn draw_popup_panel_shape(canvas: &Canvas, rect: Rect, radius: f32, paint: &Paint) {
     let radius = popup_panel_radius(radius);
+
     if radius > 0.0 {
         canvas.draw_round_rect(rect, radius, radius, paint);
     } else {

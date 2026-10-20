@@ -87,6 +87,7 @@ fn cancelling_a_workflow_dismisses_its_question_and_completes_the_reset_request(
 #[test]
 fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
     let fonts = FontContext::new(FontMgr::new());
+
     for save_layout in [false, true] {
         let mut app = application(Config::default());
         let mut completion = ResetRequestCompletion::default();
@@ -95,11 +96,13 @@ fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
         else {
             panic!("the explicit reset choice skips confirmation");
         };
+
         let workflow_question = if save_layout {
             WorkflowQuestion::SaveLayout(prepared)
         } else {
             WorkflowQuestion::SaveSplits(prepared)
         };
+
         let continuation = workflow(
             workflow_question.answer(WorkflowAnswer::Yes),
             completion.clone(),
@@ -117,6 +120,7 @@ fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
 #[test]
 fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
     let fonts = FontContext::new(FontMgr::new());
+
     for save_layout in [false, true] {
         let mut app = application(Config::default());
         let mut completion = ResetRequestCompletion::default();
@@ -125,11 +129,13 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
         else {
             panic!("the explicit reset choice skips confirmation");
         };
+
         let workflow_question = if save_layout {
             WorkflowQuestion::SaveLayout(prepared)
         } else {
             WorkflowQuestion::SaveSplits(prepared)
         };
+
         let dialog = question(
             &mut app,
             DialogButtonLabel::No,

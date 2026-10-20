@@ -21,6 +21,7 @@ pub(crate) trait ClosingPopup {
     type Id: Copy + Eq;
 
     fn id(&self) -> Self::Id;
+
     fn owner_id(&self) -> Self::Id;
 
     /// Notify a surviving parent while the removed child is still owned and alive.
@@ -39,14 +40,17 @@ fn remove_by_id<P: ClosingPopup>(
     // Keep the removed popup owned through both callbacks so parent notification
     // and native hiding happen before its fields and resources are destroyed.
     cancel_pending_focus(window_id);
+
     if let Some(index) = popups.iter().position(|popup| popup.id() == window_id) {
         let popup = popups.remove(index);
+
         if let Some(parent) = popups
             .iter_mut()
             .find(|parent| parent.id() == popup.owner_id())
         {
             parent.child_closed(&popup);
         }
+
         popup.before_close();
     }
 }

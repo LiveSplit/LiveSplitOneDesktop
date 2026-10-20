@@ -114,6 +114,7 @@ fn cancelling_a_waiter_does_not_run_its_work_or_block_later_jobs() {
                 Poll::Pending
             ));
         }
+
         assert!(!ran.load(Ordering::Relaxed));
         release.send(()).unwrap();
         first.await.unwrap().unwrap();

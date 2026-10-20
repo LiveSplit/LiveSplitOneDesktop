@@ -33,17 +33,21 @@ impl ColorPickerMode {
             Self::Hex => Self::Rgb,
         }
     }
+
     fn channels(self) -> &'static [ColorChannel] {
         use ColorChannel::{Alpha, Blue, Green, Hex, Hue, Red, Saturation, Value};
+
         match self {
             Self::Rgb => &[Red, Green, Blue, Alpha],
             Self::Hsv => &[Hue, Saturation, Value, Alpha],
             Self::Hex => &[Hex, Alpha],
         }
     }
+
     pub(crate) fn input_count(self) -> usize {
         self.channels().len()
     }
+
     /// The position must be less than this mode's input count.
     pub(crate) fn input_caption(self, index: usize) -> &'static str {
         self.channels()[index].caption()
@@ -75,6 +79,7 @@ impl ColorChannel {
             Self::Hex => "HEX",
         }
     }
+
     fn unit(self) -> &'static str {
         match self {
             Self::Hue => "°",
@@ -82,6 +87,7 @@ impl ColorChannel {
             Self::Red | Self::Green | Self::Blue | Self::Hex => "",
         }
     }
+
     fn format(self, color: ColorValue) -> String {
         match self {
             Self::Red => ((color.r * RGB_SCALE).round() as i32).to_string(),
@@ -103,6 +109,7 @@ impl ColorChannel {
             Self::Hex => format_hex(color),
         }
     }
+
     fn parse(self, color: ColorValue, text: &str) -> Option<ColorValue> {
         match self {
             Self::Red => Some(color.with_rgb(
@@ -157,6 +164,7 @@ impl ColorInputData {
     pub(crate) fn invalid(&self) -> bool {
         self.invalid
     }
+
     pub(crate) fn unit(&self) -> &'static str {
         self.channel.unit()
     }
@@ -185,12 +193,15 @@ impl ColorInputFields {
             .collect();
         Self { mode, fields }
     }
+
     pub(crate) fn mode(&self) -> ColorPickerMode {
         self.mode
     }
+
     pub(crate) fn fields(&self) -> &[TextInputField<ColorInputData>] {
         &self.fields
     }
+
     pub(crate) fn fields_mut(&mut self) -> &mut [TextInputField<ColorInputData>] {
         &mut self.fields
     }
@@ -200,6 +211,7 @@ impl ColorInputFields {
     /// cannot be resized by consumers, so mode, channels and validity stay aligned.
     pub(crate) fn synchronize(&mut self, color: ColorValue, focused: Option<usize>) -> bool {
         let mut changed = false;
+
         for (index, field) in self.fields.iter_mut().enumerate() {
             if focused == Some(index) {
                 field.data.invalid = field
@@ -209,12 +221,15 @@ impl ColorInputFields {
                     .is_none();
                 continue;
             }
+
             let desired = field.data.channel.format(color);
+
             if field.input.text() != desired {
                 field.input.select_all();
                 field.input.replace_selection(&desired);
                 changed = true;
             }
+
             field.data.invalid = false;
         }
         changed

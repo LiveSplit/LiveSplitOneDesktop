@@ -35,6 +35,7 @@ pub(crate) fn adjacent_row(
             RowDirection::Next => 0,
         });
     };
+
     Some(match direction {
         RowDirection::Previous if index > 0 => index - 1,
         RowDirection::Next if index < last => index + 1,
@@ -62,6 +63,7 @@ pub(crate) fn wrapping_matching_row<T>(
     // Scan borrowed rows instead of allocating a separate list of eligible indices.
     for _ in rows {
         let index = adjacent_row(cursor, rows.len(), direction, RowBoundary::Wrap)?;
+
         if eligible(&rows[index]) {
             return Some(index);
         }

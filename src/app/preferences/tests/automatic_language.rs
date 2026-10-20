@@ -28,10 +28,12 @@ fn automatic_previews_restore_through_the_originating_application_cache() {
         );
         let reader = state.language.reader();
         assert_eq!(observations.get(), 0);
+
         for &preview in SUPPORTED_LANGUAGES {
             state.set_preferences(Some(preview), ThemePreference::Dark);
             assert_eq!(locale(reader.get()), locale(preview));
         }
+
         assert_eq!(observations.get(), 0);
         state.set_preferences(None, ThemePreference::Light);
         assert!(state.selected_language.is_none());

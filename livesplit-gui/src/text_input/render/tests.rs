@@ -168,10 +168,12 @@ fn secret_inputs_render_identically_without_breaking_unicode_hit_testing_or_undo
     let (plain, _, _) = render("abcde");
     let (unicode, mut input, layout) = render("é中🔒a");
     assert_eq!(plain, unicode);
+
     for x in 0..300 {
         let hit = layout.hit_test(&input, Point::new(x as f32, 20.0));
         assert!(input.text().is_char_boundary(hit.text_index));
     }
+
     input.set_selection(0, input.text().len());
     input.replace_selection("replacement");
     assert!(input.undo());

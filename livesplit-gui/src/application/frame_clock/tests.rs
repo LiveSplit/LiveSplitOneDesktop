@@ -30,6 +30,7 @@ fn native_and_dirty_frames_keep_independent_content_and_caret_work() {
     timing.record_rendered_frame(base, true);
     let now = base + STEP;
     let fallback = base + EXPECTED_SOFTWARE_INTERVAL;
+
     for native in [false, true] {
         for dirty in [false, true] {
             for renderable in [false, true] {
@@ -45,6 +46,7 @@ fn native_and_dirty_frames_keep_independent_content_and_caret_work() {
                     dirty,
                     "selecting a deadline never acknowledges a frame"
                 );
+
                 for (content, caret) in [
                     (None, None),
                     (Some(now), None),
@@ -63,6 +65,7 @@ fn native_and_dirty_frames_keep_independent_content_and_caret_work() {
                         deadline,
                         [content, animation, caret].into_iter().flatten().min()
                     );
+
                     if native || dirty || !renderable {
                         assert_eq!(deadline, content.into_iter().chain(caret).min());
                     }
@@ -103,6 +106,7 @@ fn caret_phase_reset_keeps_last_drawn_history_and_isolated_window_timing() {
         "no redraw is needed before a caret was drawn"
     );
     timing.record_rendered_frame(base, true);
+
     for (offset, visible, next) in [(200, true, 600), (700, false, 1100), (1200, true, 1700)] {
         let now = base + Duration::from_millis(offset);
         assert_eq!(timing.caret_is_visible_at(now), visible);
@@ -112,6 +116,7 @@ fn caret_phase_reset_keeps_last_drawn_history_and_isolated_window_timing() {
         assert!(actual > now);
         assert!(actual.max(expected).duration_since(actual.min(expected)) <= CARET_ROUNDING);
     }
+
     let reset_at = base + Duration::from_millis(700);
     timing.reset_caret_blink(reset_at);
     assert!(timing.caret_is_visible_at(reset_at));
@@ -158,11 +163,13 @@ fn frame_clock_drop_retains_the_backends_original_wake_owner() {
             assert_eq!(clock.control_flow(iter::empty()), ControlFlow::Wait);
             assert_eq!(drops.load(Ordering::SeqCst), 0);
         }
+
         assert_eq!(
             drops.load(Ordering::SeqCst),
             usize::from(cfg!(target_os = "windows"))
         );
     }
+
     assert_eq!(drops.load(Ordering::SeqCst), 1);
     assert_eq!(wakes.load(Ordering::SeqCst), 0);
 }

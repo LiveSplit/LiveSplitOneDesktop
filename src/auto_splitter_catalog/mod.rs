@@ -83,6 +83,7 @@ impl Catalog {
         let mut reader = Reader::from_str(&source);
         let mut names = BTreeMap::new();
         let mut games = Vec::new();
+
         loop {
             match reader.read_event()? {
                 Event::Start(tag) if tag.name().as_ref() == b"Game" => {
@@ -104,24 +105,31 @@ impl Catalog {
                 _ => {}
             }
         }
+
         Ok(Self { source, names })
     }
+
     fn for_game(&self, game: &str) -> Result<Option<CatalogEntry>, Error> {
         let Some(name) = self.names.get(&game.to_lowercase()) else {
             return Ok(None);
         };
+
         let Some(splitter) = List::new(&self.source).get_for_game(name)? else {
             return Ok(None);
         };
+
         if !splitter.is_using_auto_splitting_runtime() {
             return Ok(None);
         }
+
         let [url] = splitter.urls() else {
             return Ok(None);
         };
+
         if !url.starts_with("https://") {
             return Ok(None);
         }
+
         let url = url.to_string();
         Ok(Some(CatalogEntry {
             canonical_game: name.clone(),
@@ -156,6 +164,7 @@ impl CatalogService {
                         Ok(Err(error)) => Err(error.into()),
                         Err(error) => Err(error.into()),
                     };
+
                     cache_catalog(&path, fresh).map(Arc::new)
                 })
                 .await
@@ -178,6 +187,7 @@ fn cache_catalog(path: &Path, fresh: Result<Catalog, Error>) -> Result<Catalog, 
             if let Err(error) = atomic_write(path, catalog.source.as_bytes()) {
                 eprintln!("Auto splitter catalog cache: {error}");
             }
+
             Ok(catalog)
         }
         Err(error) => {
@@ -220,6 +230,7 @@ pub fn managed_path(directory: &Path, canonical_game: &str) -> PathBuf {
     // Percent-encoding (including '%' itself) preserves distinct names without
     // allowing separators/traversal. A prefix avoids Windows device names.
     let mut name = String::from("game-");
+
     for c in canonical_game.to_lowercase().chars() {
         if c.is_control() || "\\/:*?\"<>|%. ".contains(c) {
             for byte in c.to_string().as_bytes() {
@@ -230,6 +241,7 @@ pub fn managed_path(directory: &Path, canonical_game: &str) -> PathBuf {
             name.push(c);
         }
     }
+
     name.push_str(".wasm");
     directory.join("managed").join(name)
 }
@@ -300,10 +312,13 @@ fn update_and_prepare(
     let previous = fs::read(path).ok();
     let update = (|| -> Result<PreparedAutoSplitter, Error> {
         let bytes = download?;
+
         if !bytes.starts_with(b"\0asm\x01\0\0\0") {
             return Err(CatalogError::InvalidDownload.into());
         }
+
         atomic_write(path, &bytes)?;
+
         match prepare(path.to_owned(), sink.clone()) {
             Ok(prepared) => Ok(prepared),
             Err(error) => {
@@ -315,14 +330,17 @@ fn update_and_prepare(
                 } else {
                     fs::remove_file(path)?;
                 }
+
                 Err(error)
             }
         }
     })();
+
     match update {
         Ok(prepared) => Ok(prepared),
         Err(error) => {
             let error = CatalogError::from_box(error);
+
             if previous.is_some() {
                 eprintln!("Auto splitter update failed; using installed module: {error}");
                 let mut prepared =
@@ -353,6 +371,7 @@ pub async fn prepare_configured(
     else {
         return Ok(None);
     };
+
     if is_in_managed_directory(&path) {
         let result = match catalog.lookup(game).await {
             Ok(Some(entry)) if is_managed_installation(&path, &entry) => {
@@ -368,6 +387,7 @@ pub async fn prepare_configured(
             }
             Err(error) => Err(error),
         };
+
         return match result {
             Ok(prepared) => Ok(Some(prepared)),
             Err(error) => {
@@ -378,6 +398,7 @@ pub async fn prepare_configured(
             }
         };
     }
+
     prepare_local(path, sink, settings, preparation)
         .await
         .map(Some)
@@ -395,6 +416,7 @@ pub async fn prepare_local(
         .map_err(CatalogError::from_box)?
         .map_err(CatalogError::from_box)
 }
+
 fn prepare(path: PathBuf, sink: MainWindowCommandSink) -> Result<PreparedAutoSplitter, Error> {
     let (sink, activation) = sink.deferred();
     let runtime = Arc::new(Runtime::new());
@@ -429,8 +451,10 @@ mod tests {
             assert_eq!(mem::discriminant(&recovered), kind);
             assert_eq!(recovered.to_string(), expected);
         }
+
         let cause = io::Error::other("external diagnostic: {details}\r\n");
         let error = CatalogError::from_box(Box::new(cause));
+
         match error {
             CatalogError::Diagnostic(message) => {
                 assert_eq!(message, "external diagnostic: {details}\r\n");
@@ -491,6 +515,7 @@ mod tests {
     #[test]
     fn game_lookup_is_case_insensitive_and_uses_cores_runtime_override() {
         let catalog = Catalog::parse(CATALOG.into()).unwrap();
+
         for name in ["z & z", "ALIAS"] {
             let entry = catalog.for_game(name).unwrap().unwrap();
             assert_eq!(entry.url, "https://example.com/new.wasm");
@@ -500,6 +525,7 @@ mod tests {
                 Some("https://example.com/runtime")
             );
         }
+
         assert!(catalog.for_game("ASL only").unwrap().is_none());
         assert!(catalog.for_game("Unknown").unwrap().is_none());
         assert!(
@@ -517,6 +543,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("catalog.xml");
         cache_catalog(&path, Catalog::parse(CATALOG.into())).unwrap();
+
         for xml in [
             "",
             "<html/>",
@@ -555,6 +582,7 @@ mod tests {
             .map(|game| managed_path(directory, game))
             .collect();
         assert_eq!(paths.len(), games.len());
+
         for encoded in paths {
             assert_eq!(encoded.parent(), path.parent());
         }
@@ -608,6 +636,7 @@ mod tests {
         );
         drop(prepared);
         assert_eq!(fs::read(&path).unwrap(), updated);
+
         for failure in [
             Err(CatalogError::Diagnostic("offline".into())),
             Ok(b"<html>error</html>".to_vec()),
@@ -620,6 +649,7 @@ mod tests {
             assert_eq!(cached.runtime.loaded_path(), Some(path.clone()));
             assert_eq!(fs::read(&path).unwrap(), updated);
         }
+
         let absent = managed_path(directory.path(), "No previous installation");
         assert!(update_and_prepare(&absent, Ok(b"\0asm\x01\0\0\0invalid".to_vec()), sink).is_err());
         assert!(!absent.exists());
@@ -648,6 +678,7 @@ mod tests {
         );
         let active = prepared.activate();
         let deadline = Instant::now() + Duration::from_secs(5);
+
         while timer.read().unwrap().current_phase() == TimerPhase::NotRunning {
             assert!(
                 Instant::now() < deadline,
@@ -655,6 +686,7 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(5));
         }
+
         active.unload().unwrap();
         assert_eq!(fs::read(path).unwrap(), WASM);
     }

@@ -150,16 +150,20 @@ impl MessageDialogContent {
 impl DialogContent for MessageDialogContent {
     type Action = DialogButtonAction;
     type Command = MessageDialogCommand;
+
     fn title(&self) -> Cow<'_, str> {
         Cow::Borrowed(&self.title)
     }
+
     fn default_command(&self, key: WindowKey) -> Option<MessageDialogCommand> {
         Some(self.button_command(key, self.default_button))
     }
+
     fn cancel_command(&self, key: WindowKey) -> Option<MessageDialogCommand> {
         self.cancel_button
             .map(|index| self.button_command(key, index))
     }
+
     fn activate(
         &self,
         key: WindowKey,

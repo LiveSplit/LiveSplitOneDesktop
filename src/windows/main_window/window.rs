@@ -106,6 +106,7 @@ impl livesplit_gui::WindowPresentation for MainWindow {
             [render_width, render_height],
         );
         let _ = self.image_cache.collect();
+
         if let Some([width, height]) = renderer_requested_size {
             let requested_size = LogicalSize::new(width.max(1.0) as f64, height.max(1.0) as f64);
             self.set_programmatic_window_size(requested_size);
@@ -175,6 +176,7 @@ impl WindowWidget for MainWindow {
                 if should_ignore_focus_event(focused, self.suppress_focus_loss_from_context_menu) {
                     return WidgetUpdate::none();
                 }
+
                 self.set_focus_state(focused);
                 WidgetUpdate::none()
             }
@@ -197,6 +199,7 @@ impl WindowWidget for MainWindow {
             WidgetEvent::ContextMenu { window } => {
                 WidgetUpdate::redraw_if(self.open_keyboard_context_menu(window))
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
@@ -208,8 +211,10 @@ impl WindowWidget for MainWindow {
                 } else {
                     let _ = window.drag_window();
                 }
+
                 WidgetUpdate::none()
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Right,

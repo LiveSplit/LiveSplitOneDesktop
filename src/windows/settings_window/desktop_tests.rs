@@ -72,10 +72,12 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
                     position: Point::new(250.0 + i as f32 * 0.1, 180.0),
                     window: native.as_ref(),
                 });
+
                 if i != 0 {
                     assert!(!update.needs_redraw, "unchanged hover requested a frame");
                 }
             }
+
             assert!(
                 settings
                     .handle_event(WidgetEvent::MouseWheel(&MouseScrollDelta::LineDelta(
@@ -87,8 +89,10 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
             self.complete.set(true);
             event_loop.exit();
         }
+
         fn window_event(&mut self, _: &dyn ActiveEventLoop, _: WindowId, _: WindowEvent) {}
     }
+
     let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
     // Winit owns the handler now. Keep the completion flag outside it so an
     // early event-loop exit cannot pass without exercising hover and scrolling.
@@ -96,6 +100,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
     let probe = Probe {
         complete: complete.clone(),
     };
+
     event_loop.run_app(probe).unwrap();
     assert!(complete.get());
 }

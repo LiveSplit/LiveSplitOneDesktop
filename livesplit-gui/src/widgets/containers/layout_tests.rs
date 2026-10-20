@@ -40,6 +40,7 @@ fn fixed_scroll_viewport_excludes_the_external_gap_from_its_width() {
     let mut filling = ScrollViewport::new(style.clone(), Probe::new(0));
     let mut compact = ScrollViewport::new(style, Probe::new(0))
         .fixed_width_with_external_scrollbar(CHILD_WIDTH, SPACING);
+
     for available in [SURFACE_SIDE as f32, SURFACE_SIDE as f32 * 2.0] {
         assert_eq!(filling.measure(&fonts, available).unwrap().width, available);
         assert_eq!(
@@ -95,9 +96,11 @@ impl Widget for Probe {
 
     fn measure(&mut self, _: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
         let input = self.input.get();
+
         if input.fail {
             return Err(io::Error::other("injected measurement failure").into());
         }
+
         Ok(WidgetMeasure {
             width: input.size.width.min(available_width),
             // Reflow at narrow widths makes reuse of the recorded available
@@ -146,6 +149,7 @@ fn kinds() -> [FlexKind; 3] {
 #[test]
 fn flex_hits_borrow_geometry_and_changes_match_cold_layouts() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
+
     for kind in kinds() {
         let probes = array::from_fn::<_, 4, _>(Probe::new);
         let mut children = children(&probes);
@@ -153,6 +157,7 @@ fn flex_hits_borrow_geometry_and_changes_match_cold_layouts() -> GuiResult<()> {
         let first = compute_flex_child_rects(&mut cache, &mut children, &fonts, bounds(), kind)?;
         let pointer = first.as_ptr();
         let expected = first.to_vec();
+
         for _ in 0..REPEATED_HITS {
             let hit = compute_flex_child_rects(&mut cache, &mut children, &fonts, bounds(), kind)?;
             assert_eq!(hit, expected);
@@ -170,6 +175,7 @@ fn flex_hits_borrow_geometry_and_changes_match_cold_layouts() -> GuiResult<()> {
         );
         // The same cache must notice a new origin/width and layout kind.
         let resized = Rect::from_xywh(11.0, 7.0, CHILD_WIDTH * 2.0, bounds().height());
+
         for changed_kind in kinds() {
             let actual =
                 compute_flex_child_rects(&mut cache, &mut children, &fonts, resized, changed_kind)?
@@ -185,11 +191,13 @@ fn flex_hits_borrow_geometry_and_changes_match_cold_layouts() -> GuiResult<()> {
                 )?
             );
         }
+
         children.clear();
         assert!(
             compute_flex_child_rects(&mut cache, &mut children, &fonts, bounds(), kind)?.is_empty()
         );
     }
+
     Ok(())
 }
 
@@ -203,6 +211,7 @@ fn table_hits_lend_both_geometry_slices_and_refresh_sizes_and_style() -> GuiResu
     let (rows, cells) = compute_table_layout(&mut cache, &mut children, &fonts, bounds(), &style)?;
     let pointers = (rows.as_ptr(), cells.as_ptr());
     let expected = (rows.to_vec(), cells.to_vec());
+
     for _ in 0..REPEATED_HITS {
         let (rows, cells) =
             compute_table_layout(&mut cache, &mut children, &fonts, bounds(), &style)?;
@@ -245,6 +254,7 @@ fn measurement_errors_propagate_on_hits_and_misses_then_allow_retry() -> GuiResu
         .to_vec();
     probes[1].change(|input| input.fail = true);
     let resized = Rect::from_xywh(0.0, 0.0, CHILD_WIDTH, bounds().height());
+
     for rect in [bounds(), resized] {
         assert!(compute_flex_child_rects(&mut flex, &mut children, &fonts, rect, kind).is_err());
         assert!(compute_table_layout(&mut table, &mut children, &fonts, rect, &style).is_err());
@@ -279,6 +289,7 @@ fn shared_validation_preserves_signed_zero_and_nan_payload_comparisons() -> GuiR
     let fonts = FontContext::new(FontMgr::new());
     let probe = Probe::new(0);
     let mut children = children(slice::from_ref(&probe));
+
     for height in [
         0.0,
         -0.0,
@@ -292,6 +303,7 @@ fn shared_validation_preserves_signed_zero_and_nan_payload_comparisons() -> GuiR
         assert!(!child_measurements_match(&cached, &mut children, &fonts)?);
         assert!(!child_measurements_match::<()>(&cached, &mut [], &fonts)?);
     }
+
     Ok(())
 }
 
@@ -369,6 +381,7 @@ fn table_cache_notices_each_style_bounds_and_content_change_independently() -> G
 #[test]
 fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
+
     for mut container in [
         Box::new(Column::new().spacing(SPACING)) as Box<dyn Widget>,
         Box::new(Row::new().spacing(SPACING)),
@@ -380,14 +393,19 @@ fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResul
         // Empty containers must accept a borrowed empty result as well.
         container.layout(&fonts, bounds())?;
     }
+
     let probes = array::from_fn::<_, 4, _>(Probe::new);
     let mut column = Column::new().spacing(SPACING);
+
     for probe in &probes {
         column = column.push(probe.clone());
     }
+
     let mut y = bounds().top;
+
     for _ in 0..REPEATED_HITS {
         column.layout(&fonts, bounds())?;
+
         for probe in &probes {
             let height = probe.input.get().size.height;
             assert_eq!(
@@ -398,6 +416,7 @@ fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResul
         }
         y = bounds().top;
     }
+
     let mut style = Appearance::Dark.table_style();
     style.border_width = 0.0;
     style.odd_fill = Color::RED;
@@ -408,28 +427,34 @@ fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResul
     // Bounded CPU pixels observe fills, not fonts or native presentation.
     let mut surface = surfaces::raster_n32_premul((SURFACE_SIDE, SURFACE_SIDE))
         .ok_or_else(|| io::Error::other("table fixture allocation failed"))?;
+
     for changed in [false, true] {
         if changed {
             probes[0].change(|input| input.size.height += CHILD_HEIGHT);
         }
+
         table.layout(&fonts, bounds())?;
         table.layout(&fonts, bounds())?;
         let mut expected_children = children(&probes);
         let mut cold = TableLayoutCache::default();
         let (rows, cells) =
             compute_table_layout(&mut cold, &mut expected_children, &fonts, bounds(), &style)?;
+
         for (index, (probe, cell)) in probes.iter().zip(cells).enumerate() {
             let padding = if index % 2 == 0 {
                 style.left_cell_padding
             } else {
                 style.right_cell_padding
             };
+
             assert_eq!(probe.placed.get(), inset_rect(*cell, padding));
         }
+
         let canvas = surface.canvas();
         canvas.clear(Color::TRANSPARENT);
         table.draw(canvas, &fonts, false)?;
         let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul, None);
+
         for (row, expected) in rows.iter().zip([[255, 0, 0, 255], [0, 0, 255, 255]]) {
             let mut pixel = [0; RGBA_BYTES];
             assert!(canvas.read_pixels(
@@ -441,5 +466,6 @@ fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResul
             assert_eq!(pixel, expected);
         }
     }
+
     Ok(())
 }

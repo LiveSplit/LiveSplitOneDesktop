@@ -44,6 +44,7 @@ fn module_authored_file_filter_descriptions_are_preserved() {
         description: Some("Game-specific files".into()),
         pattern: "*.abcxyz".into(),
     };
+
     let (label, extensions) = auto_splitter_filter_extensions(&filter, Lang::English).unwrap();
     assert_eq!(label, "Game-specific files");
     assert_eq!(extensions, ["abcxyz"]);

@@ -151,6 +151,7 @@ impl<Message> ToggleWidget<Message> {
         };
 
         let duration = self.style.animation_duration;
+
         if duration.is_zero() {
             return animation.to_progress;
         }
@@ -164,13 +165,16 @@ impl<Message> ToggleWidget<Message> {
     fn sync_animation(&mut self, now: Instant) -> bool {
         if let Some(animation) = self.animation {
             let duration = self.style.animation_duration;
+
             if duration.is_zero() || now.saturating_duration_since(animation.started_at) >= duration
             {
                 self.visual_progress = animation.to_progress;
                 self.animation = None;
             }
         }
+
         let target_progress = self.target_progress();
+
         if self.animation.is_none() && (self.visual_progress - target_progress).abs() > 0.001 {
             // The toggle can change both from direct user interaction and from
             // external state updates that write through the shared handle. The
@@ -233,6 +237,7 @@ where
                     self.pressed = false;
                     return WidgetUpdate::redraw_if(changed);
                 }
+
                 WidgetUpdate::none()
             }
             WidgetEvent::Frame { now, .. } => {
@@ -240,6 +245,7 @@ where
                 let changed = self.sync_animation(now);
                 WidgetUpdate::redraw_if(was_animating || changed)
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
@@ -255,6 +261,7 @@ where
                 self.pressed = false;
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -263,6 +270,7 @@ where
                 let hovered = self
                     .layout
                     .is_some_and(|layout| layout.contains(self.cursor_position));
+
                 match state {
                     ElementState::Pressed => {
                         let changed = self.hovered != hovered
@@ -280,9 +288,11 @@ where
                         let changed = self.hovered != hovered || self.pressed;
                         self.hovered = hovered;
                         self.pressed = false;
+
                         if toggled {
                             self.handle.toggle();
                             self.start_animation_to_current_state(Instant::now());
+
                             if let Some(message) = self.message.clone() {
                                 WidgetUpdate::redraw_with(message)
                             } else {
@@ -294,6 +304,7 @@ where
                     }
                 }
             }
+
             WidgetEvent::KeyboardInput(event)
                 if self.focused
                     && event.state == ElementState::Pressed
@@ -302,6 +313,7 @@ where
                 self.handle.toggle();
                 self.start_animation_to_current_state(Instant::now());
                 self.pressed = false;
+
                 if let Some(message) = self.message.clone() {
                     WidgetUpdate::redraw_with(message)
                 } else {
@@ -321,23 +333,28 @@ where
         let Some(layout) = self.layout else {
             return;
         };
+
         if !is_accessible_rect(layout.rect) {
             return;
         }
 
         let mut node = Node::new(Role::Switch);
         let label = self.accessibility_label.as_deref().unwrap_or(&self.label);
+
         if !label.is_empty() {
             node.set_label(label);
         }
+
         node.set_bounds(rect_to_accesskit(layout.rect));
         node.set_toggled(Toggled::from(self.handle.get()));
         node.add_action(Action::Click);
         node.add_action(Action::Focus);
         let node_id = builder.push_node(path, node, Vec::new());
+
         if self.focused {
             builder.set_focus(node_id);
         }
+
         nodes.push(node_id);
     }
 
@@ -355,6 +372,7 @@ where
                 self.handle.toggle();
                 self.start_animation_to_current_state(Instant::now());
                 self.pressed = false;
+
                 if let Some(message) = self.message.clone() {
                     WidgetUpdate::redraw_with(message)
                 } else {
@@ -433,6 +451,7 @@ where
         } else {
             self.style.label_gap
         };
+
         Ok(WidgetMeasure {
             width: (self.style.track_width + label_gap + label.width).min(available_width.max(0.0)),
             height: self.style.track_height.max(label.height),
@@ -452,6 +471,7 @@ where
         } else {
             self.style.label_gap
         };
+
         let label_rect = Rect::from_xywh(
             track_rect.right + label_gap,
             rect.top,

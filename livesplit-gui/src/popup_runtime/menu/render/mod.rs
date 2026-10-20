@@ -78,6 +78,7 @@ impl MenuPopup {
 
         for (index, entry) in self.request.entries.iter().enumerate() {
             let item_rect = self.item_rect(index, width);
+
             match entry {
                 PopupMenuEntry::Header { label } => {
                     let paragraph = build_paragraph(
@@ -93,6 +94,7 @@ impl MenuPopup {
                     let text_x = ((width - paragraph.longest_line()) * 0.5).max(14.0);
                     paragraph.paint(canvas, Point::new(text_x, text_y));
                 }
+
                 PopupMenuEntry::Toggle {
                     left_label,
                     right_label,
@@ -106,6 +108,7 @@ impl MenuPopup {
                         self.keyboard_toggle_side(index)
                             .map(ControlHighlight::Keyboard)
                     };
+
                     draw_menu_toggle(
                         canvas,
                         fonts,
@@ -144,6 +147,7 @@ impl MenuPopup {
                         &line,
                     );
                 }
+
                 PopupMenuEntry::Action {
                     label,
                     enabled,
@@ -160,6 +164,7 @@ impl MenuPopup {
                         && (self.hovered_index == Some(index)
                             || (self.hovered_index.is_none()
                                 && self.keyboard_index() == Some(index)));
+
                     if *active {
                         let (top, bottom) = if highlighted {
                             (
@@ -172,6 +177,7 @@ impl MenuPopup {
                                 appearance.selected_row_bottom_color(),
                             )
                         };
+
                         draw_vertical_gradient_rect(canvas, item_rect, top, bottom);
                     } else if self.hovered_index == Some(index) && *enabled {
                         let mut hover_fill = Paint::default();
@@ -275,6 +281,7 @@ fn draw_menu_dirty_indicator(
     } else {
         (width - 20.0).max(14.0)
     };
+
     let center_y = item_rect.center_y();
 
     let mut paint = Paint::default();
@@ -410,6 +417,7 @@ fn draw_menu_toggle(
             MenuToggleSide::Left => left_rect,
             MenuToggleSide::Right => right_rect,
         };
+
         let inset = style.focused_border_width * 0.5;
         focused.inset((inset, inset));
         border.set_stroke_width(style.focused_border_width);
@@ -488,6 +496,7 @@ fn draw_menu_button_grid(
             button.icon_stroke_width.unwrap_or(3.5),
         )?;
     }
+
     Ok(())
 }
 
@@ -496,6 +505,7 @@ mod drawing_tests {
     //! Raster baselines for ordinary rows and the explicit toggle antialias policy.
     use crate::drawing::tests;
     use std::io;
+
     #[test]
     fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
         tests::assert_gradient_pixels(
@@ -514,6 +524,7 @@ mod drawing_tests {
                 anti_alias,
             )?;
         }
+
         Ok(())
     }
 }

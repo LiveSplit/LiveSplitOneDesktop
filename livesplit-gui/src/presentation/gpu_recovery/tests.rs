@@ -215,6 +215,7 @@ fn recovery_failure_preserves_error_and_drops_native_error_before_drawn_value() 
 fn successful_readiness_preserves_both_outcomes_without_recovery() -> GuiResult<()> {
     let trace = Trace::default();
     let mut receiver = ();
+
     for ready in [false, true] {
         assert_eq!(
             recover_readiness(&mut receiver, Ok(ready), |_, _| {
@@ -224,6 +225,7 @@ fn successful_readiness_preserves_both_outcomes_without_recovery() -> GuiResult<
             Some(ready)
         );
     }
+
     assert_trace(&trace, &[]);
     Ok(())
 }

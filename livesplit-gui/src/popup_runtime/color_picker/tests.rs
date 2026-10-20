@@ -51,6 +51,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
     picker.handle_cursor_moved(point);
     picker.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
     picker.handle_mouse_input(ElementState::Released, MouseButton::Left);
+
     for action in [
         TextInputContextMenuAction::SelectAll,
         TextInputContextMenuAction::Delete,
@@ -61,6 +62,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         );
         assert!(picker.handle_result(&result).redraw_popup);
     }
+
     assert!(matches!(
         picker.inputs.edited_color(original),
         ColorInputEdit::Invalid
@@ -89,8 +91,10 @@ fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
     captured.colors.input_fill = CAPTURED_FILL;
     captured.colors.input_text = CAPTURED_TEXT;
     captured.colors.invalid_input_text = CAPTURED_INVALID;
+
     for appearance in [Appearance::Dark, Appearance::Light, Appearance::Dark] {
         let live = appearance.text_input_style(FONT_SIZE_BODY);
+
         for invalid in [false, true] {
             let input = color_picker_text_input_style(&captured, invalid, appearance);
             assert_eq!(input.invalid, invalid);
@@ -149,6 +153,7 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
         logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
         native_owner: None,
     };
+
     let update = picker.publish_context_menu(owner, request());
     assert!(update.redraw_popup);
     assert!(

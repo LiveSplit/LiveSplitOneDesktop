@@ -24,6 +24,7 @@ pub fn file_dialog_for_auto_splitter_filters(
     for filter in filters {
         if let Some((description, extensions)) = auto_splitter_filter_extensions(filter, lang) {
             let extension_refs = extensions.iter().map(String::as_str).collect::<Vec<_>>();
+
             if !extension_refs.is_empty() {
                 dialog = dialog.add_filter(description, &extension_refs);
             }
@@ -56,6 +57,7 @@ pub fn auto_splitter_filter_extensions(
                 .split(' ')
                 .filter_map(auto_splitter_filter_extension_from_pattern)
                 .collect::<Vec<_>>();
+
             if extensions.is_empty() {
                 return None;
             }
@@ -70,6 +72,7 @@ pub fn auto_splitter_filter_extensions(
         }
         AutoSplitterFileFilter::MimeType(mime_type) => {
             let (top, sub) = mime_type.split_once('/')?;
+
             if top == "*" {
                 return None;
             }
@@ -78,6 +81,7 @@ pub fn auto_splitter_filter_extensions(
                 .iter()
                 .map(ToString::to_string)
                 .collect::<Vec<_>>();
+
             if extensions.is_empty() {
                 return None;
             }
@@ -95,11 +99,14 @@ fn auto_splitter_filter_extension_from_pattern(pattern: &str) -> Option<String> 
 pub fn auto_splitter_name_filter_description(pattern: &str, lang: Lang) -> String {
     let mime = pattern.split_whitespace().find_map(|pattern| {
         let (name, extension) = pattern.rsplit_once('.')?;
+
         if name != "*" || extension.contains('*') {
             return None;
         }
+
         mime_guess::from_ext(extension).first()
     });
+
     if let Some(mime) = mime {
         return auto_splitter_mime_description(
             mime.type_().as_str(),
@@ -115,6 +122,7 @@ pub fn auto_splitter_name_filter_description(pattern: &str, lang: Lang) -> Strin
             (name == "*" && !extension.contains('*')).then(|| extension.to_uppercase())
         })
         .collect::<Option<Vec<_>>>();
+
     match extensions {
         Some(extensions) if !extensions.is_empty() => {
             // Translate the whole phrase, not an English suffix or conjunction:
@@ -134,7 +142,9 @@ pub fn auto_splitter_mime_description(top: &str, sub: &str, lang: Lang) -> Strin
         "font" => Label::FontFiles,
         _ => Label::Files,
     };
+
     let category = resolve(label, lang);
+
     if sub == "*" {
         category.to_owned()
     } else {

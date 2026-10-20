@@ -47,6 +47,7 @@ impl Presenter {
             // surface and preserve_alpha instead; it must not enter the Windows path.
             return Err(io::Error::other("transparent software windows require Windows").into());
         }
+
         let surface = Surface::new(context, window.clone())?;
         // Use the actual buffer format, not just the windowing system. X11 can
         // create either depth-24 XRGB windows or depth-32 ARGB windows, and a
@@ -86,9 +87,11 @@ impl Presenter {
         if self.size == (width, height) {
             return Ok(());
         }
+
         if let (Some(width), Some(height)) = (NonZeroU32::new(width), NonZeroU32::new(height)) {
             self.surface.resize(width, height)?;
         }
+
         self.size = (width, height);
         Ok(())
     }

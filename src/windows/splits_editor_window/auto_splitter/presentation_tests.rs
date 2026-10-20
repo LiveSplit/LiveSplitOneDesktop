@@ -32,10 +32,12 @@ fn filter_projection_uses_supplied_language_and_preserves_authored_and_technical
         description: None,
         pattern: "*.abcxyz *.defxyz".into(),
     };
+
     let png = FileFilter::Name {
         description: None,
         pattern: "*.png".into(),
     };
+
     let image = FileFilter::MimeType("image/*".into());
     let json = FileFilter::MimeType("application/json".into());
     let image_extensions = auto_splitter_filter_extensions(&image, Lang::English)
@@ -44,6 +46,7 @@ fn filter_projection_uses_supplied_language_and_preserves_authored_and_technical
     let json_extensions = auto_splitter_filter_extensions(&json, Lang::English)
         .expect("JSON MIME filters have known extensions")
         .1;
+
     for &lang in SUPPORTED_LANGUAGES {
         let (label, extensions) = auto_splitter_filter_extensions(&generated, lang)
             .expect("the supplied patterns contain usable extensions");
@@ -75,11 +78,13 @@ fn filter_projection_uses_supplied_language_and_preserves_authored_and_technical
                 json_extensions.clone()
             )
         );
+
         for description in ["", "  module: <tag> 診断\r\n"] {
             let authored = FileFilter::Name {
                 description: Some(description.into()),
                 pattern: "*.tar.gz *.ABCXYZ".into(),
             };
+
             assert_eq!(
                 auto_splitter_filter_extensions(&authored, lang)
                     .expect("authored filters keep usable extensions"),
@@ -89,6 +94,7 @@ fn filter_projection_uses_supplied_language_and_preserves_authored_and_technical
                 )
             );
         }
+
         for filter in [
             FileFilter::Name {
                 description: None,
@@ -204,6 +210,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
     // The complete fixture fits in logical CPU layout bounds. No native surface
     // or popup is needed to inspect the same accessible controls used by the UI.
     let bounds = Rect::from_xywh(0.0, 0.0, 900.0, 1200.0);
+
     for &lang in SUPPORTED_LANGUAGES {
         let mut panel = build_auto_splitter_settings_panel_content(
             &settings,
@@ -227,6 +234,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             choice_node.1.placeholder(),
             Some(resolve(Label::SelectOption, lang))
         );
+
         for label in [
             "module.root",
             "module.bool",
@@ -241,6 +249,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
                     .any(|(_, node)| node.label() == Some(label))
             );
         }
+
         assert_eq!(choice.items(), ["module.選択A", "module.β"]);
         assert!(choice.selected_index().is_none());
         assert!(toggle.get());

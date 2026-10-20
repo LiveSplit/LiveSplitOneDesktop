@@ -82,6 +82,7 @@ impl LayoutEditorWindow {
                 if !self.with_open_editor(|editor| editor.can_remove_component()) {
                     return WidgetUpdate::none();
                 }
+
                 self.with_open_editor(|editor| editor.remove_component());
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
@@ -97,6 +98,7 @@ impl LayoutEditorWindow {
                 if !self.with_open_editor(|editor| editor.can_move_component_up()) {
                     return WidgetUpdate::none();
                 }
+
                 self.with_open_editor(|editor| editor.move_component_up());
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
@@ -106,6 +108,7 @@ impl LayoutEditorWindow {
                 if !self.with_open_editor(|editor| editor.can_move_component_down()) {
                     return WidgetUpdate::none();
                 }
+
                 self.with_open_editor(|editor| editor.move_component_down());
                 self.shared_layout.mark_editor_modified();
                 self.rebuild_root();
@@ -113,9 +116,11 @@ impl LayoutEditorWindow {
             }
             LayoutEditorCommand::ApplySettingsControls => {
                 let settings_sync = self.sync_settings_from_controls();
+
                 if settings_sync.needs_rebuild() {
                     self.rebuild_root();
                 }
+
                 WidgetUpdate::redraw_if(settings_sync.changed())
             }
             LayoutEditorCommand::ConfirmClose => {

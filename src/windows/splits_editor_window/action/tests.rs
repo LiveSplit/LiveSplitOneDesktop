@@ -115,9 +115,11 @@ fn live_button_data_keeps_command_identity_and_tracks_only_its_own_reader() {
         (SplitsEditorCommand::ConfirmClose, Label::Ok),
         (SplitsEditorCommand::CancelClose, Label::Cancel),
     ];
+
     for (command, label) in cases {
         let data = command.clone().with_language(&language.reader());
         let other = command.clone().with_language(&independent.reader());
+
         for lang in SUPPORTED_LANGUAGES.iter().copied().chain([Lang::English]) {
             language.set(lang);
             assert_eq!(data.label(), resolve(label, lang));
@@ -134,6 +136,7 @@ fn assert_actions(
     lang: Lang,
 ) {
     assert_eq!(entries.len(), expected.len());
+
     for (entry, &(expected_id, expected_label, expected_enabled, expected_tooltip)) in
         entries.into_iter().zip(expected)
     {
@@ -149,6 +152,7 @@ fn assert_actions(
         else {
             panic!("editor menus contain only actions");
         };
+
         assert_eq!(id, expected_id);
         assert_eq!(label, resolve(expected_label, lang));
         assert_eq!(enabled, expected_enabled);
@@ -171,6 +175,7 @@ fn menus_use_supplied_language_and_preserve_action_order_and_availability() {
             ],
             lang,
         );
+
         for has_icon in [false, true] {
             assert_actions(
                 build_segment_icon_menu_entries(has_icon, lang),
@@ -192,6 +197,7 @@ fn menus_use_supplied_language_and_preserve_action_order_and_availability() {
                 lang,
             );
         }
+
         assert_actions(
             build_comparisons_menu_entries(lang),
             &[
@@ -252,6 +258,7 @@ fn menus_use_supplied_language_and_preserve_action_order_and_availability() {
 #[test]
 fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
     const DEFAULT_NAME: &str = "  user: 比較 <tag>\r\n";
+
     for &lang in SUPPORTED_LANGUAGES {
         for (title, description, confirm, submit) in [
             (
@@ -280,6 +287,7 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
                 TextPromptSubmit::Import { run } => Some(ptr::from_ref(run.as_ref())),
                 _ => None,
             };
+
             let config = comparison_name_prompt_config(
                 title,
                 description,
@@ -295,12 +303,14 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
             assert_eq!(config.confirm_label, resolve(confirm, lang));
             assert_eq!(config.default_value, DEFAULT_NAME);
             assert_eq!(mem::discriminant(&config.submit), submission_kind);
+
             if let TextPromptSubmit::Import { run } = config.submit {
                 // Presentation must move the exact imported run into the
                 // command, without cloning or reconstructing its contents.
                 assert_eq!(Some(ptr::from_ref(run.as_ref())), import_identity);
             }
         }
+
         let config = custom_variable_prompt_config(lang);
         assert_eq!(config.title, resolve(Label::AddVariable, lang));
         assert_eq!(config.description, resolve(Label::AddVariablePrompt, lang));
@@ -315,8 +325,10 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
 #[test]
 fn copy_names_use_supplied_suffix_and_preserve_authored_content() {
     const NAME: &str = "  user: 比較 <tag>  ";
+
     for &lang in SUPPORTED_LANGUAGES {
         let suffix = resolve(Label::CopySuffix, lang);
+
         for (source, expected) in [
             (NAME.to_owned(), format!("{NAME}{suffix}")),
             (format!("{NAME}{suffix}"), format!("{NAME}{suffix} 2")),

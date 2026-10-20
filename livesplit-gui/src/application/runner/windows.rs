@@ -46,6 +46,7 @@ impl<A: Application> Runner<A> {
             .collect::<HashSet<_>>();
 
         let existing_keys = self.windows.keys().copied().collect::<Vec<_>>();
+
         for key in existing_keys {
             if !desired_keys.contains(&key) {
                 self.remove_window(key);
@@ -57,18 +58,22 @@ impl<A: Application> Runner<A> {
             if let Some(existing) = self.windows.get_mut(&definition.key) {
                 existing.owner = definition.owner;
                 existing.modal = definition.modal;
+
                 if existing.current_title != definition.attributes.title {
                     existing.window.set_title(&definition.attributes.title);
                     existing.current_title = definition.attributes.title.clone();
                 }
+
                 if existing.current_theme != definition.theme {
                     existing.window.set_theme(definition.theme);
                     existing.current_theme = definition.theme;
                 }
+
                 if existing.current_window_level != definition.window_level {
                     existing.window.set_window_level(definition.window_level);
                     existing.current_window_level = definition.window_level;
                 }
+
                 continue;
             }
 
@@ -110,6 +115,7 @@ impl<A: Application> Runner<A> {
                 node_paths: HashMap::new(),
                 active: false,
             };
+
             self.app.on_window_opened(definition.key, window.as_ref())?;
             let mut state = WindowState::new(
                 &self.context,
@@ -125,12 +131,14 @@ impl<A: Application> Runner<A> {
                 },
                 Some(accessibility),
             )?;
+
             if let Some(accessibility) = state.accessibility.as_mut() {
                 // accesskit_xplat does not observe winit events itself. Seed
                 // native bounds before showing the window; window events keep
                 // bounds and focus current after creation.
                 accessibility.sync_window_bounds(state.window.as_ref());
             }
+
             content_dispatch::resized(
                 &mut self.app,
                 definition.key,
@@ -157,9 +165,11 @@ impl<A: Application> Runner<A> {
             }
 
             state.window.set_visible(true);
+
             if definition.modal {
                 state.window.focus_window();
             }
+
             state.request_redraw();
             // Reconciliation already excludes duplicate logical keys, and winit
             // gives live windows unique IDs. Reject a violated invariant without
@@ -191,6 +201,7 @@ impl<A: Application> Runner<A> {
             |this, window| {
                 if let Some(owner) = window.owner {
                     let target = this.deepest_modal_blocker(owner).unwrap_or(owner);
+
                     if let Some(owner_window) = this.windows.get(&target) {
                         owner_window.window.focus_window();
                     }
@@ -214,6 +225,7 @@ impl<A: Application> Runner<A> {
     fn deepest_modal_blocker(&self, key: WindowKey) -> Option<WindowKey> {
         let mut current = key;
         let mut blocker = None;
+
         loop {
             let next = self.windows.iter().find_map(|(candidate_key, candidate)| {
                 (candidate.modal && candidate.owner == Some(current)).then_some(*candidate_key)
@@ -240,6 +252,7 @@ impl<A: Application> Runner<A> {
         let Some(window) = self.windows.get_mut(&key) else {
             return;
         };
+
         window.sync_ime_allowed(ime_allowed, hint);
     }
 
@@ -247,6 +260,7 @@ impl<A: Application> Runner<A> {
         let Some(window) = self.windows.get_mut(&key) else {
             return;
         };
+
         let area =
             content_dispatch::ime_cursor_area(&self.app, key).and_then(sanitize_ime_cursor_area);
         window.sync_ime_cursor_area(area);
@@ -254,6 +268,7 @@ impl<A: Application> Runner<A> {
 
     pub(crate) fn sync_cursor_icon_for(&mut self, key: WindowKey) {
         let cursor_icon = content_dispatch::cursor_icon(&self.app, key);
+
         if let Some(window) = self.windows.get_mut(&key) {
             window.sync_cursor_icon(cursor_icon);
         }
@@ -263,6 +278,7 @@ impl<A: Application> Runner<A> {
         let Some(window) = self.windows.get_mut(&key) else {
             return;
         };
+
         let Some(accessibility) = window.accessibility.as_mut() else {
             return;
         };
@@ -318,6 +334,7 @@ impl<A: Application> Runner<A> {
                 if !focused && let Some(window) = self.windows.get_mut(&key) {
                     window.modifiers = Default::default();
                 }
+
                 if content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
@@ -325,6 +342,7 @@ impl<A: Application> Runner<A> {
                 ) {
                     self.request_window_redraw(key);
                 }
+
                 self.sync_ime_allowed_for(key);
                 self.sync_cursor_icon_for(key);
             }
@@ -332,13 +350,16 @@ impl<A: Application> Runner<A> {
                 if let Some(window) = self.windows.get_mut(&key) {
                     window.modifiers = modifiers.state();
                 }
+
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
+
                 if popup_owner_id.is_some_and(|window_id| {
                     self.forward_modifiers_to_popup(window_id, modifiers.state())
                 }) {
                     self.sync_windows(event_loop)?;
                     return Ok(());
                 }
+
                 content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
@@ -355,9 +376,11 @@ impl<A: Application> Runner<A> {
                     position.x as f32 / scale_factor as f32,
                     position.y as f32 / scale_factor as f32,
                 );
+
                 if let Some(window_state) = self.windows.get_mut(&key) {
                     window_state.current_cursor_position = Some(position);
                 }
+
                 if window.as_ref().is_some_and(|window| {
                     content_dispatch::dispatch_window_event(
                         &mut self.app,
@@ -370,12 +393,14 @@ impl<A: Application> Runner<A> {
                 }) {
                     self.request_window_redraw(key);
                 }
+
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::PointerLeft { .. } => {
                 if let Some(window_state) = self.windows.get_mut(&key) {
                     window_state.current_cursor_position = None;
                 }
+
                 if content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
@@ -383,8 +408,10 @@ impl<A: Application> Runner<A> {
                 ) {
                     self.request_window_redraw(key);
                 }
+
                 self.sync_cursor_icon_for(key);
             }
+
             WindowEvent::PointerButton {
                 state,
                 button,
@@ -395,6 +422,7 @@ impl<A: Application> Runner<A> {
                     self.sync_windows(event_loop)?;
                     return Ok(());
                 };
+
                 let scale_factor = self
                     .windows
                     .get(&key)
@@ -404,6 +432,7 @@ impl<A: Application> Runner<A> {
                     position.x as f32 / scale_factor as f32,
                     position.y as f32 / scale_factor as f32,
                 );
+
                 if let Some(window_state) = self.windows.get_mut(&key) {
                     // Wayland may clear hover state with `PointerLeft` during compositor-managed
                     // window moves, but the subsequent button press still contains valid
@@ -412,7 +441,9 @@ impl<A: Application> Runner<A> {
                     // motion event to rebuild the cache.
                     window_state.current_cursor_position = Some(event_position);
                 }
+
                 let position = Some(event_position);
+
                 if window.as_ref().is_some_and(|window| {
                     content_dispatch::dispatch_window_event(
                         &mut self.app,
@@ -428,9 +459,11 @@ impl<A: Application> Runner<A> {
                     if let Some(window) = self.windows.get_mut(&key) {
                         window.reset_caret_blink();
                     }
+
                     self.sync_ime_allowed_for(key);
                     self.request_window_redraw(key);
                 }
+
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -445,6 +478,7 @@ impl<A: Application> Runner<A> {
                     // Only pixel deltas carry physical coordinates; preserve other units.
                     other => other,
                 };
+
                 if content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
@@ -455,15 +489,18 @@ impl<A: Application> Runner<A> {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
+
                 if popup_owner_id.is_some_and(|window_id| {
                     self.forward_keyboard_input_to_popup(window_id, &event)
                 }) {
                     self.sync_windows(event_loop)?;
                     return Ok(());
                 }
+
                 let Some(window) = self.windows.get(&key) else {
                     return Ok(());
                 };
+
                 let native_window = window.window.clone();
                 let widget_event = if input::context_menu_requested(&event, window.modifiers) {
                     WidgetEvent::ContextMenu {
@@ -472,23 +509,28 @@ impl<A: Application> Runner<A> {
                 } else {
                     WidgetEvent::KeyboardInput(&event)
                 };
+
                 if content_dispatch::dispatch_window_event(&mut self.app, key, widget_event) {
                     if let Some(window) = self.windows.get_mut(&key) {
                         window.reset_caret_blink();
                     }
+
                     self.sync_ime_allowed_for(key);
                     self.request_window_redraw(key);
                 }
+
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::Ime(event) => {
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
+
                 if popup_owner_id
                     .is_some_and(|window_id| self.forward_ime_to_popup(window_id, event.clone()))
                 {
                     self.sync_windows(event_loop)?;
                     return Ok(());
                 }
+
                 if content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
@@ -497,14 +539,17 @@ impl<A: Application> Runner<A> {
                     if let Some(window) = self.windows.get_mut(&key) {
                         window.reset_caret_blink();
                     }
+
                     self.request_window_redraw(key);
                 }
+
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::SurfaceResized(size) => {
                 if let Some(window) = self.windows.get_mut(&key) {
                     window.resize_render_targets(size.width, size.height)?;
                 }
+
                 let scale_factor = self
                     .windows
                     .get(&key)
@@ -525,6 +570,7 @@ impl<A: Application> Runner<A> {
                 if let Some(window) = self.windows.get_mut(&key) {
                     window.scale_factor = scale_factor;
                 }
+
                 if let Some(window) = self.windows.get(&key) {
                     content_dispatch::scale_factor_changed(
                         &mut self.app,
@@ -536,6 +582,7 @@ impl<A: Application> Runner<A> {
                         scale_factor,
                     );
                 }
+
                 self.sync_ime_cursor_area_for(key);
                 self.sync_cursor_icon_for(key);
                 self.request_window_redraw(key);
@@ -543,6 +590,7 @@ impl<A: Application> Runner<A> {
             WindowEvent::Occluded(occluded) => {
                 if let Some(window) = self.windows.get_mut(&key) {
                     window.occluded = occluded;
+
                     if !occluded {
                         window.request_redraw();
                     }

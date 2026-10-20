@@ -43,6 +43,7 @@ impl MainWindow {
                 )
             })
         };
+
         let window_size = self.recommended_window_size_for_layout(&mut layout);
         self.shared_layout.replace(layout, window_size);
         self.config.update(|config| {
@@ -79,6 +80,7 @@ impl MainWindow {
                 )
             })
         };
+
         match result {
             Ok(Some(mut layout)) => {
                 self.load_run_auto_splitter_state();
@@ -124,6 +126,7 @@ impl MainWindow {
             self.config
                 .update(|config| config.open_layout(Some(&mut timer), &path))
         };
+
         match result {
             Ok(mut layout) => {
                 let window_size = self.recommended_window_size_for_layout(&mut layout);
@@ -156,6 +159,7 @@ impl MainWindow {
                 .expect("timer lock should not be poisoned");
             self.config.update(|config| config.save_splits(&mut timer))
         };
+
         match result {
             Ok(()) => Ok(true),
             Err(error) => Err(FileActionError::new(
@@ -187,6 +191,7 @@ impl MainWindow {
             self.config
                 .update(|config| config.save_splits_as(&mut timer, path))
         };
+
         match result {
             Ok(()) => Ok(true),
             Err(error) => Err(FileActionError::new(
@@ -207,6 +212,7 @@ impl MainWindow {
                 self.shared_layout.window_size(),
             )
         });
+
         match result {
             Ok(()) => {
                 self.shared_layout.mark_as_saved();
@@ -242,6 +248,7 @@ impl MainWindow {
                 config.save_layout_as(&mut timer, settings, self.shared_layout.window_size(), path)
             })
         };
+
         match result {
             Ok(()) => {
                 self.shared_layout.mark_as_saved();

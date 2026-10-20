@@ -11,6 +11,7 @@ use crate::platform::input::{control, macos};
 #[test]
 fn context_menu_bindings_are_platform_owned_and_require_exact_modifiers() {
     use winit::keyboard::{Key, NamedKey};
+
     for bits in 0..16 {
         let modifiers = [
             ModifiersState::SHIFT,
@@ -22,6 +23,7 @@ fn context_menu_bindings_are_platform_owned_and_require_exact_modifiers() {
         .enumerate()
         .filter(|(index, _)| bits & (1 << index) != 0)
         .fold(ModifiersState::empty(), |flags, (_, flag)| flags | flag);
+
         for named in [NamedKey::ContextMenu, NamedKey::F10, NamedKey::Enter] {
             let key = Key::Named(named);
             let menu = named == NamedKey::ContextMenu && modifiers.is_empty();
@@ -40,6 +42,7 @@ fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
         event::{ElementState, KeyEvent},
         keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
     };
+
     let mut event = KeyEvent {
         physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
         logical_key: Key::Named(NamedKey::ContextMenu),
@@ -50,6 +53,7 @@ fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
         state: ElementState::Pressed,
         repeat: false,
     };
+
     for named in [NamedKey::ContextMenu, NamedKey::F10] {
         event.logical_key = Key::Named(named);
         let modifiers = if named == NamedKey::F10 {
@@ -57,8 +61,10 @@ fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
         } else {
             ModifiersState::empty()
         };
+
         for state in [ElementState::Pressed, ElementState::Released] {
             event.state = state;
+
             for repeat in [false, true] {
                 event.repeat = repeat;
                 let windows = !repeat
@@ -68,6 +74,7 @@ fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
                         } else {
                             ElementState::Pressed
                         };
+
                 let linux = !repeat && state == ElementState::Pressed;
                 let macos = linux && named == NamedKey::ContextMenu;
                 assert_eq!(
@@ -86,6 +93,7 @@ fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
                 } else {
                     linux
                 };
+
                 assert_eq!(super::context_menu_requested(&event, modifiers), selected);
             }
         }
@@ -103,12 +111,15 @@ fn primary_modifier_mapping_preserves_all_flag_combinations() {
                 ModifiersState::SHIFT | ModifiersState::ALT,
             ] {
                 let mut modifiers = extras;
+
                 if control_active {
                     modifiers.insert(ModifiersState::CONTROL);
                 }
+
                 if meta_active {
                     modifiers.insert(ModifiersState::META);
                 }
+
                 assert_eq!(control::command_modifier_active(modifiers), control_active);
                 assert_eq!(macos::command_modifier_active(modifiers), meta_active);
                 let expected = if cfg!(target_os = "macos") {
@@ -116,6 +127,7 @@ fn primary_modifier_mapping_preserves_all_flag_combinations() {
                 } else {
                     control_active
                 };
+
                 assert_eq!(crate::command_modifier_active(modifiers), expected);
             }
         }

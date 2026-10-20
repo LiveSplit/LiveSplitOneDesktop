@@ -31,6 +31,7 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
     const VIEWPORT_WIDTH: f32 = 520.0;
     const VIEWPORT_HEIGHT: f32 = 2000.0;
     let fonts = FontContext::new(FontMgr::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         let mut window = SettingsWindow::new(
             HotkeyConfig::default(),
@@ -65,6 +66,7 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
             .accessibility_tree(title, &fonts, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
             .expect("the in-memory settings tree lays out using embedded fonts")
             .into_parts();
+
         for label in [
             Label::Language,
             Label::Theme,
@@ -80,6 +82,7 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
                     .any(|(_, node)| node.label() == Some(resolve(label, lang)))
             );
         }
+
         match window
             .handle_action(SettingsWindowAction::ConfirmClose(lang))
             .message
@@ -123,6 +126,7 @@ fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state
     assert!(window.sync_language_preview());
     assert_eq!(window.general_language.items(), original_choices);
     assert_eq!(locale(window.effective_language()), locale(resolved));
+
     match window
         .handle_action(SettingsWindowAction::ConfirmClose(resolved))
         .message
@@ -132,6 +136,7 @@ fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state
         }
         _ => panic!("an explicit matching language remains explicit in the Apply command"),
     }
+
     assert!(matches!(
         window
             .handle_action(SettingsWindowAction::CancelClose(resolved))
@@ -215,6 +220,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
         target_node: *link_id,
         data: None,
     };
+
     assert!(matches!(
         window
             .root
@@ -230,6 +236,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
     else {
         panic!("settings were not applied");
     };
+
     assert_eq!(the_run.upload_key, key);
     assert!(!the_run.live_tracking);
     assert!(the_run.stats_uploading);
@@ -297,9 +304,11 @@ fn renderer_preference_is_applied_only_on_confirmation() {
 #[test]
 fn restart_hint_tracks_startup_choice_across_reopening_and_rebuilding() {
     let fonts = FontContext::new(FontMgr::new());
+
     for startup in [false, true] {
         for saved in [false, true] {
             let mut window = window(saved).with_startup_hardware_acceleration(startup);
+
             for selected in [saved, !startup, startup] {
                 window.general_hardware_acceleration.set(selected);
                 window.apply_control_updates(true, None);
@@ -309,6 +318,7 @@ fn restart_hint_tracks_startup_choice_across_reopening_and_rebuilding() {
                     if rebuild {
                         window.rebuild_root();
                     }
+
                     let (tree, _) = window
                         .accessibility_tree("Settings", &fonts, 520.0, 1000.0)
                         .unwrap()
@@ -337,9 +347,11 @@ fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
         node.role() == Role::Switch && node.label() == Some("Use Hardware Acceleration")
     });
     assert_eq!(switch.is_some(), cfg!(target_os = "windows"));
+
     if let Some(switch) = switch {
         assert_eq!(switch.toggled(), Some(Toggled::False));
     }
+
     assert!(
         !tree
             .nodes

@@ -76,6 +76,7 @@ impl LiveSplitOne {
             || self.settings_window.is_some()
             || self.about_window.is_some()
             || !self.dialogs.is_empty();
+
         if let Some(window) = self.main_window.as_mut() {
             window.set_always_on_top_suspended(suspend_topmost);
         }
@@ -129,6 +130,7 @@ impl LiveSplitOne {
         if !self.has_window(key) {
             return;
         }
+
         self.remove_window_tree(key, false);
         self.sync_main_window_dialog_state();
     }
@@ -139,6 +141,7 @@ impl LiveSplitOne {
     fn remove_window_tree(&mut self, key: WindowKey, apply_layout: bool) {
         let direct_owner = self.window_owner.get(&key).copied();
         let owned_windows = self.owned_windows.remove(&key).unwrap_or_default();
+
         for child_key in owned_windows {
             self.remove_window_tree(child_key, false);
         }
@@ -148,6 +151,7 @@ impl LiveSplitOne {
                 children.retain(|child| *child != key);
                 children.is_empty()
             });
+
             if remove_owner_entry {
                 self.owned_windows.remove(&owner);
             }
@@ -156,15 +160,19 @@ impl LiveSplitOne {
         match key {
             MAIN_WINDOW_KEY => {
                 self.main_window = None;
+
                 if self.splits_editor.is_some() {
                     self.remove_window_tree(SPLITS_EDITOR_WINDOW_KEY, false);
                 }
+
                 if self.layout_editor.is_some() {
                     self.remove_window_tree(LAYOUT_EDITOR_WINDOW_KEY, false);
                 }
+
                 if self.settings_window.is_some() {
                     self.remove_window_tree(SETTINGS_WINDOW_KEY, false);
                 }
+
                 if self.about_window.is_some() {
                     self.remove_window_tree(ABOUT_WINDOW_KEY, false);
                 }
@@ -172,12 +180,14 @@ impl LiveSplitOne {
             SPLITS_EDITOR_WINDOW_KEY => {
                 self.sum_of_best_cleaning = None;
                 self.splits_editor = None;
+
                 if let Some(main) = &mut self.main_window {
                     main.resume_auto_splitter_load();
                 }
             }
             LAYOUT_EDITOR_WINDOW_KEY => {
                 self.layout_editor = None;
+
                 if apply_layout {
                     self.shared_layout.close_editor_and_commit();
                 } else {
@@ -193,6 +203,7 @@ impl LiveSplitOne {
             }
             _ => {
                 self.dialogs.remove(&key);
+
                 if direct_owner == Some(SPLITS_EDITOR_WINDOW_KEY)
                     && self.sum_of_best_cleaning.is_some()
                 {

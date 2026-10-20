@@ -23,12 +23,15 @@ fn gdi_objects() -> GuiResult<u32> {
     unsafe {
         SetLastError(ERROR_SUCCESS);
         let count = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+
         if count == 0 {
             let error = GetLastError();
+
             if error != ERROR_SUCCESS {
                 return Err(io::Error::from_raw_os_error(error as i32).into());
             }
         }
+
         Ok(count)
     }
 }
@@ -39,6 +42,7 @@ fn flush_gdi() -> GuiResult<()> {
     if unsafe { GdiFlush() } == 0 {
         return Err(io::Error::other("test GdiFlush failed").into());
     }
+
     Ok(())
 }
 

@@ -77,6 +77,7 @@ pub(crate) fn assert_frame_pacing(
         // acquires a synthetic deadline in the first place.
         assert_eq!(state.animation_deadline(true, Instant::now()), None);
         let timeout = Instant::now() + Duration::from_secs(2);
+
         while !state.begin_redraw().unwrap() {
             assert!(Instant::now() < timeout, "window frame admission stalled");
             thread::sleep(Duration::from_millis(1));
@@ -154,6 +155,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
             self.runner.resumed(event_loop);
         }
+
         fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
             self.runner.can_create_surfaces(event_loop);
             let owner = &self
@@ -185,12 +187,14 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             use windows_sys::Win32::UI::WindowsAndMessaging::{
                 GWL_STYLE, GetWindowLongPtrW, WS_CAPTION, WS_SYSMENU,
             };
+
             let dialog_style = unsafe { GetWindowLongPtrW(dialog_hwnd, GWL_STYLE) } as u32;
             assert_eq!(
                 dialog_style & (WS_CAPTION | WS_SYSMENU),
                 WS_CAPTION | WS_SYSMENU,
                 "ordinary owned dialog lost its title bar"
             );
+
             for (parent_position, parent_size, child_position, child_size) in [
                 (
                     owner_position.x,
@@ -213,12 +217,14 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     "owned dialog is not centered on its owner"
                 );
             }
+
             drop(dialog);
             let origin = crate::window_surface_screen_position(owner.as_ref());
             let is_dropdown = self.runner.app.dropdown.is_some();
             let offset = LogicalPosition::new(5.0, if is_dropdown { 35.0 } else { 5.0 })
                 .to_physical::<i32>(owner.scale_factor());
             let expected_position = PhysicalPosition::new(origin.x + offset.x, origin.y + offset.y);
+
             if let Some(dropdown) = self.runner.app.dropdown.as_mut() {
                 use crate::widgets::{DropdownWidget, Widget, WidgetEvent};
                 <DropdownWidget as Widget<()>>::layout(
@@ -233,6 +239,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                         position: Point::new(10.0, 10.0),
                     },
                 );
+
                 for state in [ElementState::Pressed, ElementState::Released] {
                     <DropdownWidget as Widget<()>>::handle_event(
                         dropdown,
@@ -254,6 +261,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     &self.runner.popup_commands.producer(),
                 ));
             }
+
             self.runner.sync_popup(event_loop).unwrap();
             let popup = &self.runner.popups.entries()[0];
             let actual_position =
@@ -273,6 +281,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             );
             assert!(popup.window_state.redraw_pending.get());
         }
+
         fn window_event(
             &mut self,
             event_loop: &dyn ActiveEventLoop,
@@ -281,11 +290,14 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         ) {
             self.runner.window_event(event_loop, id, event);
         }
+
         fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
             self.runner.proxy_wake_up(event_loop);
         }
+
         fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
             self.runner.about_to_wait(event_loop);
+
             if self.rendered.get() {
                 if self.runner.app.dropdown.is_none() {
                     event_loop.exit();
@@ -305,19 +317,24 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     self.dismissed.set(true);
                     event_loop.exit();
                 }
+
                 if self.started.elapsed() > Duration::from_secs(1) {
                     event_loop.exit();
                 }
+
                 return;
             }
+
             self.rendered.set(self.runner.popups.iter().any(|popup| {
                 popup.window_state.frame_clock.last_presented_at().is_some()
                     && popup.window_state.window.is_visible() == Some(true)
             }));
+
             if self.rendered.get() {
                 use windows_sys::Win32::UI::WindowsAndMessaging::{
                     GWL_STYLE, GetWindowLongPtrW, WS_CAPTION,
                 };
+
                 let hwnd =
                     window_hwnd(self.runner.popups.entries()[0].window_state.window.as_ref())
                         .unwrap();
@@ -326,6 +343,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     0,
                     "showing the popup restored a native caption"
                 );
+
                 if !self.runner.popups.entries()[0]
                     .window_state
                     .presenter
@@ -336,6 +354,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     );
                 }
             }
+
             if (self.rendered.get() && self.runner.app.dropdown.is_none())
                 || self.started.elapsed() > Duration::from_secs(1)
             {
@@ -343,6 +362,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             }
         }
     }
+
     let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
     let proxy = event_loop.create_proxy();
     let watchdog = thread::spawn(move || {
@@ -386,6 +406,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         rendered: rendered.clone(),
         hardware_acceleration,
     };
+
     event_loop.run_app(harness).unwrap();
     watchdog.join().unwrap();
     assert!(
@@ -403,6 +424,7 @@ fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
         Graphics::Gdi::{GetDC, GetPixel, ReleaseDC},
         UI::WindowsAndMessaging::{SendMessageW, WM_NCACTIVATE, WM_NCPAINT},
     };
+
     let hwnd = window_hwnd(window).unwrap();
     let size = window.surface_size();
     let sample = || unsafe {
@@ -426,6 +448,7 @@ fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
     unsafe {
         SendMessageW(hwnd, WM_NCPAINT, 1, 0);
     }
+
     assert_eq!(
         before,
         sample(),
@@ -440,6 +463,7 @@ fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
     unsafe {
         SendMessageW(hwnd, WM_NCACTIVATE, 1, 0);
     }
+
     assert_eq!(before, sample(), "activation overwrote popup content");
 }
 
@@ -452,18 +476,23 @@ struct MenuApp {
 impl Application for MenuApp {
     type Command = ();
     type Content<'a> = &'a mut Self;
+
     fn content(&self, _key: WindowKey) -> Option<&dyn crate::WindowPresentation> {
         Some(self)
     }
+
     fn content_mut(&mut self, _key: WindowKey) -> Option<Self::Content<'_>> {
         Some(self)
     }
+
     fn apply_window_update(&mut self, update: WidgetUpdate<()>) -> bool {
         update.needs_redraw
     }
+
     fn hardware_acceleration(&self) -> bool {
         false
     }
+
     fn windows(&self) -> Vec<WindowDefinition> {
         vec![WindowDefinition::new(
             WindowKey::new(1),
@@ -476,13 +505,17 @@ impl Application for MenuApp {
     fn take_global_redraw_request(&mut self) -> bool {
         false
     }
+
     fn on_window_opened(&mut self, _key: WindowKey, _window: &dyn Window) -> GuiResult<()> {
         Ok(())
     }
+
     fn on_window_close_requested(&mut self, _key: WindowKey) -> bool {
         false
     }
+
     fn on_window_closed(&mut self, _key: WindowKey) {}
+
     fn on_system_theme_changed(&mut self, _theme: Option<Theme>) {}
 }
 
@@ -493,6 +526,7 @@ impl crate::WindowPresentation for MenuApp {
             deadline: None,
         }
     }
+
     fn render(
         &mut self,
         canvas: &skia_safe::Canvas,
@@ -505,9 +539,11 @@ impl crate::WindowPresentation for MenuApp {
         canvas.clear(Color::WHITE);
         Ok(None)
     }
+
     fn ime_allowed(&self) -> bool {
         false
     }
+
     fn ime_cursor_area(&self) -> Option<crate::ImeCursorArea> {
         None
     }
@@ -515,23 +551,28 @@ impl crate::WindowPresentation for MenuApp {
 
 impl crate::WindowContent for MenuApp {
     type Command = ();
+
     fn handle_event(&mut self, event: WidgetsWidgetEvent<'_>) -> WidgetUpdate<()> {
         let WidgetsWidgetEvent::Focused(focused) = event else {
             return WidgetUpdate::none();
         };
+
         let changed = self.dropdown.as_mut().is_some_and(|dropdown| {
             let update = <WidgetsDropdownWidget as WidgetsWidget<()>>::handle_event(
                 dropdown,
                 WidgetsWidgetEvent::Focused(focused),
             );
+
             if !focused {
                 // Containers clear their focused child as part of native blur.
                 <WidgetsDropdownWidget as WidgetsWidget<()>>::clear_focus(dropdown);
             }
+
             update.needs_redraw
         });
         WidgetUpdate::redraw_if(changed)
     }
+
     fn handle_accessibility_action(
         &mut self,
         _path: &[usize],
@@ -575,6 +616,7 @@ fn replaced_widgets_accept_stationary_clicks() {
                 caret_visible: false,
                 pointer_position: pointer,
             };
+
             let click = |root: &mut dyn Widget<Action>| {
                 assert!(
                     root.handle_event(WidgetEvent::MouseInput {
@@ -594,11 +636,13 @@ fn replaced_widgets_accept_stationary_clicks() {
                 })
                 .message
             };
+
             let slot = WidgetSlotHandle::new(ButtonWidget::with_style(
                 Action(0),
                 Appearance::Dark.button_style(),
             ));
             let mut root = Column::new().push(WidgetSlot::new(slot.clone()));
+
             for action in 0..4 {
                 slot.set_child(ButtonWidget::with_style(
                     Action(action),
@@ -654,8 +698,10 @@ fn replaced_widgets_accept_stationary_clicks() {
             self.complete.set(true);
             event_loop.exit();
         }
+
         fn window_event(&mut self, _: &dyn ActiveEventLoop, _: WindowId, _: WindowEvent) {}
     }
+
     let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
     // Winit 0.31 owns the handler and creates windows in can_create_surfaces.
     // Keep completion outside the handler so returning before the assertions
@@ -664,6 +710,7 @@ fn replaced_widgets_accept_stationary_clicks() {
     let harness = Harness {
         complete: complete.clone(),
     };
+
     event_loop.run_app(harness).unwrap();
     assert!(complete.get());
 }
@@ -705,8 +752,10 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         fn resumed(&mut self, el: &dyn ActiveEventLoop) {
             self.runner.resumed(el);
         }
+
         fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
             self.runner.can_create_surfaces(el);
+
             if self.submenu {
                 let owner = &self
                     .runner
@@ -734,15 +783,19 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                 self.runner.sync_popup(el).unwrap();
             }
         }
+
         fn window_event(&mut self, el: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
             self.runner.window_event(el, id, event);
         }
+
         fn proxy_wake_up(&mut self, el: &dyn ActiveEventLoop) {
             self.runner.proxy_wake_up(el);
+
             if self.finished.load(Ordering::Acquire) {
                 el.exit();
                 return;
             }
+
             if self.submenu && !self.runner.popups.is_empty() {
                 if let Some(child) = self.runner.popups.entries().get(1) {
                     if let Some(previous) = self.child.get() {
@@ -752,8 +805,10 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                             "pointer movement replaced the submenu"
                         );
                     }
+
                     self.child.set(Some(child.id()));
                 }
+
                 let hwnd =
                     window_hwnd(self.runner.popups.entries()[0].window_state.window.as_ref())
                         .unwrap();
@@ -764,9 +819,11 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                 // it returns focus to the parent, potentially after the second
                 // child's open request has already been recorded.
                 let y = if self.movements.get() == 1 { 20 } else { 52 };
+
                 if self.movements.get() == 2 {
                     self.child.set(None);
                 }
+
                 if self.movements.get() == 6 {
                     // The compositor can dismiss a child without dismissing
                     // its owner (including Wayland popup_done). The same row
@@ -782,10 +839,12 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                 }
             }
         }
+
         fn about_to_wait(&mut self, el: &dyn ActiveEventLoop) {
             self.runner.about_to_wait(el);
         }
     }
+
     let el = EventLoop::builder().with_any_thread(true).build().unwrap();
     let proxy = el.create_proxy();
     let finished = Arc::new(AtomicBool::new(false));
@@ -799,6 +858,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                 proxy.wake_up();
             }
         }
+
         worker_finished.store(true, Ordering::Release);
         proxy.wake_up();
     });
@@ -832,6 +892,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
     })
     .unwrap();
     worker.join().unwrap();
+
     if submenu {
         assert!(child.get().is_some() && movements.get() >= 10);
     } else {

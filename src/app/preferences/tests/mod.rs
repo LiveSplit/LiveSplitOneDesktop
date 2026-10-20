@@ -140,12 +140,14 @@ fn native_definitions_follow_preview_and_restore_for_existing_and_new_dialogs() 
 fn native_automatic_theme_follows_os_instead_of_resolved_paint_appearance() {
     let mut app = application(Config::default());
     let dialog = add_dialog(&mut app);
+
     for (preference, expected) in [
         (ThemePreference::Automatic, None),
         (ThemePreference::Dark, Some(Theme::Dark)),
         (ThemePreference::Light, Some(Theme::Light)),
     ] {
         app.ui_state.set_preferences(None, preference);
+
         for system_theme in [None, Some(Theme::Dark), Some(Theme::Light)] {
             app.ui_state.sync_system_theme(system_theme);
             assert_eq!(native_themes(&app), [(dialog, expected)]);
@@ -190,6 +192,7 @@ fn menu_labels_follow_all_language_previews_and_restore_for_existing_and_new_rea
     );
     let existing_reader = state.text_input_menu_labels.clone();
     let original = existing_reader.snapshot();
+
     for &lang in SUPPORTED_LANGUAGES {
         state.set_preferences(Some(lang), ThemePreference::Dark);
         let expected = text_input_context_menu_labels(lang);
@@ -261,9 +264,11 @@ fn prompt_language_follows_live_previews_and_restores_the_saved_selection() {
         &config,
         localization::AutomaticLanguage::new(|| Lang::English),
     );
+
     for &lang in SUPPORTED_LANGUAGES {
         state.set_preferences(Some(lang), ThemePreference::Dark);
         assert_eq!(locale(state.effective_language()), locale(lang));
+
         for label in [
             Label::AddVariable,
             Label::ApplyHotkeysFailedTitle,
@@ -333,6 +338,7 @@ fn run_with_cleaning_candidates() -> livesplit_core::Run {
     const BEST_SEGMENT_SECONDS: f64 = 10.0;
     const CANDIDATE_ATTEMPTS: [(i32, f64); 2] = [(1, 5.0), (2, 6.0)];
     let mut run = Run::new();
+
     for name in ["A", "B"] {
         let mut segment = Segment::new(name);
         segment.set_best_segment_time(
@@ -340,6 +346,7 @@ fn run_with_cleaning_candidates() -> livesplit_core::Run {
         );
         run.push_segment(segment);
     }
+
     for (attempt, seconds) in CANDIDATE_ATTEMPTS {
         run.segment_mut(0)
             .segment_history_mut()
@@ -363,6 +370,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
 
     let run = run_with_cleaning_candidates();
     let fonts = FontContext::new(FontMgr::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         let mut app = application(Config::default());
         open_editor(&mut app, run.clone());
@@ -379,6 +387,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
         } else {
             Lang::German
         };
+
         app.ui_state
             .set_preferences(Some(initial), ThemePreference::Dark);
         app.advance_sum_of_best_cleaning(None);
@@ -442,6 +451,7 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
     use livesplit_gui::{FontContext, skia_safe::FontMgr};
 
     let fonts = FontContext::new(FontMgr::new());
+
     for response in [Some(Label::No), Some(Label::Cancel), None] {
         let mut app = application(Config::default());
         app.ui_state
@@ -468,11 +478,13 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
             Some(&SPLITS_EDITOR_WINDOW_KEY)
         );
         app.global_redraw_requested = false;
+
         if let Some(response) = response {
             window_commands::activate(&mut app, &fonts, second, response);
         } else {
             assert!(app.on_window_close_requested(second));
         }
+
         assert!(app.dialogs.is_empty());
         assert!(app.sum_of_best_cleaning.is_none());
         assert!(!app.global_redraw_requested);
@@ -499,6 +511,7 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
     use livesplit_gui::{FontContext, skia_safe::FontMgr};
 
     let fonts = FontContext::new(FontMgr::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         let mut app = application(Config::default());
         app.ui_state

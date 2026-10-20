@@ -5,6 +5,7 @@
 //! concrete windows own errors. No native pointer or child handle is retained.
 
 use std::{io, process, ptr};
+
 pub fn open_catalog_link(url: &str) -> io::Result<()> {
     use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
     let url: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
@@ -21,6 +22,7 @@ pub fn open_catalog_link(url: &str) -> io::Result<()> {
             SW_SHOWNORMAL,
         )
     } as isize;
+
     if result > 32 {
         Ok(())
     } else {

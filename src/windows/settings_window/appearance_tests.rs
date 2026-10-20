@@ -81,6 +81,7 @@ pub fn assert_changed_only_within(before: &[u8], after: &[u8], bounds: Accesskit
     assert_eq!(before.len(), ROW_BYTES * HEIGHT as usize);
     assert_eq!(after.len(), before.len());
     assert!(before != after, "the live key must receive both palettes");
+
     for (index, (old, new)) in before
         .as_chunks::<PIXEL_BYTES>()
         .0
@@ -146,6 +147,7 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
             &PopupCommandQueue::new().producer(),
         )
     };
+
     let mut retained = build(owner.get());
     let mut independent = build(other.get());
     let (geometry, dark) = paint(&mut retained, &fonts);
@@ -153,6 +155,7 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
     assert_table_palette(&dark, Appearance::Dark);
     assert_table_palette(&light, Appearance::Light);
     assert!(dark != light);
+
     for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
         owner.set(appearance);
         assert!(paint(&mut retained, &fonts).1 == dark);
@@ -183,6 +186,7 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
         assert!(always_on_top.get());
         assert!(!save_on_reset.get());
     }
+
     drop(owner);
     assert!(paint(&mut retained, &fonts).1 == dark);
     // Checkbox changes start an animation. Keep that interaction separate from
@@ -213,6 +217,7 @@ fn section_headings_capture_styles_without_changing_labels_or_geometry() {
             &PopupCommandQueue::new().producer(),
         )
     };
+
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut retained = build(owner.get());
     let (geometry, dark) = paint(&mut retained, &fonts);
@@ -225,12 +230,14 @@ fn section_headings_capture_styles_without_changing_labels_or_geometry() {
         (current.width, current.height),
         (geometry.width, geometry.height)
     );
+
     for panel in [&retained, &fresh] {
         let mut builder =
             AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
         let mut nodes = Vec::new();
         panel.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
         let tree = builder.finish(nodes).into_parts().0;
+
         for label in [
             Label::GeneralHeading,
             Label::HotkeysHeading,
@@ -246,6 +253,7 @@ fn section_headings_capture_styles_without_changing_labels_or_geometry() {
             );
         }
     }
+
     owner.set(Appearance::Dark);
     let mut restored = build(owner.get());
     assert!(paint(&mut restored, &fonts).1 == dark);

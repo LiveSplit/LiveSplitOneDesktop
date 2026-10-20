@@ -154,6 +154,7 @@ impl SettingsWindow {
             modifiers: ModifiersState::default(),
             appearance: theme.appearance,
         };
+
         window.rebuild_root();
         window
     }
@@ -241,6 +242,7 @@ impl SettingsWindow {
 
     fn sync_theme_preview(&mut self) -> Option<ThemePreference> {
         let selected = theme_dropdown_value(self.general_theme.selected_index());
+
         if self.preview_theme == selected {
             return None;
         }
@@ -487,6 +489,7 @@ impl WindowWidget for SettingsWindow {
             WidgetEvent::ModifiersChanged(modifiers) => {
                 self.modifiers = *modifiers;
             }
+
             WidgetEvent::KeyboardInput(key_event)
                 if self
                     .setting_bindings
@@ -504,6 +507,7 @@ impl WindowWidget for SettingsWindow {
 
         let event_can_change_controls = Self::event_can_change_controls(&event);
         let update = self.root.handle_event(event);
+
         if let Some(action) = update.message {
             return self.handle_action(action);
         }
@@ -524,6 +528,7 @@ impl WindowWidget for SettingsWindow {
         request: &ActionRequest,
     ) -> WidgetUpdate<SettingsWindowCommand> {
         let update = self.root.handle_accessibility_action(path, request);
+
         if let Some(action) = update.message {
             return self.handle_action(action);
         }

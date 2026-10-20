@@ -105,8 +105,10 @@ impl Splits {
             for paths in categories.values_mut() {
                 paths.remove(current);
             }
+
             categories.retain(|_, paths| !paths.is_empty());
         }
+
         self.history.retain(|_, categories| !categories.is_empty());
     }
 
@@ -137,6 +139,7 @@ impl Splits {
         if let Some(timing_method) = state.timing_method {
             timer.set_current_timing_method(timing_method);
         }
+
         if let Some(comparison) = &state.comparison {
             let _ = timer.set_current_comparison(comparison.as_str());
         }
@@ -218,6 +221,7 @@ impl Config {
 
     pub fn set_main_window_size(&mut self, size: LogicalSize<f64>) -> bool {
         let next_size = WindowSize::new(size.width, size.height);
+
         if self.general.window_size == Some(next_size) {
             return false;
         }
@@ -423,6 +427,7 @@ impl Config {
             settings.write_json(&mut buffer)?;
             fs::write(path, buffer)?;
         }
+
         self.general.window_size = Some(WindowSize::new(window_size.width, window_size.height));
         self.save_config();
 
@@ -452,6 +457,7 @@ impl Config {
         let Some(state) = self.splits.current_state_mut() else {
             return false;
         };
+
         if state.comparison.as_deref() == Some(comparison.as_str()) {
             return false;
         }
@@ -464,6 +470,7 @@ impl Config {
         let Some(state) = self.splits.current_state_mut() else {
             return false;
         };
+
         if state.timing_method == Some(timing_method) {
             return false;
         }
@@ -533,9 +540,11 @@ impl Config {
 
     fn parse_layout_with_path(path: &Path) -> ConfigResult<(Layout, bool)> {
         let file = fs::read_to_string(path)?;
+
         if let Ok(settings) = LayoutSettings::from_json(Cursor::new(&file)) {
             return Ok((Layout::from_settings(settings), true));
         }
+
         layout::parser::parse(&file)
             .map(|layout| (layout, false))
             .map_err(Into::into)
@@ -617,6 +626,7 @@ mod tests {
             assert_eq!(actual, expected);
             assert_eq!(config.general.lang, saved_selection);
         }
+
         Ok(())
     }
 

@@ -225,6 +225,7 @@ impl PopupWindow {
                 menu.child_source_id = None;
                 menu.open_submenu_index = None;
             }
+
             if menu
                 .tooltip_source_id
                 .as_ref()
@@ -283,6 +284,7 @@ impl PopupWindow {
             } => OwnerInput::MousePress,
             _ => return PopupUpdate::none(),
         };
+
         self.focus.handle_owner_input(input)
     }
 

@@ -51,6 +51,7 @@ impl ResetRequestCompletion {
             && state.result.is_none()
         {
             state.result = Some(result);
+
             if let Some(waker) = state.waker.take() {
                 waker.wake();
             }
@@ -66,6 +67,7 @@ impl Future for ResetRequestCompletion {
             .0
             .lock()
             .expect("reset completion lock should not be poisoned");
+
         if let Some(result) = state.result.take() {
             Poll::Ready(result)
         } else {
@@ -108,6 +110,7 @@ impl PendingMainWindowCommandQueue {
             eprintln!("Main-window command queue already has a runtime wake target");
             return;
         }
+
         let needs_wake = match self.0.commands.lock() {
             Ok(commands) => !commands.is_empty(),
             Err(error) => {
@@ -130,6 +133,7 @@ impl PendingMainWindowCommandQueue {
             Ok(mut commands) => commands.push(command),
             Err(error) => eprintln!("Failed to queue a main-window command: {error}"),
         }
+
         if let Some(wake) = self.0.wake.get() {
             wake.wake();
         }
@@ -209,11 +213,13 @@ impl MainWindowCommandSink {
         } else {
             let mut timer = self.timer.write().unwrap();
             let result = action(&mut timer);
+
             if let Ok(event) = result {
                 self.the_run.handle_event(event, &timer);
             }
             result
         };
+
         ready(result)
     }
 
@@ -228,6 +234,7 @@ impl MainWindowCommandSink {
             self.pending_commands.push(command);
             Ok(event)
         };
+
         ready(result)
     }
 }
@@ -247,6 +254,7 @@ impl CommandSink for MainWindowCommandSink {
 
     fn reset(&self, save_attempt: Option<bool>) -> impl Future<Output = event::Result> + 'static {
         let completion = ResetRequestCompletion::default();
+
         if self.is_blocked() {
             completion.complete(Err(event::Error::Busy));
         } else {

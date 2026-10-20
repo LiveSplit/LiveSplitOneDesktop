@@ -30,8 +30,10 @@ fn windows_focus_updates_registration_and_context_menu_suppression() {
     assert!(!initially_suppressed);
 
     let modes = RefCell::new(Vec::new());
+
     for focused in [true, true, false, false] {
         focus.set_focus(focused, |mode| modes.borrow_mut().push(mode.active));
+
         for opened in [false, true] {
             for previous in [false, true] {
                 let mut suppression = previous;
@@ -40,6 +42,7 @@ fn windows_focus_updates_registration_and_context_menu_suppression() {
             }
         }
     }
+
     assert_eq!(modes.into_inner(), [false, false, true, true]);
 
     // A registration/lock panic happens after the cached focus write.
@@ -88,10 +91,12 @@ fn windows_lookup_queries_activation_before_resolving() {
 #[test]
 fn portable_policy_skips_registration_activation_and_resolution() {
     let mut focus = portable::HotkeyFocus::new();
+
     for focused in [false, true] {
         focus.set_focus(focused, |_| {
             panic!("portable focus must not register hotkeys")
         });
+
         for opened in [false, true] {
             for previous in [false, true] {
                 let mut suppression = previous;
@@ -101,6 +106,7 @@ fn portable_policy_skips_registration_activation_and_resolution() {
             }
         }
     }
+
     assert_eq!(
         portable::focused_hotkey(
             || panic!("portable lookup must not query activation"),
@@ -114,8 +120,10 @@ fn portable_policy_skips_registration_activation_and_resolution() {
 fn selected_bindings_preserve_focus_and_menu_policy() {
     let mut focus = HotkeyFocus::new();
     let modes = RefCell::new(Vec::new());
+
     for focused in [true, false] {
         focus.set_focus(focused, |mode| modes.borrow_mut().push(mode.active));
+
         for opened in [false, true] {
             for previous in [false, true] {
                 let mut suppression = previous;
@@ -135,6 +143,7 @@ fn selected_bindings_preserve_focus_and_menu_policy() {
             }
         }
     }
+
     assert_eq!(
         modes.into_inner(),
         if cfg!(target_os = "windows") {
@@ -154,6 +163,7 @@ fn selected_bindings_preserve_focus_and_menu_policy() {
             Some(shortcut())
         },
     );
+
     if cfg!(target_os = "windows") {
         assert_eq!(result, Some(shortcut()));
         assert_eq!(queries.into_inner(), [Query::Activation, Query::Resolution]);

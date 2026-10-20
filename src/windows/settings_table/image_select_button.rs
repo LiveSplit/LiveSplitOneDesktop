@@ -42,9 +42,11 @@ impl ImageSelectButtonHandle {
     fn set_selected_image(&self, image: SettingsImage) -> bool {
         let mut state = self.0.borrow_mut();
         let next_id = *image.id();
+
         if state.image_id == next_id && state.selected_image.is_none() {
             return false;
         }
+
         state.image_id = next_id;
         state.selected_image = Some(image);
         true
@@ -140,6 +142,7 @@ impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
                 self.cursor_position = Point::new(-1.0, -1.0);
                 WidgetUpdate::redraw_if(was_hovered)
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
@@ -149,6 +152,7 @@ impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
                 if let Some(position) = position {
                     self.cursor_position = position;
                 }
+
                 if !self.contains_cursor() {
                     return WidgetUpdate::none();
                 }

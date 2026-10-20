@@ -26,6 +26,7 @@ fn save(step: WorkflowStep, target: SaveTarget) -> WorkflowSave {
     let WorkflowStep::Save(save) = step else {
         panic!("the affirmative save response must issue a save effect");
     };
+
     assert_eq!(save.target(), target);
     save
 }
@@ -56,6 +57,7 @@ fn exit_saves_both_files_before_reset_and_retains_the_update_times_choice() {
         let WorkflowStep::Reset(reset) = save_layout.complete(true).unwrap() else {
             panic!("both successful saves must precede the single reset");
         };
+
         assert_eq!(reset.update_times(), matches!(answer, WorkflowAnswer::Yes));
         assert!(!reset.save_on_reset_applies());
         assert!(matches!(
@@ -128,17 +130,20 @@ fn inspections_observe_changes_during_the_previous_question_or_save() {
         current_attempt_has_new_best_times: true,
         ..Default::default()
     };
+
     let update = question(MainWindowWorkflow::Exit.begin(None, initial), initial);
     let after_question = MainWindowDialogState {
         splits_modified: true,
         ..Default::default()
     };
+
     let splits = question(update.answer(WorkflowAnswer::Yes), after_question);
     assert!(matches!(splits, WorkflowQuestion::SaveSplits(_)));
     let after_save = MainWindowDialogState {
         layout_modified: true,
         ..Default::default()
     };
+
     let next = save(splits.answer(WorkflowAnswer::Yes), SaveTarget::Splits)
         .complete(true)
         .unwrap();
@@ -160,6 +165,7 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
     ] {
         let state = dirty();
         let mut step = inspect(workflow.begin(Some(false), state), state);
+
         if expected_splits {
             let WorkflowStep::Question(WorkflowQuestion::SaveSplits(prepared)) = step else {
                 panic!("replacing dirty splits must ask to save them");
@@ -174,6 +180,7 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
                 state,
             );
         }
+
         if expected_layout {
             let WorkflowStep::Question(WorkflowQuestion::SaveLayout(prepared)) = step else {
                 panic!("replacing a dirty layout must ask to save it");
@@ -185,10 +192,12 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
             .complete(true)
             .unwrap();
         }
+
         if expected_reset {
             let WorkflowStep::Reset(reset) = step else {
                 panic!("this action must reset before replacing content or closing");
             };
+
             assert!(!reset.update_times());
             assert_eq!(
                 reset.save_on_reset_applies(),
@@ -196,6 +205,7 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
             );
             step = reset.complete();
         }
+
         assert!(matches!(step, WorkflowStep::Finish(final_action) if final_action == workflow));
     }
 }
@@ -211,11 +221,13 @@ fn explicit_update_times_bypasses_confirmation_and_missing_choice_defaults_to_tr
             current_attempt_has_new_best_times: has_best_times,
             ..Default::default()
         };
+
         let WorkflowStep::Reset(reset) =
             inspect(MainWindowWorkflow::Reset.begin(choice, state), state)
         else {
             panic!("an explicit choice or an unchanged attempt needs no question");
         };
+
         assert_eq!(reset.update_times(), expected);
         assert!(reset.save_on_reset_applies());
         assert!(matches!(
@@ -223,6 +235,7 @@ fn explicit_update_times_bypasses_confirmation_and_missing_choice_defaults_to_tr
             WorkflowStep::Finish(MainWindowWorkflow::Reset)
         ));
     }
+
     for workflow in [
         MainWindowWorkflow::NewLayout,
         MainWindowWorkflow::OpenLayout,

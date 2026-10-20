@@ -70,9 +70,11 @@ impl CompositorClock {
                 LOAD_LIBRARY_SEARCH_SYSTEM32,
             )
         });
+
         if library.0.is_null() {
             return Err(io::Error::last_os_error().into());
         }
+
         let Some(export) = (unsafe {
             GetProcAddress(
                 library.0,
@@ -95,9 +97,11 @@ impl CompositorClock {
 
     fn start(wake: WakeHandle, wait: impl Fn(HANDLE) -> u32 + Send + 'static) -> GuiResult<Self> {
         let stop = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
+
         if stop.is_null() {
             return Err(io::Error::last_os_error().into());
         }
+
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
             changed: Condvar::new(),
@@ -108,16 +112,20 @@ impl CompositorClock {
             .name("software-frame-ready".into())
             .spawn(move || {
                 let mut state = worker.state.lock().unwrap();
+
                 loop {
                     while !state.requested && !state.stopping {
                         state = worker.changed.wait(state).unwrap();
                     }
+
                     if state.stopping {
                         break;
                     }
+
                     drop(state);
                     let result = wait(worker.stop.0);
                     state = worker.state.lock().unwrap();
+
                     if state.stopping || result == WAIT_OBJECT_0 {
                         break;
                     }
@@ -125,6 +133,7 @@ impl CompositorClock {
                     // index zero denotes cancellation. Errors/display sleep can
                     // return immediately, so never retry them in a tight loop.
                     let ready = result == WAIT_OBJECT_0 + 1;
+
                     if ready {
                         if state.retry_at.take().is_some() {
                             eprintln!("[rendering] software compositor clock recovered");
@@ -133,8 +142,10 @@ impl CompositorClock {
                         if state.retry_at.is_none() {
                             eprintln!("[rendering] software compositor clock unavailable ({result:#x}); using timer until recovery");
                         }
+
                         state.retry_at = Some(Instant::now() + Duration::from_secs(1));
                     }
+
                     state.generation += 1;
                     state.requested = false;
                     drop(state);
@@ -157,6 +168,7 @@ impl CompositorClock {
 
     pub(crate) fn frame_ready(&self, ticket: &mut Option<u64>) -> bool {
         let mut state = self.shared.state.lock().unwrap();
+
         if let Some(retry_at) = state.retry_at {
             // Retry only when a window actually asks for work. Idle/minimized
             // applications neither poll the clock nor keep the display awake.
@@ -167,12 +179,15 @@ impl CompositorClock {
             *ticket = None;
             return true;
         }
+
         let target = *ticket.get_or_insert(state.generation + 1);
+
         if state.generation >= target {
             // Do not consume the ticket here: queue_ready_redraw and WM_PAINT
             // may both check readiness before the frame is actually rendered.
             return true;
         }
+
         if !state.requested {
             state.requested = true;
             self.shared.changed.notify_one();
@@ -186,6 +201,7 @@ impl Drop for CompositorClock {
         self.shared.state.lock().unwrap().stopping = true;
         self.shared.changed.notify_one();
         unsafe { SetEvent(self.shared.stop.0) };
+
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -210,6 +226,7 @@ pub(crate) mod tests {
 
     fn until(mut predicate: impl FnMut() -> bool) {
         let deadline = Instant::now() + Duration::from_secs(2);
+
         while !predicate() {
             assert!(Instant::now() < deadline, "clock worker stalled");
             thread::sleep(Duration::from_millis(1));
@@ -250,9 +267,11 @@ pub(crate) mod tests {
         let signal = Arc::new(StopEvent(unsafe {
             CreateEventW(ptr::null(), 0, 0, ptr::null())
         }));
+
         if signal.0.is_null() {
             return Err(io::Error::last_os_error().into());
         }
+
         let worker_signal = signal.clone();
         let clock = CompositorClock::start(target, move |stop| {
             // SAFETY: start retains its cancellation handle until this callback
@@ -273,6 +292,7 @@ pub(crate) mod tests {
         if unsafe { SetEvent(signal.0) } == 0 {
             return Err(io::Error::last_os_error().into());
         }
+
         assert_eq!(
             wakes.recv_timeout(SHUTDOWN_TIMEOUT)?,
             (1, false, false, false)
@@ -301,10 +321,12 @@ pub(crate) mod tests {
         assert!(waits.recv_timeout(Duration::from_millis(20)).is_err());
         let mut first = None;
         let mut second = None;
+
         for _ in 0..100 {
             assert!(!clock.frame_ready(&mut first));
             assert!(!clock.frame_ready(&mut second));
         }
+
         waits.recv_timeout(Duration::from_secs(1)).unwrap();
         unsafe { SetEvent(signal.0) };
         until(|| clock.frame_ready(&mut first));
@@ -336,9 +358,11 @@ pub(crate) mod tests {
         let mut ticket = None;
         assert!(!clock.frame_ready(&mut ticket));
         until(|| !clock.available());
+
         for _ in 0..100 {
             assert!(clock.frame_ready(&mut ticket));
         }
+
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         // Advance the retry deadline without a real one-second test delay.
         clock.shared.state.lock().unwrap().retry_at = Some(Instant::now());
@@ -360,6 +384,7 @@ pub(crate) mod tests {
                 clock.shared.stop.0,
             )?
         };
+
         exit.assert_shutdown(|| drop(clock));
         assert!(
             shared.upgrade().is_none(),

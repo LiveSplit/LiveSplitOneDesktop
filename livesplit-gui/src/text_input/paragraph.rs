@@ -101,9 +101,11 @@ pub(crate) fn build_paragraph(
 
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
     let mut run_style = text_style.clone();
+
     if italic_hint {
         run_style.set_font_style(FontStyle::italic());
     }
+
     builder.push_style(&run_style);
     builder.add_text(text);
     builder.pop();

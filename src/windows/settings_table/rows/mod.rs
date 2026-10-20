@@ -61,6 +61,7 @@ pub fn build_setting_row<Message: Clone + 'static>(
         tooltip: field.tooltip.as_ref(),
         appearance: appearance.captured,
     };
+
     match &field.value {
         Value::Bool(current) => {
             let handle = ToggleHandle::new(*current);
@@ -250,6 +251,7 @@ fn setting_label_cell<Message: 'static>(
 ) -> TooltipLabel<Message> {
     let label = Align::new(TextBlockWidget::new(label, appearance.body_text_style()))
         .vertical(VerticalAlign::Center);
+
     if tooltip.is_empty() {
         TooltipLabel::Plain(label)
     } else {

@@ -64,6 +64,7 @@ pub fn auto_splitter_tab_panel_style(appearance: Appearance) -> CardStyle {
         bottom: 0.0,
         right: 0.0,
     };
+
     style.shadow_offset = Point::new(0.0, 0.0);
     style
 }
@@ -130,6 +131,7 @@ pub fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelStyle {
         right: 12.0,
         ..Insets::default()
     };
+
     style.border_radius = 0.0;
     style.shadow_offset = Point::new(0.0, 0.0);
     style.scrollbar_margin = 6.0;

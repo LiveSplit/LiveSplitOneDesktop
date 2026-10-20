@@ -192,6 +192,7 @@ pub fn build_settings_panel<Message: Clone + 'static>(
                 &appearance,
             );
             content = content.push_row_boxed(row.label, row.value);
+
             if let Some(binding) = binding {
                 bindings.push(binding);
             }

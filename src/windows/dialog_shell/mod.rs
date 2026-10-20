@@ -43,8 +43,11 @@ pub trait DialogContent {
     type Command;
 
     fn title(&self) -> Cow<'_, str>;
+
     fn default_command(&self, key: WindowKey) -> Option<Self::Command>;
+
     fn cancel_command(&self, key: WindowKey) -> Option<Self::Command>;
+
     fn activate(&self, key: WindowKey, action: Self::Action) -> WidgetUpdate<Self::Command>;
 }
 
@@ -141,8 +144,10 @@ impl<C: DialogContent> DialogWindow<C> {
                 InitialFocus::First => self.root.focus_first(),
                 InitialFocus::Last => self.root.focus_last(),
             };
+
             return WidgetUpdate::redraw_if(changed);
         }
+
         match &event {
             WidgetEvent::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
                 // Winit reports Space as a character. Suppress it too so the
@@ -155,6 +160,7 @@ impl<C: DialogContent> DialogWindow<C> {
                 {
                     return WidgetUpdate::none();
                 }
+
                 let command = match key_event.logical_key {
                     Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
                         self.content.default_command(self.key)
@@ -162,6 +168,7 @@ impl<C: DialogContent> DialogWindow<C> {
                     Key::Named(NamedKey::Escape) => self.content.cancel_command(self.key),
                     _ => None,
                 };
+
                 if let Some(command) = command {
                     return WidgetUpdate::redraw_with(command);
                 }
@@ -170,6 +177,7 @@ impl<C: DialogContent> DialogWindow<C> {
         }
 
         let update = self.root.handle_event(event);
+
         match update.message {
             Some(_) if self.activation.suppressed(&mut now) => WidgetUpdate::none(),
             Some(action) => self.content.activate(self.key, action),
@@ -218,6 +226,7 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
     fn frame_request(&self) -> FrameRequest {
         self.root.frame_request()
     }
+
     fn render(
         &mut self,
         canvas: &Canvas,
@@ -230,6 +239,7 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
             .render(canvas, fonts, width, height, state)
             .map(|()| None)
     }
+
     fn ime_allowed(&self) -> bool {
         // Text prompt dialogs own a real OS window. If the window boundary does
         // not surface the focused text field's IME state, the application keeps
@@ -239,9 +249,11 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
         // including "Add Variable", without duplicating input-specific logic.
         self.root.ime_allowed()
     }
+
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.root.ime_cursor_area()
     }
+
     fn cursor_icon(&self) -> CursorIcon {
         self.root.cursor_icon()
     }
@@ -260,6 +272,7 @@ impl<C: DialogContent> WindowWidget for DialogWindow<C> {
         request: &ActionRequest,
     ) -> WidgetUpdate<C::Command> {
         let update = self.root.handle_accessibility_action(path, request);
+
         match update.message {
             Some(action) => self.content.activate(self.key, action),
             None => WidgetUpdate {

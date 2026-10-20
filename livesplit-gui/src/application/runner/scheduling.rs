@@ -70,6 +70,7 @@ impl<A: Application> Runner<A> {
             })
             .collect::<Vec<_>>();
         let mut frame_changed = false;
+
         for (key, window) in frame_windows {
             if content_dispatch::dispatch_window_event(
                 &mut self.app,
@@ -90,8 +91,10 @@ impl<A: Application> Runner<A> {
         }
 
         self.request_due_caret_redraws(Instant::now());
+
         for (&key, window) in self.windows.iter_mut() {
             let request = content_dispatch::frame_request(&self.app, key);
+
             if request.animation
                 && window.can_render()
                 && window
@@ -100,11 +103,14 @@ impl<A: Application> Runner<A> {
             {
                 window.redraw_pending.set(true);
             }
+
             window.queue_ready_redraw()?;
         }
+
         for popup in self.popups.iter_mut() {
             popup.window_state.queue_ready_redraw()?;
         }
+
         Ok(())
     }
 
@@ -113,6 +119,7 @@ impl<A: Application> Runner<A> {
             if !content_dispatch::ime_allowed(&self.app, key) {
                 continue;
             }
+
             if window.frame_clock.caret_changed_at(now) {
                 self.request_window_redraw(key);
             }

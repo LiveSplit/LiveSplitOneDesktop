@@ -20,18 +20,23 @@ impl Widget<usize> for CellWidget {
     fn handle_event(&mut self, _event: WidgetEvent<'_>) -> WidgetUpdate<usize> {
         WidgetUpdate::none()
     }
+
     fn has_focus(&self) -> bool {
         self.focused
     }
+
     fn clear_focus(&mut self) -> bool {
         mem::take(&mut self.focused)
     }
+
     fn focus_first(&mut self) -> bool {
         !mem::replace(&mut self.focused, true)
     }
+
     fn focus_last(&mut self) -> bool {
         self.focus_first()
     }
+
     fn measure(&mut self, _fonts: &FontContext, width: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure {
             width,
@@ -50,9 +55,11 @@ impl TableBodyInteraction<usize> for Interaction {
     fn hovered_row_changed(&self, row: Option<usize>) {
         self.hovered.set(row);
     }
+
     fn row_focused(&self, row: usize) {
         self.focused.set(Some(row));
     }
+
     fn select_row(&self, row: usize) -> usize {
         row
     }
@@ -61,11 +68,13 @@ impl TableBodyInteraction<usize> for Interaction {
 fn row(count: usize) -> EditableTableRow<usize> {
     let mut widget = Row::new();
     let mut cells = Vec::new();
+
     for _ in 0..count {
         let cell = WidgetSlotHandle::new(CellWidget { focused: false });
         widget = widget.push(WidgetSlot::new(cell.clone()));
         cells.push(cell);
     }
+
     EditableTableRow::new(WidgetSlotHandle::new(widget), cells)
         .expect("the row fixture supplies at least one cell")
 }
@@ -101,6 +110,7 @@ fn focus_and_hover_report_row_positions_without_consuming_idle_frames() {
     assert_eq!(interaction.focused.get(), Some(0));
     assert!(body.advance_focus_within(false));
     assert_eq!(interaction.focused.get(), Some(1));
+
     for (position, expected) in [
         (Point::new(20.0, 25.0), Some(0)),
         (Point::new(20.0, 55.0), Some(1)),
@@ -110,6 +120,7 @@ fn focus_and_hover_report_row_positions_without_consuming_idle_frames() {
         body.handle_event(WidgetEvent::PointerPosition { position });
         assert_eq!(interaction.hovered.get(), expected);
     }
+
     body.handle_event(WidgetEvent::CursorLeft);
     assert_eq!(interaction.hovered.get(), None);
     assert_eq!(body.frame_request(), FrameRequest::default());

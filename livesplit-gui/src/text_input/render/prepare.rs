@@ -164,26 +164,31 @@ fn prepare_adornments(
     } else {
         0.0
     };
+
     let spin_section_width = if spin_button_width > 0.0 {
         spin_button_width + SPIN_BUTTON_GAP
     } else {
         0.0
     };
+
     let suggestion_button_width = if props.suggestion_button && !input.is_multiline() {
         (style.text_font_size + style.padding_y * 2.0).max(MIN_CONTROL_WIDTH)
     } else {
         0.0
     };
+
     let suggestion_section_width = if suggestion_button_width > 0.0 {
         suggestion_button_width + SUGGESTION_BUTTON_GAP
     } else {
         0.0
     };
+
     let text_left_inset = if spin_section_width > 0.0 {
         spin_section_width + style.padding_x
     } else {
         style.padding_x
     };
+
     let text_right_inset = props.trailing_button_width
         + if suggestion_section_width > 0.0 {
             suggestion_section_width + style.padding_x
@@ -196,16 +201,19 @@ fn prepare_adornments(
         } else {
             style.padding_x
         };
+
     let reserved_trailing_width = if style.reserve_trailing_text_space && trailing_width > 0.0 {
         trailing_width + style.trailing_text_gap
     } else {
         0.0
     };
+
     let overlay_trailing_width = if !style.reserve_trailing_text_space && trailing_width > 0.0 {
         trailing_width + style.trailing_text_gap
     } else {
         0.0
     };
+
     let bounds = Rect::from_xywh(
         props.outer_rect.left + text_left_inset,
         text_top,
@@ -282,6 +290,7 @@ fn shape_text(
     } else {
         style.colors.text
     };
+
     let base_text_style = make_text_style(style.text_font_size, text_color, style);
     let preedit_style = make_preedit_style(style);
     let inline_preview = (!input.is_multiline() && !input.is_secret())
@@ -317,6 +326,7 @@ fn shape_text(
         .as_ref()
         .filter(|range| !range.is_empty())
         .cloned();
+
     if let Some(preedit) = input.preedit() {
         builder.push_style(&base_text_style);
         builder.add_text(
@@ -340,6 +350,7 @@ fn shape_text(
         builder.add_text(input.presentation_text(&display_text).as_ref());
         builder.pop();
     }
+
     let mut paragraph = builder.build();
     paragraph.layout(if input.is_multiline() {
         text_bounds.width().max(1.0)
@@ -368,6 +379,7 @@ fn position_text(
     visible_bounds: Rect,
 ) -> TextGeometry {
     let paragraph_width = sanitized_paragraph_width(text.paragraph.longest_line());
+
     if input.is_multiline() {
         input.set_horizontal_scroll(0.0);
     } else if !props.focused {
@@ -397,6 +409,7 @@ fn position_text(
     } else {
         input.set_horizontal_scroll(0.0);
     }
+
     let align_single_line_text = !input.is_multiline() && paragraph_width <= bounds.width();
     let origin = Point::new(
         if align_single_line_text {
@@ -482,6 +495,7 @@ fn prepare_text_paint(
         } else {
             geometry.bounds.left
         };
+
         TextPaint::Placeholder(PositionedParagraph {
             paragraph: placeholder,
             origin: Point::new(x, geometry.bounds.top),

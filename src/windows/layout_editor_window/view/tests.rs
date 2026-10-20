@@ -56,11 +56,13 @@ fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
             });
         rasterize(&mut reference, &fonts)
     };
+
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Dark);
     let enabled = ButtonEnabledHandle::new(false);
     let mut icon = ActionIcon::new(&TRASH_ICON, Some(enabled.clone()), owner.reader());
     let mut independent = ActionIcon::new(&TRASH_ICON, None, other.reader());
+
     for appearance in [
         Appearance::Dark,
         Appearance::Light,
@@ -68,6 +70,7 @@ fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
         Appearance::Light,
     ] {
         owner.set(appearance);
+
         for state in [false, true] {
             enabled.set(state);
             assert_eq!(rasterize(&mut icon, &fonts), expected(appearance, state));
@@ -76,9 +79,11 @@ fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
                 expected(Appearance::Dark, true)
             );
         }
+
         let mut fresh = ActionIcon::new(&TRASH_ICON, None, owner.reader());
         assert_eq!(rasterize(&mut fresh, &fonts), expected(appearance, true));
     }
+
     drop(owner);
     other.set(Appearance::Light);
     enabled.set(false);

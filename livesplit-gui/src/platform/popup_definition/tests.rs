@@ -85,6 +85,7 @@ fn content_queries_follow_selected_backend_order() {
             target_os = "redox"
         ))
     ));
+
     for (parent, position_input, x11_parent) in parents() {
         let inputs = RefCell::new(Vec::new());
         let attributes = popup_definition_attributes(
@@ -111,9 +112,11 @@ fn content_queries_follow_selected_backend_order() {
             },
         );
         let mut expected = vec![Input::Focus, Input::Size, position_input];
+
         if NATIVE_X11_ROLES && x11_parent {
             expected.push(Input::Role);
         }
+
         assert_eq!(inputs.into_inner(), expected, "{parent:?}");
         assert!(attributes.parent_window().is_none(), "{parent:?}");
     }

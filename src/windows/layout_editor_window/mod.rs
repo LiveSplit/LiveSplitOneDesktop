@@ -160,6 +160,7 @@ impl LayoutEditorWindow {
             language,
             appearance,
         };
+
         window.rebuild_root();
         window
     }
@@ -265,6 +266,7 @@ impl ButtonData for LayoutEditorAction {
             LayoutEditorCommand::ConfirmClose => Label::Ok,
             LayoutEditorCommand::CancelClose => Label::Cancel,
         };
+
         resolve(label, self.language.get())
     }
 }

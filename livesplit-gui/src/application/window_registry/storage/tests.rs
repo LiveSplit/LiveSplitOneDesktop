@@ -56,6 +56,7 @@ struct Token<'a> {
 impl Drop for Token<'_> {
     fn drop(&mut self) {
         self.trace.borrow_mut().push(self.effect);
+
         if let Some(phase) = self.fault {
             panic_any(phase);
         }
@@ -103,10 +104,12 @@ fn bulk_clear_releases_popup_storage_before_ordinary_windows() {
     assert_eq!(effects.len(), KEYS.len() + KEYS.len() + POPUPS.len());
     let (popup_effects, rest) = effects.split_at(POPUPS.len());
     let (window_effects, index_effects) = rest.split_at(KEYS.len());
+
     for key in KEYS {
         assert!(window_effects.contains(&Effect::Window(key)));
         assert!(index_effects.contains(&Effect::Index(key)));
     }
+
     for popup in POPUPS {
         assert!(popup_effects.contains(&Effect::Popup(popup)));
     }
@@ -146,15 +149,19 @@ fn empty_groups_do_not_skip_other_collections() {
         let mut windows = HashMap::new();
         let mut index = HashMap::new();
         let mut popups = Vec::new();
+
         if has_window {
             windows.insert(Key::Owner, token(Effect::Window(Key::Owner), &trace));
         }
+
         if has_index {
             index.insert(Key::Owner, token(Effect::Index(Key::Owner), &trace));
         }
+
         if has_popup {
             popups.push(token(Effect::Popup(Popup::Root), &trace));
         }
+
         clear(&mut windows, &mut index, || popups.clear());
         assert!(windows.is_empty());
         assert!(index.is_empty());
@@ -168,6 +175,7 @@ fn assert_bulk_unwind(phase: Phase) {
     let mut window = token(Effect::Window(Key::Owner), &trace);
     let mut indexed = token(Effect::Index(Key::Owner), &trace);
     let mut popup = token(Effect::Popup(Popup::Root), &trace);
+
     match phase {
         Phase::Windows => window.fault = Some(phase),
         Phase::Index => indexed.fault = Some(phase),
@@ -184,7 +192,9 @@ fn assert_bulk_unwind(phase: Phase) {
     let Err(payload) = caught else {
         panic!("the injected destructor fault must unwind");
     };
+
     assert_eq!(payload.downcast_ref::<Phase>(), Some(&phase));
+
     match phase {
         Phase::Windows => {
             // Never inspect windows after its interrupted clear.

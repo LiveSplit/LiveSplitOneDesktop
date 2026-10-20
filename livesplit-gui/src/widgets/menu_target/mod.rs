@@ -89,21 +89,26 @@ impl MenuTarget {
         self.primary_opens = true;
         self
     }
+
     pub fn set_bounds(&mut self, rect: Rect) {
         self.rect = rect;
     }
+
     pub fn has_focus(&self) -> bool {
         self.focused
     }
+
     pub fn focused_rect(&self) -> Option<Rect> {
         self.focused.then_some(self.rect)
     }
+
     pub fn focus(&mut self) -> bool {
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
         changed
     }
+
     pub fn clear_focus(&mut self) -> bool {
         let changed = self.focused || self.focus_visible || self.pending_open.is_some();
         self.focused = false;
@@ -120,6 +125,7 @@ impl MenuTarget {
     ) -> (bool, Option<MenuInvocation<'a>>) {
         let mut changed = false;
         let mut activation = None;
+
         match event {
             WidgetEvent::Focused(false) => changed = self.clear_focus(),
             WidgetEvent::MouseInput {
@@ -134,6 +140,7 @@ impl MenuTarget {
                 self.focused = hit;
                 self.focus_visible = false;
                 self.pending_open = None;
+
                 if hit && (*button == MouseButton::Right || self.primary_opens) {
                     activation = position.map(|position| MenuInvocation {
                         window: *window,
@@ -154,6 +161,7 @@ impl MenuTarget {
                 });
                 changed = true;
             }
+
             WidgetEvent::KeyboardInput(event)
                 if self.focused
                     && event.state == ElementState::Pressed
@@ -201,10 +209,12 @@ impl MenuTarget {
         if !is_accessible_rect(self.rect) {
             return;
         }
+
         let mut node = Node::new(Role::Button);
         node.set_label(self.label.as_str());
         node.set_bounds(rect_to_accesskit(self.rect));
         node.set_has_popup(HasPopup::Menu);
+
         for action in [
             Action::Focus,
             Action::Blur,
@@ -213,10 +223,13 @@ impl MenuTarget {
         ] {
             node.add_action(action);
         }
+
         let node_id = builder.push_node(path, node, children);
+
         if self.focused {
             builder.set_focus(node_id);
         }
+
         nodes.push(node_id);
     }
 
@@ -224,6 +237,7 @@ impl MenuTarget {
         if !path.is_empty() {
             return false;
         }
+
         match request.action {
             Action::Focus => self.focus(),
             Action::Blur => self.clear_focus(),
@@ -242,6 +256,7 @@ impl MenuTarget {
         if !self.focus_visible {
             return;
         }
+
         let mut paint = Paint::default();
         paint.set_color(self.style.colors.focused_border);
         paint.set_anti_alias(true);

@@ -45,6 +45,7 @@ impl Drop for DrawValue<'_> {
 
 fn clock_with_history(anchor: Instant, previous: Option<(Instant, bool)>) -> WindowFrameClock {
     let mut timing = WindowFrameClock::new(anchor);
+
     if let Some((at, caret)) = previous {
         timing.record_rendered_frame(at, caret);
     }
@@ -55,6 +56,7 @@ fn clock_with_history(anchor: Instant, previous: Option<(Instant, bool)>) -> Win
 fn successful_render_records_timestamp_and_caret_after_clearing_dirty() -> GuiResult<()> {
     let anchor = Instant::now();
     let completed_at = anchor + COMPLETION_OFFSET;
+
     for initially_dirty in [false, true] {
         for caret_visible in [false, true] {
             for previous in [None, Some((anchor, !caret_visible))] {
@@ -77,6 +79,7 @@ fn successful_render_records_timestamp_and_caret_after_clearing_dirty() -> GuiRe
             }
         }
     }
+
     Ok(())
 }
 
@@ -110,6 +113,7 @@ fn successful_render_returns_move_only_value_by_identity() -> GuiResult<()> {
 #[test]
 fn render_error_retains_acknowledgment_state_and_skips_clock() {
     let previous_time = Instant::now();
+
     for initially_dirty in [false, true] {
         for previous in [None, Some((previous_time, false))] {
             let pending = Cell::new(initially_dirty);
@@ -122,6 +126,7 @@ fn render_error_retains_acknowledgment_state_and_skips_clock() {
             let Err(actual) = result else {
                 panic!("the injected presenter failure must propagate");
             };
+
             assert!(ptr::eq(actual.as_ref(), identity));
             assert_eq!(pending.get(), initially_dirty);
             assert_eq!(timing.last_presented_at(), previous.map(|(time, _)| time));
@@ -172,6 +177,7 @@ fn completion_reopens_coalescing_and_advances_software_deadline() -> GuiResult<(
         assert!(pending.get());
         trace.borrow_mut().push(Effect::Post);
     };
+
     for (caret_visible, completed_at) in [(true, first_completion), (false, second_completion)] {
         frame_admission::request_redraw(&pending, post);
         frame_admission::request_redraw(&pending, post);
@@ -202,6 +208,7 @@ fn completion_reopens_coalescing_and_advances_software_deadline() -> GuiResult<(
             Some(completed_at + EXPECTED_SOFTWARE_INTERVAL),
         );
     }
+
     assert_eq!(
         trace.borrow().as_slice(),
         &[

@@ -71,6 +71,7 @@ impl FrameWakeScheduler {
                 };
 
                 let now = Instant::now();
+
                 if now >= deadline {
                     state.next_deadline = None;
                     drop(state);
@@ -94,6 +95,7 @@ impl FrameWakeScheduler {
     pub(crate) fn schedule(&self, deadline: Option<Instant>) {
         let (lock, cvar) = &*self.shared;
         let mut state = lock.lock().unwrap();
+
         if state.next_deadline != deadline {
             state.next_deadline = deadline;
             cvar.notify_one();
@@ -109,6 +111,7 @@ impl Drop for FrameWakeScheduler {
             state.shutdown = true;
             state.next_deadline = None;
         }
+
         cvar.notify_one();
 
         if let Some(thread) = self.thread.take() {

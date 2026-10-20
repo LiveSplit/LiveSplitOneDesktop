@@ -41,7 +41,9 @@ fn optional_strings_keep_empty_and_unicode_drafts_distinct_from_disabled() {
     let SettingBinding::OptionalText { control, .. } = binding else {
         panic!("the optional string fixture has text controls");
     };
+
     let absent = description(Value::OptionalString(None));
+
     for text in ["", "  ", "é 中文 draft"] {
         edit(&control.handle, text);
         assert!(binding.current_value(&absent, None).is_none());
@@ -61,6 +63,7 @@ fn optional_strings_keep_empty_and_unicode_drafts_distinct_from_disabled() {
         );
         assert_eq!(control.handle.text(), text);
     }
+
     control.enabled.set(true);
     assert!(
         binding
@@ -80,7 +83,9 @@ fn optional_unsigned_validation_ignores_hidden_drafts_and_preserves_numeric_boun
     let SettingBinding::OptionalText { control, .. } = binding else {
         panic!("the optional unsigned fixture has text controls");
     };
+
     let initial = description(Value::OptionalUInt(Some(42)));
+
     for text in ["", "-1", "18446744073709551616", "1.5"] {
         edit(&control.handle, text);
         assert!(binding.has_invalid_input(&initial));
@@ -91,6 +96,7 @@ fn optional_unsigned_validation_ignores_hidden_drafts_and_preserves_numeric_boun
         control.enabled.set(true);
         assert_eq!(control.handle.text(), text);
     }
+
     for (text, value) in [(" 0 ", 0), ("18446744073709551615", u64::MAX)] {
         edit(&control.handle, text);
         assert!(!binding.has_invalid_input(&initial));
@@ -106,6 +112,7 @@ fn optional_unsigned_validation_ignores_hidden_drafts_and_preserves_numeric_boun
             } else {
                 TextInputSpinDirection::Increment
             };
+
             assert!(!field.data.apply_spin(&mut field.input, direction));
         });
         assert_eq!(control.handle.text(), text);
@@ -119,14 +126,17 @@ fn font_choices_retain_unavailable_families_and_drafts_across_override_toggles()
             family: "fixture.unavailable".into(),
             ..Default::default()
         };
+
         let initial = description(Value::Font(Some(expected.clone())));
         let panel = build(initial.fields[0].value.clone(), lang, Appearance::Dark);
         let binding = &panel.bindings[0];
         let SettingBinding::Font { control, .. } = binding else {
             panic!("the font fixture has font controls");
         };
+
         assert_eq!(control.family.items(), ["fixture.unavailable"]);
         assert!(binding.current_value(&initial, None).is_none());
+
         for (handle, index) in [
             (&control.style, 2),
             (&control.weight, 9),
@@ -134,6 +144,7 @@ fn font_choices_retain_unavailable_families_and_drafts_across_override_toggles()
         ] {
             handle.set_selected(Some(index));
         }
+
         expected.style = SettingsFontStyle::Oblique;
         expected.weight = SettingsFontWeight::Black;
         expected.stretch = SettingsFontStretch::Expanded;
@@ -181,6 +192,7 @@ fn override_toggle(binding: &SettingBinding) -> ToggleHandle {
 #[test]
 fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_language() {
     let fonts = FontContext::new(FontMgr::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         for appearance in [Appearance::Dark, Appearance::Light] {
             for initial in [
@@ -190,6 +202,7 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
             ] {
                 let mut retained = build(initial.clone(), lang, appearance);
                 let enabled = override_toggle(&retained.bindings[0]);
+
                 for width in [360.0, 800.0] {
                     for show in [false, true, false, true] {
                         retained.panel.clear_focus();
@@ -209,6 +222,7 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                         let visible_children = if font { 4 } else { 1 };
                         assert_eq!(controls.len(), 1 + if show { visible_children } else { 0 });
                         assert_eq!(controls[0].1.role(), Role::Switch);
+
                         for (_, node) in controls.iter().skip(1) {
                             assert_eq!(
                                 node.role(),
@@ -240,8 +254,10 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                             localization::locale(lang),
                         );
                         assert!(retained.panel.focus_first());
+
                         for (index, (id, _)) in controls.iter().enumerate() {
                             assert_eq!(tree(&mut retained.panel, &fonts, width).focus, *id);
+
                             if index + 1 < controls.len() {
                                 assert!(retained.panel.advance_focus_within(false));
                             }

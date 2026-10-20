@@ -100,15 +100,19 @@ impl TextPromptContent {
 impl DialogContent for TextPromptContent {
     type Action = TextPromptDialogAction;
     type Command = TextPromptCommand;
+
     fn title(&self) -> Cow<'_, str> {
         Cow::Borrowed(&self.title)
     }
+
     fn default_command(&self, key: WindowKey) -> Option<TextPromptCommand> {
         Some(self.submit_command(key))
     }
+
     fn cancel_command(&self, key: WindowKey) -> Option<TextPromptCommand> {
         Some(TextPromptCommand::Close(key))
     }
+
     fn activate(
         &self,
         key: WindowKey,
@@ -232,6 +236,7 @@ mod tests {
             field.input.insert_text("edited");
             field.input.set_selection(1, 4);
         });
+
         for &lang in SUPPORTED_LANGUAGES {
             language.set(lang);
             prompt.content().input.with_field_mut(|field| {

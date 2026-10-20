@@ -28,9 +28,11 @@ impl HotkeyButtonHandle {
 
     pub fn set_value(&self, value: Option<Hotkey>) -> bool {
         let mut state = self.0.borrow_mut();
+
         if state.value == value {
             return false;
         }
+
         state.value = value;
         true
     }
@@ -41,9 +43,11 @@ impl HotkeyButtonHandle {
 
     pub fn set_recording(&self, recording: bool) -> bool {
         let mut state = self.0.borrow_mut();
+
         if state.recording == recording {
             return false;
         }
+
         state.recording = recording;
         true
     }
@@ -79,6 +83,7 @@ impl HotkeyButtonWidget {
 
     fn button_label(&self) -> String {
         let state = self.handle.0.borrow();
+
         match (state.value, state.recording) {
             (Some(hotkey), _) => state
                 .resolver
@@ -107,6 +112,7 @@ impl HotkeyButtonWidget {
         style.min_height = 22.0;
         style.font_size = 16.0;
         style.padding_y = 0.0;
+
         if self.handle.recording() {
             style.colors.text = Self::RECORDING_COLOR;
         }
@@ -124,6 +130,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
                 self.modifiers = modifiers;
                 WidgetUpdate::none()
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 // Pointer coordinates are needed for clicks, but only entering
@@ -138,6 +145,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
                 self.cursor_position = Point::new(-1.0, -1.0);
                 WidgetUpdate::redraw_if(was_hovered)
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
@@ -215,6 +223,7 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
             hovered: self.contains(self.cursor_position),
             pressed: false,
         };
+
         let label = self.button_label();
         draw_button(
             canvas,
@@ -287,6 +296,7 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
                 self.cursor_position = Point::new(-1.0, -1.0);
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
@@ -296,9 +306,11 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
                 if let Some(position) = position {
                     self.cursor_position = position;
                 }
+
                 if !self.contains(self.cursor_position) {
                     return WidgetUpdate::none();
                 }
+
                 let cleared = self.handle.set_value(None);
                 let stopped_recording = self.handle.set_recording(false);
                 WidgetUpdate::redraw_if(cleared || stopped_recording)
@@ -334,6 +346,7 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
                 self.appearance.get(),
             );
         }
+
         Ok(())
     }
 

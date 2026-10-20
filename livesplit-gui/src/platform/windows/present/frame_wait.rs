@@ -53,6 +53,7 @@ impl FrameWaiter {
         if latency.is_invalid() {
             return Err(io::Error::other("DXGI did not return a frame-latency handle").into());
         }
+
         let latency = OwnedHandle(latency);
         let shared = Arc::new(Shared {
             latency,
@@ -65,13 +66,16 @@ impl FrameWaiter {
             .name("dxgi-frame-ready".into())
             .spawn(move || {
                 let mut state = worker.state.lock().unwrap();
+
                 loop {
                     while !state.waiting && !state.stopping {
                         state = worker.changed.wait(state).unwrap();
                     }
+
                     if state.stopping {
                         break;
                     }
+
                     drop(state);
                     // The timeout is a device-health watchdog, never a frame cadence.
                     // A minimized/occluded window may legitimately stop signaling:
@@ -81,9 +85,11 @@ impl FrameWaiter {
                         WaitForMultipleObjects(&[worker.stop.0, worker.latency.0], false, 5000)
                     };
                     state = worker.state.lock().unwrap();
+
                     if state.stopping || result == WAIT_OBJECT_0 {
                         break;
                     }
+
                     state.waiting = false;
                     state.ready = result.0 == WAIT_OBJECT_0.0 + 1;
                     state.failed = !state.ready && result != WAIT_TIMEOUT;
@@ -102,12 +108,15 @@ impl FrameWaiter {
 
     pub(crate) fn try_acquire(&self) -> GuiResult<bool> {
         let mut state = self.shared.state.lock().unwrap();
+
         if state.failed {
             return Err(io::Error::other("DXGI frame-ready wait failed").into());
         }
+
         if mem::take(&mut state.ready) {
             return Ok(true);
         }
+
         if state.waiting {
             return Ok(false);
         }
@@ -201,14 +210,18 @@ mod tests {
         let waiter = FrameWaiter::new(signal, WakeHandle::from_callback(|| {})).unwrap();
         assert!(waiter.try_acquire().unwrap());
         let start = Instant::now();
+
         for _ in 0..100 {
             assert!(!waiter.try_acquire().unwrap());
         }
+
         assert!(start.elapsed() < Duration::from_secs(1));
         unsafe {
             SetEvent(signal).unwrap();
         }
+
         let timeout = Instant::now() + Duration::from_secs(1);
+
         while !waiter.try_acquire().unwrap() {
             assert!(Instant::now() < timeout);
             thread::sleep(Duration::from_millis(1));
@@ -241,6 +254,7 @@ mod tests {
                 waiter.shared.stop.0.0,
             )?
         };
+
         exit.assert_shutdown(|| drop(waiter));
         assert!(
             shared.upgrade().is_none(),

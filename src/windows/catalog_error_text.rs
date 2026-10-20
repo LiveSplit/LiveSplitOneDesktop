@@ -21,6 +21,7 @@ pub fn catalog_error_text(error: &CatalogError, lang: Lang) -> &str {
         CatalogError::Unavailable => Label::NoCompatibleAutoSplitters,
         CatalogError::Diagnostic(message) => return message,
     };
+
     resolve(label, lang)
 }
 
@@ -49,6 +50,7 @@ mod tests {
             (CatalogError::Unavailable, Label::NoCompatibleAutoSplitters),
         ] {
             let diagnostic = error.to_string();
+
             for &lang in SUPPORTED_LANGUAGES {
                 assert_eq!(catalog_error_text(&error, lang), resolve(label, lang));
                 assert_eq!(error.to_string(), diagnostic);
@@ -63,11 +65,13 @@ mod tests {
         let CatalogError::Diagnostic(stored) = &error else {
             unreachable!("the fixture retains its diagnostic variant");
         };
+
         for &lang in SUPPORTED_LANGUAGES {
             let text = catalog_error_text(&error, lang);
             assert_eq!(text, message);
             assert_eq!(text.as_ptr(), stored.as_ptr());
         }
+
         assert_eq!(error.to_string(), message);
     }
 }

@@ -116,8 +116,10 @@ impl Widget<SplitsEditorAction> for VariableRemoveWidget {
                     self.focus_visible = false;
                     return WidgetUpdate::redraw_if(changed);
                 }
+
                 WidgetUpdate::none()
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
@@ -128,6 +130,7 @@ impl Widget<SplitsEditorAction> for VariableRemoveWidget {
                 self.cursor_position = Point::new(-1.0, -1.0);
                 WidgetUpdate::redraw_if(hovered)
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
@@ -137,6 +140,7 @@ impl Widget<SplitsEditorAction> for VariableRemoveWidget {
                 if let Some(position) = position {
                     self.cursor_position = position;
                 }
+
                 if self.contains(self.cursor_position) {
                     self.focused = true;
                     self.focus_visible = false;
@@ -145,6 +149,7 @@ impl Widget<SplitsEditorAction> for VariableRemoveWidget {
                     WidgetUpdate::none()
                 }
             }
+
             WidgetEvent::KeyboardInput(event)
                 if self.focused
                     && event.state == ElementState::Pressed
@@ -199,6 +204,7 @@ impl Widget<SplitsEditorAction> for VariableRemoveWidget {
         // These colors were already live at draw time. Sampling one owner here
         // keeps hover/focus in sync without restyling the retained value input.
         let appearance = self.appearance.get();
+
         if self.focus_visible {
             // Keep keyboard focus affordance explicit even though the control is icon-only.
             let mut border = Paint::default();
@@ -385,6 +391,7 @@ impl VariablesEditor {
         appearance: Appearance,
     ) {
         let variables = permanent_custom_variables(state);
+
         if self.variable_rows.len() != variables.len()
             || self
                 .variable_rows
@@ -418,6 +425,7 @@ impl VariablesEditor {
                 .filter(|variable| variable.is_permanent)
                 .map_or("", |variable| variable.value.as_str());
             let next_value = row.value.text();
+
             if next_value != current_value {
                 editor.set_custom_variable(row.name.as_str(), next_value);
                 return true;

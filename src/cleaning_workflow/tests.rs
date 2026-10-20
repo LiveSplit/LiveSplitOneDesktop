@@ -13,6 +13,7 @@ const ATTEMPTS: [(i32, f64); 2] = [(1, 5.0), (2, 6.0)];
 
 fn run_with_candidates() -> Run {
     let mut run = Run::new();
+
     for name in ["A", "B"] {
         let mut segment = Segment::new(name);
         segment.set_best_segment_time(
@@ -20,6 +21,7 @@ fn run_with_candidates() -> Run {
         );
         run.push_segment(segment);
     }
+
     for (attempt, duration) in ATTEMPTS {
         run.segment_mut(0)
             .segment_history_mut()
@@ -36,6 +38,7 @@ fn replay(step: CleaningStep, lang: Lang) -> CleaningStep {
     let CleaningStep::Continue(replay) = step else {
         panic!("search resumes only from an owned replay cursor");
     };
+
     replay.next(lang)
 }
 
@@ -50,6 +53,7 @@ fn apply(step: CleaningStep, run: &mut Run, lang: Lang) -> CleaningStep {
     let CleaningStep::Apply { clean_up, next } = step else {
         panic!("accepting a candidate emits an owned cleanup token");
     };
+
     SumOfBestCleaner::new(run, lang).apply(clean_up);
     CleaningStep::Continue(next)
 }
@@ -99,6 +103,7 @@ fn cancelling_keeps_earlier_accepted_edits_and_never_applies_the_current_candida
     for accept_first in [false, true] {
         let mut run = run_with_candidates();
         let mut current = prompt(CleaningStep::start(&run), Lang::Japanese);
+
         if accept_first {
             let next = apply(
                 current.respond(SumOfBestCleaningDecision::Apply),
@@ -107,6 +112,7 @@ fn cancelling_keeps_earlier_accepted_edits_and_never_applies_the_current_candida
             );
             current = prompt(next, Lang::Japanese);
         }
+
         assert!(matches!(
             current.respond(SumOfBestCleaningDecision::Cancel),
             CleaningStep::Finished
@@ -137,6 +143,7 @@ fn only_an_empty_initial_search_reports_nothing_to_clean() {
         ),
         CleaningStep::Finished
     ));
+
     for (attempt, _) in ATTEMPTS {
         assert!(run.segment(1).segment_history().get(attempt).is_some());
     }

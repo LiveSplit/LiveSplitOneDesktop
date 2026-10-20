@@ -63,6 +63,7 @@ pub use panel::{
 pub use popup_menu::{
     PopupMenuActionMap, PopupMenuButton, PopupMenuEntry, PopupMenuHandle, open_popup_menu,
 };
+
 pub(crate) use popup_menu::{PopupMenuInitialSelection, PopupMenuPopupRequest};
 pub use segmented_control::{
     SegmentedControlColors, SegmentedControlHandle, SegmentedControlStyle, SegmentedControlWidget,
@@ -74,6 +75,7 @@ pub use selectable_list::{
 pub use text_block::{
     TextBlockAlign, TextBlockStyle, TextBlockWidget, draw_text_block, measure_text_block,
 };
+
 pub(crate) use text_input_widget::TextInputContextMenuPopupRequest;
 pub use text_input_widget::{TextInputChrome, TextInputHandle, TextInputWidget};
 pub use toggle::{ToggleColors, ToggleHandle, ToggleStyle, ToggleWidget};

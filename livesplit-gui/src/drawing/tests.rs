@@ -31,6 +31,7 @@ const CASES: usize = 6;
 
 fn scene(canvas: &Canvas, index: usize) -> (Rect, Color, Color) {
     canvas.clear(Color::TRANSPARENT);
+
     match index {
         0 => (
             Rect::from_xywh(1.0, 1.0, 6.0, 6.0),
@@ -76,6 +77,7 @@ fn scene(canvas: &Canvas, index: usize) -> (Rect, Color, Color) {
 fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color, usize)) -> io::Result<Vec<u8>> {
     let mut actual = vec![0; IMAGE_BYTES * CASES];
     let info = ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul, None);
+
     for index in 0..CASES {
         let mut surface = surfaces::raster_n32_premul((SIDE, SIDE))
             .ok_or_else(|| io::Error::other("drawing fixture raster allocation failed"))?;
@@ -83,10 +85,12 @@ fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color, usize)) -> io::Re
         let (rect, top, bottom) = scene(canvas, index);
         draw(canvas, rect, top, bottom, index);
         let pixels = &mut actual[index * IMAGE_BYTES..(index + 1) * IMAGE_BYTES];
+
         if !canvas.read_pixels(&info, pixels, ROW_BYTES, (0, 0)) {
             return Err(io::Error::other("drawing fixture RGBA readback failed"));
         }
     }
+
     Ok(actual)
 }
 
@@ -102,6 +106,7 @@ pub(crate) fn assert_gradient_pixels(
     } else {
         include_bytes!("test_data/gradient_hard.rgba")
     };
+
     assert_eq!(
         actual.as_slice(),
         expected,
@@ -135,6 +140,7 @@ fn shared_vertical_gradient_matches_raster_baseline() -> io::Result<()> {
             anti_alias,
         )?;
     }
+
     assert_gradient_pixels(
         |canvas, rect, top, bottom, _| {
             super::draw_vertical_gradient_rect(canvas, rect, top, bottom);

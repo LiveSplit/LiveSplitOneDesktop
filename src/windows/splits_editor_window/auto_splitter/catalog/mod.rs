@@ -106,9 +106,11 @@ impl AutoSplitterSelection {
             confirm_enabled: ButtonEnabledHandle::new(true),
         }
     }
+
     pub fn build(&self) -> WidgetSlot<SplitsEditorAction> {
         WidgetSlot::new(self.panel.clone())
     }
+
     pub fn cancel(&mut self) {
         self.install = None;
         self.status = None;
@@ -160,6 +162,7 @@ impl AutoSplitterEdit<'_> {
         self.state.catalog.local_override.set(local);
         self.state.catalog.was_local = local;
         self.load_auto_splitter_catalog();
+
         if let Some(path) = stored_path
             && !self.state.catalog.active
         {
@@ -173,6 +176,7 @@ impl AutoSplitterEdit<'_> {
             let game = self.state.catalog.game.clone();
             let service = self.state.catalog.service.clone();
             let preparation = self.state.catalog.preparation.clone();
+
             if let (Some(executor), Some(sink)) =
                 (&self.state.catalog.executor, &self.state.catalog.sink)
             {
@@ -194,6 +198,7 @@ impl AutoSplitterEdit<'_> {
                 self.state.catalog.confirm_enabled.set(false);
             }
         }
+
         self.refresh_catalog(self.state.language.get());
     }
 
@@ -201,13 +206,16 @@ impl AutoSplitterEdit<'_> {
         let Some(executor) = &self.state.catalog.executor else {
             return;
         };
+
         let service = self.state.catalog.service.clone();
         let game = self.state.catalog.game.clone();
         self.state.catalog.lookup = Some(executor.spawn(async move { service.lookup(game).await }));
         self.state.catalog.error = None;
+
         if self.state.catalog.install.is_none() {
             self.state.catalog.status = None;
         }
+
         self.refresh_catalog(self.state.language.get());
     }
 
@@ -227,7 +235,9 @@ impl AutoSplitterEdit<'_> {
             self.configure_game_auto_splitter(None, game);
             return true;
         }
+
         let local = self.state.catalog.local_override.get();
+
         if local != self.state.catalog.was_local {
             self.retain_inactive_settings();
             self.state.catalog.cancel();
@@ -258,12 +268,14 @@ impl AutoSplitterEdit<'_> {
                 .clone()
                 .unwrap_or_else(|| self.stored_auto_splitter_settings_snapshot())
         };
+
         let belongs = stored.script_path().is_none_or(|old| match local_path {
             Some(path) => Path::new(old) == path,
             None => self.state.catalog.entry.as_ref().is_some_and(|entry| {
                 auto_splitter_catalog::is_managed_installation(Path::new(old), entry)
             }),
         });
+
         if belongs {
             stored
         } else {
@@ -275,13 +287,16 @@ impl AutoSplitterEdit<'_> {
         if self.state.catalog.install.is_some() {
             return;
         }
+
         let Some(entry) = self.state.catalog.entry.clone() else {
             return;
         };
+
         let (Some(executor), Some(sink)) = (&self.state.catalog.executor, &self.state.catalog.sink)
         else {
             return;
         };
+
         let sink = sink.clone();
         let settings = self.settings_for_activation(None);
         let preparation = self.state.catalog.preparation.clone();
@@ -300,6 +315,7 @@ impl AutoSplitterEdit<'_> {
         else {
             return;
         };
+
         let sink = sink.clone();
         self.state.catalog.local_override.set(true);
         self.state.catalog.was_local = true;
@@ -354,6 +370,7 @@ impl AutoSplitterEdit<'_> {
         else {
             return;
         };
+
         let Some(executor) = &self.state.catalog.executor else {
             return;
         };
@@ -369,6 +386,7 @@ impl AutoSplitterEdit<'_> {
 
     pub fn take_background_result(&mut self) -> (bool, Option<PreparedAutoSplitter>) {
         let mut changed = false;
+
         if let Some(result) = self
             .state
             .catalog
@@ -377,6 +395,7 @@ impl AutoSplitterEdit<'_> {
             .and_then(BackgroundTask::take_result)
         {
             self.state.catalog.website = None;
+
             if let Err(error) = result
                 .map_err(|error| error.to_string())
                 .and_then(|result| result)
@@ -386,6 +405,7 @@ impl AutoSplitterEdit<'_> {
                 changed = true;
             }
         }
+
         if let Some(result) = self
             .state
             .catalog
@@ -396,6 +416,7 @@ impl AutoSplitterEdit<'_> {
             changed = true;
             self.state.catalog.lookup = None;
             self.state.catalog.lookup_done = true;
+
             match result
                 .map_err(|error| CatalogError::Diagnostic(error.to_string()))
                 .and_then(|result| result)
@@ -419,7 +440,9 @@ impl AutoSplitterEdit<'_> {
                 }
             }
         }
+
         let mut prepared = None;
+
         if let Some(result) = self
             .state
             .catalog
@@ -431,6 +454,7 @@ impl AutoSplitterEdit<'_> {
             self.state.catalog.install = None;
             self.state.catalog.status = None;
             self.state.catalog.confirm_enabled.set(true);
+
             match result
                 .map_err(|error| CatalogError::Diagnostic(error.to_string()))
                 .and_then(|result| result)
@@ -454,6 +478,7 @@ impl AutoSplitterEdit<'_> {
                 }
             }
         }
+
         if changed {
             self.refresh_catalog(self.state.language.get());
         }
@@ -465,6 +490,7 @@ impl AutoSplitterEdit<'_> {
         runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
     ) {
         self.state.catalog.inactive_settings = None;
+
         if self.state.catalog.lookup_done
             && self.state.catalog.error.is_none()
             && let Some(path) = runtime.loaded_path()
@@ -476,6 +502,7 @@ impl AutoSplitterEdit<'_> {
             self.state.catalog.local_override.set(local);
             self.state.catalog.was_local = local;
         }
+
         self.state.active_auto_splitting_runtime = runtime;
         self.state.auto_splitter_settings.clear();
         self.apply_live_auto_splitter_selection(
@@ -523,6 +550,7 @@ impl AutoSplitterEdit<'_> {
                 ));
             }
         }
+
         let installing = self.state.catalog.install.is_some();
         let actions = CatalogActions {
             // Cancellation occupies the activation slot while loading instead
@@ -560,12 +588,14 @@ impl AutoSplitterEdit<'_> {
             // owner's palette only when this action set already needs replacement.
             let appearance = self.state.appearance.get();
             let mut buttons = Column::new().spacing(8.0);
+
             if let Some(action) = &actions.primary {
                 buttons = buttons.push(
                     side_button(action.clone(), &self.state.language, appearance)
                         .with_enabled(actions.enabled),
                 );
             }
+
             if actions.website {
                 buttons = buttons.push(side_button(
                     SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::AutoSplitterWebsite),
@@ -582,9 +612,11 @@ impl AutoSplitterEdit<'_> {
                     0.0,
                 ));
             }
+
             self.state.catalog.actions.set_child(buttons);
             self.state.catalog.actions_state = Some(actions);
         }
+
         if !local
             || !matches!(
                 self.state.catalog.status,
@@ -594,11 +626,13 @@ impl AutoSplitterEdit<'_> {
             if let Some(status) = self.state.catalog.status {
                 content = content.push(TextBlockWidget::new(resolve(status, lang), style.clone()));
             }
+
             if let Some(error) = &self.state.catalog.error {
                 content = content.push(TextBlockWidget::new(
                     catalog_error_text(error, lang),
                     style.clone(),
                 ));
+
                 if !local
                     && self.state.catalog.lookup.is_none()
                     && self.state.catalog.entry.is_none()
@@ -613,11 +647,13 @@ impl AutoSplitterEdit<'_> {
                 }
             }
         }
+
         if local {
             content = content.push(TextBlockWidget::new(
                 resolve(Label::LocalAutoSplitterDescription, lang),
                 style,
             ));
+
             if !self.state.catalog.local_controls_initialized {
                 self.state.catalog.local_controls.set_child(
                     Row::new()
@@ -650,6 +686,7 @@ impl AutoSplitterEdit<'_> {
             // only its text handle, so downloads cannot steal keyboard focus.
             content = content.push(WidgetSlot::new(self.state.catalog.local_controls.clone()));
         }
+
         self.state.catalog.panel.set_child(content);
     }
 }
@@ -727,6 +764,7 @@ mod tests {
 
         let lang = Lang::English;
         let fonts = FontContext::new(FontMgr::new());
+
         for (error, expected) in [
             (
                 CatalogError::InvalidDownload,
@@ -764,6 +802,7 @@ mod tests {
                 let lang = window.language.get();
                 window.auto_splitter_edit().refresh_catalog(lang)
             };
+
             window.rebuild_root();
             let (tree, _) = window
                 .accessibility_tree("editor", &fonts, 1000.0, 700.0)
@@ -777,6 +816,7 @@ mod tests {
             assert!(tree.nodes.iter().any(|(_, node)| {
                 node.label() == Some(resolve(Label::AutoSplitterUsingCached, lang))
             }));
+
             if builtin {
                 assert!(
                     !tree
@@ -811,6 +851,7 @@ mod tests {
             let lang = window.language.get();
             window.auto_splitter_edit().refresh_catalog(lang)
         };
+
         window.rebuild_root();
         let fonts = FontContext::new(FontMgr::new());
         let labels = |window: &mut SplitsEditorWindow| {
@@ -823,7 +864,9 @@ mod tests {
                 .filter_map(|(_, node)| node.label().map(str::to_owned))
                 .collect::<Vec<_>>()
         };
+
         let automatic = labels(&mut window);
+
         for label in [
             Label::ActivateAutoSplitter,
             Label::AutoSplitterWebsite,
@@ -831,6 +874,7 @@ mod tests {
         ] {
             assert!(automatic.iter().any(|text| text == window.resolve(label)));
         }
+
         assert!(
             !automatic
                 .iter()
@@ -851,12 +895,14 @@ mod tests {
                 fs::write(PathBuf::from(path).with_extension(suffix), png.as_bytes()).unwrap();
             }
         };
+
         render(&mut window, "png");
         window.auto_splitter.catalog.local_override.set(true);
         {
             let lang = window.language.get();
             window.auto_splitter_edit().refresh_catalog(lang)
         };
+
         let local = labels(&mut window);
         assert!(
             local

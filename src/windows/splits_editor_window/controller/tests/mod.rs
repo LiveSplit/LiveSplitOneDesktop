@@ -79,6 +79,7 @@ fn add_comparison_result_returns_its_prompt_without_another_owner_event() {
         else {
             panic!("the popup result must return its prompt in this call");
         };
+
         assert!(update.needs_redraw);
         assert_eq!(config.title, resolve(Label::AddComparison, lang));
         assert!(matches!(config.submit, TextPromptSubmit::Add));
@@ -109,6 +110,7 @@ fn comparison_import_returns_error_cancel_or_prompt_without_a_handoff_slot() {
         else {
             panic!("a successful import returns its naming prompt in the same call");
         };
+
         assert_eq!(config.title, resolve(Label::ImportComparison, lang));
         assert_eq!(config.default_value, "fixture.name");
         assert!(matches!(config.submit, TextPromptSubmit::Import { .. }));
@@ -235,9 +237,11 @@ fn window_with_appearance_reader(
     appearance: AppearanceHandle,
 ) -> SplitsEditorWindow {
     let mut run = Run::new();
+
     for name in ["Start", "Subsplit A", "Subsplit B", "Finish"] {
         run.push_segment(Segment::new(name));
     }
+
     window_with_run_and_appearance_reader(run, language, appearance)
 }
 
@@ -375,6 +379,7 @@ fn language_changes_refresh_editor_chrome_without_losing_edits() {
             handle: ToggleHandle::new(false),
         });
     let fonts = FontContext::new(FontMgr::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         language.set(lang);
         window.theme_changed();
@@ -481,6 +486,7 @@ fn edits_commit_to_their_owner_before_segment_and_group_selection() {
         SplitsEditorCommand::Segments(SegmentCommand::SelectGroupRange(0)),
         SplitsEditorCommand::Segments(SegmentCommand::ToggleGroup(0)),
     ];
+
     for action in actions {
         let mut window = grouped_window();
         window.handle_action(SplitsEditorCommand::Segments(
@@ -634,6 +640,7 @@ fn tabbing_into_a_group_header_commits_the_previous_cell_and_selects_the_group()
     for _ in 0..4 {
         assert!(window.shell.editor_panel.advance_focus_within(false));
     }
+
     window.segments.segment_rows[0]
         .best_segment_time
         .with_field_mut(|field| {
@@ -675,6 +682,7 @@ fn arrow_navigation_from_a_segment_icon_selects_the_next_semantic_row() {
         state: ElementState::Pressed,
         repeat: false,
     };
+
     let update = window
         .shell
         .editor_panel

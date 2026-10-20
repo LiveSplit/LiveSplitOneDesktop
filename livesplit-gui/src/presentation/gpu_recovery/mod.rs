@@ -30,6 +30,7 @@ pub(crate) fn draw_and_present<G, T>(
     // presentation failure should switch backends, and a FnOnce draw
     // callback must never be replayed after it changed application state.
     let value = draw(gpu)?;
+
     match present(gpu) {
         Ok(()) => Ok(DrawnFrame::Presented(value)),
         Err(error) => Ok(DrawnFrame::PresentationFailed { value, error }),
@@ -53,6 +54,7 @@ pub(crate) fn finish_frame<C, T>(
                 recover(receiver, presentation_error.as_ref())?;
                 request(receiver);
             }
+
             Ok(value)
         }
     }
@@ -82,5 +84,6 @@ pub(crate) fn recover_resize<C>(
     if let Err(error) = resized {
         recover(receiver, error.as_ref())?;
     }
+
     Ok(())
 }

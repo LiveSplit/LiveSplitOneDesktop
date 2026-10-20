@@ -128,6 +128,7 @@ impl<Message> Widget<Message> for Wrap<Message> {
         for child in &mut self.children {
             child.draw(canvas, fonts, caret_visible)?;
         }
+
         Ok(())
     }
 

@@ -57,40 +57,49 @@ impl ColorPickerInputs {
             layouts: Vec::new(),
         }
     }
+
     pub(crate) fn mode(&self) -> ColorPickerMode {
         self.fields.mode()
     }
+
     pub(crate) fn next_mode(&mut self, color: ColorValue) {
         self.fields = ColorInputFields::new(self.mode().next(), color);
         self.layouts.clear();
         self.controller
             .set_focused_field(self.fields.fields_mut(), None);
     }
+
     pub(crate) fn synchronize(&mut self, color: ColorValue, preserve_focused: bool) -> bool {
         let focused = if preserve_focused {
             self.controller.focused_field()
         } else {
             None
         };
+
         self.fields.synchronize(color, focused)
     }
+
     pub(crate) fn edited_color(&mut self, color: ColorValue) -> ColorInputEdit {
         let Some(index) = self.controller.focused_field() else {
             return ColorInputEdit::Unfocused;
         };
+
         match self.fields.parsed_edit(index, color) {
             Some(color) => ColorInputEdit::Color(color),
             None => ColorInputEdit::Invalid,
         }
     }
+
     pub(crate) fn blur(&mut self, preserve_selection: bool) -> bool {
         self.controller
             .blur(self.fields.fields_mut(), !preserve_selection)
     }
+
     pub(crate) fn apply_context_menu_action(&mut self, action: TextInputContextMenuAction) -> bool {
         self.controller
             .apply_context_menu_action(self.fields.fields_mut(), action)
     }
+
     pub(crate) fn prepare_context_menu(
         &mut self,
         position: Point,
@@ -98,12 +107,15 @@ impl ColorPickerInputs {
         self.controller
             .prepare_context_menu(self.fields.fields_mut(), &self.layouts, position)
     }
+
     pub(crate) fn contains(&self, position: Point) -> bool {
         self.layouts.iter().any(|layout| layout.contains(position))
     }
+
     pub(crate) fn context_menu_requested(&self, event: &KeyEvent) -> bool {
         self.controller.context_menu_requested(event)
     }
+
     pub(crate) fn focused_context_menu(&mut self) -> Option<(usize, TextInputContextMenuState)> {
         let index = self.controller.focused_field()?;
         let state = self
@@ -111,32 +123,40 @@ impl ColorPickerInputs {
             .focused_context_menu_state(self.fields.fields())?;
         Some((index, state))
     }
+
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> bool {
         self.controller
             .handle_cursor_moved(self.fields.fields_mut(), &self.layouts, position)
     }
+
     pub(crate) fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> bool {
         self.controller
             .handle_mouse_input(self.fields.fields_mut(), &self.layouts, state, button)
     }
+
     pub(crate) fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) {
         self.controller.handle_modifiers_changed(modifiers);
     }
+
     pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> bool {
         self.controller
             .handle_keyboard_input(self.fields.fields_mut(), &self.layouts, event)
     }
+
     pub(crate) fn handle_ime(&mut self, event: Ime) -> bool {
         self.controller
             .handle_ime_event(self.fields.fields_mut(), event)
     }
+
     pub(crate) fn ime_allowed(&self) -> bool {
         self.controller.ime_allowed()
     }
+
     pub(crate) fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.controller
             .ime_cursor_area(self.fields.fields(), &self.layouts)
     }
+
     pub(crate) fn draw(
         &mut self,
         canvas: &Canvas,
@@ -150,6 +170,7 @@ impl ColorPickerInputs {
         // Only two or four fields exist. Clearing keeps bounded layout capacity;
         // plain field data invokes no callbacks while the new layouts are built.
         self.layouts.clear();
+
         for (index, field) in self.fields.fields_mut().iter_mut().enumerate() {
             let style =
                 color_picker_text_input_style(geometry.style, field.data.invalid(), appearance);

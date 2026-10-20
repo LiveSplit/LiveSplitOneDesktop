@@ -131,20 +131,24 @@ impl<Message> Widget<Message> for Align<Message> {
             HorizontalAlign::Stretch => rect.width(),
             _ => child_measure.width.min(rect.width()),
         };
+
         let child_height = match self.vertical {
             VerticalAlign::Stretch => rect.height(),
             _ => child_measure.height.min(rect.height()),
         };
+
         let child_left = match self.horizontal {
             HorizontalAlign::Start | HorizontalAlign::Stretch => rect.left,
             HorizontalAlign::Center => rect.left + ((rect.width() - child_width) * 0.5).max(0.0),
             HorizontalAlign::End => rect.right - child_width,
         };
+
         let child_top = match self.vertical {
             VerticalAlign::Start | VerticalAlign::Stretch => rect.top,
             VerticalAlign::Center => rect.top + ((rect.height() - child_height) * 0.5).max(0.0),
             VerticalAlign::End => rect.bottom - child_height,
         };
+
         self.child.layout(
             fonts,
             Rect::from_xywh(child_left, child_top, child_width, child_height),

@@ -19,6 +19,7 @@ impl LiveSplitOne {
             SplitsEditorWindowCommand::OpenTextPromptDialog { config } => {
                 self.open_text_prompt_dialog(SPLITS_EDITOR_WINDOW_KEY, config)
             }
+
             SplitsEditorWindowCommand::OpenMessageDialog {
                 title,
                 description,
@@ -32,6 +33,7 @@ impl LiveSplitOne {
                     let result = main_window.apply_splits_editor_changes(*run, auto_splitter_path);
                     (result, main_window.current_auto_splitter_path())
                 });
+
                 match result {
                     Some((Ok(()), _)) => self.close_window(SPLITS_EDITOR_WINDOW_KEY),
                     Some((Err(error), effective_auto_splitter_path)) => {
@@ -39,6 +41,7 @@ impl LiveSplitOne {
                             self.global_redraw_requested |= window
                                 .apply_live_auto_splitter_selection(effective_auto_splitter_path);
                         }
+
                         self.open_message_dialog(
                             SPLITS_EDITOR_WINDOW_KEY,
                             self.ui_state
@@ -58,12 +61,15 @@ impl LiveSplitOne {
                         editor.prepare_auto_splitter_path(path);
                         self.global_redraw_requested = true;
                     }
+
                     return;
                 }
+
                 let result = self.main_window.as_mut().map(|main_window| {
                     let result = main_window.clear_auto_splitter();
                     (result, main_window.current_auto_splitter_path())
                 });
+
                 if let Some((result, effective_auto_splitter_path)) = result {
                     // Mirror the runtime even if unloading reported a stopped
                     // worker; the editor must not retain stale path/settings.

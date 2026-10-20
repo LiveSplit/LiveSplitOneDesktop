@@ -184,6 +184,7 @@ impl PopupCommandProducer {
         let Some(pending) = self.pending.upgrade() else {
             return Err(PopupQueueClosed);
         };
+
         pending.borrow_mut().push(command);
         Ok(())
     }

@@ -76,6 +76,7 @@ fn panel_fill_preserves_backend_corner_shape() -> io::Result<()> {
         assert_eq!(pixels.get_color(OUTSIDE), Color::TRANSPARENT);
         assert_eq!(pixels.get_color(CORNER), corner_color, "radius {radius}");
     }
+
     Ok(())
 }
 
@@ -98,6 +99,7 @@ fn border_paint_preserves_backend_and_width_policy() -> io::Result<()> {
                 );
             })?;
             let pixels = pixels(&mut surface)?;
+
             if painted {
                 assert_eq!(pixels.get_color(TOP_EDGE), Color::WHITE);
                 assert_eq!(pixels.get_color(CENTER), Color::TRANSPARENT);
@@ -107,6 +109,7 @@ fn border_paint_preserves_backend_and_width_policy() -> io::Result<()> {
             }
         }
     }
+
     Ok(())
 }
 
@@ -117,6 +120,7 @@ fn shadow_paint_preserves_interactive_and_passive_policy() -> io::Result<()> {
             draw_popup_shadow(canvas, panel(), ROUNDED_RADIUS, Color::WHITE, focusable);
         })?;
         let pixels = pixels(&mut surface)?;
+
         if painted {
             assert_eq!(pixels.get_color(CENTER), Color::WHITE);
             assert_eq!(pixels.get_color(OUTSIDE), Color::TRANSPARENT);
@@ -124,5 +128,6 @@ fn shadow_paint_preserves_interactive_and_passive_policy() -> io::Result<()> {
             assert_empty(&pixels);
         }
     }
+
     Ok(())
 }

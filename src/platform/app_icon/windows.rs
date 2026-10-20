@@ -32,6 +32,7 @@ fn load_icon_rgba_from_resource(resource_id: u16, size: i32) -> Option<(Vec<u8>,
     // conversion. The selected object is restored before final resource teardown.
     unsafe {
         let module = GetModuleHandleW(ptr::null());
+
         if module.is_null() {
             return None;
         }
@@ -44,17 +45,20 @@ fn load_icon_rgba_from_resource(resource_id: u16, size: i32) -> Option<(Vec<u8>,
             size,
             LR_DEFAULTCOLOR,
         ) as HICON;
+
         if icon.is_null() {
             return None;
         }
 
         let screen_dc = GetDC(ptr::null_mut());
+
         if screen_dc.is_null() {
             DestroyIcon(icon);
             return None;
         }
 
         let memory_dc = CreateCompatibleDC(screen_dc);
+
         if memory_dc.is_null() {
             ReleaseDC(ptr::null_mut(), screen_dc);
             DestroyIcon(icon);
@@ -95,6 +99,7 @@ fn load_icon_rgba_from_resource(resource_id: u16, size: i32) -> Option<(Vec<u8>,
         }
 
         let previous_object = SelectObject(memory_dc, dib as HGDIOBJ);
+
         if previous_object.is_null() {
             DeleteObject(dib as HGDIOBJ);
             DeleteDC(memory_dc);
@@ -121,9 +126,11 @@ fn load_icon_rgba_from_resource(resource_id: u16, size: i32) -> Option<(Vec<u8>,
         let rgba = if draw_ok != 0 {
             // DIB memory is BGRA; convert to RGBA for downstream consumers.
             let mut rgba = Vec::with_capacity(pixel_count * 4);
+
             for chunk in bgra.as_chunks::<4>().0 {
                 rgba.extend_from_slice(&[chunk[2], chunk[1], chunk[0], chunk[3]]);
             }
+
             Some((rgba, size as u32, size as u32))
         } else {
             None

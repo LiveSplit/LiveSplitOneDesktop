@@ -51,6 +51,7 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
     let fonts = FontContext::new(FontMgr::new());
     let mut editor = window();
     editor.auto_splitter.catalog.lookup_done = true;
+
     for &lang in SUPPORTED_LANGUAGES {
         for error in [
             CatalogError::InvalidDownload,
@@ -66,6 +67,7 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
             editor.auto_splitter.catalog.error = Some(error);
             editor.auto_splitter_edit().refresh_catalog(lang);
             let text = labels(&editor, &fonts);
+
             for expected in [
                 expected.as_str(),
                 resolve(Label::UseLocalAutoSplitter, lang),
@@ -73,10 +75,12 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
             ] {
                 assert!(text.iter().any(|label| label == expected));
             }
+
             if builtin {
                 assert!(!text.contains(&diagnostic));
             }
         }
+
         editor.auto_splitter.catalog.status = None;
         editor.auto_splitter.catalog.error = None;
         editor.auto_splitter_edit().refresh_catalog(lang);
@@ -126,6 +130,7 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
     let mut actions = WidgetSlot::new(editor.auto_splitter.catalog.actions.clone());
     assert!(controls.focus_first());
     assert!(actions.focus_first());
+
     for &lang in SUPPORTED_LANGUAGES {
         for hidden in [true, false] {
             let status = if hidden {
@@ -133,6 +138,7 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
             } else {
                 Label::AutoSplitterUsingCached
             };
+
             editor.auto_splitter.catalog.status = Some(status);
             editor.auto_splitter.catalog.error =
                 Some(CatalogError::Diagnostic("module.diagnostic".into()));

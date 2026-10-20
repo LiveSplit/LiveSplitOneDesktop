@@ -66,6 +66,7 @@ impl MainWindow {
         let PopupValue::Menu(id) = result.for_source(&self.context_menu_source)? else {
             return None;
         };
+
         let action = *self.context_menu_actions.get(id)?;
 
         let update = match action {

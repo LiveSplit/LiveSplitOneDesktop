@@ -44,6 +44,7 @@ impl ChildEventRouter {
                         .map(|child| child.handle_event(event.clone())),
                 )
             }
+
             WidgetEvent::KeyboardInput(key_event)
                 if key_event.state == ElementState::Pressed
                     && matches!(key_event.logical_key.as_ref(), Key::Named(NamedKey::Tab)) =>
@@ -135,6 +136,7 @@ pub(crate) fn route_accessibility_action<Message>(
     let Some((&index, rest)) = path.split_first() else {
         return WidgetUpdate::none();
     };
+
     if request.action == Action::Focus {
         for (child_index, child) in children.iter_mut().enumerate() {
             if child_index != index {
@@ -146,6 +148,7 @@ pub(crate) fn route_accessibility_action<Message>(
     let Some(child) = children.get_mut(index) else {
         return WidgetUpdate::none();
     };
+
     child.handle_accessibility_action(rest, request)
 }
 
@@ -158,6 +161,7 @@ pub(crate) fn dispatch_keyboard_to_focused_child<Message>(
             return child.handle_event(event);
         }
     }
+
     WidgetUpdate::none()
 }
 
@@ -193,6 +197,7 @@ pub(crate) fn dispatch_focus_to_children<Message>(
 
 pub(crate) fn clear_focus_in_children<Message>(children: &mut [Box<dyn Widget<Message>>]) -> bool {
     let mut changed = false;
+
     for child in children {
         if child.has_focus() {
             changed |= child.clear_focus();
@@ -240,6 +245,7 @@ pub(crate) fn advance_focus_in_children<Message>(
     }
 
     let focused_index = children.iter().position(|child| child.has_focus());
+
     if let Some(index) = focused_index {
         if children[index].advance_focus_within(backwards) {
             return true;

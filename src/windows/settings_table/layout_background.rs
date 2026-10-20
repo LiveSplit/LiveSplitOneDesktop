@@ -60,6 +60,7 @@ impl LayoutBackgroundBinding {
         let Value::LayoutBackground(current) = current else {
             return None;
         };
+
         let next = layout_background_value_from_controls(LayoutBackgroundControlValues {
             selected_kind: self.colors.kind.selected_index()?,
             primary: self.colors.primary.get(),

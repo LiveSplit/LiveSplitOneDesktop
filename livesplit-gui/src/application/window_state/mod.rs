@@ -108,6 +108,7 @@ impl WindowState {
             current_ime_allowed: None,
             current_ime_cursor_area: None,
         };
+
         let size = state.window.surface_size();
         state.resize_render_targets(size.width, size.height)?;
         Ok(state)
@@ -199,9 +200,11 @@ impl WindowState {
         draw: impl FnOnce(&Canvas, f32, f32, bool) -> GuiResult<Option<LogicalSize<f64>>>,
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         let (width, height) = self.size;
+
         if width == 0 || height == 0 {
             return Ok(None);
         }
+
         let caret_visible = self.caret_is_visible();
         let scale = self.scale_factor as f32;
         let result = self.presenter.render(|canvas| {
@@ -252,6 +255,7 @@ impl WindowState {
 
     pub(crate) fn sync_ime_allowed(&mut self, ime_allowed: bool, hint: ImeHint) {
         let state = (ime_allowed, hint);
+
         if self.current_ime_allowed == Some(state) {
             return;
         }
@@ -283,6 +287,7 @@ impl WindowState {
             let request_data = ImeRequestData::default()
                 .with_hint_and_purpose(hint, ImePurpose::Normal)
                 .with_cursor_area(position, size);
+
             if self.current_ime_allowed.is_some_and(|(allowed, _)| allowed) {
                 ImeRequest::Update(request_data)
             } else {
@@ -294,6 +299,7 @@ impl WindowState {
         } else {
             ImeRequest::Disable
         };
+
         let _ = self.window.request_ime_update(request);
         self.current_ime_allowed = Some(state);
     }
@@ -305,6 +311,7 @@ impl WindowState {
         let cache_value = area
             .as_ref()
             .map(|(position, size)| (position.x, position.y, size.width, size.height));
+
         if self.current_ime_cursor_area == cache_value {
             return;
         }

@@ -41,16 +41,20 @@ impl WindowPresentation for Content {
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         Ok(None)
     }
+
     fn ime_allowed(&self) -> bool {
         true
     }
+
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         None
     }
+
     fn resized(&mut self, size: LogicalSize<f64>, scale: f64) -> bool {
         self.geometry = Some((size, scale));
         true
     }
+
     fn scale_factor_changed(&mut self, size: LogicalSize<f64>, scale: f64) -> bool {
         self.resized(size, scale)
     }
@@ -76,15 +80,19 @@ impl WindowPresentation for Borrowed<'_> {
     ) -> GuiResult<Option<LogicalSize<f64>>> {
         self.content.render(canvas, fonts, width, height, state)
     }
+
     fn ime_allowed(&self) -> bool {
         self.content.ime_allowed()
     }
+
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.content.ime_cursor_area()
     }
+
     fn resized(&mut self, size: LogicalSize<f64>, scale: f64) -> bool {
         self.content.resized(size, scale)
     }
+
     fn scale_factor_changed(&mut self, size: LogicalSize<f64>, scale: f64) -> bool {
         self.content.scale_factor_changed(size, scale)
     }
@@ -99,12 +107,15 @@ impl Borrowed<'_> {
 }
 impl WindowContent for Borrowed<'_> {
     type Command = Command;
+
     fn handle_event(&mut self, _: WidgetEvent<'_>) -> WidgetUpdate<Command> {
         self.update()
     }
+
     fn popup_result(&mut self, _result: &crate::PopupResult) -> WidgetUpdate<Command> {
         self.update()
     }
+
     fn handle_accessibility_action(
         &mut self,
         _: &[usize],
@@ -132,12 +143,14 @@ impl App {
 impl Application for App {
     type Command = Command;
     type Content<'a> = Borrowed<'a>;
+
     fn content(&self, key: WindowKey) -> Option<&dyn WindowPresentation> {
         (key == OWNER).then_some(())?;
         self.content
             .as_ref()
             .map(|content| content as &dyn WindowPresentation)
     }
+
     fn content_mut(&mut self, key: WindowKey) -> Option<Borrowed<'_>> {
         (key == OWNER).then_some(())?;
         let content = self.content.as_mut()?;
@@ -147,29 +160,38 @@ impl Application for App {
             active: &self.borrowed,
         })
     }
+
     fn apply_window_update(&mut self, update: WidgetUpdate<Command>) -> bool {
         assert!(
             !self.borrowed.get(),
             "command effects must run after the content adapter is released"
         );
+
         if update.message == Some(Command::Close) {
             self.content = None;
         }
+
         update.needs_redraw
     }
+
     fn windows(&self) -> Vec<WindowDefinition> {
         Vec::new()
     }
+
     fn take_global_redraw_request(&mut self) -> bool {
         false
     }
+
     fn on_window_opened(&mut self, _: WindowKey, _: &dyn Window) -> GuiResult<()> {
         Ok(())
     }
+
     fn on_window_close_requested(&mut self, _: WindowKey) -> bool {
         false
     }
+
     fn on_window_closed(&mut self, _: WindowKey) {}
+
     fn on_system_theme_changed(&mut self, _: Option<Theme>) {}
 }
 

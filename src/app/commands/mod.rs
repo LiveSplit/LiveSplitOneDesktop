@@ -42,6 +42,7 @@ impl LiveSplitOne {
         if let Some(command) = update.message {
             self.handle_command(command.into());
         }
+
         update.needs_redraw
     }
 }

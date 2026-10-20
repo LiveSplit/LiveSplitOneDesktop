@@ -85,6 +85,7 @@ impl Control {
 impl Widget<usize> for Control {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<usize> {
         let mut state = self.state.borrow_mut();
+
         match event {
             WidgetEvent::KeyboardInput(key) => {
                 if key.state == ElementState::Pressed
@@ -92,6 +93,7 @@ impl Widget<usize> for Control {
                 {
                     state.tabs += 1;
                 }
+
                 WidgetUpdate::with_message(self.id)
             }
             WidgetEvent::Ime(Ime::Commit(_)) => {
@@ -119,40 +121,50 @@ impl Widget<usize> for Control {
     fn has_focus(&self) -> bool {
         self.state.borrow().focused
     }
+
     fn clear_focus(&mut self) -> bool {
         let mut state = self.state.borrow_mut();
         let changed = state.focused;
         state.focused = false;
         changed
     }
+
     fn focus_first(&mut self) -> bool {
         let mut state = self.state.borrow_mut();
+
         if !state.focusable {
             return false;
         }
+
         state.focused = true;
         true
     }
+
     fn should_dispatch_tab_to_focused_child(&self, _: bool) -> bool {
         self.state.borrow().accept_tab
     }
+
     fn frame_request(&self) -> FrameRequest {
         self.state.borrow().request
     }
+
     fn measure(&mut self, _: &FontContext, _: f32) -> GuiResult<WidgetMeasure> {
         Ok(WidgetMeasure {
             width: CONTROL_WIDTH,
             height: self.state.borrow().height,
         })
     }
+
     fn layout(&mut self, _: &FontContext, rect: Rect) -> GuiResult<()> {
         self.state.borrow_mut().rect = rect;
         Ok(())
     }
+
     fn ime_allowed(&self) -> bool {
         let state = self.state.borrow();
         state.focused && state.ime
     }
+
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         let state = self.state.borrow();
         (state.focused && state.ime).then_some(ImeCursorArea {
@@ -161,10 +173,12 @@ impl Widget<usize> for Control {
             hint: ImeHint::SENSITIVE_DATA,
         })
     }
+
     fn focused_rect(&self) -> Option<Rect> {
         let state = self.state.borrow();
         state.focused.then_some(state.rect)
     }
+
     fn cursor_icon(&self) -> CursorIcon {
         if !self.state.borrow().hovered {
             CursorIcon::Default
@@ -174,6 +188,7 @@ impl Widget<usize> for Control {
             CursorIcon::Crosshair
         }
     }
+
     fn append_accessibility(
         &self,
         builder: &mut AccessibilityBuilder,
@@ -184,11 +199,14 @@ impl Widget<usize> for Control {
         let mut node = Node::new(Role::Button);
         node.set_label(format!("control.{}", self.id));
         let id = builder.push_node(path, node, Vec::new());
+
         if focused {
             builder.set_focus(id);
         }
+
         nodes.push(id);
     }
+
     fn handle_accessibility_action(
         &mut self,
         path: &[usize],
@@ -198,6 +216,7 @@ impl Widget<usize> for Control {
             path.is_empty(),
             "the fixture leaf consumes its entire route"
         );
+
         match request.action {
             Action::Focus => {
                 let changed = !self.has_focus();
@@ -270,10 +289,12 @@ fn focused(controls: &[Control]) -> Vec<usize> {
 #[test]
 fn containers_traverse_tab_skip_unfocusable_children_and_forward_consumed_tab() {
     let tab = key(NamedKey::Tab, ElementState::Pressed);
+
     for kind in KINDS {
         let controls = array::from_fn(Control::new);
         controls[1].state.borrow_mut().focusable = false;
         let mut parent = container(kind, &controls);
+
         for next in [0, 2, 3, 0] {
             assert!(
                 parent
@@ -282,11 +303,14 @@ fn containers_traverse_tab_skip_unfocusable_children_and_forward_consumed_tab() 
             );
             assert_eq!(focused(&controls), [next]);
         }
+
         parent.handle_event(WidgetEvent::ModifiersChanged(ModifiersState::SHIFT));
+
         for next in [3, 2, 0, 3] {
             parent.handle_event(WidgetEvent::KeyboardInput(&tab));
             assert_eq!(focused(&controls), [next]);
         }
+
         parent.handle_event(WidgetEvent::ModifiersChanged(ModifiersState::empty()));
         parent.clear_focus();
         assert!(parent.focus_first());
@@ -355,9 +379,11 @@ fn accessibility_paths_focus_and_actions_survive_container_routing() {
         parent.append_accessibility(&mut builder, &mut path, &mut nodes);
         assert_eq!(path, prefix);
         let (_, paths) = builder.finish(nodes).into_parts();
+
         for index in 0..controls.len() {
             assert!(paths.values().any(|path| *path == [prefix[0], index]));
         }
+
         let selected = 2;
         let target_node = *paths
             .iter()
@@ -370,6 +396,7 @@ fn accessibility_paths_focus_and_actions_survive_container_routing() {
             target_node,
             data: None,
         };
+
         assert!(
             parent
                 .handle_accessibility_action(&[selected], &request)
@@ -398,6 +425,7 @@ fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_orde
 {
     let fonts = FontContext::new(FontMgr::new());
     let now = Instant::now();
+
     for kind in KINDS {
         let controls = array::from_fn(Control::new);
         controls[0].state.borrow_mut().request = FrameRequest::animation();
@@ -435,6 +463,7 @@ fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_orde
         assert!(!parent.ime_allowed());
         assert!(parent.ime_cursor_area().is_none());
     }
+
     Ok(())
 }
 
@@ -455,10 +484,12 @@ fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiR
                 .push(controls[3].clone()),
         );
     let tab = key(NamedKey::Tab, ElementState::Pressed);
+
     for next in [0, 1, 2, 3, 0] {
         parent.handle_event(WidgetEvent::KeyboardInput(&tab));
         assert_eq!(focused(&controls), [next]);
     }
+
     let mut surface = surfaces::raster_n32_premul((SURFACE_SIDE, SURFACE_SIDE))
         .ok_or_else(|| io::Error::other("pointer fixture allocation failed"))?;
     parent.render(
@@ -473,6 +504,7 @@ fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiR
         caret_visible: false,
         pointer_position: Some(point),
     };
+
     parent.render(surface.canvas(), &fonts, VIEWPORT, VIEWPORT, state)?;
     assert!(controls[2].state.borrow().hovered);
     controls[0].state.borrow_mut().height += HEIGHT_CHANGE;

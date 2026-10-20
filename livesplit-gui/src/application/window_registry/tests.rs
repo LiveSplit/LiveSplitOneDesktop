@@ -76,11 +76,13 @@ fn registration_exposes_paired_identity_and_borrowed_presentation_state() {
         .get_mut(&Key::Owner)
         .expect("the owner was registered")
         .label = "fixture.updated";
+
     for (key, state) in registry.iter_mut() {
         if *key == Key::Sibling {
             state.label = "fixture.sibling";
         }
     }
+
     assert_eq!(
         registry.get(&Key::Owner).map(|state| state.label),
         Some("fixture.updated")
@@ -106,6 +108,7 @@ fn duplicate_logical_or_native_identity_returns_incoming_state_without_replaceme
             .insert(Key::Owner, entry(Id::Owner, &owner_drop))
             .is_ok()
     );
+
     for (key, id) in [(Key::Owner, Id::Replacement), (Key::Sibling, Id::Owner)] {
         rejected_drop.set(false);
         let rejected = registry

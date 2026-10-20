@@ -54,6 +54,7 @@ impl ContextBackend for RenderContext {
                 }
             }
         };
+
         let _ = display;
         Self {
             software_clock: Rc::new(OnceCell::new()),
@@ -94,6 +95,7 @@ impl ContextBackend for RenderContext {
             size: (0, 0),
             wake: self.wake.clone(),
         };
+
         if let Some(device) = &self.gpu {
             match d3d::Presenter::new(
                 device.clone(),
@@ -114,9 +116,11 @@ impl ContextBackend for RenderContext {
                 ),
             }
         }
+
         if presenter.backend.is_none() {
             presenter.use_software()?;
         }
+
         Ok(presenter)
     }
 }
@@ -169,6 +173,7 @@ impl Presenter {
                     });
                     software::Presenter::new(self.window.clone(), self.transparent, clock.clone())?
                 };
+
                 Ok(software)
             },
             |software| software.resize(self.size.0, self.size.1),
@@ -203,6 +208,7 @@ impl PresenterBackend for Presenter {
     fn frame_ready(&mut self) -> GuiResult<bool> {
         if let Some(Backend::Gpu(gpu)) = &mut self.backend {
             let readiness = gpu.frame_ready();
+
             if let Some(ready) = gpu_recovery::recover_readiness(self, readiness, |this, error| {
                 eprintln!(
                     "[rendering] {:?}: frame pacing failed; falling back: {error}",
@@ -213,18 +219,23 @@ impl PresenterBackend for Presenter {
                 return Ok(ready);
             }
         }
+
         if let Some(Backend::Software(software)) = &mut self.backend {
             return Ok(software.frame_ready());
         }
+
         Ok(true)
     }
 
     fn resize(&mut self, width: u32, height: u32) -> GuiResult<()> {
         validate_size(width, height)?;
+
         if self.size == (width, height) {
             return Ok(());
         }
+
         self.size = (width, height);
+
         match self.backend.as_mut().unwrap() {
             Backend::Gpu(gpu) => {
                 let resized = gpu.resize(width, height);
@@ -238,6 +249,7 @@ impl PresenterBackend for Presenter {
             }
             Backend::Software(software) => software.resize(width, height)?,
         }
+
         Ok(())
     }
 

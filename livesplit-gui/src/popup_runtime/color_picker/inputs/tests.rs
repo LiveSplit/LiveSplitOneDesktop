@@ -91,10 +91,12 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
             ColorPickerMode::Rgb => "255",
             ColorPickerMode::Hsv => "360",
         };
+
         inputs.handle_ime(Ime::Commit(valid.to_owned()));
         let ColorInputEdit::Color(proposal) = inputs.edited_color(REPLACEMENT) else {
             panic!("a valid focused draft proposes a color");
         };
+
         assert_eq!(proposal.a, REPLACEMENT.a);
         assert!(!inputs.fields.fields()[0].data.invalid());
         inputs.apply_context_menu_action(TextInputContextMenuAction::SelectAll);
@@ -110,5 +112,6 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
         assert!(inputs.contains(next_point));
         assert_eq!(inputs.fields.fields().len(), mode.next().input_count());
     }
+
     Ok(())
 }

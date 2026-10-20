@@ -40,6 +40,7 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
     // Production rejects a dialog without an existing logical owner. The
     // in-memory owner avoids constructing the timer window or native resources.
     let owner = add_dialog(app);
+
     match dialog {
         Dialog::Message => app.open_message_dialog(
             owner,
@@ -76,6 +77,7 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
             return ABOUT_WINDOW_KEY;
         }
     }
+
     WindowKey::new(app.next_dialog_key - 1)
 }
 
@@ -130,6 +132,7 @@ pub fn paint(
         background.b(),
         background.a(),
     ];
+
     for y in [1, HEIGHT as usize - 2] {
         let offset = y * ROW_BYTES + 4;
         assert_eq!(&pixels[offset..offset + 4], &expected);
@@ -140,6 +143,7 @@ pub fn paint(
 #[test]
 fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_restore() {
     let fonts = FontContext::new(FontMgr::new());
+
     for dialog in [
         Dialog::Message,
         Dialog::Question,
@@ -169,21 +173,25 @@ fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_
             captured
         );
         let fresh = open(&mut first, dialog);
+
         if fresh != old {
             paint(window(&mut first, fresh), &fonts, Appearance::Light);
         }
+
         first.ui_state.restore_from_config(&Config::default());
         window(&mut first, old).theme_changed();
         assert_eq!(
             paint(window(&mut first, old), &fonts, Appearance::Dark),
             captured
         );
+
         if fresh != old {
             window(&mut first, fresh).theme_changed();
             paint(window(&mut first, fresh), &fonts, Appearance::Light);
             let restored = open(&mut first, dialog);
             paint(window(&mut first, restored), &fonts, Appearance::Dark);
         }
+
         assert_eq!(
             paint(window(&mut other, independent), &fonts, Appearance::Light),
             light

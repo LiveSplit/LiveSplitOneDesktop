@@ -76,6 +76,7 @@ impl LiveSplitOne {
         } else {
             return;
         };
+
         let key = WindowKey::new(self.next_dialog_key);
         self.next_dialog_key += 1;
         self.window_owner.insert(key, owner);
@@ -115,6 +116,7 @@ impl LiveSplitOne {
         } else {
             return;
         };
+
         let key = WindowKey::new(self.next_dialog_key);
         self.next_dialog_key += 1;
         self.window_owner.insert(key, owner);

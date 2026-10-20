@@ -52,6 +52,7 @@ impl ButtonEnabledHandle {
 
     pub fn set(&self, enabled: bool) -> bool {
         let mut current = self.0.borrow_mut();
+
         if *current == enabled {
             return false;
         }
@@ -136,6 +137,7 @@ impl<T> ButtonWidget<T> {
 
     pub fn with_enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+
         if !enabled {
             self.hovered = false;
             self.pressed = false;
@@ -258,6 +260,7 @@ where
 {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<T> {
         let enabled = self.is_enabled();
+
         match event {
             WidgetEvent::Focused(focused) => {
                 if !enabled {
@@ -269,6 +272,7 @@ where
                     self.hovered = false;
                     return WidgetUpdate::redraw_if(changed);
                 }
+
                 if !focused {
                     let changed = self.focused || self.focus_visible || self.pressed;
                     self.focused = false;
@@ -276,17 +280,21 @@ where
                     self.pressed = false;
                     return WidgetUpdate::redraw_if(changed);
                 }
+
                 WidgetUpdate::none()
             }
+
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 self.cursor_position = position;
+
                 if !enabled {
                     let changed = self.hovered || self.pressed;
                     self.hovered = false;
                     self.pressed = false;
                     return WidgetUpdate::redraw_if(changed);
                 }
+
                 let layout = self.layout;
                 WidgetUpdate::redraw_if(self.sync_hover(layout.as_ref(), position))
             }
@@ -297,6 +305,7 @@ where
                 self.pressed = false;
                 WidgetUpdate::redraw_if(changed)
             }
+
             WidgetEvent::MouseInput {
                 state,
                 button,
@@ -305,6 +314,7 @@ where
             } => {
                 self.cursor_position =
                     position.unwrap_or(Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY));
+
                 if !enabled {
                     let changed = self.hovered || self.pressed || self.focus_visible;
                     self.hovered = false;
@@ -312,13 +322,16 @@ where
                     self.focus_visible = false;
                     return WidgetUpdate::redraw_if(changed);
                 }
+
                 let layout = self.layout;
                 let response =
                     self.handle_mouse_input(layout.as_ref(), self.cursor_position, state, button);
+
                 if state == ElementState::Pressed {
                     self.focused = self.hovered;
                     self.focus_visible = false;
                 }
+
                 if response.clicked {
                     self.focused = true;
                     self.focus_visible = false;
@@ -327,6 +340,7 @@ where
                     WidgetUpdate::redraw_if(response.changed || state == ElementState::Pressed)
                 }
             }
+
             WidgetEvent::KeyboardInput(event)
                 if enabled
                     && self.focused
@@ -352,6 +366,7 @@ where
         let Some(layout) = self.layout else {
             return;
         };
+
         if !is_accessible_rect(layout.rect()) {
             return;
         }
@@ -359,17 +374,22 @@ where
         let mut node = Node::new(Role::Button);
         node.set_label(self.data.label());
         node.set_bounds(rect_to_accesskit(layout.rect()));
+
         if self.opens_menu {
             node.set_has_popup(HasPopup::Menu);
         }
+
         if self.is_enabled() {
             node.add_action(Action::Click);
             node.add_action(Action::Focus);
         }
+
         let node_id = builder.push_node(path, node, Vec::new());
+
         if self.is_enabled() && self.focused {
             builder.set_focus(node_id);
         }
+
         nodes.push(node_id);
     }
 
@@ -381,6 +401,7 @@ where
         if !self.is_enabled() {
             return WidgetUpdate::none();
         }
+
         if !path.is_empty() {
             return WidgetUpdate::none();
         }
@@ -421,6 +442,7 @@ where
         if !self.is_enabled() {
             return false;
         }
+
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
@@ -432,6 +454,7 @@ where
         if !self.is_enabled() {
             return false;
         }
+
         let changed = !self.focused || !self.focus_visible;
         self.focused = true;
         self.focus_visible = true;
@@ -445,6 +468,7 @@ where
         available_width: f32,
     ) -> crate::GuiResult<WidgetMeasure> {
         let _ = self.sync_enabled_state();
+
         if let Some(content) = self.content.as_mut() {
             let content_width = (available_width - self.style.padding_x * 2.0).max(0.0);
             let measure = content.measure(fonts, content_width)?;
@@ -495,6 +519,7 @@ where
         _caret_visible: bool,
     ) -> crate::GuiResult<()> {
         let _ = self.sync_enabled_state();
+
         if let Some(layout) = self.layout {
             let props = ButtonProps {
                 label: self.data.label(),
@@ -517,6 +542,7 @@ where
                 ));
             }
         }
+
         Ok(())
     }
 
@@ -585,6 +611,7 @@ fn draw_button_with_wrapping(
             (((props.rect.width() - style.padding_x * 2.0) - paragraph.longest_line()) * 0.5)
                 .max(0.0)
         };
+
     let text_y = props.rect.top + ((props.rect.height() - paragraph.height()) * 0.5).max(0.0);
     paragraph.paint(canvas, Point::new(text_x, text_y));
 
@@ -720,6 +747,7 @@ mod tests {
             pointer_position: Some(Point::new(80.0, 20.0)),
             caret_visible: false,
         };
+
         for _ in 0..3 {
             // No CursorMoved is sent, just as when an async completion replaces
             // Activate with Deactivate beneath a stationary mouse.
@@ -762,6 +790,7 @@ mod drawing_tests {
     //! Golden-pixel check for this control's gradient painting.
     use crate::drawing::tests;
     use std::io;
+
     #[test]
     fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
         tests::assert_gradient_pixels(

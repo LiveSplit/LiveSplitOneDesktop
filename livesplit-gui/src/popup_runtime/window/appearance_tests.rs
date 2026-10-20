@@ -117,12 +117,14 @@ fn pixels(
     );
     let row_bytes = width as usize * 4;
     let mut pixels = vec![0; row_bytes * height as usize];
+
     if !surface
         .canvas()
         .read_pixels(&info, &mut pixels, row_bytes, (0, 0))
     {
         return Err(io::Error::other("popup paint fixture readback failed").into());
     }
+
     Ok(pixels)
 }
 
@@ -133,6 +135,7 @@ fn menu_and_submenu_paint_follow_their_owner_without_replacing_content() -> GuiR
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let reader = owner.reader();
     let independent = LiveAppearance::new(Appearance::Dark);
+
     for is_submenu in [false, true] {
         let mut existing = menu(is_submenu);
         let size = existing.kind.content().logical_size();
@@ -154,13 +157,16 @@ fn menu_and_submenu_paint_follow_their_owner_without_replacing_content() -> GuiR
         let PopupKind::Menu(content) = &existing.kind else {
             unreachable!()
         };
+
         let PopupKind::Menu(expected) = menu(is_submenu).kind else {
             unreachable!()
         };
+
         assert!(content.request.entries == expected.request.entries);
         owner.set(Appearance::Dark);
         assert_eq!(before, pixels(&mut existing, &fonts, &reader, &labels)?);
     }
+
     Ok(())
 }
 
@@ -254,6 +260,7 @@ fn typed_dropdown_open_binds_the_consumers_live_reader_before_initial_layout() -
     let PopupKind::Dropdown(content) = &existing.kind else {
         unreachable!()
     };
+
     assert_eq!(
         content.request.style.colors.popup_fill,
         Appearance::Dark.dropdown_style().colors.popup_fill

@@ -10,6 +10,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
     for appearance in [Appearance::Dark, Appearance::Light] {
         let style = appearance.color_picker_style();
         let width = style.popup_width;
+
         for mode in [
             ColorPickerMode::Hex,
             ColorPickerMode::Rgb,
@@ -17,6 +18,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
         ] {
             let geometry = ColorPickerGeometry::new(&style, width, mode);
             let height = geometry.popup_height() as f32;
+
             for index in 0..mode.input_count() {
                 let rect = geometry.input_rect(index, width, height);
                 assert_eq!(
@@ -25,6 +27,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                 );
                 assert!(rect.right <= geometry.mode_button_rect(width, height).left);
             }
+
             for index in 0..PREDEFINED_COLORS.len() {
                 assert_eq!(
                     geometry.hit_swatch(
@@ -35,7 +38,9 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                     Some(index)
                 );
             }
+
             let color = ColorValue::new(1.0, 0.0, 0.0, 0.5);
+
             for (target, rect) in [
                 (
                     ColorPickerDragTarget::SaturationValue,
@@ -62,6 +67,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                         )
                 ));
             }
+
             let alpha = geometry.alpha_rect(width, height);
             assert_eq!(
                 geometry
@@ -87,12 +93,14 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                     .a,
                 1.0
             );
+
             for value in [0.0, 0.25, 0.5, 1.0] {
                 assert!(
                     (slider_x_to_value(alpha, slider_value_to_x(alpha, value)) - value).abs()
                         < 0.00001
                 );
             }
+
             let gradient = geometry.gradient_rect(width, height);
             let point = Point::new(gradient.right, gradient.top);
             assert_eq!(

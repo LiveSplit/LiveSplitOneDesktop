@@ -282,18 +282,23 @@ impl TextInputController {
                 if self.modifiers.shift_key() {
                     return fields[index].input.redo();
                 }
+
                 return fields[index].input.undo();
             }
+
             if text.eq_ignore_ascii_case("y") {
                 return fields[index].input.redo();
             }
+
             if text.eq_ignore_ascii_case("c") {
                 self.copy_selection(fields, index);
                 return false;
             }
+
             if text.eq_ignore_ascii_case("x") {
                 return self.cut_selection(fields, index);
             }
+
             if text.eq_ignore_ascii_case("v") {
                 return self.paste_selection(fields, index);
             }
@@ -316,6 +321,7 @@ impl TextInputController {
         let Some(index) = self.focused_field else {
             return false;
         };
+
         let field = &mut fields[index].input;
 
         match event {
@@ -356,6 +362,7 @@ impl TextInputController {
         clear_previous_selection: bool,
     ) {
         let index = index.filter(|&index| index < fields.len());
+
         if self.focused_field == index {
             return;
         }
@@ -365,10 +372,12 @@ impl TextInputController {
             .filter(|&previous| previous < fields.len())
         {
             fields[previous].input.clear_preedit();
+
             if clear_previous_selection {
                 fields[previous].input.clear_selection();
             }
         }
+
         self.focused_field = index;
         self.last_click = self
             .last_click
@@ -403,6 +412,7 @@ impl TextInputController {
         };
 
         self.focus_field(fields, Some(next));
+
         if select_all {
             let _ = self.select_all(fields, next);
         }
@@ -452,9 +462,11 @@ impl TextInputController {
         if input.is_secret_masked() {
             return false;
         }
+
         let Some(text) = input.selected_text() else {
             return false;
         };
+
         if !write_clipboard(text) {
             return false;
         }
@@ -471,6 +483,7 @@ impl TextInputController {
         };
 
         let normalized = normalize_paste_text(&text, fields[index].input.is_multiline());
+
         if normalized.is_empty() {
             return false;
         }
@@ -529,6 +542,7 @@ impl TextInputController {
         let Some(layout) = layouts.get(hit.field_index) else {
             return;
         };
+
         layout.select_word_at_hit(&mut fields[hit.field_index].input, hit.hit);
     }
 
@@ -540,6 +554,7 @@ impl TextInputController {
             input.select_all();
             return;
         }
+
         let range = line_boundary_range(input.text(), hit.hit.text_index);
         input.set_selection(range.start, range.end);
     }
@@ -605,6 +620,7 @@ impl TextInputController {
         let Some(drag_state) = self.drag_state else {
             return false;
         };
+
         let Some(hit) = self.hit_test_in_field(fields, layouts, drag_state.field_index, point)
         else {
             return false;
@@ -650,9 +666,11 @@ impl TextInputController {
         let Some(index) = self.focused_field else {
             return false;
         };
+
         if fields[index].input.has_active_preedit() {
             return false;
         }
+
         if text.chars().all(char::is_control) {
             return false;
         }
@@ -672,6 +690,7 @@ impl TextInputController {
                 self.cycle_focus(fields, false, true);
                 return true;
             }
+
             return false;
         };
 
@@ -680,11 +699,13 @@ impl TextInputController {
                 fields[index].input.clear_preedit();
                 return true;
             }
+
             return false;
         }
 
         let extend = self.modifiers.shift_key();
         let move_by_word = self.modifiers.control_key();
+
         match key {
             NamedKey::ArrowLeft => {
                 if move_by_word {

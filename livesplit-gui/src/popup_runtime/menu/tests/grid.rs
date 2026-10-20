@@ -9,6 +9,7 @@ use crate::{PopupValue, icons::PLUS_ICON, popup_runtime::menu::tests::*};
 fn arrows_follow_grid_geometry_then_return_to_surrounding_menu_rows() {
     let queue = PopupCommandQueue::new();
     let mut menu = grid_menu(&queue, &[true; 6], 3);
+
     for (named, row, button) in [
         (NamedKey::ArrowDown, 0, Some(0)),
         (NamedKey::ArrowRight, 0, Some(1)),
@@ -36,15 +37,19 @@ fn arrows_follow_grid_geometry_then_return_to_surrounding_menu_rows() {
 #[test]
 fn every_enabled_grid_button_can_be_focused_and_activated_with_enter() {
     let queue = PopupCommandQueue::new();
+
     for target in 0..6 {
         let mut menu = grid_menu(&queue, &[true; 6], 3);
         menu.handle_keyboard_input(&key(NamedKey::Home));
+
         for _ in 0..target % 3 {
             menu.handle_keyboard_input(&key(NamedKey::ArrowRight));
         }
+
         for _ in 0..target / 3 {
             menu.handle_keyboard_input(&key(NamedKey::ArrowDown));
         }
+
         assert_eq!(menu.keyboard_grid_button(0), Some(target));
         let update = menu.handle_keyboard_input(&key(NamedKey::Enter));
         assert_eq!(update.close, PopupClose::Hierarchy);
@@ -58,6 +63,7 @@ fn every_enabled_grid_button_can_be_focused_and_activated_with_enter() {
 fn disabled_buttons_are_skipped_and_entry_uses_the_directional_enabled_edge() {
     let queue = PopupCommandQueue::new();
     let mut menu = grid_menu(&queue, &[false, true, true, true, false, true], 3);
+
     for (named, button) in [
         (NamedKey::ArrowDown, Some(1)),
         (NamedKey::ArrowLeft, Some(1)),
@@ -71,8 +77,10 @@ fn disabled_buttons_are_skipped_and_entry_uses_the_directional_enabled_edge() {
         menu.handle_keyboard_input(&key(named));
         assert_eq!(menu.keyboard_grid_button(0), button, "{named:?}");
     }
+
     for enabled in [&[][..], &[false; 6][..]] {
         let mut menu = grid_menu(&queue, enabled, 3);
+
         for named in [
             NamedKey::Home,
             NamedKey::ArrowDown,
@@ -84,6 +92,7 @@ fn disabled_buttons_are_skipped_and_entry_uses_the_directional_enabled_edge() {
             assert_eq!(menu.keyboard_grid_button(0), None);
         }
     }
+
     assert!(queue.drain().is_empty());
 }
 
@@ -114,6 +123,7 @@ fn pure_grid_scans_handle_empty_disabled_ragged_and_degenerate_column_counts() {
         grid_navigation::horizontal_neighbor(&buttons, 3, 2, Next),
         None
     );
+
     for direction in [Next, Previous] {
         assert_eq!(
             grid_navigation::horizontal_neighbor(&[], 0, 0, direction),
@@ -132,6 +142,7 @@ fn pure_grid_scans_handle_empty_disabled_ragged_and_degenerate_column_counts() {
             None
         );
     }
+
     assert_eq!(
         grid_navigation::vertical_neighbor(&buttons, 0, 0, Next),
         Some(2)
@@ -158,6 +169,7 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
     let PopupMenuEntry::ButtonGrid { columns, buttons } = &menu.request.entries[0] else {
         panic!("the fixture starts with a grid");
     };
+
     let rects = action_grid_button_rects(
         menu.item_rect(0, menu.request.logical_width as f32),
         *columns,

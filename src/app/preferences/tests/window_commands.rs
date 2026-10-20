@@ -156,6 +156,7 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
 #[test]
 fn layout_footer_routes_commit_and_discard_to_the_shared_session() {
     let fonts = FontContext::new(FontMgr::new());
+
     for apply in [false, true] {
         let mut app = application(Config::default());
         let language = app.ui_state.effective_language();
@@ -206,11 +207,13 @@ fn layout_footer_routes_commit_and_discard_to_the_shared_session() {
 fn about_close_keeps_other_auxiliary_content_open() {
     let fonts = FontContext::new(FontMgr::new());
     let mut app = application(Config::default());
+
     for window in [AuxiliaryWindow::About, AuxiliaryWindow::Settings] {
         app.apply_update(WidgetUpdate::with_message(MainWindowCommand::OpenWindow(
             window,
         )));
     }
+
     activate(&mut app, &fonts, ABOUT_WINDOW_KEY, Label::Ok);
     assert!(!app.has_window(ABOUT_WINDOW_KEY));
     assert!(app.has_window(SETTINGS_WINDOW_KEY));

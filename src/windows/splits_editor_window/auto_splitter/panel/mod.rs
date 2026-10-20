@@ -101,6 +101,7 @@ fn build_auto_splitter_settings_group_content(
             {
                 break;
             }
+
             AutoSplitterSettingBinding::Title {
                 description,
                 tooltip,
@@ -141,6 +142,7 @@ fn build_auto_splitter_settings_group_content(
                     ),
                 ));
             }
+
             AutoSplitterSettingBinding::Bool {
                 description,
                 tooltip,
@@ -157,6 +159,7 @@ fn build_auto_splitter_settings_group_content(
                 ));
                 *index += 1;
             }
+
             AutoSplitterSettingBinding::Choice {
                 description,
                 tooltip,
@@ -174,6 +177,7 @@ fn build_auto_splitter_settings_group_content(
                 ));
                 *index += 1;
             }
+
             AutoSplitterSettingBinding::TextInput {
                 description,
                 tooltip,
@@ -197,6 +201,7 @@ fn build_auto_splitter_settings_group_content(
                 ));
                 *index += 1;
             }
+
             AutoSplitterSettingBinding::FileSelect {
                 key,
                 description,

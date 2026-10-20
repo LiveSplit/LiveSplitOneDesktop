@@ -166,6 +166,7 @@ impl WorkflowQuestion {
                 };
             }
         };
+
         match self {
             Self::UpdateTimes(workflow) => WorkflowStep::CheckSplits(ConfirmedWorkflow {
                 workflow,
@@ -200,6 +201,7 @@ impl WorkflowSave {
         if self.requested && !succeeded {
             return None;
         }
+
         Some(match self.target {
             SaveTarget::Splits => WorkflowStep::CheckLayout(self.workflow),
             SaveTarget::Layout => self.workflow.ready(),

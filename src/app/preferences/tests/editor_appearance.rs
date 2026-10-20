@@ -49,6 +49,7 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
         serde_yaml::from_str("general:\n  theme: dark\n")
             .expect("the in-memory fixture contains a persisted dark theme")
     };
+
     let saved: Config = saved_config();
     let mut first = application(saved_config());
     let mut other = application(saved_config());
@@ -216,6 +217,7 @@ fn layout_shell_keeps_its_construction_styles_and_focus_when_settings_refresh() 
         target_node: cancel,
         data: None,
     };
+
     editor.handle_accessibility_action(&paths[&cancel], &request(Action::Focus));
     let captured = paint(&mut editor, &fonts, Appearance::Dark);
     let light = paint(&mut independent, &fonts, Appearance::Light);
@@ -305,6 +307,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         target_node: cancel,
         data: None,
     };
+
     editor.handle_accessibility_action(&paths[&cancel], &request(Action::Focus));
     let captured = paint(&mut editor, &fonts, Appearance::Dark);
     let independent_pixels = paint(&mut independent, &fonts, Appearance::Light);
@@ -312,6 +315,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         .set_preferences(Some(Lang::English), ThemePreference::Light);
     let preview = paint(&mut editor, &fonts, Appearance::Dark);
     assert_ne!(preview, captured);
+
     for (index, (old, new)) in captured
         .as_chunks::<PIXEL_BYTES>()
         .0
@@ -333,6 +337,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
     // Corners lie outside the centered vector. Even each button's own chrome
     // retains its snapshot while the decorative content follows the live reader.
     const CHROME_INSET: f64 = 2.0;
+
     for rect in &icons {
         let offset = (((rect.y0 + CHROME_INSET) as usize * WIDTH as usize)
             + (rect.x0 + CHROME_INSET) as usize)
@@ -394,6 +399,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         refreshed != preview,
         "rebuilt settings capture the latest appearance"
     );
+
     for (index, (old, new)) in preview
         .as_chunks::<PIXEL_BYTES>()
         .0
@@ -413,10 +419,12 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
             );
         }
     }
+
     let (current, current_paths) = editor
         .accessibility_tree("fixture", &fonts, WIDTH as f32, HEIGHT as f32)
         .expect("the retained tree lays out")
         .into_parts();
+
     for (id, bounds) in settings_bounds {
         assert_eq!(
             current
@@ -427,6 +435,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
             Some(bounds)
         );
     }
+
     assert_eq!(current.focus, cancel);
     assert_eq!(current_paths[&cancel], paths[&cancel]);
     assert!(matches!(

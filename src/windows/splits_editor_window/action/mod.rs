@@ -46,6 +46,7 @@ impl SplitsEditorCommand {
 impl ButtonData for SplitsEditorAction {
     fn label(&self) -> &str {
         let lang = self.language.get();
+
         match &self.command {
             SplitsEditorCommand::Segments(command) => command.label(lang),
             SplitsEditorCommand::AutoSplitter(command) => command.label(lang),

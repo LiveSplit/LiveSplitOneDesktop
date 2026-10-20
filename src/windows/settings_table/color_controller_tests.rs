@@ -135,14 +135,17 @@ fn all_gradient_variants_round_trip_and_retain_hidden_edited_colors() {
             let controls = colors(binding);
             controls.primary.set(PRIMARY);
             controls.secondary.set(SECONDARY);
+
             for (selected, expected) in family.values.into_iter().enumerate() {
                 controls.kind.set_selected(Some(selected));
                 let update = binding.current_value(&initial, None);
+
                 if expected == initial.fields[0].value {
                     assert!(update.is_none());
                 } else {
                     assert!(update == Some(expected.clone()));
                 }
+
                 assert!(
                     binding
                         .current_value(&description(expected), None)
@@ -152,6 +155,7 @@ fn all_gradient_variants_round_trip_and_retain_hidden_edited_colors() {
                 assert_eq!(controls.primary.get(), PRIMARY);
                 assert_eq!(controls.secondary.get(), SECONDARY);
             }
+
             controls.kind.set_selected(None);
             assert!(binding.current_value(&initial, None).is_none());
             assert!(
@@ -177,10 +181,12 @@ fn tree(panel: &mut Table<()>, fonts: &FontContext, width: f32) -> TreeUpdate {
 #[test]
 fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
     let fonts = FontContext::new(FontMgr::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         for family in families() {
             let mut panel = build(&description(family.initial), lang);
             let kind = colors(&panel.bindings[0]).kind.clone();
+
             for width in WIDTHS {
                 for (selected, expected) in family.values.iter().enumerate() {
                     panel.panel.clear_focus();
@@ -205,6 +211,7 @@ fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
                         1 + family.color_counts[selected] + if image { 3 } else { 0 };
                     assert_eq!(interactive.len(), expected_count);
                     assert_eq!(interactive[0].1.role(), Role::ComboBox);
+
                     if image {
                         for label in [Label::Brightness, Label::Opacity, Label::Blur] {
                             assert!(
@@ -215,6 +222,7 @@ fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
                             );
                         }
                     }
+
                     for (index, label) in family
                         .labels
                         .iter()
@@ -223,6 +231,7 @@ fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
                     {
                         assert_eq!(interactive[index + 1].1.label(), Some(tr(*label, lang)));
                     }
+
                     let measure = panel.panel.measure(&fonts, width).unwrap();
                     // Captions use actual font metrics, so different localized
                     // variants need not have identical heights. Switching a
@@ -236,8 +245,10 @@ fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
                         localization::locale(lang)
                     );
                     assert!(panel.panel.focus_first());
+
                     for (index, (id, _)) in interactive.iter().enumerate() {
                         assert_eq!(tree(&mut panel.panel, &fonts, width).focus, *id);
+
                         if index + 1 < interactive.len() {
                             assert!(panel.panel.advance_focus_within(false));
                         }
@@ -258,6 +269,7 @@ fn background_percentage_validation_is_active_only_for_the_image_variant() {
     let SettingBinding::LayoutBackground { control, .. } = binding else {
         panic!("the image row has its own controller");
     };
+
     for invalid in ["101", "-1", "fixture.invalid", ""] {
         control.brightness.with_field_mut(|field| {
             field.input.select_all();
@@ -275,6 +287,7 @@ fn background_percentage_validation_is_active_only_for_the_image_variant() {
         ));
         control.colors.kind.set_selected(Some(4));
     }
+
     for (handle, text) in [
         (&control.brightness, " 25 "),
         (&control.opacity, "100"),
@@ -285,6 +298,7 @@ fn background_percentage_validation_is_active_only_for_the_image_variant() {
             field.input.insert_text(text);
         });
     }
+
     assert!(!binding.has_invalid_input(&initial));
     assert!(matches!(binding.current_value(&initial, None),
         Some(Value::LayoutBackground(SettingsLayoutBackground::Image(image)))

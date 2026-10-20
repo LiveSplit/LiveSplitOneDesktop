@@ -131,6 +131,7 @@ fn assert_same(
     let reference_tree = tree(reference);
     assert_eq!(actual_tree.focus, reference_tree.focus);
     assert_eq!(actual_tree.nodes.len(), reference_tree.nodes.len());
+
     for ((_, actual), (_, expected)) in actual_tree.nodes.iter().zip(&reference_tree.nodes) {
         assert_eq!(actual.role(), expected.role());
         assert_eq!(actual.label(), expected.label());
@@ -143,6 +144,7 @@ fn assert_same(
 #[test]
 fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() {
     let fonts = FontContext::new(FontMgr::new());
+
     for appearance in [Appearance::Dark, Appearance::Light] {
         for color in [
             ColorValue::from_rgb8(20, 40, 80),
@@ -175,10 +177,13 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 (measure.width, measure.height),
                 (BUTTON_WIDTH, BUTTON_HEIGHT)
             );
+
             for widget in [&mut actual, &mut reference] {
                 Widget::<()>::layout(widget, &fonts, bounds()).expect("the picker lays out");
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
+
             for widget in [&mut actual, &mut reference] {
                 let update = Widget::<()>::handle_event(
                     widget,
@@ -189,7 +194,9 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 assert!(update.needs_redraw && update.message.is_none());
                 widget.pressed = true;
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
+
             for widget in [&mut actual, &mut reference] {
                 let target_node = tree(widget)
                     .nodes
@@ -211,7 +218,9 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 assert!(widget.focused && widget.focus_visible && !widget.pressed);
                 assert!(widget.handle.set(REPLACEMENT));
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
+
             for widget in [&mut actual, &mut reference] {
                 let target_node = tree(widget).focus;
                 let update = Widget::<()>::handle_accessibility_action(
@@ -227,6 +236,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 assert!(update.needs_redraw && update.message.is_none());
                 Widget::<()>::handle_event(widget, WidgetEvent::CursorLeft);
             }
+
             assert_same(&mut actual, &mut reference, &fonts);
         }
     }
@@ -259,6 +269,7 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
             conversions: conversions.clone(),
             text: "module.converted",
         };
+
         let widget = ColorPickerWidget::new_with_style(
             handle.clone(),
             label,
@@ -281,6 +292,7 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
 #[test]
 fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() {
     let fonts = FontContext::new(FontMgr::new());
+
     for explicit in [false, true] {
         let handle = ColorPickerHandle::new(ColorValue::from_rgb8(20, 40, 80));
         let retained = handle.clone();
@@ -288,6 +300,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
             // A caller-owned borrow proves construction itself does not sample
             // color. This plain authored label deliberately does not reenter it.
             let _state = handle.0.borrow_mut();
+
             if explicit {
                 ColorPickerWidget::new_with_style(
                     retained,
@@ -305,6 +318,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
                 .with_style(style(Appearance::Dark))
             }
         };
+
         Widget::<()>::layout(&mut widget, &fonts, bounds()).expect("the retained picker lays out");
         Widget::<()>::focus_first(&mut widget);
         Widget::<()>::handle_event(

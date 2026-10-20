@@ -34,6 +34,7 @@ impl LiveSplitOne {
             (None, Some(SumOfBestCleaningDecision::Cancel)) => return,
             (None, _) => CleaningStep::start(window.run()),
         };
+
         loop {
             step = match step {
                 CleaningStep::Apply { clean_up, next } => {

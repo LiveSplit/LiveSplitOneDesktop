@@ -224,6 +224,7 @@ impl ComparisonsEditor {
         let PopupValue::Menu(id) = result.for_source(&self.comparisons_menu_source)? else {
             return None;
         };
+
         ComparisonsMenuAction::from_id(id)
     }
 
@@ -234,6 +235,7 @@ impl ComparisonsEditor {
         let PopupValue::Menu(id) = result.for_source(&self.cleaning_menu_source)? else {
             return None;
         };
+
         CleaningMenuAction::from_id(id)
     }
 
@@ -244,6 +246,7 @@ impl ComparisonsEditor {
         let PopupValue::Menu(id) = result.for_source(&self.comparison_header_menu_source)? else {
             return None;
         };
+
         let action = ComparisonHeaderMenuAction::from_id(id)?;
         // Take only after validating the result, preserving the target selected
         // when the header opened rather than consulting a later hovered cell.
@@ -325,9 +328,11 @@ impl ComparisonsEditor {
     pub fn clear_history(&self, editor: &mut RunEditor) {
         editor.clear_history();
     }
+
     pub fn clear_times(&self, editor: &mut RunEditor) {
         editor.clear_times();
     }
+
     pub fn apply_sum_of_best_clean_up(
         &self,
         editor: &mut RunEditor,

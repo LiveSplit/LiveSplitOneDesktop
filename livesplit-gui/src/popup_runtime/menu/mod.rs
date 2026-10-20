@@ -161,6 +161,7 @@ impl MenuPopup {
             appearance,
             producer,
         };
+
         if select_first {
             menu.select_keyboard_entry(first_selectable_index(&menu.request.entries));
         }
@@ -196,6 +197,7 @@ impl MenuPopup {
             // popup chain, which is what makes submenu transitions work reliably.
             return PopupUpdate::close_hierarchy();
         }
+
         PopupUpdate::none()
     }
 
@@ -211,9 +213,11 @@ impl MenuPopup {
             || previous_hover_detail != next_hover_detail
             || self.keyboard_selection.is_some();
         self.hovered_index = hovered_index;
+
         if hovered_index.is_some() {
             self.keyboard_selection = None;
         }
+
         let submenu_changed = self.sync_hover_submenu();
         let tooltip_changed = self.sync_tooltip();
         PopupUpdate::from(changed || submenu_changed || tooltip_changed)
@@ -302,16 +306,20 @@ impl MenuPopup {
                 let Some(index) = self.selected_entry() else {
                     return PopupUpdate::close();
                 };
+
                 self.close_tooltip();
+
                 if let Some(side) = self
                     .keyboard_toggle_side(index)
                     .or_else(|| self.toggle_selected_side(index))
                 {
                     return self.activate_toggle(index, side);
                 }
+
                 if let Some(button) = self.keyboard_grid_button(index) {
                     return self.activate_action_grid_button(index, button);
                 }
+
                 if matches!(
                     self.request.entries.get(index),
                     Some(PopupMenuEntry::ButtonGrid { .. })
@@ -322,15 +330,19 @@ impl MenuPopup {
                             self.activate_action_grid_button(index, button)
                         });
                 }
+
                 if self.open_submenu(index, PopupMenuInitialSelection::FirstSelectable) {
                     return PopupUpdate::redraw_popup();
                 }
+
                 let Some((id, enabled)) = self.entry_action(index) else {
                     return PopupUpdate::close();
                 };
+
                 if !enabled {
                     return PopupUpdate::none();
                 }
+
                 PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(id))
             }
             _ => PopupUpdate::none(),
@@ -339,6 +351,7 @@ impl MenuPopup {
 
     fn navigate_horizontal(&mut self, side: MenuToggleSide) -> PopupUpdate {
         let index = self.selected_entry();
+
         if let Some(index) = index
             && let Some(PopupMenuEntry::ButtonGrid { columns, buttons }) =
                 self.request.entries.get(index)
@@ -354,6 +367,7 @@ impl MenuPopup {
                 MenuToggleSide::Left => RowDirection::Previous,
                 MenuToggleSide::Right => RowDirection::Next,
             };
+
             let next = current.map(|button| KeyboardSelection::GridButton {
                 index,
                 button: grid_navigation::horizontal_neighbor(buttons, *columns, button, direction)
@@ -365,7 +379,9 @@ impl MenuPopup {
             let tooltip_changed = self.sync_tooltip();
             return PopupUpdate::from(changed || tooltip_changed);
         }
+
         let tooltip_changed = self.close_tooltip();
+
         if let Some(index) = index
             && self.toggle_selected_side(index).is_some()
         {
@@ -378,6 +394,7 @@ impl MenuPopup {
             self.hovered_index = None;
             return PopupUpdate::from(changed || tooltip_changed);
         }
+
         let changed = match side {
             MenuToggleSide::Right => index.is_some_and(|index| {
                 self.open_submenu(index, PopupMenuInitialSelection::FirstSelectable)
@@ -385,6 +402,7 @@ impl MenuPopup {
             MenuToggleSide::Left if self.request.is_submenu => return PopupUpdate::close(),
             MenuToggleSide::Left => self.close_child_popup(),
         };
+
         PopupUpdate::from(changed || tooltip_changed)
     }
 
@@ -476,6 +494,7 @@ impl MenuPopup {
             return self
                 .set_keyboard_selection(Some(KeyboardSelection::GridButton { index, button }));
         }
+
         let next = next_selectable_index(&self.request.entries, self.keyboard_index(), direction);
         self.select_keyboard_edge(next, direction)
     }
@@ -547,6 +566,7 @@ impl MenuPopup {
         else {
             return None;
         };
+
         action_grid_button_rects(
             self.item_rect(index, self.request.logical_width as f32),
             *columns,
@@ -574,12 +594,15 @@ impl MenuPopup {
         else {
             return PopupUpdate::none();
         };
+
         let Some(button) = buttons.get(button_index) else {
             return PopupUpdate::none();
         };
+
         if !button.enabled {
             return PopupUpdate::none();
         }
+
         PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(button.id))
     }
 
@@ -587,8 +610,10 @@ impl MenuPopup {
         let PopupMenuEntry::Toggle { .. } = self.request.entries.get(index)? else {
             return None;
         };
+
         let toggle_rect =
             menu_toggle_rect(self.item_rect(index, self.request.logical_width as f32));
+
         if !rect_contains(toggle_rect, point) {
             return None;
         }
@@ -604,16 +629,19 @@ impl MenuPopup {
         let Some(entry) = self.request.entries.get(index) else {
             return PopupUpdate::none();
         };
+
         let PopupMenuEntry::Toggle {
             left_id, right_id, ..
         } = entry
         else {
             return PopupUpdate::none();
         };
+
         let action = match side {
             MenuToggleSide::Left => *left_id,
             MenuToggleSide::Right => *right_id,
         };
+
         PopupUpdate::close_hierarchy_with_owner_redraw().with_result(PopupValue::Menu(action))
     }
 
@@ -621,6 +649,7 @@ impl MenuPopup {
         let PopupMenuEntry::Toggle { selected_right, .. } = self.request.entries.get(index)? else {
             return None;
         };
+
         Some(if *selected_right {
             MenuToggleSide::Right
         } else {
@@ -661,6 +690,7 @@ fn is_selectable_entry(entry: &PopupMenuEntry) -> bool {
     if let PopupMenuEntry::ButtonGrid { buttons, .. } = entry {
         return buttons.iter().any(|button| button.enabled);
     }
+
     matches!(
         entry,
         PopupMenuEntry::Action { enabled: true, .. }
@@ -684,6 +714,7 @@ fn next_selectable_index(
             RowDirection::Previous => last_selectable_index(entries),
         };
     };
+
     wrapping_matching_row(entries, current, direction, is_selectable_entry)
 }
 
@@ -695,6 +726,7 @@ fn action_grid_button_rects(
     if buttons.is_empty() {
         return Vec::new();
     }
+
     let grid_rect = menu_action_grid_rect(item_rect);
     let columns = columns.max(1).min(buttons.len());
     let rows = buttons.len().div_ceil(columns);
@@ -718,11 +750,13 @@ fn action_grid_button_rects(
             } else {
                 left + button_width
             };
+
             let bottom = if row + 1 == rows {
                 grid_rect.bottom
             } else {
                 top + button_height
             };
+
             Rect::from_xywh(left, top, (right - left).max(1.0), (bottom - top).max(1.0))
         })
         .collect()

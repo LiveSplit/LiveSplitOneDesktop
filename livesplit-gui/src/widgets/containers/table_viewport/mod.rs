@@ -164,6 +164,7 @@ impl<Message, P> TableViewport<Message, P> {
         }
 
         let changed = self.sync_scroll_to_focused_area();
+
         if self.child_width > 0.0 || self.child_height > 0.0 {
             self.pending_scroll_to_focus = false;
         }
@@ -176,9 +177,11 @@ impl<Message, P> TableViewport<Message, P> {
         request_scroll_to_focus: bool,
     ) -> WidgetUpdate<Message> {
         let mut update = self.header.handle_event(event);
+
         if request_scroll_to_focus {
             self.request_scroll_to_focus();
         }
+
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
         update
     }
@@ -189,9 +192,11 @@ impl<Message, P> TableViewport<Message, P> {
         request_scroll_to_focus: bool,
     ) -> WidgetUpdate<Message> {
         let mut update = self.body.handle_event(event);
+
         if request_scroll_to_focus {
             self.request_scroll_to_focus();
         }
+
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
         update
     }
@@ -221,6 +226,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     else {
                         return WidgetUpdate::redraw_if(bounds_changed);
                     };
+
                     let next_scroll_offset =
                         next_scroll_offset.clamp(0.0, self.max_scroll_offset_x);
                     let changed = (next_scroll_offset - self.scroll_offset_x).abs() > f32::EPSILON;
@@ -236,6 +242,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     else {
                         return WidgetUpdate::redraw_if(bounds_changed);
                     };
+
                     let next_scroll_offset =
                         next_scroll_offset.clamp(0.0, self.max_scroll_offset_y);
                     let changed = (next_scroll_offset - self.scroll_offset_y).abs() > f32::EPSILON;
@@ -245,11 +252,13 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
                 if cursor_in_viewport {
                     let mut update = self.handle_body_event(event, false);
+
                     if cursor_in_header {
                         update.needs_redraw |= self
                             .handle_header_event(WidgetEvent::CursorLeft, false)
                             .needs_redraw;
                     }
+
                     update.needs_redraw |= bounds_changed;
                     update
                 } else if cursor_in_header {
@@ -261,6 +270,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     update
                 } else {
                     let mut update = WidgetUpdate::redraw_if(bounds_changed);
+
                     if bounds_changed {
                         update.needs_redraw |= self
                             .handle_body_event(WidgetEvent::CursorLeft, false)
@@ -280,6 +290,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 update.needs_redraw |= self.handle_body_event(event, false).needs_redraw;
                 update
             }
+
             WidgetEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -330,13 +341,16 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 ElementState::Released => {
                     let was_dragging = self.thumb_drag_offset_x.take().is_some()
                         || self.thumb_drag_offset_y.take().is_some();
+
                     if was_dragging {
                         WidgetUpdate::redraw()
                     } else {
                         let mut update = self.handle_header_event(event.clone(), true);
+
                         if self.cursor_in_viewport {
                             let body_update = self.handle_body_event(event, true);
                             update.needs_redraw |= body_update.needs_redraw;
+
                             if update.message.is_none() {
                                 update.message = body_update.message;
                             }
@@ -353,6 +367,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 }
 
                 let mut changed = false;
+
                 match delta {
                     MouseScrollDelta::LineDelta(x, y) => {
                         let next_scroll_y =
@@ -388,6 +403,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                     WidgetUpdate::redraw_if(changed)
                 }
             }
+
             WidgetEvent::KeyboardInput(key_event)
                 if key_event.state == ElementState::Pressed
                     && matches!(
@@ -423,6 +439,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 let mut update = self.handle_header_event(event.clone(), false);
                 let body_update = self.handle_body_event(event, false);
                 update.needs_redraw |= body_update.needs_redraw;
+
                 if update.message.is_none() {
                     update.message = body_update.message;
                 }
@@ -455,21 +472,25 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         let Some((&group, rest)) = path.split_first() else {
             return WidgetUpdate::none();
         };
+
         let mut update = match group {
             0 => {
                 if request.action == accesskit::Action::Focus {
                     self.body.clear_focus();
                 }
+
                 self.header.handle_accessibility_action(rest, request)
             }
             1 => {
                 if request.action == accesskit::Action::Focus {
                     self.header.clear_focus();
                 }
+
                 self.body.handle_accessibility_action(rest, request)
             }
             _ => return WidgetUpdate::none(),
         };
+
         if request.action == accesskit::Action::Focus {
             self.request_scroll_to_focus();
             update.needs_redraw |= self.flush_pending_scroll_to_focus();
@@ -487,6 +508,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
     fn focus_first(&mut self) -> bool {
         let changed = self.header.focus_first() || self.body.focus_first();
+
         if changed {
             self.request_scroll_to_focus();
         }
@@ -495,6 +517,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
     fn focus_last(&mut self) -> bool {
         let changed = self.body.focus_last() || self.header.focus_last();
+
         if changed {
             self.request_scroll_to_focus();
         }
@@ -513,6 +536,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         } else {
             self.focus_first()
         };
+
         if changed {
             self.request_scroll_to_focus();
         }

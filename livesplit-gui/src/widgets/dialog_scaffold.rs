@@ -79,9 +79,11 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
                 }
                 _ => false,
             };
+
             if handled {
                 return WidgetUpdate::redraw();
             }
+
             if matches!(
                 key_event.logical_key.as_ref(),
                 Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight)

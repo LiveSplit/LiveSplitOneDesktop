@@ -25,12 +25,14 @@ const DEADLINE_OFFSET: Duration = Duration::from_secs(1);
 fn control_flow_preserves_selected_deadline_policy() {
     let now = Instant::now();
     assert_eq!(frame_control_flow(None), ControlFlow::Wait);
+
     for deadline in [now, now + DEADLINE_OFFSET] {
         let expected = if cfg!(target_os = "windows") {
             ControlFlow::Wait
         } else {
             ControlFlow::WaitUntil(deadline)
         };
+
         assert_eq!(frame_control_flow(Some(deadline)), expected);
     }
 }
@@ -62,12 +64,14 @@ fn startup_keeps_wake_with_its_original_owner() {
             let _scheduler = scheduler;
             assert_eq!(drops.load(Ordering::SeqCst), 0);
         }
+
         assert_eq!(
             drops.load(Ordering::SeqCst),
             usize::from(cfg!(target_os = "windows")),
             "Windows joins/releases the callback; portable retains it in the caller guard"
         );
     }
+
     assert_eq!(drops.load(Ordering::SeqCst), 1);
     assert_eq!(wakes.load(Ordering::SeqCst), 0);
 }

@@ -76,6 +76,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
                 {
                     let delta_x = position.x - start.x;
                     let delta_y = position.y - start.y;
+
                     if delta_x * delta_x + delta_y * delta_y
                         >= COMPARISON_HEADER_DRAG_START_DISTANCE_SQUARED
                     {
@@ -94,6 +95,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
                 update.needs_redraw |= changed;
                 update
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: MouseButton::Left,
@@ -105,6 +107,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
                 self.drag_origin = None;
                 self.content.handle_event(event)
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Released,
                 button: MouseButton::Left,
@@ -135,6 +138,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
                 }
                 update
             }
+
             WidgetEvent::MouseInput {
                 state: ElementState::Released,
                 ..
@@ -244,6 +248,7 @@ impl SegmentsTableHeaderWidget {
         }
 
         let comparison_x = position.x - self.rect.left - COMPARISON_START_X;
+
         if comparison_x < 0.0 {
             return None;
         }
@@ -439,6 +444,7 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
         let mut update = self.content.handle_event(event.clone());
         let (changed, invocation) = self.target.handle_event(&event);
         update.needs_redraw |= changed;
+
         if let Some(invocation) = invocation {
             self.popup_menu
                 .set_entries(build_comparison_header_menu_entries(self.language.get()));
@@ -455,6 +461,7 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
             WidgetEvent::CursorMoved { position, .. }
             | WidgetEvent::PointerPosition { position } => {
                 let hovered = self.hit_test(position);
+
                 if hovered != self.hovered {
                     self.hovered = hovered;
                     update.needs_redraw = true;
@@ -580,9 +587,11 @@ mod tests {
             comparison_names: comparisons.map(str::to_owned).to_vec(),
             rows: Vec::new(),
         };
+
         let menu = PopupMenuHandle::new(Vec::new());
         let source = PopupSourceId::new();
         let target = Rc::new(RefCell::new(Some("unchanged.target".to_owned())));
+
         for &lang in SUPPORTED_LANGUAGES {
             let mut header = segments_table_header(
                 &data,
