@@ -195,6 +195,7 @@ impl MainWindow {
         // editor opening during startup can share this same pending request.
         let catalog = self.catalog_service.clone();
         self.catalog_warmup = Some(executor.spawn(async move {
+            // This only warms the cache; refresh failures are diagnosed by the service.
             let _ = catalog.lookup(String::new()).await;
         }));
         self.background = Some(executor);

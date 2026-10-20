@@ -5,13 +5,13 @@
 //! controller, preserving secret-field export and focused-field action semantics.
 
 use crate::{
-    ImeCursorArea, command_modifier_active, platform,
+    ImeCursorArea, command_modifier_active, diagnostics, platform,
     text_input::{
         TextInput, TextInputField, TextInputHit, TextInputLayout, normalize_paste_text,
         text::line_boundary_range,
     },
 };
-use arboard::Clipboard;
+use arboard::{Clipboard, Error as ClipboardError};
 use skia_safe::Point;
 use std::time::{Duration, Instant};
 use winit::{
@@ -70,7 +70,13 @@ impl Default for TextInputController {
 impl TextInputController {
     pub fn new() -> Self {
         Self {
-            clipboard: Clipboard::new().ok(),
+            clipboard: Clipboard::new()
+                .inspect_err(|error| {
+                    diagnostics::report(format_args!(
+                        "Cannot initialize text-input clipboard: {error}"
+                    ))
+                })
+                .ok(),
             modifiers: ModifiersState::empty(),
             cursor_position: Point::new(0.0, 0.0),
             focused_field: Some(0),
@@ -412,6 +418,7 @@ impl TextInputController {
         self.focus_field(fields, Some(next));
 
         if select_all {
+            // The enclosing focus traversal already invalidates selection and caret state.
             let _ = self.select_all(fields, next);
         }
     }
@@ -425,11 +432,24 @@ impl TextInputController {
             return false;
         };
 
-        clipboard.set_text(text).is_ok()
+        clipboard
+            .set_text(text)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!("Cannot copy text to clipboard: {error}"))
+            })
+            .is_ok()
     }
 
     fn clipboard_get_text(&mut self) -> Option<String> {
-        self.clipboard.as_mut()?.get_text().ok()
+        match self.clipboard.as_mut()?.get_text() {
+            Ok(text) => Some(text),
+            // Availability probes are normal when another app has no text.
+            Err(ClipboardError::ContentNotAvailable) => None,
+            Err(error) => {
+                diagnostics::report(format_args!("Cannot read text from clipboard: {error}"));
+                None
+            }
+        }
     }
 
     fn clipboard_has_pasteable_text(&mut self, multiline: bool) -> bool {

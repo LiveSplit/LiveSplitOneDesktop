@@ -42,6 +42,7 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         if self.is_visible() {
             self.child.handle_event(event)
         } else {
+            // The enclosing visibility change already redraws after clearing hidden focus.
             let _ = self.child.clear_focus();
             Update::none()
         }

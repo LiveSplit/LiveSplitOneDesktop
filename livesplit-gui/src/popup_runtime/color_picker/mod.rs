@@ -221,6 +221,7 @@ impl ColorPickerPopup {
         // Publish before synchronizing other drafts, just as for pointer edits.
         // The form owns validation but never publishes through a hidden handle.
         let redraw_owner = parsed.is_some_and(|color| self.set_color(color));
+        // This input event already redraws the popup unconditionally.
         let _ = self.sync_inputs_from_color(true);
         PopupUpdate {
             result: redraw_owner.then_some(PopupValue::Color(self.current_color())),
@@ -300,6 +301,7 @@ impl ColorPickerPopup {
             self.geometry()
                 .color_at_point(width, height, point, target, self.current_color());
         let changed = self.set_color(color);
+        // The color-change flag owns repaint; synchronization returns draft-change metadata.
         let _ = self.sync_inputs_from_color(false);
         changed
     }
@@ -412,6 +414,7 @@ impl ColorPickerPopup {
                 ) {
                     let color = self.current_color();
                     self.inputs.next_mode(color);
+                    // Mode switching already requests an unconditional popup redraw.
                     let _ = self.update_hover_state(width, height);
                     return PopupUpdate::redraw_popup();
                 }
@@ -423,6 +426,7 @@ impl ColorPickerPopup {
                     let redraw_popup = self.clear_text_input_focus()
                         | self.set_color(PREDEFINED_COLORS[index])
                         | self.sync_inputs_from_color(false);
+                    // Swatch selection owns the returned color and popup invalidation.
                     let _ = self.update_hover_state(width, height);
                     return PopupUpdate {
                         result: None,

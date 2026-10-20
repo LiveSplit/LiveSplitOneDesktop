@@ -59,6 +59,7 @@ impl ContextBackend for RenderContext {
             }
         };
 
+        // Windows resources are created from HWND/device ownership, not this display token.
         let _ = display;
         Self {
             software_clock: Rc::new(OnceCell::new()),
@@ -90,6 +91,7 @@ impl ContextBackend for RenderContext {
         transparent: bool,
         preserve_alpha: bool,
     ) -> GuiResult<Presenter> {
+        // Windows selects alpha handling from its native transparent-window contract.
         let _ = preserve_alpha;
         let mut presenter = Presenter {
             backend: None,

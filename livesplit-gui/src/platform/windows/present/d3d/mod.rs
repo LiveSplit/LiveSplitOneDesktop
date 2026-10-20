@@ -74,8 +74,12 @@ pub(crate) struct Device {
 struct Event(HANDLE);
 impl Drop for Event {
     fn drop(&mut self) {
-        unsafe {
-            let _ = CloseHandle(self.0);
+        // SAFETY: This event owns the handle, and all queue waits finish before
+        // Device releases it. Reporting failure must not interrupt other drops.
+        if let Err(error) = unsafe { CloseHandle(self.0) } {
+            diagnostics::report(format_args!(
+                "[rendering] Cannot close GPU fence event: {error}"
+            ));
         }
     }
 }
@@ -417,9 +421,21 @@ impl Drop for Presenter {
     fn drop(&mut self) {
         self.frame_waiter.take();
         let mut device = self.device.borrow_mut();
+        // SAFETY: The target and composition device remain owned on this UI
+        // thread. Detach before draining/releasing their swap-chain resources;
+        // even a failed detach must still reach the existing GPU cleanup below.
         unsafe {
-            let _ = self.target.SetRoot(None::<&IDCompositionVisual>);
-            let _ = device.composition.Commit();
+            if let Err(error) = self.target.SetRoot(None::<&IDCompositionVisual>) {
+                diagnostics::report(format_args!(
+                    "[rendering] Cannot detach composition target: {error}"
+                ));
+            }
+
+            if let Err(error) = device.composition.Commit() {
+                diagnostics::report(format_args!(
+                    "[rendering] Cannot commit composition teardown: {error}"
+                ));
+            }
         }
 
         if let Err(error) = device.wait_idle() {

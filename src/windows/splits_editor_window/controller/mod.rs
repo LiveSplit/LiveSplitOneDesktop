@@ -37,7 +37,7 @@ use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
     WindowDefinition,
     accesskit::ActionRequest,
-    command_modifier_active,
+    command_modifier_active, diagnostics,
     skia_safe::{Canvas, Rect},
     widgets::{Event, RenderState, Update, Widget},
     winit::{
@@ -228,7 +228,11 @@ impl SplitsEditorWindow {
                 self.editor.active_segment().set_icon(icon);
             }
             EditorRowTarget::Group(index) => {
-                let _ = self.editor.set_segment_group_icon(index, icon);
+                if let Err(error) = self.editor.set_segment_group_icon(index, icon) {
+                    diagnostics::report(format_args!(
+                        "Cannot set segment group {index} icon: {error}"
+                    ));
+                }
             }
         }
 
@@ -243,7 +247,11 @@ impl SplitsEditorWindow {
                 self.editor.active_segment().remove_icon();
             }
             EditorRowTarget::Group(index) => {
-                let _ = self.editor.remove_segment_group_icon(index);
+                if let Err(error) = self.editor.remove_segment_group_icon(index) {
+                    diagnostics::report(format_args!(
+                        "Cannot remove segment group {index} icon: {error}"
+                    ));
+                }
             }
         }
 
@@ -360,13 +368,19 @@ impl SplitsEditorWindow {
             SegmentCommand::SelectGroup(index)
             | SegmentCommand::ToggleGroup(index)
             | SegmentCommand::SelectGroupRange(index) => {
-                let _ = match action {
+                let result = match action {
                     SegmentCommand::SelectGroup(_) => self.editor.select_segment_group(index),
                     SegmentCommand::ToggleGroup(_) => {
                         self.editor.toggle_segment_group_selection(index)
                     }
                     _ => self.editor.select_segment_group_range(index),
                 };
+
+                if let Err(error) = result {
+                    diagnostics::report(format_args!(
+                        "Cannot change segment group {index} selection: {error}"
+                    ));
+                }
 
                 let state = self.editor_state();
                 self.segments_edit()
@@ -764,6 +778,7 @@ impl WindowWidget for SplitsEditorWindow {
                     });
 
             if !preserve_focus {
+                // Clear before click dispatch; the clicked control supplies the event update.
                 let _ = self.shell.root.clear_focus();
             }
         }

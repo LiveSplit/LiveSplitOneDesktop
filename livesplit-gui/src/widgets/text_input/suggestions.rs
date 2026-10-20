@@ -193,6 +193,7 @@ where
                 entry
             }
         });
+        // Entries are configured before opening; no existing popup needs invalidation.
         let _ = self
             .suggestion_menu
             .set_entries(entries.collect::<Vec<_>>());

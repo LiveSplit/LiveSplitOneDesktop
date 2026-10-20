@@ -481,6 +481,7 @@ where
         _caret_visible: bool,
     ) -> crate::GuiResult<()> {
         let now = Instant::now();
+        // The current animation frame already draws the synchronized visual state.
         let _ = self.sync_animation(now);
         let Some(layout) = self.layout else {
             return Ok(());

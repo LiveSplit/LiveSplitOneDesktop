@@ -185,6 +185,7 @@ impl SettingsWindow {
         let lang = self.effective_language();
         let appearance = self.appearance.get();
         self.root = settings_window_root(lang, self.settings_panel.clone(), appearance);
+        // The rebuilt root already invalidates both localized item lists.
         let _ = self
             .general_language
             .set_items(localization::dropdown_items_for(lang));

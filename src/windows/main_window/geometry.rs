@@ -19,6 +19,7 @@ const RESIZE_BORDER_THICKNESS: f32 = 6.0;
 impl MainWindow {
     pub fn set_programmatic_window_size(&mut self, size: LogicalSize<f64>) {
         self.pending_programmatic_resize = Some(size);
+        // Programmatic size synchronization already publishes its own window update.
         let _ = self.shared_layout.sync_window_size(size);
     }
 

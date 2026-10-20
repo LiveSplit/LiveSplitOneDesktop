@@ -18,6 +18,7 @@ use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
     WindowDefinition,
     accesskit::ActionRequest,
+    diagnostics,
     skia_safe::{Canvas, Rect},
     widgets::{Event, RenderState, Update},
     winit::{
@@ -104,6 +105,7 @@ impl livesplit_gui::WindowPresentation for MainWindow {
             &self.image_cache,
             [render_width, render_height],
         );
+        // Collection is required; its count is not used for rendering decisions.
         let _ = self.image_cache.collect();
 
         if let Some([width, height]) = renderer_requested_size {
@@ -205,10 +207,16 @@ impl WindowWidget for MainWindow {
                 window,
                 ..
             } => {
-                if let Some(direction) = self.resize_direction {
-                    let _ = window.drag_resize_window(direction);
+                let result = if let Some(direction) = self.resize_direction {
+                    window.drag_resize_window(direction)
                 } else {
-                    let _ = window.drag_window();
+                    window.drag_window()
+                };
+
+                if let Err(error) = result {
+                    diagnostics::report(format_args!(
+                        "Cannot begin timer window drag/resize: {error}"
+                    ));
                 }
 
                 Update::none()

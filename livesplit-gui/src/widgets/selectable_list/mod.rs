@@ -443,6 +443,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
         self.focus_visible = true;
 
         if self.handle.selected().is_none() {
+            // The enclosing focus acquisition already invalidates the list selection.
             let _ = self.handle.set_selected(Some(0));
         }
         changed

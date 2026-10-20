@@ -17,7 +17,7 @@ use crate::windows::splits_editor_window::{
 use livesplit_core::run::editor::{
     ButtonsState as RunEditorButtonsState, RowState as RunEditorRow, State as RunEditorState,
 };
-use livesplit_gui::widgets::TextInputHandle;
+use livesplit_gui::{diagnostics, widgets::TextInputHandle};
 
 impl SegmentsEdit<'_> {
     pub fn queue_segment_drafts(&self) {
@@ -68,7 +68,12 @@ impl SegmentsEdit<'_> {
         for commit in commits {
             if commit.kind == SegmentCellKind::GroupName {
                 let name = (!commit.value.is_empty()).then_some(commit.value);
-                let _ = self.editor.rename_segment_group(commit.row_index, name);
+                if let Err(error) = self.editor.rename_segment_group(commit.row_index, name) {
+                    diagnostics::report(format_args!(
+                        "Cannot commit segment group {} name: {error}",
+                        commit.row_index
+                    ));
+                }
             } else {
                 self.editor.select_only(commit.row_index);
                 self.apply_pending_segment_commit(commit, &state.comparison_names);
@@ -158,6 +163,7 @@ impl SegmentsEdit<'_> {
     }
 
     fn sync_action_buttons(&self, buttons: &RunEditorButtonsState) {
+        // The caller synchronizes the whole view, covering all action-state changes.
         let _ = self.state.action_buttons.remove.set(buttons.can_remove);
         let _ = self
             .state
@@ -225,9 +231,15 @@ impl SegmentsEdit<'_> {
 
         if pending_commit.kind == SegmentCellKind::GroupName {
             let name = (!pending_commit.value.is_empty()).then_some(pending_commit.value);
-            let _ = self
+            if let Err(error) = self
                 .editor
-                .rename_segment_group(pending_commit.row_index, name);
+                .rename_segment_group(pending_commit.row_index, name)
+            {
+                diagnostics::report(format_args!(
+                    "Cannot commit segment group {} name: {error}",
+                    pending_commit.row_index
+                ));
+            }
             let state = self.editor_state();
             self.sync_segment_inputs_from_editor(&state);
             return true;
@@ -290,6 +302,7 @@ impl SegmentsEdit<'_> {
             }
             SegmentCellKind::SplitTime => {
                 if pending_commit.value != segment.split_time {
+                    // Invalid drafts are marked by validation; rejection retains the stored time.
                     let _ = self
                         .editor
                         .active_segment()
@@ -298,6 +311,7 @@ impl SegmentsEdit<'_> {
             }
             SegmentCellKind::SegmentTime => {
                 if pending_commit.value != segment.segment_time {
+                    // Invalid drafts are marked by validation; rejection retains the stored time.
                     let _ = self
                         .editor
                         .active_segment()
@@ -306,6 +320,7 @@ impl SegmentsEdit<'_> {
             }
             SegmentCellKind::BestSegmentTime => {
                 if pending_commit.value != segment.best_segment_time {
+                    // Invalid drafts are marked by validation; rejection retains the stored time.
                     let _ = self
                         .editor
                         .active_segment()
@@ -324,6 +339,7 @@ impl SegmentsEdit<'_> {
                 if pending_commit.value != current_time
                     && let Some(comparison_name) = comparison_names.get(comparison_index)
                 {
+                    // Invalid drafts are marked by validation; rejection retains the stored time.
                     let _ = self.editor.active_segment().parse_and_set_comparison_time(
                         comparison_name,
                         &pending_commit.value,

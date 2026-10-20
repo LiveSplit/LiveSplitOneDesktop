@@ -83,7 +83,10 @@ pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32) {
         DWM_WINDOW_CORNER_PREFERENCE_ROUND
     };
 
+    // SAFETY: The borrowed live HWND belongs to this UI thread. Both attribute
+    // buffers remain alive and have their exact byte sizes for these calls.
     unsafe {
+        // Corner preference is optional and unsupported before Windows 11.
         let _ = DwmSetWindowAttribute(
             handle.as_raw() as _,
             DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -92,6 +95,7 @@ pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32) {
         );
 
         let transitions_disabled: i32 = 1;
+        // DWM animation preference is cosmetic; unavailable DWM must not block popups.
         let _ = DwmSetWindowAttribute(
             handle.as_raw() as _,
             DWMWA_TRANSITIONS_FORCEDISABLED,
@@ -116,6 +120,7 @@ pub(crate) fn show_popup_window(
         return;
     };
 
+    // SAFETY: The caller retains this live popup HWND on its owning UI thread.
     unsafe {
         let command = if focusable {
             SW_SHOW
@@ -123,6 +128,7 @@ pub(crate) fn show_popup_window(
             SW_SHOWNOACTIVATE
         };
 
+        // ShowWindow returns previous visibility, not an operation success flag.
         let _ = ShowWindow(handle.as_raw() as _, command);
     }
 }
@@ -156,7 +162,9 @@ pub(crate) fn hide_popup_window(_window: &dyn Window, handle: Option<PopupHandle
         return;
     };
 
+    // SAFETY: The caller retains this live popup HWND on its owning UI thread.
     unsafe {
+        // ShowWindow returns previous visibility, not an operation success flag.
         let _ = ShowWindow(handle.as_raw() as _, SW_HIDE);
     }
 }

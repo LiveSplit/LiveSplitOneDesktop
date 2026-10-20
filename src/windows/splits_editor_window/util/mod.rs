@@ -20,6 +20,7 @@ use livesplit_core::{
     settings::{ImageCache, ImageId},
 };
 use livesplit_gui::{
+    diagnostics,
     skia_safe::{Data, Image as SkiaImage},
     widgets::TextInputHandle,
 };
@@ -40,7 +41,14 @@ pub fn choose_icon_bytes(title: &str, lang: Lang) -> Option<Vec<u8>> {
             &["png", "jpg", "jpeg", "bmp", "gif", "webp", "ico"],
         )
         .pick_file()?;
-    fs::read(path).ok()
+    fs::read(&path)
+        .inspect_err(|error| {
+            diagnostics::report(format_args!(
+                "Cannot read selected icon {}: {error}",
+                path.display()
+            ))
+        })
+        .ok()
 }
 
 pub fn set_metadata_input_suggestions(

@@ -138,6 +138,7 @@ impl Splits {
         }
 
         if let Some(comparison) = &state.comparison {
+            // A saved comparison may have disappeared; retain the timer's valid default.
             let _ = timer.set_current_comparison(comparison.as_str());
         }
     }
@@ -357,7 +358,13 @@ impl Config {
         let layout = if let Some(linked_layout) = timer.run().linked_layout() {
             match linked_layout {
                 LinkedLayout::Default => Some(self.new_layout(None, lang)),
-                LinkedLayout::Path(path) => self.open_layout(None, Path::new(path)).ok(),
+                LinkedLayout::Path(path) => self.open_layout(None, Path::new(path))
+                    .inspect_err(|error| {
+                        diagnostics::report(format_args!(
+                            "Cannot open linked layout {path}: {error}; retaining the current layout"
+                        ));
+                    })
+                    .ok(),
             }
         } else {
             None
@@ -495,14 +502,50 @@ impl Config {
     }
 
     fn parse() -> Option<Self> {
-        let buf = fs::read(config_path()).ok()?;
-        serde_yaml::from_slice(&buf).ok()
+        let path = config_path();
+        let buf = match fs::read(&path) {
+            Ok(buf) => buf,
+            // No saved configuration is the normal first-launch case.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+            Err(error) => {
+                diagnostics::report(format_args!(
+                    "Cannot read configuration {}: {error}; using defaults",
+                    path.display()
+                ));
+                return None;
+            }
+        };
+        serde_yaml::from_slice(&buf)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!(
+                    "Cannot parse configuration {}: {error}; using defaults",
+                    path.display()
+                ))
+            })
+            .ok()
     }
 
-    fn save_config(&self) -> Option<()> {
-        create_dir_all(config_path().parent()?).ok()?;
-        let buf = serde_yaml::to_string(self).ok()?;
-        fs::write(config_path(), buf).ok()
+    fn save_config(&self) {
+        let path = config_path();
+        if let Err(error) = self.write_config(&path) {
+            // Preferences must not stop timing when storage is unavailable.
+            // Keep the existing caller policy while making failed persistence
+            // diagnosable without printing private configuration contents.
+            diagnostics::report(format_args!(
+                "Cannot save configuration {}: {error}",
+                path.display()
+            ));
+        }
+    }
+
+    fn write_config(&self, path: &Path) -> ConfigResult<()> {
+        let parent = path
+            .parent()
+            .ok_or_else(|| io::Error::other("configuration path has no parent"))?;
+        create_dir_all(parent)?;
+        let buf = serde_yaml::to_string(self)?;
+        fs::write(path, buf)?;
+        Ok(())
     }
 
     fn parse_run(&self) -> Option<(Run, bool)> {
@@ -550,7 +593,13 @@ impl Config {
                     return None;
                 }
                 LinkedLayout::Path(path) => {
-                    if let Ok((layout, can_save)) = Self::parse_layout_with_path(Path::new(path)) {
+                    if let Ok((layout, can_save)) = Self::parse_layout_with_path(Path::new(path))
+                        .inspect_err(|error| {
+                            diagnostics::report(format_args!(
+                                "Cannot load linked layout {path}: {error}; trying the configured layout"
+                            ));
+                        })
+                    {
                         self.general.can_save_layout = can_save;
                         self.general.layout = Some(path.into());
                         self.save_config();

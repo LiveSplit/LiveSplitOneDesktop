@@ -139,6 +139,7 @@ pub(crate) fn route_accessibility_action<Message>(
     if request.action == Action::Focus {
         for (child_index, child) in children.iter_mut().enumerate() {
             if child_index != index {
+                // The target supplies the routed update; sibling clearing has no separate action.
                 let _ = child.clear_focus();
             }
         }

@@ -190,6 +190,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
+        // Propagate measurement failure; the wrapper determines its own reserved size.
         let _ = self.content.measure(fonts, available_width)?;
         Ok(Measure {
             width: available_width.max(0.0),

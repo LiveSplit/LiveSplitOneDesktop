@@ -6,6 +6,7 @@
 //! storage on the UI thread and never retain its mutex guard across callbacks.
 
 use livesplit_core::{HotkeySystem, event::CommandSink};
+use livesplit_gui::diagnostics;
 use std::sync::Mutex;
 
 #[cfg(any(not(target_os = "windows"), test))]
@@ -31,8 +32,9 @@ pub struct GlobalHotkeyMode {
 
 /// Apply the registration operation while holding the hotkey lock.
 ///
-/// The backend invokes this only after committing focus state. Registration errors
-/// are currently discarded (see todo.md). The guard ends with the call.
+/// The backend invokes this only after committing focus state. Failure is
+/// diagnostic only: losing global shortcuts must not stop the timer. The guard
+/// ends before reporting, and a later focus event may retry registration.
 pub fn apply_global_hotkey_mode<S>(system: &Mutex<HotkeySystem<S>>, mode: GlobalHotkeyMode)
 where
     S: CommandSink + Clone + Send + 'static,
@@ -49,7 +51,12 @@ where
             .activate()
     };
 
-    let _ = result;
+    if let Err(error) = result {
+        diagnostics::report(format_args!(
+            "Cannot set global hotkeys active={}: {error}",
+            mode.active
+        ));
+    }
 }
 
 /// Sample activation once and release the guard before any key resolver runs.

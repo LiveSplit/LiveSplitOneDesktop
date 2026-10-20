@@ -115,6 +115,7 @@ impl Drop for FrameWakeScheduler {
         cvar.notify_one();
 
         if let Some(thread) = self.thread.take() {
+            // A failed join means the worker already panicked and its panic hook ran.
             let _ = thread.join();
         }
     }

@@ -239,6 +239,7 @@ impl LayoutEditorWindow {
 
         self.shared_layout.mark_editor_modified();
         self.active_settings_tab = SettingsTab::Component;
+        // The root rebuild below already invalidates the selected tab.
         let _ = self
             .settings_tab
             .set_selected(SettingsTab::Component.index());

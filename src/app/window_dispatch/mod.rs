@@ -15,6 +15,7 @@ use crate::{
 };
 use livesplit_gui::{
     accesskit::ActionRequest,
+    diagnostics,
     skia_safe::Canvas,
     widgets::{Event, RenderState, Update},
     winit::{cursor::CursorIcon, dpi::LogicalSize},
@@ -162,6 +163,11 @@ impl livesplit_gui::WindowContent for RoutedContent<'_> {
         // previous native tree intact, while windowless callers keep its Result.
         self.window
             .accessibility_tree(title, fonts, width, height)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!(
+                    "Cannot publish window accessibility tree: {error}"
+                ));
+            })
             .ok()
     }
 }

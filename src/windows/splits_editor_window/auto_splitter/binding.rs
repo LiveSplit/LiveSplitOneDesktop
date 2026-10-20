@@ -245,6 +245,7 @@ impl AutoSplitterSettingBinding {
                 *tooltip = widget.tooltip.as_ref().map(ToString::to_string);
                 *default_option_key = next_default_option_key.to_string();
                 *option_keys = next_option_keys;
+                // The returned panel-change flag already covers these option/selection changes.
                 let _ =
                     handle.set_items(options.iter().map(|option| option.description.to_string()));
                 let _ = handle.set_selected(next_selected_index);

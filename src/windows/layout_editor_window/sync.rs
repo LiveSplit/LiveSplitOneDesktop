@@ -37,6 +37,7 @@ impl LayoutEditorWindow {
         );
         self.add_component_menu.set_entries(entries);
         self.add_component_actions = actions;
+        // The surrounding root rebuild already invalidates these presentation changes.
         let _ = self
             .settings_tab
             .set_selected(self.active_settings_tab.index());
@@ -75,6 +76,7 @@ impl LayoutEditorWindow {
     }
 
     fn sync_component_list(&self, state: &LayoutEditorState) {
+        // The caller rebuilds the view; the returned change flag needs no extra redraw.
         let _ = self.component_list.set_items_and_selected(
             state.components.iter().enumerate().map(|(index, label)| {
                 SelectableListItem::new(label.clone())
@@ -86,6 +88,7 @@ impl LayoutEditorWindow {
     }
 
     fn sync_action_buttons(&self, buttons: &ButtonsState) {
+        // The enclosing synchronization invalidates all four action states together.
         let _ = self.action_buttons.remove.set(buttons.can_remove);
         let _ = self.action_buttons.duplicate.set(buttons.can_duplicate);
         let _ = self.action_buttons.move_up.set(buttons.can_move_up);
@@ -108,6 +111,7 @@ impl LayoutEditorWindow {
 
         self.with_open_editor(|editor| editor.select(selected_component));
         self.active_settings_tab = SettingsTab::Component;
+        // This successful selection change already returns true for the whole view.
         let _ = self
             .settings_tab
             .set_selected(SettingsTab::Component.index());

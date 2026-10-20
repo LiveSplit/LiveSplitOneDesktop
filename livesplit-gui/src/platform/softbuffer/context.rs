@@ -31,6 +31,7 @@ impl ContextBackend for RenderContext {
     type Presenter = Presenter;
 
     fn new(display: OwnedDisplayHandle, hardware_acceleration: bool, wake: WakeHandle) -> Self {
+        // This software backend supports neither GPU selection nor native frame pacing.
         let _ = (hardware_acceleration, wake);
         Self {
             display,

@@ -221,6 +221,7 @@ pub fn layout_background_value_from_controls(
         LayoutBackgroundSettingKind::Image => {
             if let (Some(image_cache), Some(selected_image)) = (image_cache, image.selected_image())
             {
+                // Prime the cache; this call needs no borrowed reference to the cached image.
                 let _ = image_cache.cache(selected_image.id(), || selected_image.clone());
             }
 

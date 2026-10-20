@@ -514,6 +514,7 @@ where
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
+        // Measurement consumes synchronized state; its change flag needs no redraw here.
         let _ = self.sync_enabled_state();
 
         let state = self.content_state();
@@ -538,6 +539,7 @@ where
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
+        // Layout consumes synchronized state; its change flag needs no redraw here.
         let _ = self.sync_enabled_state();
         self.layout = Some(ButtonLayout { rect });
 
@@ -573,6 +575,7 @@ where
         fonts: &FontContext,
         _caret_visible: bool,
     ) -> crate::GuiResult<()> {
+        // The current draw already consumes the synchronized enabled state.
         let _ = self.sync_enabled_state();
 
         if let Some(layout) = self.layout {

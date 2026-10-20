@@ -283,6 +283,7 @@ impl SplitsEditorWindow {
             },
         };
 
+        // Initial synchronization is followed by a complete panel/root rebuild.
         let _ = window
             .auto_splitter_edit()
             .sync_auto_splitter_settings_from_runtime();
@@ -359,6 +360,7 @@ impl SplitsEditorWindow {
     // text before the user commits it.
     fn rebuild_content(&mut self, state: &RunEditorState) {
         let game_icon = decode_cached_icon(&self.image_cache, &state.icon);
+        // The caller rebuilds the root, so this selection flag adds no invalidation.
         let _ = self
             .shell
             .timing_tabs
@@ -421,6 +423,7 @@ impl SplitsEditorWindow {
             }
         }
 
+        // Popup configuration is replaced during root synchronization, before opening.
         let _ = self
             .metadata
             .game_icon_menu

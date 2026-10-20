@@ -12,7 +12,7 @@ use crate::{
     windows::{catalog_error_text::catalog_error_text, main_window::MainWindow},
 };
 use livesplit_core::{Lang, Run, auto_splitting};
-use livesplit_gui::widgets::Update;
+use livesplit_gui::{diagnostics, widgets::Update};
 use std::{path::PathBuf, sync::Arc};
 
 impl MainWindow {
@@ -30,7 +30,14 @@ impl MainWindow {
     ) -> Arc<auto_splitting::Runtime<MainWindowCommandSink>> {
         // Only the UI thread publishes a candidate. Unload the old module
         // before enabling the new sink so two modules cannot drive the timer.
-        let _ = self.auto_splitting_runtime.unload();
+        if let Err(error) = self.auto_splitting_runtime.unload() {
+            // Core clears the loaded module before notifying its worker. A
+            // stopped worker is worth reporting but cannot keep the old module
+            // active or prevent adoption of a prepared replacement.
+            diagnostics::report(format_args!(
+                "Cannot notify auto splitter unload before adoption: {error}"
+            ));
+        }
         self.auto_splitting_runtime = prepared.activate();
         self.auto_splitter_path = self.auto_splitting_runtime.loaded_path();
         self.auto_splitting_runtime.clone()
@@ -121,7 +128,11 @@ impl MainWindow {
 
     pub fn load_run_auto_splitter_state(&mut self) {
         self.auto_splitter_load = None;
-        let _ = self.auto_splitting_runtime.unload();
+        if let Err(error) = self.auto_splitting_runtime.unload() {
+            diagnostics::report(format_args!(
+                "Cannot notify auto splitter unload before loading run: {error}"
+            ));
+        }
         self.auto_splitter_path = None;
         let Some(executor) = &self.background else {
             return;

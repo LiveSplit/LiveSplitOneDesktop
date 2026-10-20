@@ -160,6 +160,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
         // column so vertical navigation can enter a shorter target row.
         let column_index = column_index.min(self.cell_handles[target_row_index].len() - 1);
         let target_cell = &self.cell_handles[target_row_index][column_index];
+        // The ensuing cell-focus handoff supplies invalidation for the whole table.
         let _ = current_cell.clear_focus();
 
         if !target_cell.focus_first() {

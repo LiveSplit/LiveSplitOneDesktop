@@ -154,6 +154,7 @@ impl<Message> CollapsibleSection<Message> {
             // Collapsing must evict focus from the hidden subtree immediately so
             // keyboard navigation and IME queries never target controls that are
             // no longer visible.
+            // The expansion change already invalidates the hidden subtree.
             let _ = self.content.clear_focus();
         }
         changed
@@ -385,6 +386,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             }
 
             if backwards {
+                // The enclosing focus traversal handles repaint after this focus handoff.
                 let _ = self.content.clear_focus();
                 return self.focus_first();
             }
@@ -393,6 +395,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             // section. Clear it before bubbling the focus move to the parent,
             // otherwise the parent may focus the next sibling while this stale
             // descendant still paints itself as focused.
+            // The enclosing focus traversal handles repaint after this focus handoff.
             let _ = self.content.clear_focus();
             return false;
         }
@@ -408,6 +411,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             // widget can't satisfy a tab move internally and returns `false`,
             // it must first relinquish its own focus so the parent can hand
             // focus to a sibling without leaving two widgets visually focused.
+            // The enclosing focus traversal handles repaint after this focus handoff.
             let _ = self.clear_button_focus_state();
         }
 
@@ -505,6 +509,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
+        // Header geometry is already measured; only the drawing side effect is needed.
         let _ = draw_button(
             canvas,
             fonts,

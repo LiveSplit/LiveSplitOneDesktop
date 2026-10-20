@@ -3,7 +3,7 @@
 //! Each swap chain has at most one outstanding wait. Idle windows do not wait
 //! or send wakeups. The waiter carries only kernel handles and a tiny mailbox;
 //! all Skia, DXGI and window operations stay on the event-loop thread.
-use crate::{GuiResult, wake::WakeHandle};
+use crate::{GuiResult, diagnostics, wake::WakeHandle};
 use std::{
     io, mem,
     sync::{Arc, Condvar, Mutex},
@@ -22,8 +22,12 @@ unsafe impl Send for OwnedHandle {}
 unsafe impl Sync for OwnedHandle {}
 impl Drop for OwnedHandle {
     fn drop(&mut self) {
-        unsafe {
-            let _ = CloseHandle(self.0);
+        // SAFETY: The final owner runs after the waiter joins; no wait or signal
+        // may access this uniquely owned kernel handle after it is closed.
+        if let Err(error) = unsafe { CloseHandle(self.0) } {
+            diagnostics::report(format_args!(
+                "[rendering] Cannot close frame-wait handle: {error}"
+            ));
         }
     }
 }
@@ -138,12 +142,16 @@ impl Drop for FrameWaiter {
     fn drop(&mut self) {
         self.shared.state.lock().unwrap().stopping = true;
         self.shared.changed.notify_one();
-        unsafe {
-            let _ = SetEvent(self.shared.stop.0);
+        // SAFETY: Shared retains the stop handle through the worker join below.
+        if let Err(error) = unsafe { SetEvent(self.shared.stop.0) } {
+            diagnostics::report(format_args!(
+                "[rendering] Cannot signal frame-wait cancellation: {error}"
+            ));
         }
         // Cancellation is part of the native wait set, so closing a minimized
         // window or falling back does not wait for another display refresh.
         if let Some(thread) = self.thread.take() {
+            // A failed join means the worker already panicked and its panic hook ran.
             let _ = thread.join();
         }
     }

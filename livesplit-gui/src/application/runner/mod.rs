@@ -59,6 +59,7 @@ impl<A: Application> Runner<A> {
             .legacy_make_typeface(None, FontStyle::default())
             .ok_or_else(|| io::Error::other("failed to load a default typeface"))?;
         let fonts = FontContext::new(manager);
+        // Warm the lazy font collection before callbacks; no collection borrow is retained.
         let _ = fonts.collection();
         app.on_fonts_ready(&fonts);
 

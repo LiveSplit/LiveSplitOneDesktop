@@ -25,7 +25,13 @@ use windows_sys::{
 struct Library(HMODULE);
 impl Drop for Library {
     fn drop(&mut self) {
-        unsafe { FreeLibrary(self.0) };
+        // SAFETY: The owned DLL reference outlives the joined worker/export.
+        if !self.0.is_null() && unsafe { FreeLibrary(self.0) } == 0 {
+            diagnostics::report(format_args!(
+                "[rendering] Cannot release compositor DLL: {}",
+                io::Error::last_os_error()
+            ));
+        }
     }
 }
 
@@ -36,7 +42,13 @@ unsafe impl Send for StopEvent {}
 unsafe impl Sync for StopEvent {}
 impl Drop for StopEvent {
     fn drop(&mut self) {
-        unsafe { CloseHandle(self.0) };
+        // SAFETY: Shared's final owner runs after its worker joins.
+        if unsafe { CloseHandle(self.0) } == 0 {
+            diagnostics::report(format_args!(
+                "[rendering] Cannot close compositor stop event: {}",
+                io::Error::last_os_error()
+            ));
+        }
     }
 }
 
@@ -200,9 +212,16 @@ impl Drop for CompositorClock {
     fn drop(&mut self) {
         self.shared.state.lock().unwrap().stopping = true;
         self.shared.changed.notify_one();
-        unsafe { SetEvent(self.shared.stop.0) };
+        // SAFETY: Shared retains the stop handle until after the worker joins.
+        if unsafe { SetEvent(self.shared.stop.0) } == 0 {
+            diagnostics::report(format_args!(
+                "[rendering] Cannot signal compositor cancellation: {}",
+                io::Error::last_os_error()
+            ));
+        }
 
         if let Some(thread) = self.thread.take() {
+            // A failed join means the worker already panicked and its panic hook ran.
             let _ = thread.join();
         }
     }
