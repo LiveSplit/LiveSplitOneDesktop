@@ -54,7 +54,22 @@ the repository.
 - Make invalid states unrepresentable. Model multi-step flows as enums or state
   machines rather than as booleans and `Option`s that must be kept consistent
   by hand.
-- Default to private or `pub(crate)`. Widen visibility only for an intended API.
+- In the application binary crate, use only private items or `pub`. In library
+  crates, use private items, `pub(crate)` for crate-internal APIs, or `pub` for
+  public APIs. Do not use `pub(super)`, `pub(self)` or `pub(in path)`; prefer a
+  clear public boundary over visibility tied to a particular module hierarchy.
+- Group imports by their root (`std`, an external crate, `crate`, `super`, or
+  `self`) and nest shared prefixes in one use tree. Do not split one dependency's
+  imports into many separate statements. Use stable `cargo fmt`; do not add a
+  nightly toolchain requirement or unstable rustfmt configuration. Stable rustfmt
+  preserves nested imports, so maintain the grouping when editing them. Preserve
+  separate groups where cfg attributes, visibility or explanatory comments
+  require distinct treatment.
+- Use `mod.rs` module layout consistently. Only `mod.rs`, `lib.rs` and `main.rs`
+  may declare submodules loaded from separate files. Inline test modules may
+  remain in any Rust source file. A module that gains file-backed children moves
+  from `name.rs` to `name/mod.rs`; keep its child files under `name/` and update
+  relative fixture/module paths when moving it.
 
 ## Global and hidden state
 
@@ -157,7 +172,8 @@ the repository.
   one language in tests that assert user-visible text unless that is the point.
 - Before finishing, `cargo clippy --workspace --all-targets` reports no new
   warnings, `cargo test --workspace` passes, and the code is rustfmt-formatted.
-  Do not reformat unrelated code in the same change.
+  `cargo fmt --all -- --check` must pass on the stable toolchain. Do not reformat
+  unrelated code in the same change.
 - Refactors preserve behavior. Keep pure moves and renames (no logic edits)
   separate from logic changes so each can be reviewed on its own. When moving
   code, move its comments with it: they often record hard-won platform edge
