@@ -360,3 +360,42 @@ pub(super) fn metadata_text_input_handle_with_style(
         false,
     )
 }
+
+#[derive(Clone, Copy)]
+pub(super) enum GameIconMenuAction {
+    SetIcon,
+    RemoveIcon,
+}
+
+impl GameIconMenuAction {
+    pub(super) const fn id(self) -> usize {
+        match self {
+            Self::SetIcon => 0,
+            Self::RemoveIcon => 1,
+        }
+    }
+
+    pub(super) const fn from_id(id: usize) -> Option<Self> {
+        match id {
+            0 => Some(Self::SetIcon),
+            1 => Some(Self::RemoveIcon),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn build_game_icon_menu_entries(has_game_icon: bool, lang: Lang) -> Vec<PopupMenuEntry> {
+    let mut entries = vec![PopupMenuEntry::action(
+        GameIconMenuAction::SetIcon.id(),
+        resolve(Label::SetIcon, lang),
+    )];
+
+    if has_game_icon {
+        entries.push(PopupMenuEntry::action(
+            GameIconMenuAction::RemoveIcon.id(),
+            resolve(Label::RemoveIcon, lang),
+        ));
+    }
+
+    entries
+}
