@@ -124,6 +124,10 @@ pub fn resolve(label: Label) -> &'static str {
         Label::HotkeyAlreadyInUseDescription => {
             "Dieser Hotkey ist bereits einer anderen Aktion zugewiesen."
         }
+        Label::HotkeysUnavailableTitle => "Globale Hotkeys nicht verfügbar",
+        Label::HotkeysUnavailableDescription => {
+            "Globale Hotkeys sind nicht verfügbar. Die Bedienelemente des Timers können weiterhin verwendet werden."
+        }
         Label::ApplyHotkeysFailedTitle => "Hotkeys konnten nicht angewendet werden",
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Über",

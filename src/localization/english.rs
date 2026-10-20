@@ -106,6 +106,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeyAlreadyInUseDescription => {
             "That hotkey is already assigned to another action."
         }
+        Label::HotkeysUnavailableTitle => "Global Hotkeys Unavailable",
+        Label::HotkeysUnavailableDescription => {
+            "Global hotkeys are unavailable. You can still use the timer’s controls."
+        }
         Label::ApplyHotkeysFailedTitle => "Apply Hotkeys Failed",
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "About",

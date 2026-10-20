@@ -16,7 +16,7 @@ use crate::{
     },
 };
 use livesplit_core::{
-    HotkeySystem, Lang, SharedTimer, Timer, auto_splitting, layout::LayoutState,
+    HotkeySystem, Lang, SharedTimer, Timer, auto_splitting, hotkey, layout::LayoutState,
     settings::ImageCache,
 };
 use livesplit_gui::{
@@ -64,7 +64,9 @@ pub struct MainWindow {
     command_sink: MainWindowCommandSink,
     auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
     auto_splitter_path: Option<PathBuf>,
-    _hotkey_system: Arc<Mutex<HotkeySystem<MainWindowCommandSink>>>,
+    // Native registration is optional: unavailable hooks must never prevent the
+    // timer, its controls or the editors from starting.
+    hotkey_system: Option<Arc<Mutex<HotkeySystem<MainWindowCommandSink>>>>,
     image_cache: ImageCache,
     renderer: SkiaRenderer,
     cursor_position: Option<Point>,
@@ -107,7 +109,11 @@ impl MainWindow {
         preparation: PreparationGate,
         languages: MainWindowLanguageInputs,
         popups: &livesplit_gui::PopupCommandProducer,
-    ) -> Self {
+        initialize_hotkeys: impl FnOnce(
+            &Config,
+            MainWindowCommandSink,
+        ) -> hotkey::Result<HotkeySystem<MainWindowCommandSink>>,
+    ) -> (Self, Option<hotkey::Error>) {
         let timer = Arc::new(RwLock::new(timer));
         let command_sink =
             MainWindowCommandSink::new(timer.clone(), pending_commands, command_blocker);
@@ -116,11 +122,13 @@ impl MainWindow {
         // the auto splitter runtime here lets it drive the exact same command
         // path as hotkeys and menus, including reset interception.
         let auto_splitting_runtime = Arc::new(auto_splitting::Runtime::new());
-        let hotkey_system = Arc::new(Mutex::new(
-            config.read(|config| config.configure_hotkeys(command_sink.clone())),
-        ));
+        let (hotkey_system, hotkey_error) =
+            match config.read(|config| initialize_hotkeys(config, command_sink.clone())) {
+                Ok(system) => (Some(Arc::new(Mutex::new(system))), None),
+                Err(error) => (None, Some(error)),
+            };
 
-        Self {
+        let window = Self {
             background: None,
             catalog_service: CatalogService::default(),
             auto_splitter_preparation: preparation,
@@ -133,7 +141,7 @@ impl MainWindow {
             command_sink,
             auto_splitting_runtime,
             auto_splitter_path: None,
-            _hotkey_system: hotkey_system,
+            hotkey_system,
             image_cache: ImageCache::new(),
             renderer: SkiaRenderer::new(),
             cursor_position: None,
@@ -151,7 +159,8 @@ impl MainWindow {
             language: languages.live,
             automatic_language: languages.automatic,
             popups: popups.clone(),
-        }
+        };
+        (window, hotkey_error)
     }
 
     /// Resolve live presentation text without changing saved rendering/default policy.

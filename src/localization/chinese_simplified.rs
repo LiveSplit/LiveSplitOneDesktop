@@ -93,6 +93,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "热键",
         Label::InvalidHotkeyTitle => "无效热键",
         Label::InvalidHotkeyDescription => "一个或多个热键无法解析。",
+        Label::HotkeysUnavailableTitle => "全局快捷键不可用",
+        Label::HotkeysUnavailableDescription => "全局快捷键不可用。您仍然可以使用计时器的控件。",
         Label::ApplyHotkeysFailedTitle => "应用热键失败",
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "关于",

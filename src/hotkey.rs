@@ -1,3 +1,7 @@
+//! Translates keyboard events and resolves binding labels without owning input
+//! policy. Native hook availability is optional; a missing or poisoned resolver
+//! uses stable key names without reading potentially inconsistent native state.
+
 use livesplit_core::{
     HotkeySystem,
     event::CommandSink,
@@ -47,14 +51,14 @@ pub fn hotkey_from_key_event(event: &KeyEvent, modifiers: ModifiersState) -> Opt
 pub struct HotkeyDisplayResolver(Arc<dyn Fn(Hotkey) -> String + Send + Sync>);
 
 impl HotkeyDisplayResolver {
-    pub fn new<S>(system: Arc<Mutex<HotkeySystem<S>>>) -> Self
+    pub fn new<S>(system: Option<Arc<Mutex<HotkeySystem<S>>>>) -> Self
     where
         S: CommandSink + Clone + Send + 'static,
     {
         Self(Arc::new(move |hotkey| {
             let resolved_key = system
-                .lock()
-                .ok()
+                .as_ref()
+                .and_then(|system| system.lock().ok())
                 .map(|system| system.resolve(hotkey.key_code).into_owned())
                 .unwrap_or_else(|| hotkey.key_code.name().to_owned());
 

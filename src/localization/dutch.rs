@@ -117,6 +117,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Sneltoetsen",
         Label::InvalidHotkeyTitle => "Ongeldige sneltoets",
         Label::InvalidHotkeyDescription => "Een of meer sneltoetsen konden niet worden verwerkt.",
+        Label::HotkeysUnavailableTitle => "Globale sneltoetsen niet beschikbaar",
+        Label::HotkeysUnavailableDescription => {
+            "Globale sneltoetsen zijn niet beschikbaar. Je kunt de bediening van de timer nog steeds gebruiken."
+        }
         Label::ApplyHotkeysFailedTitle => "Toepassen van sneltoetsen mislukt",
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Over",

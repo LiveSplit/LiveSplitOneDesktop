@@ -8,7 +8,7 @@
 use crate::{appearance::ThemePreference, constants, localization, the_run::TheRunSettings};
 use directories::ProjectDirs;
 use livesplit_core::{
-    HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod, event,
+    HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod, event, hotkey,
     layout::{self, LayoutSettings},
     run::{
         LinkedLayout,
@@ -16,7 +16,7 @@ use livesplit_core::{
         saver::livesplit::save_timer,
     },
 };
-use livesplit_gui::winit::dpi::LogicalSize;
+use livesplit_gui::{diagnostics, winit::dpi::LogicalSize};
 use serde::{Deserialize, Serialize};
 use std::{
     cell::RefCell,
@@ -205,8 +205,13 @@ impl Config {
 
     /// Resolve linked/configured layouts, using `lang` only for a default layout.
     pub fn parse_layout_or_default(&mut self, timer: &Timer, lang: Lang) -> Layout {
-        self.parse_layout(timer)
-            .unwrap_or_else(|| Layout::default_layout(lang))
+        self.parse_layout(timer).unwrap_or_else(|| {
+            // The displayed default did not come from the configured file. As
+            // with default splits, Save must ask for a destination rather than
+            // overwrite an unreadable file with replacement content.
+            self.general.can_save_layout = false;
+            Layout::default_layout(lang)
+        })
     }
 
     pub fn main_window_size(&self) -> LogicalSize<f64> {
@@ -259,12 +264,13 @@ impl Config {
         self.splits.apply_current_state(timer);
     }
 
-    pub fn configure_hotkeys<E>(&self, command_sink: E) -> HotkeySystem<E>
+    pub fn configure_hotkeys<E>(&self, command_sink: E) -> hotkey::Result<HotkeySystem<E>>
     where
         E: event::CommandSink + Clone + Send + 'static,
     {
+        // Hook creation and registration depend on the OS and other programs;
+        // they are recoverable startup errors, not configuration invariants.
         HotkeySystem::with_config(command_sink, self.hotkeys)
-            .expect("configured hotkeys should initialize")
     }
 
     pub const fn hotkeys(&self) -> HotkeyConfig {
@@ -504,8 +510,33 @@ impl Config {
     }
 
     fn parse_run_from_path(path: &Path) -> Option<(Run, bool)> {
-        let file = fs::read(path).ok()?;
-        let parsed_run = composite::parse(&file, Some(path)).ok()?;
+        let file = fs::read(path)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!(
+                    "Cannot read configured splits {}: {error}; using a default run",
+                    path.display()
+                ));
+            })
+            .ok()?;
+        let parsed_run = composite::parse(&file, Some(path))
+            .inspect_err(|error| {
+                diagnostics::report(format_args!(
+                    "Cannot parse configured splits {}: {error}; using a default run",
+                    path.display()
+                ));
+            })
+            .ok()?;
+
+        // A syntactically valid splits file may still have no segments. Reject
+        // it at the user-data boundary, before Timer's non-empty-run invariant.
+        if parsed_run.run.is_empty() {
+            diagnostics::report(format_args!(
+                "Configured splits {} contain no segments; using a default run",
+                path.display()
+            ));
+            return None;
+        }
+
         Some((parsed_run.run, parsed_run.kind == TimerKind::LiveSplit))
     }
 
@@ -529,8 +560,15 @@ impl Config {
             }
         }
 
-        let (layout, can_save) =
-            Self::parse_layout_with_path(self.general.layout.as_deref()?).ok()?;
+        let path = self.general.layout.as_deref()?;
+        let (layout, can_save) = Self::parse_layout_with_path(path)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!(
+                    "Cannot load configured layout {}: {error}; using the default layout",
+                    path.display()
+                ));
+            })
+            .ok()?;
         self.general.can_save_layout = can_save;
         Some(layout)
     }
@@ -573,6 +611,60 @@ mod tests {
         config::*,
         localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
     };
+
+    #[test]
+    fn startup_rejects_a_parsed_run_without_segments_before_constructing_the_timer() {
+        use livesplit_core::run::saver;
+        use std::fs;
+
+        let mut xml = String::new();
+        saver::livesplit::save_run(&Run::new(), &mut xml).unwrap();
+        let file = tempfile::NamedTempFile::new().unwrap();
+        fs::write(file.path(), xml).unwrap();
+        assert!(Config::parse_run_from_path(file.path()).is_none());
+
+        let mut config = Config::default();
+        config.splits.current = Some(file.path().to_owned());
+        config.splits.can_save = true;
+        let run = config.parse_run_or_default(Lang::English);
+        assert!(!run.is_empty() && !config.splits.can_save);
+        assert!(Timer::new(run).is_ok());
+    }
+
+    #[test]
+    fn unavailable_startup_files_use_localized_defaults_without_overwrite_permission() {
+        let directory = tempfile::tempdir().unwrap();
+        let invalid = directory.path().join("invalid.data");
+        let missing = directory.path().join("missing.data");
+        let invalid_content = b"fixture.invalid.splits.and.layout";
+        fs::write(&invalid, invalid_content).unwrap();
+
+        for &lang in SUPPORTED_LANGUAGES {
+            for path in [&invalid, &missing] {
+                let mut config = Config::default();
+                config.splits.current = Some(path.clone());
+                config.splits.can_save = true;
+                config.general.layout = Some(path.clone());
+                config.general.can_save_layout = true;
+                let run = config.parse_run_or_default(lang);
+                assert_eq!(run.segment(0).name(), resolve(Label::Time, lang));
+                let timer = Timer::new(run).unwrap();
+                let layout = config.parse_layout_or_default(&timer, lang);
+                let mut actual = Vec::new();
+                layout.settings().write_json(&mut actual).unwrap();
+                let mut expected = Vec::new();
+                Layout::default_layout(lang)
+                    .settings()
+                    .write_json(&mut expected)
+                    .unwrap();
+                assert_eq!(actual, expected);
+                assert!(!config.splits.can_save && !config.general.can_save_layout);
+            }
+        }
+
+        assert_eq!(fs::read(&invalid).unwrap(), invalid_content);
+        assert!(!missing.exists());
+    }
 
     fn config_with_other_language(lang: Lang) -> Config {
         // A deliberately different saved selection detects accidental ambient

@@ -8,18 +8,20 @@ use crate::{
     appearance::ThemePreference,
     auto_splitter_catalog::PreparationGate,
     cleaning_workflow::CleaningPrompt,
-    config::SharedConfig,
-    localization::{AutomaticLanguage, LiveLanguage},
+    config::{Config, SharedConfig},
+    localization::{self, AutomaticLanguage, LiveLanguage},
     shared_layout::SharedLayout,
-    timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
+    timer_command_sink::{
+        MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
+    },
     windows::{
-        AboutWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow, MainWindow,
-        MainWindowLanguageInputs, SettingsWindow, SplitsEditorWindow,
+        AboutWindow, FIRST_DIALOG_WINDOW_KEY_RAW, LayoutEditorWindow, MAIN_WINDOW_KEY, MainWindow,
+        MainWindowLanguageInputs, MessageDialogKind, SettingsWindow, SplitsEditorWindow,
     },
 };
-use livesplit_core::{Lang, Timer};
+use livesplit_core::{HotkeySystem, Lang, Timer, hotkey};
 use livesplit_gui::{
-    GuiResult, PopupCommandQueue, WindowKey, run_application,
+    GuiResult, PopupCommandQueue, WindowKey, diagnostics, run_application,
     text_input::TextInputContextMenuLabelsHandle, theme::LiveAppearance, winit::window::Theme,
 };
 use std::collections::HashMap;
@@ -34,11 +36,20 @@ mod window_dispatch;
 mod window_lifecycle;
 mod workflow;
 
+#[cfg(test)]
+mod tests;
+
 pub fn run() -> GuiResult<()> {
     // One admission domain covers startup and every editor using the same
     // managed installation directory. Reopened editors receive clones.
     let popup_commands = PopupCommandQueue::new();
-    let app = LiveSplitOne::new(PreparationGate::new(), popup_commands.producer());
+    let bootstrap = AppBootstrap::load();
+    let app = LiveSplitOne::new(
+        bootstrap,
+        PreparationGate::new(),
+        popup_commands.producer(),
+        Config::configure_hotkeys,
+    );
     let text_input_menu_labels = app.ui_state.text_input_menu_labels.clone();
     let appearance = app.ui_state.appearance.reader();
     run_application(app, text_input_menu_labels, appearance, popup_commands)
@@ -101,11 +112,33 @@ struct LiveSplitOne {
 }
 
 impl LiveSplitOne {
-    fn new(preparation: PreparationGate, popups: livesplit_gui::PopupCommandProducer) -> Self {
-        let bootstrap = AppBootstrap::load();
+    fn new(
+        bootstrap: AppBootstrap,
+        preparation: PreparationGate,
+        popups: livesplit_gui::PopupCommandProducer,
+        initialize_hotkeys: impl FnOnce(
+            &Config,
+            MainWindowCommandSink,
+        ) -> hotkey::Result<HotkeySystem<MainWindowCommandSink>>,
+    ) -> Self {
         let language = bootstrap.ui_state.language.reader();
         let automatic_language = bootstrap.ui_state.automatic_language.clone();
-        Self {
+        let (main_window, hotkey_error) = MainWindow::new(
+            bootstrap.shared_layout.clone(),
+            bootstrap.timer,
+            bootstrap.config.clone(),
+            bootstrap.main_window_command_blocker.clone(),
+            bootstrap.pending_main_window_commands.clone(),
+            preparation,
+            MainWindowLanguageInputs {
+                live: language,
+                automatic: automatic_language,
+            },
+            &popups,
+            initialize_hotkeys,
+        );
+
+        let mut app = Self {
             background: None,
             config: bootstrap.config.clone(),
             ui_state: bootstrap.ui_state,
@@ -114,19 +147,7 @@ impl LiveSplitOne {
             pending_main_window_commands: bootstrap.pending_main_window_commands.clone(),
             window_owner: HashMap::new(),
             owned_windows: HashMap::new(),
-            main_window: Some(MainWindow::new(
-                bootstrap.shared_layout.clone(),
-                bootstrap.timer,
-                bootstrap.config.clone(),
-                bootstrap.main_window_command_blocker.clone(),
-                bootstrap.pending_main_window_commands.clone(),
-                preparation,
-                MainWindowLanguageInputs {
-                    live: language,
-                    automatic: automatic_language,
-                },
-                &popups,
-            )),
+            main_window: Some(main_window),
             splits_editor: None,
             layout_editor: None,
             settings_window: None,
@@ -137,6 +158,27 @@ impl LiveSplitOne {
             next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
             fonts: None,
             popups,
+        };
+
+        if let Some(error) = hotkey_error {
+            // The main content already exists. Its ordinary owned dialog can
+            // explain the degraded capability without aborting startup or
+            // leaving a native dialog outside application lifetime management.
+            diagnostics::report(format_args!("Global hotkeys unavailable: {error}"));
+            app.open_message_dialog(
+                MAIN_WINDOW_KEY,
+                app.ui_state
+                    .resolve(localization::Label::HotkeysUnavailableTitle)
+                    .to_owned(),
+                format!(
+                    "{}\n\n{error}",
+                    app.ui_state
+                        .resolve(localization::Label::HotkeysUnavailableDescription)
+                ),
+                MessageDialogKind::Info,
+            );
         }
+
+        app
     }
 }

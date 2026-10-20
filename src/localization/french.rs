@@ -115,6 +115,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Raccourcis",
         Label::InvalidHotkeyTitle => "Raccourci invalide",
         Label::InvalidHotkeyDescription => "Un ou plusieurs raccourcis n’ont pas pu être analysés.",
+        Label::HotkeysUnavailableTitle => "Raccourcis clavier globaux indisponibles",
+        Label::HotkeysUnavailableDescription => {
+            "Les raccourcis clavier globaux sont indisponibles. Vous pouvez toujours utiliser les commandes du chronomètre."
+        }
         Label::ApplyHotkeysFailedTitle => "Échec de l’application des raccourcis",
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "À propos",

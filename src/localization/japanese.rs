@@ -113,6 +113,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "ホットキー",
         Label::InvalidHotkeyTitle => "無効なホットキー",
         Label::InvalidHotkeyDescription => "1 つ以上のホットキーを解析できませんでした。",
+        Label::HotkeysUnavailableTitle => "グローバルホットキーを使用できません",
+        Label::HotkeysUnavailableDescription => {
+            "グローバルホットキーを使用できません。タイマーの操作ボタンは引き続き使用できます。"
+        }
         Label::ApplyHotkeysFailedTitle => "ホットキーの適用に失敗しました",
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "このアプリについて",

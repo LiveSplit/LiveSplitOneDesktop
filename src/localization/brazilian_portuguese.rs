@@ -113,6 +113,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Teclas de atalho",
         Label::InvalidHotkeyTitle => "Atalho inválido",
         Label::InvalidHotkeyDescription => "Não foi possível analisar um ou mais atalhos.",
+        Label::HotkeysUnavailableTitle => "Teclas de atalho globais indisponíveis",
+        Label::HotkeysUnavailableDescription => {
+            "As teclas de atalho globais estão indisponíveis. Você ainda pode usar os controles do cronômetro."
+        }
         Label::ApplyHotkeysFailedTitle => "Falha ao aplicar atalhos",
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Sobre",

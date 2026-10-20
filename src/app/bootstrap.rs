@@ -39,7 +39,8 @@ impl AppBootstrap {
                 .resolve(config.selected_language())
         });
         let run = config.update(|config| config.parse_run_or_default(lang));
-        let mut timer = Timer::new(run).expect("configured run should open in a timer");
+        let mut timer = Timer::new(run)
+            .expect("configured and default runs are validated to contain at least one segment");
         config.read(|config| config.configure_timer(&mut timer));
         let layout = config.update(|config| config.parse_layout_or_default(&timer, lang));
         let window_size = config.read(Config::main_window_size);

@@ -109,6 +109,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => {
             "Не удалось разобрать одну или несколько горячих клавиш."
         }
+        Label::HotkeysUnavailableTitle => "Глобальные горячие клавиши недоступны",
+        Label::HotkeysUnavailableDescription => {
+            "Глобальные горячие клавиши недоступны. Вы по-прежнему можете использовать элементы управления таймером."
+        }
         Label::ApplyHotkeysFailedTitle => "Не удалось применить горячие клавиши",
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "О программе",

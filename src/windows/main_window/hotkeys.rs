@@ -5,26 +5,35 @@
 //! other targets use a no-op focus switch and focused-key lookup.
 
 use crate::{
+    config::Config,
     hotkey::{self, HotkeyDisplayResolver},
     platform::input::{self, apply_global_hotkey_mode, global_hotkeys_active},
     window_commands::MainWindowCommand,
     windows::main_window::MainWindow,
 };
-use livesplit_core::{event::CommandSink, hotkey::Hotkey};
+use livesplit_core::{HotkeySystem, event::CommandSink, hotkey::Hotkey};
 use livesplit_gui::{widgets::Update, winit::event::KeyEvent};
+use std::sync::{Arc, Mutex};
 
 impl MainWindow {
     pub fn set_focus_state(&mut self, focused: bool) {
         // Borrow fields separately: the backend commits focus before this
         // callback performs the existing native registration operation.
-        let system = &self._hotkey_system;
-        self.hotkey_focus
-            .set_focus(focused, |mode| apply_global_hotkey_mode(system, mode));
+        let system = &self.hotkey_system;
+        self.hotkey_focus.set_focus(focused, |mode| {
+            if let Some(system) = system {
+                apply_global_hotkey_mode(system, mode);
+            }
+        });
     }
 
     fn focused_hotkey(&self, event: &KeyEvent) -> Option<Hotkey> {
         input::focused_hotkey(
-            || global_hotkeys_active(&self._hotkey_system),
+            || {
+                self.hotkey_system
+                    .as_ref()
+                    .is_some_and(|system| global_hotkeys_active(system))
+            },
             || hotkey::hotkey_from_key_event(event, self.modifiers),
         )
     }
@@ -34,11 +43,18 @@ impl MainWindow {
             return Update::none();
         };
 
-        let config = self
-            ._hotkey_system
-            .lock()
-            .expect("hotkey system lock should not be poisoned")
-            .config();
+        // Preserve the backend's focused-key policy when global hooks are
+        // unavailable. The saved bindings remain usable by Windows' local path;
+        // other platforms keep their existing input behavior.
+        let config = self.hotkey_system.as_ref().map_or_else(
+            || self.config.read(Config::hotkeys),
+            |system| {
+                system
+                    .lock()
+                    .expect("hotkey system lock should not be poisoned")
+                    .config()
+            },
+        );
 
         if config.split == Some(hotkey) {
             drop(self.command_sink.split_or_start());
@@ -69,14 +85,25 @@ impl MainWindow {
         &mut self,
         config: livesplit_core::HotkeyConfig,
     ) -> Result<(), String> {
-        self._hotkey_system
-            .lock()
-            .expect("hotkey system lock should not be poisoned")
-            .set_config(config)
-            .map_err(|error| error.to_string())
+        if let Some(system) = &self.hotkey_system {
+            system
+                .lock()
+                .expect("hotkey system lock should not be poisoned")
+                .set_config(config)
+                .map_err(|error| error.to_string())
+        } else {
+            // An explicit Settings apply is a useful retry point (unlike every
+            // frame or focus event). Failure leaves the timer and Settings open,
+            // using the existing owned error dialog without saving bad bindings.
+            let system = HotkeySystem::with_config(self.command_sink.clone(), config)
+                .map_err(|error| error.to_string())?;
+            self.hotkey_system = Some(Arc::new(Mutex::new(system)));
+            self.set_focus_state(true);
+            Ok(())
+        }
     }
 
     pub fn hotkey_display_resolver(&self) -> HotkeyDisplayResolver {
-        HotkeyDisplayResolver::new(self._hotkey_system.clone())
+        HotkeyDisplayResolver::new(self.hotkey_system.clone())
     }
 }

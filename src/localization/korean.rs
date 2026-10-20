@@ -103,6 +103,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "단축키",
         Label::InvalidHotkeyTitle => "잘못된 단축키",
         Label::InvalidHotkeyDescription => "하나 이상의 단축키를 해석할 수 없습니다.",
+        Label::HotkeysUnavailableTitle => "전역 단축키를 사용할 수 없음",
+        Label::HotkeysUnavailableDescription => {
+            "전역 단축키를 사용할 수 없습니다. 타이머의 컨트롤은 계속 사용할 수 있습니다."
+        }
         Label::ApplyHotkeysFailedTitle => "단축키 적용 실패",
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "정보",
