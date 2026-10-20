@@ -266,6 +266,8 @@ the repository.
   prose body explaining what changed and why: the problem or motivation, the
   chosen design and, where it matters, rejected alternatives, any user-visible
   or platform-specific behavior change, and what a reviewer should check.
+- Wrap prose body paragraphs at 72 columns. Keep URLs, code and other tokens
+  intact when wrapping would make them harder to use.
 - Keep one logical change per commit. Pure moves and renames stay separate from
   logic changes. Squash work-in-progress commits before asking for review.
 - Do not add `Co-authored-by` or other tool or agent trailers. Keep plan
