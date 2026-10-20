@@ -21,6 +21,43 @@ use skia_safe::FontMgr;
 use winit::{keyboard::NamedKey, window::WindowId};
 
 #[test]
+fn menu_help_uses_centered_shared_geometry_and_scales_its_screen_offset() {
+    let queue = PopupCommandQueue::new();
+    let mut popup = grid_menu(&queue, &[true, true, true], 3);
+    popup.fonts = Some(FontContext::new(FontMgr::new()));
+    popup.screen_position = PhysicalPosition::new(-800, 150);
+    popup.scale_factor = 1.25;
+    let target = MenuTooltipTarget::GridButton(0, 0);
+    let (_, request) = popup
+        .tooltip_request(target, "fixture.help wider than its action button")
+        .unwrap();
+    let widgets::PopupMenuEntry::ButtonGrid { columns, buttons } = &popup.request.entries[0] else {
+        panic!("the fixture starts with a grid");
+    };
+    let rect = action_grid_button_rects(
+        popup.item_rect(0, popup.request.logical_width as f32),
+        *columns,
+        buttons,
+    )[0];
+    assert!(
+        (f64::from(request.logical_position.x) + request.logical_width * 0.5
+            - f64::from(rect.center_x()))
+        .abs()
+            < 0.001
+    );
+    assert!(request.logical_position.x < 0.0);
+    assert_eq!(
+        request.screen_position,
+        PhysicalPosition::new(
+            popup.screen_position.x
+                + (f64::from(request.logical_position.x) * popup.scale_factor).round() as i32,
+            popup.screen_position.y
+                + (f64::from(request.logical_position.y) * popup.scale_factor).round() as i32,
+        )
+    );
+}
+
+#[test]
 fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
     let queue = PopupCommandQueue::new();
     let mut popup = grid_menu(&queue, &[true, false, true], 3);
@@ -130,7 +167,12 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
 
     for request in [short, wrapped] {
         let row = menu.item_rect(0, menu.request.logical_width as f32);
-        assert!(request.logical_position.x >= 0.0);
+        assert!(
+            (f64::from(request.logical_position.x) + request.logical_width * 0.5
+                - f64::from(row.center_x()))
+            .abs()
+                < 0.001
+        );
         assert_eq!(
             request.logical_position.y,
             row.bottom + request.style.offset_y

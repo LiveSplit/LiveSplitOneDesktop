@@ -26,7 +26,7 @@ mod text;
 mod text_block;
 mod text_input;
 mod toggle;
-mod tooltip;
+pub(crate) mod tooltip;
 mod widget;
 
 #[derive(Clone, Copy, Default)]

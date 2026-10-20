@@ -7,11 +7,11 @@
 use crate::{
     popup_runtime::{
         PopupSourceId, PopupWindow,
-        drawing::build_paragraph,
         menu::{MenuPopup, MenuTooltipTarget, action_grid_button_rects, menu_entry_height},
     },
     widgets::{
         PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
+        tooltip::geometry::{self, Geometry},
     },
 };
 use skia_safe::Point;
@@ -221,44 +221,22 @@ impl MenuPopup {
         };
 
         let style = self.appearance.get().tooltip_style();
-        let max_text_width = (style.max_width - style.padding_x * 2.0).max(1.0);
-        let fonts = self.fonts.as_ref()?;
-        let intrinsic = build_paragraph(
-            fonts,
-            tooltip,
-            style.font_size,
-            style.font_families,
-            style.text,
-            100_000.0,
+        let size = geometry::measure(self.fonts.as_ref()?, tooltip, &style);
+        let geometry = Geometry::below(
+            target_rect,
+            size,
+            &style,
+            self.screen_position,
+            self.scale_factor,
         );
-        let paragraph = build_paragraph(
-            fonts,
-            tooltip,
-            style.font_size,
-            style.font_families,
-            style.text,
-            max_text_width,
-        );
-        let popup_width = (intrinsic.longest_line().ceil() + 1.0 + style.padding_x * 2.0)
-            .min(style.max_width.max(1.0));
-        let popup_height = paragraph.height() + style.padding_y * 2.0;
-        let popup_left = (target_rect.left + (target_rect.width() - popup_width) * 0.5).max(0.0);
-        let popup_top = (target_rect.bottom + style.offset_y).max(0.0);
-        let source_id = PopupSourceId::new();
         Some((
-            source_id,
-            TooltipPopupRequest {
-                text: tooltip.to_owned(),
+            PopupSourceId::new(),
+            TooltipPopupRequest::new(
+                tooltip.to_owned(),
                 style,
-                logical_position: Point::new(popup_left, popup_top),
-                screen_position: PhysicalPosition::new(
-                    self.screen_position.x + popup_left.round() as i32,
-                    self.screen_position.y + popup_top.round() as i32,
-                ),
-                logical_width: popup_width as f64,
-                logical_height: popup_height as f64,
-                native_owner: self.request.native_owner,
-            },
+                geometry,
+                self.request.native_owner,
+            ),
         ))
     }
 

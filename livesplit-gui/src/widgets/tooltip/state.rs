@@ -8,12 +8,18 @@ use crate::{
     FontContext, FrameRequest, PopupCommandProducer,
     platform::popup::popup_owner,
     popup_runtime::{PopupSourceId, PopupWindow},
-    widgets::{Event, TooltipStyle, text::measure_text, tooltip::TooltipPopupRequest},
+    widgets::{
+        Event, TooltipStyle,
+        tooltip::{
+            TooltipPopupRequest,
+            geometry::{self, Geometry},
+        },
+    },
     window_surface_screen_position,
 };
 use skia_safe::{Point, Rect};
 use std::time::Instant;
-use winit::{dpi::PhysicalPosition, window::Window};
+use winit::window::Window;
 
 pub(crate) struct State {
     pub(crate) text: String,
@@ -56,25 +62,19 @@ impl State {
             return None;
         }
 
-        let inner_position = window_surface_screen_position(window);
-        let scale_factor = window.scale_factor();
-        let logical_position = Point::new(
-            (self.rect.left + (self.rect.width() - self.popup_size.0) * 0.5).max(0.0),
-            (self.rect.bottom + self.style.offset_y).max(0.0),
+        let geometry = Geometry::below(
+            self.rect,
+            self.popup_size,
+            &self.style,
+            window_surface_screen_position(window),
+            window.scale_factor(),
         );
-
-        Some(TooltipPopupRequest {
-            text: self.text.clone(),
-            style: self.style.clone(),
-            logical_position,
-            screen_position: PhysicalPosition::new(
-                inner_position.x + (logical_position.x as f64 * scale_factor).round() as i32,
-                inner_position.y + (logical_position.y as f64 * scale_factor).round() as i32,
-            ),
-            logical_width: self.popup_size.0 as f64,
-            logical_height: self.popup_size.1 as f64,
-            native_owner: popup_owner(window),
-        })
+        Some(TooltipPopupRequest::new(
+            self.text.clone(),
+            self.style.clone(),
+            geometry,
+            popup_owner(window),
+        ))
     }
 
     fn open_tooltip(&mut self, window: &dyn Window) -> bool {
@@ -216,20 +216,7 @@ impl State {
         {
             return;
         }
-        let max_text_width = (self.style.max_width - self.style.padding_x * 2.0).max(1.0);
-        let text = measure_text(
-            fonts,
-            &self.text,
-            self.style.font_size,
-            self.style.font_families,
-            max_text_width,
-            false,
-            false,
-        );
-        self.popup_size = (
-            (text.width + self.style.padding_x * 2.0).min(self.style.max_width.max(1.0)),
-            text.height + self.style.padding_y * 2.0,
-        );
+        self.popup_size = geometry::measure(fonts, &self.text, &self.style);
         self.measurement = Some(Box::new((fonts.clone(), self.style.clone())));
     }
 }

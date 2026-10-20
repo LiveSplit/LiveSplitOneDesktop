@@ -10,6 +10,7 @@ use crate::{
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect},
     widgets::{
         Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
+        button::content::Content,
         text::{build_paragraph_aligned, measure_text},
     },
 };
@@ -23,7 +24,6 @@ use winit::{
 };
 
 mod content;
-use content::Content;
 
 pub trait ButtonData {
     fn label(&self) -> &str;

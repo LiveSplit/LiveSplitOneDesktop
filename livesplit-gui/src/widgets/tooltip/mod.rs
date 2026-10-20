@@ -27,8 +27,30 @@ pub(crate) struct TooltipPopupRequest {
     pub native_owner: Option<PopupHandle>,
 }
 
+pub(crate) mod geometry;
 pub(crate) mod state;
 use state::State;
+
+impl TooltipPopupRequest {
+    /// Assemble identical tooltip geometry for widget and composite-menu callers.
+    /// The opener supplies native ownership separately from logical placement.
+    pub(crate) fn new(
+        text: String,
+        style: TooltipStyle,
+        geometry: geometry::Geometry,
+        native_owner: Option<PopupHandle>,
+    ) -> Self {
+        Self {
+            text,
+            style,
+            logical_position: geometry.logical_position,
+            screen_position: geometry.screen_position,
+            logical_width: f64::from(geometry.size.0),
+            logical_height: f64::from(geometry.size.1),
+            native_owner,
+        }
+    }
+}
 
 pub struct Tooltip<Message> {
     child: Box<dyn Widget<Message>>,
