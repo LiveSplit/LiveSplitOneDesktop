@@ -7,6 +7,7 @@
 use crate::FontContext;
 use crate::GuiResult;
 use crate::application::{Application, WindowKey};
+use crate::widgets::{Row, Widget, WidgetEvent};
 use crate::{FrameRequest, WindowDefinition};
 use winit::{
     dpi::PhysicalSize,
@@ -21,6 +22,9 @@ pub(in crate::application) const OWNER_KEY: WindowKey = WindowKey::new(1);
 // A distinct logical window keeps the loop alive after accepting OWNER_KEY's close.
 const KEEPALIVE_KEY: WindowKey = WindowKey::new(2);
 const OWNER_SIZE: PhysicalSize<u32> = PhysicalSize::new(240, 200);
+// A visible fixture title lets desktop tooling identify the real owner when a
+// native focus timeout needs investigation; production window titles are unused.
+const OWNER_TITLE: &str = "Popup input fixture";
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Effect {
@@ -44,6 +48,7 @@ pub(in crate::application) struct TraceApp {
     pub(super) effects: Vec<Effect>,
     pub(super) results: Vec<crate::PopupResult>,
     pub(super) color_target: Option<(crate::PopupSourceId, crate::widgets::ColorPickerHandle)>,
+    pub(super) text_fields: Option<Row<()>>,
 }
 
 impl TraceApp {
@@ -54,6 +59,7 @@ impl TraceApp {
             effects: Vec::new(),
             results: Vec::new(),
             color_target: None,
+            text_fields: None,
         }
     }
 
@@ -82,7 +88,7 @@ impl Application for TraceApp {
             Owner::Open => vec![WindowDefinition::new(
                 OWNER_KEY,
                 WindowAttributes::default()
-                    .with_title("")
+                    .with_title(OWNER_TITLE)
                     .with_surface_size(OWNER_SIZE),
             )],
             Owner::Closed => Vec::new(),
@@ -166,13 +172,21 @@ impl crate::WindowContent for TraceApp {
         crate::widgets::WidgetUpdate::none()
     }
     fn popup_result(&mut self, result: &crate::PopupResult) -> crate::widgets::WidgetUpdate<()> {
+        // Native text-menu checks install their widget tree on the opener. Route
+        // the real callback into it, so no later input/frame has to apply edits.
+        let update = self
+            .text_fields
+            .as_mut()
+            .map_or_else(crate::widgets::WidgetUpdate::none, |fields| {
+                fields.handle_event(WidgetEvent::PopupResult(result))
+            });
         if let Some((source, handle)) = &self.color_target
             && let Some(crate::PopupValue::Color(color)) = result.for_source(source)
         {
             handle.set(color);
         }
         self.results.push(result.clone());
-        crate::widgets::WidgetUpdate::none()
+        update
     }
     fn handle_accessibility_action(
         &mut self,

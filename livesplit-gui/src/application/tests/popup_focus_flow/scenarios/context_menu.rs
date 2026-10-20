@@ -194,12 +194,9 @@ fn check_text_fields(
         runner.popups.len() == 1,
         "focused text field did not open exactly one menu",
     )?;
+    runner.app.text_fields = Some(row);
     key(runner, event_loop, window.id(), NamedKey::End)?;
     key(runner, event_loop, window.id(), NamedKey::Enter)?;
-    row.handle_event(WidgetEvent::Frame {
-        now: Instant::now(),
-        window,
-    });
     require(
         first.with_field_mut(|field| field.input.selection_range()) == (0.."é🔒中".len()),
         "text-menu Enter did not apply Select All to the focused field",
@@ -208,6 +205,11 @@ fn check_text_fields(
         second.with_field_mut(|field| field.input.text().to_owned()) == "second",
         "text menu changed the other field",
     )?;
+    let mut row = runner
+        .app
+        .text_fields
+        .take()
+        .ok_or_else(|| io::Error::other("text fixture owner lost its widget tree"))?;
     row.clear_focus();
     row.handle_event(WidgetEvent::ContextMenu { window });
     require(
