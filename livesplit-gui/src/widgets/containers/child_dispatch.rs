@@ -54,7 +54,9 @@ impl ChildEventRouter {
                     self.modifiers.contains(ModifiersState::SHIFT),
                 )
             }
-            WidgetEvent::KeyboardInput(_) => dispatch_keyboard_to_focused_child(children, event),
+            WidgetEvent::KeyboardInput(_) | WidgetEvent::ContextMenu { .. } => {
+                dispatch_keyboard_to_focused_child(children, event)
+            }
             WidgetEvent::MouseInput { state, button, .. } => {
                 dispatch_mouse_input_to_children(children, event.clone(), *state, *button)
             }

@@ -24,6 +24,7 @@ const OWNER_SIZE: PhysicalSize<u32> = PhysicalSize::new(240, 200);
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Effect {
+    ContextMenu,
     Popup,
     Focus(bool),
     Keyboard(Key),
@@ -144,6 +145,9 @@ impl crate::WindowContent for TraceApp {
         event: crate::widgets::WidgetEvent<'_>,
     ) -> crate::widgets::WidgetUpdate<()> {
         match event {
+            crate::widgets::WidgetEvent::ContextMenu { .. } => {
+                self.effects.push(Effect::ContextMenu);
+            }
             crate::widgets::WidgetEvent::Focused(focused) => {
                 self.effects.push(Effect::Focus(focused))
             }

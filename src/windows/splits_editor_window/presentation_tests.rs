@@ -94,6 +94,30 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                         .any(|(_, node)| node.label() == Some(label))
                 );
             }
+            let icon = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == livesplit_gui::accesskit::Role::Button
+                        && node.label() == Some(resolve(Label::ChooseGameIconTitle, lang))
+                })
+                .unwrap();
+            assert!(
+                icon.1
+                    .supports_action(livesplit_gui::accesskit::Action::ShowContextMenu)
+            );
+            assert!(content.focus_first());
+            let icon_bounds = content.focused_rect().unwrap();
+            assert_eq!(icon_bounds.width(), SPLITS_EDITOR_COLUMN_WIDTH);
+            assert_eq!(icon_bounds.height(), SPLITS_EDITOR_COLUMN_WIDTH);
+            assert!(content.advance_focus_within(false));
+            let focused = content_tree(&mut content, &fonts);
+            assert!(
+                focused
+                    .nodes
+                    .iter()
+                    .any(|(id, node)| *id == focused.focus && node.label() == Some("field.game"))
+            );
             assert_eq!(inputs.game_name.text(), DRAFT);
             assert_eq!(inputs.category_name.text(), "  authored.カテゴリー  ");
             assert_eq!(inputs.offset.text(), "0:00");

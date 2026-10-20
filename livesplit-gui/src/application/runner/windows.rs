@@ -313,6 +313,9 @@ impl<A: Application> Runner<A> {
             }
             WindowEvent::CloseRequested => {}
             WindowEvent::Focused(focused) => {
+                if !focused && let Some(window) = self.windows.get_mut(&key) {
+                    window.modifiers = Default::default();
+                }
                 if content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
@@ -324,6 +327,9 @@ impl<A: Application> Runner<A> {
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
+                if let Some(window) = self.windows.get_mut(&key) {
+                    window.modifiers = modifiers.state();
+                }
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
                 if popup_owner_id.is_some_and(|window_id| {
                     self.forward_modifiers_to_popup(window_id, modifiers.state())
@@ -456,11 +462,19 @@ impl<A: Application> Runner<A> {
                     self.sync_windows(event_loop)?;
                     return Ok(());
                 }
-                if content_dispatch::dispatch_window_event(
-                    &mut self.app,
-                    key,
-                    WidgetEvent::KeyboardInput(&event),
-                ) {
+                let Some(window) = self.windows.get(&key) else {
+                    return Ok(());
+                };
+                let native_window = window.window.clone();
+                let widget_event =
+                    if crate::platform::input::context_menu_requested(&event, window.modifiers) {
+                        WidgetEvent::ContextMenu {
+                            window: native_window.as_ref(),
+                        }
+                    } else {
+                        WidgetEvent::KeyboardInput(&event)
+                    };
+                if content_dispatch::dispatch_window_event(&mut self.app, key, widget_event) {
                     if let Some(window) = self.windows.get_mut(&key) {
                         window.reset_caret_blink();
                     }

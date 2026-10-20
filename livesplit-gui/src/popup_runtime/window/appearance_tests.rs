@@ -71,6 +71,7 @@ fn text_menu() -> PopupWindow {
         PopupSourceId::new(),
         WindowId::from_raw(OWNER_TOKEN),
         TextInputContextMenuPopupRequest {
+            initial_selection: crate::widgets::PopupMenuInitialSelection::None,
             action_sink: TextInputContextMenuActionSink::new(),
             state: TextInputContextMenuState {
                 can_cut: false,

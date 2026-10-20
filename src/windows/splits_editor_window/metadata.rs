@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::localization::resolve;
-use livesplit_gui::FrameRequest;
+use livesplit_gui::{FrameRequest, widgets::MenuTarget};
 
 #[derive(Clone)]
 pub(super) struct MetadataFieldChrome {
@@ -159,10 +159,11 @@ fn game_icon_card(
         )
     };
 
-    GameIconCardWidget::new(card, popup_menu, popup_source_id, popups)
+    GameIconCardWidget::new(card, popup_menu, popup_source_id, popups, lang, appearance)
 }
 
 struct GameIconCardWidget {
+    target: MenuTarget,
     card: Card<SplitsEditorAction>,
     popup_menu: PopupMenuHandle,
     popup_source_id: PopupSourceId,
@@ -177,8 +178,15 @@ impl GameIconCardWidget {
         popup_menu: PopupMenuHandle,
         popup_source_id: PopupSourceId,
         popups: &livesplit_gui::PopupCommandProducer,
+        lang: Lang,
+        appearance: Appearance,
     ) -> Self {
         Self {
+            target: MenuTarget::new(
+                resolve(Label::ChooseGameIconTitle, lang),
+                appearance.button_style(),
+            )
+            .open_on_primary_click(),
             card,
             popup_menu,
             popup_source_id,
@@ -199,6 +207,16 @@ impl GameIconCardWidget {
 impl Widget<SplitsEditorAction> for GameIconCardWidget {
     fn handle_event(&mut self, event: WidgetEvent<'_>) -> WidgetUpdate<SplitsEditorAction> {
         let mut update = self.card.handle_event(event.clone());
+        let (changed, invocation) = self.target.handle_event(&event);
+        update.needs_redraw |= changed;
+        if let Some(invocation) = invocation {
+            update.needs_redraw |= invocation.open(
+                &self.popup_menu,
+                self.popup_source_id.clone(),
+                180.0,
+                &self.popups,
+            );
+        }
 
         match event {
             WidgetEvent::CursorMoved { position, .. }
@@ -214,23 +232,6 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
                 update.needs_redraw = true;
             }
             WidgetEvent::CursorLeft => {}
-            WidgetEvent::MouseInput {
-                state: ElementState::Pressed,
-                button,
-                position: Some(position),
-                window,
-            } if matches!(button, MouseButton::Left | MouseButton::Right)
-                && self.hit_test(position) =>
-            {
-                update.needs_redraw |= open_popup_menu(
-                    window,
-                    self.popup_source_id.clone(),
-                    self.popup_menu.clone(),
-                    position,
-                    180.0,
-                    &self.popups,
-                );
-            }
             _ => {}
         }
 
@@ -247,7 +248,12 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         path: &mut Vec<usize>,
         nodes: &mut Vec<livesplit_gui::accesskit::NodeId>,
     ) {
-        self.card.append_accessibility(builder, path, nodes);
+        let mut children = Vec::new();
+        path.push(0);
+        self.card.append_accessibility(builder, path, &mut children);
+        path.pop();
+        self.target
+            .append_accessibility_with_children(builder, path, nodes, children);
     }
 
     fn handle_accessibility_action(
@@ -255,31 +261,32 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
         path: &[usize],
         request: &ActionRequest,
     ) -> WidgetUpdate<SplitsEditorAction> {
-        self.card.handle_accessibility_action(path, request)
+        WidgetUpdate::redraw_if(self.target.handle_accessibility_action(path, request))
     }
 
     fn has_focus(&self) -> bool {
-        self.card.has_focus()
+        self.target.has_focus()
     }
 
     fn clear_focus(&mut self) -> bool {
-        self.card.clear_focus()
+        self.target.clear_focus()
     }
 
     fn focus_first(&mut self) -> bool {
-        self.card.focus_first()
+        self.target.focus()
     }
 
     fn focus_last(&mut self) -> bool {
-        self.card.focus_last()
+        self.target.focus()
     }
 
-    fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        self.card.advance_focus_within(backwards)
+    fn advance_focus_within(&mut self, _backwards: bool) -> bool {
+        self.target.clear_focus();
+        false
     }
 
     fn frame_request(&self) -> FrameRequest {
-        self.card.frame_request()
+        self.card.frame_request().merge(self.target.frame_request())
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<WidgetMeasure> {
@@ -288,11 +295,14 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.bounds = rect;
+        self.target.set_bounds(rect);
         self.card.layout(fonts, rect)
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
-        self.card.draw(canvas, fonts, caret_visible)
+        self.card.draw(canvas, fonts, caret_visible)?;
+        self.target.draw_focus(canvas);
+        Ok(())
     }
 
     fn ime_allowed(&self) -> bool {
@@ -304,7 +314,7 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
     }
 
     fn focused_rect(&self) -> Option<Rect> {
-        self.card.focused_rect()
+        self.target.focused_rect()
     }
 
     fn cursor_icon(&self) -> CursorIcon {

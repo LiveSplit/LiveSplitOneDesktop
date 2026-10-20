@@ -452,7 +452,7 @@ impl PopupSideButtonWidget {
     ) -> Self {
         Self {
             popups: popups.clone(),
-            button,
+            button: button.opens_menu(),
             open_action,
             popup_menu,
             popup_source_id,
@@ -493,6 +493,16 @@ impl Widget<SplitsEditorAction> for PopupSideButtonWidget {
         if update.message.as_ref().map(|action| &action.command) == Some(&self.open_action) {
             update.message = None;
             match event {
+                WidgetEvent::ContextMenu { window } => {
+                    self.open_requested = false;
+                    update.needs_redraw |= self.popup_menu.open_from_keyboard(
+                        window,
+                        self.popup_source_id.clone(),
+                        self.default_popup_origin(),
+                        self.logical_width,
+                        &self.popups,
+                    );
+                }
                 WidgetEvent::MouseInput {
                     position: Some(position),
                     window,

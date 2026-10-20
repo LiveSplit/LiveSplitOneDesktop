@@ -190,6 +190,9 @@ impl WindowWidget for MainWindow {
                 WidgetUpdate::none()
             }
             WidgetEvent::KeyboardInput(event) => self.handle_focused_timer_hotkey(event),
+            WidgetEvent::ContextMenu { window } => {
+                WidgetUpdate::redraw_if(self.open_keyboard_context_menu(window))
+            }
             WidgetEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: livesplit_gui::winit::event::MouseButton::Left,

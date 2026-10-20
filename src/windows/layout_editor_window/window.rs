@@ -125,17 +125,18 @@ impl WindowWidget for LayoutEditorWindow {
             _ => {}
         }
 
-        let mouse_input_window = match &event {
-            WidgetEvent::MouseInput { window, .. } => Some(*window),
+        let menu_input_window = match &event {
+            WidgetEvent::MouseInput { window, .. } => Some((*window, false)),
+            WidgetEvent::ContextMenu { window } => Some((*window, true)),
             _ => None,
         };
         let update = self.root.handle_event(event);
 
         if let Some(action) = update.message {
             return if action.command == LayoutEditorCommand::OpenAddComponentMenu {
-                WidgetUpdate::redraw_if(
-                    mouse_input_window.is_some_and(|window| self.open_add_component_menu(window)),
-                )
+                WidgetUpdate::redraw_if(menu_input_window.is_some_and(|(window, keyboard)| {
+                    self.open_add_component_menu(window, keyboard)
+                }))
             } else {
                 self.handle_action(action)
             };

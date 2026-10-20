@@ -123,6 +123,7 @@ impl Fixture {
                 source,
                 owner,
                 TextInputContextMenuPopupRequest {
+                    initial_selection: crate::widgets::PopupMenuInitialSelection::None,
                     action_sink: TextInputContextMenuActionSink::new(),
                     state: TextInputContextMenuState::default(),
                     logical_position,
@@ -476,8 +477,10 @@ fn key_event(logical_key: Key, state: ElementState) -> KeyEvent {
 fn keyboard_escape_preserves_per_kind_pressed_and_released_updates() {
     for &fixture in FIXTURES {
         let expected = match fixture {
-            Fixture::Dropdown | Fixture::Menu | Fixture::Submenu => [CLOSE, NO_EFFECT],
-            Fixture::ContextMenu | Fixture::Tooltip => [NO_EFFECT, NO_EFFECT],
+            Fixture::Dropdown | Fixture::Menu | Fixture::Submenu | Fixture::ContextMenu => {
+                [CLOSE, NO_EFFECT]
+            }
+            Fixture::Tooltip => [NO_EFFECT, NO_EFFECT],
             // The existing color-picker fallback checks Escape independently
             // of key state. Characterize that difference without changing it.
             #[cfg(target_os = "windows")]

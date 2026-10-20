@@ -47,6 +47,12 @@ pub enum WidgetEvent<'a> {
     },
     MouseWheel(&'a MouseScrollDelta),
     KeyboardInput(&'a KeyEvent),
+    /// Platform-recognized keyboard request for the focused control's context
+    /// menu. The native owner is explicit so opening never waits for mouse motion
+    /// or a later frame. Containers route this only along their focused branch.
+    ContextMenu {
+        window: &'a dyn Window,
+    },
     Ime(Ime),
 }
 

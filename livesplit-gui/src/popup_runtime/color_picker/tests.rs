@@ -73,6 +73,7 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
     let source = picker.context_menu_source_id.clone();
     let owner = WindowId::from_raw(49);
     let request = || TextInputContextMenuPopupRequest {
+        initial_selection: crate::widgets::PopupMenuInitialSelection::None,
         action_sink: TextInputContextMenuActionSink::new(),
         state: TextInputContextMenuState::default(),
         logical_position: Point::new(4.0, 5.0),

@@ -24,6 +24,8 @@ mod scrollbar;
 
 #[cfg(test)]
 mod appearance_tests;
+#[cfg(test)]
+mod focus_tests;
 
 const HORIZONTAL_SCROLL_CLIP_BLEED: f32 = 2.0;
 const TABLE_SCROLL_BORDER_INSET: f32 = 1.0;
@@ -400,13 +402,22 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 // of view that looks like an ordinary keyboard event, so we
                 // need to opt those keys into the same "keep the newly focused
                 // cell visible" path that Tab already uses.
-                let mut update = self.handle_header_event(event.clone(), true);
-                let body_update = self.handle_body_event(event, true);
-                update.needs_redraw |= body_update.needs_redraw;
-                if update.message.is_none() {
-                    update.message = body_update.message;
+                if self.header.has_focus() {
+                    self.handle_header_event(event, true)
+                } else if self.body.has_focus() {
+                    self.handle_body_event(event, true)
+                } else {
+                    WidgetUpdate::none()
                 }
-                update
+            }
+            WidgetEvent::ContextMenu { .. } => {
+                if self.header.has_focus() {
+                    self.handle_header_event(event, true)
+                } else if self.body.has_focus() {
+                    self.handle_body_event(event, true)
+                } else {
+                    WidgetUpdate::none()
+                }
             }
             _ => {
                 let mut update = self.handle_header_event(event.clone(), false);
@@ -426,8 +437,14 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         path: &mut Vec<usize>,
         nodes: &mut Vec<crate::accesskit::NodeId>,
     ) {
+        // Header controls and body cells are separate focus groups. Prefix both
+        // paths so a comparison header cannot alias the first editable row.
+        path.push(0);
         self.header.append_accessibility(builder, path, nodes);
+        path.pop();
+        path.push(1);
         self.body.append_accessibility(builder, path, nodes);
+        path.pop();
     }
 
     fn handle_accessibility_action(
@@ -435,17 +452,24 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         path: &[usize],
         request: &ActionRequest,
     ) -> WidgetUpdate<Message> {
-        let mut update = self.header.handle_accessibility_action(path, request);
-        if update.message.is_some() {
-            if request.action == crate::accesskit::Action::Focus {
-                self.request_scroll_to_focus();
-                update.needs_redraw |= self.flush_pending_scroll_to_focus();
+        let Some((&group, rest)) = path.split_first() else {
+            return WidgetUpdate::none();
+        };
+        let mut update = match group {
+            0 => {
+                if request.action == crate::accesskit::Action::Focus {
+                    self.body.clear_focus();
+                }
+                self.header.handle_accessibility_action(rest, request)
             }
-            return update;
-        }
-        let body_update = self.body.handle_accessibility_action(path, request);
-        update.needs_redraw |= body_update.needs_redraw;
-        update.message = body_update.message;
+            1 => {
+                if request.action == crate::accesskit::Action::Focus {
+                    self.header.clear_focus();
+                }
+                self.body.handle_accessibility_action(rest, request)
+            }
+            _ => return WidgetUpdate::none(),
+        };
         if request.action == crate::accesskit::Action::Focus {
             self.request_scroll_to_focus();
             update.needs_redraw |= self.flush_pending_scroll_to_focus();
@@ -458,7 +482,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     }
 
     fn clear_focus(&mut self) -> bool {
-        self.header.clear_focus() || self.body.clear_focus()
+        self.header.clear_focus() | self.body.clear_focus()
     }
 
     fn focus_first(&mut self) -> bool {
@@ -478,8 +502,17 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     }
 
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
-        let changed = self.header.advance_focus_within(backwards)
-            || self.body.advance_focus_within(backwards);
+        // Traverse the current group before crossing the fixed header/body
+        // boundary. Dispatching Tab to both would create two focused controls.
+        let changed = if self.header.has_focus() {
+            self.header.advance_focus_within(backwards) || (!backwards && self.body.focus_first())
+        } else if self.body.has_focus() {
+            self.body.advance_focus_within(backwards) || (backwards && self.header.focus_last())
+        } else if backwards {
+            self.focus_last()
+        } else {
+            self.focus_first()
+        };
         if changed {
             self.request_scroll_to_focus();
         }
