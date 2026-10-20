@@ -19,7 +19,7 @@ use crate::{
 use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
 use skia_safe::{FontMgr, surfaces};
 use std::ptr;
-use winit::{cursor::CursorIcon, event::WindowEvent, keyboard::NamedKey, window::WindowId};
+use winit::{cursor::CursorIcon, keyboard::NamedKey};
 
 struct Chrome;
 
@@ -482,10 +482,10 @@ fn secret_toggle_pointer_clicks() {
     use std::{cell::Cell, rc::Rc};
     use winit::{
         application::ApplicationHandler,
-        event::{ElementState, MouseButton},
+        event::{ElementState, MouseButton, WindowEvent},
         event_loop::{ActiveEventLoop, EventLoop},
         platform::windows::EventLoopBuilderExtWindows,
-        window::WindowAttributes,
+        window::{WindowAttributes, WindowId},
     };
 
     struct Harness(Rc<Cell<bool>>);
