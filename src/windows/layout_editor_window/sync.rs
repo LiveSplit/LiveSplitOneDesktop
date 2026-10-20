@@ -29,13 +29,13 @@ impl LayoutEditorWindow {
         // the underlying variables come from the current run rather than the
         // layout editor itself.
         self.add_component_custom_variables = self.current_custom_variables();
-        let _ = self
-            .add_component_menu
-            .set_entries(build_add_component_menu_entries(
-                state.layout_direction,
-                &self.add_component_custom_variables,
-                self.language.get(),
-            ));
+        let (entries, actions) = build_add_component_menu_entries(
+            state.layout_direction,
+            &self.add_component_custom_variables,
+            self.language.get(),
+        );
+        self.add_component_menu.set_entries(entries);
+        self.add_component_actions = actions;
         let _ = self
             .settings_tab
             .set_selected(self.active_settings_tab.index());
