@@ -8,12 +8,12 @@
 //! measure/draw boundary; selection/error transport does not depend on appearance.
 
 use crate::{
+    file_dialog,
     localization::{Label, resolve},
     windows::settings_table::*,
 };
 use livesplit_gui::widgets::ButtonStyle;
-use rfd::FileDialog;
-use std::{cell::RefCell, fs, rc::Rc};
+use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone)]
 pub struct ImageSelectButtonHandle(Rc<RefCell<ImageSelectButtonState>>);
@@ -209,19 +209,9 @@ impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
 }
 
 fn choose_background_image(lang: Lang) -> Result<Option<SettingsImage>, String> {
-    let Some(path) = FileDialog::new()
-        .set_title(resolve(Label::ChooseBackgroundImageTitle, lang))
-        .add_filter(
-            resolve(Label::Image, lang),
-            &["png", "jpg", "jpeg", "bmp", "gif", "webp", "ico"],
-        )
-        .pick_file()
-    else {
-        return Ok(None);
-    };
-
-    let bytes = fs::read(&path).map_err(|error| format!("{}: {}", path.display(), error))?;
-    Ok(Some(SettingsImage::new(bytes.into(), SettingsImage::LARGE)))
+    file_dialog::choose_image_bytes(resolve(Label::ChooseBackgroundImageTitle, lang), lang).map(
+        |selected| selected.map(|bytes| SettingsImage::new(bytes.into(), SettingsImage::LARGE)),
+    )
 }
 
 fn rect_contains(rect: Rect, point: Point) -> bool {
