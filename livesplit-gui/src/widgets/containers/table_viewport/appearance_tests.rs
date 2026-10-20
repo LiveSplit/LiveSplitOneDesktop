@@ -9,6 +9,7 @@ use crate::{
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Insets, containers::table_viewport::*},
+    winit::event::MouseScrollDelta,
 };
 use std::{cell::Cell, rc::Rc};
 
