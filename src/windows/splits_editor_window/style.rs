@@ -140,6 +140,15 @@ pub(super) fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelSty
     style
 }
 
+pub(super) fn splits_editor_action_scroll_style(appearance: Appearance) -> PanelStyle {
+    let mut style = splits_editor_tab_scroll_style(appearance);
+    // The column owns its top alignment padding. Its viewport paints overflow
+    // chrome in the row's gap, so neither padding nor a scrollbar lane belongs
+    // inside the fixed button width.
+    style.content_padding = Insets::default();
+    style
+}
+
 pub(super) fn metadata_input_row_table_style() -> TableStyle {
     TableStyle {
         odd_fill: Color::TRANSPARENT,

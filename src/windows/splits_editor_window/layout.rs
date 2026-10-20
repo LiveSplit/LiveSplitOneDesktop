@@ -10,6 +10,20 @@
 use super::*;
 use livesplit_gui::FrameRequest;
 
+// Logical pixels. Keep the game-icon card square and both rows aligned. Longer
+// localized action labels wrap vertically instead of widening either column.
+pub(super) const SPLITS_EDITOR_COLUMN_WIDTH: f32 = 160.0;
+pub(super) const SPLITS_EDITOR_SIDE_BUTTON_WIDTH: f32 = SPLITS_EDITOR_COLUMN_WIDTH;
+pub(super) const SPLITS_EDITOR_COLUMN_GAP: f32 = 16.0;
+
+// Logical client size. Keep the existing button padding/spacing at roomy sizes;
+// the minimum must fit metadata, all nine segment actions and the footer. Their
+// worst localized client-height requirement is 654 pixels, including wrapped
+// labels; round up to the next ten pixels for layout rounding. Windowless tests
+// check the real localized widgets against this bound, in both appearances.
+pub(super) const SPLITS_EDITOR_MIN_WIDTH: f32 = 500.0;
+pub(super) const SPLITS_EDITOR_MIN_HEIGHT: f32 = 660.0;
+
 // These helpers define the outer shell chrome of the splits editor: the fixed
 // metadata/body/footer layout, the side action rails, and the tiny utility
 // widgets they rely on. Grouping them together keeps the main file focused on
@@ -58,9 +72,21 @@ fn splits_editor_main_area(
     appearance: Appearance,
 ) -> Row<SplitsEditorAction> {
     Row::new()
-        .spacing(16.0)
+        .spacing(SPLITS_EDITOR_COLUMN_GAP)
         .vertical_align(VerticalAlign::Stretch)
-        .push(Flexible::new(WidgetSlot::new(action_panel)).shrink(0.0))
+        .push(
+            // The gap belongs to this row, not to the content width. Only forced
+            // undersizing or taller dynamic actions need scroll chrome there;
+            // showing it must never shift the tab panel away from metadata.
+            ScrollViewport::new(
+                splits_editor_action_scroll_style(appearance),
+                Align::new(WidgetSlot::new(action_panel)),
+            )
+            .fixed_width_with_external_scrollbar(
+                SPLITS_EDITOR_COLUMN_WIDTH,
+                SPLITS_EDITOR_COLUMN_GAP,
+            ),
+        )
         .push(
             Flexible::new(
                 Column::new()
@@ -375,7 +401,7 @@ fn popup_side_button(
     )
 }
 
-fn side_button(
+pub(super) fn side_button(
     action: SplitsEditorCommand,
     language: &LanguageHandle,
     appearance: Appearance,
@@ -384,6 +410,7 @@ fn side_button(
         action.with_language(language),
         splits_editor_side_button_style(appearance),
     )
+    .wrap_label()
 }
 
 fn enabled_side_button(
@@ -394,8 +421,6 @@ fn enabled_side_button(
 ) -> ButtonWidget<SplitsEditorAction> {
     side_button(action, language, appearance).with_enabled_handle(enabled)
 }
-
-pub(super) const SPLITS_EDITOR_SIDE_BUTTON_WIDTH: f32 = 160.0;
 
 // FIXME: This is another local menu-button implementation, separate from the
 // main context-menu button grid and the generic popup-menu widgets. Consolidate

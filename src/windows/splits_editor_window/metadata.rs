@@ -86,7 +86,7 @@ pub(super) fn build_splits_editor_metadata_section(
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> Row<SplitsEditorAction> {
     Row::new()
-        .spacing(16.0)
+        .spacing(SPLITS_EDITOR_COLUMN_GAP)
         .vertical_align(VerticalAlign::Start)
         .push(FixedSize::new(
             game_icon_card(
@@ -97,8 +97,8 @@ pub(super) fn build_splits_editor_metadata_section(
                 appearance,
                 popups,
             ),
-            160.0,
-            160.0,
+            SPLITS_EDITOR_COLUMN_WIDTH,
+            SPLITS_EDITOR_COLUMN_WIDTH,
         ))
         .push(
             Flexible::new(
@@ -113,7 +113,7 @@ pub(super) fn build_splits_editor_metadata_section(
                     )),
             )
             .grow(1.0)
-            .min_height(160.0),
+            .min_height(SPLITS_EDITOR_COLUMN_WIDTH),
         )
 }
 

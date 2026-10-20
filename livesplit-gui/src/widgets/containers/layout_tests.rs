@@ -6,7 +6,7 @@
 //! storage. No process allocator or mutable global instrumentation is needed.
 
 use super::{
-    Column, Row, Table, VerticalAlign, Wrap,
+    Column, Row, ScrollViewport, Table, VerticalAlign, Wrap,
     child_measurement::{ChildMeasurement, child_measurements_match},
     flex_layout::{FlexKind, FlexLayoutCache, compute_flex_child_rects},
     geometry::inset_rect,
@@ -30,6 +30,22 @@ const REPEATED_HITS: usize = 4;
 // CPU surface dimensions and packed RGBA stride fit both rows inside the fixture.
 const SURFACE_SIDE: i32 = 256;
 const RGBA_BYTES: usize = 4;
+
+#[test]
+fn fixed_scroll_viewport_excludes_the_external_gap_from_its_width() {
+    let fonts = FontContext::new(FontMgr::new());
+    let style = Appearance::Dark.panel_style();
+    let mut filling = ScrollViewport::new(style.clone(), Probe::new(0));
+    let mut compact = ScrollViewport::new(style, Probe::new(0))
+        .fixed_width_with_external_scrollbar(CHILD_WIDTH, SPACING);
+    for available in [SURFACE_SIDE as f32, SURFACE_SIDE as f32 * 2.0] {
+        assert_eq!(filling.measure(&fonts, available).unwrap().width, available);
+        assert_eq!(
+            compact.measure(&fonts, available).unwrap().width,
+            CHILD_WIDTH
+        );
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Input {
