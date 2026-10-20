@@ -108,7 +108,7 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::HotkeysUnavailableTitle => "Global Hotkeys Unavailable",
         Label::HotkeysUnavailableDescription => {
-            "Global hotkeys are unavailable. You can still use the timer’s controls."
+            "Global hotkeys are unavailable. You can still use the timer's controls."
         }
         Label::ApplyHotkeysFailedTitle => "Apply Hotkeys Failed",
         Label::MainWindowTitle => "LiveSplit One",

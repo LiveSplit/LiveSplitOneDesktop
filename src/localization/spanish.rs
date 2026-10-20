@@ -113,9 +113,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Atajos de teclado",
         Label::InvalidHotkeyTitle => "Atajo no válido",
         Label::InvalidHotkeyDescription => "No se pudo analizar uno o más atajos.",
-        Label::HotkeysUnavailableTitle => "Teclas de acceso rápido globales no disponibles",
+        Label::HotkeysUnavailableTitle => "Atajos globales no disponibles",
         Label::HotkeysUnavailableDescription => {
-            "Las teclas de acceso rápido globales no están disponibles. Puedes seguir usando los controles del temporizador."
+            "Los atajos globales no están disponibles. Puedes seguir usando los controles del temporizador."
         }
         Label::ApplyHotkeysFailedTitle => "No se pudieron aplicar los atajos",
         Label::MainWindowTitle => "LiveSplit One",

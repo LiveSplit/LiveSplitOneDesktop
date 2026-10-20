@@ -115,9 +115,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => {
             "Non è stato possibile analizzare uno o più tasti rapidi."
         }
-        Label::HotkeysUnavailableTitle => "Tasti di scelta rapida globali non disponibili",
+        Label::HotkeysUnavailableTitle => "Tasti rapidi globali non disponibili",
         Label::HotkeysUnavailableDescription => {
-            "I tasti di scelta rapida globali non sono disponibili. Puoi comunque usare i comandi del timer."
+            "I tasti rapidi globali non sono disponibili. Puoi comunque usare i comandi del timer."
         }
         Label::ApplyHotkeysFailedTitle => "Applicazione dei tasti rapidi non riuscita",
         Label::MainWindowTitle => "LiveSplit One",

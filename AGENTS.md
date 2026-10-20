@@ -31,6 +31,8 @@ the repository.
    never add a wildcard or an English fallback for missing labels. GUI widgets
    must accept localized text from their caller instead of supplying English
    defaults. Preserve user/module-provided content and technical identifiers.
+   Match each language file's established terminology and punctuation, including
+   its apostrophe and quotation styles; do not introduce typographic changes.
 
 ## Architecture and layering
 

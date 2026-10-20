@@ -113,7 +113,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => "Nie udało się odczytać co najmniej jednego skrótu.",
         Label::HotkeysUnavailableTitle => "Globalne skróty klawiszowe niedostępne",
         Label::HotkeysUnavailableDescription => {
-            "Globalne skróty klawiszowe są niedostępne. Nadal możesz korzystać z przycisków minutnika."
+            "Globalne skróty klawiszowe są niedostępne. Nadal możesz korzystać z przycisków timera."
         }
         Label::ApplyHotkeysFailedTitle => "Nie udało się zastosować skrótów",
         Label::MainWindowTitle => "LiveSplit One",
