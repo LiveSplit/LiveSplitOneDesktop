@@ -78,25 +78,32 @@ impl SplitsEditorWindow {
         // displaying stale settings while a manually entered path is being
         // debounced or loaded by the application controller.
         self.auto_splitter_settings.clear();
-        self.pending_auto_splitter_path_apply_at = selected_path
+        self.auto_splitter_path_edit_deadline = selected_path
             .is_some()
             .then(|| Instant::now() + AUTO_SPLITTER_PATH_EDIT_DEBOUNCE);
         changed
     }
 
-    pub(in crate::windows::splits_editor_window) fn take_pending_auto_splitter_path_change(
+    /// Deliver a manual path edit once its quiet period has elapsed. The only
+    /// retained state is the real scheduling deadline, not an undelivered result:
+    /// native picker/catalog selections cancel it and return their own command.
+    pub(in crate::windows::splits_editor_window) fn auto_splitter_path_edit_command(
         &mut self,
         now: Instant,
-    ) -> Option<Option<PathBuf>> {
+    ) -> Option<crate::window_commands::SplitsEditorWindowCommand> {
         if self
-            .pending_auto_splitter_path_apply_at
+            .auto_splitter_path_edit_deadline
             .is_none_or(|apply_at| now < apply_at)
         {
             return None;
         }
 
-        self.pending_auto_splitter_path_apply_at = None;
-        Some(self.selected_auto_splitter_path())
+        self.auto_splitter_path_edit_deadline = None;
+        Some(
+            crate::window_commands::SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
+                auto_splitter_path: self.selected_auto_splitter_path(),
+            },
+        )
     }
 
     pub(in crate::windows::splits_editor_window) fn sync_auto_splitter_settings_from_runtime(
@@ -208,7 +215,7 @@ impl SplitsEditorWindow {
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or_default();
         sync_text_input(&self.auto_splitter_path, &path_text);
-        self.pending_auto_splitter_path_apply_at = None;
+        self.auto_splitter_path_edit_deadline = None;
         self.auto_splitter_settings.active_runtime_path = auto_splitter_path.clone();
         self.auto_splitter_settings.selected_path = auto_splitter_path;
         self.next_auto_splitter_settings_poll_at = Instant::now();
