@@ -103,7 +103,7 @@ fn pure_grid_scans_handle_empty_disabled_ragged_and_degenerate_column_counts() {
         .enumerate()
         .map(|(id, enabled)| PopupMenuButton {
             enabled,
-            ..PopupMenuButton::action(id, &PLUS_ICON)
+            ..PopupMenuButton::action(id, &PLUS_ICON, "fixture.action", "")
         })
         .collect();
     use RowDirection::{Next, Previous};

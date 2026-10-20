@@ -8,6 +8,7 @@
 
 mod children;
 mod grid_navigation;
+mod grids;
 mod render;
 
 #[cfg(test)]
@@ -55,6 +56,9 @@ pub(crate) struct MenuPopup {
     // Descendants stay attached to the queue that opened this menu. The weak
     // producer cannot retain queued content or prolong the consumer's lifetime.
     producer: PopupCommandProducer,
+    // Build on first paint, whose explicit palette may differ from the owner
+    // snapshot. Selection stays in the parent when presentation is rebuilt.
+    grid_controls: Option<grids::Controls>,
 }
 
 impl PopupContent for MenuPopup {
@@ -159,6 +163,7 @@ impl MenuPopup {
             fonts,
             appearance,
             producer,
+            grid_controls: None,
         };
 
         if select_first {

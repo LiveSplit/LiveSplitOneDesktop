@@ -8,7 +8,7 @@ use crate::{
     PopupCommandProducer,
     platform::popup::{PopupHandle, popup_window_handle},
     popup_runtime::PopupSourceId,
-    widgets::IconDefinition,
+    widgets::{ButtonData, IconDefinition},
     window_surface_screen_position,
 };
 use skia_safe::Point;
@@ -23,28 +23,39 @@ pub struct PopupMenuButton {
     pub id: usize,
     pub icon: &'static IconDefinition,
     pub enabled: bool,
+    pub label: &'static str,
     pub tooltip: Option<&'static str>,
     pub icon_stroke_width: Option<f32>,
 }
 
 impl PopupMenuButton {
-    pub const fn action(id: usize, icon: &'static IconDefinition) -> Self {
+    /// Labels and help are supplied by the opener, including localization. An
+    /// icon is presentation only; it must not be the action's only explanation.
+    pub const fn action(
+        id: usize,
+        icon: &'static IconDefinition,
+        label: &'static str,
+        tooltip: &'static str,
+    ) -> Self {
         Self {
             id,
             icon,
             enabled: true,
-            tooltip: None,
+            label,
+            tooltip: Some(tooltip),
             icon_stroke_width: None,
         }
     }
 
-    pub const fn disabled_action(id: usize, icon: &'static IconDefinition) -> Self {
+    pub const fn disabled_action(
+        id: usize,
+        icon: &'static IconDefinition,
+        label: &'static str,
+        tooltip: &'static str,
+    ) -> Self {
         Self {
-            id,
-            icon,
             enabled: false,
-            tooltip: None,
-            icon_stroke_width: None,
+            ..Self::action(id, icon, label, tooltip)
         }
     }
 
@@ -56,6 +67,12 @@ impl PopupMenuButton {
     pub const fn with_icon_stroke_width(mut self, stroke_width: f32) -> Self {
         self.icon_stroke_width = Some(stroke_width);
         self
+    }
+}
+
+impl ButtonData for PopupMenuButton {
+    fn label(&self) -> &str {
+        self.label
     }
 }
 
@@ -166,6 +183,7 @@ impl PartialEq for PopupMenuEntry {
                     && left.len() == right.len()
                     && left.iter().zip(right.iter()).all(|(left, right)| {
                         left.id == right.id
+                            && left.label == right.label
                             && left.enabled == right.enabled
                             && left.tooltip == right.tooltip
                             && left.icon_stroke_width == right.icon_stroke_width

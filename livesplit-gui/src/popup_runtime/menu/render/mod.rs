@@ -10,12 +10,12 @@ use crate::{
     drawing::{draw_vertical_gradient_rect, draw_vertical_gradient_rect_with_anti_alias},
     popup_runtime::{
         drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
-        menu::{MenuPopup, MenuToggleSide, action_grid_button_rects, menu_toggle_rect},
+        menu::{MenuPopup, MenuToggleSide, action_grid_button_rects, grids, menu_toggle_rect},
     },
     theme,
     widgets::{
-        ButtonProps, ButtonStyle, ButtonVisualState, Icon, IconDefinition, IconStyle,
-        PopupMenuButton, PopupMenuEntry, SegmentedControlStyle, Widget, draw_button,
+        ActionButton, Icon, IconDefinition, IconStyle, PopupMenuButton, PopupMenuEntry,
+        SegmentedControlStyle, Widget,
     },
 };
 use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style};
@@ -74,6 +74,18 @@ impl MenuPopup {
             .iter()
             .any(|entry| entry.icon().is_some());
 
+        if self
+            .grid_controls
+            .as_ref()
+            .is_none_or(|controls| controls.appearance != appearance)
+        {
+            self.grid_controls = Some(grids::Controls::new(
+                &self.request.entries,
+                appearance,
+                &self.producer,
+            ));
+        }
+
         for (index, entry) in self.request.entries.iter().enumerate() {
             let item_rect = self.item_rect(index, width);
 
@@ -118,20 +130,25 @@ impl MenuPopup {
                     );
                 }
                 PopupMenuEntry::ButtonGrid { columns, buttons } => {
+                    let highlight = if self.hovered_index == Some(index) {
+                        self.action_grid_button_at(index, self.cursor_position)
+                            .map(ControlHighlight::Pointer)
+                    } else {
+                        self.keyboard_grid_button(index)
+                            .map(ControlHighlight::Keyboard)
+                    };
                     draw_menu_button_grid(
                         canvas,
                         fonts,
                         item_rect,
                         *columns,
                         buttons,
-                        if self.hovered_index == Some(index) {
-                            self.action_grid_button_at(index, self.cursor_position)
-                                .map(ControlHighlight::Pointer)
-                        } else {
-                            self.keyboard_grid_button(index)
-                                .map(ControlHighlight::Keyboard)
-                        },
-                        &appearance.button_style(),
+                        highlight,
+                        &mut self
+                            .grid_controls
+                            .as_mut()
+                            .expect("menu controls are initialized before painting rows")
+                            .rows[index],
                     )?;
                 }
                 PopupMenuEntry::Separator => {
@@ -451,47 +468,19 @@ fn draw_menu_button_grid(
     columns: usize,
     buttons: &[PopupMenuButton],
     highlight: Option<ControlHighlight<usize>>,
-    style: &ButtonStyle,
+    controls: &mut [ActionButton<PopupMenuButton>],
 ) -> GuiResult<()> {
-    for (index, (button, rect)) in buttons
-        .iter()
+    for (index, (control, rect)) in controls
+        .iter_mut()
         .zip(action_grid_button_rects(item_rect, columns, buttons))
         .enumerate()
     {
-        draw_button(
+        control.draw_composite(
             canvas,
             fonts,
-            style,
-            ButtonProps {
-                label: "",
-                rect,
-                state: ButtonVisualState {
-                    hovered: (highlight == Some(ControlHighlight::Pointer(index))
-                        || highlight == Some(ControlHighlight::Keyboard(index)))
-                        && button.enabled,
-                    pressed: false,
-                },
-                enabled: button.enabled,
-                focused: highlight == Some(ControlHighlight::Keyboard(index)) && button.enabled,
-            },
-        );
-        draw_icon_in_rect(
-            canvas,
-            fonts,
-            Rect::from_xywh(
-                rect.left + 4.0,
-                rect.top + 4.0,
-                rect.width() - 8.0,
-                rect.height() - 8.0,
-            ),
-            button.icon,
-            if button.enabled {
-                style.colors.text
-            } else {
-                style.colors.disabled_text
-            },
-            8.0,
-            button.icon_stroke_width.unwrap_or(3.5),
+            rect,
+            highlight == Some(ControlHighlight::Pointer(index)),
+            highlight == Some(ControlHighlight::Keyboard(index)),
         )?;
     }
 

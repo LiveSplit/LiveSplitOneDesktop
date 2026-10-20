@@ -218,6 +218,27 @@ impl<T> Button<T> {
         &self.style
     }
 
+    /// A menu grid owns its roving keyboard focus and press-to-activate policy.
+    /// Reuse the ordinary control's content/layout/paint without manufacturing
+    /// native input events or making every grid cell a separate tab stop.
+    pub(crate) fn draw_composite(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        rect: Rect,
+        hovered: bool,
+        focused: bool,
+    ) -> crate::GuiResult<()>
+    where
+        T: ButtonData + Clone,
+    {
+        self.hovered = hovered && self.is_enabled();
+        self.focus_visible = focused && self.is_enabled();
+        self.pressed = false;
+        self.layout(fonts, rect)?;
+        self.draw(canvas, fonts, false)
+    }
+
     pub fn sync_hover(&mut self, layout: Option<&ButtonLayout>, point: Point) -> bool {
         let hovered = layout.is_some_and(|layout| layout.contains(point));
         let changed = self.hovered != hovered;

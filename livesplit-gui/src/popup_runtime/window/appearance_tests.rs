@@ -39,8 +39,8 @@ fn menu(is_submenu: bool) -> PopupWindow {
         PopupMenuEntry::button_grid(
             2,
             [
-                PopupMenuButton::action(5, &PLUS_ICON),
-                PopupMenuButton::disabled_action(6, &PLUS_ICON),
+                PopupMenuButton::action(5, &PLUS_ICON, "fixture.action", ""),
+                PopupMenuButton::disabled_action(6, &PLUS_ICON, "fixture.action", ""),
             ],
         ),
     ];

@@ -193,7 +193,8 @@ pub(crate) fn grid_menu(queue: &PopupCommandQueue, enabled: &[bool], columns: us
                 .enumerate()
                 .map(|(id, &enabled)| PopupMenuButton {
                     enabled,
-                    ..PopupMenuButton::action(id, &PLUS_ICON).with_tooltip("fixture.control")
+                    ..PopupMenuButton::action(id, &PLUS_ICON, "fixture.action", "")
+                        .with_tooltip("fixture.control")
                 }),
         ),
         PopupMenuEntry::action(enabled.len(), "fixture.after"),

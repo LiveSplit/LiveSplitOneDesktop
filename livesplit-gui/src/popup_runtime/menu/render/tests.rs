@@ -5,11 +5,12 @@
 
 use crate::{
     PopupCommandQueue,
+    icons::PLUS_ICON,
     popup_runtime::menu::{
         render::*,
         tests::{grid_menu, key, toggle_menu},
     },
-    widgets::PopupMenuInitialSelection,
+    widgets::{ButtonProps, ButtonVisualState, PopupMenuInitialSelection, draw_button},
 };
 use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 use winit::keyboard::NamedKey;
@@ -80,6 +81,105 @@ fn grid_keyboard_focus_marks_only_the_enabled_target_and_follows_arrow_keys() {
 
             assert!(queue.drain().is_empty());
         }
+    }
+}
+
+#[test]
+fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH as f32, 90.0);
+
+    for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
+        let queue = PopupCommandQueue::new();
+        let buttons = [
+            PopupMenuButton::action(0, &PLUS_ICON, "fixture.add", "fixture.add-help"),
+            PopupMenuButton::disabled_action(
+                1,
+                &PLUS_ICON,
+                "fixture.disabled",
+                "fixture.disabled-help",
+            )
+            .with_icon_stroke_width(2.5),
+        ];
+        let entries = [PopupMenuEntry::button_grid(2, buttons)];
+        let mut controls = grids::Controls::new(&entries, appearance, &queue.producer());
+
+        for highlight in [
+            None,
+            Some(ControlHighlight::Pointer(0)),
+            Some(ControlHighlight::Keyboard(0)),
+            Some(ControlHighlight::Keyboard(1)),
+        ] {
+            let mut actual = surfaces::raster_n32_premul((WIDTH as i32, 90)).unwrap();
+            let mut reference = surfaces::raster_n32_premul((WIDTH as i32, 90)).unwrap();
+            actual.canvas().clear(Color::TRANSPARENT);
+            reference.canvas().clear(Color::TRANSPARENT);
+            draw_menu_button_grid(
+                actual.canvas(),
+                &fonts,
+                bounds,
+                2,
+                &buttons,
+                highlight,
+                &mut controls.rows[0],
+            )
+            .unwrap();
+
+            // Independent former presentation: the full button cell, then an
+            // icon laid into its inset bounds, with no separate text content.
+            let style = appearance.button_style();
+            for (index, (button, rect)) in buttons
+                .iter()
+                .zip(action_grid_button_rects(bounds, 2, &buttons))
+                .enumerate()
+            {
+                let hovered = button.enabled
+                    && (highlight == Some(ControlHighlight::Pointer(index))
+                        || highlight == Some(ControlHighlight::Keyboard(index)));
+                draw_button(
+                    reference.canvas(),
+                    &fonts,
+                    &style,
+                    ButtonProps {
+                        label: "",
+                        rect,
+                        state: ButtonVisualState {
+                            hovered,
+                            pressed: false,
+                        },
+                        enabled: button.enabled,
+                        focused: button.enabled
+                            && highlight == Some(ControlHighlight::Keyboard(index)),
+                    },
+                );
+                draw_icon_in_rect(
+                    reference.canvas(),
+                    &fonts,
+                    rect.with_inset((4.0, 4.0)),
+                    button.icon,
+                    if button.enabled {
+                        style.colors.text
+                    } else {
+                        style.colors.disabled_text
+                    },
+                    8.0,
+                    button.icon_stroke_width.unwrap_or(3.5),
+                )
+                .unwrap();
+            }
+            assert!(
+                actual.peek_pixels().unwrap().bytes() == reference.peek_pixels().unwrap().bytes()
+            );
+        }
+
+        let mut menu = grid_menu(&queue, &[true, false], 2);
+        pixels(&mut menu, &fonts, appearance);
+        let cached = menu.grid_controls.as_ref().unwrap().rows[0].as_ptr();
+        pixels(&mut menu, &fonts, appearance);
+        assert_eq!(
+            menu.grid_controls.as_ref().unwrap().rows[0].as_ptr(),
+            cached
+        );
     }
 }
 

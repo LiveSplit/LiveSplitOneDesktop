@@ -170,7 +170,7 @@ impl MenuPopup {
                 return None;
             }
 
-            let tooltip = button.tooltip?;
+            let tooltip = button.tooltip.filter(|text| !text.is_empty())?;
             return Some((
                 MenuTooltipTarget::GridButton(entry_index, button_index),
                 tooltip,

@@ -149,6 +149,7 @@ fn timer_button(
         id: actions.insert(button.control.action()),
         icon,
         enabled: button.enabled,
+        label: resolve(label, lang),
         tooltip: Some(resolve(label, lang)),
         icon_stroke_width: stroke_width,
     }

@@ -96,6 +96,20 @@ impl<T: ButtonData + Clone> ActionButton<T> {
             .is_some_and(|menu| menu.pending.take().is_some())
     }
 
+    /// Composite menus retain their own arrow-key routing and descendant tooltip
+    /// lifetime. Their cells still use this named control's cached icon and paint.
+    pub(crate) fn draw_composite(
+        &mut self,
+        canvas: &Canvas,
+        fonts: &FontContext,
+        rect: Rect,
+        hovered: bool,
+        focused: bool,
+    ) -> GuiResult<()> {
+        self.button
+            .draw_composite(canvas, fonts, rect, hovered, focused)
+    }
+
     fn defer_keyboard_open(&mut self) {
         if let Some(menu) = &mut self.menu {
             // Keyboard/accessibility callbacks carry no native owner. A concrete

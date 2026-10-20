@@ -463,7 +463,8 @@ fn grid_commit_with_tooltip(
         COLUMNS,
         (0..COUNT).map(|id| PopupMenuButton {
             enabled: id != 1,
-            ..PopupMenuButton::action(id, &PLUS_ICON).with_tooltip("fixture.control")
+            ..PopupMenuButton::action(id, &PLUS_ICON, "fixture.action", "")
+                .with_tooltip("fixture.control")
         }),
     )]);
     runner.popup_commands.producer().request_menu_open(
