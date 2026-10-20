@@ -120,6 +120,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "Les raccourcis clavier globaux sont indisponibles. Vous pouvez toujours utiliser les commandes du chronomètre."
         }
         Label::ApplyHotkeysFailedTitle => "Échec de l’application des raccourcis",
+        Label::SaveSettingsFailedTitle => "Impossible d’enregistrer les paramètres",
+        Label::SaveSettingsFailedDescription => {
+            "Vos modifications sont actives pour cette session, mais n’ont pas pu être enregistrées. Corrigez le problème ci-dessous et réessayez."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "À propos",
         Label::AboutVersionPrefix => "Version :",

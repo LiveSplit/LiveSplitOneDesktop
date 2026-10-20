@@ -5,6 +5,7 @@
 
 use crate::{
     app::LiveSplitOne,
+    config::SettingsPreferences,
     localization,
     window_commands::{MessageDialogKind, SettingsWindowCommand},
     windows::SETTINGS_WINDOW_KEY,
@@ -33,16 +34,16 @@ impl LiveSplitOne {
 
                 match result {
                     Some(Ok(())) => {
-                        self.config.update(|config| {
-                            config.set_the_run_settings(the_run);
-                            config.apply_settings(
+                        let saved = self.config.update(|config| {
+                            config.apply_settings(SettingsPreferences {
                                 hotkeys,
                                 lang,
                                 theme,
                                 always_on_top,
                                 save_on_reset,
                                 hardware_acceleration,
-                            )
+                                the_run,
+                            })
                         });
 
                         if let Some(main_window) = &self.main_window {
@@ -50,7 +51,7 @@ impl LiveSplitOne {
                         }
 
                         self.apply_ui_preferences(lang, theme);
-                        self.close_window(SETTINGS_WINDOW_KEY);
+                        self.finish_settings_save(saved.map_err(|error| error.to_string()));
                     }
                     Some(Err(error)) => self.open_message_dialog(
                         SETTINGS_WINDOW_KEY,
@@ -71,6 +72,27 @@ impl LiveSplitOne {
             } => {
                 self.open_message_dialog(SETTINGS_WINDOW_KEY, title, description, kind);
             }
+        }
+    }
+
+    /// Complete persistence after session settings and live inputs are applied.
+    /// Failure keeps Settings open for a retry; closing it later retains the
+    /// already-applied session values, just as a successful Apply would.
+    pub fn finish_settings_save(&mut self, result: Result<(), String>) {
+        match result {
+            Ok(()) => self.close_window(SETTINGS_WINDOW_KEY),
+            Err(error) => self.open_message_dialog(
+                SETTINGS_WINDOW_KEY,
+                self.ui_state
+                    .resolve(localization::Label::SaveSettingsFailedTitle)
+                    .to_owned(),
+                format!(
+                    "{}\n\n{error}",
+                    self.ui_state
+                        .resolve(localization::Label::SaveSettingsFailedDescription)
+                ),
+                MessageDialogKind::Error,
+            ),
         }
     }
 }

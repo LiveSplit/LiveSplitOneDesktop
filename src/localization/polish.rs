@@ -116,6 +116,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "Globalne skróty klawiszowe są niedostępne. Nadal możesz korzystać z przycisków timera."
         }
         Label::ApplyHotkeysFailedTitle => "Nie udało się zastosować skrótów",
+        Label::SaveSettingsFailedTitle => "Nie udało się zapisać ustawień",
+        Label::SaveSettingsFailedDescription => {
+            "Zmiany obowiązują w tej sesji, ale nie zostały zapisane. Rozwiąż poniższy problem i spróbuj ponownie."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "O programie",
         Label::AboutVersionPrefix => "Wersja:",

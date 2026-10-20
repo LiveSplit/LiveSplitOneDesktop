@@ -120,6 +120,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "As teclas de atalho globais estão indisponíveis. Pode continuar a utilizar os controlos do temporizador."
         }
         Label::ApplyHotkeysFailedTitle => "Falha ao aplicar atalhos",
+        Label::SaveSettingsFailedTitle => "Falha ao guardar as configurações",
+        Label::SaveSettingsFailedDescription => {
+            "As alterações estão ativas nesta sessão, mas não foi possível guardá-las. Corrija o problema abaixo e tente novamente."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Sobre",
         Label::AboutVersionPrefix => "Versão:",

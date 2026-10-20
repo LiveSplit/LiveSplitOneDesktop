@@ -51,6 +51,19 @@ impl SharedConfig {
 
 type ConfigResult<T> = Result<T, Box<dyn Error>>;
 
+/// One explicit Settings apply, including preferences and its hotkey bindings.
+/// Values become active for the session even if their disk write fails; callers
+/// must report that failure and let the user retry instead of implying persistence.
+pub struct SettingsPreferences {
+    pub hotkeys: HotkeyConfig,
+    pub lang: Option<Lang>,
+    pub theme: ThemePreference,
+    pub always_on_top: bool,
+    pub save_on_reset: bool,
+    pub hardware_acceleration: bool,
+    pub the_run: TheRunSettings,
+}
+
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Config {
@@ -278,22 +291,28 @@ impl Config {
         self.hotkeys
     }
 
-    pub fn apply_settings(
+    /// Apply values for this session and return the actual persistence outcome.
+    /// A failed write keeps these values alongside the already-applied native
+    /// hotkeys. Rolling back only configuration would leave the two inconsistent.
+    pub fn apply_settings(&mut self, settings: SettingsPreferences) -> ConfigResult<()> {
+        self.apply_settings_to_path(settings, &config_path())
+    }
+
+    fn apply_settings_to_path(
         &mut self,
-        hotkeys: HotkeyConfig,
-        lang: Option<Lang>,
-        theme: ThemePreference,
-        always_on_top: bool,
-        save_on_reset: bool,
-        hardware_acceleration: bool,
-    ) {
-        self.hotkeys = hotkeys;
-        self.general.lang = localization::get_locale_opt(lang).map(str::to_owned);
-        self.general.theme = (theme != ThemePreference::Automatic).then_some(theme);
-        self.general.always_on_top = always_on_top;
-        self.general.save_on_reset = save_on_reset;
-        self.general.hardware_acceleration = Some(hardware_acceleration);
-        self.save_config();
+        settings: SettingsPreferences,
+        path: &Path,
+    ) -> ConfigResult<()> {
+        self.hotkeys = settings.hotkeys;
+        self.general.lang = localization::get_locale_opt(settings.lang).map(str::to_owned);
+        self.general.theme =
+            (settings.theme != ThemePreference::Automatic).then_some(settings.theme);
+        self.general.always_on_top = settings.always_on_top;
+        self.general.save_on_reset = settings.save_on_reset;
+        self.general.hardware_acceleration = Some(settings.hardware_acceleration);
+        self.set_the_run_settings(settings.the_run);
+        self.write_config(path)
+            .map_err(|error| format!("{}: {error}", path.display()).into())
     }
 
     /// Replace the run with a localized default and clear its persisted file path.
@@ -658,8 +677,72 @@ mod tests {
 
     use crate::{
         config::*,
-        localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
+        localization::{Label, SUPPORTED_LANGUAGES, get_locale_opt, locale, resolve},
     };
+
+    #[test]
+    fn settings_write_failure_keeps_session_values_and_allows_a_real_retry() {
+        fn settings(lang: Lang) -> SettingsPreferences {
+            SettingsPreferences {
+                hotkeys: HotkeyConfig {
+                    split: None,
+                    ..HotkeyConfig::default()
+                },
+                lang: Some(lang),
+                theme: ThemePreference::Light,
+                always_on_top: true,
+                save_on_reset: true,
+                hardware_acceleration: false,
+                the_run: TheRunSettings {
+                    upload_key: "fixture.private-upload-key".into(),
+                    live_tracking: false,
+                    stats_uploading: true,
+                },
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.yml");
+
+        for &lang in SUPPORTED_LANGUAGES {
+            // An existing directory at the file path forces an actual write
+            // failure on every platform, without relying on ACLs or a user file.
+            fs::create_dir(&path).unwrap();
+            let mut config = Config::default();
+            let error = config
+                .apply_settings_to_path(settings(lang), &path)
+                .unwrap_err();
+            let description = error.to_string();
+            assert!(description.contains(&path.display().to_string()));
+            assert!(!description.contains("fixture.private-upload-key"));
+            assert_eq!(
+                get_locale_opt(config.selected_language()),
+                Some(locale(lang))
+            );
+            assert_eq!(config.selected_theme(), ThemePreference::Light);
+            assert!(config.always_on_top() && config.save_on_reset());
+            assert!(!config.hardware_acceleration());
+            assert!(config.hotkeys().split.is_none());
+            assert!(config.the_run_settings() == settings(lang).the_run);
+
+            // Repair the same destination and retry the same session values.
+            fs::remove_dir(&path).unwrap();
+            config
+                .apply_settings_to_path(settings(lang), &path)
+                .unwrap();
+            let persisted: Config = serde_yaml::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(
+                get_locale_opt(persisted.selected_language()),
+                Some(locale(lang))
+            );
+            assert_eq!(persisted.selected_theme(), ThemePreference::Light);
+            assert!(persisted.always_on_top() && persisted.save_on_reset());
+            assert!(!persisted.hardware_acceleration());
+            assert!(persisted.hotkeys().split.is_none());
+            assert!(persisted.the_run_settings() == settings(lang).the_run);
+            fs::remove_file(&path).unwrap();
+        }
+    }
 
     #[test]
     fn startup_rejects_a_parsed_run_without_segments_before_constructing_the_timer() {

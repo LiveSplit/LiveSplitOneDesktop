@@ -114,6 +114,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "Глобальные горячие клавиши недоступны. Вы по-прежнему можете использовать элементы управления таймером."
         }
         Label::ApplyHotkeysFailedTitle => "Не удалось применить горячие клавиши",
+        Label::SaveSettingsFailedTitle => "Не удалось сохранить настройки",
+        Label::SaveSettingsFailedDescription => {
+            "Изменения действуют в текущем сеансе, но сохранить их не удалось. Устраните указанную ниже проблему и повторите попытку."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "О программе",
         Label::AboutVersionPrefix => "Версия:",

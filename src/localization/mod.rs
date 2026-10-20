@@ -190,6 +190,8 @@ pub enum Label {
     InvalidHotkeyDescription,
     HotkeyAlreadyInUseDescription,
     ApplyHotkeysFailedTitle,
+    SaveSettingsFailedTitle,
+    SaveSettingsFailedDescription,
     HotkeysUnavailableTitle,
     HotkeysUnavailableDescription,
     MainWindowTitle,

@@ -96,6 +96,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysUnavailableTitle => "全局热键不可用",
         Label::HotkeysUnavailableDescription => "全局热键不可用。您仍然可以使用计时器的控件。",
         Label::ApplyHotkeysFailedTitle => "应用热键失败",
+        Label::SaveSettingsFailedTitle => "无法保存设置",
+        Label::SaveSettingsFailedDescription => {
+            "更改已在当前会话中生效，但无法保存。请解决下方问题后重试。"
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "关于",
         Label::AboutVersionPrefix => "版本：",

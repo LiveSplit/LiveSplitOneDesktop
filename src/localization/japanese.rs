@@ -118,6 +118,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "グローバルホットキーを使用できません。タイマーの操作ボタンは引き続き使用できます。"
         }
         Label::ApplyHotkeysFailedTitle => "ホットキーの適用に失敗しました",
+        Label::SaveSettingsFailedTitle => "設定を保存できませんでした",
+        Label::SaveSettingsFailedDescription => {
+            "変更内容は現在のセッションでは有効ですが、保存できませんでした。以下の問題を解決してから、もう一度お試しください。"
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "このアプリについて",
         Label::AboutVersionPrefix => "バージョン：",

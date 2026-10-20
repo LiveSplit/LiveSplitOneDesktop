@@ -120,6 +120,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "I tasti rapidi globali non sono disponibili. Puoi comunque usare i comandi del timer."
         }
         Label::ApplyHotkeysFailedTitle => "Applicazione dei tasti rapidi non riuscita",
+        Label::SaveSettingsFailedTitle => "Impossibile salvare le impostazioni",
+        Label::SaveSettingsFailedDescription => {
+            "Le modifiche sono attive per questa sessione, ma non sono state salvate. Risolvi il problema riportato di seguito e riprova."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Informazioni",
         Label::AboutVersionPrefix => "Versione:",

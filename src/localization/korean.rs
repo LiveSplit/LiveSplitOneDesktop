@@ -108,6 +108,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "전역 단축키를 사용할 수 없습니다. 타이머의 컨트롤은 계속 사용할 수 있습니다."
         }
         Label::ApplyHotkeysFailedTitle => "단축키 적용 실패",
+        Label::SaveSettingsFailedTitle => "설정을 저장할 수 없습니다",
+        Label::SaveSettingsFailedDescription => {
+            "변경 사항이 현재 세션에 적용되었지만 저장하지 못했습니다. 아래 문제를 해결한 후 다시 시도하세요."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "정보",
         Label::AboutVersionPrefix => "버전:",

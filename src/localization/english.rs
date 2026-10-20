@@ -111,6 +111,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "Global hotkeys are unavailable. You can still use the timer's controls."
         }
         Label::ApplyHotkeysFailedTitle => "Apply Hotkeys Failed",
+        Label::SaveSettingsFailedTitle => "Save Settings Failed",
+        Label::SaveSettingsFailedDescription => {
+            "Your changes are active for this session, but could not be saved. Fix the problem below and try again."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "About",
         Label::AboutVersionPrefix => "Version:",

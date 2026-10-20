@@ -118,6 +118,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "Los atajos globales no están disponibles. Puedes seguir usando los controles del temporizador."
         }
         Label::ApplyHotkeysFailedTitle => "No se pudieron aplicar los atajos",
+        Label::SaveSettingsFailedTitle => "No se pudo guardar la configuración",
+        Label::SaveSettingsFailedDescription => {
+            "Los cambios están activos durante esta sesión, pero no se pudieron guardar. Soluciona el problema indicado a continuación e inténtalo de nuevo."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Acerca de",
         Label::AboutVersionPrefix => "Versión:",

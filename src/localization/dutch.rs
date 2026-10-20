@@ -122,6 +122,10 @@ pub const fn resolve(label: Label) -> &'static str {
             "Globale sneltoetsen zijn niet beschikbaar. Je kunt de bediening van de timer nog steeds gebruiken."
         }
         Label::ApplyHotkeysFailedTitle => "Toepassen van sneltoetsen mislukt",
+        Label::SaveSettingsFailedTitle => "Instellingen opslaan mislukt",
+        Label::SaveSettingsFailedDescription => {
+            "Je wijzigingen zijn actief voor deze sessie, maar konden niet worden opgeslagen. Los het onderstaande probleem op en probeer het opnieuw."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Over",
         Label::AboutVersionPrefix => "Versie:",

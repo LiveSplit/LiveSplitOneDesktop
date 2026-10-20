@@ -24,6 +24,7 @@ mod command_workflows;
 mod dialog_appearance;
 mod dialog_language;
 mod editor_appearance;
+mod settings_persistence;
 mod window_commands;
 
 fn application(config: Config) -> LiveSplitOne {

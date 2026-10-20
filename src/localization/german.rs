@@ -129,6 +129,10 @@ pub fn resolve(label: Label) -> &'static str {
             "Globale Hotkeys sind nicht verfügbar. Die Bedienelemente des Timers können weiterhin verwendet werden."
         }
         Label::ApplyHotkeysFailedTitle => "Hotkeys konnten nicht angewendet werden",
+        Label::SaveSettingsFailedTitle => "Einstellungen konnten nicht gespeichert werden",
+        Label::SaveSettingsFailedDescription => {
+            "Die Änderungen sind für diese Sitzung aktiv, konnten aber nicht gespeichert werden. Behebe das unten angegebene Problem und versuche es erneut."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Über",
         Label::AboutVersionPrefix => "Version:",

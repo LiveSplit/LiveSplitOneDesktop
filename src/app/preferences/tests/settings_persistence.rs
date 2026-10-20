@@ -1,0 +1,84 @@
+//! Settings persistence completion through real owned dialog and close routing.
+//!
+//! Storage failures are supplied as operation results; no user files, native
+//! hotkeys or windows are created. Session preferences have already been applied,
+//! matching the completion method's contract and keeping Cancel semantics explicit.
+
+use crate::{
+    app::preferences::tests::application,
+    appearance::ThemePreference,
+    config::Config,
+    localization::{Label, SUPPORTED_LANGUAGES, get_locale_opt, locale, resolve},
+    window_commands::{AuxiliaryWindow, MainWindowCommand},
+    windows::SETTINGS_WINDOW_KEY,
+};
+use livesplit_gui::{FontContext, skia_safe::FontMgr};
+
+#[test]
+fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
+    let fonts = FontContext::new(FontMgr::new());
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let config: Config = serde_yaml::from_str(&format!(
+            "general:\n  lang: {}\n  theme: light\n",
+            locale(lang),
+        ))
+        .unwrap();
+        let mut app = application(config);
+        app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings));
+        let diagnostic = "fixture.config.yml: 診断";
+        app.finish_settings_save(Err(diagnostic.into()));
+
+        assert!(app.has_window(SETTINGS_WINDOW_KEY));
+        assert_eq!(app.dialogs.len(), 1);
+        let dialog_key = *app.dialogs.keys().next().unwrap();
+        assert_eq!(app.window_owner[&dialog_key], SETTINGS_WINDOW_KEY);
+        let dialog = app.dialogs.get_mut(&dialog_key).unwrap();
+        assert_eq!(
+            dialog.definition(None).attributes.title,
+            resolve(Label::SaveSettingsFailedTitle, lang)
+        );
+        let (tree, _) = dialog
+            .accessibility_tree("fixture", &fonts, 460.0, 260.0)
+            .unwrap()
+            .into_parts();
+        let description = format!(
+            "{}\n\n{diagnostic}",
+            resolve(Label::SaveSettingsFailedDescription, lang)
+        );
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(&description))
+        );
+
+        app.close_window(dialog_key);
+        assert!(app.has_window(SETTINGS_WINDOW_KEY));
+        app.finish_settings_save(Ok(()));
+        assert!(!app.has_window(SETTINGS_WINDOW_KEY));
+        assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
+        assert_eq!(
+            get_locale_opt(app.config.read(Config::selected_language)),
+            Some(locale(lang))
+        );
+        assert_eq!(
+            app.config.read(Config::selected_theme),
+            ThemePreference::Light
+        );
+
+        // Cancelling after an applied-but-unsaved change also retains the
+        // session values and removes its owned error instead of replaying it.
+        app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings));
+        app.finish_settings_save(Err(diagnostic.into()));
+        app.close_window(SETTINGS_WINDOW_KEY);
+        assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
+        assert_eq!(
+            get_locale_opt(app.config.read(Config::selected_language)),
+            Some(locale(lang))
+        );
+        assert_eq!(
+            app.config.read(Config::selected_theme),
+            ThemePreference::Light
+        );
+    }
+}
