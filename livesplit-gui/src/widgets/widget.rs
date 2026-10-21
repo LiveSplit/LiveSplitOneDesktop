@@ -5,7 +5,8 @@
 //! each call, retaining one font-resource domain for a widget tree's cached layout.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea, widgets::Measure,
+    AccessibilityBuilder, ClickSettings, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    widgets::Measure,
 };
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Point, Rect};
@@ -42,6 +43,9 @@ pub enum Event<'a> {
         button: MouseButton,
         position: Option<Point>,
         window: &'a dyn Window,
+        /// Cached platform limits in the same logical units as position. Input
+        /// handlers must not replace these with native queries or fixed timings.
+        click_settings: ClickSettings,
     },
     MouseWheel(&'a MouseScrollDelta),
     KeyboardInput(&'a KeyEvent),

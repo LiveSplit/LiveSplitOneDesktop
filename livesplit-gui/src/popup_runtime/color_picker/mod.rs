@@ -9,7 +9,7 @@
 //! colors and controller/clipboard construction remain independent of that input.
 
 use crate::{
-    FontContext, GuiResult, ImeCursorArea, PopupValue,
+    ClickSettings, FontContext, GuiResult, ImeCursorArea, PopupValue,
     color_model::{ColorValue, PREDEFINED_COLORS},
     diagnostics,
     platform::popup::PopupHandle,
@@ -74,8 +74,13 @@ impl PopupContent for ColorPickerPopup {
         Self::handle_cursor_moved(self, position)
     }
 
-    fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> PopupUpdate {
-        Self::handle_mouse_input(self, state, button)
+    fn handle_mouse_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+        click_settings: ClickSettings,
+    ) -> PopupUpdate {
+        Self::handle_mouse_input(self, state, button, click_settings)
     }
 
     fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) -> PopupUpdate {
@@ -357,6 +362,7 @@ impl ColorPickerPopup {
         &mut self,
         state: ElementState,
         button: MouseButton,
+        click_settings: ClickSettings,
     ) -> PopupUpdate {
         let width = self.request.logical_width as f32;
         let height = self.popup_height() as f32;
@@ -403,7 +409,9 @@ impl ColorPickerPopup {
                 }
 
                 if self.inputs.contains(self.cursor_position) {
-                    let changed = self.inputs.handle_mouse_input(state, button)
+                    let changed = self
+                        .inputs
+                        .handle_mouse_input(state, button, click_settings)
                         | self.update_hover_state(width, height);
                     return PopupUpdate::from(changed);
                 }
@@ -443,7 +451,9 @@ impl ColorPickerPopup {
             }
             ElementState::Released => {
                 let changed = self.drag_target.take().is_some()
-                    | self.inputs.handle_mouse_input(state, button);
+                    | self
+                        .inputs
+                        .handle_mouse_input(state, button, click_settings);
                 PopupUpdate::from(changed)
             }
         }

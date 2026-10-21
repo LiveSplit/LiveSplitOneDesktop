@@ -8,7 +8,7 @@
 pub(crate) mod popup_focus_flow;
 
 use crate::{
-    FrameRequest, PopupCommandQueue,
+    ClickSettings, FrameRequest, PopupCommandQueue,
     application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
     platform::{
         preferences::Monitor as PreferencesMonitor,
@@ -242,6 +242,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     <Dropdown as Widget<()>>::handle_event(
                         dropdown,
                         Event::MouseInput {
+                            click_settings: ClickSettings::SINGLE,
                             state,
                             button: MouseButton::Left,
                             position: Some(Point::new(10.0, 10.0)),
@@ -619,6 +620,7 @@ fn replaced_widgets_accept_stationary_clicks() {
             let click = |root: &mut dyn Widget<Action>| {
                 assert!(
                     root.handle_event(Event::MouseInput {
+                        click_settings: ClickSettings::SINGLE,
                         state: ElementState::Pressed,
                         button: MouseButton::Left,
                         position: pointer,
@@ -628,6 +630,7 @@ fn replaced_widgets_accept_stationary_clicks() {
                     .is_none()
                 );
                 root.handle_event(Event::MouseInput {
+                    click_settings: ClickSettings::SINGLE,
                     state: ElementState::Released,
                     button: MouseButton::Left,
                     position: pointer,

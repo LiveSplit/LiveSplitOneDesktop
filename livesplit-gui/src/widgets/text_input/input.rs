@@ -5,7 +5,7 @@
 //! with adornment effects even when an editor-specific path returns early.
 
 use crate::{
-    PopupValue,
+    ClickSettings, PopupValue,
     widgets::{
         Event, Update,
         text_input::{TextInput, TextInputChrome},
@@ -81,10 +81,14 @@ impl<T: TextInputChrome> TextInput<T> {
                 button,
                 position,
                 window,
-            } => match self.handle_field_mouse_input(state, button, position, window) {
-                ControlFlow::Break(update) => return update,
-                ControlFlow::Continue(changed) => Update::redraw_if(changed),
-            },
+                click_settings,
+            } => {
+                match self.handle_field_mouse_input(state, button, position, window, click_settings)
+                {
+                    ControlFlow::Break(update) => return update,
+                    ControlFlow::Continue(changed) => Update::redraw_if(changed),
+                }
+            }
             Event::MouseWheel(_) => Update::none(),
             Event::ContextMenu { window } => {
                 let Some(changed) = self.open_focused_context_menu(window) else {
@@ -132,6 +136,7 @@ impl<T: TextInputChrome> TextInput<T> {
         button: MouseButton,
         position: Option<Point>,
         window: &dyn Window,
+        click_settings: ClickSettings,
     ) -> ControlFlow<Update<Message>, bool> {
         if let Some(position) = position {
             self.cursor_position = position;
@@ -207,8 +212,13 @@ impl<T: TextInputChrome> TextInput<T> {
                 return field.data.apply_spin(&mut field.input, direction);
             }
 
-            self.controller
-                .handle_mouse_input(slice::from_mut(field), &self.layouts, state, button)
+            self.controller.handle_mouse_input(
+                slice::from_mut(field),
+                &self.layouts,
+                state,
+                button,
+                click_settings,
+            )
         });
         ControlFlow::Continue(changed)
     }

@@ -7,7 +7,7 @@
 //! current mode; drawing reuses layout storage without copying validity or bounds.
 
 use crate::{
-    FontContext, ImeCursorArea,
+    ClickSettings, FontContext, ImeCursorArea,
     color_model::ColorValue,
     popup_runtime::color_picker::{
         geometry::ColorPickerGeometry,
@@ -129,9 +129,19 @@ impl ColorPickerInputs {
             .handle_cursor_moved(self.fields.fields_mut(), &self.layouts, position)
     }
 
-    pub(crate) fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> bool {
-        self.controller
-            .handle_mouse_input(self.fields.fields_mut(), &self.layouts, state, button)
+    pub(crate) fn handle_mouse_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+        click_settings: ClickSettings,
+    ) -> bool {
+        self.controller.handle_mouse_input(
+            self.fields.fields_mut(),
+            &self.layouts,
+            state,
+            button,
+            click_settings,
+        )
     }
 
     pub(crate) fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) {

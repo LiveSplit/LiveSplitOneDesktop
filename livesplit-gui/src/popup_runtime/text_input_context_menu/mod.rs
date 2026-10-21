@@ -7,7 +7,7 @@
 //! manage native focus, and pointer positions must be popup-local logical units.
 
 use crate::{
-    FontContext, GuiResult, PopupValue,
+    ClickSettings, FontContext, GuiResult, PopupValue,
     popup_runtime::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -41,7 +41,12 @@ impl PopupContent for TextInputContextMenuPopup {
         Self::handle_cursor_moved(self, position)
     }
 
-    fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> PopupUpdate {
+    fn handle_mouse_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+        _click_settings: ClickSettings,
+    ) -> PopupUpdate {
         Self::handle_mouse_input(self, state, button)
     }
 

@@ -6,7 +6,7 @@
 //! concrete storage and teardown with the owner; it requires no additional box.
 
 use crate::{
-    FontContext, GuiResult, ImeCursorArea, popup_runtime::PopupUpdate,
+    ClickSettings, FontContext, GuiResult, ImeCursorArea, popup_runtime::PopupUpdate,
     text_input::TextInputContextMenuLabelsHandle, theme::Appearance,
 };
 use skia_safe::{Canvas, Point};
@@ -55,7 +55,12 @@ pub(crate) trait PopupContent {
         PopupUpdate::none()
     }
 
-    fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> PopupUpdate;
+    fn handle_mouse_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+        click_settings: ClickSettings,
+    ) -> PopupUpdate;
 
     fn handle_mouse_wheel(&mut self, _delta: &MouseScrollDelta) -> PopupUpdate {
         PopupUpdate::none()

@@ -5,11 +5,12 @@
 
 use crate::popup_runtime::color_picker::inputs::*;
 use skia_safe::{FontMgr, surfaces};
-use std::io;
+use std::{io, time::Duration};
 
 const ORIGINAL: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 0.4);
 const REPLACEMENT: ColorValue = ColorValue::new(1.0, 0.5, 0.0, 0.8);
 
+#[track_caller]
 fn draw(inputs: &mut ColorPickerInputs, caret_visible: bool) -> io::Result<Point> {
     let appearance = Appearance::Dark;
     let style = appearance.color_picker_style();
@@ -30,6 +31,24 @@ fn draw(inputs: &mut ColorPickerInputs, caret_visible: bool) -> io::Result<Point
 }
 
 #[test]
+fn channel_multiple_clicks_use_the_supplied_limits() -> io::Result<()> {
+    let repeated = ClickSettings::within_radius(Duration::from_secs(60), 6.0).unwrap();
+    let mut inputs = ColorPickerInputs::new(ColorPickerMode::Hex, ORIGINAL);
+    let point = draw(&mut inputs, true)?;
+    inputs.handle_cursor_moved(point);
+
+    for settings in [ClickSettings::SINGLE, ClickSettings::SINGLE, repeated] {
+        inputs.handle_mouse_input(ElementState::Pressed, MouseButton::Left, settings);
+        inputs.handle_mouse_input(ElementState::Released, MouseButton::Left, settings);
+        assert_eq!(
+            inputs.fields.fields()[0].input.has_selection(),
+            settings == repeated
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_changes()
 -> io::Result<()> {
     for mode in [
@@ -45,8 +64,16 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
         let point = draw(&mut inputs, true)?;
         assert!(inputs.contains(point));
         inputs.handle_cursor_moved(point);
-        inputs.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
-        inputs.handle_mouse_input(ElementState::Released, MouseButton::Left);
+        inputs.handle_mouse_input(
+            ElementState::Pressed,
+            MouseButton::Left,
+            ClickSettings::SINGLE,
+        );
+        inputs.handle_mouse_input(
+            ElementState::Released,
+            MouseButton::Left,
+            ClickSettings::SINGLE,
+        );
         inputs.apply_context_menu_action(TextInputContextMenuAction::SelectAll);
         assert!(inputs.handle_ime(Ime::Commit("invalid.中".to_owned())));
         inputs.fields.fields_mut()[0]

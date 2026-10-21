@@ -1,4 +1,4 @@
-//! OS preference observation and cached UI timing for one runtime.
+//! OS preference observation and cached UI timing/input limits for one runtime.
 //!
 //! Backends own native queries and change notifications; the runner decides when
 //! to refresh windows. No preference is process-global, and callers must retain
@@ -6,8 +6,10 @@
 
 mod caret;
 
-pub(crate) use crate::platform::preferences_backend::{DEFAULT_TOOLTIP_DELAY, WindowObserver};
-use crate::{platform::preferences_backend, wake::WakeHandle};
+pub(crate) use crate::platform::preferences_backend::{
+    ClickPreferences, DEFAULT_TOOLTIP_DELAY, WindowObserver,
+};
+use crate::{ClickSettings, platform::preferences_backend, wake::WakeHandle};
 pub(crate) use caret::CaretBlink;
 use std::{rc::Rc, time::Duration};
 use winit::window::Window;
@@ -17,6 +19,7 @@ pub(crate) struct Monitor {
     changes: preferences_backend::Changes,
     caret_blink: CaretBlink,
     tooltip_delay: Duration,
+    clicks: ClickPreferences,
 }
 
 /// Publish independently successful observations; one failed query must not
@@ -34,6 +37,7 @@ impl Monitor {
             // than guessing whether the user has disabled blinking.
             caret_blink: preferences_backend::caret_blink().unwrap_or(CaretBlink::STEADY),
             tooltip_delay: preferences_backend::tooltip_delay().unwrap_or(DEFAULT_TOOLTIP_DELAY),
+            clicks: preferences_backend::clicks().unwrap_or(preferences_backend::DEFAULT_CLICKS),
         }
     }
 
@@ -43,6 +47,10 @@ impl Monitor {
 
     pub(crate) fn tooltip_delay(&self) -> Duration {
         self.tooltip_delay
+    }
+
+    pub(crate) fn clicks(&self, scale_factor: f64) -> ClickSettings {
+        self.clicks.logical(scale_factor)
     }
 
     pub(crate) fn observe_window(&self, window: Rc<dyn Window>) -> Option<WindowObserver> {
@@ -56,6 +64,7 @@ impl Monitor {
             force,
             preferences_backend::caret_blink,
             preferences_backend::tooltip_delay,
+            preferences_backend::clicks,
         )
     }
 
@@ -67,6 +76,7 @@ impl Monitor {
         force: bool,
         read_caret: impl FnOnce() -> Option<CaretBlink>,
         read_tooltip: impl FnOnce() -> Option<Duration>,
+        read_clicks: impl FnOnce() -> Option<ClickPreferences>,
     ) -> Option<Update> {
         let changed = self.changes.take_changed();
 
@@ -76,6 +86,14 @@ impl Monitor {
 
         let caret_blink = accept_observation(&mut self.caret_blink, read_caret());
         let tooltip_delay = accept_observation(&mut self.tooltip_delay, read_tooltip());
+
+        // Click limits affect the next input event, not any currently visible
+        // content. Publish successful reads without requesting a frame or a new
+        // deadline; a failed query retains the preceding observation.
+        if let Some(clicks) = read_clicks() {
+            self.clicks = clicks;
+        }
+
         (caret_blink.is_some() || tooltip_delay.is_some()).then_some(Update {
             caret_blink,
             tooltip_delay,
@@ -105,6 +123,7 @@ mod tests {
             })),
             caret_blink: CaretBlink::STEADY,
             tooltip_delay: Duration::from_millis(500),
+            clicks: preferences_backend::DEFAULT_CLICKS,
         }
     }
 
@@ -117,6 +136,7 @@ mod tests {
                     false,
                     || panic!("idle must not query caret settings"),
                     || panic!("idle must not query tooltip settings"),
+                    || panic!("idle must not query click settings"),
                 )
                 .is_none()
         );
@@ -128,7 +148,7 @@ mod tests {
         let delay = Duration::from_millis(250);
         let blink = CaretBlink::from_millis(700, 700).unwrap();
         let update = monitor
-            .refresh_observations(true, || None, || Some(delay))
+            .refresh_observations(true, || None, || Some(delay), || None)
             .unwrap();
         assert_eq!(update.caret_blink, None);
         assert_eq!(update.tooltip_delay, Some(delay));
@@ -136,7 +156,7 @@ mod tests {
         assert_eq!(monitor.tooltip_delay(), delay);
 
         let update = monitor
-            .refresh_observations(true, || Some(blink), || None)
+            .refresh_observations(true, || Some(blink), || None, || None)
             .unwrap();
         assert_eq!(update.caret_blink, Some(blink));
         assert_eq!(update.tooltip_delay, None);
@@ -144,13 +164,32 @@ mod tests {
         assert_eq!(monitor.tooltip_delay(), delay);
         assert!(
             monitor
-                .refresh_observations(true, || Some(blink), || Some(delay))
+                .refresh_observations(true, || Some(blink), || Some(delay), || None)
                 .is_none()
         );
         assert!(
             monitor
-                .refresh_observations(true, || None, || None)
+                .refresh_observations(true, || None, || None, || None)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn changed_click_limits_need_no_frame_and_failed_queries_keep_them() {
+        let mut monitor = monitor();
+        let mut clicks = preferences_backend::DEFAULT_CLICKS;
+        clicks.interval = Duration::from_millis(900);
+        assert!(
+            monitor
+                .refresh_observations(true, || None, || None, || Some(clicks))
+                .is_none()
+        );
+        assert_eq!(monitor.clicks(1.25), clicks.logical(1.25));
+        assert!(
+            monitor
+                .refresh_observations(true, || None, || None, || None)
+                .is_none()
+        );
+        assert_eq!(monitor.clicks(1.25), clicks.logical(1.25));
     }
 }

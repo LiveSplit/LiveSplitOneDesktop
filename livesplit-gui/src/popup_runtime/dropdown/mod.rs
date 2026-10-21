@@ -10,7 +10,7 @@
 //! widths so native size rounding cannot cause alternating full-list reflows.
 
 use crate::{
-    FontContext, GuiResult, PopupValue,
+    ClickSettings, FontContext, GuiResult, PopupValue,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     popup_runtime::{
         PopupUpdate,
@@ -75,7 +75,12 @@ impl PopupContent for DropdownPopup {
         Self::handle_cursor_moved(self, position)
     }
 
-    fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> PopupUpdate {
+    fn handle_mouse_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+        _click_settings: ClickSettings,
+    ) -> PopupUpdate {
         Self::handle_mouse_input(self, state, button)
     }
 

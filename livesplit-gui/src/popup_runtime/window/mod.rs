@@ -11,7 +11,7 @@
 //! supplies lazy inputs through the lower facade; this runtime owns state transitions.
 
 use crate::{
-    FontContext, GuiResult, ImeCursorArea,
+    ClickSettings, FontContext, GuiResult, ImeCursorArea,
     platform::popup::{
         PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
         clears_owner_blur_suppression, hide_popup_window, popup_definition_attributes,
@@ -265,8 +265,11 @@ impl PopupWindow {
         &mut self,
         state: ElementState,
         button: MouseButton,
+        click_settings: ClickSettings,
     ) -> PopupUpdate {
-        self.kind.content_mut().handle_mouse_input(state, button)
+        self.kind
+            .content_mut()
+            .handle_mouse_input(state, button, click_settings)
     }
 
     pub(crate) fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> PopupUpdate {

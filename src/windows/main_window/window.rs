@@ -231,6 +231,7 @@ impl WindowWidget for MainWindow {
                 button: MouseButton::Right,
                 window,
                 position,
+                ..
             } => Update::redraw_if(self.open_context_menu(window, position)),
             Event::MouseWheel(delta) => {
                 match delta {

@@ -128,6 +128,7 @@ impl MenuTarget {
                 button,
                 position,
                 window,
+                ..
             } if matches!(button, MouseButton::Left | MouseButton::Right) => {
                 let hit =
                     position.is_some_and(|point| geometry::rect_contains(self.rect, point, 0.0));

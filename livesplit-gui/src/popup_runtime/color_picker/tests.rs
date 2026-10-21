@@ -209,8 +209,16 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         Appearance::Dark,
     )?;
     picker.handle_cursor_moved(point);
-    picker.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
-    picker.handle_mouse_input(ElementState::Released, MouseButton::Left);
+    picker.handle_mouse_input(
+        ElementState::Pressed,
+        MouseButton::Left,
+        ClickSettings::SINGLE,
+    );
+    picker.handle_mouse_input(
+        ElementState::Released,
+        MouseButton::Left,
+        ClickSettings::SINGLE,
+    );
 
     for action in [
         TextInputContextMenuAction::SelectAll,

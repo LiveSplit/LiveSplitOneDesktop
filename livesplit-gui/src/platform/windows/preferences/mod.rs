@@ -6,12 +6,18 @@
 
 mod observer;
 
-use crate::{diagnostics, platform::preferences::CaretBlink};
+use crate::{ClickSettings, diagnostics, platform::preferences::CaretBlink};
 pub(crate) use observer::{Changes, WindowObserver};
+use skia_safe::Rect;
 use std::{io, time::Duration};
 use windows_sys::Win32::{
     System::Threading::INFINITE,
-    UI::{Input::KeyboardAndMouse::GetDoubleClickTime, WindowsAndMessaging::GetCaretBlinkTime},
+    UI::{
+        Input::KeyboardAndMouse::GetDoubleClickTime,
+        WindowsAndMessaging::{
+            GetCaretBlinkTime, GetSystemMetrics, SM_CXDOUBLECLK, SM_CYDOUBLECLK,
+        },
+    },
 };
 
 // Native tooltip controls derive their initial delay from double-click timing.
@@ -20,22 +26,98 @@ use windows_sys::Win32::{
 pub(crate) const DEFAULT_TOOLTIP_DELAY: Duration = Duration::from_millis(500);
 // GetDoubleClickTime documents this maximum in milliseconds.
 const MAX_DOUBLE_CLICK_INTERVAL_MS: u32 = 5000;
+// Four physical pixels is the conventional Windows repeat rectangle used only
+// when an initial native read fails. Later failures keep the last observed size.
+const FALLBACK_DOUBLE_CLICK_EXTENT_PX: u32 = 4;
+
+// Native defaults are a 500 ms interval and a four-physical-pixel rectangle.
+// Use these only until the first successful observation; never replace a known
+// setting with guesses after a query failure.
+pub(crate) const DEFAULT_CLICKS: ClickPreferences = ClickPreferences {
+    interval: DEFAULT_TOOLTIP_DELAY,
+    width: FALLBACK_DOUBLE_CLICK_EXTENT_PX,
+    height: FALLBACK_DOUBLE_CLICK_EXTENT_PX,
+};
+
+/// Unscaled physical-pixel observation; resolve only at input translation, when
+/// the receiving window's current scale is known. No native queries occur there.
+#[derive(Clone, Copy)]
+pub(crate) struct ClickPreferences {
+    pub(crate) interval: Duration,
+    width: u32,
+    height: u32,
+}
+
+impl ClickPreferences {
+    pub(crate) fn logical(self, scale_factor: f64) -> ClickSettings {
+        // Native rectangles have integer edges around the first press. Round
+        // before scaling so odd dimensions retain exactly the native pixel area.
+        // https://learn.microsoft.com/windows/win32/inputdev/about-mouse-input
+        let scale = scale_factor as f32;
+        let left = self.width / 2;
+        let top = self.height / 2;
+        ClickSettings::within_rectangle(
+            self.interval,
+            Rect::new(
+                -(left as f32) / scale,
+                -(top as f32) / scale,
+                (self.width - left) as f32 / scale,
+                (self.height - top) as f32 / scale,
+            ),
+        )
+        // A malformed scale must not turn invalid geometry into an unbounded
+        // repeat area. Failed observations instead retain the cached setting.
+        .unwrap_or(ClickSettings::SINGLE)
+    }
+}
+
+pub(crate) fn clicks() -> Option<ClickPreferences> {
+    let interval = double_click_interval()?;
+    // SAFETY: these metric queries require neither pointers nor native handles.
+    let (width, height) = unsafe {
+        (
+            GetSystemMetrics(SM_CXDOUBLECLK),
+            GetSystemMetrics(SM_CYDOUBLECLK),
+        )
+    };
+    let decoded = decode_clicks(interval, width, height);
+
+    if decoded.is_none() {
+        diagnostics::report(format_args!(
+            "Invalid Windows double-click rectangle: {width} x {height} pixels"
+        ));
+    }
+
+    decoded
+}
+
+fn decode_clicks(interval: Duration, width: i32, height: i32) -> Option<ClickPreferences> {
+    (width > 0 && height > 0).then_some(ClickPreferences {
+        interval,
+        width: width as u32,
+        height: height as u32,
+    })
+}
 
 pub(crate) fn tooltip_delay() -> Option<Duration> {
+    double_click_interval()
+}
+
+fn double_click_interval() -> Option<Duration> {
     // SAFETY: this query has no pointer, handle or thread prerequisites.
     let interval = unsafe { GetDoubleClickTime() };
-    let delay = decode_tooltip_delay(interval);
+    let delay = decode_double_click_interval(interval);
 
     if delay.is_none() {
         diagnostics::report(format_args!(
-            "Invalid Windows double-click interval for tooltip timing: {interval} ms"
+            "Invalid Windows double-click interval: {interval} ms"
         ));
     }
 
     delay
 }
 
-fn decode_tooltip_delay(interval: u32) -> Option<Duration> {
+fn decode_double_click_interval(interval: u32) -> Option<Duration> {
     (1..=MAX_DOUBLE_CLICK_INTERVAL_MS)
         .contains(&interval)
         .then(|| Duration::from_millis(u64::from(interval)))
@@ -68,19 +150,44 @@ fn decode_caret_blink(interval: u32) -> Option<CaretBlink> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use skia_safe::Point;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn native_rectangle_boundaries_follow_the_receiving_windows_scale() {
+        let interval = Duration::from_millis(700);
+        let physical = decode_clicks(interval, 5, 6).unwrap();
+
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let zero = Point::new(0.0, 0.0);
+            let point = |x, y| Point::new(x / scale as f32, y / scale as f32);
+            let settings = physical.logical(scale);
+            assert!(settings.is_repeat(interval, zero, point(-2.0, -3.0)));
+            assert!(settings.is_repeat(interval, zero, point(2.0, 2.0)));
+            assert!(!settings.is_repeat(interval, zero, point(3.0, 0.0)));
+            assert!(!settings.is_repeat(interval, zero, point(0.0, 3.0)));
+        }
+
+        for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(physical.logical(invalid), ClickSettings::SINGLE);
+        }
+
+        for (width, height) in [(0, 4), (4, 0), (-1, 4), (4, -1)] {
+            assert!(decode_clicks(interval, width, height).is_none());
+        }
+    }
 
     #[test]
     fn tooltip_initial_delay_follows_the_native_double_click_interval() {
         for interval in [1, 500, 700, 5000] {
             assert_eq!(
-                decode_tooltip_delay(interval),
+                decode_double_click_interval(interval),
                 Some(Duration::from_millis(interval as u64))
             );
         }
 
         for invalid in [0, 5001, u32::MAX] {
-            assert_eq!(decode_tooltip_delay(invalid), None);
+            assert_eq!(decode_double_click_interval(invalid), None);
         }
     }
 

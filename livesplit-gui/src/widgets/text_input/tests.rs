@@ -482,7 +482,10 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 #[test]
 #[ignore = "requires a Windows desktop; run this test separately"]
 fn secret_toggle_pointer_clicks() {
-    use crate::widgets::{Column, Event};
+    use crate::{
+        ClickSettings,
+        widgets::{Column, Event},
+    };
     use std::{cell::Cell, rc::Rc};
     use winit::{
         application::ApplicationHandler,
@@ -517,6 +520,7 @@ fn secret_toggle_pointer_clicks() {
             model.with_field_mut(|field| field.input.set_selection(2, 6));
             let click = |root: &mut Column<()>, state, position| {
                 root.handle_event(Event::MouseInput {
+                    click_settings: ClickSettings::SINGLE,
                     state,
                     button: MouseButton::Left,
                     position,

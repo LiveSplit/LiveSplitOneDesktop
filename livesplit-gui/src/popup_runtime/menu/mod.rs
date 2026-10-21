@@ -15,7 +15,7 @@ mod render;
 mod tests;
 
 use crate::{
-    FontContext, PopupValue,
+    ClickSettings, FontContext, PopupValue,
     list_navigation::{RowDirection, wrapping_matching_row},
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
@@ -96,7 +96,12 @@ impl PopupContent for MenuPopup {
         PopupUpdate::from(self.close_tooltip())
     }
 
-    fn handle_mouse_input(&mut self, state: ElementState, button: MouseButton) -> PopupUpdate {
+    fn handle_mouse_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+        _click_settings: ClickSettings,
+    ) -> PopupUpdate {
         Self::handle_mouse_input(self, state, button)
     }
 

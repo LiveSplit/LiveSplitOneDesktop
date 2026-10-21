@@ -5,7 +5,7 @@
 //! controller, preserving secret-field export and focused-field action semantics.
 
 use crate::{
-    ImeCursorArea, command_modifier_active, diagnostics, platform,
+    ClickSettings, ImeCursorArea, command_modifier_active, diagnostics, platform,
     text_input::{
         TextInput, TextInputField, TextInputHit, TextInputLayout, normalize_paste_text,
         text::line_boundary_range,
@@ -13,14 +13,11 @@ use crate::{
 };
 use arboard::{Clipboard, Error as ClipboardError};
 use skia_safe::Point;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use winit::{
     event::{ElementState, Ime, KeyEvent, MouseButton},
     keyboard::{Key, ModifiersState, NamedKey},
 };
-
-const DEFAULT_DOUBLE_CLICK_THRESHOLD: Duration = Duration::from_millis(450);
-const DEFAULT_DOUBLE_CLICK_DISTANCE: f32 = 6.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TextInputContextMenuAction {
@@ -57,8 +54,6 @@ pub struct TextInputController {
     focused_field: Option<usize>,
     drag_state: Option<DragState>,
     last_click: Option<ClickState>,
-    double_click_threshold: Duration,
-    double_click_distance: f32,
 }
 
 impl Default for TextInputController {
@@ -82,8 +77,6 @@ impl TextInputController {
             focused_field: Some(0),
             drag_state: None,
             last_click: None,
-            double_click_threshold: DEFAULT_DOUBLE_CLICK_THRESHOLD,
-            double_click_distance: DEFAULT_DOUBLE_CLICK_DISTANCE,
         }
     }
 
@@ -170,12 +163,16 @@ impl TextInputController {
         self.update_mouse_selection(fields, layouts, position)
     }
 
+    /// Apply pointer input using the caller's current cached repeat limits.
+    /// Limits and retained layouts must use the same logical coordinate space;
+    /// timing and target history stay here, independently of native observation.
     pub fn handle_mouse_input<T>(
         &mut self,
         fields: &mut [TextInputField<T>],
         layouts: &[TextInputLayout],
         state: ElementState,
         button: MouseButton,
+        click_settings: ClickSettings,
     ) -> bool {
         if button != MouseButton::Left {
             return false;
@@ -183,7 +180,13 @@ impl TextInputController {
 
         match state {
             ElementState::Pressed => {
-                self.begin_mouse_selection(fields, layouts, self.cursor_position);
+                self.begin_mouse_selection(
+                    fields,
+                    layouts,
+                    self.cursor_position,
+                    click_settings,
+                    Instant::now(),
+                );
                 true
             }
             ElementState::Released => {
@@ -582,8 +585,9 @@ impl TextInputController {
         fields: &mut [TextInputField<T>],
         layouts: &[TextInputLayout],
         point: Point,
+        click_settings: ClickSettings,
+        now: Instant,
     ) {
-        let now = Instant::now();
         let Some(hit) = self.hit_test_any_field(fields, layouts, point) else {
             self.focus_field(fields, None);
             self.last_click = None;
@@ -594,9 +598,11 @@ impl TextInputController {
             self.modifiers.shift_key() && self.focused_field == Some(hit.field_index);
         let repeated_click = self.last_click.as_ref().is_some_and(|last_click| {
             last_click.field_index == hit.field_index
-                && now.saturating_duration_since(last_click.instant) <= self.double_click_threshold
-                && distance_squared(last_click.position, point)
-                    <= self.double_click_distance * self.double_click_distance
+                && now
+                    .checked_duration_since(last_click.instant)
+                    .is_some_and(|elapsed| {
+                        click_settings.is_repeat(elapsed, last_click.position, point)
+                    })
         });
         let click_count = if repeated_click {
             self.last_click
@@ -800,12 +806,6 @@ struct ClickState {
 struct HitTest {
     field_index: usize,
     hit: TextInputHit,
-}
-
-fn distance_squared(a: Point, b: Point) -> f32 {
-    let dx = a.x - b.x;
-    let dy = a.y - b.y;
-    dx * dx + dy * dy
 }
 
 #[cfg(test)]

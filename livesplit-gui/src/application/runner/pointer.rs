@@ -91,6 +91,7 @@ impl<A: Application> Runner<A> {
                     state,
                     button,
                     window: window.as_ref(),
+                    click_settings: self.preferences.clicks(scale_factor),
                 },
             )
         }) {
@@ -197,7 +198,11 @@ impl<A: Application> Runner<A> {
             .popups
             .iter_mut()
             .find(|popup| popup.id() == popup_window_id)
-            .map(|popup| popup.popup.handle_mouse_input(state, button))
+            .map(|popup| {
+                popup
+                    .popup
+                    .handle_mouse_input(state, button, self.preferences.clicks(scale_factor))
+            })
             .unwrap_or_else(PopupUpdate::none);
         self.finish_popup_input_update(popup_window_id, update);
     }
