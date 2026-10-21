@@ -56,14 +56,17 @@ impl MainWindow {
 
     pub fn open_splits(&mut self) -> FileActionResult {
         let current_splits_path = self.config.read(Config::current_splits_path);
-        let Some(path) = file_dialog::with_initial_path(
-            FileDialog::new()
-                .set_title(self.resolve(Label::OpenSplitsTitle))
-                .add_filter(self.resolve(Label::LiveSplitSplits), &["lss"])
-                .add_filter(self.resolve(Label::AllFiles), &["*"]),
-            current_splits_path.as_deref(),
-        )
-        .pick_file() else {
+        let path = self.with_native_file_dialog(|| {
+            file_dialog::with_initial_path(
+                FileDialog::new()
+                    .set_title(self.resolve(Label::OpenSplitsTitle))
+                    .add_filter(self.resolve(Label::LiveSplitSplits), &["lss"])
+                    .add_filter(self.resolve(Label::AllFiles), &["*"]),
+                current_splits_path.as_deref(),
+            )
+            .pick_file()
+        });
+        let Some(path) = path else {
             return Ok(false);
         };
 
@@ -107,14 +110,17 @@ impl MainWindow {
 
     pub fn open_layout(&mut self) -> FileActionResult {
         let current_layout_path = self.config.read(Config::current_layout_path);
-        let Some(path) = file_dialog::with_initial_path(
-            FileDialog::new()
-                .set_title(self.resolve(Label::OpenLayoutTitle))
-                .add_filter(self.resolve(Label::LiveSplitLayouts), &["lsl", "ls1l"])
-                .add_filter(self.resolve(Label::AllFiles), &["*"]),
-            current_layout_path.as_deref(),
-        )
-        .pick_file() else {
+        let path = self.with_native_file_dialog(|| {
+            file_dialog::with_initial_path(
+                FileDialog::new()
+                    .set_title(self.resolve(Label::OpenLayoutTitle))
+                    .add_filter(self.resolve(Label::LiveSplitLayouts), &["lsl", "ls1l"])
+                    .add_filter(self.resolve(Label::AllFiles), &["*"]),
+                current_layout_path.as_deref(),
+            )
+            .pick_file()
+        });
+        let Some(path) = path else {
             return Ok(false);
         };
 
@@ -171,14 +177,17 @@ impl MainWindow {
 
     pub fn save_splits_as(&mut self) -> FileActionResult {
         let current_splits_path = self.config.read(Config::current_splits_path);
-        let Some(path) = file_dialog::with_initial_path(
-            FileDialog::new()
-                .set_title(self.resolve(Label::SaveSplitsTitle))
-                .add_filter(self.resolve(Label::LiveSplitSplits), &["lss"])
-                .add_filter(self.resolve(Label::AllFiles), &["*"]),
-            current_splits_path.as_deref(),
-        )
-        .save_file() else {
+        let path = self.with_native_file_dialog(|| {
+            file_dialog::with_initial_path(
+                FileDialog::new()
+                    .set_title(self.resolve(Label::SaveSplitsTitle))
+                    .add_filter(self.resolve(Label::LiveSplitSplits), &["lss"])
+                    .add_filter(self.resolve(Label::AllFiles), &["*"]),
+                current_splits_path.as_deref(),
+            )
+            .save_file()
+        });
+        let Some(path) = path else {
             return Ok(false);
         };
 
@@ -227,14 +236,17 @@ impl MainWindow {
 
     pub fn save_layout_as(&mut self) -> FileActionResult {
         let current_layout_path = self.config.read(Config::current_layout_path);
-        let Some(path) = file_dialog::with_initial_path(
-            FileDialog::new()
-                .set_title(self.resolve(Label::SaveLayoutTitle))
-                .add_filter(self.resolve(Label::LiveSplitOneLayouts), &["ls1l"])
-                .add_filter(self.resolve(Label::AllFiles), &["*"]),
-            current_layout_path.as_deref(),
-        )
-        .save_file() else {
+        let path = self.with_native_file_dialog(|| {
+            file_dialog::with_initial_path(
+                FileDialog::new()
+                    .set_title(self.resolve(Label::SaveLayoutTitle))
+                    .add_filter(self.resolve(Label::LiveSplitOneLayouts), &["ls1l"])
+                    .add_filter(self.resolve(Label::AllFiles), &["*"]),
+                current_layout_path.as_deref(),
+            )
+            .save_file()
+        });
+        let Some(path) = path else {
             return Ok(false);
         };
 
