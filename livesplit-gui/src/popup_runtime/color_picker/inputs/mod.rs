@@ -143,6 +143,15 @@ impl ColorPickerInputs {
             .handle_keyboard_input(self.fields.fields_mut(), &self.layouts, event)
     }
 
+    /// An IME composition gets the first Escape before popup dismissal. Ordinary
+    /// field focus alone must not consume an extra dismissal keypress.
+    pub(crate) fn has_active_preedit(&self) -> bool {
+        self.controller
+            .focused_field()
+            .and_then(|index| self.fields.fields().get(index))
+            .is_some_and(|field| field.input.has_active_preedit())
+    }
+
     pub(crate) fn handle_ime(&mut self, event: Ime) -> bool {
         self.controller
             .handle_ime_event(self.fields.fields_mut(), event)

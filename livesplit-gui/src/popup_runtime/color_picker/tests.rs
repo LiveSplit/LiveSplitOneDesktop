@@ -19,7 +19,7 @@ use crate::{
         content::PopupContent,
         text_input_context_menu::TextInputContextMenuPopup,
     },
-    text_input::TextInputContextMenuState,
+    text_input::{TextInputContextMenuAction, TextInputContextMenuState},
     theme::{Appearance, FONT_SIZE_BODY},
     widgets::{
         ColorPickerPopupRequest, PopupMenuInitialSelection, TextInputContextMenuPopupRequest,
@@ -28,25 +28,17 @@ use crate::{
 use skia_safe::{Color, Point};
 use winit::{
     dpi::PhysicalPosition,
-    event::{ElementState, KeyEvent},
+    event::{ElementState, Ime, KeyEvent},
     keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
 };
 
-// The pinned Windows clipboard constructor creates an inert wrapper. Other
-// platforms need their native clipboard service even though this test creates
-// no windows; run it explicitly in a desktop session on those hosts.
-#[cfg_attr(
-    not(target_os = "windows"),
-    ignore = "requires a native clipboard service; run in a desktop session"
-)]
-#[test]
-fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
+fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
     let queue = PopupCommandQueue::new();
     let style = Appearance::Dark.color_picker_style();
-    let color = ColorValue::new(0.25, 0.5, 0.75, 1.0);
-    let mut picker = ColorPickerPopup::new(
+    // Exact byte channels keep focus-time formatting out of dismissal checks.
+    let picker = ColorPickerPopup::new(
         ColorPickerPopupRequest {
-            color,
+            color: ColorValue::new(0.2, 0.4, 0.6, 1.0),
             logical_width: f64::from(style.popup_width),
             style,
             logical_position: Point::new(0.0, 0.0),
@@ -55,16 +47,36 @@ fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
         },
         queue.producer(),
     );
-    let mut escape = KeyEvent {
+    (picker, queue)
+}
+
+fn key(named: NamedKey) -> KeyEvent {
+    KeyEvent {
         physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
-        logical_key: Key::Named(NamedKey::Escape),
+        logical_key: Key::Named(named),
         text: None,
         location: KeyLocation::Standard,
         state: ElementState::Pressed,
         repeat: false,
-        key_without_modifiers: Key::Named(NamedKey::Escape),
+        key_without_modifiers: Key::Named(named),
         text_with_all_modifiers: None,
-    };
+    }
+}
+
+// The pinned Windows clipboard constructor creates an inert wrapper. Other
+// platforms need their native clipboard service even though these tests create
+// no windows; run them explicitly in a desktop session on those hosts.
+#[cfg_attr(
+    not(target_os = "windows"),
+    ignore = "requires a native clipboard service; run in a desktop session"
+)]
+#[test]
+fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
+    let (mut picker, queue) = picker();
+    picker.handle_keyboard_input(&key(NamedKey::Tab));
+    assert!(picker.ime_allowed());
+    let color = picker.current_color();
+    let mut escape = key(NamedKey::Escape);
 
     {
         let mut menu = TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
@@ -94,6 +106,69 @@ fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
     let update = picker.handle_keyboard_input(&escape);
     assert_eq!(update.close, PopupClose::Subtree);
     assert_eq!(update.result, None);
+    assert!(queue.drain().is_empty());
+}
+
+#[cfg_attr(
+    not(target_os = "windows"),
+    ignore = "requires a native clipboard service; run in a desktop session"
+)]
+#[test]
+fn escape_closes_focused_color_fields_without_publishing_valid_or_invalid_drafts() {
+    for invalid in [false, true] {
+        let (mut picker, queue) = picker();
+        picker.handle_keyboard_input(&key(NamedKey::Tab));
+        assert!(picker.ime_allowed());
+
+        if invalid {
+            picker
+                .inputs
+                .apply_context_menu_action(TextInputContextMenuAction::SelectAll);
+            picker.handle_ime(Ime::Commit("invalid".into()));
+        }
+
+        let color = picker.current_color();
+        let update = picker.handle_keyboard_input(&key(NamedKey::Escape));
+        assert_eq!(
+            update.close,
+            PopupClose::Subtree,
+            "invalid draft: {invalid}"
+        );
+        assert_eq!(update.result, None);
+        assert!(!update.redraw_owner && !update.redraw_popup);
+        assert_eq!(picker.current_color(), color);
+        assert!(queue.drain().is_empty());
+    }
+}
+
+#[cfg_attr(
+    not(target_os = "windows"),
+    ignore = "requires a native clipboard service; run in a desktop session"
+)]
+#[test]
+fn escape_cancels_color_field_preedit_before_dismissing_the_picker() {
+    let (mut picker, queue) = picker();
+    picker.handle_keyboard_input(&key(NamedKey::Tab));
+    picker.handle_ime(Ime::Enabled);
+    picker.handle_ime(Ime::Preedit("あ".into(), Some((0, "あ".len()))));
+    let color = picker.current_color();
+    let mut escape = key(NamedKey::Escape);
+    let update = picker.handle_keyboard_input(&escape);
+    assert_eq!(update.close, PopupClose::None);
+    assert_eq!(update.result, None);
+    assert!(picker.ime_allowed(), "cancelling preedit keeps field focus");
+
+    escape.state = ElementState::Released;
+    assert_eq!(
+        picker.handle_keyboard_input(&escape).close,
+        PopupClose::None
+    );
+    escape.state = ElementState::Pressed;
+    assert_eq!(
+        picker.handle_keyboard_input(&escape).close,
+        PopupClose::Subtree
+    );
+    assert_eq!(picker.current_color(), color);
     assert!(queue.drain().is_empty());
 }
 

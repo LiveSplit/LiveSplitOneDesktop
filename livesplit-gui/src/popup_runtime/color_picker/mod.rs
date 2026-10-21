@@ -462,6 +462,13 @@ impl ColorPickerPopup {
             return PopupUpdate::none();
         }
 
+        // Escape belongs to the popup rather than the field's ordinary blur
+        // action. Keep IME cancellation first so an in-progress composition can
+        // be cancelled without also dismissing its picker or publishing a draft.
+        if event.logical_key == Key::Named(NamedKey::Escape) && !self.inputs.has_active_preedit() {
+            return PopupUpdate::close();
+        }
+
         if self.inputs.context_menu_requested(event) {
             let Some((index, state)) = self.inputs.focused_context_menu() else {
                 return PopupUpdate::none();
@@ -490,10 +497,7 @@ impl ColorPickerPopup {
             return self.apply_text_input_state();
         }
 
-        match event.logical_key.as_ref() {
-            Key::Named(NamedKey::Escape) => PopupUpdate::close(),
-            _ => PopupUpdate::none(),
-        }
+        PopupUpdate::none()
     }
 
     pub(crate) fn handle_ime(&mut self, event: Ime) -> PopupUpdate {
