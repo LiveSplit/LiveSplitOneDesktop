@@ -19,14 +19,16 @@ use std::{
 const STEP: Duration = Duration::from_secs(1);
 // Independent oracle for the established 60 Hz software fallback.
 const EXPECTED_SOFTWARE_INTERVAL: Duration = Duration::from_nanos(16_666_666);
-// Existing caret calculations use f32 seconds. Permit sub-microsecond conversion
-// rounding while requiring the expected visible/hidden phases and future wakes.
-const CARET_ROUNDING: Duration = Duration::from_micros(1);
+
+#[track_caller]
+fn blink() -> CaretBlink {
+    CaretBlink::from_millis(600, 500).unwrap()
+}
 
 #[test]
 fn native_and_dirty_frames_keep_independent_content_and_caret_work() {
     let base = Instant::now();
-    let mut timing = WindowFrameClock::new(base);
+    let mut timing = WindowFrameClock::new(base, blink());
     timing.record_rendered_frame(base, true);
     let now = base + STEP;
     let fallback = base + EXPECTED_SOFTWARE_INTERVAL;
@@ -99,8 +101,8 @@ fn deadline_publication_selects_earliest_work_and_disarms_when_idle() {
 #[test]
 fn caret_phase_reset_keeps_last_drawn_history_and_isolated_window_timing() {
     let base = Instant::now();
-    let mut timing = WindowFrameClock::new(base);
-    let other = WindowFrameClock::new(base);
+    let mut timing = WindowFrameClock::new(base, blink());
+    let other = WindowFrameClock::new(base, blink());
     assert!(
         !timing.caret_changed_at(base),
         "no redraw is needed before a caret was drawn"
@@ -113,8 +115,8 @@ fn caret_phase_reset_keeps_last_drawn_history_and_isolated_window_timing() {
         assert_eq!(timing.caret_changed_at(now), !visible);
         let expected = base + Duration::from_millis(next);
         let actual = timing.next_caret_toggle_at(now);
-        assert!(actual > now);
-        assert!(actual.max(expected).duration_since(actual.min(expected)) <= CARET_ROUNDING);
+        assert_eq!(actual, Some(expected));
+        assert!(actual.unwrap() > now);
     }
 
     let reset_at = base + Duration::from_millis(700);
@@ -123,6 +125,44 @@ fn caret_phase_reset_keeps_last_drawn_history_and_isolated_window_timing() {
     assert!(!other.caret_is_visible_at(reset_at));
     assert_eq!(timing.last_rendered_caret_visible(), Some(true));
     assert_eq!(timing.last_presented_at(), Some(base));
+}
+
+#[test]
+fn disabling_blink_repaints_a_hidden_caret_once_then_disarms_its_deadline() {
+    let base = Instant::now();
+    let hidden_at = base + Duration::from_millis(700);
+    let mut timing = WindowFrameClock::new(base, blink());
+    let other = WindowFrameClock::new(base, blink());
+    timing.record_rendered_frame(hidden_at, false);
+    timing.set_caret_blink(CaretBlink::STEADY, hidden_at);
+    assert!(timing.caret_changed_at(hidden_at));
+    assert!(timing.caret_is_visible_at(hidden_at));
+    assert_eq!(timing.next_caret_toggle_at(hidden_at), None);
+    assert!(!other.caret_is_visible_at(hidden_at));
+
+    timing.record_rendered_frame(hidden_at, true);
+    assert!(!timing.caret_changed_at(hidden_at + STEP));
+    assert_eq!(
+        FrameClock::window_deadline(
+            FrameRequest::default(),
+            None,
+            timing.next_caret_toggle_at(hidden_at + STEP),
+        ),
+        None,
+        "a focused steady caret must leave idle content asleep"
+    );
+
+    timing.set_caret_blink(blink(), hidden_at + STEP);
+    assert_eq!(
+        timing.next_caret_toggle_at(hidden_at + STEP),
+        Some(hidden_at + STEP + Duration::from_millis(600))
+    );
+    timing.set_caret_blink(blink(), hidden_at + STEP + Duration::from_millis(200));
+    assert_eq!(
+        timing.next_caret_toggle_at(hidden_at + STEP + Duration::from_millis(200)),
+        Some(hidden_at + STEP + Duration::from_millis(600)),
+        "an unchanged observation must not restart the blink phase"
+    );
 }
 
 #[test]

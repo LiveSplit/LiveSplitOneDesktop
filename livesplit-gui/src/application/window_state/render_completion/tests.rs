@@ -5,7 +5,10 @@
 //! there is no shared global state, reference cycle, thread or required 'static
 //! lifetime. Fixed clock values check acknowledgment, not native presentation.
 
-use crate::application::window_state::{frame_admission, render_completion::*};
+use crate::{
+    application::window_state::{frame_admission, render_completion::*},
+    platform::preferences::CaretBlink,
+};
 use std::{
     cell::RefCell,
     error::Error,
@@ -46,7 +49,7 @@ impl Drop for DrawValue<'_> {
 }
 
 fn clock_with_history(anchor: Instant, previous: Option<(Instant, bool)>) -> WindowFrameClock {
-    let mut timing = WindowFrameClock::new(anchor);
+    let mut timing = WindowFrameClock::new(anchor, CaretBlink::STEADY);
 
     if let Some((at, caret)) = previous {
         timing.record_rendered_frame(at, caret);
@@ -92,7 +95,7 @@ fn successful_render_returns_move_only_value_by_identity() -> GuiResult<()> {
     let identity: *const DrawValue<'_> = original.as_ref();
     let pending = Cell::new(true);
     let completed_at = Instant::now();
-    let mut timing = WindowFrameClock::new(completed_at);
+    let mut timing = WindowFrameClock::new(completed_at, CaretBlink::STEADY);
     let actual = finish(Ok(original), &pending, &mut timing, true, || {
         assert!(!pending.get());
         assert!(
@@ -172,7 +175,7 @@ fn completion_reopens_coalescing_and_advances_software_deadline() -> GuiResult<(
     let trace = Trace::default();
     let pending = Cell::new(false);
     let anchor = Instant::now();
-    let mut timing = WindowFrameClock::new(anchor);
+    let mut timing = WindowFrameClock::new(anchor, CaretBlink::STEADY);
     let first_completion = anchor + COMPLETION_OFFSET;
     let second_completion = first_completion + COMPLETION_OFFSET;
     let post = || {

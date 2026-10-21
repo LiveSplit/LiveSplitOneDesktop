@@ -11,6 +11,7 @@ mod popup_definition;
 mod popup_role;
 #[cfg(not(target_os = "windows"))]
 mod portable;
+pub(crate) mod preferences;
 #[cfg(not(target_os = "windows"))]
 pub(crate) mod softbuffer;
 mod win32;
@@ -34,6 +35,11 @@ use windows::popup as popup_backend;
 use portable::window as window_backend;
 #[cfg(target_os = "windows")]
 use windows::window as window_backend;
+
+#[cfg(not(target_os = "windows"))]
+use portable::preferences as preferences_backend;
+#[cfg(target_os = "windows")]
+use windows::preferences as preferences_backend;
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) use softbuffer::{RenderContext, WindowPresenter as Presenter};

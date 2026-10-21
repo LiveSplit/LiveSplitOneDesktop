@@ -11,6 +11,7 @@ use crate::{
     FrameRequest, PopupCommandQueue,
     application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
     platform::{
+        preferences::Monitor as PreferencesMonitor,
         window::{apply_platform_window_attributes, center_owned_window, native_owner_window},
         windows::present::window_hwnd,
     },
@@ -41,6 +42,7 @@ use winit::{
 // Called by the hardware lifecycle test, inside its existing event loop. Winit
 // allows only one event loop per process, so a separate native #[test] could
 // fail depending on test ordering rather than on presentation behavior.
+#[track_caller]
 pub(crate) fn assert_frame_pacing(
     context: &RenderContext,
     event_loop: &dyn ActiveEventLoop,
@@ -56,7 +58,8 @@ pub(crate) fn assert_frame_pacing(
         )
         .unwrap()
         .into();
-    let mut state = WindowState::for_popup(context, window).unwrap();
+    let preferences = PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy()));
+    let mut state = WindowState::for_popup(context, window, &preferences).unwrap();
     assert_eq!(state.presenter.is_gpu(), gpu);
     let now = Instant::now();
     assert_eq!(
@@ -387,6 +390,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         text_input::test_context_menu_labels(),
         LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
+        PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy())),
     )
     .unwrap();
     // run_app owns the handler in winit 0.31. Keep the completion result
@@ -876,6 +880,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         text_input::test_context_menu_labels(),
         LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
+        PreferencesMonitor::new(WakeHandle::new(el.create_proxy())),
     )
     .unwrap();
     el.run_app(Harness {

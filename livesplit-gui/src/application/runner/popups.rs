@@ -81,7 +81,8 @@ impl<A: Application> Runner<A> {
                     // guard releases the new window before its retained ancestry.
                     let lifetime = WindowLifetime::new(window.clone(), Some(parent));
                     popup.on_window_opened(window.as_ref());
-                    let mut window_state = WindowState::for_popup(&self.context, window)?;
+                    let mut window_state =
+                        WindowState::for_popup(&self.context, window, &self.preferences)?;
                     window_state.sync_cursor_icon(popup.cursor_icon());
                     let hint = popup
                         .ime_cursor_area()

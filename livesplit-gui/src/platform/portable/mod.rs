@@ -5,4 +5,5 @@
 
 pub(crate) mod frame_scheduler;
 pub(crate) mod popup;
+pub(crate) mod preferences;
 pub(crate) mod window;

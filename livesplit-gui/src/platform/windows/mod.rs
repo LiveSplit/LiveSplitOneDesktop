@@ -7,5 +7,6 @@
 pub(crate) mod frame_scheduler;
 mod handle;
 pub(crate) mod popup;
+pub(crate) mod preferences;
 pub(crate) mod present;
 pub(crate) mod window;

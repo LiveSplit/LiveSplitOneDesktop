@@ -8,7 +8,10 @@
 
 use crate::{
     FrameRequest,
-    platform::pacing::{FrameWakeScheduler, frame_control_flow},
+    platform::{
+        pacing::{FrameWakeScheduler, frame_control_flow},
+        preferences::CaretBlink,
+    },
 };
 use std::{
     cell::Cell,
@@ -23,12 +26,6 @@ mod tests;
 // while the Windows compositor clock is unavailable. Both GPU and native
 // software presentation otherwise follow display/compositor readiness.
 pub(crate) const SOFTWARE_FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
-
-const CARET_BLINK_VISIBLE_SECONDS: f32 = 0.6;
-const CARET_BLINK_HIDDEN_SECONDS: f32 = 0.5;
-// Keep the existing one-millisecond floor so f32 period rounding cannot leave a
-// caret wake at the current instant and spin the event loop without visible work.
-const MIN_CARET_TOGGLE_SECONDS: f32 = 0.001;
 
 /// Owns the backend deadline worker; its field position in the runner fixes its
 /// drop order. Native admission and compositor ticks remain separate wake sources;
@@ -101,6 +98,7 @@ pub(crate) struct WindowFrameClock {
     // one stamp prevents a new timestamp from being paired with an old caret.
     last_rendered: Option<RenderedFrame>,
     caret_blink_reset: Instant,
+    caret_blink: CaretBlink,
 }
 
 struct RenderedFrame {
@@ -109,10 +107,11 @@ struct RenderedFrame {
 }
 
 impl WindowFrameClock {
-    pub(crate) fn new(now: Instant) -> Self {
+    pub(crate) fn new(now: Instant, caret_blink: CaretBlink) -> Self {
         Self {
             last_rendered: None,
             caret_blink_reset: now,
+            caret_blink,
         }
     }
 
@@ -152,21 +151,21 @@ impl WindowFrameClock {
         self.caret_blink_reset = now;
     }
 
-    pub(crate) fn caret_is_visible_at(&self, now: Instant) -> bool {
-        let cycle = CARET_BLINK_VISIBLE_SECONDS + CARET_BLINK_HIDDEN_SECONDS;
-        let elapsed = now.duration_since(self.caret_blink_reset).as_secs_f32() % cycle;
-        elapsed < CARET_BLINK_VISIBLE_SECONDS
+    /// Restart a changed policy with a visible caret, retaining drawing history
+    /// so changing to steady mode while hidden still requests one repaint.
+    pub(crate) fn set_caret_blink(&mut self, caret_blink: CaretBlink, now: Instant) {
+        if self.caret_blink != caret_blink {
+            self.caret_blink = caret_blink;
+            self.reset_caret_blink(now);
+        }
     }
 
-    pub(crate) fn next_caret_toggle_at(&self, now: Instant) -> Instant {
-        let cycle = CARET_BLINK_VISIBLE_SECONDS + CARET_BLINK_HIDDEN_SECONDS;
-        let elapsed = now.duration_since(self.caret_blink_reset).as_secs_f32() % cycle;
-        let remaining = if elapsed < CARET_BLINK_VISIBLE_SECONDS {
-            CARET_BLINK_VISIBLE_SECONDS - elapsed
-        } else {
-            cycle - elapsed
-        };
-        now + Duration::from_secs_f32(remaining.max(MIN_CARET_TOGGLE_SECONDS))
+    pub(crate) fn caret_is_visible_at(&self, now: Instant) -> bool {
+        self.caret_blink.sample(self.caret_blink_reset, now).0
+    }
+
+    pub(crate) fn next_caret_toggle_at(&self, now: Instant) -> Option<Instant> {
+        self.caret_blink.sample(self.caret_blink_reset, now).1
     }
 
     pub(crate) fn caret_changed_at(&self, now: Instant) -> bool {

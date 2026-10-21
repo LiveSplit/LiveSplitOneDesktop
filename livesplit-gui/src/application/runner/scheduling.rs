@@ -25,7 +25,7 @@ impl<A: Application> Runner<A> {
             if content_dispatch::ime_allowed(&self.app, key) {
                 self.windows
                     .get(&key)
-                    .map(|window| window.next_caret_toggle_at(now))
+                    .and_then(|window| window.next_caret_toggle_at(now))
             } else {
                 None
             },
@@ -40,7 +40,8 @@ impl<A: Application> Runner<A> {
                     popup
                         .popup
                         .ime_allowed()
-                        .then(|| popup.window_state.next_caret_toggle_at(now)),
+                        .then(|| popup.window_state.next_caret_toggle_at(now))
+                        .flatten(),
                 )
             })
             .min()

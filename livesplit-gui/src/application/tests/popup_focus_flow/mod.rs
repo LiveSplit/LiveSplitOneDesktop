@@ -14,6 +14,7 @@ mod scenarios;
 use crate::{
     PopupCommandQueue,
     application::{FrameWakeScheduler, GuiResult, Runner},
+    platform::preferences::Monitor as PreferencesMonitor,
     rendering::RenderContext,
     text_input,
     theme::{Appearance, LiveAppearance},
@@ -354,6 +355,7 @@ fn windows_popup_opening_focus_and_owner_input() -> GuiResult<()> {
         text_input::test_context_menu_labels(),
         LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
+        PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy())),
     )?;
     let result = Rc::new(RefCell::new(None));
     event_loop.run_app(Harness {

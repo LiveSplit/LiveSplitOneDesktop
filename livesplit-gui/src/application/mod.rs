@@ -14,7 +14,10 @@ mod window_content;
 use crate::{
     FontContext, GuiResult,
     background::BackgroundRuntime,
-    platform::pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
+    platform::{
+        pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
+        preferences::Monitor as PreferencesMonitor,
+    },
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
@@ -235,6 +238,7 @@ pub fn run_application<A: Application + 'static>(
         app.hardware_acceleration(),
         wake.clone(),
     );
+    let preferences = PreferencesMonitor::new(wake.clone());
 
     // Portable startup has no scheduler worker, so keep the returned wake guard
     // alive for this whole scope. On Windows the worker owns the wake instead.
@@ -247,6 +251,7 @@ pub fn run_application<A: Application + 'static>(
         text_input_menu_labels,
         appearance,
         popup_commands,
+        preferences,
     )?;
 
     event_loop.run_app(runner)?;
@@ -258,6 +263,7 @@ struct Runner<A> {
     context: RenderContext,
     accessibility_events: Arc<AccessibilityEventQueue>,
     frame_clock: FrameClock,
+    preferences: PreferencesMonitor,
     app: A,
     windows: window_registry::WindowRegistry<WindowKey, WindowState>,
     popups: runner::PopupHierarchy<PopupState, PopupUpdate>,

@@ -131,6 +131,7 @@ impl<A: Application> Runner<A> {
                     preserve_alpha,
                 },
                 Some(accessibility),
+                &self.preferences,
             )?;
 
             if let Some(accessibility) = state.accessibility.as_mut() {

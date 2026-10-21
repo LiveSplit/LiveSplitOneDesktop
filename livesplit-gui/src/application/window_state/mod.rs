@@ -11,6 +11,7 @@ use crate::{
         GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
+    platform::preferences::{Monitor as PreferencesMonitor, WindowObserver},
     rendering::{Presenter, RenderContext},
 };
 use skia_safe::{Canvas, Color, Point};
@@ -44,6 +45,8 @@ pub(crate) struct WindowStateOptions {
 pub(crate) struct WindowState {
     // Drop the native accessibility adapter before releasing its window handle.
     pub(crate) accessibility: Option<AccessibilityWindowState>,
+    // Remove the native callback while this window and its UI thread are alive.
+    _preference_observer: Option<WindowObserver>,
     pub(crate) owner: Option<WindowKey>,
     pub(crate) modal: bool,
     pub(crate) window: Rc<dyn Window>,
@@ -76,6 +79,7 @@ impl WindowState {
         window: Rc<dyn Window>,
         options: WindowStateOptions,
         accessibility: Option<AccessibilityWindowState>,
+        preferences: &PreferencesMonitor,
     ) -> GuiResult<Self> {
         let presenter = context.create_presenter(
             window.clone(),
@@ -85,6 +89,7 @@ impl WindowState {
 
         let mut state = Self {
             accessibility,
+            _preference_observer: preferences.observe_window(window.clone()),
             owner: options.owner,
             modal: options.modal,
             scale_factor: window.scale_factor(),
@@ -96,7 +101,7 @@ impl WindowState {
             current_theme: options.theme,
             current_window_level: options.window_level,
             size: (0, 0),
-            frame_clock: WindowFrameClock::new(Instant::now()),
+            frame_clock: WindowFrameClock::new(Instant::now(), preferences.caret_blink()),
             current_cursor_icon: CursorIcon::Default,
             current_cursor_position: None,
             modifiers: ModifiersState::empty(),
@@ -108,7 +113,11 @@ impl WindowState {
         Ok(state)
     }
 
-    pub(crate) fn for_popup(context: &RenderContext, window: Rc<dyn Window>) -> GuiResult<Self> {
+    pub(crate) fn for_popup(
+        context: &RenderContext,
+        window: Rc<dyn Window>,
+        preferences: &PreferencesMonitor,
+    ) -> GuiResult<Self> {
         Self::new(
             context,
             window,
@@ -122,6 +131,7 @@ impl WindowState {
                 preserve_alpha: true,
             },
             None,
+            preferences,
         )
     }
 
@@ -234,7 +244,7 @@ impl WindowState {
         self.frame_clock.caret_is_visible_at(Instant::now())
     }
 
-    pub(crate) fn next_caret_toggle_at(&self, now: Instant) -> Instant {
+    pub(crate) fn next_caret_toggle_at(&self, now: Instant) -> Option<Instant> {
         self.frame_clock.next_caret_toggle_at(now)
     }
 

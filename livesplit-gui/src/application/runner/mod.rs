@@ -12,6 +12,7 @@ use crate::{
         content_dispatch, window_registry::WindowRegistry,
     },
     diagnostics,
+    platform::preferences::Monitor as PreferencesMonitor,
     rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
     theme::AppearanceHandle,
@@ -50,6 +51,7 @@ impl<A: Application> Runner<A> {
         text_input_menu_labels: TextInputContextMenuLabelsHandle,
         appearance: AppearanceHandle,
         popups: crate::PopupCommandQueue,
+        preferences: PreferencesMonitor,
     ) -> GuiResult<Self> {
         // Fonts can fail before Runner owns the fields. Preserve the same
         // application-before-consumer destruction order on this error path.
@@ -68,6 +70,7 @@ impl<A: Application> Runner<A> {
             context,
             accessibility_events: Arc::default(),
             frame_clock: FrameClock::new(frame_wake_scheduler),
+            preferences,
             app,
             windows: WindowRegistry::default(),
             popups: PopupHierarchy::new(),
@@ -82,10 +85,40 @@ impl<A: Application> Runner<A> {
         diagnostics::report(format_args!("{error}"));
         event_loop.exit();
     }
+
+    fn refresh_preferences(&mut self, force: bool) {
+        let Some(caret_blink) = self.preferences.refresh(force) else {
+            return;
+        };
+
+        let now = Instant::now();
+
+        for (&key, window) in self.windows.iter_mut() {
+            window.frame_clock.set_caret_blink(caret_blink, now);
+
+            if content_dispatch::ime_allowed(&self.app, key)
+                && window.frame_clock.caret_changed_at(now)
+            {
+                window.request_redraw();
+            }
+        }
+
+        for popup in self.popups.iter_mut() {
+            popup
+                .window_state
+                .frame_clock
+                .set_caret_blink(caret_blink, now);
+
+            if popup.popup.ime_allowed() && popup.window_state.frame_clock.caret_changed_at(now) {
+                popup.window_state.request_redraw();
+            }
+        }
+    }
 }
 
 impl<A: Application + 'static> ApplicationHandler for Runner<A> {
     fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.refresh_preferences(true);
         self.app.on_system_theme_changed(event_loop.system_theme());
     }
 
@@ -109,6 +142,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
     }
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.refresh_preferences(false);
         if let Err(error) = self.sync_windows(event_loop) {
             self.handle_error(event_loop, error);
             return;
@@ -134,6 +168,10 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        if matches!(event, WindowEvent::Focused(true)) {
+            self.refresh_preferences(true);
+        }
+
         if self.popups.iter().any(|popup| popup.id() == window_id) {
             if let Err(error) = self.handle_popup_event(event_loop, window_id, event) {
                 self.handle_error(event_loop, error);
@@ -183,6 +221,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.refresh_preferences(false);
         for pending in self.accessibility_events.drain() {
             let key = pending.key;
             // An editor can close and reopen with the same logical key while
