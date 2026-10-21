@@ -22,7 +22,9 @@ use crate::{
 use livesplit_core::{HotkeySystem, Lang, Timer, hotkey};
 use livesplit_gui::{
     GuiResult, PopupCommandQueue, WindowKey, diagnostics, run_application,
-    text_input::TextInputContextMenuLabelsHandle, theme::LiveAppearance, winit::window::Theme,
+    text_input::TextInputContextMenuLabelsHandle,
+    theme::{LiveAppearance, Motion},
+    winit::window::Theme,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -73,6 +75,7 @@ struct AppUiState {
     automatic_language: AutomaticLanguage,
     selected_theme: ThemePreference,
     system_theme: Option<Theme>,
+    motion: Motion,
     startup_hardware_acceleration: bool,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
     // Only this preference owner publishes. Runtime readers retain the derived

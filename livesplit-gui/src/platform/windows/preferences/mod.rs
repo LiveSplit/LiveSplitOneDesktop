@@ -6,7 +6,7 @@
 
 mod observer;
 
-use crate::{ClickSettings, diagnostics, platform::preferences::CaretBlink};
+use crate::{ClickSettings, diagnostics, platform::preferences::CaretBlink, theme::Motion};
 pub(crate) use observer::{Changes, WindowObserver};
 use skia_safe::Rect;
 use std::{io, time::Duration};
@@ -16,6 +16,7 @@ use windows_sys::Win32::{
         Input::KeyboardAndMouse::GetDoubleClickTime,
         WindowsAndMessaging::{
             GetCaretBlinkTime, GetSystemMetrics, SM_CXDOUBLECLK, SM_CYDOUBLECLK,
+            SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
         },
     },
 };
@@ -103,6 +104,41 @@ pub(crate) fn tooltip_delay() -> Option<Duration> {
     double_click_interval()
 }
 
+pub(crate) fn motion() -> Option<Motion> {
+    let mut animations: i32 = 0;
+    // SAFETY: this read-only action writes exactly one BOOL into live storage.
+    // It neither changes system settings nor retains the supplied pointer.
+    let success = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            (&mut animations as *mut i32).cast(),
+            0,
+        )
+    };
+
+    if success == 0 {
+        diagnostics::report(format_args!(
+            "Cannot read Windows client-area animation preference: {}",
+            io::Error::last_os_error()
+        ));
+        return None;
+    }
+
+    // This is the accessibility animation switch, not an individual menu fade
+    // effect. The existing WM_SETTINGCHANGE observer invalidates this snapshot.
+    // https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfow
+    Some(decode_motion(animations))
+}
+
+fn decode_motion(animations: i32) -> Motion {
+    if animations == 0 {
+        Motion::Reduced
+    } else {
+        Motion::Full
+    }
+}
+
 fn double_click_interval() -> Option<Duration> {
     // SAFETY: this query has no pointer, handle or thread prerequisites.
     let interval = unsafe { GetDoubleClickTime() };
@@ -152,6 +188,13 @@ mod tests {
     use super::*;
     use skia_safe::Point;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn client_area_animation_uses_native_bool_semantics() {
+        assert_eq!(decode_motion(0), Motion::Reduced);
+        assert_eq!(decode_motion(1), Motion::Full);
+        assert_eq!(decode_motion(-1), Motion::Full);
+    }
 
     #[test]
     fn native_rectangle_boundaries_follow_the_receiving_windows_scale() {

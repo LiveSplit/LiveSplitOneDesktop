@@ -205,6 +205,10 @@ pub trait Application {
     fn on_window_closed(&mut self, key: WindowKey);
 
     fn on_system_theme_changed(&mut self, theme: Option<Theme>);
+
+    /// Publish the cached OS motion preference before constructing controls or
+    /// refreshing existing ones. This callback never asks the OS for settings.
+    fn on_motion_changed(&mut self, _motion: crate::theme::Motion) {}
 }
 
 /// Run an application with its caller-owned UI-thread menu labels and appearance.

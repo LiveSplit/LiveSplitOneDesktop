@@ -119,6 +119,14 @@ impl<Message> Toggle<Message> {
 
     pub fn with_style(mut self, style: ToggleStyle) -> Self {
         self.style = style;
+
+        if self.style.animation_duration.is_zero() {
+            // A live reduced-motion change must also cancel an already active
+            // transition, including its frame demand, before the next paint.
+            self.visual_progress = self.target_progress();
+            self.animation = None;
+        }
+
         self
     }
 

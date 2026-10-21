@@ -12,7 +12,9 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    WindowPresentation, text_input::TextInputContextMenuLabelsHandle, theme::LiveAppearance,
+    WindowPresentation,
+    text_input::TextInputContextMenuLabelsHandle,
+    theme::{LiveAppearance, Motion},
     winit::window::Theme,
 };
 
@@ -42,6 +44,7 @@ impl AppUiState {
             automatic_language,
             selected_theme,
             system_theme: None,
+            motion: Motion::Full,
             startup_hardware_acceleration: config.hardware_acceleration(),
             text_input_menu_labels: TextInputContextMenuLabelsHandle::new(
                 text_input_context_menu_labels(lang),
@@ -74,8 +77,11 @@ impl AppUiState {
         // The selection and recorded observation are the authority. Readers
         // receive only their projection, before any application refresh callback;
         // changing this cell neither schedules frames nor invokes consumer code.
-        self.appearance
-            .set(self.selected_theme.resolve(self.system_theme));
+        self.appearance.set(
+            self.selected_theme
+                .resolve(self.system_theme)
+                .with_motion(self.motion),
+        );
     }
 
     fn restore_from_config(&mut self, config: &Config) {
@@ -97,6 +103,19 @@ impl AppUiState {
 mod tests;
 
 impl LiveSplitOne {
+    pub fn sync_motion(&mut self, motion: Motion) {
+        if self.ui_state.motion == motion {
+            return;
+        }
+
+        self.ui_state.motion = motion;
+        self.ui_state.publish_resolved_appearance();
+        // Existing refreshes retain editing handles/drafts and build switches at
+        // their actual value, so an in-flight transition settles immediately.
+        // No renderer flag or timer frame demand is changed by this UI policy.
+        self.sync_ui_appearance();
+    }
+
     pub fn apply_ui_preferences(&mut self, lang: Option<Lang>, theme: ThemePreference) {
         self.ui_state.set_preferences(lang, theme);
         self.sync_ui_appearance();

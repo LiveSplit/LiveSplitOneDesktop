@@ -4,7 +4,11 @@
 //! path. Tests own CPU fonts/surfaces and settle clocks explicitly; they publish
 //! no global appearance and create no native windows or entrance animations.
 
-use crate::{AccessibilityBuilder, theme::Appearance, widgets::toggle::*};
+use crate::{
+    AccessibilityBuilder,
+    theme::{Appearance, Motion},
+    widgets::toggle::*,
+};
 use accesskit::TreeId;
 use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 use std::time::Duration;
@@ -21,6 +25,39 @@ const INSET: f32 = 8.0;
 // A nonzero, short transition distinguishes settled paint from in-flight frames.
 const TRANSITION: Duration = Duration::from_millis(80);
 const MESSAGE: u8 = 7;
+
+#[test]
+fn reduced_motion_settles_switches_and_cancels_frame_demand() {
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let handle = ToggleHandle::new(false);
+        let mut widget: Toggle<()> =
+            Toggle::new_with_style("", handle.clone(), appearance.toggle_style());
+        widget.focus_first();
+        handle.toggle();
+        widget.start_animation_to_current_state(Instant::now());
+        assert!(widget.frame_request().animation);
+
+        let reduced = appearance.with_motion(Motion::Reduced).toggle_style();
+        assert_eq!(reduced.animation_duration, Duration::ZERO);
+        widget = widget.with_style(reduced);
+        assert_eq!(widget.visual_progress, 1.0);
+        assert_eq!(widget.frame_request(), FrameRequest::default());
+        assert!(widget.focused && widget.focus_visible);
+
+        // Shared-handle changes take the same path as direct input and do not
+        // leave a latent animation deadline when decorative motion is disabled.
+        handle.toggle();
+        widget.sync_animation(Instant::now());
+        assert_eq!(widget.visual_progress, 0.0);
+        assert_eq!(widget.frame_request(), FrameRequest::default());
+
+        widget = widget.with_style(appearance.toggle_style());
+        assert_eq!(widget.frame_request(), FrameRequest::default());
+        handle.toggle();
+        widget.start_animation_to_current_state(Instant::now());
+        assert!(widget.frame_request().animation);
+    }
+}
 
 fn custom_style(appearance: Appearance) -> ToggleStyle {
     let mut style = appearance.toggle_style();

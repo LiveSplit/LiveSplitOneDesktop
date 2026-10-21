@@ -58,6 +58,9 @@ impl<A: Application> Runner<A> {
         let popup_commands = popups;
         popup_commands.set_tooltip_delay(preferences.tooltip_delay());
         let mut app = app;
+        // Publish before on_fonts_ready builds the first tree. A notification
+        // later uses the same callback, so new and mounted controls agree.
+        app.on_motion_changed(preferences.motion());
         let manager = FontMgr::new();
         let _typeface = manager
             .legacy_make_typeface(None, FontStyle::default())
@@ -94,6 +97,10 @@ impl<A: Application> Runner<A> {
 
         if let Some(delay) = update.tooltip_delay {
             self.popup_commands.set_tooltip_delay(delay);
+        }
+
+        if let Some(motion) = update.motion {
+            self.app.on_motion_changed(motion);
         }
 
         let Some(caret_blink) = update.caret_blink else {

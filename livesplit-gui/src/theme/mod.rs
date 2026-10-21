@@ -19,6 +19,7 @@
 //! ```
 
 mod live;
+mod motion;
 
 use crate::style_model::{
     ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
@@ -28,6 +29,7 @@ use crate::style_model::{
     ToggleStyle, TooltipDelay, TooltipStyle,
 };
 pub use live::{AppearanceHandle, LiveAppearance};
+pub use motion::Motion;
 use skia_safe::{Color, Point};
 use std::time::Duration;
 
@@ -69,7 +71,13 @@ const TABLE_RIGHT_COLUMN_WIDTH: f32 = 300.0;
 /// nor allocate or retain a current instance. Font sizes pass through unchanged;
 /// constructed styles remain snapshots when a caller selects another appearance.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum Appearance {
+pub struct Appearance {
+    base: BaseAppearance,
+    motion: Motion,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum BaseAppearance {
     #[default]
     Dark,
     Light,
@@ -268,10 +276,31 @@ fn light_palette() -> &'static ThemePalette {
 }
 
 impl Appearance {
+    // Preserve the established named presets while allowing orthogonal system
+    // preferences in a value snapshot; existing callers need no API migration.
+    #[allow(non_upper_case_globals)]
+    pub const Dark: Self = Self {
+        base: BaseAppearance::Dark,
+        motion: Motion::Full,
+    };
+
+    // Keep the same spelling as the established Dark preset above.
+    #[allow(non_upper_case_globals)]
+    pub const Light: Self = Self {
+        base: BaseAppearance::Light,
+        motion: Motion::Full,
+    };
+
+    /// Override decorative motion without changing colors or layout metrics.
+    pub fn with_motion(mut self, motion: Motion) -> Self {
+        self.motion = motion;
+        self
+    }
+
     fn palette(self) -> &'static ThemePalette {
-        match self {
-            Appearance::Dark => dark_palette(),
-            Appearance::Light => light_palette(),
+        match self.base {
+            BaseAppearance::Dark => dark_palette(),
+            BaseAppearance::Light => light_palette(),
         }
     }
 
@@ -605,7 +634,9 @@ impl Appearance {
     pub fn toggle_style(self) -> ToggleStyle {
         let palette = self.palette();
         ToggleStyle {
-            animation_duration: Duration::from_millis(140),
+            // Milliseconds for the ordinary switch slide; reduced motion snaps
+            // to the same state and therefore creates no animation frame demand.
+            animation_duration: self.motion.duration(Duration::from_millis(140)),
             font_size: FONT_SIZE_CONTROL,
             font_families: FONT_FAMILIES,
             label_gap: 12.0,

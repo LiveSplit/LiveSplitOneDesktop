@@ -19,6 +19,7 @@ use livesplit_core::{
 use livesplit_gui::{
     Application, FontContext, FrameRequest, PopupCommandQueue, WakeHandle, WindowPresentation,
     skia_safe::{FontMgr, surfaces},
+    theme::Motion,
     widgets::RenderState,
 };
 use std::sync::{
@@ -110,6 +111,17 @@ fn stopped_timer_sleeps_and_external_commands_restart_and_stop_animation() {
 
     drop(sink.reset(Some(false)));
     assert!(app.take_global_redraw_request());
+    assert_eq!(paint(&mut app), FrameRequest::default());
+}
+
+#[test]
+fn reduced_control_motion_keeps_running_timer_updates_and_stopped_idle_behavior() {
+    let (mut app, sink) = application();
+    app.on_motion_changed(Motion::Reduced);
+    assert_eq!(paint(&mut app), FrameRequest::default());
+    drop(sink.start());
+    assert!(paint(&mut app).animation);
+    drop(sink.pause());
     assert_eq!(paint(&mut app), FrameRequest::default());
 }
 

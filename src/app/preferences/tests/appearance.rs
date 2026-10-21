@@ -5,7 +5,35 @@
 //! restoration, independent readers and unchanged redraw admission under overrides.
 
 use crate::app::preferences::tests::*;
-use livesplit_gui::theme::Appearance;
+use livesplit_gui::theme::{Appearance, Motion};
+
+#[test]
+fn motion_survives_theme_previews_and_restoration_without_crossing_owners() {
+    let mut first = application(Config::default());
+    let other = application(Config::default());
+    let retained = first.ui_state.appearance.reader();
+    let other = other.ui_state.appearance.reader();
+    first.on_motion_changed(Motion::Reduced);
+    assert!(first.take_global_redraw_request());
+    assert!(retained.get().toggle_style().animation_duration.is_zero());
+    assert!(!other.get().toggle_style().animation_duration.is_zero());
+    first.on_motion_changed(Motion::Reduced);
+    assert!(!first.take_global_redraw_request());
+
+    for theme in [
+        ThemePreference::Light,
+        ThemePreference::Dark,
+        ThemePreference::Automatic,
+    ] {
+        first.preview_ui_preferences(None, theme);
+        assert!(retained.get().toggle_style().animation_duration.is_zero());
+        first.restore_ui_preferences_from_config();
+        assert!(retained.get().toggle_style().animation_duration.is_zero());
+    }
+
+    first.on_motion_changed(Motion::Full);
+    assert!(!retained.get().toggle_style().animation_duration.is_zero());
+}
 
 #[test]
 fn appearance_readers_follow_previews_observations_and_saved_restoration() {
