@@ -4,11 +4,7 @@
 //! AppKit has no adopted public query here. Preserve the existing values rather
 //! than reading undocumented preferences. This module owns no native observer.
 
-use crate::{
-    ClickSettings,
-    platform::preferences::CaretBlink,
-    theme::{Contrast, Motion},
-};
+use crate::{ClickSettings, platform::preferences::CaretBlink, theme::Motion};
 use std::time::Duration;
 
 // Milliseconds of visible/hidden time, preserving the established portable UI.
@@ -16,6 +12,8 @@ const CARET_VISIBLE_MS: u32 = 600;
 const CARET_HIDDEN_MS: u32 = 500;
 // Preserve the established help delay until this backend adopts a native source.
 pub(crate) const DEFAULT_TOOLTIP_DELAY: Duration = Duration::from_millis(450);
+// Preserve established control motion where a native source is unavailable.
+pub(crate) const DEFAULT_MOTION: Motion = Motion::Full;
 
 // Preserve the established text-selection thresholds until a native source is
 // adopted for this backend. Distance is a logical-pixel radius, not a Windows
@@ -45,18 +43,6 @@ pub(crate) fn tooltip_delay() -> Option<Duration> {
     Some(DEFAULT_TOOLTIP_DELAY)
 }
 
-pub(crate) fn motion() -> Option<Motion> {
-    // Preserve existing behavior until this backend adopts a supported native
-    // preference source. Shared controls must not guess another OS's policy.
-    Some(Motion::Full)
-}
-
-pub(crate) fn contrast() -> Option<Contrast> {
-    // A native increased-contrast preference need not force Windows-style color
-    // pairs. Keep the portable palette until that backend adopts its own policy.
-    Some(Contrast::Standard)
-}
-
 pub(crate) fn caret_blink() -> Option<CaretBlink> {
     Some(
         CaretBlink::from_millis(CARET_VISIBLE_MS, CARET_HIDDEN_MS)
@@ -64,8 +50,10 @@ pub(crate) fn caret_blink() -> Option<CaretBlink> {
     )
 }
 
+#[cfg(not(target_os = "linux"))]
 mod observer;
 
+#[cfg(not(target_os = "linux"))]
 pub(crate) use observer::Changes;
 pub(crate) struct WindowObserver;
 

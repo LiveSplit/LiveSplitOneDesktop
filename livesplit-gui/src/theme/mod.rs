@@ -309,13 +309,24 @@ impl Appearance {
         self
     }
 
-    /// Whether foreground/background pairs must come from a forced palette.
+    /// Whether controls need opaque, matched high-contrast color roles.
     pub fn has_high_contrast(self) -> bool {
-        matches!(self.contrast, Contrast::Forced(_))
+        self.contrast != Contrast::Standard
+    }
+
+    fn contrast_colors(self) -> Option<ContrastColors> {
+        match self.contrast {
+            Contrast::Standard => None,
+            Contrast::Increased => Some(match self.base {
+                BaseAppearance::Dark => contrast::INCREASED_DARK,
+                BaseAppearance::Light => contrast::INCREASED_LIGHT,
+            }),
+            Contrast::Forced(colors) => Some(colors),
+        }
     }
 
     fn palette(self) -> ThemePalette {
-        if let Contrast::Forced(colors) = self.contrast {
+        if let Some(colors) = self.contrast_colors() {
             return colors.palette();
         }
 
@@ -552,10 +563,9 @@ impl Appearance {
     }
 
     pub fn button_style(self) -> ButtonStyle {
-        let text = match self.contrast {
-            Contrast::Standard => self.text_color(),
-            Contrast::Forced(colors) => colors.button_text,
-        };
+        let text = self
+            .contrast_colors()
+            .map_or_else(|| self.text_color(), |colors| colors.button_text);
         ButtonStyle {
             font_size: FONT_SIZE_CONTROL,
             padding_x: COMPACT_CONTROL_PADDING_X,

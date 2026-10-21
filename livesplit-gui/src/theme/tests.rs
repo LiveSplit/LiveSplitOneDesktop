@@ -7,6 +7,58 @@
 use crate::{theme::*, widgets::ButtonVisualState};
 
 #[test]
+fn increased_contrast_respects_theme_polarity_and_strengthens_readable_pairs() {
+    fn luminance(color: Color) -> f64 {
+        let linear = |channel: u8| {
+            let value = f64::from(channel) / 255.0;
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
+    }
+
+    // WCAG relative luminance is an independent oracle for the application's
+    // increased-contrast presets, never a restriction on user-selected OS colors.
+    let ratio = |first, second| {
+        let first = luminance(first);
+        let second = luminance(second);
+        (first.max(second) + 0.05) / (first.min(second) + 0.05)
+    };
+    for (base, canvas, text) in [
+        (Appearance::Dark, Color::BLACK, Color::WHITE),
+        (Appearance::Light, Color::WHITE, Color::BLACK),
+    ] {
+        let increased = base.with_contrast(Contrast::Increased);
+        assert_eq!(increased.panel_background_color(), canvas);
+        assert_eq!(increased.text_color(), text);
+        assert!(increased.has_high_contrast());
+        let input = increased.text_input_style(FONT_SIZE_TEXT_BOX);
+        let button = increased.button_style();
+        for (foreground, background) in [
+            (input.colors.text, input.colors.fill),
+            (input.colors.selected_text.unwrap(), input.colors.selection),
+            (button.colors.text, button.colors.fill_top),
+            (button.colors.hover_text, button.colors.hover_fill_top),
+            (button.colors.pressed_text, button.colors.pressed_fill_top),
+            (increased.link_text_color(), canvas),
+        ] {
+            assert!(ratio(foreground, background) >= 7.0);
+            assert_eq!(foreground.a(), u8::MAX);
+            assert_eq!(background.a(), u8::MAX);
+        }
+        assert!(ratio(button.colors.disabled_text, button.colors.disabled_fill_top) >= 4.5);
+        assert_eq!(
+            input.padding_x,
+            base.text_input_style(FONT_SIZE_TEXT_BOX).padding_x
+        );
+        assert_eq!(increased.with_contrast(Contrast::Standard), base);
+    }
+}
+
+#[test]
 fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
     // Distinct roles catch accidental Light/Dark guesses and foreground reuse
     // against a different system background, including user-customized themes.

@@ -1,7 +1,8 @@
 //! Explicit contrast-color roles for application chrome, independent of the OS.
 //!
-//! Backends supply a user-selected palette; this module maps it into style data
-//! without guessing a light/dark choice. Document colors, color swatches and
+//! Backends request increased contrast or supply a user-selected palette. This
+//! module maps those roles into styles while preserving the selected light/dark
+//! polarity unless system colors force it. Document colors, color swatches and
 //! timer layout rendering are outside this contract and must retain their values.
 
 use crate::theme::ThemePalette;
@@ -12,8 +13,37 @@ use skia_safe::Color;
 pub enum Contrast {
     #[default]
     Standard,
+    /// Strengthen the application's selected theme without forcing system colors.
+    Increased,
     Forced(ContrastColors),
 }
+
+// Increased contrast keeps the selected light/dark polarity. These opaque roles
+// give enabled text, links and selections at least 7:1 contrast. Disabled gray
+// retains at least 4.5:1 on either canvas without looking like an enabled action.
+// The brighter/darker blue highlights also distinguish selected rows from their
+// canvas; neither palette changes metrics or document-authored colors.
+pub(crate) const INCREASED_DARK: ContrastColors = ContrastColors {
+    canvas: Color::BLACK,
+    text: Color::WHITE,
+    button: Color::BLACK,
+    button_text: Color::WHITE,
+    highlight: Color::from_rgb(117, 172, 255),
+    highlight_text: Color::BLACK,
+    disabled_text: Color::from_rgb(118, 118, 118),
+    link: Color::from_rgb(117, 172, 255),
+};
+
+pub(crate) const INCREASED_LIGHT: ContrastColors = ContrastColors {
+    canvas: Color::WHITE,
+    text: Color::BLACK,
+    button: Color::WHITE,
+    button_text: Color::BLACK,
+    highlight: Color::from_rgb(0, 56, 153),
+    highlight_text: Color::WHITE,
+    disabled_text: Color::from_rgb(118, 118, 118),
+    link: Color::from_rgb(0, 56, 153),
+};
 
 /// Matched foreground/background roles from the user's contrast theme.
 /// Preserve these pairs: arbitrary foregrounds need not contrast with another

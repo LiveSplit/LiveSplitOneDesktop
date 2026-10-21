@@ -245,7 +245,8 @@ pub fn run_application<A: Application + 'static>(
         app.hardware_acceleration(),
         wake.clone(),
     );
-    let preferences = PreferencesMonitor::new(wake.clone());
+    let mut preferences = PreferencesMonitor::new(wake.clone());
+    preferences.start(background.executor(wake.clone()));
 
     // Portable startup has no scheduler worker, so keep the returned wake guard
     // alive for this whole scope. On Windows the worker owns the wake instead.

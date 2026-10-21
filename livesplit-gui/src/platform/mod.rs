@@ -5,6 +5,8 @@
 //! and shared geometry. Callers preserve each backend's UI-thread/teardown contracts.
 
 pub(crate) mod input;
+#[cfg(target_os = "linux")]
+pub(crate) mod linux;
 pub(crate) mod pacing;
 pub(crate) mod popup;
 mod popup_definition;
@@ -36,7 +38,9 @@ use portable::window as window_backend;
 #[cfg(target_os = "windows")]
 use windows::window as window_backend;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+use linux::preferences as preferences_backend;
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 use portable::preferences as preferences_backend;
 #[cfg(target_os = "windows")]
 use windows::preferences as preferences_backend;

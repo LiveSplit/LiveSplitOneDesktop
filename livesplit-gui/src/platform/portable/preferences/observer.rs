@@ -4,7 +4,12 @@
 //! resources or worker; callers retain the same observer lifetime contract used
 //! by native backends without starting polling or opening hidden windows.
 
-use crate::{platform::portable::preferences::WindowObserver, wake::WakeHandle};
+use crate::{
+    BackgroundExecutor,
+    platform::portable::preferences::{self, WindowObserver},
+    theme::{Contrast, Motion},
+    wake::WakeHandle,
+};
 use std::rc::Rc;
 use winit::window::Window;
 
@@ -13,6 +18,14 @@ pub(crate) struct Changes;
 impl Changes {
     pub(crate) fn new(_wake: WakeHandle) -> Self {
         Self
+    }
+
+    pub(crate) fn start(&mut self, _executor: BackgroundExecutor) {}
+
+    pub(crate) fn refresh(&mut self, _force: bool) {}
+
+    pub(crate) fn visual(&self) -> (Option<Motion>, Option<Contrast>) {
+        (Some(preferences::DEFAULT_MOTION), Some(Contrast::Standard))
     }
 
     pub(crate) fn take_changed(&self) -> bool {

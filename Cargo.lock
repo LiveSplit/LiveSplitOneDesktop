@@ -2245,6 +2245,7 @@ dependencies = [
  "accesskit_xplat",
  "arboard",
  "bytemuck",
+ "futures-lite",
  "livesplit-core",
  "skia-safe",
  "softbuffer",
@@ -2255,6 +2256,7 @@ dependencies = [
  "windows",
  "windows-sys 0.61.2",
  "winit",
+ "zbus",
 ]
 
 [[package]]
@@ -4383,7 +4385,9 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
+ "tracing",
  "windows-sys 0.61.2",
 ]
 
@@ -6032,6 +6036,7 @@ dependencies = [
  "rustix 1.1.5",
  "serde",
  "serde_repr",
+ "tokio",
  "tracing",
  "uds_windows",
  "uuid",

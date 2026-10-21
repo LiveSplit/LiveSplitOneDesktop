@@ -11,6 +11,40 @@ use livesplit_gui::{
 };
 
 #[test]
+fn increased_contrast_keeps_explicit_theme_previews_and_saved_restoration() {
+    let mut app = application(Config::default());
+    let retained = app.ui_state.appearance.reader();
+    app.on_contrast_changed(Contrast::Increased);
+    app.on_motion_changed(Motion::Reduced);
+
+    for (selection, expected) in [
+        (ThemePreference::Light, Color::WHITE),
+        (ThemePreference::Dark, Color::BLACK),
+    ] {
+        app.preview_ui_preferences(None, selection);
+        app.sync_system_theme(Some(Theme::Light));
+        assert_eq!(retained.get().panel_background_color(), expected);
+        assert!(retained.get().toggle_style().animation_duration.is_zero());
+        app.on_contrast_changed(Contrast::Standard);
+        assert_eq!(
+            retained.get(),
+            selection
+                .resolve(Some(Theme::Light))
+                .with_motion(Motion::Reduced)
+        );
+        app.on_contrast_changed(Contrast::Increased);
+    }
+
+    app.restore_ui_preferences_from_config();
+    assert_eq!(retained.get().panel_background_color(), Color::WHITE);
+    app.on_contrast_changed(Contrast::Standard);
+    assert_eq!(
+        retained.get(),
+        Appearance::Light.with_motion(Motion::Reduced)
+    );
+}
+
+#[test]
 fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() {
     let saved: Config = serde_yaml::from_str("general:\n  theme: light\n").unwrap();
     let mut app = application(saved);

@@ -9,7 +9,11 @@ mod observer;
 
 pub(crate) use contrast::read as contrast;
 
-use crate::{ClickSettings, diagnostics, platform::preferences::CaretBlink, theme::Motion};
+use crate::{
+    BackgroundExecutor, ClickSettings, diagnostics,
+    platform::preferences::CaretBlink,
+    theme::{Contrast, Motion},
+};
 pub(crate) use observer::{Changes, WindowObserver};
 use skia_safe::Rect;
 use std::{io, time::Duration};
@@ -28,6 +32,21 @@ use windows_sys::Win32::{
 // Keep the documented 500 ms default only for an unavailable/invalid first read.
 // https://learn.microsoft.com/windows/win32/controls/ttm-setdelaytime
 pub(crate) const DEFAULT_TOOLTIP_DELAY: Duration = Duration::from_millis(500);
+// A failed first observation must not enable motion against a user's preference.
+pub(crate) const DEFAULT_MOTION: Motion = Motion::Reduced;
+
+impl Changes {
+    pub(crate) fn start(&mut self, _executor: BackgroundExecutor) {
+        // Windows subscriptions use existing UI-thread windows, not a worker.
+    }
+
+    pub(crate) fn refresh(&mut self, _force: bool) {}
+
+    pub(crate) fn visual(&self) -> (Option<Motion>, Option<Contrast>) {
+        (motion(), contrast())
+    }
+}
+
 // GetDoubleClickTime documents this maximum in milliseconds.
 const MAX_DOUBLE_CLICK_INTERVAL_MS: u32 = 5000;
 // Four physical pixels is the conventional Windows repeat rectangle used only
