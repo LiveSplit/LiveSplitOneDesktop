@@ -1,6 +1,7 @@
-//! Portable native policy where Windows-specific facilities are not used.
+//! Shared fallback facilities reused by explicitly selected native backends.
 //!
-//! Presentation stays in the independent softbuffer backend. These modules own no
+//! Presentation stays in the independent softbuffer backend. OS-specific parenting
+//! and visibility barriers remain in their backends. These modules own no
 //! application state; callers retain UI-thread windows and their native lifetimes.
 
 pub(crate) mod frame_scheduler;

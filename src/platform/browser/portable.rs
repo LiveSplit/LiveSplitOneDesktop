@@ -1,17 +1,10 @@
-//! Non-Windows process-based browser launching for existing link callers.
+//! Shared process facility for platform-selected browser launch commands.
 //!
-//! Callers validate URLs and own error reporting. Launching uses one URL argument
-//! and leaves the child process detached; this module owns no window,
-//! process supervision or application state. macOS keeps its distinct opener.
+//! The caller owns URL validation, command selection and user-visible errors.
+//! One URL argument is passed unchanged; no shell or child supervision is added.
 
 use std::{io, process};
 
-pub fn open(url: &str) -> io::Result<()> {
-    let command = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-
+pub fn open_with(command: &str, url: &str) -> io::Result<()> {
     process::Command::new(command).arg(url).spawn().map(|_| ())
 }

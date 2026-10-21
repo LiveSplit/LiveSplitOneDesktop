@@ -4,4 +4,10 @@
 //! Rendering and window ownership remain in their existing backends; callers
 //! retain each subscription for its originating application's lifetime.
 
+pub(crate) mod popup;
 pub(crate) mod preferences;
+
+pub(crate) use crate::platform::{
+    portable::{frame_scheduler, window},
+    softbuffer as present,
+};

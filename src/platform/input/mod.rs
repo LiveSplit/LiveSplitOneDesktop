@@ -9,6 +9,10 @@ use livesplit_core::{HotkeySystem, event::CommandSink};
 use livesplit_gui::diagnostics;
 use std::sync::Mutex;
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(any(not(target_os = "windows"), test))]
 mod portable;
 #[cfg(any(target_os = "windows", test))]
@@ -17,7 +21,11 @@ mod windows;
 #[cfg(test)]
 mod tests;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+pub use linux::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+#[cfg(target_os = "macos")]
+pub use macos::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 pub use portable::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
 #[cfg(target_os = "windows")]
 pub use windows::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};

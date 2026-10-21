@@ -7,12 +7,20 @@
 
 use std::sync::OnceLock;
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(not(target_os = "windows"))]
 mod portable;
 #[cfg(target_os = "windows")]
 mod windows;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+use linux::load_decoded_rgba;
+#[cfg(target_os = "macos")]
+use macos::load_decoded_rgba;
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 use portable::load_decoded_rgba;
 #[cfg(target_os = "windows")]
 use windows::load_decoded_rgba;
