@@ -51,7 +51,7 @@ impl AppBootstrap {
             ui_state,
             timer,
             shared_layout: SharedLayout::new(layout, window_size),
-            main_window_command_blocker: MainWindowCommandBlocker::default(),
+            hotkey_blocker: MainWindowCommandBlocker::default(),
             pending_main_window_commands: PendingMainWindowCommandQueue::default(),
         }
     }

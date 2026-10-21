@@ -20,7 +20,7 @@ use livesplit_gui::{Application, FontContext, PopupCommandQueue, skia_safe::Font
 use std::path::PathBuf;
 
 #[track_caller]
-fn bootstrap(lang: Lang, config_recovery_path: Option<PathBuf>) -> AppBootstrap {
+pub fn bootstrap(lang: Lang, config_recovery_path: Option<PathBuf>) -> AppBootstrap {
     let config = SharedConfig::default();
     let ui_state =
         config.read(|config| AppUiState::from_config(config, AutomaticLanguage::new(move || lang)));
@@ -33,7 +33,7 @@ fn bootstrap(lang: Lang, config_recovery_path: Option<PathBuf>) -> AppBootstrap 
         config_recovery_path,
         ui_state,
         timer: Timer::new(default_run(lang)).unwrap(),
-        main_window_command_blocker: MainWindowCommandBlocker::default(),
+        hotkey_blocker: MainWindowCommandBlocker::default(),
         pending_main_window_commands: PendingMainWindowCommandQueue::default(),
     }
 }
@@ -83,10 +83,10 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
         );
 
         app.close_window(warning);
-        assert!(app.main_window_command_blocker.is_blocked());
+        assert!(app.hotkey_blocker.is_blocked());
         let hotkey_warning = *app.dialogs.keys().next().unwrap();
         app.close_window(hotkey_warning);
-        assert!(!app.main_window_command_blocker.is_blocked());
+        assert!(!app.hotkey_blocker.is_blocked());
         assert_eq!(app.windows().len(), 1);
         let commands = commands.unwrap();
         drop(commands.split_or_start());
@@ -118,7 +118,7 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         assert_eq!(app.dialogs.len(), 1);
         let warning = *app.dialogs.keys().next().unwrap();
         assert_eq!(app.window_owner[&warning], MAIN_WINDOW_KEY);
-        assert!(app.main_window_command_blocker.is_blocked());
+        assert!(app.hotkey_blocker.is_blocked());
         let dialog = app.dialogs.get_mut(&warning).unwrap();
         assert_eq!(
             dialog.definition(None).attributes.title,
@@ -141,7 +141,7 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
 
         app.close_window(warning);
         assert!(app.has_window(MAIN_WINDOW_KEY));
-        assert!(!app.main_window_command_blocker.is_blocked());
+        assert!(!app.hotkey_blocker.is_blocked());
         let main = app.main_window.as_mut().unwrap();
         main.set_focus_state(false);
         main.set_focus_state(true);

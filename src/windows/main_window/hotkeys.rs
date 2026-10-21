@@ -2,7 +2,9 @@
 //! Timer workflow decisions and native event dispatch stay outside this module.
 //! Callers update focus and modifiers on the UI thread; Windows retains its local
 //! focused shortcuts/global registration switch through platform/input, while
-//! other targets use a no-op focus switch and focused-key lookup.
+//! other targets use a no-op focus switch and focused-key lookup. Auxiliary
+//! windows suspend both registration and local dispatch, independently of commands
+//! supplied by auto splitters or explicit controls.
 
 use crate::{
     config::Config,
@@ -20,14 +22,45 @@ impl MainWindow {
         // Borrow fields separately: the backend commits focus before this
         // callback performs the existing native registration operation.
         let system = &self.hotkey_system;
+        let suspended = self.hotkey_blocker.is_blocked();
         self.hotkey_focus.set_focus(focused, |mode| {
             if let Some(system) = system {
-                apply_global_hotkey_mode(system, mode);
+                apply_global_hotkey_mode(system, mode.unless_suspended(suspended));
             }
         });
     }
 
+    /// Match auxiliary-window/topmost suspension. Registration is changed only
+    /// on transitions, while the producer gate also catches in-flight callbacks
+    /// if unregistering fails or a callback was queued before suspension.
+    pub fn set_hotkeys_suspended(&mut self, suspended: bool) {
+        if self.hotkey_blocker.is_blocked() == suspended {
+            return;
+        }
+
+        self.hotkey_blocker.set_blocked(suspended);
+        self.refresh_hotkey_registration();
+    }
+
+    fn refresh_hotkey_registration(&self) {
+        if let Some(system) = &self.hotkey_system {
+            apply_global_hotkey_mode(
+                system,
+                self.hotkey_focus
+                    .global_mode()
+                    .unless_suspended(self.hotkey_blocker.is_blocked()),
+            );
+        }
+    }
+
     fn focused_hotkey(&self, event: &KeyEvent) -> Option<Hotkey> {
+        // Inactive global hooks normally enable the Windows local fallback.
+        // Auxiliary-window suspension must disable that fallback too, including
+        // when the timer regains focus while an editor is still open.
+        if self.hotkey_blocker.is_blocked() {
+            return None;
+        }
+
         input::focused_hotkey(
             || {
                 self.hotkey_system
@@ -57,23 +90,23 @@ impl MainWindow {
         );
 
         if config.split == Some(hotkey) {
-            drop(self.command_sink.split_or_start());
+            drop(self.hotkey_sink.split_or_start());
         } else if config.reset == Some(hotkey) {
-            drop(self.command_sink.reset(None));
+            drop(self.hotkey_sink.reset(None));
         } else if config.undo == Some(hotkey) {
-            drop(self.command_sink.undo_split());
+            drop(self.hotkey_sink.undo_split());
         } else if config.skip == Some(hotkey) {
-            drop(self.command_sink.skip_split());
+            drop(self.hotkey_sink.skip_split());
         } else if config.pause == Some(hotkey) {
-            drop(self.command_sink.toggle_pause_or_start());
+            drop(self.hotkey_sink.toggle_pause_or_start());
         } else if config.undo_all_pauses == Some(hotkey) {
-            drop(self.command_sink.undo_all_pauses());
+            drop(self.hotkey_sink.undo_all_pauses());
         } else if config.previous_comparison == Some(hotkey) {
-            drop(self.command_sink.switch_to_previous_comparison());
+            drop(self.hotkey_sink.switch_to_previous_comparison());
         } else if config.next_comparison == Some(hotkey) {
-            drop(self.command_sink.switch_to_next_comparison());
+            drop(self.hotkey_sink.switch_to_next_comparison());
         } else if config.toggle_timing_method == Some(hotkey) {
-            drop(self.command_sink.toggle_timing_method());
+            drop(self.hotkey_sink.toggle_timing_method());
         } else {
             return Update::none();
         }
@@ -90,21 +123,20 @@ impl MainWindow {
                 .lock()
                 .expect("hotkey system lock should not be poisoned")
                 .set_config(config)
-                .map_err(|error| error.to_string())
+                .map_err(|error| error.to_string())?;
         } else {
             // An explicit Settings apply is a useful retry point (unlike every
             // frame or focus event). Failure leaves the timer and Settings open,
             // using the existing owned error dialog without saving bad bindings.
-            let system = HotkeySystem::with_config(self.command_sink.clone(), config)
+            let system = HotkeySystem::with_config(self.hotkey_sink.clone(), config)
                 .map_err(|error| error.to_string())?;
-            let system = self.hotkey_system.insert(Arc::new(Mutex::new(system)));
-            // Recreating the facility must not manufacture a timer-focus event.
-            // In particular, applying from Settings must leave Windows global
-            // hooks active when the timer's last observed focus was elsewhere.
-            self.hotkey_focus
-                .reapply(|mode| apply_global_hotkey_mode(system, mode));
-            Ok(())
+            self.hotkey_system = Some(Arc::new(Mutex::new(system)));
         }
+
+        // Configuration changes and retries must preserve suspension while
+        // Settings remains open. Closing it restores the recorded focus policy.
+        self.refresh_hotkey_registration();
+        Ok(())
     }
 
     pub fn hotkey_display_resolver(&self) -> HotkeyDisplayResolver {

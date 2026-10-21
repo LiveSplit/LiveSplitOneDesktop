@@ -20,16 +20,15 @@ impl HotkeyFocus {
     /// Preserve one registration request per event, including repeated focus.
     pub fn set_focus(&mut self, focused: bool, change: impl FnOnce(GlobalHotkeyMode)) {
         self.focused = focused;
-        self.reapply(change);
+        change(self.global_mode());
     }
 
-    /// Apply the recorded timer focus to a newly initialized hotkey facility.
-    /// A Settings retry is not a focus event: Settings may still own focus when
-    /// the user switches directly to another application after applying it.
-    pub fn reapply(&self, change: impl FnOnce(GlobalHotkeyMode)) {
-        change(GlobalHotkeyMode {
+    /// Restore from recorded focus after a suspension or facility retry; neither
+    /// operation manufactures a focus event while Settings owns focus.
+    pub fn global_mode(&self) -> GlobalHotkeyMode {
+        GlobalHotkeyMode {
             active: !self.focused,
-        });
+        }
     }
 
     /// Arm only for an opened menu while focused; never clear prior suppression.

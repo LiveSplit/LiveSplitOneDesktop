@@ -24,7 +24,10 @@ use livesplit_gui::{
     GuiResult, PopupCommandQueue, WindowKey, diagnostics, run_application,
     text_input::TextInputContextMenuLabelsHandle, theme::LiveAppearance, winit::window::Theme,
 };
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+};
 
 mod bootstrap;
 mod callbacks;
@@ -36,6 +39,8 @@ mod window_dispatch;
 mod window_lifecycle;
 mod workflow;
 
+#[cfg(test)]
+mod input_tests;
 #[cfg(test)]
 mod tests;
 
@@ -82,7 +87,7 @@ struct AppBootstrap {
     ui_state: AppUiState,
     timer: Timer,
     shared_layout: SharedLayout,
-    main_window_command_blocker: MainWindowCommandBlocker,
+    hotkey_blocker: MainWindowCommandBlocker,
     pending_main_window_commands: PendingMainWindowCommandQueue,
 }
 
@@ -91,7 +96,7 @@ struct LiveSplitOne {
     config: SharedConfig,
     ui_state: AppUiState,
     shared_layout: SharedLayout,
-    main_window_command_blocker: MainWindowCommandBlocker,
+    hotkey_blocker: MainWindowCommandBlocker,
     pending_main_window_commands: PendingMainWindowCommandQueue,
     window_owner: HashMap<WindowKey, WindowKey>,
     owned_windows: HashMap<WindowKey, Vec<WindowKey>>,
@@ -101,6 +106,9 @@ struct LiveSplitOne {
     settings_window: Option<SettingsWindow>,
     about_window: Option<AboutWindow>,
     dialogs: HashMap<WindowKey, Box<dyn window_dispatch::RoutedWindow>>,
+    // Only run-changing workflow questions conflict with another reset request.
+    // Editor dialogs and layout-only workflows do not gate auto splitters.
+    workflow_dialogs: HashSet<WindowKey>,
     // Stored only while a real question awaits its response. The prompt owns
     // its replay position and token; dropping it cancels future cleaning work.
     sum_of_best_cleaning: Option<CleaningPrompt>,
@@ -128,7 +136,7 @@ impl LiveSplitOne {
             bootstrap.shared_layout.clone(),
             bootstrap.timer,
             bootstrap.config.clone(),
-            bootstrap.main_window_command_blocker.clone(),
+            bootstrap.hotkey_blocker.clone(),
             bootstrap.pending_main_window_commands.clone(),
             preparation,
             MainWindowLanguageInputs {
@@ -144,7 +152,7 @@ impl LiveSplitOne {
             config: bootstrap.config.clone(),
             ui_state: bootstrap.ui_state,
             shared_layout: bootstrap.shared_layout.clone(),
-            main_window_command_blocker: bootstrap.main_window_command_blocker.clone(),
+            hotkey_blocker: bootstrap.hotkey_blocker.clone(),
             pending_main_window_commands: bootstrap.pending_main_window_commands.clone(),
             window_owner: HashMap::new(),
             owned_windows: HashMap::new(),
@@ -154,6 +162,7 @@ impl LiveSplitOne {
             settings_window: None,
             about_window: None,
             dialogs: HashMap::new(),
+            workflow_dialogs: HashSet::new(),
             sum_of_best_cleaning: None,
             global_redraw_requested: false,
             next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,

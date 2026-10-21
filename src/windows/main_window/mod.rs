@@ -1,7 +1,7 @@
 //! Owns MainWindow's storage, construction and startup dependency wiring.
 //! Menus, file workflows, timer actions, hotkeys, geometry and native callbacks
 //! live in private implementation modules. Callers keep the window on the UI
-//! thread and supply live/automatic language inputs plus the shared command gate/queue;
+//! thread and supply live/automatic language inputs plus the hotkey gate and command queue;
 //! field order determines implicit resource teardown.
 
 use crate::{
@@ -62,6 +62,8 @@ pub struct MainWindow {
     layout_state: LayoutState,
     timer: SharedTimer,
     command_sink: MainWindowCommandSink,
+    hotkey_sink: MainWindowCommandSink,
+    hotkey_blocker: MainWindowCommandBlocker,
     auto_splitting_runtime: Arc<auto_splitting::Runtime<MainWindowCommandSink>>,
     auto_splitter_path: Option<PathBuf>,
     // Native registration is optional: unavailable hooks must never prevent the
@@ -104,7 +106,7 @@ impl MainWindow {
         shared_layout: SharedLayout,
         timer: Timer,
         config: SharedConfig,
-        command_blocker: MainWindowCommandBlocker,
+        hotkey_blocker: MainWindowCommandBlocker,
         pending_commands: PendingMainWindowCommandQueue,
         preparation: PreparationGate,
         languages: MainWindowLanguageInputs,
@@ -115,15 +117,19 @@ impl MainWindow {
         ) -> hotkey::Result<HotkeySystem<MainWindowCommandSink>>,
     ) -> (Self, Option<hotkey::Error>) {
         let timer = Arc::new(RwLock::new(timer));
-        let command_sink =
-            MainWindowCommandSink::new(timer.clone(), pending_commands, command_blocker);
+        let command_sink = MainWindowCommandSink::new(
+            timer.clone(),
+            pending_commands,
+            MainWindowCommandBlocker::default(),
+        );
+        let hotkey_sink = command_sink.with_hotkey_blocker(hotkey_blocker.clone());
         // The main window already owns the live timer and the command sink that
         // routes timer mutations through the app's normal workflows. Keeping
         // the auto splitter runtime here lets it drive the exact same command
         // path as hotkeys and menus, including reset interception.
         let auto_splitting_runtime = Arc::new(auto_splitting::Runtime::new());
         let (hotkey_system, hotkey_error) =
-            match config.read(|config| initialize_hotkeys(config, command_sink.clone())) {
+            match config.read(|config| initialize_hotkeys(config, hotkey_sink.clone())) {
                 Ok(system) => (Some(Arc::new(Mutex::new(system))), None),
                 Err(error) => (None, Some(error)),
             };
@@ -139,6 +145,8 @@ impl MainWindow {
             layout_state: LayoutState::default(),
             timer,
             command_sink,
+            hotkey_sink,
+            hotkey_blocker,
             auto_splitting_runtime,
             auto_splitter_path: None,
             hotkey_system,

@@ -59,7 +59,7 @@ fn windows_hotkey_retry_restores_registration_without_changing_timer_focus() {
     let mut focus = windows::HotkeyFocus::new();
 
     // Startup failure may be retried before the timer ever receives focus.
-    focus.reapply(|mode| assert!(mode.active));
+    assert!(focus.global_mode().active);
 
     for focused in [true, false] {
         focus.set_focus(focused, |_| {});
@@ -67,12 +67,41 @@ fn windows_hotkey_retry_restores_registration_without_changing_timer_focus() {
         // Settings applies while the timer is unfocused. No later timer blur
         // is guaranteed if the user goes straight from Settings into a game.
         for _ in 0..2 {
-            focus.reapply(|mode| assert_eq!(mode.active, !focused));
+            assert_eq!(focus.global_mode().active, !focused);
         }
 
         let mut suppression = false;
         focus.context_menu_opened(true, &mut suppression);
         assert_eq!(suppression, focused);
+    }
+}
+
+#[test]
+fn auxiliary_suspension_disables_registration_on_both_backends_and_restores_their_policy() {
+    let mut windows_focus = windows::HotkeyFocus::new();
+    let portable_focus = portable::HotkeyFocus::new();
+
+    for focused in [false, true, false] {
+        windows_focus.set_focus(focused, |_| {});
+
+        // This mode is used on open/close transitions and Settings retries.
+        // Window focus cannot activate global hooks while suspension is set.
+        for suspended in [true, false, true] {
+            assert_eq!(
+                windows_focus
+                    .global_mode()
+                    .unless_suspended(suspended)
+                    .active,
+                !focused && !suspended,
+            );
+            assert_eq!(
+                portable_focus
+                    .global_mode()
+                    .unless_suspended(suspended)
+                    .active,
+                !suspended,
+            );
+        }
     }
 }
 
@@ -117,7 +146,7 @@ fn portable_policy_skips_registration_activation_and_resolution() {
             panic!("portable focus must not register hotkeys")
         });
 
-        focus.reapply(|_| panic!("portable retry must not change activation"));
+        assert!(focus.global_mode().active);
 
         for opened in [false, true] {
             for previous in [false, true] {

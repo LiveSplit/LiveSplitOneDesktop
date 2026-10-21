@@ -4,6 +4,8 @@
 //! workflows drain queued commands on the UI thread. Queue clones share one
 //! originating wake target, bound once after runtime startup. Publish commands
 //! and release the queue lock before notifying; workers never access UI state.
+//! Each producer carries its own admission gate. Suspending hotkeys must not gate
+//! auto splitters or menu controls. Candidate activation has an independent gate.
 
 use crate::the_run::TheRunIntegration;
 use livesplit_core::{
@@ -94,11 +96,30 @@ pub struct PendingMainWindowCommandQueue(Arc<PendingMainWindowCommands>);
 
 #[derive(Default)]
 struct PendingMainWindowCommands {
-    commands: Mutex<Vec<PendingMainWindowCommand>>,
+    commands: Mutex<Vec<QueuedCommand>>,
     // The queue exists before the event loop. Bind its target once rather than
     // redirecting late producers when another application starts. This cell is
     // instance-owned and never stores widget state or a background executor.
     wake: OnceLock<WakeHandle>,
+}
+
+struct QueuedCommand {
+    command: PendingMainWindowCommand,
+    blocker: Option<MainWindowCommandBlocker>,
+}
+
+impl QueuedCommand {
+    fn into_ready(self) -> Option<PendingMainWindowCommand> {
+        if self.blocker.is_some_and(|blocker| blocker.is_blocked()) {
+            if let PendingMainWindowCommand::Reset { completion, .. } = self.command {
+                completion.complete(Err(event::Error::Busy));
+            }
+
+            None
+        } else {
+            Some(self.command)
+        }
+    }
 }
 
 impl PendingMainWindowCommandQueue {
@@ -131,9 +152,18 @@ impl PendingMainWindowCommandQueue {
         }
     }
 
+    #[cfg(test)]
     pub fn push(&self, command: PendingMainWindowCommand) {
+        self.push_from(command, None);
+    }
+
+    fn push_from(
+        &self,
+        command: PendingMainWindowCommand,
+        blocker: Option<MainWindowCommandBlocker>,
+    ) {
         match self.0.commands.lock() {
-            Ok(mut commands) => commands.push(command),
+            Ok(mut commands) => commands.push(QueuedCommand { command, blocker }),
             Err(error) => diagnostics::report(format_args!(
                 "Failed to queue a main-window command: {error}"
             )),
@@ -144,16 +174,20 @@ impl PendingMainWindowCommandQueue {
         }
     }
 
-    pub fn drain(&self) -> Vec<PendingMainWindowCommand> {
-        match self.0.commands.lock() {
-            Ok(mut commands) => commands.drain(..).collect(),
+    /// Release the queue lock before checking each producer's admission or
+    /// completing a rejected reset. Iteration stays lazy: an earlier command
+    /// may open a dialog and suspend hotkeys before the next one is delivered.
+    pub fn drain(&self) -> impl Iterator<Item = PendingMainWindowCommand> + use<> {
+        let commands = match self.0.commands.lock() {
+            Ok(mut commands) => commands.drain(..).collect::<Vec<_>>(),
             Err(error) => {
                 diagnostics::report(format_args!(
                     "Failed to drain main-window commands: {error}"
                 ));
                 Vec::new()
             }
-        }
+        };
+        commands.into_iter().filter_map(QueuedCommand::into_ready)
     }
 }
 
@@ -188,8 +222,17 @@ impl MainWindowCommandSink {
         &self.the_run
     }
 
+    /// Share timer, queue and integration state while applying an independent
+    /// producer gate. The hotkey facility gets this clone; auto splitters retain
+    /// the original sink so editing preferences cannot stop their time updates.
+    pub fn with_hotkey_blocker(&self, blocker: MainWindowCommandBlocker) -> Self {
+        let mut sink = self.clone();
+        sink.command_blocker = blocker;
+        sink
+    }
+
     /// A separately gated sink for a candidate runtime. Its lifetime is
-    /// independent of dialog blocking: closing an editor must not inadvertently
+    /// independent of producer blocking: closing an editor must not inadvertently
     /// enable a module whose background compilation was cancelled.
     pub fn deferred(&self) -> (Self, MainWindowCommandBlocker) {
         let blocker = MainWindowCommandBlocker::default();
@@ -219,6 +262,13 @@ impl MainWindowCommandSink {
             Err(event::Error::Busy)
         } else {
             let mut timer = self.timer.write().unwrap();
+            // A hotkey callback may already be waiting for the timer when its
+            // registrations are disabled. Recheck that producer's gate after
+            // waiting; the auto-splitter sink has no hotkey suspension gate.
+            if self.is_blocked() {
+                return ready(Err(event::Error::Busy));
+            }
+
             let result = action(&mut timer);
 
             if let Ok(event) = result {
@@ -238,7 +288,8 @@ impl MainWindowCommandSink {
         let result = if self.is_blocked() {
             Err(event::Error::Busy)
         } else {
-            self.pending_commands.push(command);
+            self.pending_commands
+                .push_from(command, Some(self.command_blocker.clone()));
             Ok(event)
         };
 
@@ -267,10 +318,13 @@ impl CommandSink for MainWindowCommandSink {
         } else {
             // Reset has to go back through the app workflow so dialogs such as
             // "Update Times?" can run before the timer is actually modified.
-            self.pending_commands.push(PendingMainWindowCommand::Reset {
-                save_attempt,
-                completion: completion.clone(),
-            });
+            self.pending_commands.push_from(
+                PendingMainWindowCommand::Reset {
+                    save_attempt,
+                    completion: completion.clone(),
+                },
+                Some(self.command_blocker.clone()),
+            );
         }
         completion
     }

@@ -11,10 +11,10 @@ use std::{
     thread,
 };
 
+#[track_caller]
 fn comparisons(queue: &PendingMainWindowCommandQueue) -> Vec<String> {
     queue
         .drain()
-        .into_iter()
         .map(|command| match command {
             PendingMainWindowCommand::SetComparison(value) => value,
             _ => panic!("the fixture only queues comparison values"),
@@ -56,7 +56,7 @@ fn startup_commands_are_delivered_in_order_after_binding() {
 
     queue.bind_wake(wake);
     assert_eq!(observed.try_recv().unwrap(), ["first", "second"]);
-    assert!(queue.drain().is_empty());
+    assert!(queue.drain().next().is_none());
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn published_commands_wake_after_releasing_the_queue_lock() {
 
     queue.push(PendingMainWindowCommand::SetComparison("published".into()));
     assert_eq!(observed.try_recv().unwrap(), ["published"]);
-    assert!(queue.drain().is_empty());
+    assert!(queue.drain().next().is_none());
 }
 
 #[test]
@@ -168,7 +168,7 @@ fn dropped_command_futures_still_publish_and_wake() {
     drop(sink.switch_to_next_comparison());
     assert_eq!(notifications.load(Ordering::Relaxed), 1);
     assert!(matches!(
-        queue.drain().as_slice(),
+        queue.drain().collect::<Vec<_>>().as_slice(),
         [PendingMainWindowCommand::NextComparison]
     ));
 }

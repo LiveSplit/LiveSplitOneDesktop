@@ -15,6 +15,7 @@ fn inspect(mut step: WorkflowStep, state: MainWindowDialogState) -> WorkflowStep
     }
 }
 
+#[track_caller]
 fn question(step: WorkflowStep, state: MainWindowDialogState) -> WorkflowQuestion {
     let WorkflowStep::Question(question) = inspect(step, state) else {
         panic!("this workflow must ask before applying effects");
@@ -22,6 +23,7 @@ fn question(step: WorkflowStep, state: MainWindowDialogState) -> WorkflowQuestio
     question
 }
 
+#[track_caller]
 fn save(step: WorkflowStep, target: SaveTarget) -> WorkflowSave {
     let WorkflowStep::Save(save) = step else {
         panic!("the affirmative save response must issue a save effect");
@@ -37,6 +39,36 @@ fn dirty() -> MainWindowDialogState {
         splits_modified: true,
         layout_modified: true,
     }
+}
+
+#[test]
+fn only_run_changing_questions_conflict_with_another_reset() {
+    for (workflow, conflict) in [
+        (MainWindowWorkflow::Reset, true),
+        (MainWindowWorkflow::NewSplits, true),
+        (MainWindowWorkflow::OpenSplits, true),
+        (MainWindowWorkflow::Exit, true),
+        (MainWindowWorkflow::NewLayout, false),
+        (MainWindowWorkflow::OpenLayout, false),
+    ] {
+        assert_eq!(
+            question(workflow.begin(None, dirty()), dirty()).conflicts_with_reset(),
+            conflict
+        );
+    }
+
+    // Saving a layout on Exit is still part of the run-changing workflow.
+    // The same question for New/Open Layout can safely coexist with a reset.
+    let layout_only_dirty = MainWindowDialogState {
+        layout_modified: true,
+        ..Default::default()
+    };
+    let exit = question(
+        MainWindowWorkflow::Exit.begin(Some(false), layout_only_dirty),
+        layout_only_dirty,
+    );
+    assert!(matches!(exit, WorkflowQuestion::SaveLayout(_)));
+    assert!(exit.conflicts_with_reset());
 }
 
 #[test]

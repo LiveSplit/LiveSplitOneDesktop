@@ -18,7 +18,7 @@ use crate::{
     },
 };
 use livesplit_core::event;
-use livesplit_gui::widgets::Update;
+use livesplit_gui::{WindowKey, widgets::Update};
 
 impl LiveSplitOne {
     fn main_window_dialog_state(&self) -> MainWindowDialogState {
@@ -76,6 +76,7 @@ impl LiveSplitOne {
         question: WorkflowQuestion,
         completion: Option<ResetRequestCompletion>,
     ) {
+        let conflicts_with_reset = question.conflicts_with_reset();
         let (title, description) = match &question {
             WorkflowQuestion::UpdateTimes(_) => (
                 localization::Label::UpdateTimesQuestionTitle,
@@ -113,6 +114,7 @@ impl LiveSplitOne {
             DialogButtonConfig::new(label, command)
         })
         .collect();
+        let dialog = WindowKey::new(self.next_dialog_key);
         self.open_question_dialog(
             MAIN_WINDOW_KEY,
             QuestionDialogConfig {
@@ -123,6 +125,9 @@ impl LiveSplitOne {
                 cancel_button: Some(2),
             },
         );
+        if conflicts_with_reset && self.dialogs.contains_key(&dialog) {
+            self.workflow_dialogs.insert(dialog);
+        }
     }
 
     pub fn begin_main_window_workflow(&mut self, workflow: MainWindowWorkflow) {
@@ -138,6 +143,14 @@ impl LiveSplitOne {
         update_times: Option<bool>,
         completion: ResetRequestCompletion,
     ) {
+        // A second reset cannot safely bypass an outstanding decision about
+        // this run's best times or saves. Other dialogs are unrelated, and
+        // game-time/variable updates continue even while this question is open.
+        if !self.workflow_dialogs.is_empty() {
+            completion.complete(Err(event::Error::Busy));
+            return;
+        }
+
         let step = MainWindowWorkflow::Reset.begin(update_times, self.main_window_dialog_state());
         self.continue_main_window_workflow(MainWindowWorkflowResponse {
             step,

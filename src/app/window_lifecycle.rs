@@ -1,7 +1,7 @@
 //! Owns existing window lookup, logical ownership, close/teardown and widget dispatch.
 //! Command/workflow decisions and native framework callbacks remain elsewhere.
 //! UI-thread calls preserve recursion/removal order, idempotent close acknowledgment, modal
-//! blocking, topmost restoration and per-editor cleanup/publication behavior.
+//! hotkey suspension, topmost restoration and per-editor cleanup/publication behavior.
 
 use crate::{
     app::{LiveSplitOne, window_dispatch::RoutedWindow},
@@ -53,31 +53,30 @@ impl LiveSplitOne {
         }
     }
 
-    pub fn window_has_open_dialog(&self, key: WindowKey) -> bool {
-        self.owned_windows.get(&key).is_some_and(|children| {
-            children
-                .iter()
-                .any(|child| self.dialogs.contains_key(child))
-        })
-    }
-
     pub fn sync_main_window_dialog_state(&mut self) {
-        self.main_window_command_blocker
-            .set_blocked(self.window_has_open_dialog(MAIN_WINDOW_KEY));
-
-        // Centralize the effects of opening/closing auxiliary windows alongside
-        // modal hotkey blocking. Topmost has a wider scope: even non-modal
-        // editors should not be covered by the timer, but they should not stop
-        // timer commands. Recompute from all windows so nested dialogs or closing
-        // one of several editors cannot restore topmost prematurely.
-        let suspend_topmost = self.splits_editor.is_some()
+        // Use logical lifetimes rather than native focus: the timer can lose
+        // focus to either a game or an editor, and regaining it does not close
+        // that editor. Every auxiliary window and nested dialog participates;
+        // closing one must not enable hotkeys or topmost while another remains.
+        let auxiliary_open = self.splits_editor.is_some()
             || self.layout_editor.is_some()
             || self.settings_window.is_some()
             || self.about_window.is_some()
             || !self.dialogs.is_empty();
+        self.set_main_window_hotkeys_suspended(auxiliary_open);
 
         if let Some(window) = self.main_window.as_mut() {
-            window.set_always_on_top_suspended(suspend_topmost);
+            window.set_always_on_top_suspended(auxiliary_open);
+        }
+    }
+
+    /// Unregister hooks and suppress in-flight/local hotkey input together.
+    /// Non-hotkey command producers retain their independent admission policy.
+    pub fn set_main_window_hotkeys_suspended(&mut self, suspended: bool) {
+        if let Some(main) = &mut self.main_window {
+            main.set_hotkeys_suspended(suspended);
+        } else {
+            self.hotkey_blocker.set_blocked(suspended);
         }
     }
 
@@ -138,6 +137,7 @@ impl LiveSplitOne {
     // state. Recursive calls must not temporarily unblock hotkeys or restore
     // topmost while the owner and its remaining children are still closing.
     fn remove_window_tree(&mut self, key: WindowKey, apply_layout: bool) {
+        self.workflow_dialogs.remove(&key);
         let direct_owner = self.window_owner.get(&key).copied();
         let owned_windows = self.owned_windows.remove(&key).unwrap_or_default();
 

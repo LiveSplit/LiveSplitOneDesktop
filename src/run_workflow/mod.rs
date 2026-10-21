@@ -152,6 +152,18 @@ impl ConfirmedWorkflow {
 }
 
 impl WorkflowQuestion {
+    /// An independent reset would invalidate pending decisions about this run's
+    /// best times or saved contents. Layout-only workflows do not need that
+    /// protection and must not prevent an auto splitter from resetting the run.
+    pub fn conflicts_with_reset(&self) -> bool {
+        match self {
+            Self::UpdateTimes(workflow) => workflow.requires_reset(),
+            Self::SaveSplits(workflow) | Self::SaveLayout(workflow) => {
+                workflow.workflow.requires_reset()
+            }
+        }
+    }
+
     pub fn answer(self, answer: WorkflowAnswer) -> WorkflowStep {
         let requested = match answer {
             WorkflowAnswer::Yes => true,

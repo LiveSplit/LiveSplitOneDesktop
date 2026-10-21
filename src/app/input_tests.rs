@@ -1,0 +1,319 @@
+//! Windowless hotkey suspension and independent auto-splitter command delivery.
+//!
+//! Captured hotkey callbacks and real timer commands exercise ownership without
+//! native hooks, windows, preference I/O or network. Backend registration intent
+//! has separate platform tests. Only concurrent save/reset decisions reject a
+//! non-hotkey reset; ordinary editor/dialog lifetimes never gate other producers.
+
+use crate::{
+    app::{LiveSplitOne, tests::bootstrap},
+    auto_splitter_catalog::PreparationGate,
+    timer_command_sink::MainWindowCommandSink,
+    window_commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
+    windows::{
+        ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
+        SPLITS_EDITOR_WINDOW_KEY,
+    },
+};
+use livesplit_core::{
+    Lang, TimeSpan, TimerPhase, TimingMethod,
+    event::{self, CommandSink, TimerQuery},
+    hotkey,
+};
+use livesplit_gui::{Application, PopupCommandQueue, WindowKey, winit::window::WindowLevel};
+use std::{
+    future::Future,
+    pin::pin,
+    task::{Context, Poll, Waker},
+};
+
+const AUXILIARY_WINDOWS: [(AuxiliaryWindow, WindowKey); 4] = [
+    (AuxiliaryWindow::SplitsEditor, SPLITS_EDITOR_WINDOW_KEY),
+    (AuxiliaryWindow::LayoutEditor, LAYOUT_EDITOR_WINDOW_KEY),
+    (AuxiliaryWindow::Settings, SETTINGS_WINDOW_KEY),
+    (AuxiliaryWindow::About, ABOUT_WINDOW_KEY),
+];
+
+#[track_caller]
+fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink) {
+    let bootstrap = bootstrap(Lang::English, None);
+    let config = serde_yaml::from_str("general:\n  always-on-top: true\n").unwrap();
+    bootstrap.config.update(|stored| *stored = config);
+    let mut hotkeys = None;
+    let mut app = LiveSplitOne::new(
+        bootstrap,
+        PreparationGate::new(),
+        PopupCommandQueue::new().producer(),
+        |_, sink| {
+            hotkeys = Some(sink);
+            Err(hotkey::Error::AlreadyRegistered)
+        },
+    );
+    let warning = *app.dialogs.keys().next().unwrap();
+    app.close_window(warning);
+    let auto_splitter = app
+        .main_window
+        .as_ref()
+        .unwrap()
+        .auto_splitter_command_sink();
+    (app, hotkeys.unwrap(), auto_splitter)
+}
+
+#[track_caller]
+fn poll_result(future: impl Future<Output = event::Result>) -> Poll<event::Result> {
+    pin!(future).poll(&mut Context::from_waker(Waker::noop()))
+}
+
+#[track_caller]
+fn assert_busy(future: impl Future<Output = event::Result>) {
+    assert!(matches!(
+        poll_result(future),
+        Poll::Ready(Err(event::Error::Busy))
+    ));
+}
+
+#[track_caller]
+fn assert_ok(future: impl Future<Output = event::Result>) {
+    assert!(matches!(poll_result(future), Poll::Ready(Ok(_))));
+}
+
+#[track_caller]
+fn assert_hotkeys_suspended(app: &LiveSplitOne, hotkeys: &MainWindowCommandSink) {
+    assert!(app.hotkey_blocker.is_blocked());
+    assert_eq!(
+        app.windows()
+            .iter()
+            .find(|window| window.key == MAIN_WINDOW_KEY)
+            .unwrap()
+            .window_level,
+        WindowLevel::Normal,
+    );
+    assert_busy(hotkeys.split_or_start());
+    assert_busy(hotkeys.reset(None));
+    assert_busy(hotkeys.undo_split());
+    assert_busy(hotkeys.skip_split());
+    assert_busy(hotkeys.toggle_pause_or_start());
+    assert_busy(hotkeys.undo_all_pauses());
+    assert_busy(hotkeys.switch_to_previous_comparison());
+    assert_busy(hotkeys.switch_to_next_comparison());
+    assert_busy(hotkeys.toggle_timing_method());
+}
+
+#[track_caller]
+fn assert_restored(app: &LiveSplitOne) {
+    assert!(!app.hotkey_blocker.is_blocked());
+    assert_eq!(
+        app.windows()
+            .iter()
+            .find(|window| window.key == MAIN_WINDOW_KEY)
+            .unwrap()
+            .window_level,
+        WindowLevel::AlwaysOnTop,
+    );
+}
+
+#[test]
+fn every_auxiliary_window_suspends_only_hotkeys_and_matches_topmost() {
+    for (window, key) in AUXILIARY_WINDOWS {
+        let (mut app, hotkeys, auto_splitter) = application();
+        assert_restored(&app);
+        app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
+        assert_hotkeys_suspended(&app, &hotkeys);
+
+        // Auto-splitter mutations, including Start, retain ordinary semantics
+        // while editing. No broad application-window blocker is attached.
+        assert_ok(auto_splitter.start());
+        assert_ok(auto_splitter.initialize_game_time());
+        assert_ok(auto_splitter.set_game_time(TimeSpan::from_seconds(10.0)));
+        assert_ok(auto_splitter.set_custom_variable("fixture.variable".into(), "value".into()));
+        drop(auto_splitter.set_current_timing_method(TimingMethod::GameTime));
+        app.take_global_redraw_request();
+        assert_eq!(
+            auto_splitter.get_timer().current_phase(),
+            TimerPhase::Running
+        );
+        assert_eq!(
+            auto_splitter.get_timer().current_timing_method(),
+            TimingMethod::GameTime
+        );
+
+        for focused in [false, true, false] {
+            app.main_window.as_mut().unwrap().set_focus_state(focused);
+            assert_hotkeys_suspended(&app, &hotkeys);
+        }
+
+        assert!(app.on_window_close_requested(key));
+        app.on_window_closed(key);
+        assert_restored(&app);
+        assert_ok(hotkeys.pause());
+    }
+}
+
+#[test]
+fn nested_dialogs_and_multiple_editors_keep_hotkeys_suspended() {
+    for apply_layout in [false, true] {
+        let (mut app, hotkeys, auto_splitter) = application();
+
+        for window in [AuxiliaryWindow::Settings, AuxiliaryWindow::LayoutEditor] {
+            app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
+        }
+
+        app.open_message_dialog(
+            SETTINGS_WINDOW_KEY,
+            String::new(),
+            String::new(),
+            MessageDialogKind::Error,
+        );
+        let parent = WindowKey::new(app.next_dialog_key - 1);
+        app.open_message_dialog(
+            parent,
+            String::new(),
+            String::new(),
+            MessageDialogKind::Info,
+        );
+        let child = WindowKey::new(app.next_dialog_key - 1);
+        assert_hotkeys_suspended(&app, &hotkeys);
+        assert_ok(auto_splitter.start());
+
+        app.close_window(child);
+        assert_hotkeys_suspended(&app, &hotkeys);
+        app.close_window(parent);
+        assert_hotkeys_suspended(&app, &hotkeys);
+        app.close_window(SETTINGS_WINDOW_KEY);
+        assert_hotkeys_suspended(&app, &hotkeys);
+        app.close_layout_editor(apply_layout);
+        assert_restored(&app);
+        assert_ok(hotkeys.pause());
+    }
+}
+
+#[test]
+fn owner_teardown_does_not_restore_hotkeys_while_another_window_remains() {
+    let (mut app, hotkeys, _) = application();
+
+    for window in [AuxiliaryWindow::Settings, AuxiliaryWindow::About] {
+        app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
+    }
+
+    app.open_message_dialog(
+        SETTINGS_WINDOW_KEY,
+        String::new(),
+        String::new(),
+        MessageDialogKind::Error,
+    );
+    let parent = WindowKey::new(app.next_dialog_key - 1);
+    app.open_message_dialog(
+        parent,
+        String::new(),
+        String::new(),
+        MessageDialogKind::Info,
+    );
+    app.close_window(SETTINGS_WINDOW_KEY);
+    assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
+    assert_hotkeys_suspended(&app, &hotkeys);
+    app.close_window(ABOUT_WINDOW_KEY);
+    assert_restored(&app);
+    assert_ok(hotkeys.start());
+}
+
+#[test]
+fn queued_hotkeys_are_rejected_but_auto_splitter_resets_and_timing_changes_pass() {
+    for target in AUXILIARY_WINDOWS.map(Some).into_iter().chain([None]) {
+        let (mut app, hotkeys, auto_splitter) = application();
+        assert_ok(auto_splitter.start());
+        let mut hotkey_reset = hotkeys.reset(Some(false));
+        let mut auto_reset = auto_splitter.reset(Some(false));
+        drop(hotkeys.set_current_timing_method(TimingMethod::RealTime));
+        drop(auto_splitter.set_current_timing_method(TimingMethod::GameTime));
+
+        let key = if let Some((window, key)) = target {
+            app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
+            key
+        } else {
+            app.open_message_dialog(
+                MAIN_WINDOW_KEY,
+                String::new(),
+                String::new(),
+                MessageDialogKind::Info,
+            );
+            WindowKey::new(app.next_dialog_key - 1)
+        };
+        app.take_global_redraw_request();
+        assert_busy(&mut hotkey_reset);
+        assert_ok(&mut auto_reset);
+        assert_eq!(
+            auto_splitter.get_timer().current_phase(),
+            TimerPhase::NotRunning
+        );
+        assert_eq!(
+            auto_splitter.get_timer().current_timing_method(),
+            TimingMethod::GameTime
+        );
+        assert!(app.pending_main_window_commands.drain().next().is_none());
+
+        app.close_window(key);
+        app.take_global_redraw_request();
+        assert_restored(&app);
+        assert_eq!(
+            auto_splitter.get_timer().current_phase(),
+            TimerPhase::NotRunning
+        );
+        assert_ok(hotkeys.start());
+    }
+}
+
+#[test]
+fn a_reset_question_rejects_only_another_reset_and_in_flight_hotkeys() {
+    let (mut app, hotkeys, auto_splitter) = application();
+    assert_ok(auto_splitter.start());
+    assert_ok(auto_splitter.initialize_game_time());
+    assert_ok(auto_splitter.set_game_time(TimeSpan::from_seconds(10.0)));
+    assert_ok(auto_splitter.split());
+    assert!(
+        auto_splitter
+            .get_timer()
+            .current_attempt_has_new_best_times()
+    );
+    let mut first_reset = auto_splitter.reset(None);
+    let mut second_reset = auto_splitter.reset(Some(false));
+    drop(hotkeys.set_current_timing_method(TimingMethod::RealTime));
+    drop(auto_splitter.set_current_timing_method(TimingMethod::GameTime));
+
+    app.take_global_redraw_request();
+    assert_eq!(app.workflow_dialogs.len(), 1);
+    assert!(poll_result(&mut first_reset).is_pending());
+    assert_busy(&mut second_reset);
+    assert_hotkeys_suspended(&app, &hotkeys);
+    assert_eq!(auto_splitter.get_timer().current_phase(), TimerPhase::Ended);
+    assert_eq!(
+        auto_splitter.get_timer().current_timing_method(),
+        TimingMethod::GameTime
+    );
+    assert_ok(auto_splitter.set_custom_variable("fixture.variable".into(), "updated".into()));
+    assert!(app.pending_main_window_commands.drain().next().is_none());
+
+    let question = *app.workflow_dialogs.iter().next().unwrap();
+    app.close_window(question);
+    assert!(app.workflow_dialogs.is_empty());
+    let mut retry = auto_splitter.reset(Some(false));
+    app.take_global_redraw_request();
+    assert_ok(&mut retry);
+}
+
+#[test]
+fn an_auto_splitter_can_open_a_reset_question_while_settings_is_open() {
+    let (mut app, hotkeys, auto_splitter) = application();
+    app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings));
+    assert_ok(auto_splitter.start());
+    assert_ok(auto_splitter.initialize_game_time());
+    assert_ok(auto_splitter.set_game_time(TimeSpan::from_seconds(10.0)));
+    assert_ok(auto_splitter.split());
+    let mut reset = auto_splitter.reset(None);
+    app.take_global_redraw_request();
+
+    assert!(app.has_window(SETTINGS_WINDOW_KEY));
+    assert_eq!(app.workflow_dialogs.len(), 1);
+    assert!(poll_result(&mut reset).is_pending());
+    assert_hotkeys_suspended(&app, &hotkeys);
+    assert_ok(auto_splitter.set_custom_variable("fixture.variable".into(), "updated".into()));
+}

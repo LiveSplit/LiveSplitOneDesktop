@@ -94,9 +94,7 @@ impl Application for LiveSplitOne {
                     save_attempt,
                     completion,
                 } => {
-                    if !self.window_has_open_dialog(MAIN_WINDOW_KEY) {
-                        self.begin_main_window_reset(save_attempt, completion);
-                    }
+                    self.begin_main_window_reset(save_attempt, completion);
                 }
                 PendingMainWindowCommand::PreviousComparison => {
                     needs_redraw |=

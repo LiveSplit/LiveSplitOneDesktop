@@ -1,8 +1,9 @@
 //! Portable no-op main-window focus switching and local-hotkey lookup.
 //!
 //! Global registration remains governed by its existing core backend. This value
-//! owns no focus/native resources and must skip registration/activation/resolver
-//! callbacks entirely. Callers retain suppression and normal event delivery.
+//! owns no focus/native resources and skips focus/resolver callbacks. Explicit
+//! auxiliary-window suspension still disables global hooks; closing the last
+//! window restores the core backend's normally active global registrations.
 
 use crate::platform::input::GlobalHotkeyMode;
 use livesplit_core::hotkey::Hotkey;
@@ -17,9 +18,11 @@ impl HotkeyFocus {
 
     pub fn set_focus(&mut self, _focused: bool, _change: impl FnOnce(GlobalHotkeyMode)) {}
 
-    /// A new facility retains the core backend's activation policy here, just
-    /// as it does for ordinary focus changes; only Windows switches global hooks.
-    pub fn reapply(&self, _change: impl FnOnce(GlobalHotkeyMode)) {}
+    /// Focus does not switch global/local handling on these backends. Explicit
+    /// application-window suspension is applied separately to this normal mode.
+    pub fn global_mode(&self) -> GlobalHotkeyMode {
+        GlobalHotkeyMode { active: true }
+    }
 
     pub fn context_menu_opened(&self, _opened: bool, _suppression: &mut bool) {}
 }

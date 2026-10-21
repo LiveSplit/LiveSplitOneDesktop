@@ -16,7 +16,10 @@ use crate::{
 };
 use livesplit_core::Layout;
 use livesplit_gui::{Application, PopupCommandQueue, WindowKey, skia_safe};
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 mod appearance;
 mod automatic_language;
@@ -40,7 +43,7 @@ fn application(config: Config) -> LiveSplitOne {
         config: shared_config,
         ui_state,
         shared_layout,
-        main_window_command_blocker: MainWindowCommandBlocker::default(),
+        hotkey_blocker: MainWindowCommandBlocker::default(),
         pending_main_window_commands: PendingMainWindowCommandQueue::default(),
         window_owner: HashMap::new(),
         owned_windows: HashMap::new(),
@@ -50,6 +53,7 @@ fn application(config: Config) -> LiveSplitOne {
         settings_window: None,
         about_window: None,
         dialogs: HashMap::new(),
+        workflow_dialogs: HashSet::new(),
         sum_of_best_cleaning: None,
         global_redraw_requested: false,
         next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,

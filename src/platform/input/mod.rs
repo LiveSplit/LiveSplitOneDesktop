@@ -30,6 +30,16 @@ pub struct GlobalHotkeyMode {
     active: bool,
 }
 
+impl GlobalHotkeyMode {
+    /// Temporary application-window suspension overrides a backend's ordinary
+    /// focus policy without losing the policy needed when the window closes.
+    pub fn unless_suspended(self, suspended: bool) -> Self {
+        Self {
+            active: self.active && !suspended,
+        }
+    }
+}
+
 /// Apply the registration operation while holding the hotkey lock.
 ///
 /// The backend invokes this only after committing focus state. Failure is

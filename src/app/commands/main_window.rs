@@ -1,7 +1,8 @@
 //! Opens requested auxiliary content and starts main-window workflows.
 //! Persistence/timer operations remain with their existing workflow helpers and
-//! windows. Callers run on the UI thread; construction and background wiring must
-//! complete before publishing modal/topmost state, retaining singleton windows.
+//! windows. Callers run on the UI thread and suspend hotkeys before taking
+//! snapshots or constructing content. Background wiring precedes publication of
+//! the final auxiliary-window/topmost state; requested windows remain singletons.
 
 use crate::{
     app::LiveSplitOne,
@@ -36,6 +37,10 @@ impl LiveSplitOne {
 
     fn open_splits_editor(&mut self) {
         if self.splits_editor.is_none() {
+            // Unregister global hooks before taking the draft. The hotkey-only
+            // producer gate also rejects callbacks already waiting for the
+            // timer lock; auto splitters keep their normal command path.
+            self.set_main_window_hotkeys_suspended(true);
             let (run, auto_splitter_path, auto_splitting_runtime, timer, preparation) = self
                 .main_window
                 .as_ref()
@@ -82,6 +87,7 @@ impl LiveSplitOne {
 
     fn open_layout_editor(&mut self) {
         if self.layout_editor.is_none() {
+            self.set_main_window_hotkeys_suspended(true);
             let timer = self
                 .main_window
                 .as_ref()
@@ -106,6 +112,7 @@ impl LiveSplitOne {
             .map(MainWindow::hotkey_display_resolver);
 
         if self.settings_window.is_none() {
+            self.set_main_window_hotkeys_suspended(true);
             self.settings_window = Some(
                 SettingsWindow::new(
                     self.config.read(Config::hotkeys),
@@ -132,6 +139,7 @@ impl LiveSplitOne {
 
     fn open_about(&mut self) {
         if self.about_window.is_none() {
+            self.set_main_window_hotkeys_suspended(true);
             self.about_window = Some(AboutWindow::new(
                 self.ui_state.language.reader(),
                 self.ui_state.appearance.get(),
