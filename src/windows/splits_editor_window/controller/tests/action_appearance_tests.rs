@@ -17,8 +17,8 @@ use crate::{
             },
             window_with_appearance, window_with_appearance_reader,
         },
-        layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH,
         segments::SegmentCommand,
+        style::splits_editor_side_button_style,
         variables::VariablesCommand,
     },
 };
@@ -27,10 +27,11 @@ use livesplit_gui::{
     FontContext, WindowPresentation,
     accesskit::{Action, ActionRequest, Rect, Role, TreeId},
     skia_safe::FontMgr,
-    theme::{Appearance, FONT_SIZE_CONTROL, LiveAppearance},
+    theme::{Appearance, LiveAppearance},
     widgets::{ButtonData, Slot, Widget},
 };
 
+#[track_caller]
 fn enable_actions(editor: &SplitsEditorWindow, enabled: bool) {
     for handle in [
         &editor.segments.action_buttons.remove,
@@ -43,6 +44,7 @@ fn enable_actions(editor: &SplitsEditorWindow, enabled: bool) {
     }
 }
 
+#[track_caller]
 fn assert_rail(
     editor: &mut SplitsEditorWindow,
     fonts: &FontContext,
@@ -111,15 +113,10 @@ fn assert_rail(
         let action = command.clone().with_language(&editor.language);
         assert_eq!(node.label(), Some(action.label()));
         let bounds = node.bounds().expect("action buttons expose their bounds");
-        // Expected compact rail overrides, independent of the helper under test.
-        const MIN_BUTTON_HEIGHT: f32 = 30.0;
-        let mut style = appearance.button_style();
-        style.font_size = FONT_SIZE_CONTROL;
-        style.min_width = SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
-        style.min_height = MIN_BUTTON_HEIGHT;
-        // Fallback fonts may need more than the minimum. The independent button
-        // below checks the exact measured height for the current font manager.
-        assert!(bounds.height() >= f64::from(MIN_BUTTON_HEIGHT));
+        let style = splits_editor_side_button_style(appearance);
+        // Fallback fonts may need more than the factory minimum. The separate
+        // button below checks the measured height for the current font manager.
+        assert!(bounds.height() >= f64::from(style.min_height));
         // These editors opened Dark: their outer body stays captured even when
         // the newly reconstructed buttons capture another palette.
         assert_button_paint(

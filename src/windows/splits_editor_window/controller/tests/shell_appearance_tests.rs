@@ -38,6 +38,7 @@ const FOOTER_HORIZONTAL_PADDING: f64 = 20.0;
 const FOOTER_VERTICAL_PADDING: f64 = 16.0;
 const FOOTER_BUTTON_GAP: f64 = 12.0;
 
+#[track_caller]
 pub fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded CPU shell surface allocates");
@@ -58,6 +59,7 @@ pub fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     pixels
 }
 
+#[track_caller]
 pub fn paint(root: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> Vec<u8> {
     rasterize(|canvas| {
         root.render(
@@ -74,6 +76,7 @@ pub fn paint(root: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) ->
 /// Draw a slot in its actual root layout without remeasuring or refreshing input.
 /// Its opaque table fill lets callers attribute full-frame changes exactly, rather
 /// than guessing a rectangle or exempting unrelated controls from pixel checks.
+#[track_caller]
 pub fn paint_slot(slot: &SlotHandle<SplitsEditorAction>, fonts: &FontContext) -> Vec<u8> {
     rasterize(|canvas| {
         Slot::new(slot.clone())
@@ -82,6 +85,7 @@ pub fn paint_slot(slot: &SlotHandle<SplitsEditorAction>, fonts: &FontContext) ->
     })
 }
 
+#[track_caller]
 pub fn assert_only_slot_paint_changed(
     before: &[u8],
     after: &[u8],
@@ -116,6 +120,7 @@ pub fn assert_only_slot_paint_changed(
     }
 }
 
+#[track_caller]
 pub fn tree(root: &impl Widget<SplitsEditorAction>) -> AccessibilityTreeState {
     let mut builder =
         AccessibilityBuilder::new("fixture", Rect::from_wh(WIDTH as f32, HEIGHT as f32));
@@ -124,6 +129,7 @@ pub fn tree(root: &impl Widget<SplitsEditorAction>) -> AccessibilityTreeState {
     builder.finish(nodes)
 }
 
+#[track_caller]
 fn button(tree: &TreeUpdate, label: Label, lang: Lang) -> (NodeId, AccesskitRect) {
     tree.nodes
         .iter()
@@ -138,6 +144,7 @@ fn button(tree: &TreeUpdate, label: Label, lang: Lang) -> (NodeId, AccesskitRect
         .expect("the shell exposes its localized footer button")
 }
 
+#[track_caller]
 fn request(action: Action, target_node: NodeId) -> ActionRequest {
     ActionRequest {
         action,
@@ -147,6 +154,7 @@ fn request(action: Action, target_node: NodeId) -> ActionRequest {
     }
 }
 
+#[track_caller]
 fn assert_background(pixels: &[u8], appearance: Appearance) {
     let color = appearance.panel_background_color();
     let expected = [color.r(), color.g(), color.b(), color.a()];
@@ -166,6 +174,7 @@ pub enum ButtonReference {
     Stretched(ButtonStyle),
 }
 
+#[track_caller]
 pub fn assert_button_paint(
     pixels: &[u8],
     bounds: AccesskitRect,

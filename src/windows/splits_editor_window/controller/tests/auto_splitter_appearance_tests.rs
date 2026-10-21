@@ -14,6 +14,7 @@ use crate::{
             auto_splitter_compact_text_input_handle, auto_splitter_setting_text_input_handle,
         },
         controller::tests::{
+            input_style::assert_text_input_style,
             shell_appearance_tests::{
                 ButtonReference, HEIGHT, PIXEL_BYTES, WIDTH, assert_button_paint, paint,
                 paint_slot, rasterize, tree,
@@ -21,7 +22,7 @@ use crate::{
             window_with_appearance, window_with_appearance_reader,
         },
         layout::FixedSize,
-        style::splits_editor_body_style,
+        style::{auto_splitter_path_input_style, splits_editor_body_style},
         util::sync_text_input,
     },
 };
@@ -30,8 +31,7 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
     skia_safe::{FontMgr, Rect},
-    text_input::{TextInputSingleLineAlign, TextInputStyle},
-    theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
+    theme::{Appearance, LiveAppearance},
     widgets::{
         Button, ButtonData, Card, CollapsibleHandle, DropdownHandle, Row, Slot, TextInput,
         TextInputChrome, TextInputHandle, ToggleHandle, Widget,
@@ -39,6 +39,7 @@ use livesplit_gui::{
 };
 use std::iter;
 
+#[track_caller]
 fn populate(editor: &mut SplitsEditorWindow) {
     editor
         .auto_splitter
@@ -107,6 +108,7 @@ fn populate(editor: &mut SplitsEditorWindow) {
         .refresh_auto_splitter_settings_panel();
 }
 
+#[track_caller]
 fn assert_buttons(
     root: &mut impl Widget<SplitsEditorAction>,
     fonts: &FontContext,
@@ -362,69 +364,16 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
     assert_eq!(paint_slot(&slot, &fonts), retained);
 }
 
-fn compact_reference_style(appearance: Appearance) -> TextInputStyle {
-    // Expected compact path/text metrics in logical pixels, independent of the
-    // production factory. The hidden label leaves room for the adjacent button.
-    let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
-    style.label_font_size = FONT_SIZE_HIDDEN;
-    style.padding_x = 10.0;
-    style.padding_y = 6.0;
-    style.single_line_text_align = TextInputSingleLineAlign::Start;
-    style
-}
-
+#[track_caller]
 fn assert_compact_style(
     model: &TextInputHandle<AutoSplitterSettingTextChrome>,
     captured: Appearance,
 ) {
-    model.with_field_mut(|field| {
-        let actual = field.data.style(&field.input);
-        let expected = compact_reference_style(captured);
-        assert_eq!(
-            [
-                actual.label_font_size,
-                actual.text_font_size,
-                actual.padding_x,
-                actual.padding_y,
-                actual.border_width,
-                actual.focused_border_width,
-                actual.border_radius
-            ],
-            [
-                expected.label_font_size,
-                expected.text_font_size,
-                expected.padding_x,
-                expected.padding_y,
-                expected.border_width,
-                expected.focused_border_width,
-                expected.border_radius
-            ]
-        );
-        assert_eq!(
-            [
-                actual.colors.fill,
-                actual.colors.text,
-                actual.colors.placeholder,
-                actual.colors.border,
-                actual.colors.focused_border,
-                actual.colors.selection,
-                actual.colors.unfocused_selection
-            ],
-            [
-                expected.colors.fill,
-                expected.colors.text,
-                expected.colors.placeholder,
-                expected.colors.border,
-                expected.colors.focused_border,
-                expected.colors.selection,
-                expected.colors.unfocused_selection
-            ]
-        );
-        assert_eq!(actual.font_families, expected.font_families);
-        assert!(actual.single_line_text_align == expected.single_line_text_align);
-    });
+    let actual = model.with_field_mut(|field| field.data.style(&field.input));
+    assert_text_input_style(&actual, &auto_splitter_path_input_style(captured));
 }
 
+#[track_caller]
 fn text_models(editor: &SplitsEditorWindow) -> Vec<TextInputHandle<AutoSplitterSettingTextChrome>> {
     iter::once(editor.auto_splitter.auto_splitter_path.clone())
         .chain(
@@ -482,7 +431,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
             let reference = TextInputHandle::new(
                 AutoSplitterSettingTextChrome {
                     placeholder: (*placeholder).to_owned(),
-                    style: compact_reference_style(captured),
+                    style: auto_splitter_path_input_style(captured),
                 },
                 (*original).to_owned(),
                 false,

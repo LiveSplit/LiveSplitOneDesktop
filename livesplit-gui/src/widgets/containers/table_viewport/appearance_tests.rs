@@ -52,53 +52,34 @@ impl Widget<()> for Content {
     }
 }
 
+#[track_caller]
 fn assert_style<P>(panel: &TableViewport<(), P>, captured: Appearance) {
-    let original = captured.panel_style();
-    assert_eq!(
-        [
-            panel.style.background,
-            panel.style.fill,
-            panel.style.scrollbar_track,
-            panel.style.scrollbar_thumb
-        ],
-        [
-            original.background,
-            original.fill,
-            original.scrollbar_track,
-            original.scrollbar_thumb
-        ]
-    );
-    assert_eq!(panel.style.shadow, Color::TRANSPARENT);
-    assert_eq!(
-        [
-            panel.style.viewport_padding,
-            panel.style.scrollbar_gutter,
-            panel.style.scrollbar_margin,
-            panel.style.border_radius
-        ],
-        [0.0, 0.0, 6.0, 0.0]
-    );
-    assert_eq!(
-        [
-            panel.style.content_padding.left,
-            panel.style.content_padding.top,
-            panel.style.content_padding.right,
-            panel.style.content_padding.bottom
-        ],
-        [0.0; 4]
-    );
-    assert_eq!(
-        [
-            panel.style.scrollbar_width,
-            panel.style.scrollbar_radius,
-            panel.style.scrollbar_min_thumb_height
-        ],
-        [
-            original.scrollbar_width,
-            original.scrollbar_radius,
-            original.scrollbar_min_thumb_height
-        ]
-    );
+    let snapshot = |style: &PanelStyle| {
+        (
+            [
+                style.background,
+                style.fill,
+                style.shadow,
+                style.scrollbar_track,
+                style.scrollbar_thumb,
+            ],
+            [
+                style.viewport_padding,
+                style.content_padding.left,
+                style.content_padding.top,
+                style.content_padding.right,
+                style.content_padding.bottom,
+                style.border_radius,
+                style.scrollbar_width,
+                style.scrollbar_margin,
+                style.scrollbar_radius,
+                style.scrollbar_min_thumb_height,
+                style.scrollbar_gutter,
+            ],
+            style.shadow_offset,
+        )
+    };
+    assert_eq!(snapshot(&panel.style), snapshot(&fixture_style(captured)));
 }
 
 #[test]
@@ -241,6 +222,7 @@ const RASTER_HEIGHT: i32 = 200;
 const PIXEL_BYTES: usize = 4;
 const ROW_BYTES: usize = RASTER_WIDTH as usize * PIXEL_BYTES;
 
+#[track_caller]
 fn fixture_style(appearance: Appearance) -> PanelStyle {
     let mut style = appearance.panel_style();
     style.viewport_padding = 0.0;
@@ -252,12 +234,14 @@ fn fixture_style(appearance: Appearance) -> PanelStyle {
     style
 }
 
+#[track_caller]
 fn layout(widget: &mut impl Widget<()>, fonts: &FontContext, bounds: Rect) {
     widget
         .layout(fonts, bounds)
         .expect("the table fixture lays out without a window");
 }
 
+#[track_caller]
 fn draw(widget: &mut impl Widget<()>, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((RASTER_WIDTH, RASTER_HEIGHT))
         .expect("the bounded table CPU surface allocates");
@@ -281,6 +265,7 @@ fn draw(widget: &mut impl Widget<()>, fonts: &FontContext) -> Vec<u8> {
     pixels
 }
 
+#[track_caller]
 fn assert_color(pixels: &[u8], point: (usize, usize), color: Color) {
     let offset = (point.1 * RASTER_WIDTH as usize + point.0) * PIXEL_BYTES;
     assert_eq!(

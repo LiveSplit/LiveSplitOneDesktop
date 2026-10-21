@@ -10,9 +10,11 @@ use crate::{
         SplitsEditorWindow,
         action::SplitsEditorTab,
         controller::tests::{
+            input_style::assert_text_input_style,
             shell_appearance_tests::{PIXEL_BYTES, WIDTH, paint, tree},
             window_with_appearance_reader, window_with_run_and_appearance_reader,
         },
+        style::variable_value_input_style,
         variables::build_variables_editor_content,
     },
 };
@@ -21,8 +23,7 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Role, TreeUpdate},
     skia_safe::FontMgr,
-    text_input::TextInputSingleLineAlign,
-    theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
+    theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Slot, TextInputChrome},
 };
 
@@ -30,6 +31,7 @@ const NAME: &str = "  authored.変数 <tag>  ";
 const ORIGINAL: &str = "original.value";
 const DRAFT: &str = "  draft.value 診断  ";
 
+#[track_caller]
 fn variable_window(language: &LiveLanguage, appearance: AppearanceHandle) -> SplitsEditorWindow {
     let mut run = Run::new();
     run.push_segment(Segment::new("fixture.segment"));
@@ -40,36 +42,15 @@ fn variable_window(language: &LiveLanguage, appearance: AppearanceHandle) -> Spl
     window_with_run_and_appearance_reader(run, language, appearance)
 }
 
+#[track_caller]
 fn assert_models(editor: &SplitsEditorWindow, appearance: Appearance) {
-    let expected = appearance.text_input_style(FONT_SIZE_CONTROL);
+    let expected = variable_value_input_style(appearance);
 
     for row in &editor.variables.variable_rows {
-        row.value.with_field_mut(|field| {
-            let actual = field.data.style(&field.input);
-            assert_eq!(actual.text_font_size, expected.text_font_size);
-            // Expected compact single-line value chrome, in logical pixels.
-            assert_eq!(actual.label_font_size, FONT_SIZE_HIDDEN);
-            assert_eq!((actual.padding_x, actual.padding_y), (10.0, 4.0));
-            assert!(actual.single_line_text_align == TextInputSingleLineAlign::Start);
-            assert_eq!(
-                [
-                    actual.colors.fill,
-                    actual.colors.text,
-                    actual.colors.border,
-                    actual.colors.focused_border,
-                    actual.colors.selection,
-                    actual.colors.unfocused_selection
-                ],
-                [
-                    expected.colors.fill,
-                    expected.colors.text,
-                    expected.colors.border,
-                    expected.colors.focused_border,
-                    expected.colors.selection,
-                    expected.colors.unfocused_selection
-                ]
-            );
-        });
+        let actual = row
+            .value
+            .with_field_mut(|field| field.data.style(&field.input));
+        assert_text_input_style(&actual, &expected);
     }
 }
 
@@ -149,6 +130,7 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
     assert_models(&editor, Appearance::Light);
 }
 
+#[track_caller]
 fn assert_frame(pixels: &[u8], appearance: Appearance) {
     // Left card padding and the scroller's empty top band, away from borders,
     // text and scrollbar antialiasing. ScrollViewport paints only children and

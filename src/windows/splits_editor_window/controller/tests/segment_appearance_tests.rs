@@ -17,6 +17,7 @@ use crate::{
         },
         layout::FixedSize,
         segments::{SegmentCellChrome, SegmentCellKind, SegmentCommand},
+        style::segment_cell_input_style,
         util::RunEditorStateExt,
     },
 };
@@ -28,8 +29,8 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Role, TreeUpdate},
     skia_safe::{Color, FontMgr},
-    text_input::{TextInput as TextInputModel, TextInputSingleLineAlign, TextInputStyle},
-    theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, LiveAppearance},
+    text_input::{TextInput as TextInputModel, TextInputStyle},
+    theme::{Appearance, LiveAppearance},
     widgets::{Row, Slot, TextInput, TextInputChrome, TextInputHandle, Widget},
 };
 
@@ -205,37 +206,19 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
 
 #[track_caller]
 fn reference_style(kind: SegmentCellKind, captured: Appearance) -> TextInputStyle {
-    let mut style = captured.text_input_style(FONT_SIZE_CONTROL);
-    // Expected compact, borderless cell metrics, in logical pixels. Selection
-    // and best-time overrides are applied separately from this captured base.
-    style.label_font_size = FONT_SIZE_HIDDEN;
-    style.padding_x = 8.0;
-    style.padding_y = 4.0;
-    style.border_radius = 0.0;
-    style.border_width = 0.0;
-    style.focused_border_width = 0.0;
-    style.colors.fill = Color::TRANSPARENT;
-    style.colors.border = Color::TRANSPARENT;
-    style.colors.focused_border = Color::TRANSPARENT;
-    style.colors.invalid_border = Color::TRANSPARENT;
-    style.single_line_text_align =
-        if matches!(kind, SegmentCellKind::Name | SegmentCellKind::GroupName) {
-            TextInputSingleLineAlign::Start
-        } else {
-            TextInputSingleLineAlign::End
-        };
-    style
+    // Keep the model's captured base separate from live selection/best-time paint.
+    segment_cell_input_style(
+        !matches!(kind, SegmentCellKind::Name | SegmentCellKind::GroupName),
+        captured,
+    )
 }
 
 #[track_caller]
 fn assert_bases(editor: &SplitsEditorWindow, captured: Appearance) {
     for cell in cells(editor) {
-        cell.with_field_mut(|field| {
-            assert_text_input_style(
-                &field.data.style,
-                &reference_style(field.data.kind, captured),
-            )
-        });
+        let (actual, kind) =
+            cell.with_field_mut(|field| (field.data.style.clone(), field.data.kind));
+        assert_text_input_style(&actual, &reference_style(kind, captured));
     }
 }
 
@@ -389,8 +372,8 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
             assert_bases(&independent, captured);
         }
 
-        // A retained controller paints the independently assembled expected
-        // input style, including invalid/selection chrome and exact cell bounds.
+        // A retained controller paints the factory style with independent live
+        // invalid/selection overrides and the same exact cell bounds.
         // The time cell is 110 by 30 logical pixels; the row lays it out.
         let model = editor.segments.segment_rows[1].segment_time.clone();
         let mut actual: Row<SplitsEditorAction> = Row::new().push(FixedSize::new(

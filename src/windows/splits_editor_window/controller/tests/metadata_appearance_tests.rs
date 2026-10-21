@@ -12,6 +12,7 @@ use crate::{
         splits_editor_window::{
             SplitsEditorWindow,
             controller::tests::{
+                input_style::assert_text_input_style,
                 shell_appearance_tests::{
                     HEIGHT, PIXEL_BYTES, WIDTH, assert_only_slot_paint_changed, paint, paint_slot,
                     tree,
@@ -22,7 +23,7 @@ use crate::{
                 MetadataInputHandles, build_splits_editor_metadata_section,
                 metadata_text_input_handle,
             },
-            style::splits_editor_body_style,
+            style::{metadata_text_input_style, splits_editor_body_style},
         },
     },
 };
@@ -31,11 +32,11 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupSourceId, WindowPresentation,
     accesskit::{Action, ActionRequest, Rect, Role, TreeId, TreeUpdate},
     skia_safe::{Color, FontMgr, surfaces},
-    text_input::TextInputSingleLineAlign,
-    theme::{Appearance, FONT_SIZE_TEXT_BOX, LiveAppearance},
+    theme::{Appearance, LiveAppearance},
     widgets::{PopupMenuEntry, PopupMenuHandle, Slot, TextInputChrome, Widget},
 };
 
+#[track_caller]
 fn inputs() -> MetadataInputHandles {
     let field = |label, align_end| {
         metadata_text_input_handle(
@@ -54,6 +55,7 @@ fn inputs() -> MetadataInputHandles {
     }
 }
 
+#[track_caller]
 fn assert_card_fill(pixels: &[u8], appearance: Appearance, origin: (usize, usize)) {
     // Inside the card's twelve-pixel padding, away from border/text/image.
     const INSET: usize = 6;
@@ -65,51 +67,19 @@ fn assert_card_fill(pixels: &[u8], appearance: Appearance, origin: (usize, usize
     );
 }
 
+#[track_caller]
 fn assert_fields(editor: &SplitsEditorWindow, appearance: Appearance) {
-    let expected = appearance.text_input_style(FONT_SIZE_TEXT_BOX);
-
     for (handle, align_end) in [
         (&editor.metadata.game_name, false),
         (&editor.metadata.category_name, false),
         (&editor.metadata.offset, true),
         (&editor.metadata.attempts, true),
     ] {
-        handle.with_field_mut(|field| {
-            let style = field.data.style(&field.input);
-            assert_eq!(style.text_font_size, expected.text_font_size);
-            assert_eq!(style.label_font_size, expected.label_font_size);
-            assert_eq!(
-                (style.padding_x, style.padding_y),
-                (expected.padding_x, expected.padding_y)
-            );
-            assert_eq!(
-                [
-                    style.colors.fill,
-                    style.colors.text,
-                    style.colors.border,
-                    style.colors.focused_border,
-                    style.colors.selection,
-                    style.colors.unfocused_selection
-                ],
-                [
-                    expected.colors.fill,
-                    expected.colors.text,
-                    expected.colors.border,
-                    expected.colors.focused_border,
-                    expected.colors.selection,
-                    expected.colors.unfocused_selection
-                ]
-            );
-            assert_eq!(style.invalid, field.data.invalid);
-            assert!(
-                style.single_line_text_align
-                    == if align_end {
-                        TextInputSingleLineAlign::End
-                    } else {
-                        TextInputSingleLineAlign::Start
-                    }
-            );
-        });
+        let (actual, invalid) =
+            handle.with_field_mut(|field| (field.data.style(&field.input), field.data.invalid));
+        let mut expected = metadata_text_input_style(align_end, appearance);
+        expected.invalid = invalid;
+        assert_text_input_style(&actual, &expected);
     }
 }
 
@@ -186,6 +156,7 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
     }
 }
 
+#[track_caller]
 fn assert_icon_column_changes(
     before: &[u8],
     after: &[u8],
