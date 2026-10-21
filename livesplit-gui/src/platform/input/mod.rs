@@ -3,8 +3,12 @@
 //! Callers supply winit modifier state; widgets retain shortcut/selection routing.
 //! This module owns no input state, native events, window or accessibility focus.
 
+use crate::text_input::EditCommand;
+use winit::keyboard::{Key, ModifiersState};
+
 #[cfg(any(not(target_os = "macos"), test))]
 mod control;
+mod editing;
 #[cfg(any(all(not(target_os = "windows"), not(target_os = "macos")), test))]
 mod linux;
 #[cfg(any(target_os = "macos", test))]
@@ -31,3 +35,9 @@ pub(crate) use linux::context_menu_requested;
 pub(crate) use macos::context_menu_requested;
 #[cfg(target_os = "windows")]
 pub(crate) use windows::context_menu_requested;
+
+pub(crate) fn edit_shortcut(key: Key<&str>, modifiers: ModifiersState) -> Option<EditCommand> {
+    editing::shortcut(key, modifiers, command_modifier_active(modifiers))
+}
+
+pub(crate) use editing::named as named_edit_command;

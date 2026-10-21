@@ -4,6 +4,7 @@
 //! supplies menu text explicitly. Controllers and shared label handles stay on
 //! the UI thread; callers preserve field focus and secret-input export policies.
 
+mod command;
 mod context_menu_labels;
 mod controller;
 mod field;
@@ -13,6 +14,7 @@ mod paragraph;
 mod render;
 mod text;
 
+pub use command::{Deletion, EditCommand, Movement};
 pub use context_menu_labels::TextInputContextMenuLabelsHandle;
 #[cfg(test)]
 pub(crate) use context_menu_labels::test_context_menu_labels;

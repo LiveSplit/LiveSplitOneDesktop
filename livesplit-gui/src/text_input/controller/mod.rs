@@ -4,11 +4,13 @@
 //! localization belong to separate inputs. Clipboard ownership stays local to the
 //! controller, preserving secret-field export and focused-field action semantics.
 
+mod commands;
+
 use crate::{
-    ClickSettings, ImeCursorArea, command_modifier_active, diagnostics, platform,
+    ClickSettings, ImeCursorArea, diagnostics, platform,
     text_input::{
-        TextInput, TextInputField, TextInputHit, TextInputLayout, normalize_paste_text,
-        text::line_boundary_range,
+        EditCommand, TextInput, TextInputField, TextInputHit, TextInputLayout,
+        normalize_paste_text, text::line_boundary_range,
     },
 };
 use arboard::{Clipboard, Error as ClipboardError};
@@ -250,16 +252,22 @@ impl TextInputController {
             return false;
         };
 
-        match action {
-            TextInputContextMenuAction::Cut => self.cut_selection(fields, index),
-            TextInputContextMenuAction::Copy => {
-                self.copy_selection(fields, index);
-                false
-            }
-            TextInputContextMenuAction::Paste => self.paste_selection(fields, index),
-            TextInputContextMenuAction::Delete => self.delete_selection(fields, index),
-            TextInputContextMenuAction::SelectAll => self.select_all(fields, index),
+        // The menu cannot select an empty value. Keyboard Select All keeps its
+        // existing unconditional selection/preedit reset and redraw behavior.
+        if matches!(action, TextInputContextMenuAction::SelectAll)
+            && fields[index].input.text().is_empty()
+        {
+            return false;
         }
+
+        let command = match action {
+            TextInputContextMenuAction::Cut => EditCommand::Cut,
+            TextInputContextMenuAction::Copy => EditCommand::Copy,
+            TextInputContextMenuAction::Paste => EditCommand::Paste,
+            TextInputContextMenuAction::Delete => EditCommand::DeleteSelection,
+            TextInputContextMenuAction::SelectAll => EditCommand::SelectAll,
+        };
+        self.apply_edit_command(fields, &[], command)
     }
 
     pub fn handle_keyboard_input<T>(
@@ -272,43 +280,12 @@ impl TextInputController {
             return false;
         }
 
-        if self.shortcut_modifier_active()
-            && let Key::Character(text) = &event.logical_key
-            && text.eq_ignore_ascii_case("a")
-            && let Some(index) = self.focused_field
+        if let Some(command) =
+            platform::input::edit_shortcut(event.logical_key.as_ref(), self.modifiers)
         {
-            fields[index].input.select_all();
-            return true;
-        }
-
-        if self.shortcut_modifier_active()
-            && let Key::Character(text) = &event.logical_key
-            && let Some(index) = self.focused_field
-        {
-            if text.eq_ignore_ascii_case("z") {
-                if self.modifiers.shift_key() {
-                    return fields[index].input.redo();
-                }
-
-                return fields[index].input.undo();
-            }
-
-            if text.eq_ignore_ascii_case("y") {
-                return fields[index].input.redo();
-            }
-
-            if text.eq_ignore_ascii_case("c") {
-                self.copy_selection(fields, index);
-                return false;
-            }
-
-            if text.eq_ignore_ascii_case("x") {
-                return self.cut_selection(fields, index);
-            }
-
-            if text.eq_ignore_ascii_case("v") {
-                return self.paste_selection(fields, index);
-            }
+            // Recognition and redraw are independent. Copy or a failed paste
+            // still owns this key and must not fall through to its event text.
+            return self.apply_edit_command(fields, layouts, command);
         }
 
         if let Key::Named(named) = event.logical_key.as_ref()
@@ -424,10 +401,6 @@ impl TextInputController {
             // The enclosing focus traversal already invalidates selection and caret state.
             let _ = self.select_all(fields, next);
         }
-    }
-
-    fn shortcut_modifier_active(&self) -> bool {
-        command_modifier_active(self.modifiers)
     }
 
     fn clipboard_set_text(&mut self, text: String) -> bool {
@@ -709,82 +682,8 @@ impl TextInputController {
         layouts: &[TextInputLayout],
         key: NamedKey,
     ) -> bool {
-        let Some(index) = self.focused_field else {
-            if matches!(key, NamedKey::Tab) {
-                self.cycle_focus(fields, false, true);
-                return true;
-            }
-
-            return false;
-        };
-
-        if fields[index].input.has_active_preedit() {
-            if matches!(key, NamedKey::Escape) {
-                fields[index].input.clear_preedit();
-                return true;
-            }
-
-            return false;
-        }
-
-        let extend = self.modifiers.shift_key();
-        let move_by_word = self.modifiers.control_key();
-
-        match key {
-            NamedKey::ArrowLeft => {
-                if move_by_word {
-                    fields[index].input.move_word_left(extend);
-                } else {
-                    fields[index].input.move_left(extend);
-                }
-                true
-            }
-            NamedKey::ArrowRight => {
-                if move_by_word {
-                    fields[index].input.move_word_right(extend);
-                } else {
-                    fields[index].input.move_right(extend);
-                }
-                true
-            }
-            NamedKey::ArrowUp => self.move_vertical(fields, layouts, index, -1, extend),
-            NamedKey::ArrowDown => self.move_vertical(fields, layouts, index, 1, extend),
-            NamedKey::Home => self.move_to_line_boundary(fields, layouts, index, true, extend),
-            NamedKey::End => self.move_to_line_boundary(fields, layouts, index, false, extend),
-            NamedKey::Backspace => {
-                if move_by_word {
-                    fields[index].input.backspace_word();
-                } else {
-                    fields[index].input.backspace();
-                }
-                true
-            }
-            NamedKey::Delete => {
-                if move_by_word {
-                    fields[index].input.delete_word_forward();
-                } else {
-                    fields[index].input.delete_forward();
-                }
-                true
-            }
-            NamedKey::Enter => {
-                if fields[index].input.is_multiline() {
-                    fields[index].input.insert_text("\n");
-                } else {
-                    self.cycle_focus(fields, false, false);
-                }
-                true
-            }
-            NamedKey::Tab => {
-                self.cycle_focus(fields, self.modifiers.shift_key(), true);
-                true
-            }
-            NamedKey::Escape => {
-                self.focus_field(fields, None);
-                true
-            }
-            _ => false,
-        }
+        platform::input::named_edit_command(key, self.modifiers)
+            .is_some_and(|command| self.apply_edit_command(fields, layouts, command))
     }
 }
 
@@ -810,3 +709,6 @@ struct HitTest {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, not(target_os = "macos")))]
+mod keyboard_tests;
