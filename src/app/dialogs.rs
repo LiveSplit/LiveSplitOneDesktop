@@ -88,7 +88,7 @@ impl LiveSplitOne {
                 owner,
                 config,
                 self.ui_state.language.reader(),
-                self.ui_state.appearance.get(),
+                self.ui_state.appearance.reader(),
                 &self.popups,
             )),
         );

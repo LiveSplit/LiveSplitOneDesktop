@@ -4,7 +4,8 @@
 //! auto-splitter workflows are independent. Callers supply localized chrome, a resolved language
 //! for the icon placeholder and UI-thread fonts; shared field handles retain drafts.
 //! Field styles capture at model creation; the icon card captures the caller's
-//! appearance at view reconstruction, without altering those retained models.
+//! appearance at view reconstruction. System caret width refreshes in place;
+//! editing state and the remaining captured field style stay with the models.
 
 use crate::{
     localization::{Label, resolve, text_input_action_labels},

@@ -4,6 +4,8 @@
 //! dispatch on the UI thread and supply the live native theme; controller actions
 //! return owned dialog commands in the same call as their operation result.
 
+mod preferences;
+
 use crate::{
     config::Config,
     file_dialog,
@@ -680,6 +682,7 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
     }
 
     fn theme_changed(&mut self) {
+        self.refresh_input_caret_width();
         self.auto_splitter.catalog.local_controls_initialized = false;
         self.auto_splitter.catalog.actions_state = None;
         {

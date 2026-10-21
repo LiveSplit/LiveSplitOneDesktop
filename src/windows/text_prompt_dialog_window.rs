@@ -1,7 +1,7 @@
 //! Text-prompt body, retained editing state and submit/cancel responses.
 //!
 //! The shared dialog shell owns window definition, presentation, focus and input
-//! routing. Callers supply localized text, live language and captured appearance;
+//! routing. Callers supply localized text and live language/appearance readers;
 //! validation and application effects remain outside this retained body.
 
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
 use livesplit_gui::{
     WindowKey,
     text_input::{TextInput as TextInputModel, TextInputStyle},
-    theme::{Appearance, FONT_SIZE_TEXT_BOX},
+    theme::{Appearance, AppearanceHandle, FONT_SIZE_TEXT_BOX},
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Row, Spacer,
         TextBlock, TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign,
@@ -47,14 +47,15 @@ impl TextPromptDialogWindow {
         owner: WindowKey,
         config: TextPromptDialogConfig,
         language: LanguageHandle,
-        appearance: Appearance,
+        appearance: AppearanceHandle,
         popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
         let input = TextInputHandle::new(
             TextPromptFieldChrome {
                 label: config.label,
                 placeholder: config.placeholder,
-                style: appearance.text_input_style(FONT_SIZE_TEXT_BOX),
+                style: appearance.get().text_input_style(FONT_SIZE_TEXT_BOX),
+                appearance: appearance.clone(),
             },
             config.default_value,
             false,
@@ -65,7 +66,7 @@ impl TextPromptDialogWindow {
             config.confirm_label,
             input.clone(),
             language,
-            appearance,
+            appearance.get(),
             popups,
         );
         Self::with_content(
@@ -129,6 +130,9 @@ struct TextPromptFieldChrome {
     label: String,
     placeholder: String,
     style: TextInputStyle,
+    // Only derived paint data is shared. The retained prompt tree never needs
+    // rebuilding just to follow a system metric, so composition stays intact.
+    appearance: AppearanceHandle,
 }
 
 impl TextInputChrome for TextPromptFieldChrome {
@@ -141,7 +145,9 @@ impl TextInputChrome for TextPromptFieldChrome {
     }
 
     fn style(&self, _input: &TextInputModel) -> TextInputStyle {
-        self.style.clone()
+        let mut style = self.style.clone();
+        style.caret_width = self.appearance.get().caret_width().logical_pixels();
+        style
     }
 }
 
@@ -206,11 +212,15 @@ mod tests {
         windows::{FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, text_prompt_dialog_window::*},
     };
     use livesplit_core::Lang;
-    use livesplit_gui::PopupCommandQueue;
+    use livesplit_gui::{
+        PopupCommandQueue,
+        theme::{CaretWidth, LiveAppearance},
+    };
 
     #[test]
     fn live_cancel_updates_preserve_input_selection_and_undo_history() {
         let mut language = LiveLanguage::new(Lang::English);
+        let mut appearance = LiveAppearance::new(Appearance::Dark);
         let prompt = TextPromptDialogWindow::new(
             WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW),
             MAIN_WINDOW_KEY,
@@ -224,7 +234,7 @@ mod tests {
                 submit: TextPromptSubmit::AddVariable,
             },
             language.reader(),
-            Appearance::Dark,
+            appearance.reader(),
             &PopupCommandQueue::new().producer(),
         );
         prompt.content().input.with_field_mut(|field| {
@@ -233,12 +243,25 @@ mod tests {
             field.input.set_selection(1, 4);
         });
 
-        for &lang in SUPPORTED_LANGUAGES {
+        for (index, &lang) in SUPPORTED_LANGUAGES.iter().enumerate() {
             language.set(lang);
+            let width = if index % 2 == 0 {
+                CaretWidth::new(8).unwrap()
+            } else {
+                CaretWidth::DEFAULT
+            };
+            appearance.set(Appearance::Dark.with_caret_width(width));
             prompt.content().input.with_field_mut(|field| {
+                field.input.set_preedit("한".into(), Some((0, 0)));
+                assert_eq!(
+                    field.data.style(&field.input).caret_width,
+                    width.logical_pixels()
+                );
+                assert!(field.input.has_active_preedit());
                 assert_eq!(field.input.text(), "edited");
                 assert_eq!(field.input.anchor(), 1);
                 assert_eq!(field.input.selected_text().as_deref(), Some("dit"));
+                field.input.clear_preedit();
                 assert!(field.input.undo());
                 assert_eq!(field.input.text(), "original");
                 assert!(field.input.redo());

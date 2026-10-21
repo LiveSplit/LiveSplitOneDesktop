@@ -5,6 +5,7 @@
 //! keep shared input handles and fonts on the UI thread; authored text stays exact.
 //! Models and table chrome capture colors at construction; remove icons observe
 //! the same owner during drawing without replacing controls or requesting frames.
+//! System caret width refreshes retained inputs in place, even on inactive tabs.
 
 mod command;
 pub use command::VariablesCommand;

@@ -5,6 +5,7 @@
 //! row-local text buffers and their shared handles confined to the UI thread.
 //! Input models capture base styles at creation; best-time colors use their
 //! originating read-only appearance reader at the existing style callback.
+//! Explicit chrome refreshes also update system caret width in retained models.
 
 mod command;
 use crate::{

@@ -20,7 +20,7 @@ use livesplit_gui::{
     PopupCommandQueue, WindowPresentation,
     accesskit::{Action, NodeId, Role, TreeId, TreeUpdate},
     skia_safe::{FontMgr, surfaces},
-    theme::Appearance,
+    theme::{Appearance, LiveAppearance},
     widgets::RenderState,
     winit::{
         event::KeyEvent,
@@ -194,7 +194,7 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
             submit: TextPromptSubmit::AddVariable,
         },
         LiveLanguage::new(Lang::German).reader(),
-        Appearance::Dark,
+        LiveAppearance::new(Appearance::Dark).reader(),
         &PopupCommandQueue::new().producer(),
     );
     let base = Instant::now();

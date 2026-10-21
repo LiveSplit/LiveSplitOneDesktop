@@ -320,6 +320,11 @@ impl Appearance {
         self
     }
 
+    /// The resolved logical-pixel caret width, independent of monitor scaling.
+    pub fn caret_width(self) -> CaretWidth {
+        self.caret_width
+    }
+
     /// Whether controls need opaque, matched high-contrast color roles.
     pub fn has_high_contrast(self) -> bool {
         self.contrast != Contrast::Standard
