@@ -100,6 +100,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "更改已在当前会话中生效，但无法保存。请解决下方问题后重试。"
         }
+        Label::LoadSettingsFailedTitle => "无法加载设置",
+        Label::LoadSettingsFailedDescription => {
+            "计时器将在本次会话中使用默认设置。原设置文件已保留，不会被覆盖。"
+        }
+        Label::SettingsRecoveryRequired => {
+            "请修复或移动下方的设置文件，然后重新启动应用程序，再保存偏好设置。"
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "关于",
         Label::AboutVersionPrefix => "版本：",

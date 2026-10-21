@@ -122,6 +122,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "Suas alterações estão ativas nesta sessão, mas não foi possível guardá-las. Corrija o problema abaixo e tente novamente."
         }
+        Label::LoadSettingsFailedTitle => "Não foi possível carregar as configurações",
+        Label::LoadSettingsFailedDescription => {
+            "O cronômetro está usando as configurações padrão nesta sessão. O arquivo de configurações original foi preservado e não será sobrescrito."
+        }
+        Label::SettingsRecoveryRequired => {
+            "Corrija ou mova o arquivo de configurações indicado abaixo e reinicie o aplicativo antes de salvar as preferências."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Sobre",
         Label::AboutVersionPrefix => "Versão:",

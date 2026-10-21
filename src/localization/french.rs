@@ -124,6 +124,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "Vos modifications sont actives pour cette session, mais n’ont pas pu être enregistrées. Corrigez le problème ci-dessous et réessayez."
         }
+        Label::LoadSettingsFailedTitle => "Impossible de charger les paramètres",
+        Label::LoadSettingsFailedDescription => {
+            "Le chronomètre utilise les paramètres par défaut pour cette session. Le fichier de paramètres d’origine a été conservé et ne sera pas écrasé."
+        }
+        Label::SettingsRecoveryRequired => {
+            "Réparez ou déplacez le fichier de paramètres ci-dessous, puis redémarrez l’application avant d’enregistrer vos préférences."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "À propos",
         Label::AboutVersionPrefix => "Version :",

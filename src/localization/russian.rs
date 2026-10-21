@@ -118,6 +118,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "Изменения действуют в текущем сеансе, но сохранить их не удалось. Устраните указанную ниже проблему и повторите попытку."
         }
+        Label::LoadSettingsFailedTitle => "Не удалось загрузить настройки",
+        Label::LoadSettingsFailedDescription => {
+            "В текущем сеансе таймер использует настройки по умолчанию. Исходный файл настроек сохранён и не будет перезаписан."
+        }
+        Label::SettingsRecoveryRequired => {
+            "Исправьте или переместите указанный ниже файл настроек, затем перезапустите приложение, прежде чем сохранять настройки."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "О программе",
         Label::AboutVersionPrefix => "Версия:",

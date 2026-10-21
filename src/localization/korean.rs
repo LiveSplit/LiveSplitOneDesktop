@@ -112,6 +112,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "변경 사항이 현재 세션에 적용되었지만 저장하지 못했습니다. 아래 문제를 해결한 후 다시 시도하세요."
         }
+        Label::LoadSettingsFailedTitle => "설정을 불러올 수 없음",
+        Label::LoadSettingsFailedDescription => {
+            "이번 세션에서는 타이머가 기본 설정을 사용합니다. 원래 설정 파일은 보존되며 덮어쓰지 않습니다."
+        }
+        Label::SettingsRecoveryRequired => {
+            "아래 설정 파일을 복구하거나 이동한 후, 앱을 다시 시작한 다음 설정을 저장하세요."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "정보",
         Label::AboutVersionPrefix => "버전:",

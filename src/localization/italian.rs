@@ -124,6 +124,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "Le modifiche sono attive per questa sessione, ma non sono state salvate. Risolvi il problema riportato di seguito e riprova."
         }
+        Label::LoadSettingsFailedTitle => "Impossibile caricare le impostazioni",
+        Label::LoadSettingsFailedDescription => {
+            "Il timer usa le impostazioni predefinite per questa sessione. Il file delle impostazioni originale è stato conservato e non verrà sovrascritto."
+        }
+        Label::SettingsRecoveryRequired => {
+            "Ripara o sposta il file delle impostazioni indicato di seguito, poi riavvia l’applicazione prima di salvare le preferenze."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Informazioni",
         Label::AboutVersionPrefix => "Versione:",

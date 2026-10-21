@@ -24,7 +24,7 @@ use livesplit_gui::{
     GuiResult, PopupCommandQueue, WindowKey, diagnostics, run_application,
     text_input::TextInputContextMenuLabelsHandle, theme::LiveAppearance, winit::window::Theme,
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, path::PathBuf};
 
 mod bootstrap;
 mod callbacks;
@@ -78,6 +78,7 @@ struct AppUiState {
 // timer and layout from the persisted configuration.
 struct AppBootstrap {
     config: SharedConfig,
+    config_recovery_path: Option<PathBuf>,
     ui_state: AppUiState,
     timer: Timer,
     shared_layout: SharedLayout,
@@ -159,6 +160,27 @@ impl LiveSplitOne {
             fonts: None,
             popups,
         };
+
+        if let Some(path) = bootstrap.config_recovery_path {
+            // The timer is already usable with defaults. Keep recovery visible
+            // through ordinary owned content without exposing parser output,
+            // which can contain private preference values.
+            app.open_message_dialog(
+                MAIN_WINDOW_KEY,
+                app.ui_state
+                    .resolve(localization::Label::LoadSettingsFailedTitle)
+                    .to_owned(),
+                format!(
+                    "{}\n\n{}\n\n{}",
+                    app.ui_state
+                        .resolve(localization::Label::LoadSettingsFailedDescription),
+                    app.ui_state
+                        .resolve(localization::Label::SettingsRecoveryRequired),
+                    path.display()
+                ),
+                MessageDialogKind::Info,
+            );
+        }
 
         if let Some(error) = hotkey_error {
             // The main content already exists. Its ordinary owned dialog can

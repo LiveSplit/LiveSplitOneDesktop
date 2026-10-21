@@ -133,6 +133,13 @@ pub fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "Die Änderungen sind für diese Sitzung aktiv, konnten aber nicht gespeichert werden. Behebe das unten angegebene Problem und versuche es erneut."
         }
+        Label::LoadSettingsFailedTitle => "Einstellungen konnten nicht geladen werden",
+        Label::LoadSettingsFailedDescription => {
+            "Der Timer verwendet für diese Sitzung die Standardeinstellungen. Die ursprüngliche Einstellungsdatei bleibt erhalten und wird nicht überschrieben."
+        }
+        Label::SettingsRecoveryRequired => {
+            "Repariere oder verschiebe die unten angegebene Einstellungsdatei und starte die Anwendung neu, bevor du Einstellungen speicherst."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Über",
         Label::AboutVersionPrefix => "Version:",

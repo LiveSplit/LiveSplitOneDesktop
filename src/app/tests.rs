@@ -1,4 +1,4 @@
-//! Exercises startup composition with injected hotkey failures. Fixtures use
+//! Exercises startup recovery warnings and injected hotkey failures. Fixtures use
 //! in-memory preferences and real timer/dialog content, without loading user
 //! files, creating hooks or opening native windows.
 
@@ -12,34 +12,96 @@ use crate::{
     windows::MAIN_WINDOW_KEY,
 };
 use livesplit_core::{
-    Layout, Timer, TimerPhase,
+    Lang, Layout, Timer, TimerPhase,
     event::{CommandSink, TimerQuery},
     hotkey::{Error, Hotkey, KeyCode, Modifiers},
 };
 use livesplit_gui::{Application, FontContext, PopupCommandQueue, skia_safe::FontMgr};
+use std::path::PathBuf;
+
+#[track_caller]
+fn bootstrap(lang: Lang, config_recovery_path: Option<PathBuf>) -> AppBootstrap {
+    let config = SharedConfig::default();
+    let ui_state =
+        config.read(|config| AppUiState::from_config(config, AutomaticLanguage::new(move || lang)));
+    AppBootstrap {
+        shared_layout: SharedLayout::new(
+            Layout::default_layout(lang),
+            config.read(Config::main_window_size),
+        ),
+        config,
+        config_recovery_path,
+        ui_state,
+        timer: Timer::new(default_run(lang)).unwrap(),
+        main_window_command_blocker: MainWindowCommandBlocker::default(),
+        pending_main_window_commands: PendingMainWindowCommandQueue::default(),
+    }
+}
+
+#[test]
+fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure() {
+    let fonts = FontContext::new(FontMgr::new());
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let path = PathBuf::from("fixture.config.yml");
+        let mut commands = None;
+        let mut app = LiveSplitOne::new(
+            bootstrap(lang, Some(path.clone())),
+            PreparationGate::new(),
+            PopupCommandQueue::new().producer(),
+            |_, sink| {
+                commands = Some(sink);
+                Err(Error::AlreadyRegistered)
+            },
+        );
+        assert!(app.has_window(MAIN_WINDOW_KEY));
+        assert_eq!(app.windows().len(), 3);
+        assert_eq!(app.dialogs.len(), 2);
+        let (&warning, dialog) = app
+            .dialogs
+            .iter_mut()
+            .find(|(_, dialog)| {
+                dialog.definition(None).attributes.title
+                    == resolve(Label::LoadSettingsFailedTitle, lang)
+            })
+            .unwrap();
+        assert_eq!(app.window_owner[&warning], MAIN_WINDOW_KEY);
+        let (tree, _) = dialog
+            .accessibility_tree("fixture", &fonts, 500.0, 360.0)
+            .unwrap()
+            .into_parts();
+        let description = format!(
+            "{}\n\n{}\n\n{}",
+            resolve(Label::LoadSettingsFailedDescription, lang),
+            resolve(Label::SettingsRecoveryRequired, lang),
+            path.display(),
+        );
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(&description))
+        );
+
+        app.close_window(warning);
+        assert!(app.main_window_command_blocker.is_blocked());
+        let hotkey_warning = *app.dialogs.keys().next().unwrap();
+        app.close_window(hotkey_warning);
+        assert!(!app.main_window_command_blocker.is_blocked());
+        assert_eq!(app.windows().len(), 1);
+        let commands = commands.unwrap();
+        drop(commands.split_or_start());
+        assert_eq!(commands.get_timer().current_phase(), TimerPhase::Running);
+    }
+}
 
 #[test]
 fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
-        let config = SharedConfig::default();
-        let ui_state = config
-            .read(|config| AppUiState::from_config(config, AutomaticLanguage::new(move || lang)));
-        let bootstrap = AppBootstrap {
-            shared_layout: SharedLayout::new(
-                Layout::default_layout(lang),
-                config.read(Config::main_window_size),
-            ),
-            config,
-            ui_state,
-            timer: Timer::new(default_run(lang)).unwrap(),
-            main_window_command_blocker: MainWindowCommandBlocker::default(),
-            pending_main_window_commands: PendingMainWindowCommandQueue::default(),
-        };
         let mut commands = None;
         let mut app = LiveSplitOne::new(
-            bootstrap,
+            bootstrap(lang, None),
             PreparationGate::new(),
             PopupCommandQueue::new().producer(),
             |_, sink| {

@@ -122,6 +122,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "変更内容は現在のセッションでは有効ですが、保存できませんでした。以下の問題を解決してから、もう一度お試しください。"
         }
+        Label::LoadSettingsFailedTitle => "設定を読み込めませんでした",
+        Label::LoadSettingsFailedDescription => {
+            "このセッションでは既定の設定を使用します。元の設定ファイルは保持され、上書きされません。"
+        }
+        Label::SettingsRecoveryRequired => {
+            "以下の設定ファイルを修復または移動し、アプリケーションを再起動してから設定を保存してください。"
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "このアプリについて",
         Label::AboutVersionPrefix => "バージョン：",

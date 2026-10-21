@@ -126,6 +126,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "Je wijzigingen zijn actief voor deze sessie, maar konden niet worden opgeslagen. Los het onderstaande probleem op en probeer het opnieuw."
         }
+        Label::LoadSettingsFailedTitle => "Instellingen konden niet worden geladen",
+        Label::LoadSettingsFailedDescription => {
+            "De timer gebruikt de standaardinstellingen voor deze sessie. Het oorspronkelijke instellingenbestand is behouden en wordt niet overschreven."
+        }
+        Label::SettingsRecoveryRequired => {
+            "Herstel of verplaats het onderstaande instellingenbestand en start de toepassing opnieuw voordat je voorkeuren opslaat."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Over",
         Label::AboutVersionPrefix => "Versie:",

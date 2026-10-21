@@ -16,7 +16,7 @@ use livesplit_core::Timer;
 
 impl AppBootstrap {
     pub fn load() -> Self {
-        let config = SharedConfig::load();
+        let (config, config_recovery_path) = SharedConfig::load();
         // Keep detection lazy: an explicit language must not sample the OS until
         // some consumer first needs Automatic. Every consumer shares this input.
         let automatic_language = localization::AutomaticLanguage::new(|| {
@@ -47,6 +47,7 @@ impl AppBootstrap {
 
         Self {
             config,
+            config_recovery_path,
             ui_state,
             timer,
             shared_layout: SharedLayout::new(layout, window_size),

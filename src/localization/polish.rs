@@ -120,6 +120,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "Zmiany obowiązują w tej sesji, ale nie zostały zapisane. Rozwiąż poniższy problem i spróbuj ponownie."
         }
+        Label::LoadSettingsFailedTitle => "Nie udało się wczytać ustawień",
+        Label::LoadSettingsFailedDescription => {
+            "W tej sesji licznik używa ustawień domyślnych. Oryginalny plik ustawień został zachowany i nie zostanie nadpisany."
+        }
+        Label::SettingsRecoveryRequired => {
+            "Napraw lub przenieś wskazany poniżej plik ustawień, a następnie uruchom aplikację ponownie, zanim zapiszesz preferencje."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "O programie",
         Label::AboutVersionPrefix => "Wersja:",

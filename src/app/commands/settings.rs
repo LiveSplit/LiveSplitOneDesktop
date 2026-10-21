@@ -34,16 +34,20 @@ impl LiveSplitOne {
 
                 match result {
                     Some(Ok(())) => {
+                        let resolved_lang = self.ui_state.automatic_language.resolve(lang);
                         let saved = self.config.update(|config| {
-                            config.apply_settings(SettingsPreferences {
-                                hotkeys,
-                                lang,
-                                theme,
-                                always_on_top,
-                                save_on_reset,
-                                hardware_acceleration,
-                                the_run,
-                            })
+                            config.apply_settings(
+                                SettingsPreferences {
+                                    hotkeys,
+                                    lang,
+                                    theme,
+                                    always_on_top,
+                                    save_on_reset,
+                                    hardware_acceleration,
+                                    the_run,
+                                },
+                                resolved_lang,
+                            )
                         });
 
                         if let Some(main_window) = &self.main_window {

@@ -115,6 +115,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "Your changes are active for this session, but could not be saved. Fix the problem below and try again."
         }
+        Label::LoadSettingsFailedTitle => "Settings Could Not Be Loaded",
+        Label::LoadSettingsFailedDescription => {
+            "The timer is using default settings for this session. The original settings file has been preserved and will not be overwritten."
+        }
+        Label::SettingsRecoveryRequired => {
+            "Repair or move the settings file below, then restart the application before saving preferences."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "About",
         Label::AboutVersionPrefix => "Version:",

@@ -100,6 +100,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "變更已在目前工作階段中生效，但無法儲存。請解決下方問題後再試一次。"
         }
+        Label::LoadSettingsFailedTitle => "無法載入設定",
+        Label::LoadSettingsFailedDescription => {
+            "計時器將在本次工作階段中使用預設設定。原設定檔已保留，不會被覆寫。"
+        }
+        Label::SettingsRecoveryRequired => {
+            "請修復或移動下方的設定檔，然後重新啟動應用程式，再儲存偏好設定。"
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "關於",
         Label::AboutVersionPrefix => "版本：",

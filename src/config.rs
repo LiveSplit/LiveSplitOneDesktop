@@ -6,6 +6,8 @@
 //! UI-thread confined, and callbacks must not reenter the same configuration borrow.
 //! Loaded layouts need at least one component before their path or save permission
 //! can be published; startup recovery and explicit-open rejection stay distinct.
+//! Failed preference loads protect the original file from every write for the
+//! session; recovery is re-evaluated only on the next application launch.
 
 use crate::{appearance::ThemePreference, constants, localization, the_run::TheRunSettings};
 use directories::ProjectDirs;
@@ -24,6 +26,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     error::Error,
+    fmt,
     fs::{self, create_dir_all},
     io::{self, Cursor},
     path::{Path, PathBuf},
@@ -38,8 +41,10 @@ use std::{
 pub struct SharedConfig(Rc<RefCell<Config>>);
 
 impl SharedConfig {
-    pub fn load() -> Self {
-        Self(Rc::new(RefCell::new(Config::load())))
+    /// Return the shared preferences and the file requiring a startup warning.
+    pub fn load() -> (Self, Option<PathBuf>) {
+        let (config, recovery_path) = Config::load();
+        (Self(Rc::new(RefCell::new(config))), recovery_path)
     }
 
     pub fn read<R>(&self, f: impl FnOnce(&Config) -> R) -> R {
@@ -69,6 +74,8 @@ pub struct SettingsPreferences {
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct Config {
+    #[serde(skip)]
+    save_permission: ConfigSavePermission,
     #[serde(default)]
     splits: Splits,
     #[serde(default)]
@@ -76,6 +83,28 @@ pub struct Config {
     #[serde(default)]
     hotkeys: HotkeyConfig,
 }
+
+/// A failed load must not authorize later automatic writes of fallback values.
+/// Keep this session-only: a repaired file is parsed afresh on the next launch.
+#[derive(Default, PartialEq)]
+enum ConfigSavePermission {
+    #[default]
+    Writable,
+    RecoveryRequired,
+}
+
+#[derive(Debug)]
+struct ConfigRecoveryRequired;
+
+impl fmt::Display for ConfigRecoveryRequired {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Technical diagnostics use this text; Settings maps the typed failure
+        // to localized recovery instructions before showing it to the user.
+        f.write_str("configuration recovery is required before saving")
+    }
+}
+
+impl Error for ConfigRecoveryRequired {}
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -199,10 +228,10 @@ fn default_main_window_size() -> LogicalSize<f64> {
 }
 
 impl Config {
-    pub fn load() -> Self {
-        let cfg = Self::parse().unwrap_or_default();
-        cfg.save_config();
-        cfg
+    /// Load preferences without rewriting them. Failed loads use session defaults
+    /// and return the protected path for an owned, nonfatal startup warning.
+    pub fn load() -> (Self, Option<PathBuf>) {
+        Self::load_from_path(&config_path())
     }
 
     /// Load the configured run, or create a default using the caller's language.
@@ -296,14 +325,21 @@ impl Config {
     /// Apply values for this session and return the actual persistence outcome.
     /// A failed write keeps these values alongside the already-applied native
     /// hotkeys. Rolling back only configuration would leave the two inconsistent.
-    pub fn apply_settings(&mut self, settings: SettingsPreferences) -> ConfigResult<()> {
-        self.apply_settings_to_path(settings, &config_path())
+    /// Supply the resolved UI language for recovery instructions, including when
+    /// the selected preference is Automatic. Failed startup loads require restart.
+    pub fn apply_settings(
+        &mut self,
+        settings: SettingsPreferences,
+        lang: Lang,
+    ) -> ConfigResult<()> {
+        self.apply_settings_to_path(settings, &config_path(), lang)
     }
 
     fn apply_settings_to_path(
         &mut self,
         settings: SettingsPreferences,
         path: &Path,
+        lang: Lang,
     ) -> ConfigResult<()> {
         self.hotkeys = settings.hotkeys;
         self.general.lang = localization::get_locale_opt(settings.lang).map(str::to_owned);
@@ -313,8 +349,18 @@ impl Config {
         self.general.save_on_reset = settings.save_on_reset;
         self.general.hardware_acceleration = Some(settings.hardware_acceleration);
         self.set_the_run_settings(settings.the_run);
-        self.write_config(path)
-            .map_err(|error| format!("{}: {error}", path.display()).into())
+        self.write_config(path).map_err(|error| {
+            if error.is::<ConfigRecoveryRequired>() {
+                format!(
+                    "{}\n\n{}",
+                    localization::resolve(localization::Label::SettingsRecoveryRequired, lang),
+                    path.display()
+                )
+                .into()
+            } else {
+                format!("{}: {error}", path.display()).into()
+            }
+        })
     }
 
     /// Replace the run with a localized default and clear its persisted file path.
@@ -522,28 +568,46 @@ impl Config {
         self.save_config();
     }
 
-    fn parse() -> Option<Self> {
-        let path = config_path();
-        let buf = match fs::read(&path) {
+    fn load_from_path(path: &Path) -> (Self, Option<PathBuf>) {
+        let buf = match fs::read(path) {
             Ok(buf) => buf,
             // No saved configuration is the normal first-launch case.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return (Self::default(), None);
+            }
             Err(error) => {
                 diagnostics::report(format_args!(
-                    "Cannot read configuration {}: {error}; using defaults",
+                    "Cannot read configuration {}: {error}; using session defaults without saving",
                     path.display()
                 ));
-                return None;
+                return Self::recovery_defaults(path);
             }
         };
-        serde_yaml::from_slice(&buf)
-            .inspect_err(|error| {
+
+        match serde_yaml::from_slice(&buf) {
+            Ok(config) => (config, None),
+            Err(error) => {
+                // YAML errors can echo the offending scalar, including an upload
+                // key. Its location is enough to diagnose the rejected file;
+                // neither diagnostics nor the startup dialog receive its text.
                 diagnostics::report(format_args!(
-                    "Cannot parse configuration {}: {error}; using defaults",
-                    path.display()
-                ))
-            })
-            .ok()
+                    "Cannot parse configuration {} at {:?}; using session defaults without saving",
+                    path.display(),
+                    error.location()
+                ));
+                Self::recovery_defaults(path)
+            }
+        }
+    }
+
+    fn recovery_defaults(path: &Path) -> (Self, Option<PathBuf>) {
+        (
+            Self {
+                save_permission: ConfigSavePermission::RecoveryRequired,
+                ..Self::default()
+            },
+            Some(path.to_owned()),
+        )
     }
 
     fn save_config(&self) {
@@ -560,6 +624,14 @@ impl Config {
     }
 
     fn write_config(&self, path: &Path) -> ConfigResult<()> {
+        // This guard belongs at the final shared write boundary, not just in
+        // load(): resizes, file workflows and Settings all persist preferences.
+        // Do not re-enable writes if the file becomes readable or is moved in
+        // this session: these values still came from defaults, not that file.
+        if self.save_permission == ConfigSavePermission::RecoveryRequired {
+            return Err(ConfigRecoveryRequired.into());
+        }
+
         let parent = path
             .parent()
             .ok_or_else(|| io::Error::other("configuration path has no parent"))?;
@@ -692,6 +764,146 @@ mod tests {
         shared_layout::SharedLayout,
     };
     use livesplit_core::run::saver::livesplit;
+
+    #[test]
+    fn first_launch_uses_writable_defaults_without_creating_a_file_on_load() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.yml");
+        let (config, warning) = Config::load_from_path(&path);
+
+        assert!(warning.is_none());
+        assert!(!path.exists());
+        config.write_config(&path).unwrap();
+        let (loaded, warning) = Config::load_from_path(&path);
+        assert!(warning.is_none());
+        assert_eq!(
+            serde_yaml::to_string(&loaded).unwrap(),
+            serde_yaml::to_string(&config).unwrap()
+        );
+    }
+
+    #[test]
+    fn valid_config_load_preserves_original_bytes_and_keeps_writes_enabled() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.yml");
+        // Comments and an unknown field distinguish the saved bytes from a
+        // serialization of the parsed value, even when preferences are valid.
+        let original = b"# keep this comment\ngeneral:\n  theme: light\nfuture-option: 1\n";
+        fs::write(&path, original).unwrap();
+        let (mut config, warning) = Config::load_from_path(&path);
+
+        assert!(warning.is_none());
+        assert_eq!(config.selected_theme(), ThemePreference::Light);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        config.general.theme = Some(ThemePreference::Dark);
+        config.write_config(&path).unwrap();
+        let (loaded, warning) = Config::load_from_path(&path);
+        assert!(warning.is_none());
+        assert_eq!(loaded.selected_theme(), ThemePreference::Dark);
+    }
+
+    #[test]
+    fn malformed_config_uses_usable_defaults_and_blocks_every_write_until_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.yml");
+
+        for original in [
+            b"general: [".as_slice(),
+            b"general:\n  always-on-top: fixture.private-upload-key\n",
+            b"\xff\xfe\x00",
+        ] {
+            fs::write(&path, original).unwrap();
+            let (mut config, warning) = Config::load_from_path(&path);
+            assert_eq!(warning.as_deref(), Some(path.as_path()));
+            assert_eq!(fs::read(&path).unwrap(), original);
+
+            for &lang in SUPPORTED_LANGUAGES {
+                let run = config.parse_run_or_default(lang);
+                let mut timer = Timer::new(run).unwrap();
+                let layout = config.parse_layout_or_default(&timer, lang);
+                assert!(!layout.components.is_empty());
+                assert!(!config.can_directly_save_splits());
+                assert!(!config.can_directly_save_layout());
+                timer.start().unwrap();
+
+                // The same final boundary serves automatic persistence and an
+                // explicit Settings apply; defaults cannot authorize either.
+                config.set_main_window_size(LogicalSize::new(600.0, 700.0));
+                assert!(
+                    config
+                        .write_config(&path)
+                        .unwrap_err()
+                        .is::<ConfigRecoveryRequired>()
+                );
+                let error = config
+                    .apply_settings_to_path(
+                        SettingsPreferences {
+                            hotkeys: HotkeyConfig::default(),
+                            lang: Some(lang),
+                            theme: ThemePreference::Light,
+                            always_on_top: false,
+                            save_on_reset: false,
+                            hardware_acceleration: false,
+                            the_run: TheRunSettings::default(),
+                        },
+                        &path,
+                        lang,
+                    )
+                    .unwrap_err()
+                    .to_string();
+                assert!(error.contains(resolve(Label::SettingsRecoveryRequired, lang)));
+                assert!(error.contains(&path.display().to_string()));
+                assert!(!error.contains("fixture.private-upload-key"));
+                assert_eq!(config.selected_theme(), ThemePreference::Light);
+                assert_eq!(
+                    get_locale_opt(config.selected_language()),
+                    Some(locale(lang))
+                );
+                assert_eq!(fs::read(&path).unwrap(), original);
+            }
+
+            // Moving the bad file is an explicit recovery action. This running
+            // session still cannot replace it, but a new load enables saving.
+            let backup = directory.path().join("config.yml.backup");
+            fs::rename(&path, &backup).unwrap();
+            assert!(config.write_config(&path).is_err());
+            assert!(!path.exists());
+            let (restarted, warning) = Config::load_from_path(&path);
+            assert!(warning.is_none());
+            restarted.write_config(&path).unwrap();
+            assert_eq!(fs::read(&backup).unwrap(), original);
+            fs::remove_file(backup).unwrap();
+        }
+    }
+
+    #[test]
+    fn unreadable_config_is_protected_even_if_repaired_during_the_session() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.yml");
+        // Reading a directory fails without OS-specific permission changes or
+        // touching real preferences, including when tests run as an administrator.
+        fs::create_dir(&path).unwrap();
+        let (config, warning) = Config::load_from_path(&path);
+        assert_eq!(warning.as_deref(), Some(path.as_path()));
+        assert!(config.write_config(&path).is_err());
+        assert!(path.is_dir());
+
+        fs::remove_dir(&path).unwrap();
+        let repaired = b"general:\n  theme: light\n";
+        fs::write(&path, repaired).unwrap();
+        assert!(config.write_config(&path).is_err());
+        assert_eq!(fs::read(&path).unwrap(), repaired);
+
+        let (restarted, warning) = Config::load_from_path(&path);
+        assert!(warning.is_none());
+        assert_eq!(restarted.selected_theme(), ThemePreference::Light);
+        restarted.write_config(&path).unwrap();
+        assert!(
+            !fs::read_to_string(path)
+                .unwrap()
+                .contains("save-permission")
+        );
+    }
 
     #[track_caller]
     fn empty_layout_files(directory: &Path) -> [(PathBuf, Vec<u8>); 2] {
@@ -917,7 +1129,7 @@ mod tests {
             fs::create_dir(&path).unwrap();
             let mut config = Config::default();
             let error = config
-                .apply_settings_to_path(settings(lang), &path)
+                .apply_settings_to_path(settings(lang), &path, lang)
                 .unwrap_err();
             let description = error.to_string();
             assert!(description.contains(&path.display().to_string()));
@@ -935,7 +1147,7 @@ mod tests {
             // Repair the same destination and retry the same session values.
             fs::remove_dir(&path).unwrap();
             config
-                .apply_settings_to_path(settings(lang), &path)
+                .apply_settings_to_path(settings(lang), &path, lang)
                 .unwrap();
             let persisted: Config = serde_yaml::from_slice(&fs::read(&path).unwrap()).unwrap();
             assert_eq!(

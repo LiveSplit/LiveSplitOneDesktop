@@ -124,6 +124,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "As alterações estão ativas nesta sessão, mas não foi possível guardá-las. Corrija o problema abaixo e tente novamente."
         }
+        Label::LoadSettingsFailedTitle => "Não foi possível carregar as configurações",
+        Label::LoadSettingsFailedDescription => {
+            "O temporizador utiliza as configurações predefinidas nesta sessão. O ficheiro de configurações original foi preservado e não será substituído."
+        }
+        Label::SettingsRecoveryRequired => {
+            "Repare ou mova o ficheiro de configurações indicado abaixo e reinicie a aplicação antes de guardar as preferências."
+        }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Sobre",
         Label::AboutVersionPrefix => "Versão:",
