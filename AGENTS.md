@@ -131,10 +131,13 @@ the repository.
   change aimed at another. Keep each workaround inside its backend with a
   comment stating the symptom, the affected platform/compositor/version, a link
   to the upstream issue if there is one, and when it can be removed.
-- Windows is the development machine. Linux (X11 and Wayland) and macOS are
-  verified by the maintainer, so do not run cross-target builds or checks for
-  them unless asked. Do state in your summary whenever a change touches
-  non-Windows code paths.
+- Windows is the maintainer's active desktop. Ordinary builds and windowless
+  tests may run without asking, but obtain fresh scoped approval before Windows
+  computer use or desktop tests that open/focus windows or otherwise disrupt
+  that session. Linux builds, tests and interactive validation (including native
+  Wayland and X11/XWayland) are pre-authorized; do not wait for approval to run
+  them. macOS remains maintainer-verified unless asked. State in your summary
+  whenever a change touches non-Windows code paths.
 
 ## Size, duplication and dead weight
 
