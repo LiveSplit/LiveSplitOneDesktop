@@ -5,7 +5,7 @@
 //! before draining, and scoped threads keep all producers within fixture lifetime.
 
 use crate::timer_command_sink::*;
-use livesplit_core::{Run, Segment};
+use livesplit_core::{Run, Segment, TimerPhase};
 use std::{
     sync::{Barrier, atomic::AtomicUsize, mpsc},
     thread,
@@ -40,6 +40,17 @@ fn observer(queue: &PendingMainWindowCommandQueue) -> (WakeHandle, mpsc::Receive
             .expect("the fixture retains its notification receiver");
     });
     (wake, receiver)
+}
+
+#[track_caller]
+fn command_sink(queue: &PendingMainWindowCommandQueue) -> MainWindowCommandSink {
+    let mut run = Run::new();
+    run.push_segment(Segment::new("Test"));
+    MainWindowCommandSink::new(
+        Timer::new(run).unwrap().into_shared(),
+        queue.clone(),
+        MainWindowCommandBlocker::default(),
+    )
 }
 
 #[test]
@@ -157,13 +168,7 @@ fn dropped_command_futures_still_publish_and_wake() {
     queue.bind_wake(WakeHandle::from_callback(move || {
         observed.fetch_add(1, Ordering::Relaxed);
     }));
-    let mut run = Run::new();
-    run.push_segment(Segment::new("Test"));
-    let sink = MainWindowCommandSink::new(
-        Timer::new(run).unwrap().into_shared(),
-        queue.clone(),
-        MainWindowCommandBlocker::default(),
-    );
+    let sink = command_sink(&queue);
 
     drop(sink.switch_to_next_comparison());
     assert_eq!(notifications.load(Ordering::Relaxed), 1);
@@ -171,4 +176,89 @@ fn dropped_command_futures_still_publish_and_wake() {
         queue.drain().collect::<Vec<_>>().as_slice(),
         [PendingMainWindowCommand::NextComparison]
     ));
+}
+
+#[test]
+fn immediate_changes_wake_after_unlock_and_coalesce_until_consumed() {
+    let queue = PendingMainWindowCommandQueue::default();
+    let sink = command_sink(&queue);
+    let timer = sink.timer.clone();
+    let pending = Arc::downgrade(&queue.0);
+    let (sender, phases) = mpsc::channel();
+    queue.bind_wake(WakeHandle::from_callback(move || {
+        let pending = pending.upgrade().unwrap();
+        drop(
+            pending
+                .commands
+                .try_lock()
+                .expect("release queue before wake"),
+        );
+        let timer = timer.try_write().expect("release timer before wake");
+        sender.send(timer.current_phase()).unwrap();
+    }));
+
+    drop(sink.start());
+    drop(sink.set_custom_variable("fixture".into(), "changed".into()));
+    assert_eq!(phases.try_recv().unwrap(), TimerPhase::Running);
+    assert!(matches!(phases.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    assert!(queue.take_timer_changed());
+    assert!(!queue.take_timer_changed());
+    assert!(queue.drain().next().is_none());
+
+    // Failed and suspended commands must neither repaint nor schedule a wake.
+    drop(sink.start());
+    sink.command_blocker.set_blocked(true);
+    drop(sink.pause());
+    assert!(!queue.take_timer_changed());
+    assert!(matches!(phases.try_recv(), Err(mpsc::TryRecvError::Empty)));
+
+    sink.command_blocker.set_blocked(false);
+    drop(sink.pause());
+    assert_eq!(phases.try_recv().unwrap(), TimerPhase::Paused);
+    assert!(queue.take_timer_changed());
+}
+
+#[test]
+fn immediate_changes_before_runtime_binding_retain_the_first_redraw() {
+    let queue = PendingMainWindowCommandQueue::default();
+    let sink = command_sink(&queue);
+    drop(sink.start());
+    let notifications = Arc::new(AtomicUsize::new(0));
+    let observed = notifications.clone();
+    queue.bind_wake(WakeHandle::from_callback(move || {
+        observed.fetch_add(1, Ordering::Relaxed);
+    }));
+
+    assert_eq!(notifications.load(Ordering::Relaxed), 1);
+    assert!(queue.take_timer_changed());
+    assert!(!queue.take_timer_changed());
+    assert!(queue.drain().next().is_none());
+}
+
+#[test]
+fn racing_immediate_change_and_runtime_binding_cannot_lose_the_wake() {
+    const RACE_ATTEMPTS: usize = 32;
+
+    for _ in 0..RACE_ATTEMPTS {
+        let queue = PendingMainWindowCommandQueue::default();
+        let sink = command_sink(&queue);
+        let barrier = Arc::new(Barrier::new(2));
+        let producer_barrier = barrier.clone();
+        let notifications = Arc::new(AtomicUsize::new(0));
+        let observed = notifications.clone();
+        thread::scope(|scope| {
+            scope.spawn(move || {
+                producer_barrier.wait();
+                drop(sink.start());
+            });
+            barrier.wait();
+            queue.bind_wake(WakeHandle::from_callback(move || {
+                observed.fetch_add(1, Ordering::Relaxed);
+            }));
+        });
+
+        assert_ne!(notifications.load(Ordering::Relaxed), 0);
+        assert!(queue.take_timer_changed());
+        assert!(queue.drain().next().is_none());
+    }
 }

@@ -1,0 +1,152 @@
+//! Windowless timer presentation and external-command invalidation regressions.
+//!
+//! These fixtures use CPU canvases and injected wake callbacks, never native
+//! windows or hotkey hooks. Timer commands retain their real production sinks;
+//! the runtime's independent caret and presentation clocks remain GUI concerns.
+
+use crate::{
+    app::{LiveSplitOne, tests::bootstrap},
+    auto_splitter_catalog::PreparationGate,
+    timer_command_sink::MainWindowCommandSink,
+    windows::MAIN_WINDOW_KEY,
+};
+use livesplit_core::{
+    Lang, Layout, Run, Segment, Timer,
+    component::{carousel, group, title},
+    event::CommandSink,
+    hotkey::Error,
+};
+use livesplit_gui::{
+    Application, FontContext, FrameRequest, PopupCommandQueue, WakeHandle, WindowPresentation,
+    skia_safe::{FontMgr, surfaces},
+    widgets::RenderState,
+};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
+#[track_caller]
+fn application() -> (LiveSplitOne, MainWindowCommandSink) {
+    let mut initial = bootstrap(Lang::English, None);
+    let mut run = Run::new();
+    run.push_segment(Segment::new("first"));
+    run.push_segment(Segment::new("last"));
+    initial.timer = Timer::new(run).unwrap();
+    let mut app = LiveSplitOne::new(
+        initial,
+        PreparationGate::new(),
+        PopupCommandQueue::new().producer(),
+        |_, _| Err(Error::AlreadyRegistered),
+    );
+    let warning = *app.dialogs.keys().next().unwrap();
+    app.close_window(warning);
+    let sink = app
+        .main_window
+        .as_ref()
+        .unwrap()
+        .auto_splitter_command_sink();
+    (app, sink)
+}
+
+#[track_caller]
+fn paint(app: &mut LiveSplitOne) -> FrameRequest {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut surface = surfaces::raster_n32_premul((300, 500)).unwrap();
+    app.content_mut(MAIN_WINDOW_KEY)
+        .unwrap()
+        .render(
+            surface.canvas(),
+            &fonts,
+            300.0,
+            500.0,
+            RenderState::default(),
+        )
+        .unwrap();
+    app.content(MAIN_WINDOW_KEY).unwrap().frame_request()
+}
+
+#[test]
+fn stopped_timer_sleeps_and_external_commands_restart_and_stop_animation() {
+    let (mut app, sink) = application();
+    assert_eq!(paint(&mut app), FrameRequest::default());
+    app.take_global_redraw_request();
+    let notifications = Arc::new(AtomicUsize::new(0));
+    let observed = notifications.clone();
+    app.on_wake_ready(WakeHandle::from_callback(move || {
+        observed.fetch_add(1, Ordering::Relaxed);
+    }));
+    assert_eq!(notifications.load(Ordering::Relaxed), 0);
+
+    drop(sink.start());
+    assert_eq!(notifications.load(Ordering::Relaxed), 1);
+    assert!(app.take_global_redraw_request());
+    assert!(!app.take_global_redraw_request());
+    assert!(paint(&mut app).animation);
+
+    drop(sink.pause());
+    assert!(app.take_global_redraw_request());
+    assert_eq!(paint(&mut app), FrameRequest::default());
+
+    // A paused layout still needs a new frame when external metadata changes,
+    // without inheriting continuous frames from the successful command.
+    drop(sink.set_custom_variable("fixture".into(), "updated".into()));
+    assert!(app.take_global_redraw_request());
+    assert_eq!(paint(&mut app), FrameRequest::default());
+    assert!(!app.take_global_redraw_request());
+
+    drop(sink.resume());
+    assert!(app.take_global_redraw_request());
+    assert!(paint(&mut app).animation);
+    drop(sink.split());
+    drop(sink.split());
+    assert!(app.take_global_redraw_request());
+    assert_eq!(paint(&mut app), FrameRequest::default());
+
+    // Undoing the finish is another external transition out of an idle scene.
+    drop(sink.undo_split());
+    assert!(app.take_global_redraw_request());
+    assert!(paint(&mut app).animation);
+
+    drop(sink.reset(Some(false)));
+    assert!(app.take_global_redraw_request());
+    assert_eq!(paint(&mut app), FrameRequest::default());
+}
+
+#[test]
+fn a_running_timer_does_not_animate_a_static_layout() {
+    let (mut app, sink) = application();
+    let mut layout = Layout::new();
+    layout.push(title::Component::new());
+    app.shared_layout
+        .replace(layout, app.shared_layout.window_size());
+    assert_eq!(paint(&mut app), FrameRequest::default());
+    app.take_global_redraw_request();
+
+    drop(sink.start());
+    assert!(app.take_global_redraw_request());
+    assert_eq!(paint(&mut app), FrameRequest::default());
+    assert!(!app.take_global_redraw_request());
+}
+
+#[test]
+fn stopped_nested_carousels_keep_rotating_without_animating_single_children() {
+    let (mut app, _) = application();
+
+    for children in [1, 2] {
+        let mut carousel = carousel::Component::new();
+        carousel
+            .components
+            .extend((0..children).map(|_| title::Component::new().into()));
+        let mut group = group::Component::new();
+        group.components.push(carousel.into());
+        let mut layout = Layout::new();
+        layout.push(group);
+        app.shared_layout
+            .replace(layout, app.shared_layout.window_size());
+
+        // Static carousel children produce no frequent scene entities. Timed
+        // rotation must independently survive nesting and a stopped timer.
+        assert_eq!(paint(&mut app).animation, children > 1);
+    }
+}

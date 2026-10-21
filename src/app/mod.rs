@@ -40,6 +40,8 @@ mod window_lifecycle;
 mod workflow;
 
 #[cfg(test)]
+mod frame_tests;
+#[cfg(test)]
 mod input_tests;
 #[cfg(test)]
 mod tests;

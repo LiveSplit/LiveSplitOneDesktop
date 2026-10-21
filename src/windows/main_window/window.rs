@@ -1,6 +1,6 @@
 //! Owns MainWindow's event callbacks and command-independent presentation contract.
 //! Menu, file, timer, hotkey and geometry policies stay in sibling implementations.
-//! The UI thread invokes these callbacks, which also own continuous timer frames,
+//! The UI thread invokes these callbacks, which also own demand-driven timer frames,
 //! layout/image-cache ordering, alpha-capable creation, focus suppression and
 //! passive resize handling on every target.
 
@@ -71,7 +71,10 @@ impl WindowContent for MainWindow {
 
 impl livesplit_gui::WindowPresentation for MainWindow {
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest::animation()
+        FrameRequest {
+            animation: self.layout_animates,
+            deadline: None,
+        }
     }
 
     fn render(
@@ -98,17 +101,18 @@ impl livesplit_gui::WindowPresentation for MainWindow {
             );
         }
 
-        let renderer_requested_size = self.renderer.render(
+        let output = self.renderer.render(
             canvas,
             _fonts,
             &self.layout_state,
             &self.image_cache,
             [render_width, render_height],
         );
+        self.layout_animates = output.animation;
         // Collection is required; its count is not used for rendering decisions.
         let _ = self.image_cache.collect();
 
-        if let Some([width, height]) = renderer_requested_size {
+        if let Some([width, height]) = output.recommended_size {
             let requested_size = LogicalSize::new(width.max(1.0) as f64, height.max(1.0) as f64);
             self.set_programmatic_window_size(requested_size);
         }

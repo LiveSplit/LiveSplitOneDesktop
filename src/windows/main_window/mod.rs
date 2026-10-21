@@ -71,6 +71,9 @@ pub struct MainWindow {
     hotkey_system: Option<Arc<Mutex<HotkeySystem<MainWindowCommandSink>>>>,
     image_cache: ImageCache,
     renderer: SkiaRenderer,
+    // Published explicitly by rendering the last scene. Scheduling reads this
+    // in constant time; external commands request a fresh scene through a wake.
+    layout_animates: bool,
     cursor_position: Option<Point>,
     resize_direction: Option<ResizeDirection>,
     modifiers: ModifiersState,
@@ -152,6 +155,7 @@ impl MainWindow {
             hotkey_system,
             image_cache: ImageCache::new(),
             renderer: SkiaRenderer::new(),
+            layout_animates: false,
             cursor_position: None,
             resize_direction: None,
             modifiers: ModifiersState::default(),

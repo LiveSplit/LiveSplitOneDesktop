@@ -16,6 +16,7 @@ use livesplit_gui::{WakeHandle, diagnostics};
 use std::{
     borrow::Cow,
     future::{Ready, ready},
+    mem,
     pin::Pin,
     sync::{
         Arc, Mutex, OnceLock, RwLockReadGuard,
@@ -96,11 +97,23 @@ pub struct PendingMainWindowCommandQueue(Arc<PendingMainWindowCommands>);
 
 #[derive(Default)]
 struct PendingMainWindowCommands {
-    commands: Mutex<Vec<QueuedCommand>>,
+    commands: Mutex<PendingState>,
     // The queue exists before the event loop. Bind its target once rather than
     // redirecting late producers when another application starts. This cell is
     // instance-owned and never stores widget state or a background executor.
     wake: OnceLock<WakeHandle>,
+}
+
+#[derive(Default)]
+struct PendingState {
+    entries: Vec<QueuedCommand>,
+    // Immediate commands mutate the timer on their producer's thread. Retain a
+    // coalesced invalidation separately from deferred workflow commands so the
+    // stopped UI can sleep without losing starts, metadata or game-time changes.
+    // Sharing the queue lock also synchronizes a change racing initial wake
+    // binding. An independent atomic plus an unbound wake could both be missed
+    // by the other thread, leaving a stopped timer asleep indefinitely.
+    timer_changed: bool,
 }
 
 struct QueuedCommand {
@@ -134,7 +147,7 @@ impl PendingMainWindowCommandQueue {
         }
 
         let needs_wake = match self.0.commands.lock() {
-            Ok(commands) => !commands.is_empty(),
+            Ok(commands) => commands.timer_changed || !commands.entries.is_empty(),
             Err(error) => {
                 diagnostics::report(format_args!(
                     "Failed to inspect startup main-window commands: {error}"
@@ -152,6 +165,34 @@ impl PendingMainWindowCommandQueue {
         }
     }
 
+    /// Publish an immediate timer change after releasing its write lock. Only
+    /// the first unconsumed change wakes; all later changes share that redraw.
+    fn notify_timer_changed(&self) {
+        let notify = match self.0.commands.lock() {
+            Ok(mut pending) => !mem::replace(&mut pending.timer_changed, true),
+            Err(error) => {
+                diagnostics::report(format_args!("Failed to publish a timer change: {error}"));
+                true
+            }
+        };
+
+        if notify && let Some(wake) = self.0.wake.get() {
+            wake.wake();
+        }
+    }
+
+    /// Consume immediate-command invalidation without allocating a command or
+    /// timer snapshot. The timer's own lock synchronizes its published data.
+    pub fn take_timer_changed(&self) -> bool {
+        match self.0.commands.lock() {
+            Ok(mut pending) => mem::take(&mut pending.timer_changed),
+            Err(error) => {
+                diagnostics::report(format_args!("Failed to inspect timer changes: {error}"));
+                false
+            }
+        }
+    }
+
     #[cfg(test)]
     pub fn push(&self, command: PendingMainWindowCommand) {
         self.push_from(command, None);
@@ -163,7 +204,7 @@ impl PendingMainWindowCommandQueue {
         blocker: Option<MainWindowCommandBlocker>,
     ) {
         match self.0.commands.lock() {
-            Ok(mut commands) => commands.push(QueuedCommand { command, blocker }),
+            Ok(mut commands) => commands.entries.push(QueuedCommand { command, blocker }),
             Err(error) => diagnostics::report(format_args!(
                 "Failed to queue a main-window command: {error}"
             )),
@@ -179,7 +220,7 @@ impl PendingMainWindowCommandQueue {
     /// may open a dialog and suspend hotkeys before the next one is delivered.
     pub fn drain(&self) -> impl Iterator<Item = PendingMainWindowCommand> + use<> {
         let commands = match self.0.commands.lock() {
-            Ok(mut commands) => commands.drain(..).collect::<Vec<_>>(),
+            Ok(mut commands) => mem::take(&mut commands.entries),
             Err(error) => {
                 diagnostics::report(format_args!(
                     "Failed to drain main-window commands: {error}"
@@ -276,6 +317,13 @@ impl MainWindowCommandSink {
             }
             result
         };
+
+        // This wake may synchronously inspect the timer in injected hosts.
+        // The write guard above must be gone before notifying the UI, and a
+        // failed/blocked command must not revive an otherwise idle timer.
+        if result.is_ok() {
+            self.pending_commands.notify_timer_changed();
+        }
 
         ready(result)
     }
