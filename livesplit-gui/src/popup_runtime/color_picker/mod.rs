@@ -455,6 +455,13 @@ impl ColorPickerPopup {
     }
 
     pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
+        // A nested text menu can close and return keyboard targeting here before
+        // Escape is released. Only its press belongs to a dismissal action; the
+        // release must not dismiss this surviving parent as well.
+        if event.state != ElementState::Pressed {
+            return PopupUpdate::none();
+        }
+
         if self.inputs.context_menu_requested(event) {
             let Some((index, state)) = self.inputs.focused_context_menu() else {
                 return PopupUpdate::none();

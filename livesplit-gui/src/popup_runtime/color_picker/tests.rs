@@ -1,16 +1,101 @@
-//! Pure color-picker input styling with captured and live appearance inputs.
+//! Color-picker styling and local effects across nested text-menu dismissal.
 //!
 //! Style tests construct no controller or native service. The Windows publication
 //! case uses the pinned clipboard constructor's empty wrapper, without opening or
 //! querying a native clipboard/window. Other platforms omit that construction.
 //! Caller-authored request colors remain snapshots; only the text-input defaults
 //! identified by the helper may follow the supplied resolved appearance.
+//! The Escape sequence uses real child/parent content without native windows;
+//! hosts with a native clipboard constructor run it explicitly on a desktop.
 
 use crate::{
-    popup_runtime::color_picker::inputs::color_picker_text_input_style,
+    PopupCommandQueue,
+    color_model::ColorValue,
+    popup_runtime::{
+        PopupClose,
+        color_picker::{
+            ColorPickerPopup, TEXT_INPUT_CONTEXT_MENU_WIDTH, inputs::color_picker_text_input_style,
+        },
+        content::PopupContent,
+        text_input_context_menu::TextInputContextMenuPopup,
+    },
+    text_input::TextInputContextMenuState,
     theme::{Appearance, FONT_SIZE_BODY},
+    widgets::{
+        ColorPickerPopupRequest, PopupMenuInitialSelection, TextInputContextMenuPopupRequest,
+    },
 };
-use skia_safe::Color;
+use skia_safe::{Color, Point};
+use winit::{
+    dpi::PhysicalPosition,
+    event::{ElementState, KeyEvent},
+    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+};
+
+// The pinned Windows clipboard constructor creates an inert wrapper. Other
+// platforms need their native clipboard service even though this test creates
+// no windows; run it explicitly in a desktop session on those hosts.
+#[cfg_attr(
+    not(target_os = "windows"),
+    ignore = "requires a native clipboard service; run in a desktop session"
+)]
+#[test]
+fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
+    let queue = PopupCommandQueue::new();
+    let style = Appearance::Dark.color_picker_style();
+    let color = ColorValue::new(0.25, 0.5, 0.75, 1.0);
+    let mut picker = ColorPickerPopup::new(
+        ColorPickerPopupRequest {
+            color,
+            logical_width: f64::from(style.popup_width),
+            style,
+            logical_position: Point::new(0.0, 0.0),
+            screen_position: PhysicalPosition::new(0, 0),
+            native_owner: None,
+        },
+        queue.producer(),
+    );
+    let mut escape = KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        logical_key: Key::Named(NamedKey::Escape),
+        text: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        key_without_modifiers: Key::Named(NamedKey::Escape),
+        text_with_all_modifiers: None,
+    };
+
+    {
+        let mut menu = TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
+            state: TextInputContextMenuState::default(),
+            initial_selection: PopupMenuInitialSelection::FirstSelectable,
+            logical_position: Point::new(0.0, 0.0),
+            screen_position: PhysicalPosition::new(0, 0),
+            logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
+            native_owner: None,
+        });
+        let update = menu.handle_keyboard_input(&escape);
+        assert_eq!(update.close, PopupClose::Subtree);
+        assert_eq!(update.result, None);
+    }
+
+    // Native focus/input forwarding can return to the picker between the press
+    // and release. The same physical key must close only the active menu level.
+    escape.state = ElementState::Released;
+    let update = picker.handle_keyboard_input(&escape);
+    assert_eq!(update.close, PopupClose::None);
+    assert_eq!(update.result, None);
+    assert!(!update.redraw_owner && !update.redraw_popup);
+    assert_eq!(picker.current_color(), color);
+    assert!(queue.drain().is_empty());
+
+    escape.state = ElementState::Pressed;
+    let update = picker.handle_keyboard_input(&escape);
+    assert_eq!(update.close, PopupClose::Subtree);
+    assert_eq!(update.result, None);
+    assert!(queue.drain().is_empty());
+}
 
 // Construction uses the Windows clipboard's empty wrapper; the test never opens
 // a clipboard or window. Other hosts keep their pure field-model coverage.

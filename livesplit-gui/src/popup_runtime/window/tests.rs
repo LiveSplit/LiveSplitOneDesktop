@@ -477,17 +477,15 @@ fn key_event(logical_key: Key, state: ElementState) -> KeyEvent {
 }
 
 #[test]
-fn keyboard_escape_preserves_per_kind_pressed_and_released_updates() {
+fn keyboard_escape_ignores_releases_for_every_popup_kind() {
     for &fixture in FIXTURES {
         let expected = match fixture {
             Fixture::Dropdown | Fixture::Menu | Fixture::Submenu | Fixture::ContextMenu => {
                 [CLOSE, NO_EFFECT]
             }
             Fixture::Tooltip => [NO_EFFECT, NO_EFFECT],
-            // The existing color-picker fallback checks Escape independently
-            // of key state. Pin that difference.
             #[cfg(target_os = "windows")]
-            Fixture::ColorPicker => [CLOSE, CLOSE],
+            Fixture::ColorPicker => [CLOSE, NO_EFFECT],
         };
 
         for (state, expected) in [ElementState::Pressed, ElementState::Released]
