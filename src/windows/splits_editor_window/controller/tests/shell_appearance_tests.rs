@@ -144,7 +144,6 @@ fn button(tree: &TreeUpdate, label: Label, lang: Lang) -> (NodeId, AccesskitRect
         .expect("the shell exposes its localized footer button")
 }
 
-#[track_caller]
 fn request(action: Action, target_node: NodeId) -> ActionRequest {
     ActionRequest {
         action,

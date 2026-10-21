@@ -222,7 +222,6 @@ const RASTER_HEIGHT: i32 = 200;
 const PIXEL_BYTES: usize = 4;
 const ROW_BYTES: usize = RASTER_WIDTH as usize * PIXEL_BYTES;
 
-#[track_caller]
 fn fixture_style(appearance: Appearance) -> PanelStyle {
     let mut style = appearance.panel_style();
     style.viewport_padding = 0.0;

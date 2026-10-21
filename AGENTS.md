@@ -207,7 +207,8 @@ the repository.
 - Add `#[track_caller]` to test helpers that can panic, including helpers that
   assert, unwrap fixture results, or call other panicking helpers. Propagate the
   caller location through helper layers so failures point to the test case
-  instead of shared assertion or fixture code.
+  instead of shared assertion or fixture code. Value-only constructors without
+  panicking operations do not need the attribute.
 - Every behavior change or bug fix gets a test at the lowest level that can
   express it (pure logic, then widget-level without a window, then full
   desktop). Tests that need a desktop, GPU or network are

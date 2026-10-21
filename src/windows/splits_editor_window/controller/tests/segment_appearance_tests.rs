@@ -204,7 +204,6 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
     );
 }
 
-#[track_caller]
 fn reference_style(kind: SegmentCellKind, captured: Appearance) -> TextInputStyle {
     // Keep the model's captured base separate from live selection/best-time paint.
     segment_cell_input_style(

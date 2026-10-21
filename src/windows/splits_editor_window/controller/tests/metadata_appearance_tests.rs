@@ -36,7 +36,6 @@ use livesplit_gui::{
     widgets::{PopupMenuEntry, PopupMenuHandle, Slot, TextInputChrome, Widget},
 };
 
-#[track_caller]
 fn inputs() -> MetadataInputHandles {
     let field = |label, align_end| {
         metadata_text_input_handle(

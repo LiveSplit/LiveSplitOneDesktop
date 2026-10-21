@@ -428,6 +428,10 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
     // Painting may sample style as composition evolves. Input and accessibility
     // below must still avoid unnecessary style work outside painting.
     let style_observations = calls.get();
+    assert!(
+        style_observations > 0,
+        "painting must observe the owner's current input style"
+    );
 
     for logical_key in [Key::Named(NamedKey::Enter), Key::Character(" ".into())] {
         let event = KeyEvent {
