@@ -259,12 +259,12 @@ fn typed_dropdown_open_binds_the_consumers_live_reader_before_initial_layout() -
     };
 
     assert_eq!(
-        content.request.style.colors.popup_fill,
+        content.request().style.colors.popup_fill,
         Appearance::Dark.dropdown_style().colors.popup_fill
     );
     assert_eq!(
-        content.request.selected,
-        Some(content.request.items.len() - 1)
+        content.request().selected,
+        Some(content.request().items.len() - 1)
     );
     owner.set(Appearance::Light);
     assert_eq!(light, pixels(&mut existing, &fonts, &paint_only, &labels)?);

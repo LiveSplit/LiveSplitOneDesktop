@@ -383,7 +383,7 @@ impl PopupKind {
     fn screen_position(&self) -> PhysicalPosition<i32> {
         match self {
             Self::ColorPicker(popup) => popup.screen_position(),
-            Self::Dropdown(popup) => popup.request.screen_position,
+            Self::Dropdown(popup) => popup.request().screen_position,
             Self::Menu(popup) => popup.request.screen_position,
             Self::TextInputContextMenu(popup) => popup.request.screen_position,
             Self::Tooltip(popup) => popup.request.screen_position,
@@ -393,7 +393,7 @@ impl PopupKind {
     fn logical_position(&self) -> Point {
         match self {
             Self::ColorPicker(popup) => popup.logical_position(),
-            Self::Dropdown(popup) => popup.request.logical_position,
+            Self::Dropdown(popup) => popup.request().logical_position,
             Self::Menu(popup) => popup.request.logical_position,
             Self::TextInputContextMenu(popup) => popup.request.logical_position,
             Self::Tooltip(popup) => popup.request.logical_position,
@@ -409,7 +409,7 @@ impl PopupKind {
         // content still stores ownership metadata instead of the popup manager.
         match self {
             Self::ColorPicker(popup) => popup.native_owner(),
-            Self::Dropdown(popup) => popup.request.native_owner,
+            Self::Dropdown(popup) => popup.request().native_owner,
             Self::Menu(popup) => popup.request.native_owner,
             Self::TextInputContextMenu(popup) => popup.request.native_owner,
             Self::Tooltip(popup) => popup.request.native_owner,
@@ -419,7 +419,7 @@ impl PopupKind {
     fn border_radius(&self) -> f32 {
         match self {
             Self::ColorPicker(popup) => popup.border_radius(),
-            Self::Dropdown(popup) => popup.request.style.popup_border_radius,
+            Self::Dropdown(popup) => popup.request().style.popup_border_radius,
             Self::Menu(_) => 14.0,
             Self::TextInputContextMenu(_) => 14.0,
             Self::Tooltip(popup) => popup.request.style.border_radius,

@@ -1,10 +1,13 @@
 //! Dropdown content, including wrapped row measurement, scrolling and selection.
 //!
-//! The request supplies items, style and selection handle. Native window creation,
+//! The request supplies items, style and initial selection. Native window creation,
 //! owner focus and deferred closure belong to the window/runner layers; input
 //! positions here must already be in popup-local logical coordinates.
 //! Live scrollbar styling uses the originating runtime's reader, independently of
-//! the request's captured row colors, font settings and initial selection.
+//! the request's captured row colors, font settings and initial selection. Labels
+//! and row style are immutable for the open popup; model changes create a new
+//! request. Row measurements are cached separately for input and actual painting
+//! widths so native size rounding cannot cause alternating full-list reflows.
 
 use crate::{
     FontContext, GuiResult, PopupValue,
@@ -13,12 +16,16 @@ use crate::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
         drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+        dropdown::cache::RowMetrics,
         geometry::rect_contains,
     },
     theme::AppearanceHandle,
     widgets::DropdownPopupRequest,
 };
 use skia_safe::{Canvas, Color, Paint, Point, Rect};
+#[cfg(test)]
+use std::cell::Cell;
+use std::cell::Ref;
 use winit::{
     cursor::CursorIcon,
     dpi::LogicalSize,
@@ -26,11 +33,22 @@ use winit::{
     keyboard::{Key, NamedKey},
 };
 
+mod cache;
+
 #[cfg(test)]
 mod tests;
 
 pub(crate) struct DropdownPopup {
-    pub(crate) request: DropdownPopupRequest,
+    // Observe expensive shaping in performance regressions without timing limits
+    // or adding instrumentation to the production input/paint paths.
+    #[cfg(test)]
+    measured_rows: Cell<usize>,
+    #[cfg(test)]
+    painted_rows: Cell<usize>,
+    request: DropdownPopupRequest,
+    // Keep derived cache storage out of the native-popup enum footprint.
+    // This allocation happens only when opening a popup.
+    cache: Box<cache::State>,
     hovered_index: Option<usize>,
     active_index: Option<usize>,
     cursor_position: Point,
@@ -91,14 +109,9 @@ struct DropdownScrollbarLayout {
     thumb_rect: Rect,
 }
 
-struct DropdownMetrics {
-    item_tops: Vec<f32>,
-    item_heights: Vec<f32>,
-    total_height: f32,
-    viewport_height: f32,
-}
-
 impl DropdownPopup {
+    // Bound popup height by nominal rows; wrapped rows consume the same viewport
+    // and scroll rather than expanding a font catalog into a screen-sized window.
     const MAX_VISIBLE_ITEMS: usize = 10;
 
     pub(crate) fn new(
@@ -110,6 +123,11 @@ impl DropdownPopup {
             .selected
             .or_else(|| (!request.items.is_empty()).then_some(0));
         let mut popup = Self {
+            #[cfg(test)]
+            measured_rows: Cell::new(0),
+            #[cfg(test)]
+            painted_rows: Cell::new(0),
+            cache: Box::default(),
             request,
             hovered_index: None,
             active_index,
@@ -126,6 +144,12 @@ impl DropdownPopup {
         popup
     }
 
+    /// Borrow immutable opening data for native placement and ownership metadata.
+    /// Changing row content requires a fresh popup so retained measurements stay valid.
+    pub(crate) fn request(&self) -> &DropdownPopupRequest {
+        &self.request
+    }
+
     pub(crate) fn popup_height(&self) -> f64 {
         self.metrics().viewport_height as f64
     }
@@ -140,17 +164,19 @@ impl DropdownPopup {
     }
 
     fn scroll_to_item(&mut self, index: usize) {
-        let metrics = self.metrics();
-        let Some(&item_top) = metrics.item_tops.get(index) else {
-            return;
-        };
+        let (item_top, item_height, viewport_height) = {
+            let metrics = self.metrics();
+            let Some(&item_top) = metrics.item_tops.get(index) else {
+                return;
+            };
 
-        let Some(&item_height) = metrics.item_heights.get(index) else {
-            return;
-        };
+            let Some(&item_height) = metrics.item_heights.get(index) else {
+                return;
+            };
 
+            (item_top, item_height, metrics.viewport_height)
+        };
         let item_bottom = item_top + item_height;
-        let viewport_height = metrics.viewport_height;
 
         if item_top < self.scroll_offset {
             self.scroll_offset = item_top;
@@ -350,9 +376,24 @@ impl DropdownPopup {
         let save_count = canvas.save();
         canvas.clip_rect(panel_rect, None, true);
         let content_width = self.content_width(width);
-        let metrics = self.metrics_with_width_and_fonts(content_width, fonts);
+        let metrics = self.cache.paint_measurements.get(
+            Some(fonts),
+            cache::Key {
+                width: content_width,
+                scrollbar_margin: 0.0,
+                scrollbar_width: 0.0,
+                item_count: self.request.items.len(),
+            },
+            || self.metrics_with_width_and_fonts(content_width, fonts),
+        );
+        let visible = metrics.visible_rows(self.scroll_offset, height);
+        let text_width = (content_width - style.popup_item_padding_x * 2.0).max(1.0);
+        self.cache
+            .visible_paragraphs
+            .prepare(fonts, text_width, visible.clone());
 
-        for (index, item) in self.request.items.iter().enumerate() {
+        for index in visible {
+            let item = &self.request.items[index];
             let item_rect = self.item_rect_with_metrics(index, content_width, &metrics);
 
             if item_rect.bottom <= panel_rect.top || item_rect.top >= panel_rect.bottom {
@@ -370,14 +411,18 @@ impl DropdownPopup {
                 canvas.draw_rect(item_rect, &row_fill);
             }
 
-            let paragraph = build_paragraph(
-                fonts,
-                item,
-                style.font_size,
-                style.font_families,
-                style.colors.text,
-                (content_width - style.popup_item_padding_x * 2.0).max(1.0),
-            );
+            let paragraph = self.cache.visible_paragraphs.get(index, || {
+                #[cfg(test)]
+                self.painted_rows.set(self.painted_rows.get() + 1);
+                build_paragraph(
+                    fonts,
+                    item,
+                    style.font_size,
+                    style.font_families,
+                    style.colors.text,
+                    text_width,
+                )
+            });
             let text_y = item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
             paragraph.paint(canvas, Point::new(style.popup_item_padding_x, text_y));
 
@@ -412,7 +457,7 @@ impl DropdownPopup {
         }
     }
 
-    fn item_rect_with_metrics(&self, index: usize, width: f32, metrics: &DropdownMetrics) -> Rect {
+    fn item_rect_with_metrics(&self, index: usize, width: f32, metrics: &RowMetrics) -> Rect {
         let item_top = metrics.item_tops.get(index).copied().unwrap_or(0.0);
         let item_height = metrics
             .item_heights
@@ -591,7 +636,22 @@ impl DropdownPopup {
         Some(progress * self.max_scroll_offset())
     }
 
-    fn metrics(&self) -> DropdownMetrics {
+    fn metrics(&self) -> Ref<'_, RowMetrics> {
+        let panel_style = self.appearance.get().panel_style();
+
+        self.cache.measurements.get(
+            self.fonts.as_ref(),
+            cache::Key {
+                width: self.request.logical_width as f32,
+                scrollbar_margin: panel_style.scrollbar_margin,
+                scrollbar_width: panel_style.scrollbar_width,
+                item_count: self.request.items.len(),
+            },
+            || self.compute_metrics(panel_style.scrollbar_margin, panel_style.scrollbar_width),
+        )
+    }
+
+    fn compute_metrics(&self, scrollbar_margin: f32, scrollbar_width: f32) -> RowMetrics {
         if let Some(fonts) = &self.fonts {
             let popup_width = self.request.logical_width as f32;
             let full_width_metrics = self.metrics_with_width_and_fonts(popup_width, fonts);
@@ -601,10 +661,7 @@ impl DropdownPopup {
             if full_width_metrics.total_height <= max_viewport_height {
                 full_width_metrics
             } else {
-                let panel_style = self.appearance.get().panel_style();
-                let content_width =
-                    (popup_width - panel_style.scrollbar_margin - panel_style.scrollbar_width)
-                        .max(1.0);
+                let content_width = (popup_width - scrollbar_margin - scrollbar_width).max(1.0);
                 self.metrics_with_width_and_fonts(content_width, fonts)
             }
         } else {
@@ -612,7 +669,7 @@ impl DropdownPopup {
         }
     }
 
-    fn metrics_without_fonts(&self) -> DropdownMetrics {
+    fn metrics_without_fonts(&self) -> RowMetrics {
         let count = self.request.items.len();
         let item_height = self.request.style.popup_item_height;
         let item_tops = (0..count)
@@ -623,7 +680,7 @@ impl DropdownPopup {
         let viewport_height = total_height
             .min(item_height * Self::MAX_VISIBLE_ITEMS as f32)
             .max(1.0);
-        DropdownMetrics {
+        RowMetrics {
             item_tops,
             item_heights,
             total_height,
@@ -631,11 +688,10 @@ impl DropdownPopup {
         }
     }
 
-    fn metrics_with_width_and_fonts(
-        &self,
-        content_width: f32,
-        fonts: &FontContext,
-    ) -> DropdownMetrics {
+    fn metrics_with_width_and_fonts(&self, content_width: f32, fonts: &FontContext) -> RowMetrics {
+        #[cfg(test)]
+        self.measured_rows
+            .set(self.measured_rows.get() + self.request.items.len());
         let text_width = (content_width - self.request.style.popup_item_padding_x * 2.0).max(1.0);
         let mut item_tops = Vec::with_capacity(self.request.items.len());
         let mut item_heights = Vec::with_capacity(self.request.items.len());
@@ -668,7 +724,7 @@ impl DropdownPopup {
             .min(max_viewport_height)
             .max(min_viewport_height);
 
-        DropdownMetrics {
+        RowMetrics {
             item_tops,
             item_heights,
             total_height,

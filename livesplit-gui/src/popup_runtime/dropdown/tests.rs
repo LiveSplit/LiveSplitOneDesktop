@@ -19,6 +19,63 @@ const ROW_HEIGHT: f32 = 20.0;
 const WIDTH: f32 = 120.0;
 
 #[test]
+#[ignore = "manual CPU-only font-list profiling; no native windows"]
+fn font_list_hot_path_profile() -> GuiResult<()> {
+    use std::time::Instant;
+
+    // Logical pixels: a repeatable narrow viewport that wraps longer family names.
+    const PROFILE_WIDTH: f32 = 220.0;
+    // A small input burst exposes repeated work without a machine-specific limit.
+    const POINTER_EVENTS: usize = 16;
+    let fonts = FontContext::new(FontMgr::new());
+    let families: Vec<_> = fonts.manager().family_names().collect();
+    assert!(!families.is_empty());
+    eprintln!("installed families={}", families.len());
+
+    for count in [64, 256, 1024] {
+        let mut input = request("");
+        input.items = families.iter().cycle().take(count).cloned().collect();
+        input.style = Appearance::Dark.dropdown_style();
+        input.logical_width = f64::from(PROFILE_WIDTH);
+        input.selected = Some(count - 1);
+        let start = Instant::now();
+        let mut popup = DropdownPopup::new(
+            input,
+            Some(fonts.clone()),
+            LiveAppearance::new(Appearance::Dark).reader(),
+        );
+        let open = start.elapsed();
+        let before = popup.measured_rows.get();
+        let start = Instant::now();
+
+        for index in 0..POINTER_EVENTS {
+            popup.handle_cursor_moved(Point::new(20.0, 20.0 + index as f32));
+        }
+
+        let hover = start.elapsed();
+        let measured = popup.measured_rows.get() - before;
+        let height = popup.popup_height() as i32;
+        let mut surface = surfaces::raster_n32_premul((PROFILE_WIDTH as i32, height)).unwrap();
+        let before = popup.measured_rows.get();
+        let start = Instant::now();
+        popup.render(surface.canvas(), &fonts, PROFILE_WIDTH, height as f32)?;
+        let paint = start.elapsed();
+        let paint_measured = popup.measured_rows.get() - before;
+        let before = popup.measured_rows.get();
+        let start = Instant::now();
+        popup.render(surface.canvas(), &fonts, PROFILE_WIDTH, height as f32)?;
+        eprintln!(
+            "rows={count} open={open:?} hover={hover:?} hover_measured_rows={measured} paint={paint:?} paint_measured_rows={paint_measured} warm_paint={:?} warm_measured_rows={} retained_paragraphs={}",
+            start.elapsed(),
+            popup.measured_rows.get() - before,
+            popup.cache.visible_paragraphs.retained_rows()
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
 fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
     let mut popup = DropdownPopup::new(
         request("fixture.row"),
@@ -90,6 +147,7 @@ fn omitted_fonts_preserve_fixed_rows_and_initial_selection_visibility() {
         popup.hit_test(WIDTH, Point::new(1.0, viewport - 1.0)),
         Some(ITEM_COUNT - 1)
     );
+    drop(metrics);
     assert!(popup.move_active(RowDirection::Previous));
     assert_eq!(popup.commit_active_selection(), Some(ITEM_COUNT - 2));
 }
@@ -129,17 +187,17 @@ fn supplied_fonts_align_wrapped_rows_initial_scroll_hit_testing_and_paint() -> G
         popup.hit_test(WIDTH, Point::new(1.0, metrics.viewport_height + 1.0)),
         None
     );
-    let mut surface =
-        surfaces::raster_n32_premul((WIDTH as i32, metrics.viewport_height as i32))
-            .ok_or_else(|| io::Error::other("dropdown fixture surface allocation failed"))?;
-    popup.render(surface.canvas(), &fonts, WIDTH, metrics.viewport_height)?;
-    assert_eq!(
-        popup.scroll_offset,
-        metrics.total_height - metrics.viewport_height
-    );
+    let height = metrics.viewport_height;
+    let max_scroll = metrics.total_height - height;
+    drop(metrics);
+    let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height as i32))
+        .ok_or_else(|| io::Error::other("dropdown fixture surface allocation failed"))?;
+    popup.render(surface.canvas(), &fonts, WIDTH, height)?;
+    assert_eq!(popup.scroll_offset, max_scroll);
     Ok(())
 }
 
+#[track_caller]
 fn pixels(popup: &mut DropdownPopup, fonts: &FontContext) -> GuiResult<Vec<u8>> {
     let height = popup.popup_height() as i32;
     let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height))
@@ -219,4 +277,161 @@ fn live_scrollbar_appearance_preserves_captured_rows_selection_and_dragging() ->
     assert!(popup.scrollbar_drag_thumb_offset_y.is_none());
     assert_eq!(popup.request.selected, Some(ITEM_COUNT - 1));
     Ok(())
+}
+
+fn catalog_request() -> DropdownPopupRequest {
+    // A large authored catalog, independent of installed fonts, reproduces the
+    // all-row shaping cost. Labels wrap at the existing narrow fixture width.
+    const CATALOG_ROWS: usize = 512;
+    let mut input = request("");
+    input.items = (0..CATALOG_ROWS)
+        .map(|index| format!("module family {index} with wrapped words"))
+        .collect();
+    input.selected = Some(CATALOG_ROWS - 1);
+    input
+}
+
+#[test]
+fn unchanged_input_and_paint_do_not_reshape_the_catalog_or_visible_labels() -> GuiResult<()> {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut owner = LiveAppearance::new(Appearance::Dark);
+    let mut popup = DropdownPopup::new(catalog_request(), Some(fonts.clone()), owner.reader());
+    pixels(&mut popup, &fonts)?;
+    let measured = popup.measured_rows.get();
+    let painted = popup.painted_rows.get();
+    assert!(measured > 0 && painted > 0);
+
+    for appearance in [Appearance::Light, Appearance::Dark] {
+        owner.set(appearance);
+
+        for row in 0..32 {
+            popup.handle_cursor_moved(Point::new(12.0, row as f32));
+            popup.cursor_icon();
+            popup.popup_height();
+            popup.handle_mouse_wheel(&MouseScrollDelta::PixelDelta(PhysicalPosition::new(
+                0.0, 0.0,
+            )));
+            pixels(&mut popup, &fonts)?;
+        }
+    }
+
+    assert_eq!(popup.measured_rows.get(), measured);
+    assert_eq!(popup.painted_rows.get(), painted);
+    assert_eq!(popup.request.selected, Some(popup.request.items.len() - 1));
+    Ok(())
+}
+
+#[test]
+fn scrolling_only_retains_visible_paragraphs_and_keeps_navigation_and_commit() -> GuiResult<()> {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut popup = DropdownPopup::new(
+        catalog_request(),
+        Some(fonts.clone()),
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    pixels(&mut popup, &fonts)?;
+    let measured = popup.measured_rows.get();
+    let selected = popup.request.selected;
+
+    for index in (0..popup.request.items.len()).step_by(7) {
+        popup.scroll_to_item(index);
+        let before = popup.painted_rows.get();
+        pixels(&mut popup, &fonts)?;
+        // One partial row at each edge can add one to the nominal row limit.
+        let limit = DropdownPopup::MAX_VISIBLE_ITEMS + 1;
+        assert!(popup.cache.visible_paragraphs.retained_rows() <= limit);
+        assert!(popup.painted_rows.get() - before <= limit);
+        let metrics = popup.metrics();
+        let row = popup.item_rect_with_metrics(index, popup.content_width(WIDTH), &metrics);
+        assert!(row.top >= 0.0 && row.bottom <= metrics.viewport_height);
+        assert_eq!(
+            popup.hit_test(WIDTH, Point::new(1.0, row.center_y())),
+            Some(index)
+        );
+        assert_eq!(popup.request.selected, selected);
+    }
+
+    assert_eq!(popup.measured_rows.get(), measured);
+    assert!(popup.move_active(RowDirection::Previous));
+    assert_eq!(popup.commit_active_selection(), selected.map(|row| row - 1));
+    Ok(())
+}
+
+#[test]
+fn paint_size_and_font_changes_invalidate_only_their_cache_and_keep_input_geometry() -> GuiResult<()>
+{
+    let fonts = FontContext::new(FontMgr::new());
+    let other_fonts = FontContext::new(fonts.manager().clone());
+    let mut popup = DropdownPopup::new(
+        request("wrapped words repeated across a long row"),
+        Some(fonts.clone()),
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    let original = pixels(&mut popup, &fonts)?;
+    let height = popup.popup_height() as f32;
+    let scroll = popup.scroll_offset;
+    let initial_measurements = popup.measured_rows.get();
+    // This simulates native width rounding without changing the opening request.
+    let wider = WIDTH + 1.0;
+    let mut surface = surfaces::raster_n32_premul((wider as i32, height as i32)).unwrap();
+    popup.render(surface.canvas(), &fonts, wider, height)?;
+    assert!(popup.measured_rows.get() > initial_measurements);
+    let widened_measurements = popup.measured_rows.get();
+    let widened_paint = popup.painted_rows.get();
+
+    for _ in 0..3 {
+        assert_eq!(popup.popup_height(), f64::from(height));
+        popup.handle_cursor_moved(Point::new(1.0, 1.0));
+        popup.render(surface.canvas(), &fonts.clone(), wider, height)?;
+    }
+
+    assert_eq!(popup.measured_rows.get(), widened_measurements);
+    assert_eq!(popup.painted_rows.get(), widened_paint);
+    assert_eq!(popup.scroll_offset, scroll);
+    popup.render(surface.canvas(), &other_fonts, wider, height)?;
+    assert!(popup.measured_rows.get() > widened_measurements);
+    assert!(popup.painted_rows.get() > widened_paint);
+    // Restore interaction state before comparing the same captured row paint.
+    popup.hovered_index = None;
+    popup.active_index = popup.request.selected;
+    assert_eq!(pixels(&mut popup, &fonts)?, original);
+    assert_eq!(popup.scroll_offset, scroll);
+    Ok(())
+}
+
+#[test]
+fn visible_row_range_matches_clipping_for_empty_short_and_wrapped_catalogs() {
+    let fonts = FontContext::new(FontMgr::new());
+
+    for count in [0, 1, 10, 12] {
+        let mut input = request("wrapped words repeated across a long row");
+        input.items.truncate(count);
+        input.selected = count.checked_sub(1);
+        let popup = DropdownPopup::new(
+            input,
+            Some(fonts.clone()),
+            LiveAppearance::new(Appearance::Dark).reader(),
+        );
+        let metrics = popup.metrics();
+        let max = (metrics.total_height - metrics.viewport_height).max(0.0);
+
+        for offset in [0.0, 1.0, max * 0.5, max] {
+            let expected: Vec<_> = metrics
+                .item_tops
+                .iter()
+                .zip(&metrics.item_heights)
+                .enumerate()
+                .filter_map(|(index, (top, height))| {
+                    (*top + *height > offset && *top < offset + metrics.viewport_height)
+                        .then_some(index)
+                })
+                .collect();
+            assert_eq!(
+                metrics
+                    .visible_rows(offset, metrics.viewport_height)
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
 }
