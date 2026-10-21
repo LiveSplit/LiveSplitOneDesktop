@@ -25,6 +25,51 @@ struct Chrome;
 
 struct SuggestionChrome;
 
+#[test]
+fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "original".into(), false);
+    let mut first = TextInput::retained(model.clone(), &queue.producer());
+    assert!(Widget::<()>::focus_first(&mut first));
+    model.with_field_mut(|field| {
+        field.input.select_all();
+        field.input.insert_text("é中 retained");
+        field.input.set_selection(0, "é中".len());
+        field.input.set_preedit("한".into(), Some((0, 0)));
+    });
+    let weak = Rc::downgrade(&first.view);
+    let replacement = TextInput::retained(model.clone(), &queue.producer());
+    assert!(Rc::ptr_eq(&first.view, &replacement.view));
+    let source = first.view.borrow().context_menu_source_id.clone();
+    assert!(
+        replacement
+            .view
+            .borrow()
+            .context_menu_source_id
+            .matches(&source)
+    );
+    drop(first);
+    assert!(Widget::<()>::has_focus(&replacement));
+    assert!(Widget::<()>::ime_allowed(&replacement));
+    model.with_field_mut(|field| {
+        assert_eq!(field.input.selected_text().as_deref(), Some("é中"));
+        assert!(field.input.has_active_preedit());
+        field.input.clear_preedit();
+        assert!(field.input.undo());
+        assert_eq!(field.input.text(), "original");
+    });
+    drop(replacement);
+    assert!(
+        weak.upgrade().is_none(),
+        "the model owns no strong view reference"
+    );
+    let next = TextInput::retained(model.clone(), &queue.producer());
+    assert!(
+        !Widget::<()>::has_focus(&next),
+        "an unmounted input initializes normally"
+    );
+}
+
 impl TextInputChrome for SuggestionChrome {
     fn label(&self) -> &str {
         "fixture.suggestion"

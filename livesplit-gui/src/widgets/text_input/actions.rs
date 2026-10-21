@@ -125,7 +125,7 @@ impl<T: TextInputChrome> TextInput<T> {
             state.target = next;
         }
 
-        let field = self.model.0.borrow();
+        let field = self.model.0.field.borrow();
         // Split the immutable reader from mutable help storage without copying
         // text each frame; the label comes from the field or fixed caller data.
         let label = match next {

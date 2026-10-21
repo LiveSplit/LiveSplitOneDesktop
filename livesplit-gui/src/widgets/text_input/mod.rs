@@ -19,13 +19,18 @@ use crate::{
 };
 use secret_visibility::SecretVisibilityToggle;
 use skia_safe::{Point, Rect};
-use std::{cell::RefCell, rc::Rc, slice};
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+    slice,
+};
 use winit::dpi::PhysicalPosition;
 
 mod actions;
 mod chrome;
 mod context_menu;
 mod input;
+mod retained;
 mod secret_visibility;
 mod suggestions;
 #[cfg(test)]
@@ -34,6 +39,7 @@ mod widget;
 
 pub use actions::TextInputActionLabels;
 pub use chrome::TextInputChrome;
+pub use retained::RetainedTextInput;
 
 #[derive(Clone)]
 pub(crate) struct TextInputContextMenuPopupRequest {
@@ -45,7 +51,15 @@ pub(crate) struct TextInputContextMenuPopupRequest {
     pub native_owner: Option<PopupHandle>,
 }
 
-pub struct TextInputHandle<T>(Rc<RefCell<TextInputField<T>>>);
+// The model does not own its mounted view. A weak link allows an explicit
+// retained mount to reuse its controller during tree replacement, then releases
+// the clipboard, menus and view state normally when the last mount disappears.
+struct Model<T> {
+    field: RefCell<TextInputField<T>>,
+    view: RefCell<Weak<RefCell<TextInput<T>>>>,
+}
+
+pub struct TextInputHandle<T>(Rc<Model<T>>);
 
 impl<T> Clone for TextInputHandle<T> {
     fn clone(&self) -> Self {
@@ -55,17 +69,18 @@ impl<T> Clone for TextInputHandle<T> {
 
 impl<T> TextInputHandle<T> {
     pub fn new(data: T, text: String, multiline: bool) -> Self {
-        Self(Rc::new(RefCell::new(TextInputField::new(
-            data, text, multiline,
-        ))))
+        Self(Rc::new(Model {
+            field: RefCell::new(TextInputField::new(data, text, multiline)),
+            view: RefCell::default(),
+        }))
     }
 
     pub fn text(&self) -> String {
-        self.0.borrow().input.text().to_owned()
+        self.0.field.borrow().input.text().to_owned()
     }
 
     pub fn with_field_mut<R>(&self, apply: impl FnOnce(&mut TextInputField<T>) -> R) -> R {
-        apply(&mut self.0.borrow_mut())
+        apply(&mut self.0.field.borrow_mut())
     }
 }
 
@@ -99,6 +114,25 @@ impl<T> TextInput<T>
 where
     T: TextInputChrome,
 {
+    /// Reuse the mounted input when reconstructing its parent chrome.
+    ///
+    /// Build the replacement before dropping the old mount. Both must use the
+    /// same model and popup producer, and only one mount may receive input or
+    /// paint at a time. With no mounted view this has the same initialization
+    /// behavior as `new`; the weak model cache cannot retain native resources.
+    pub fn retained(
+        model: TextInputHandle<T>,
+        popups: &PopupCommandProducer,
+    ) -> RetainedTextInput<T> {
+        let existing = model.0.view.borrow().upgrade();
+        let view = existing.unwrap_or_else(|| {
+            let view = Rc::new(RefCell::new(Self::new(model.clone(), popups)));
+            *model.0.view.borrow_mut() = Rc::downgrade(&view);
+            view
+        });
+        RetainedTextInput { view }
+    }
+
     /// Initialize editing state for this model and retain a weak popup producer.
     /// Controller/model callbacks keep their construction order; context menus and
     /// suggestions cannot select an unrelated runtime from ambient state.
@@ -131,12 +165,16 @@ where
         labels: TextInputActionLabels,
         style: TooltipStyle,
     ) -> Self {
+        self.set_action_tooltips(labels, style);
+        self
+    }
+
+    fn set_action_tooltips(&mut self, labels: TextInputActionLabels, style: TooltipStyle) {
         self.inline_actions = Some(Box::new(actions::State::new(
             Some(labels),
             style,
             &self.popups,
         )));
-        self
     }
 
     /// Enable help for the password eye using the chrome's live show/hide labels.

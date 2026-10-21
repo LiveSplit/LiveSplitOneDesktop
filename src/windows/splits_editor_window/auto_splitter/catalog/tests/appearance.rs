@@ -407,7 +407,7 @@ fn local_reference(
 }
 
 #[test]
-fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_replacement() {
+fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
     let fonts = FontContext::new(FontMgr::new());
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut editor = window_with_appearance(owner.reader());
@@ -483,25 +483,22 @@ fn catalog_local_open_keeps_cached_capture_focus_and_draft_until_preference_repl
                 .filter_map(|(_, node)| node.bounds())
                 .collect::<Vec<_>>(),
         );
-        // Use the real preference invalidation, which deliberately reconstructs
-        // local widgets. Restore the same visual focus/selection for comparison;
-        // the model's captured style and undo history must survive unaided.
+        // Replacing surrounding chrome must reuse the input controller. Do not
+        // refocus it here: that would blur/validate the live draft first and
+        // would hide a regression in retained focus or Unicode selection.
         editor.theme_changed();
         button_capture = appearance;
         layout_content(&mut controls, &fonts);
-        assert!(controls.focus_first());
+        assert!(controls.has_focus());
         editor
             .auto_splitter
             .auto_splitter_path
-            .with_field_mut(|field| field.input.set_selection(2, 6));
+            .with_field_mut(|field| assert_eq!(field.input.selected_text().as_deref(), Some("🔒")));
         let (mut reference, reference_input) = local_reference(&editor, button_capture);
         layout_content(&mut reference, &fonts);
         assert!(reference.focus_first());
         reference_input.with_field_mut(|field| field.input.set_selection(2, 6));
-        assert_eq!(
-            draw_content(&mut controls, &fonts),
-            draw_content(&mut reference, &fonts)
-        );
+        assert!(draw_content(&mut controls, &fonts) == draw_content(&mut reference, &fonts));
         assert_eq!(controls.focused_rect(), focus);
         editor
             .auto_splitter

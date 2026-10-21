@@ -656,7 +656,7 @@ impl AutoSplitterEdit<'_> {
                         .spacing(12.0)
                         .vertical_align(VerticalAlign::Center)
                         .push(
-                            Flexible::new(TextInput::new(
+                            Flexible::new(TextInput::retained(
                                 self.state.auto_splitter_path.clone(),
                                 &self.state.popups,
                             ))

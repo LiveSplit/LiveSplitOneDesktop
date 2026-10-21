@@ -148,7 +148,7 @@ fn build_variables_table(
                 .spacing(8.0)
                 .vertical_align(VerticalAlign::Center)
                 .push(
-                    Flexible::new(TextInput::new(row.value.clone(), popups))
+                    Flexible::new(TextInput::retained(row.value.clone(), popups))
                         .grow(1.0)
                         .shrink(1.0),
                 )

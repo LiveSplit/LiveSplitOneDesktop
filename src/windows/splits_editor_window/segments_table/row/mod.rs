@@ -414,7 +414,7 @@ fn segments_table_name_input_cell(
     indented: bool,
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> (Flexible<SplitsEditorAction>, SlotHandle<SplitsEditorAction>) {
-    let slot = SlotHandle::new(TextInput::new(handle, popups));
+    let slot = SlotHandle::new(TextInput::retained(handle, popups));
     (
         Flexible::new(Padding::new(
             Insets {
@@ -437,7 +437,7 @@ fn segments_table_time_input_cell(
     FixedSize<SplitsEditorAction>,
     SlotHandle<SplitsEditorAction>,
 ) {
-    let slot = SlotHandle::new(TextInput::new(handle, popups));
+    let slot = SlotHandle::new(TextInput::retained(handle, popups));
     (FixedSize::new(Slot::new(slot.clone()), 110.0, 30.0), slot)
 }
 
@@ -448,7 +448,7 @@ fn segments_table_comparison_input_cell(
     FixedSize<SplitsEditorAction>,
     SlotHandle<SplitsEditorAction>,
 ) {
-    let slot = SlotHandle::new(TextInput::new(handle, popups));
+    let slot = SlotHandle::new(TextInput::retained(handle, popups));
     (FixedSize::new(Slot::new(slot.clone()), 120.0, 30.0), slot)
 }
 

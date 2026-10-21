@@ -196,7 +196,7 @@ fn build_auto_splitter_settings_group_content(
                             appearance,
                             popups,
                         ))
-                        .push(TextInput::new(handle.clone(), popups)),
+                        .push(TextInput::retained(handle.clone(), popups)),
                 ));
                 *index += 1;
             }
@@ -418,7 +418,7 @@ fn build_auto_splitter_file_setting_row(
                     .spacing(12.0)
                     .vertical_align(VerticalAlign::Center)
                     .push(
-                        Flexible::new(TextInput::new(handle, popups))
+                        Flexible::new(TextInput::retained(handle, popups))
                             .grow(1.0)
                             .shrink(1.0),
                     )

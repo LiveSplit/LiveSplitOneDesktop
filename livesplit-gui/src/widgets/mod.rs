@@ -86,7 +86,9 @@ pub use text_block::{
 
 pub use slot::{Slot, SlotHandle};
 pub(crate) use text_input::TextInputContextMenuPopupRequest;
-pub use text_input::{TextInput, TextInputActionLabels, TextInputChrome, TextInputHandle};
+pub use text_input::{
+    RetainedTextInput, TextInput, TextInputActionLabels, TextInputChrome, TextInputHandle,
+};
 pub use toggle::{Toggle, ToggleColors, ToggleHandle, ToggleStyle};
 pub(crate) use tooltip::TooltipPopupRequest;
 pub use tooltip::{Tooltip, TooltipDelay, TooltipStyle};

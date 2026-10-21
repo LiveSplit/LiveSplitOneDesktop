@@ -157,9 +157,9 @@ fn metadata_input_row(
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> Table<SplitsEditorAction> {
     Table::with_style(metadata_input_row_table_style()).push_row(
-        TextInput::new(left, popups)
+        TextInput::retained(left, popups)
             .with_action_tooltips(text_input_action_labels(lang), appearance.tooltip_style()),
-        TextInput::new(right, popups),
+        TextInput::retained(right, popups),
     )
 }
 

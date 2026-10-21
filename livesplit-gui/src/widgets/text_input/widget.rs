@@ -44,7 +44,7 @@ where
             return;
         }
 
-        let field = self.model.0.borrow();
+        let field = self.model.0.field.borrow();
         let mut node = Node::new(if field.input.is_secret_masked() {
             Role::PasswordInput
         } else if field.input.is_multiline() {
@@ -260,7 +260,7 @@ where
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
-        let field = self.model.0.borrow();
+        let field = self.model.0.field.borrow();
         let style = field.data.style(&field.input);
         Ok(Measure {
             width: available_width,
@@ -350,7 +350,7 @@ where
         });
 
         if let Some(toggle) = self.secret_visibility.as_mut() {
-            let field = self.model.0.borrow();
+            let field = self.model.0.field.borrow();
             let style = field.data.style(&field.input);
             // The renderer exposes the shaped text bounds so labels and font
             // metrics can change without independently guessing the icon's Y.
@@ -383,7 +383,7 @@ where
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
-        let field = self.model.0.borrow();
+        let field = self.model.0.field.borrow();
         self.controller
             .ime_cursor_area(slice::from_ref(&*field), &self.layouts)
     }
