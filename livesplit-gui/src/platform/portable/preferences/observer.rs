@@ -1,0 +1,25 @@
+//! No-op preference observation for backends without a native subscription.
+//!
+//! Timing and visual fallbacks belong to the parent. This adapter owns no native
+//! resources or worker; callers retain the same observer lifetime contract used
+//! by native backends without starting polling or opening hidden windows.
+
+use crate::{platform::portable::preferences::WindowObserver, wake::WakeHandle};
+use std::rc::Rc;
+use winit::window::Window;
+
+pub(crate) struct Changes;
+
+impl Changes {
+    pub(crate) fn new(_wake: WakeHandle) -> Self {
+        Self
+    }
+
+    pub(crate) fn take_changed(&self) -> bool {
+        false
+    }
+
+    pub(crate) fn observe_window(&self, _window: Rc<dyn Window>) -> Option<WindowObserver> {
+        None
+    }
+}
