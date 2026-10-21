@@ -46,15 +46,11 @@ impl Controls {
                             appearance.tooltip_style(),
                             popups,
                         )
-                        .with_icon(button.icon, move |_, enabled| IconStyle {
+                        .with_icon(button.icon, move |state, enabled| IconStyle {
                             // Composite layout supplies the final cell bounds, rather
                             // than giving the vector an independent intrinsic size.
                             size: f32::MAX,
-                            color: if enabled {
-                                colors.text
-                            } else {
-                                colors.disabled_text
-                            },
+                            color: state.text_color(&colors, enabled),
                             stroke_width,
                             absolute_stroke_width: true,
                         })

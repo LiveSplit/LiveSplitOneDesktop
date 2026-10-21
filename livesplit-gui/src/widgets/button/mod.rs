@@ -63,6 +63,21 @@ pub struct ButtonVisualState {
     pub pressed: bool,
 }
 
+impl ButtonVisualState {
+    /// Match text or icon foregrounds to the button's current background role.
+    pub fn text_color(self, colors: &ButtonColors, enabled: bool) -> Color {
+        if !enabled {
+            colors.disabled_text
+        } else if self.pressed {
+            colors.pressed_text
+        } else if self.hovered {
+            colors.hover_text
+        } else {
+            colors.text
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct ButtonProps<'a> {
     pub label: &'a str,
@@ -649,11 +664,7 @@ fn draw_button_with_wrapping(
         props.label,
         style.font_size,
         style.font_families,
-        if props.enabled {
-            style.colors.text
-        } else {
-            style.colors.disabled_text
-        },
+        props.state.text_color(&style.colors, props.enabled),
         (props.rect.width() - style.padding_x * 2.0).max(1.0),
         false,
         false,

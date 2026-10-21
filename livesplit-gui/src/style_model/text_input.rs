@@ -18,6 +18,9 @@ pub struct TextInputColors {
     pub placeholder: Color,
     pub selection: Color,
     pub unfocused_selection: Color,
+    /// Override selected glyphs for a matched contrast pair. None preserves the
+    /// normal/invalid foreground, including existing caller-defined styles.
+    pub selected_text: Option<Color>,
     pub preedit_text: Color,
     pub preedit_background: Color,
 }

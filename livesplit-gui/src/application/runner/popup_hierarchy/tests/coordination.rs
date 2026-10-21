@@ -133,6 +133,23 @@ fn source_close_cancels_branch_decisions_without_closing_other_roots() {
 }
 
 #[test]
+fn palette_dismissal_closes_all_roots_child_first_and_cancels_blur_work() {
+    let released = RefCell::default();
+    let mut hierarchy = PopupHierarchy::new();
+    hierarchy.insert(entry(Root, Owner, &released));
+    hierarchy.insert(entry(Child, Root, &released));
+    hierarchy.insert(entry(Grandchild, OtherOwner, &released));
+    hierarchy.defer_focus(Child, PopupClose::Hierarchy);
+    hierarchy.defer_focus(Grandchild, PopupClose::Subtree);
+    hierarchy.dismiss_all();
+    assert!(hierarchy.is_empty());
+    assert!(hierarchy.pending_focus_is_empty());
+    assert_eq!(*released.borrow(), [Child, Root, Grandchild]);
+    settle(&mut hierarchy, false);
+    assert_eq!(released.borrow().len(), 3);
+}
+
+#[test]
 fn explicit_and_implicit_teardown_discard_pending_work_before_releasing_children() {
     use std::cell::Cell;
     struct Pending<'a>(&'a Cell<bool>, &'a RefCell<Vec<Id>>);

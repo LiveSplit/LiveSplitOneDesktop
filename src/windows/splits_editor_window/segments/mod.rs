@@ -19,7 +19,6 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId, PopupValue,
-    skia_safe::Color,
     text_input::{TextInput, TextInputStyle},
     theme::AppearanceHandle,
     widgets::{
@@ -195,7 +194,7 @@ impl TextInputChrome for SegmentCellChrome {
         };
 
         if selected {
-            style.colors.text = Color::WHITE;
+            style.colors.text = self.appearance.get().selected_text_color();
         }
 
         if self.highlight_as_best_segment {

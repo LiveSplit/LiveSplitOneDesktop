@@ -17,7 +17,7 @@ use crate::{
 };
 use livesplit_gui::{
     Application, FontContext, GuiResult, WindowDefinition, WindowKey, WindowPresentation,
-    theme::Motion,
+    theme::{Contrast, Motion},
     widgets::Update,
     winit::window::{Theme, Window},
 };
@@ -182,5 +182,9 @@ impl Application for LiveSplitOne {
 
     fn on_motion_changed(&mut self, motion: Motion) {
         self.sync_motion(motion);
+    }
+
+    fn on_contrast_changed(&mut self, contrast: Contrast) {
+        self.sync_contrast(contrast);
     }
 }

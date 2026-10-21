@@ -248,14 +248,19 @@ pub(crate) fn color_picker_text_input_style(
             label: colors.muted_text,
             text: colors.input_text,
             invalid_text: colors.invalid_input_text,
-            placeholder: Color::from_argb(
-                150,
-                colors.muted_text.r(),
-                colors.muted_text.g(),
-                colors.muted_text.b(),
-            ),
+            placeholder: if appearance.has_forced_colors() {
+                colors.muted_text
+            } else {
+                Color::from_argb(
+                    150,
+                    colors.muted_text.r(),
+                    colors.muted_text.g(),
+                    colors.muted_text.b(),
+                )
+            },
             selection: base_style.colors.selection,
             unfocused_selection: base_style.colors.unfocused_selection,
+            selected_text: base_style.colors.selected_text,
             preedit_text: colors.input_text,
             preedit_background: base_style.colors.preedit_background,
         },

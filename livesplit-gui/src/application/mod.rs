@@ -209,6 +209,9 @@ pub trait Application {
     /// Publish the cached OS motion preference before constructing controls or
     /// refreshing existing ones. This callback never asks the OS for settings.
     fn on_motion_changed(&mut self, _motion: crate::theme::Motion) {}
+
+    /// Publish OS contrast colors without persisting them as the user's theme.
+    fn on_contrast_changed(&mut self, _contrast: crate::theme::Contrast) {}
 }
 
 /// Run an application with its caller-owned UI-thread menu labels and appearance.

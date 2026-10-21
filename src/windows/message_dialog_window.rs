@@ -236,7 +236,7 @@ fn message_dialog_body(
         Row::new()
             .spacing(14.0)
             .vertical_align(VerticalAlign::Start)
-            .push(error_icon())
+            .push(error_icon(appearance))
             .push(Flexible::new(content).grow(1.0).shrink(1.0).min_width(0.0))
     } else if kind == MessageDialogKind::Question {
         Row::new()
@@ -258,12 +258,18 @@ fn message_dialog_body(
         .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0))
 }
 
-fn error_icon() -> Icon {
+fn error_icon(appearance: Appearance) -> Icon {
     Icon::from_definition(&CIRCLE_X_ICON)
         .expect("message dialog icon definition should be valid")
         .with_style(IconStyle {
             size: 28.0,
-            color: Color::from_rgb(255, 0, 0),
+            // Keep the recognizable error shape when a custom contrast palette
+            // makes the ordinary red accent unreadable against its canvas.
+            color: if appearance.has_forced_colors() {
+                appearance.text_color()
+            } else {
+                Color::from_rgb(255, 0, 0)
+            },
             stroke_width: 2.0,
             absolute_stroke_width: true,
         })

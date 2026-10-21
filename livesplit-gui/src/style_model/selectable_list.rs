@@ -14,6 +14,9 @@ pub struct SelectableListColors {
     pub odd_fill: Color,
     pub even_fill: Color,
     pub hover_fill: Color,
+    /// Optional matched foreground for a hover highlight. None retains the
+    /// row's ordinary or placeholder foreground.
+    pub hover_text: Option<Color>,
     pub selected_fill_top: Color,
     pub selected_fill_bottom: Color,
     pub selected_hover_fill_top: Color,

@@ -211,6 +211,10 @@ impl MenuPopup {
                     };
 
                     draw_vertical_gradient_rect(canvas, item_rect, top, bottom);
+                } else if highlighted && appearance.has_forced_colors() {
+                    let mut fill = Paint::default();
+                    fill.set_color(appearance.selected_row_top_color());
+                    canvas.draw_rect(item_rect, &fill);
                 } else if self.hovered_index == Some(index) && *enabled {
                     let mut hover_fill = Paint::default();
                     hover_fill.set_anti_alias(true);
@@ -227,7 +231,7 @@ impl MenuPopup {
                 }
 
                 let text_color = if *enabled {
-                    if *active {
+                    if *active || (highlighted && appearance.has_forced_colors()) {
                         appearance.selected_text_color()
                     } else {
                         appearance.text_color()

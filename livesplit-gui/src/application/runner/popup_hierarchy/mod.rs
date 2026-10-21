@@ -83,6 +83,14 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
         );
     }
 
+    /// Dismiss transient content after a palette change, using ordinary close
+    /// effects and cancelling pending focus decisions for every descendant.
+    pub(crate) fn dismiss_all(&mut self) {
+        while let Some(id) = self.entries.first().map(ClosingPopup::id) {
+            self.close(id, PopupClose::Hierarchy);
+        }
+    }
+
     /// Source replacement closes only the first matching subtree, independently
     /// of native focus. The caller supplies content-specific source identity.
     pub(crate) fn close_matching(&mut self, mut matches: impl FnMut(&P) -> bool) {

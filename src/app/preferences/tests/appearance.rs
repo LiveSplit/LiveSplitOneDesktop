@@ -5,7 +5,57 @@
 //! restoration, independent readers and unchanged redraw admission under overrides.
 
 use crate::app::preferences::tests::*;
-use livesplit_gui::theme::{Appearance, Motion};
+use livesplit_gui::{
+    skia_safe::Color,
+    theme::{Appearance, Contrast, ContrastColors, Motion},
+};
+
+#[test]
+fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() {
+    let saved: Config = serde_yaml::from_str("general:\n  theme: light\n").unwrap();
+    let mut app = application(saved);
+    let other = application(Config::default());
+    let retained = app.ui_state.appearance.reader();
+    let before = serde_yaml::to_string(&app.shared_layout.settings()).unwrap();
+    let colors = ContrastColors {
+        canvas: Color::BLACK,
+        text: Color::WHITE,
+        button: Color::BLACK,
+        button_text: Color::YELLOW,
+        highlight: Color::YELLOW,
+        highlight_text: Color::BLACK,
+        disabled_text: Color::GRAY,
+        link: Color::CYAN,
+    };
+    let contrast = Contrast::Forced(colors);
+    app.on_contrast_changed(contrast);
+    assert!(app.take_global_redraw_request());
+    app.on_contrast_changed(contrast);
+    assert!(!app.take_global_redraw_request());
+    for theme in [
+        ThemePreference::Dark,
+        ThemePreference::Light,
+        ThemePreference::Automatic,
+    ] {
+        app.preview_ui_preferences(None, theme);
+        app.sync_system_theme(Some(Theme::Dark));
+        assert_eq!(retained.get().text_color(), colors.text);
+        assert_eq!(retained.get().panel_background_color(), colors.canvas);
+        assert!(!other.ui_state.appearance.get().has_forced_colors());
+        app.restore_ui_preferences_from_config();
+        app.on_contrast_changed(Contrast::Standard);
+        assert_eq!(retained.get(), Appearance::Light);
+        app.on_contrast_changed(contrast);
+    }
+    assert_eq!(
+        app.config.read(Config::selected_theme),
+        ThemePreference::Light
+    );
+    assert_eq!(
+        serde_yaml::to_string(&app.shared_layout.settings()).unwrap(),
+        before
+    );
+}
 
 #[test]
 fn motion_survives_theme_previews_and_restoration_without_crossing_owners() {

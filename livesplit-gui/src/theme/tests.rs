@@ -4,7 +4,80 @@
 //! implementation. Interleaving both choices must neither alter snapshots nor
 //! affect one another. Fonts and rendering are not exercised.
 
-use crate::theme::*;
+use crate::{theme::*, widgets::ButtonVisualState};
+
+#[test]
+fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
+    // Distinct roles catch accidental Light/Dark guesses and foreground reuse
+    // against a different system background, including user-customized themes.
+    let colors = ContrastColors {
+        canvas: rgb(12, 13, 14),
+        text: rgb(241, 242, 243),
+        button: rgb(24, 25, 26),
+        button_text: rgb(221, 222, 223),
+        highlight: rgb(250, 240, 20),
+        highlight_text: rgb(10, 20, 30),
+        disabled_text: rgb(180, 181, 182),
+        link: rgb(30, 220, 240),
+    };
+    for base in [Appearance::Dark, Appearance::Light] {
+        let forced = base.with_contrast(Contrast::Forced(colors));
+        assert_eq!(forced.text_color(), colors.text);
+        assert_eq!(forced.panel_style().background, colors.canvas);
+        assert_eq!(forced.panel_style().shadow, Color::TRANSPARENT);
+        assert_eq!(forced.tooltip_style().text, colors.text);
+        assert_eq!(forced.tooltip_style().background, colors.canvas);
+        assert_eq!(forced.link_style().colors.text, colors.link);
+        let button = forced.button_style();
+        assert_eq!(button.colors.text, colors.button_text);
+        assert_eq!(button.colors.fill_top, colors.button);
+        assert_eq!(button.colors.hover_text, colors.highlight_text);
+        assert_eq!(button.colors.hover_fill_top, colors.highlight);
+        assert_eq!(button.colors.pressed_text, colors.highlight_text);
+        assert_eq!(button.colors.disabled_text, colors.disabled_text);
+        for (hovered, pressed, expected) in [
+            (false, false, colors.button_text),
+            (true, false, colors.highlight_text),
+            (false, true, colors.highlight_text),
+        ] {
+            let state = ButtonVisualState { hovered, pressed };
+            assert_eq!(state.text_color(&button.colors, true), expected);
+            assert_eq!(
+                state.text_color(&button.colors, false),
+                colors.disabled_text
+            );
+        }
+        let input = forced.text_input_style(FONT_SIZE_TEXT_BOX);
+        assert_eq!(input.colors.text, colors.text);
+        assert_eq!(input.colors.fill, colors.canvas);
+        assert_eq!(input.colors.selection, colors.highlight);
+        assert_eq!(input.colors.selected_text, Some(colors.highlight_text));
+        assert_eq!(input.colors.placeholder.a(), u8::MAX);
+        assert_eq!(
+            input.padding_x,
+            base.text_input_style(FONT_SIZE_TEXT_BOX).padding_x
+        );
+        assert_eq!(forced.toggle_style().colors.border, colors.text);
+        assert_eq!(forced.toggle_style().colors.thumb, colors.text);
+        let tabs = forced.segmented_control_style();
+        assert_eq!(tabs.colors.selected_fill_top, colors.highlight);
+        assert_eq!(tabs.colors.selected_text, colors.highlight_text);
+        let dropdown = forced.dropdown_style();
+        assert_eq!(dropdown.colors.popup_selected_fill, colors.highlight);
+        assert_eq!(dropdown.colors.popup_selected_text, colors.highlight_text);
+        assert_eq!(dropdown.colors.popup_hover_fill, colors.highlight);
+        assert_eq!(dropdown.colors.popup_hover_text, colors.highlight_text);
+        assert_eq!(
+            forced.selectable_list_style().colors.hover_fill,
+            colors.highlight
+        );
+        assert_eq!(
+            forced.selectable_list_style().colors.hover_text,
+            Some(colors.highlight_text)
+        );
+        assert_eq!(forced.with_contrast(Contrast::Standard), base);
+    }
+}
 
 #[test]
 fn table_styles_preserve_both_palettes_grid_metrics_and_captured_styles() {

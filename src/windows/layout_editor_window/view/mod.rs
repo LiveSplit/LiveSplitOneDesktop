@@ -183,15 +183,11 @@ fn icon_button(
         captured.tooltip_style(),
         popups,
     )
-    .with_icon(icon, move |_, enabled| {
+    .with_icon(icon, move |state, enabled| {
         let appearance = appearance.get();
         IconStyle {
             size: ACTION_ICON_SIZE,
-            color: if enabled {
-                appearance.text_color()
-            } else {
-                appearance.button_disabled_text_color()
-            },
+            color: state.text_color(&appearance.icon_button_style().colors, enabled),
             stroke_width: ACTION_ICON_STROKE_WIDTH,
             absolute_stroke_width: true,
         }

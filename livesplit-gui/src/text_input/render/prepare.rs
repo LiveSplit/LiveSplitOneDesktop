@@ -343,6 +343,35 @@ fn shape_text(
                 .as_ref(),
         );
         builder.pop();
+    } else if let Some(selected_color) =
+        style.colors.selected_text.filter(|_| input.has_selection())
+    {
+        // Shape the selection as another run in the same paragraph. This keeps
+        // glyph metrics, hit testing and bidi order identical and adds no second
+        // paragraph or per-frame readback. Presentation hides secret text just
+        // as it does for the ordinary and IME paths.
+        builder.push_style(&base_text_style);
+        builder.add_text(
+            input
+                .presentation_text(&display_text[..selection.start])
+                .as_ref(),
+        );
+        builder.pop();
+        let selected_style = make_text_style(style.text_font_size, selected_color, style);
+        builder.push_style(&selected_style);
+        builder.add_text(
+            input
+                .presentation_text(&display_text[selection.clone()])
+                .as_ref(),
+        );
+        builder.pop();
+        builder.push_style(&base_text_style);
+        builder.add_text(
+            input
+                .presentation_text(&display_text[selection.end..])
+                .as_ref(),
+        );
+        builder.pop();
     } else {
         builder.push_style(&base_text_style);
         builder.add_text(input.presentation_text(&display_text).as_ref());

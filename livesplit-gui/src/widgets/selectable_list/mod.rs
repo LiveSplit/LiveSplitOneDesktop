@@ -550,6 +550,13 @@ impl<Message> Widget<Message> for SelectableList<Message> {
                 self.style.font_families,
                 if selected == Some(index) {
                     self.style.colors.selected_text
+                } else if let Some(color) = self
+                    .style
+                    .colors
+                    .hover_text
+                    .filter(|_| display_hovered_index == Some(index))
+                {
+                    color
                 } else if item.is_placeholder {
                     self.style.colors.placeholder_text
                 } else {

@@ -416,7 +416,14 @@ impl DropdownPopup {
                 canvas.draw_rect(item_rect, &row_fill);
             }
 
-            let paragraph = self.cache.visible_paragraphs.get(index, || {
+            let text_color = if self.hovered_index == Some(index) {
+                style.colors.popup_hover_text
+            } else if self.active_index == Some(index) {
+                style.colors.popup_selected_text
+            } else {
+                style.colors.text
+            };
+            let paragraph = self.cache.visible_paragraphs.get(index, text_color, || {
                 #[cfg(test)]
                 self.painted_rows.set(self.painted_rows.get() + 1);
                 build_paragraph(
@@ -424,7 +431,7 @@ impl DropdownPopup {
                     item,
                     style.font_size,
                     style.font_families,
-                    style.colors.text,
+                    text_color,
                     text_width,
                 )
             });

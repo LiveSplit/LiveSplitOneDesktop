@@ -11,6 +11,65 @@ use crate::{
 use skia_safe::{FontMgr, surfaces};
 
 #[test]
+fn selected_glyphs_use_the_matching_foreground_in_plain_and_secret_fields() {
+    let fonts = FontContext::new(FontMgr::new());
+    for secret in [false, true] {
+        for focused in [false, true] {
+            let mut input = TextInput::new("Alpha 한국어".into(), false);
+            input.set_secret(secret);
+            input.select_all();
+            let mut style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+            style.colors.fill = Color::BLACK;
+            style.colors.text = Color::WHITE;
+            style.colors.selection = Color::WHITE;
+            style.colors.unfocused_selection = Color::WHITE;
+            let props = TextInputProps {
+                label: "",
+                placeholder: "",
+                inline_preview: None,
+                trailing_text: "",
+                spin_buttons: None,
+                suggestion_button: false,
+                trailing_button_width: 0.0,
+                outer_rect: Rect::from_wh(300.0, 50.0),
+                focused,
+                caret_visible: false,
+            };
+            let mut pixels = Vec::new();
+            let mut areas = Vec::new();
+            for selected_text in [None, Some(Color::BLACK)] {
+                style.colors.selected_text = selected_text;
+                let mut surface = surfaces::raster_n32_premul((300, 50)).unwrap();
+                surface.canvas().clear(Color::BLACK);
+                let layout = draw_text_input(surface.canvas(), &fonts, &mut input, &style, props);
+                areas.push(
+                    layout
+                        .ime_cursor_area()
+                        .map(|area| (area.position, area.size)),
+                );
+                let map = surface.peek_pixels().unwrap();
+                pixels.push(map.bytes().unwrap().to_vec());
+            }
+            // Both images have identical geometry and a white selection. Only
+            // the selected foreground differs, so black glyphs must be visible.
+            assert_eq!(areas[0], areas[1]);
+            let black = |bytes: &[u8]| {
+                bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|p| p[..3] == [0, 0, 0])
+                    .count()
+            };
+            assert!(
+                black(&pixels[1]) > black(&pixels[0]),
+                "secret={secret}, focused={focused}"
+            );
+        }
+    }
+}
+
+#[test]
 fn secret_selection_and_caret_are_centered_like_the_circles() {
     for (height, scale) in [28, 36, 50].into_iter().flat_map(|height| {
         [1.0, 1.5, 2.0]

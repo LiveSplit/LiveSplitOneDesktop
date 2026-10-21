@@ -19,6 +19,30 @@ const ROW_HEIGHT: f32 = 20.0;
 const WIDTH: f32 = 120.0;
 
 #[test]
+fn changing_the_highlight_recolors_only_affected_visible_paragraphs() -> GuiResult<()> {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut input = request("fixture.row");
+    input.style.colors.popup_selected_text = Color::YELLOW;
+    let mut popup = DropdownPopup::new(
+        input,
+        Some(fonts.clone()),
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    let before = pixels(&mut popup, &fonts)?;
+    let measured = popup.measured_rows.get();
+    let painted = popup.painted_rows.get();
+    pixels(&mut popup, &fonts)?;
+    assert_eq!(popup.painted_rows.get(), painted);
+    popup.active_index = Some(ITEM_COUNT - 2);
+    assert_ne!(pixels(&mut popup, &fonts)?, before);
+    assert_eq!(popup.painted_rows.get(), painted + 2);
+    assert_eq!(popup.measured_rows.get(), measured);
+    pixels(&mut popup, &fonts)?;
+    assert_eq!(popup.painted_rows.get(), painted + 2);
+    Ok(())
+}
+
+#[test]
 #[ignore = "manual CPU-only font-list profiling; no native windows"]
 fn font_list_hot_path_profile() -> GuiResult<()> {
     use std::time::Instant;

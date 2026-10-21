@@ -4,7 +4,10 @@
 //! window callback only records a change and wakes the originating loop; it must
 //! not query preferences or reenter application state while Windows dispatches.
 
+mod contrast;
 mod observer;
+
+pub(crate) use contrast::read as contrast;
 
 use crate::{ClickSettings, diagnostics, platform::preferences::CaretBlink, theme::Motion};
 pub(crate) use observer::{Changes, WindowObserver};

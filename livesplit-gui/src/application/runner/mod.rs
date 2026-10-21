@@ -61,6 +61,7 @@ impl<A: Application> Runner<A> {
         // Publish before on_fonts_ready builds the first tree. A notification
         // later uses the same callback, so new and mounted controls agree.
         app.on_motion_changed(preferences.motion());
+        app.on_contrast_changed(preferences.contrast());
         let manager = FontMgr::new();
         let _typeface = manager
             .legacy_make_typeface(None, FontStyle::default())
@@ -101,6 +102,17 @@ impl<A: Application> Runner<A> {
 
         if let Some(motion) = update.motion {
             self.app.on_motion_changed(motion);
+        }
+
+        if let Some(contrast) = update.contrast {
+            // Open popups capture caller styles, which can contain arbitrary
+            // application colors. Dismiss them through the normal child-first
+            // close protocol rather than leaving an unreadable old palette on
+            // screen. A fresh opening captures the newly published appearance.
+            // Discard earlier queued opens too; their owners are being refreshed.
+            drop(self.popup_commands.drain());
+            self.popups.dismiss_all();
+            self.app.on_contrast_changed(contrast);
         }
 
         let Some(caret_blink) = update.caret_blink else {

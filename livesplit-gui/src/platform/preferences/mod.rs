@@ -9,7 +9,12 @@ mod caret;
 pub(crate) use crate::platform::preferences_backend::{
     ClickPreferences, DEFAULT_TOOLTIP_DELAY, WindowObserver,
 };
-use crate::{ClickSettings, platform::preferences_backend, theme::Motion, wake::WakeHandle};
+use crate::{
+    ClickSettings,
+    platform::preferences_backend,
+    theme::{Contrast, Motion},
+    wake::WakeHandle,
+};
 pub(crate) use caret::CaretBlink;
 use std::{rc::Rc, time::Duration};
 use winit::window::Window;
@@ -21,6 +26,7 @@ pub(crate) struct Monitor {
     tooltip_delay: Duration,
     clicks: ClickPreferences,
     motion: Motion,
+    contrast: Contrast,
 }
 
 /// Publish independently successful observations; one failed query must not
@@ -29,6 +35,7 @@ pub(crate) struct Update {
     pub(crate) caret_blink: Option<CaretBlink>,
     pub(crate) tooltip_delay: Option<Duration>,
     pub(crate) motion: Option<Motion>,
+    pub(crate) contrast: Option<Contrast>,
 }
 
 impl Monitor {
@@ -43,6 +50,7 @@ impl Monitor {
             // A failed initial query must not opt a motion-sensitive user into
             // decorative animation. Later failures retain the last observation.
             motion: preferences_backend::motion().unwrap_or(Motion::Reduced),
+            contrast: preferences_backend::contrast().unwrap_or(Contrast::Standard),
         }
     }
 
@@ -62,6 +70,10 @@ impl Monitor {
         self.motion
     }
 
+    pub(crate) fn contrast(&self) -> Contrast {
+        self.contrast
+    }
+
     pub(crate) fn observe_window(&self, window: Rc<dyn Window>) -> Option<WindowObserver> {
         self.changes.observe_window(window)
     }
@@ -74,7 +86,12 @@ impl Monitor {
             preferences_backend::caret_blink,
             preferences_backend::tooltip_delay,
             preferences_backend::clicks,
-            preferences_backend::motion,
+            || {
+                (
+                    preferences_backend::motion(),
+                    preferences_backend::contrast(),
+                )
+            },
         )
     }
 
@@ -87,7 +104,7 @@ impl Monitor {
         read_caret: impl FnOnce() -> Option<CaretBlink>,
         read_tooltip: impl FnOnce() -> Option<Duration>,
         read_clicks: impl FnOnce() -> Option<ClickPreferences>,
-        read_motion: impl FnOnce() -> Option<Motion>,
+        read_visual: impl FnOnce() -> (Option<Motion>, Option<Contrast>),
     ) -> Option<Update> {
         let changed = self.changes.take_changed();
 
@@ -97,7 +114,9 @@ impl Monitor {
 
         let caret_blink = accept_observation(&mut self.caret_blink, read_caret());
         let tooltip_delay = accept_observation(&mut self.tooltip_delay, read_tooltip());
-        let motion = accept_observation(&mut self.motion, read_motion());
+        let (observed_motion, observed_contrast) = read_visual();
+        let motion = accept_observation(&mut self.motion, observed_motion);
+        let contrast = accept_observation(&mut self.contrast, observed_contrast);
 
         // Click limits affect the next input event, not any currently visible
         // content. Publish successful reads without requesting a frame or a new
@@ -106,11 +125,13 @@ impl Monitor {
             self.clicks = clicks;
         }
 
-        (caret_blink.is_some() || tooltip_delay.is_some() || motion.is_some()).then_some(Update {
-            caret_blink,
-            tooltip_delay,
-            motion,
-        })
+        (caret_blink.is_some() || tooltip_delay.is_some() || motion.is_some() || contrast.is_some())
+            .then_some(Update {
+                caret_blink,
+                tooltip_delay,
+                motion,
+                contrast,
+            })
     }
 }
 
@@ -127,7 +148,8 @@ fn accept_observation<T: Copy + Eq>(current: &mut T, observed: Option<T>) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::{platform::preferences::*, theme::ContrastColors};
+    use skia_safe::Color;
 
     fn monitor() -> Monitor {
         Monitor {
@@ -138,6 +160,7 @@ mod tests {
             tooltip_delay: Duration::from_millis(500),
             clicks: preferences_backend::DEFAULT_CLICKS,
             motion: Motion::Full,
+            contrast: Contrast::Standard,
         }
     }
 
@@ -163,7 +186,7 @@ mod tests {
         let delay = Duration::from_millis(250);
         let blink = CaretBlink::from_millis(700, 700).unwrap();
         let update = monitor
-            .refresh_observations(true, || None, || Some(delay), || None, || None)
+            .refresh_observations(true, || None, || Some(delay), || None, || (None, None))
             .unwrap();
         assert_eq!(update.caret_blink, None);
         assert_eq!(update.tooltip_delay, Some(delay));
@@ -171,7 +194,7 @@ mod tests {
         assert_eq!(monitor.tooltip_delay(), delay);
 
         let update = monitor
-            .refresh_observations(true, || Some(blink), || None, || None, || None)
+            .refresh_observations(true, || Some(blink), || None, || None, || (None, None))
             .unwrap();
         assert_eq!(update.caret_blink, Some(blink));
         assert_eq!(update.tooltip_delay, None);
@@ -179,12 +202,18 @@ mod tests {
         assert_eq!(monitor.tooltip_delay(), delay);
         assert!(
             monitor
-                .refresh_observations(true, || Some(blink), || Some(delay), || None, || None)
+                .refresh_observations(
+                    true,
+                    || Some(blink),
+                    || Some(delay),
+                    || None,
+                    || (None, None)
+                )
                 .is_none()
         );
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, || None)
+                .refresh_observations(true, || None, || None, || None, || (None, None))
                 .is_none()
         );
     }
@@ -196,13 +225,13 @@ mod tests {
         clicks.interval = Duration::from_millis(900);
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || Some(clicks), || None)
+                .refresh_observations(true, || None, || None, || Some(clicks), || (None, None))
                 .is_none()
         );
         assert_eq!(monitor.clicks(1.25), clicks.logical(1.25));
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, || None)
+                .refresh_observations(true, || None, || None, || None, || (None, None))
                 .is_none()
         );
         assert_eq!(monitor.clicks(1.25), clicks.logical(1.25));
@@ -212,27 +241,83 @@ mod tests {
     fn motion_changes_publish_once_and_query_failures_retain_the_last_value() {
         let mut monitor = monitor();
         let update = monitor
-            .refresh_observations(true, || None, || None, || None, || Some(Motion::Reduced))
+            .refresh_observations(
+                true,
+                || None,
+                || None,
+                || None,
+                || (Some(Motion::Reduced), None),
+            )
             .unwrap();
         assert_eq!(update.motion, Some(Motion::Reduced));
         assert_eq!(monitor.motion(), Motion::Reduced);
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, || None)
+                .refresh_observations(true, || None, || None, || None, || (None, None))
                 .is_none()
         );
         assert_eq!(monitor.motion(), Motion::Reduced);
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, || Some(Motion::Reduced))
+                .refresh_observations(
+                    true,
+                    || None,
+                    || None,
+                    || None,
+                    || (Some(Motion::Reduced), None)
+                )
                 .is_none()
         );
         assert_eq!(
             monitor
-                .refresh_observations(true, || None, || None, || None, || Some(Motion::Full))
+                .refresh_observations(
+                    true,
+                    || None,
+                    || None,
+                    || None,
+                    || (Some(Motion::Full), None)
+                )
                 .unwrap()
                 .motion,
             Some(Motion::Full)
         );
+    }
+
+    #[test]
+    fn contrast_observations_distinguish_disabled_from_failed_queries() {
+        let mut monitor = monitor();
+        let colors = ContrastColors {
+            canvas: Color::BLACK,
+            text: Color::WHITE,
+            button: Color::BLACK,
+            button_text: Color::WHITE,
+            highlight: Color::YELLOW,
+            highlight_text: Color::BLACK,
+            disabled_text: Color::GRAY,
+            link: Color::CYAN,
+        };
+        let contrast = Contrast::Forced(colors);
+        let update = monitor
+            .refresh_observations(true, || None, || None, || None, || (None, Some(contrast)))
+            .unwrap();
+        assert_eq!(update.contrast, Some(contrast));
+        assert!(
+            monitor
+                .refresh_observations(true, || None, || None, || None, || (None, None))
+                .is_none()
+        );
+        assert_eq!(monitor.contrast(), contrast);
+        let update = monitor
+            .refresh_observations(
+                true,
+                || None,
+                || None,
+                || None,
+                || (Some(Motion::Reduced), Some(Contrast::Standard)),
+            )
+            .unwrap();
+        assert_eq!(update.contrast, Some(Contrast::Standard));
+        assert_eq!(update.motion, Some(Motion::Reduced));
+        assert_eq!(monitor.contrast(), Contrast::Standard);
     }
 }

@@ -18,6 +18,7 @@
 //! let table: Table<()> = Table::new();
 //! ```
 
+mod contrast;
 mod live;
 mod motion;
 
@@ -28,6 +29,7 @@ use crate::style_model::{
     TextBlockStyle, TextInputColors, TextInputSingleLineAlign, TextInputStyle, ToggleColors,
     ToggleStyle, TooltipDelay, TooltipStyle,
 };
+pub use contrast::{Contrast, ContrastColors};
 pub use live::{AppearanceHandle, LiveAppearance};
 pub use motion::Motion;
 use skia_safe::{Color, Point};
@@ -65,7 +67,7 @@ const TABLE_CELL_VERTICAL_PADDING: f32 = 4.0;
 const TABLE_MIN_ROW_HEIGHT: f32 = 30.0;
 const TABLE_RIGHT_COLUMN_WIDTH: f32 = 300.0;
 
-/// A resolved paint choice, independent of native-window theme policy.
+/// A resolved control-style snapshot, independent of native-window theme policy.
 ///
 /// Color and style methods are pure: they neither observe preferences or the OS
 /// nor allocate or retain a current instance. Font sizes pass through unchanged;
@@ -74,6 +76,7 @@ const TABLE_RIGHT_COLUMN_WIDTH: f32 = 300.0;
 pub struct Appearance {
     base: BaseAppearance,
     motion: Motion,
+    contrast: Contrast,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -83,7 +86,8 @@ enum BaseAppearance {
     Light,
 }
 
-struct ThemePalette {
+#[derive(Clone, Copy)]
+pub(crate) struct ThemePalette {
     text: Color,
     selected_text: Color,
     muted_text: Color,
@@ -282,6 +286,7 @@ impl Appearance {
     pub const Dark: Self = Self {
         base: BaseAppearance::Dark,
         motion: Motion::Full,
+        contrast: Contrast::Standard,
     };
 
     // Keep the same spelling as the established Dark preset above.
@@ -289,6 +294,7 @@ impl Appearance {
     pub const Light: Self = Self {
         base: BaseAppearance::Light,
         motion: Motion::Full,
+        contrast: Contrast::Standard,
     };
 
     /// Override decorative motion without changing colors or layout metrics.
@@ -297,10 +303,25 @@ impl Appearance {
         self
     }
 
-    fn palette(self) -> &'static ThemePalette {
+    /// Apply system contrast without modifying the underlying color selection.
+    pub fn with_contrast(mut self, contrast: Contrast) -> Self {
+        self.contrast = contrast;
+        self
+    }
+
+    /// Whether foreground/background pairs must come from a forced palette.
+    pub fn has_forced_colors(self) -> bool {
+        matches!(self.contrast, Contrast::Forced(_))
+    }
+
+    fn palette(self) -> ThemePalette {
+        if let Contrast::Forced(colors) = self.contrast {
+            return colors.palette();
+        }
+
         match self.base {
-            BaseAppearance::Dark => dark_palette(),
-            BaseAppearance::Light => light_palette(),
+            BaseAppearance::Dark => *dark_palette(),
+            BaseAppearance::Light => *light_palette(),
         }
     }
 
@@ -531,6 +552,10 @@ impl Appearance {
     }
 
     pub fn button_style(self) -> ButtonStyle {
+        let text = match self.contrast {
+            Contrast::Standard => self.text_color(),
+            Contrast::Forced(colors) => colors.button_text,
+        };
         ButtonStyle {
             font_size: FONT_SIZE_CONTROL,
             padding_x: COMPACT_CONTROL_PADDING_X,
@@ -552,7 +577,17 @@ impl Appearance {
                 disabled_fill_bottom: self.button_disabled_fill_color(),
                 border: self.border_color(),
                 focused_border: self.focus_border_color(),
-                text: self.text_color(),
+                text,
+                hover_text: if self.has_forced_colors() {
+                    self.selected_text_color()
+                } else {
+                    text
+                },
+                pressed_text: if self.has_forced_colors() {
+                    self.selected_text_color()
+                } else {
+                    text
+                },
                 disabled_text: self.button_disabled_text_color(),
             },
         }
@@ -625,8 +660,22 @@ impl Appearance {
                 indicator: self.text_color(),
                 popup_fill: palette.dropdown_popup_fill,
                 popup_border: palette.dropdown_popup_border,
-                popup_hover_fill: self.hover_row_color(),
+                popup_hover_fill: if self.has_forced_colors() {
+                    self.selected_row_top_color()
+                } else {
+                    self.hover_row_color()
+                },
+                popup_hover_text: if self.has_forced_colors() {
+                    self.selected_text_color()
+                } else {
+                    self.text_color()
+                },
                 popup_selected_fill: self.selected_row_top_color(),
+                popup_selected_text: if self.has_forced_colors() {
+                    self.selected_text_color()
+                } else {
+                    self.text_color()
+                },
             },
         }
     }
@@ -649,7 +698,11 @@ impl Appearance {
                 track_off: palette.toggle_track_off,
                 track_on: palette.toggle_track_on,
                 track_hover: palette.toggle_track_hover,
-                border: argb(0, 0, 0, 0),
+                border: if self.has_forced_colors() {
+                    self.border_color()
+                } else {
+                    argb(0, 0, 0, 0)
+                },
                 focused_border: self.focus_border_color(),
                 thumb: palette.toggle_thumb,
                 label: self.text_color(),
@@ -687,6 +740,9 @@ impl Appearance {
                 placeholder: self.placeholder_text_color(),
                 selection: palette.text_selection,
                 unfocused_selection: palette.unfocused_selection,
+                selected_text: self
+                    .has_forced_colors()
+                    .then_some(self.selected_text_color()),
                 preedit_text: self.text_color(),
                 preedit_background: palette.field_highlight,
             },
@@ -744,14 +800,22 @@ impl Appearance {
             colors: SegmentedControlColors {
                 fill_top: button.colors.fill_top,
                 fill_bottom: button.colors.fill_bottom,
-                hover_fill_top: button.colors.hover_fill_top,
-                hover_fill_bottom: button.colors.hover_fill_bottom,
+                hover_fill_top: if self.has_forced_colors() {
+                    button.colors.fill_top
+                } else {
+                    button.colors.hover_fill_top
+                },
+                hover_fill_bottom: if self.has_forced_colors() {
+                    button.colors.fill_bottom
+                } else {
+                    button.colors.hover_fill_bottom
+                },
                 selected_fill_top: button.colors.pressed_fill_top,
                 selected_fill_bottom: button.colors.pressed_fill_bottom,
                 border: button.colors.border,
                 focused_border: button.colors.focused_border,
                 text: button.colors.text,
-                selected_text: button.colors.text,
+                selected_text: button.colors.pressed_text,
             },
         }
     }
@@ -773,7 +837,14 @@ impl Appearance {
                 shadow: palette.dropdown_popup_shadow,
                 odd_fill: self.light_row_color(),
                 even_fill: self.dark_row_color(),
-                hover_fill: self.hover_row_color(),
+                hover_fill: if self.has_forced_colors() {
+                    self.selected_row_top_color()
+                } else {
+                    self.hover_row_color()
+                },
+                hover_text: self
+                    .has_forced_colors()
+                    .then_some(self.selected_text_color()),
                 selected_fill_top: self.selected_row_top_color(),
                 selected_fill_bottom: self.selected_row_bottom_color(),
                 selected_hover_fill_top: self.selected_row_hover_top_color(),

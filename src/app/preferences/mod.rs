@@ -14,7 +14,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     WindowPresentation,
     text_input::TextInputContextMenuLabelsHandle,
-    theme::{LiveAppearance, Motion},
+    theme::{Contrast, LiveAppearance, Motion},
     winit::window::Theme,
 };
 
@@ -45,6 +45,7 @@ impl AppUiState {
             selected_theme,
             system_theme: None,
             motion: Motion::Full,
+            contrast: Contrast::Standard,
             startup_hardware_acceleration: config.hardware_acceleration(),
             text_input_menu_labels: TextInputContextMenuLabelsHandle::new(
                 text_input_context_menu_labels(lang),
@@ -80,7 +81,8 @@ impl AppUiState {
         self.appearance.set(
             self.selected_theme
                 .resolve(self.system_theme)
-                .with_motion(self.motion),
+                .with_motion(self.motion)
+                .with_contrast(self.contrast),
         );
     }
 
@@ -103,6 +105,18 @@ impl AppUiState {
 mod tests;
 
 impl LiveSplitOne {
+    pub fn sync_contrast(&mut self, contrast: Contrast) {
+        if self.ui_state.contrast == contrast {
+            return;
+        }
+
+        self.ui_state.contrast = contrast;
+        self.ui_state.publish_resolved_appearance();
+        // Only application chrome consumes this snapshot. The shared timer
+        // layout and its authored colors are never rewritten by OS preferences.
+        self.sync_ui_appearance();
+    }
+
     pub fn sync_motion(&mut self, motion: Motion) {
         if self.ui_state.motion == motion {
             return;

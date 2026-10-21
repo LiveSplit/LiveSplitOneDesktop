@@ -112,14 +112,17 @@ impl HotkeyButtonWidget {
     fn button_style(&self) -> ButtonStyle {
         // Measurement and painting already observe the live button palette.
         // Retaining a reader preserves that boundary without rebuilding rows.
-        let mut style = self.appearance.get().dialog_button_style();
+        let appearance = self.appearance.get();
+        let mut style = appearance.dialog_button_style();
         style.min_width = 132.0;
         style.min_height = 22.0;
         style.font_size = 16.0;
         style.padding_y = 0.0;
 
-        if self.handle.recording() {
+        if self.handle.recording() && !appearance.has_forced_colors() {
             style.colors.text = Self::RECORDING_COLOR;
+            style.colors.hover_text = Self::RECORDING_COLOR;
+            style.colors.pressed_text = Self::RECORDING_COLOR;
         }
         style
     }
@@ -241,7 +244,11 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
         );
 
         if self.shows_recording_dot() {
-            draw_recording_dot(canvas, self.rect);
+            draw_recording_dot(
+                canvas,
+                self.rect,
+                button_state.text_color(&style.colors, true),
+            );
         }
 
         Ok(())
@@ -401,10 +408,10 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
     }
 }
 
-fn draw_recording_dot(canvas: &Canvas, rect: Rect) {
+fn draw_recording_dot(canvas: &Canvas, rect: Rect, color: Color) {
     let mut paint = Paint::default();
     paint.set_anti_alias(true);
-    paint.set_color(HotkeyButtonWidget::RECORDING_COLOR);
+    paint.set_color(color);
     paint.set_style(paint::Style::Fill);
     canvas.draw_circle(
         (rect.center_x(), rect.center_y()),

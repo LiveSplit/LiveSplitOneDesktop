@@ -19,7 +19,9 @@ pub struct DropdownColors {
     pub popup_fill: Color,
     pub popup_border: Color,
     pub popup_hover_fill: Color,
+    pub popup_hover_text: Color,
     pub popup_selected_fill: Color,
+    pub popup_selected_text: Color,
 }
 
 #[derive(Clone)]

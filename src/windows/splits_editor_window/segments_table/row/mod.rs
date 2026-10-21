@@ -376,7 +376,12 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
 
         if self.row.starts_new_section {
             let mut paint = Paint::default();
-            paint.set_color(appearance.text_color().with_a(70));
+            let text = appearance.text_color();
+            paint.set_color(if appearance.has_forced_colors() {
+                text
+            } else {
+                text.with_a(70)
+            });
             canvas.draw_line(
                 (self.rect.left, self.rect.top),
                 (self.rect.right, self.rect.top),

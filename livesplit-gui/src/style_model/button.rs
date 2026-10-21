@@ -19,6 +19,8 @@ pub struct ButtonColors {
     pub border: Color,
     pub focused_border: Color,
     pub text: Color,
+    pub hover_text: Color,
+    pub pressed_text: Color,
     pub disabled_text: Color,
 }
 

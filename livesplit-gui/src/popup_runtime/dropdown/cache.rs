@@ -9,7 +9,7 @@
 //! remeasurement to validate their cached bounds.
 
 use crate::FontContext;
-use skia_safe::textlayout::Paragraph;
+use skia_safe::{Color, textlayout::Paragraph};
 use std::{
     cell::{Ref, RefCell},
     ops::Range,
@@ -107,7 +107,7 @@ impl Measurements {
 #[derive(Default)]
 pub(crate) struct VisibleParagraphs {
     // Release native paragraphs before the font resources retained for them.
-    rows: Vec<(usize, Paragraph)>,
+    rows: Vec<(usize, Color, Paragraph)>,
     inputs: Option<(FontContext, f32)>,
 }
 
@@ -127,22 +127,32 @@ impl VisibleParagraphs {
             self.inputs = Some((fonts.clone(), text_width));
         }
 
-        self.rows.retain(|(index, _)| visible.contains(index));
+        self.rows.retain(|(index, _, _)| visible.contains(index));
     }
 
     /// Existing visible rows paint without allocation or paragraph reconstruction;
     /// only a changed viewport, width or font resource creates fresh paragraphs.
-    pub(crate) fn get(&mut self, index: usize, build: impl FnOnce() -> Paragraph) -> &Paragraph {
-        if let Some(position) = self.rows.iter().position(|(row, _)| *row == index) {
-            return &self.rows[position].1;
+    pub(crate) fn get(
+        &mut self,
+        index: usize,
+        color: Color,
+        build: impl FnOnce() -> Paragraph,
+    ) -> &Paragraph {
+        if let Some(position) = self.rows.iter().position(|(row, _, _)| *row == index) {
+            if self.rows[position].1 != color {
+                // Highlight changes affect at most the old and new active rows.
+                // Reuse every other paragraph; steady paint still allocates none.
+                self.rows[position] = (index, color, build());
+            }
+            return &self.rows[position].2;
         }
 
-        self.rows.push((index, build()));
+        self.rows.push((index, color, build()));
         &self
             .rows
             .last()
             .expect("inserting a visible row leaves a retained paragraph")
-            .1
+            .2
     }
 
     #[cfg(test)]
