@@ -4,6 +4,8 @@
 //! the resolved persisted language to operations that create defaults or errors;
 //! an uncommitted settings preview must not change those results. Shared access is
 //! UI-thread confined, and callbacks must not reenter the same configuration borrow.
+//! Loaded layouts need at least one component before their path or save permission
+//! can be published; startup recovery and explicit-open rejection stay distinct.
 
 use crate::{appearance::ThemePreference, constants, localization, the_run::TheRunSettings};
 use directories::ProjectDirs;
@@ -645,6 +647,13 @@ impl Config {
         let file = fs::read_to_string(path)?;
 
         if let Ok(settings) = LayoutSettings::from_json(Cursor::new(&file)) {
+            // The XML parser already rejects component-free layouts, while JSON
+            // settings parsing only checks the format. Enforce the same content
+            // invariant before publishing a layout that its editor cannot open.
+            if settings.components.is_empty() {
+                return Err(layout::parser::Error::Empty.into());
+            }
+
             return Ok((Layout::from_settings(settings), true));
         }
 
@@ -671,14 +680,212 @@ pub fn default_run(lang: Lang) -> Run {
 
 #[cfg(test)]
 mod tests {
-    //! Exercises language inputs through real configuration operations without
-    //! loading or saving user files. Fixtures have no paths or linked layouts;
-    //! rejected runs return before persistence, and no UI/global language is used.
+    //! Language inputs and file recovery through instance-owned configurations.
+    //!
+    //! Fixtures use temporary files, never maintainer data or global language.
+    //! Rejected opens are checked before calling operations that could persist
+    //! accepted paths; regression failures must not write application preferences.
 
     use crate::{
         config::*,
         localization::{Label, SUPPORTED_LANGUAGES, get_locale_opt, locale, resolve},
+        shared_layout::SharedLayout,
     };
+    use livesplit_core::run::saver::livesplit;
+
+    #[track_caller]
+    fn empty_layout_files(directory: &Path) -> [(PathBuf, Vec<u8>); 2] {
+        let mut json = Vec::new();
+        Layout::new().settings().write_json(&mut json).unwrap();
+        let files = [
+            (directory.join("empty.ls1l"), json),
+            (
+                directory.join("empty.lsl"),
+                b"<Layout><Components></Components></Layout>".to_vec(),
+            ),
+        ];
+
+        for (path, contents) in &files {
+            fs::write(path, contents).unwrap();
+        }
+
+        files
+    }
+
+    #[track_caller]
+    fn assert_empty_layout_rejected(path: &Path) {
+        let Err(error) = Config::parse_layout_with_path(path) else {
+            panic!("a layout with no components must be rejected at the file boundary");
+        };
+        assert!(matches!(
+            error.downcast_ref::<layout::parser::Error>(),
+            Some(layout::parser::Error::Empty)
+        ));
+    }
+
+    #[track_caller]
+    fn layout_bytes(settings: &LayoutSettings) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        settings.write_json(&mut bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn empty_layout_files_are_rejected_before_loading() {
+        let directory = tempfile::tempdir().unwrap();
+
+        for (path, original) in empty_layout_files(directory.path()) {
+            assert_empty_layout_rejected(&path);
+            assert_eq!(fs::read(path).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn startup_empty_layouts_use_editable_defaults_and_keep_the_rejected_files() {
+        let directory = tempfile::tempdir().unwrap();
+
+        for (path, original) in empty_layout_files(directory.path()) {
+            // A regression must fail before a mistakenly accepted linked path
+            // could reach configuration persistence in the public load flow.
+            assert_empty_layout_rejected(&path);
+
+            for &lang in SUPPORTED_LANGUAGES {
+                for linked in [false, true] {
+                    let mut config = Config::default();
+                    config.general.layout = (!linked).then(|| path.clone());
+                    config.general.can_save_layout = true;
+                    let mut run = default_run(lang);
+
+                    if linked {
+                        run.set_linked_layout(Some(LinkedLayout::Path(
+                            path.to_str().unwrap().to_owned(),
+                        )));
+                    }
+
+                    let timer = Timer::new(run).unwrap();
+                    let recovered = config.parse_layout_or_default(&timer, lang);
+                    let expected = layout_bytes(&Layout::default_layout(lang).settings());
+                    assert_eq!(layout_bytes(&recovered.settings()), expected);
+                    assert!(!config.can_directly_save_layout());
+                    assert_eq!(config.general.layout, (!linked).then(|| path.clone()));
+
+                    // Exercise the same editor session/cancel storage as the UI,
+                    // without fonts, native windows or a GPU. The recovery must
+                    // satisfy its non-empty invariant and retain its snapshot.
+                    let shared = SharedLayout::new(recovered, config.main_window_size());
+                    let original_count = shared.settings().components.len();
+                    shared.open_editor();
+                    assert!(
+                        shared
+                            .try_with_editor_mut(|editor| editor.duplicate_component())
+                            .is_some()
+                    );
+                    shared.mark_editor_modified();
+                    assert_eq!(shared.settings().components.len(), original_count + 1);
+                    shared.close_editor_and_discard();
+                    assert_eq!(layout_bytes(&shared.settings()), expected);
+                    assert!(!shared.is_modified());
+                }
+            }
+
+            assert_eq!(fs::read(path).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn explicit_empty_layout_open_keeps_the_previous_paths_and_save_permission() {
+        let directory = tempfile::tempdir().unwrap();
+        let previous = directory.path().join("previous.ls1l");
+
+        for (path, original) in empty_layout_files(directory.path()) {
+            assert_empty_layout_rejected(&path);
+            let mut config = Config::default();
+            config.general.layout = Some(previous.clone());
+            config.general.can_save_layout = true;
+            let before = serde_yaml::to_string(&config).unwrap();
+            let mut run = default_run(Lang::English);
+            run.set_linked_layout(Some(LinkedLayout::Path(previous.to_str().unwrap().into())));
+            let mut timer = Timer::new(run).unwrap();
+
+            // Only successful opens publish a layout to the main window. Error
+            // results must leave both its current path and the run's link alone.
+            assert!(config.open_layout(Some(&mut timer), &path).is_err());
+            assert_eq!(serde_yaml::to_string(&config).unwrap(), before);
+            assert!(config.can_directly_save_layout());
+            assert!(matches!(
+                timer.run().linked_layout(),
+                Some(LinkedLayout::Path(path)) if Path::new(path) == previous
+            ));
+            assert_eq!(fs::read(path).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn empty_linked_layout_falls_back_to_a_valid_configured_layout_at_startup() {
+        let directory = tempfile::tempdir().unwrap();
+        let configured_path = directory.path().join("configured.ls1l");
+
+        for (path, original) in empty_layout_files(directory.path()) {
+            assert_empty_layout_rejected(&path);
+
+            for &lang in SUPPORTED_LANGUAGES {
+                let mut configured = Layout::default_layout(lang);
+                // A distinct usable layout proves recovery chose the configured
+                // file rather than silently replacing it with another default.
+                configured.components.truncate(1);
+                let contents = layout_bytes(&configured.settings());
+                fs::write(&configured_path, &contents).unwrap();
+                let mut config = Config::default();
+                config.general.layout = Some(configured_path.clone());
+                let mut run = default_run(lang);
+                run.set_linked_layout(Some(LinkedLayout::Path(path.to_str().unwrap().into())));
+                let timer = Timer::new(run).unwrap();
+                let loaded = config.parse_layout_or_default(&timer, lang);
+                assert_eq!(layout_bytes(&loaded.settings()), contents);
+                assert!(config.can_directly_save_layout());
+                assert_eq!(config.general.layout.as_ref(), Some(&configured_path));
+                assert_eq!(fs::read(&configured_path).unwrap(), contents);
+            }
+
+            assert_eq!(fs::read(path).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn explicit_empty_splits_open_keeps_the_previous_run_and_configuration() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("empty.lss");
+        let previous = directory.path().join("previous.lss");
+        let mut contents = String::new();
+        livesplit::save_run(&Run::new(), &mut contents).unwrap();
+        fs::write(&path, &contents).unwrap();
+        assert!(Config::parse_run_from_path(&path).is_none());
+
+        for &lang in SUPPORTED_LANGUAGES {
+            let mut config = Config::default();
+            config.splits.current = Some(previous.clone());
+            config.splits.can_save = true;
+            let before = serde_yaml::to_string(&config).unwrap();
+            let mut run = default_run(lang);
+            run.set_game_name("fixture.previous-game");
+            run.set_category_name("fixture.previous-category");
+            run.segment_mut(0).set_name("fixture.previous-segment");
+            let mut original_run = String::new();
+            livesplit::save_run(&run, &mut original_run).unwrap();
+            let mut timer = Timer::new(run).unwrap();
+            let Err(error) = config.open_splits(&mut timer, path.clone(), lang) else {
+                panic!("empty splits cannot replace the current run");
+            };
+            let mut retained_run = String::new();
+            livesplit::save_run(timer.run(), &mut retained_run).unwrap();
+            assert_eq!(error.to_string(), resolve(Label::EmptySplitsError, lang));
+            assert_eq!(retained_run, original_run);
+            assert_eq!(serde_yaml::to_string(&config).unwrap(), before);
+            assert!(config.can_directly_save_splits());
+        }
+
+        assert_eq!(fs::read_to_string(path).unwrap(), contents);
+    }
 
     #[test]
     fn settings_write_failure_keeps_session_values_and_allows_a_real_retry() {
