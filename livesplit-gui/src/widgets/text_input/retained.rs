@@ -10,6 +10,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Rect},
+    text_input::KillBuffer,
     widgets::{
         Event, FlexProperties, Measure, TooltipStyle, Update, Widget,
         text_input::{TextInput, TextInputActionLabels, TextInputChrome},
@@ -25,6 +26,13 @@ pub struct RetainedTextInput<T> {
 }
 
 impl<T: TextInputChrome> RetainedTextInput<T> {
+    /// Inject the owner's shared UI-session buffer before dispatching input.
+    /// Reusing a mount keeps its existing controller and other editing state.
+    pub fn with_kill_buffer(self, buffer: KillBuffer) -> Self {
+        self.view.borrow_mut().controller.set_kill_buffer(buffer);
+        self
+    }
+
     /// Refresh caller-supplied numeric/suggestion help without recreating editing.
     pub fn with_action_tooltips(self, labels: TextInputActionLabels, style: TooltipStyle) -> Self {
         self.view.borrow_mut().set_action_tooltips(labels, style);

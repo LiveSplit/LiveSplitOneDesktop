@@ -3,8 +3,37 @@
 //! Both backends here are pure flag queries, so the non-native mapping can run on
 //! the host without a cross-target build. No native key delivery is certified.
 
-use crate::platform::input::{self, control, linux, macos, windows};
-use winit::keyboard::ModifiersState;
+use crate::{
+    platform::input::{self, control, editing, linux, macos, windows},
+    text_input::{EditCommand, Movement},
+};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
+
+#[test]
+fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {
+    assert_eq!(
+        editing::named(NamedKey::ArrowLeft, ModifiersState::CONTROL),
+        Some(EditCommand::Move {
+            movement: Movement::WordLeft,
+            extend: false
+        })
+    );
+    assert_eq!(
+        editing::named(NamedKey::Home, ModifiersState::CONTROL),
+        Some(EditCommand::Move {
+            movement: Movement::LineStart,
+            extend: false
+        })
+    );
+    assert_eq!(
+        editing::shortcut(Key::Character("y"), ModifiersState::CONTROL, true),
+        Some(EditCommand::Redo)
+    );
+    assert_eq!(
+        editing::shortcut(Key::Character("y"), ModifiersState::empty(), false),
+        None
+    );
+}
 
 #[test]
 fn context_menu_bindings_are_platform_owned_and_require_exact_modifiers() {

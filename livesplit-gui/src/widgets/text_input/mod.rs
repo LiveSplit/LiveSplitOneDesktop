@@ -12,7 +12,9 @@ use crate::{
     PopupCommandProducer,
     platform::popup::PopupHandle,
     popup_runtime::PopupSourceId,
-    text_input::{TextInputContextMenuState, TextInputController, TextInputField, TextInputLayout},
+    text_input::{
+        KillBuffer, TextInputContextMenuState, TextInputController, TextInputField, TextInputLayout,
+    },
     widgets::{
         PopupMenuActionMap, PopupMenuHandle, PopupMenuInitialSelection, TooltipStyle, Widget,
     },
@@ -166,6 +168,13 @@ where
         style: TooltipStyle,
     ) -> Self {
         self.set_action_tooltips(labels, style);
+        self
+    }
+
+    /// Use the caller's shared UI-session kill buffer rather than a private one.
+    /// Configure before dispatching input; sharing stores no field or view handle.
+    pub fn with_kill_buffer(mut self, buffer: KillBuffer) -> Self {
+        self.controller.set_kill_buffer(buffer);
         self
     }
 

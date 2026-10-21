@@ -3,11 +3,14 @@
 //! Callers supply winit modifier state; widgets retain shortcut/selection routing.
 //! This module owns no input state, native events, window or accessibility focus.
 
+#[cfg(not(target_os = "macos"))]
 use crate::text_input::EditCommand;
+#[cfg(not(target_os = "macos"))]
 use winit::keyboard::{Key, ModifiersState};
 
 #[cfg(any(not(target_os = "macos"), test))]
 mod control;
+#[cfg(any(not(target_os = "macos"), test))]
 mod editing;
 #[cfg(any(all(not(target_os = "windows"), not(target_os = "macos")), test))]
 mod linux;
@@ -36,8 +39,25 @@ pub(crate) use macos::context_menu_requested;
 #[cfg(target_os = "windows")]
 pub(crate) use windows::context_menu_requested;
 
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn edit_shortcut(key: Key<&str>, modifiers: ModifiersState) -> Option<EditCommand> {
     editing::shortcut(key, modifiers, command_modifier_active(modifiers))
 }
 
+#[cfg(not(target_os = "macos"))]
 pub(crate) use editing::named as named_edit_command;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::{
+    edit_shortcut, named_edit_command, standard_edit_command, text_input_allowed,
+};
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn standard_edit_command(_selector: &str) -> Option<EditCommand> {
+    None
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn text_input_allowed(_modifiers: ModifiersState) -> bool {
+    // Preserve existing event-text admission, including Windows/Linux AltGr.
+    true
+}

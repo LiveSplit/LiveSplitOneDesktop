@@ -9,7 +9,7 @@ mod commands;
 use crate::{
     ClickSettings, ImeCursorArea, diagnostics, platform,
     text_input::{
-        EditCommand, TextInput, TextInputField, TextInputHit, TextInputLayout,
+        EditCommand, KillBuffer, TextInput, TextInputField, TextInputHit, TextInputLayout,
         normalize_paste_text, text::line_boundary_range,
     },
 };
@@ -56,6 +56,9 @@ pub struct TextInputController {
     focused_field: Option<usize>,
     drag_state: Option<DragState>,
     last_click: Option<ClickState>,
+    // Allocated lazily for standalone controllers; application callers inject a
+    // shared handle so kills can be yanked into another field or window.
+    kill_buffer: Option<KillBuffer>,
 }
 
 impl Default for TextInputController {
@@ -79,11 +82,33 @@ impl TextInputController {
             focused_field: Some(0),
             drag_state: None,
             last_click: None,
+            kill_buffer: None,
         }
     }
 
     pub fn focused_field(&self) -> Option<usize> {
         self.focused_field
+    }
+
+    /// Share the caller's application-local kill buffer. Configure before input
+    /// begins; replacing a handle deliberately leaves the old session's contents
+    /// with its other owners. No clipboard service or native resource is touched.
+    pub fn set_kill_buffer(&mut self, buffer: KillBuffer) {
+        self.kill_buffer = Some(buffer);
+    }
+
+    /// Execute a selector from the system's native text interpretation. Unsupported
+    /// hosts/selectors return false. Feed a press through either this method or
+    /// raw keyboard editing, never both; the native bridge owns that arbitration.
+    /// False means no redraw, not permission to replay the original key.
+    pub fn handle_standard_key_binding<T>(
+        &mut self,
+        fields: &mut [TextInputField<T>],
+        layouts: &[TextInputLayout],
+        selector: &str,
+    ) -> bool {
+        platform::input::standard_edit_command(selector)
+            .is_some_and(|command| self.apply_edit_command(fields, layouts, command))
     }
 
     pub(crate) fn context_menu_requested(&self, event: &KeyEvent) -> bool {
@@ -294,7 +319,9 @@ impl TextInputController {
             return true;
         }
 
-        if let Some(text) = event.text.as_ref() {
+        if platform::input::text_input_allowed(self.modifiers)
+            && let Some(text) = event.text.as_ref()
+        {
             return self.handle_text_input(fields, text.as_str());
         }
 
@@ -708,7 +735,7 @@ struct HitTest {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(all(test, not(target_os = "macos")))]
 mod keyboard_tests;

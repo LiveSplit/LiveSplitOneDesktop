@@ -14,10 +14,12 @@ mod paragraph;
 mod render;
 mod text;
 
-pub use command::{Deletion, EditCommand, Movement};
+pub use command::{Boundary, Deletion, EditCommand, KillBuffer, Movement, ScrollTarget};
 pub use context_menu_labels::TextInputContextMenuLabelsHandle;
 #[cfg(test)]
 pub(crate) use context_menu_labels::test_context_menu_labels;
+#[cfg(test)]
+pub(crate) use controller::tests::{controller_without_clipboard, layout as test_layout};
 pub use controller::{
     TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
     TextInputController,
