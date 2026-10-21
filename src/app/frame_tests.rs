@@ -130,6 +130,36 @@ fn a_running_timer_does_not_animate_a_static_layout() {
 }
 
 #[test]
+fn layout_editor_selection_does_not_keep_a_stopped_timer_animating() {
+    let (mut app, sink) = application();
+    assert_eq!(paint(&mut app), FrameRequest::default());
+    app.shared_layout.open_editor();
+
+    // Editor selection adds an outline to core's top drawing layer. Its
+    // stacking order does not make it time-dependent: selection and settings
+    // changes already invalidate the preview through application commands.
+    for selected in [0, 1] {
+        app.shared_layout
+            .try_with_editor_mut(|editor| editor.select(selected))
+            .unwrap();
+        assert_eq!(paint(&mut app), FrameRequest::default());
+    }
+
+    drop(sink.start());
+    assert!(paint(&mut app).animation);
+    drop(sink.pause());
+    assert_eq!(paint(&mut app), FrameRequest::default());
+    drop(sink.resume());
+    assert!(paint(&mut app).animation);
+    drop(sink.reset(Some(false)));
+    assert!(app.take_global_redraw_request());
+    assert_eq!(paint(&mut app), FrameRequest::default());
+
+    app.shared_layout.close_editor_and_discard();
+    assert_eq!(paint(&mut app), FrameRequest::default());
+}
+
+#[test]
 fn stopped_nested_carousels_keep_rotating_without_animating_single_children() {
     let (mut app, _) = application();
 
