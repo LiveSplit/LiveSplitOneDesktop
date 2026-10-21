@@ -1166,7 +1166,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "dpi"
 version = "0.1.2"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 
 [[package]]
 name = "drm"
@@ -5599,7 +5599,7 @@ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
 [[package]]
 name = "winit"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "bitflags",
  "cfg_aliases",
@@ -5625,7 +5625,7 @@ dependencies = [
 [[package]]
 name = "winit-android"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "android-activity",
  "bitflags",
@@ -5640,7 +5640,7 @@ dependencies = [
 [[package]]
 name = "winit-appkit"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "bitflags",
  "block2 0.6.2",
@@ -5662,7 +5662,7 @@ dependencies = [
 [[package]]
 name = "winit-common"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "block2 0.6.2",
  "dpi",
@@ -5680,7 +5680,7 @@ dependencies = [
 [[package]]
 name = "winit-core"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "bitflags",
  "cursor-icon",
@@ -5694,7 +5694,7 @@ dependencies = [
 [[package]]
 name = "winit-orbital"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "bitflags",
  "dpi",
@@ -5710,7 +5710,7 @@ dependencies = [
 [[package]]
 name = "winit-uikit"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "bitflags",
  "block2 0.6.2",
@@ -5730,7 +5730,7 @@ dependencies = [
 [[package]]
 name = "winit-wayland"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "bitflags",
  "calloop",
@@ -5757,7 +5757,7 @@ dependencies = [
 [[package]]
 name = "winit-web"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "atomic-waker",
  "bitflags",
@@ -5779,7 +5779,7 @@ dependencies = [
 [[package]]
 name = "winit-win32"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "bitflags",
  "cursor-icon",
@@ -5797,7 +5797,7 @@ dependencies = [
 [[package]]
 name = "winit-x11"
 version = "0.31.0-beta.3"
-source = "git+https://github.com/CryZe/winit?rev=df883cd2145bdecec8077fc78555f9e09679045a#df883cd2145bdecec8077fc78555f9e09679045a"
+source = "git+https://github.com/CryZe/winit?rev=82625ad06cef7be85a886ecb2d3a8b08178b9267#82625ad06cef7be85a886ecb2d3a8b08178b9267"
 dependencies = [
  "bitflags",
  "bytemuck",
