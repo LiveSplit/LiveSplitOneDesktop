@@ -42,12 +42,14 @@ use std::{env, fs, path::PathBuf, sync::Arc, time::Duration};
 mod action_appearance_tests;
 mod action_layout_tests;
 mod auto_splitter_appearance_tests;
+mod input_style;
 mod language_tests;
 mod metadata_appearance_tests;
 mod segment_appearance_tests;
 mod shell_appearance_tests;
 mod variable_appearance_tests;
 
+#[track_caller]
 fn window() -> SplitsEditorWindow {
     window_with_language(&LiveLanguage::new(Lang::English))
 }
@@ -247,16 +249,19 @@ fn clearing_or_applying_a_path_cancels_its_old_deferred_command() {
     );
 }
 
+#[track_caller]
 fn window_with_language(language: &LiveLanguage) -> SplitsEditorWindow {
     window_with_appearance(language, Appearance::Dark)
 }
 
+#[track_caller]
 fn window_with_appearance(language: &LiveLanguage, appearance: Appearance) -> SplitsEditorWindow {
     // Snapshot fixtures keep their fixed input; real-reader behavior
     // is covered separately without publishing process-current preferences.
     window_with_appearance_reader(language, theme::LiveAppearance::new(appearance).reader())
 }
 
+#[track_caller]
 fn window_with_appearance_reader(
     language: &LiveLanguage,
     appearance: AppearanceHandle,
@@ -270,6 +275,7 @@ fn window_with_appearance_reader(
     window_with_run_and_appearance_reader(run, language, appearance)
 }
 
+#[track_caller]
 fn window_with_run_and_appearance_reader(
     run: Run,
     language: &LiveLanguage,
@@ -353,6 +359,7 @@ fn timing_tab_colors_capture_the_owner_without_replacing_focus_or_selection() {
     );
 }
 
+#[track_caller]
 fn grouped_window() -> SplitsEditorWindow {
     let mut window = window();
     window.handle_action(SplitsEditorCommand::Segments(
@@ -439,6 +446,7 @@ fn language_changes_refresh_editor_chrome_without_losing_edits() {
     }
 }
 
+#[track_caller]
 fn draft(handle: &TextInputHandle<SegmentCellChrome>, value: &str) {
     handle.with_field_mut(|field| {
         field.input.set_text_and_reset_history(value.to_owned());
