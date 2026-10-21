@@ -25,12 +25,20 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
-#[derive(Default)]
-struct ResetCompletionState {
-    result: Option<event::Result>,
-    waker: Option<Waker>,
+enum ResetCompletionState {
+    Pending(Option<Waker>),
+    Completed(event::Result),
 }
 
+impl Default for ResetCompletionState {
+    fn default() -> Self {
+        Self::Pending(None)
+    }
+}
+
+/// A shared one-shot reset outcome. Completion is terminal, including after a
+/// poll delivers the result; later completion attempts cannot replace it.
+/// Clones refer to one request, and only the most recently polled waiter wakes.
 #[derive(Clone, Default)]
 pub struct ResetRequestCompletion(Arc<Mutex<ResetCompletionState>>);
 
@@ -48,15 +56,27 @@ impl MainWindowCommandBlocker {
 }
 
 impl ResetRequestCompletion {
+    /// Publish the first outcome before waking its waiter, without retaining the
+    /// completion lock across executor code that may immediately poll it again.
     pub fn complete(&self, result: event::Result) {
-        if let Ok(mut state) = self.0.lock()
-            && state.result.is_none()
-        {
-            state.result = Some(result);
+        let waker = {
+            let mut state = self
+                .0
+                .lock()
+                .expect("reset completion lock should not be poisoned");
+            let ResetCompletionState::Pending(waker) = &mut *state else {
+                return;
+            };
 
-            if let Some(waker) = state.waker.take() {
-                waker.wake();
-            }
+            let waker = waker.take();
+            // Keep the terminal result after polling as well: dialog responses
+            // and owner teardown can retain clones of the same completion.
+            *state = ResetCompletionState::Completed(result);
+            waker
+        };
+
+        if let Some(waker) = waker {
+            waker.wake();
         }
     }
 }
@@ -70,11 +90,12 @@ impl Future for ResetRequestCompletion {
             .lock()
             .expect("reset completion lock should not be poisoned");
 
-        if let Some(result) = state.result.take() {
-            Poll::Ready(result)
-        } else {
-            state.waker = Some(cx.waker().clone());
-            Poll::Pending
+        match &mut *state {
+            ResetCompletionState::Pending(waker) => {
+                *waker = Some(cx.waker().clone());
+                Poll::Pending
+            }
+            ResetCompletionState::Completed(result) => Poll::Ready(*result),
         }
     }
 }
@@ -234,6 +255,8 @@ impl PendingMainWindowCommandQueue {
 
 #[cfg(test)]
 mod queue_tests;
+#[cfg(test)]
+mod reset_tests;
 
 #[derive(Clone)]
 pub struct MainWindowCommandSink {
