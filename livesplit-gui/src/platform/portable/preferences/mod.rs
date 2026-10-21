@@ -4,7 +4,11 @@
 //! AppKit has no adopted public query here. Preserve the existing values rather
 //! than reading undocumented preferences. This module owns no native observer.
 
-use crate::{ClickSettings, platform::preferences::CaretBlink, theme::Motion};
+use crate::{
+    ClickSettings,
+    platform::preferences::CaretBlink,
+    theme::{CaretWidth, Motion},
+};
 use std::time::Duration;
 
 // Milliseconds of visible/hidden time, preserving the established portable UI.
@@ -48,6 +52,12 @@ pub(crate) fn caret_blink() -> Option<CaretBlink> {
         CaretBlink::from_millis(CARET_VISIBLE_MS, CARET_HIDDEN_MS)
             .expect("portable caret phases are nonzero constants"),
     )
+}
+
+pub(crate) fn caret_width() -> Option<CaretWidth> {
+    // The appearance portal has no caret-width key. Preserve the established
+    // logical width until this backend adopts a supported native preference.
+    Some(CaretWidth::DEFAULT)
 }
 
 #[cfg(not(target_os = "linux"))]

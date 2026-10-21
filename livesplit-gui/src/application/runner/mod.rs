@@ -62,6 +62,7 @@ impl<A: Application> Runner<A> {
         // later uses the same callback, so new and mounted controls agree.
         app.on_motion_changed(preferences.motion());
         app.on_contrast_changed(preferences.contrast());
+        app.on_caret_width_changed(preferences.caret_width());
         let manager = FontMgr::new();
         let _typeface = manager
             .legacy_make_typeface(None, FontStyle::default())
@@ -102,6 +103,13 @@ impl<A: Application> Runner<A> {
 
         if let Some(motion) = update.motion {
             self.app.on_motion_changed(motion);
+        }
+
+        if let Some(width) = update.caret_width {
+            // Popups read the live appearance on paint too. Their fields and
+            // composition stay mounted; no popup must close for a wider caret.
+            self.app.on_caret_width_changed(width);
+            self.request_all_window_redraws();
         }
 
         if let Some(contrast) = update.contrast {

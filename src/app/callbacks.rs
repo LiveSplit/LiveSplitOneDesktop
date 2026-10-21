@@ -17,7 +17,7 @@ use crate::{
 };
 use livesplit_gui::{
     Application, FontContext, GuiResult, WindowDefinition, WindowKey, WindowPresentation,
-    theme::{Contrast, Motion},
+    theme::{CaretWidth, Contrast, Motion},
     widgets::Update,
     winit::window::{Theme, Window},
 };
@@ -186,5 +186,9 @@ impl Application for LiveSplitOne {
 
     fn on_contrast_changed(&mut self, contrast: Contrast) {
         self.sync_contrast(contrast);
+    }
+
+    fn on_caret_width_changed(&mut self, width: CaretWidth) {
+        self.sync_caret_width(width);
     }
 }

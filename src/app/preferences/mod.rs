@@ -14,7 +14,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     WindowPresentation,
     text_input::TextInputContextMenuLabelsHandle,
-    theme::{Contrast, LiveAppearance, Motion},
+    theme::{CaretWidth, Contrast, LiveAppearance, Motion},
     winit::window::Theme,
 };
 
@@ -46,6 +46,7 @@ impl AppUiState {
             system_theme: None,
             motion: Motion::Full,
             contrast: Contrast::Standard,
+            caret_width: CaretWidth::DEFAULT,
             startup_hardware_acceleration: config.hardware_acceleration(),
             text_input_menu_labels: TextInputContextMenuLabelsHandle::new(
                 text_input_context_menu_labels(lang),
@@ -82,7 +83,8 @@ impl AppUiState {
             self.selected_theme
                 .resolve(self.system_theme)
                 .with_motion(self.motion)
-                .with_contrast(self.contrast),
+                .with_contrast(self.contrast)
+                .with_caret_width(self.caret_width),
         );
     }
 
@@ -105,6 +107,18 @@ impl AppUiState {
 mod tests;
 
 impl LiveSplitOne {
+    pub fn sync_caret_width(&mut self, width: CaretWidth) {
+        if self.ui_state.caret_width == width {
+            return;
+        }
+
+        self.ui_state.caret_width = width;
+        self.ui_state.publish_resolved_appearance();
+        // Captured field styles use the same refresh path as other appearance
+        // changes. Editing models/drafts survive, and new fields see this value.
+        self.sync_ui_appearance();
+    }
+
     pub fn sync_contrast(&mut self, contrast: Contrast) {
         if self.ui_state.contrast == contrast {
             return;

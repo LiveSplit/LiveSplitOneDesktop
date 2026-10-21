@@ -232,7 +232,7 @@ pub(crate) fn color_picker_text_input_style(
         border_width: 1.0,
         focused_border_width: 1.0,
         line_height_factor: 1.15,
-        caret_width: 1.0,
+        caret_width: base_style.caret_width,
         single_line_layout_width: 100_000.0,
         single_line_scroll_padding: 4.0,
         single_line_text_align: TextInputSingleLineAlign::Center,
@@ -264,5 +264,28 @@ pub(crate) fn color_picker_text_input_style(
             preedit_text: colors.input_text,
             preedit_background: base_style.colors.preedit_background,
         },
+    }
+}
+
+#[cfg(test)]
+mod style_tests {
+    use crate::{popup_runtime::color_picker::inputs::*, theme::CaretWidth};
+
+    #[test]
+    fn channel_fields_follow_live_caret_width_without_changing_their_chrome() {
+        for base in [Appearance::Dark, Appearance::Light] {
+            let appearance = base.with_caret_width(CaretWidth::new(8).unwrap());
+            let style = appearance.color_picker_style();
+            let normal = color_picker_text_input_style(&style, false, base);
+
+            for invalid in [false, true] {
+                let wide = color_picker_text_input_style(&style, invalid, appearance);
+                assert_eq!(wide.caret_width, 8.0);
+                assert_eq!(wide.padding_x, normal.padding_x);
+                assert_eq!(wide.padding_y, normal.padding_y);
+                assert_eq!(wide.colors.fill, normal.colors.fill);
+                assert_eq!(wide.colors.text, normal.colors.text);
+            }
+        }
     }
 }

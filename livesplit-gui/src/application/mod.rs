@@ -21,7 +21,7 @@ use crate::{
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
-    theme::AppearanceHandle,
+    theme::{AppearanceHandle, CaretWidth},
     wake::WakeHandle,
     widgets::Update,
 };
@@ -212,6 +212,10 @@ pub trait Application {
 
     /// Publish OS contrast colors without persisting them as the user's theme.
     fn on_contrast_changed(&mut self, _contrast: crate::theme::Contrast) {}
+
+    /// Publish cached logical caret thickness before constructing or refreshing
+    /// controls. Native queries belong to the platform preference monitor.
+    fn on_caret_width_changed(&mut self, _width: CaretWidth) {}
 }
 
 /// Run an application with its caller-owned UI-thread menu labels and appearance.

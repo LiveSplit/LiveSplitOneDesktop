@@ -112,6 +112,7 @@ mod tests {
         let contrast = read().expect("Windows supplies contrast settings");
         let motion =
             preferences::motion().expect("Windows supplies client-area animation settings");
-        eprintln!("contrast={contrast:?}, motion={motion:?}");
+        let width = preferences::caret_width().expect("Windows supplies a positive caret width");
+        eprintln!("contrast={contrast:?}, motion={motion:?}, caret_width={width:?}");
     }
 }

@@ -23,7 +23,7 @@ use livesplit_core::{HotkeySystem, Lang, Timer, hotkey};
 use livesplit_gui::{
     GuiResult, PopupCommandQueue, WindowKey, diagnostics, run_application,
     text_input::TextInputContextMenuLabelsHandle,
-    theme::{Contrast, LiveAppearance, Motion},
+    theme::{CaretWidth, Contrast, LiveAppearance, Motion},
     winit::window::Theme,
 };
 use std::{
@@ -77,6 +77,7 @@ struct AppUiState {
     system_theme: Option<Theme>,
     motion: Motion,
     contrast: Contrast,
+    caret_width: CaretWidth,
     startup_hardware_acceleration: bool,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
     // Only this preference owner publishes. Runtime readers retain the derived

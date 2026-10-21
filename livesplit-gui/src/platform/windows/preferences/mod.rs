@@ -12,7 +12,7 @@ pub(crate) use contrast::read as contrast;
 use crate::{
     BackgroundExecutor, ClickSettings, diagnostics,
     platform::preferences::CaretBlink,
-    theme::{Contrast, Motion},
+    theme::{CaretWidth, Contrast, Motion},
 };
 pub(crate) use observer::{Changes, WindowObserver};
 use skia_safe::Rect;
@@ -22,7 +22,7 @@ use windows_sys::Win32::{
     UI::{
         Input::KeyboardAndMouse::GetDoubleClickTime,
         WindowsAndMessaging::{
-            GetCaretBlinkTime, GetSystemMetrics, SM_CXDOUBLECLK, SM_CYDOUBLECLK,
+            GetCaretBlinkTime, GetSystemMetrics, SM_CXDOUBLECLK, SM_CYDOUBLECLK, SPI_GETCARETWIDTH,
             SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
         },
     },
@@ -179,6 +179,34 @@ fn decode_double_click_interval(interval: u32) -> Option<Duration> {
     (1..=MAX_DOUBLE_CLICK_INTERVAL_MS)
         .contains(&interval)
         .then(|| Duration::from_millis(u64::from(interval)))
+}
+
+pub(crate) fn caret_width() -> Option<CaretWidth> {
+    let mut width: u32 = 0;
+    // SAFETY: this read-only action writes one DWORD into live storage and does
+    // not retain the pointer or change system settings.
+    let success =
+        unsafe { SystemParametersInfoW(SPI_GETCARETWIDTH, 0, (&mut width as *mut u32).cast(), 0) };
+
+    if success == 0 {
+        diagnostics::report(format_args!(
+            "Cannot read Windows caret width: {}",
+            io::Error::last_os_error()
+        ));
+        return None;
+    }
+
+    // Unlike mouse metrics, this value is not pre-scaled for monitor DPI. Keep
+    // it in logical pixels, as WPF does, and let each canvas apply its own scale.
+    // Dividing by window DPI here would shrink the user's accessibility choice.
+    // https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/SystemParameters.cs
+    let decoded = CaretWidth::new(width);
+
+    if decoded.is_none() {
+        diagnostics::report(format_args!("Invalid Windows caret width: {width}"));
+    }
+
+    decoded
 }
 
 pub(crate) fn caret_blink() -> Option<CaretBlink> {

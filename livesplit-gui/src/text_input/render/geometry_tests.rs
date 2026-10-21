@@ -8,7 +8,7 @@ use crate::{
     text_input::{
         TextInputSingleLineAlign, TextInputSpinButtons, TextInputSpinDirection, render::*,
     },
-    theme::Appearance,
+    theme::{Appearance, CaretWidth},
 };
 use skia_safe::{FontMgr, surfaces};
 
@@ -40,6 +40,7 @@ fn props() -> TextInputProps<'static> {
     }
 }
 
+#[track_caller]
 fn rasterize(
     fonts: &FontContext,
     input: &mut TextInput,
@@ -67,6 +68,67 @@ fn rasterize(
         .expect("the CPU fixture has readable backing storage")
         .to_vec();
     (layout, pixels)
+}
+
+#[test]
+fn preferred_caret_width_paints_at_the_receiving_canvases_scale() {
+    let fonts = FontContext::new(FontMgr::new());
+    // A CPU surface large enough for the existing fixture at twice its logical
+    // size. Compare blink on/off to isolate the caret from all control chrome.
+    const PIXELS: (i32, i32) = (640, 320);
+
+    for width in [1, 8] {
+        let style = Appearance::Dark
+            .with_caret_width(CaretWidth::new(width).unwrap())
+            .text_input_style(12.0);
+
+        for scale in [1.0, 1.25, 2.0] {
+            let mut input = TextInput::new(String::new(), false);
+            let mut frames = Vec::new();
+
+            for visible in [false, true] {
+                let mut surface = surfaces::raster_n32_premul(PIXELS).unwrap();
+                let canvas = surface.canvas();
+                canvas.clear(Color::TRANSPARENT);
+                canvas.scale((scale, scale));
+                let layout = draw_text_input(
+                    canvas,
+                    &fonts,
+                    &mut input,
+                    &style,
+                    TextInputProps {
+                        focused: true,
+                        caret_visible: visible,
+                        ..props()
+                    },
+                );
+                assert_eq!(layout.ime_cursor_area().unwrap().size.0, width as f32);
+                frames.push(surface.peek_pixels().unwrap().bytes().unwrap().to_vec());
+            }
+
+            let mut changed_columns = None::<(usize, usize)>;
+
+            for (index, (off, on)) in frames[0]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(frames[1].as_chunks::<4>().0)
+                .enumerate()
+            {
+                if off != on {
+                    let x = index % PIXELS.0 as usize;
+                    changed_columns = Some(
+                        changed_columns.map_or((x, x), |(left, right)| (left.min(x), right.max(x))),
+                    );
+                }
+            }
+
+            let (left, right) = changed_columns.expect("a focused blinking caret paints pixels");
+            let painted_width = (right - left + 1) as f32;
+            // Fractional device edges can cover one extra antialiased column.
+            assert!((painted_width - width as f32 * scale).abs() <= 1.0);
+        }
+    }
 }
 
 #[test]
@@ -183,69 +245,79 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
 #[test]
 fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mapping() {
     let fonts = FontContext::new(FontMgr::new());
-    let style = style();
+    for caret_width in [1.0, 8.0] {
+        let mut style = style();
+        style.caret_width = caret_width;
 
-    for multiline in [false, true] {
-        for composition in [None, Some(("あ", (0, 0))), Some(("あい", (0, 3)))] {
-            let mut input =
-                TextInput::new("long prefix with several words é中".to_owned(), multiline);
+        for multiline in [false, true] {
+            for composition in [None, Some(("あ", (0, 0))), Some(("あい", (0, 3)))] {
+                let mut input =
+                    TextInput::new("long prefix with several words é中".to_owned(), multiline);
 
-            if let Some((text, cursor)) = composition {
-                let end = input.text().len();
-                input.set_selection(end - "中".len(), end);
-                input.set_preedit(text.to_owned(), Some(cursor));
-            }
+                if let Some((text, cursor)) = composition {
+                    let end = input.text().len();
+                    input.set_selection(end - "中".len(), end);
+                    input.set_preedit(text.to_owned(), Some(cursor));
+                }
 
-            let text = input.text().to_owned();
-            let selection = input.selection_range();
-            let props = TextInputProps {
-                focused: true,
-                outer_rect: Rect::from_xywh(10.0, 10.0, 100.0, 120.0),
-                ..props()
-            };
+                let text = input.text().to_owned();
+                let selection = input.selection_range();
+                let props = TextInputProps {
+                    focused: true,
+                    outer_rect: Rect::from_xywh(10.0, 10.0, 100.0, 120.0),
+                    ..props()
+                };
 
-            let (hidden, hidden_pixels) = rasterize(&fonts, &mut input, &style, props);
-            let scroll = input.horizontal_scroll();
-            let (shown, shown_pixels) = rasterize(
-                &fonts,
-                &mut input,
-                &style,
-                TextInputProps {
-                    caret_visible: true,
-                    ..props
-                },
-            );
-            let hidden_area = hidden
-                .ime_cursor_area()
-                .expect("the input has an IME anchor");
-            let shown_area = shown
-                .ime_cursor_area()
-                .expect("the input has an IME anchor");
-            assert_eq!(hidden_area.position, shown_area.position);
-            assert_eq!(hidden_area.size, shown_area.size);
-            assert_eq!(input.horizontal_scroll(), scroll);
-            assert_eq!(input.text(), text);
-            assert_eq!(input.selection_range(), selection);
+                let (hidden, hidden_pixels) = rasterize(&fonts, &mut input, &style, props);
+                let scroll = input.horizontal_scroll();
+                let (shown, shown_pixels) = rasterize(
+                    &fonts,
+                    &mut input,
+                    &style,
+                    TextInputProps {
+                        caret_visible: true,
+                        ..props
+                    },
+                );
+                let hidden_area = hidden
+                    .ime_cursor_area()
+                    .expect("the input has an IME anchor");
+                let shown_area = shown
+                    .ime_cursor_area()
+                    .expect("the input has an IME anchor");
+                assert_eq!(hidden_area.position, shown_area.position);
+                assert_eq!(hidden_area.size, shown_area.size);
+                assert_eq!(shown_area.size.0, caret_width);
 
-            if multiline {
-                assert_eq!(scroll, 0.0)
-            } else {
-                assert!(scroll > 0.0)
-            };
-            // Active clauses suppress the caret; a collapsed preedit cursor is
-            // always painted. Ordinary insertion points alone follow the blink.
-            assert_eq!(hidden_pixels == shown_pixels, composition.is_some());
-            let display = input.display_text();
+                if !multiline {
+                    assert!(shown_area.position.x >= shown.text_bounds().left);
+                    assert!(shown_area.position.x + caret_width <= shown.text_bounds().right);
+                }
 
-            for y in (10..130).step_by(10) {
-                for x in (10..110).step_by(5) {
-                    let point = Point::new(x as f32, y as f32);
-                    let before = hidden.hit_test(&input, point);
-                    let after = shown.hit_test(&input, point);
-                    assert_eq!(before.display_index, after.display_index);
-                    assert_eq!(before.text_index, after.text_index);
-                    assert!(display.is_char_boundary(after.display_index));
-                    assert!(input.text().is_char_boundary(after.text_index));
+                assert_eq!(input.horizontal_scroll(), scroll);
+                assert_eq!(input.text(), text);
+                assert_eq!(input.selection_range(), selection);
+
+                if multiline {
+                    assert_eq!(scroll, 0.0)
+                } else {
+                    assert!(scroll > 0.0)
+                };
+                // Active clauses suppress the caret; a collapsed preedit cursor is
+                // always painted. Ordinary insertion points alone follow the blink.
+                assert_eq!(hidden_pixels == shown_pixels, composition.is_some());
+                let display = input.display_text();
+
+                for y in (10..130).step_by(10) {
+                    for x in (10..110).step_by(5) {
+                        let point = Point::new(x as f32, y as f32);
+                        let before = hidden.hit_test(&input, point);
+                        let after = shown.hit_test(&input, point);
+                        assert_eq!(before.display_index, after.display_index);
+                        assert_eq!(before.text_index, after.text_index);
+                        assert!(display.is_char_boundary(after.display_index));
+                        assert!(input.text().is_char_boundary(after.text_index));
+                    }
                 }
             }
         }

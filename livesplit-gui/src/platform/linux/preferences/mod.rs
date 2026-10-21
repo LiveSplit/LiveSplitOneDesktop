@@ -9,7 +9,7 @@ mod portal;
 
 pub(crate) use crate::platform::portable::preferences::{
     ClickPreferences, DEFAULT_CLICKS, DEFAULT_MOTION, DEFAULT_TOOLTIP_DELAY, WindowObserver,
-    caret_blink, clicks, tooltip_delay,
+    caret_blink, caret_width, clicks, tooltip_delay,
 };
 use crate::{
     BackgroundExecutor, BackgroundTask, diagnostics,

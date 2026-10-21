@@ -12,7 +12,7 @@ pub(crate) use crate::platform::preferences_backend::{
 use crate::{
     BackgroundExecutor, ClickSettings,
     platform::preferences_backend,
-    theme::{Contrast, Motion},
+    theme::{CaretWidth, Contrast, Motion},
     wake::WakeHandle,
 };
 pub(crate) use caret::CaretBlink;
@@ -23,6 +23,7 @@ use winit::window::Window;
 pub(crate) struct Monitor {
     changes: preferences_backend::Changes,
     caret_blink: CaretBlink,
+    caret_width: CaretWidth,
     tooltip_delay: Duration,
     clicks: ClickPreferences,
     motion: Motion,
@@ -33,6 +34,7 @@ pub(crate) struct Monitor {
 /// prevent unrelated preferences from changing in the same notification batch.
 pub(crate) struct Update {
     pub(crate) caret_blink: Option<CaretBlink>,
+    pub(crate) caret_width: Option<CaretWidth>,
     pub(crate) tooltip_delay: Option<Duration>,
     pub(crate) motion: Option<Motion>,
     pub(crate) contrast: Option<Contrast>,
@@ -47,6 +49,7 @@ impl Monitor {
             // Until a successful first query, a visible steady caret is safer
             // than guessing whether the user has disabled blinking.
             caret_blink: preferences_backend::caret_blink().unwrap_or(CaretBlink::STEADY),
+            caret_width: preferences_backend::caret_width().unwrap_or_default(),
             tooltip_delay: preferences_backend::tooltip_delay().unwrap_or(DEFAULT_TOOLTIP_DELAY),
             clicks: preferences_backend::clicks().unwrap_or(preferences_backend::DEFAULT_CLICKS),
             // Backends distinguish a failed native query from an unsupported
@@ -65,6 +68,10 @@ impl Monitor {
 
     pub(crate) fn caret_blink(&self) -> CaretBlink {
         self.caret_blink
+    }
+
+    pub(crate) fn caret_width(&self) -> CaretWidth {
+        self.caret_width
     }
 
     pub(crate) fn tooltip_delay(&self) -> Duration {
@@ -97,6 +104,7 @@ impl Monitor {
             preferences_backend::tooltip_delay,
             preferences_backend::clicks,
             preferences_backend::Changes::visual,
+            preferences_backend::caret_width,
         )
     }
 
@@ -110,6 +118,7 @@ impl Monitor {
         read_tooltip: impl FnOnce() -> Option<Duration>,
         read_clicks: impl FnOnce() -> Option<ClickPreferences>,
         read_visual: impl FnOnce(&preferences_backend::Changes) -> (Option<Motion>, Option<Contrast>),
+        read_width: impl FnOnce() -> Option<CaretWidth>,
     ) -> Option<Update> {
         let changed = self.changes.take_changed();
 
@@ -118,6 +127,7 @@ impl Monitor {
         }
 
         let caret_blink = accept_observation(&mut self.caret_blink, read_caret());
+        let caret_width = accept_observation(&mut self.caret_width, read_width());
         let tooltip_delay = accept_observation(&mut self.tooltip_delay, read_tooltip());
         let (observed_motion, observed_contrast) = read_visual(&self.changes);
         let motion = accept_observation(&mut self.motion, observed_motion);
@@ -130,13 +140,18 @@ impl Monitor {
             self.clicks = clicks;
         }
 
-        (caret_blink.is_some() || tooltip_delay.is_some() || motion.is_some() || contrast.is_some())
-            .then_some(Update {
-                caret_blink,
-                tooltip_delay,
-                motion,
-                contrast,
-            })
+        (caret_blink.is_some()
+            || caret_width.is_some()
+            || tooltip_delay.is_some()
+            || motion.is_some()
+            || contrast.is_some())
+        .then_some(Update {
+            caret_blink,
+            caret_width,
+            tooltip_delay,
+            motion,
+            contrast,
+        })
     }
 }
 
@@ -162,11 +177,43 @@ mod tests {
                 panic!("windowless preference fixtures receive no native notification");
             })),
             caret_blink: CaretBlink::STEADY,
+            caret_width: CaretWidth::DEFAULT,
             tooltip_delay: Duration::from_millis(500),
             clicks: preferences_backend::DEFAULT_CLICKS,
             motion: Motion::Full,
             contrast: Contrast::Standard,
         }
+    }
+
+    #[test]
+    fn caret_width_changes_publish_once_and_failed_queries_keep_the_last_width() {
+        let mut monitor = monitor();
+        let wide = CaretWidth::new(8).unwrap();
+        let refresh = |monitor: &mut Monitor, width| {
+            monitor.refresh_observations(
+                true,
+                || None,
+                || None,
+                || None,
+                |_| (None, None),
+                || width,
+            )
+        };
+        assert_eq!(
+            refresh(&mut monitor, Some(wide)).unwrap().caret_width,
+            Some(wide)
+        );
+        assert_eq!(monitor.caret_width(), wide);
+        assert!(refresh(&mut monitor, Some(wide)).is_none());
+        assert!(refresh(&mut monitor, None).is_none());
+        assert_eq!(monitor.caret_width(), wide);
+        assert_eq!(monitor.caret_blink(), CaretBlink::STEADY);
+        assert_eq!(
+            refresh(&mut monitor, Some(CaretWidth::DEFAULT))
+                .unwrap()
+                .caret_width,
+            Some(CaretWidth::DEFAULT)
+        );
     }
 
     #[test]
@@ -180,6 +227,7 @@ mod tests {
                     || panic!("idle must not query tooltip settings"),
                     || panic!("idle must not query click settings"),
                     |_| panic!("idle must not query motion settings"),
+                    || panic!("idle must not query caret width"),
                 )
                 .is_none()
         );
@@ -191,7 +239,14 @@ mod tests {
         let delay = Duration::from_millis(250);
         let blink = CaretBlink::from_millis(700, 700).unwrap();
         let update = monitor
-            .refresh_observations(true, || None, || Some(delay), || None, |_| (None, None))
+            .refresh_observations(
+                true,
+                || None,
+                || Some(delay),
+                || None,
+                |_| (None, None),
+                || None,
+            )
             .unwrap();
         assert_eq!(update.caret_blink, None);
         assert_eq!(update.tooltip_delay, Some(delay));
@@ -199,7 +254,14 @@ mod tests {
         assert_eq!(monitor.tooltip_delay(), delay);
 
         let update = monitor
-            .refresh_observations(true, || Some(blink), || None, || None, |_| (None, None))
+            .refresh_observations(
+                true,
+                || Some(blink),
+                || None,
+                || None,
+                |_| (None, None),
+                || None,
+            )
             .unwrap();
         assert_eq!(update.caret_blink, Some(blink));
         assert_eq!(update.tooltip_delay, None);
@@ -212,13 +274,14 @@ mod tests {
                     || Some(blink),
                     || Some(delay),
                     || None,
-                    |_| (None, None)
+                    |_| (None, None),
+                    || None,
                 )
                 .is_none()
         );
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, |_| (None, None))
+                .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
                 .is_none()
         );
     }
@@ -230,13 +293,20 @@ mod tests {
         clicks.interval = Duration::from_millis(900);
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || Some(clicks), |_| (None, None))
+                .refresh_observations(
+                    true,
+                    || None,
+                    || None,
+                    || Some(clicks),
+                    |_| (None, None),
+                    || None,
+                )
                 .is_none()
         );
         assert_eq!(monitor.clicks(1.25), clicks.logical(1.25));
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, |_| (None, None))
+                .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
                 .is_none()
         );
         assert_eq!(monitor.clicks(1.25), clicks.logical(1.25));
@@ -252,13 +322,14 @@ mod tests {
                 || None,
                 || None,
                 |_| (Some(Motion::Reduced), None),
+                || None,
             )
             .unwrap();
         assert_eq!(update.motion, Some(Motion::Reduced));
         assert_eq!(monitor.motion(), Motion::Reduced);
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, |_| (None, None))
+                .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
                 .is_none()
         );
         assert_eq!(monitor.motion(), Motion::Reduced);
@@ -269,7 +340,8 @@ mod tests {
                     || None,
                     || None,
                     || None,
-                    |_| (Some(Motion::Reduced), None)
+                    |_| (Some(Motion::Reduced), None),
+                    || None,
                 )
                 .is_none()
         );
@@ -280,7 +352,8 @@ mod tests {
                     || None,
                     || None,
                     || None,
-                    |_| (Some(Motion::Full), None)
+                    |_| (Some(Motion::Full), None),
+                    || None,
                 )
                 .unwrap()
                 .motion,
@@ -303,12 +376,19 @@ mod tests {
         };
         let contrast = Contrast::Forced(colors);
         let update = monitor
-            .refresh_observations(true, || None, || None, || None, |_| (None, Some(contrast)))
+            .refresh_observations(
+                true,
+                || None,
+                || None,
+                || None,
+                |_| (None, Some(contrast)),
+                || None,
+            )
             .unwrap();
         assert_eq!(update.contrast, Some(contrast));
         assert!(
             monitor
-                .refresh_observations(true, || None, || None, || None, |_| (None, None))
+                .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
                 .is_none()
         );
         assert_eq!(monitor.contrast(), contrast);
@@ -319,6 +399,7 @@ mod tests {
                 || None,
                 || None,
                 |_| (Some(Motion::Reduced), Some(Contrast::Standard)),
+                || None,
             )
             .unwrap();
         assert_eq!(update.contrast, Some(Contrast::Standard));

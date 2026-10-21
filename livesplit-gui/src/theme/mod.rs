@@ -18,6 +18,7 @@
 //! let table: Table<()> = Table::new();
 //! ```
 
+mod caret;
 mod contrast;
 mod live;
 mod motion;
@@ -29,6 +30,7 @@ use crate::style_model::{
     TextBlockStyle, TextInputColors, TextInputSingleLineAlign, TextInputStyle, ToggleColors,
     ToggleStyle, TooltipDelay, TooltipStyle,
 };
+pub use caret::CaretWidth;
 pub use contrast::{Contrast, ContrastColors};
 pub use live::{AppearanceHandle, LiveAppearance};
 pub use motion::Motion;
@@ -77,6 +79,7 @@ pub struct Appearance {
     base: BaseAppearance,
     motion: Motion,
     contrast: Contrast,
+    caret_width: CaretWidth,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -287,6 +290,7 @@ impl Appearance {
         base: BaseAppearance::Dark,
         motion: Motion::Full,
         contrast: Contrast::Standard,
+        caret_width: CaretWidth::DEFAULT,
     };
 
     // Keep the same spelling as the established Dark preset above.
@@ -295,6 +299,7 @@ impl Appearance {
         base: BaseAppearance::Light,
         motion: Motion::Full,
         contrast: Contrast::Standard,
+        caret_width: CaretWidth::DEFAULT,
     };
 
     /// Override decorative motion without changing colors or layout metrics.
@@ -306,6 +311,12 @@ impl Appearance {
     /// Apply system contrast without modifying the underlying color selection.
     pub fn with_contrast(mut self, contrast: Contrast) -> Self {
         self.contrast = contrast;
+        self
+    }
+
+    /// Apply preferred caret thickness without changing control sizes or colors.
+    pub fn with_caret_width(mut self, width: CaretWidth) -> Self {
+        self.caret_width = width;
         self
     }
 
@@ -731,7 +742,7 @@ impl Appearance {
             border_width: 1.0,
             focused_border_width: FOCUS_BORDER_WIDTH,
             line_height_factor: 1.3,
-            caret_width: 1.0,
+            caret_width: self.caret_width.logical_pixels(),
             single_line_layout_width: 100_000.0,
             single_line_scroll_padding: 8.0,
             single_line_text_align: TextInputSingleLineAlign::Start,

@@ -7,8 +7,51 @@
 use crate::app::preferences::tests::*;
 use livesplit_gui::{
     skia_safe::Color,
-    theme::{Appearance, Contrast, ContrastColors, Motion},
+    theme::{Appearance, CaretWidth, Contrast, ContrastColors, Motion},
 };
+
+#[test]
+fn caret_width_survives_theme_previews_without_persisting_or_crossing_owners() {
+    let mut app = application(Config::default());
+    let other = application(Config::default());
+    let retained = app.ui_state.appearance.reader();
+    let saved = app
+        .config
+        .read(|config| serde_yaml::to_string(config).unwrap());
+    let layout = serde_yaml::to_string(&app.shared_layout.settings()).unwrap();
+    let width = CaretWidth::new(8).unwrap();
+    app.on_caret_width_changed(width);
+    assert!(app.take_global_redraw_request());
+    app.on_caret_width_changed(width);
+    assert!(!app.take_global_redraw_request());
+
+    for theme in [ThemePreference::Light, ThemePreference::Dark] {
+        app.preview_ui_preferences(None, theme);
+        app.sync_system_theme(Some(Theme::Light));
+        assert_eq!(retained.get().text_input_style(18.0).caret_width, 8.0);
+        assert_eq!(
+            other
+                .ui_state
+                .appearance
+                .get()
+                .text_input_style(18.0)
+                .caret_width,
+            1.0
+        );
+    }
+
+    app.restore_ui_preferences_from_config();
+    assert_eq!(retained.get().text_input_style(18.0).caret_width, 8.0);
+    assert_eq!(
+        app.config
+            .read(|config| serde_yaml::to_string(config).unwrap()),
+        saved
+    );
+    assert_eq!(
+        serde_yaml::to_string(&app.shared_layout.settings()).unwrap(),
+        layout
+    );
+}
 
 #[test]
 fn increased_contrast_keeps_explicit_theme_previews_and_saved_restoration() {
