@@ -9,18 +9,25 @@
 //! Menu requests retain their originating producer through deferred construction,
 //! and prepared pickers capture it before publication for nested context menus.
 //! Publishing and draining must remain on the same UI thread.
+//!
+//! Popup timing travels with these explicitly injected endpoints: the runtime
+//! publishes its cached system tooltip delay, and existing/future controls read
+//! it without a queue borrow or native query. Timing owns no pending payloads and
+//! remains readable after consumer drop, so it cannot create a content cycle.
 
 use crate::{
     FontContext,
+    platform::preferences::DEFAULT_TOOLTIP_DELAY,
     popup_runtime::{PopupSourceId, PopupWindow},
     theme::AppearanceHandle,
     widgets::{ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest},
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     error,
     fmt::{self, Display, Formatter},
     rc::{Rc, Weak},
+    time::Duration,
 };
 use winit::window::WindowId;
 
@@ -51,6 +58,7 @@ mod tests;
 /// ```
 pub struct PopupCommandQueue {
     pending: Rc<RefCell<Vec<PopupCommand>>>,
+    tooltip_delay: Rc<Cell<Duration>>,
 }
 
 impl PopupCommandQueue {
@@ -59,6 +67,9 @@ impl PopupCommandQueue {
     pub fn new() -> Self {
         Self {
             pending: Rc::new(RefCell::new(Vec::new())),
+            // Construction is windowless and hermetic. The runtime replaces
+            // this backend fallback before any native window or popup opens.
+            tooltip_delay: Rc::new(Cell::new(DEFAULT_TOOLTIP_DELAY)),
         }
     }
 
@@ -67,6 +78,7 @@ impl PopupCommandQueue {
     pub fn producer(&self) -> PopupCommandProducer {
         PopupCommandProducer {
             pending: Rc::downgrade(&self.pending),
+            tooltip_delay: self.tooltip_delay.clone(),
         }
     }
 
@@ -75,6 +87,12 @@ impl PopupCommandQueue {
         // publish more work, which belongs to the next snapshot without reentry
         // into this borrow. Keep the existing Vec allocation/take behavior.
         self.pending.take()
+    }
+
+    /// Publish outside native callbacks. Deadlines resolve the current value
+    /// from the original hover instant; changing timing needs no UI rebuild.
+    pub(crate) fn set_tooltip_delay(&self, delay: Duration) {
+        self.tooltip_delay.set(delay);
     }
 }
 
@@ -90,6 +108,7 @@ impl Default for PopupCommandQueue {
 #[derive(Clone)]
 pub struct PopupCommandProducer {
     pending: Weak<RefCell<Vec<PopupCommand>>>,
+    tooltip_delay: Rc<Cell<Duration>>,
 }
 
 /// Publication could not retain pending storage because its consumer was dropped.
@@ -105,6 +124,12 @@ impl Display for PopupQueueClosed {
 }
 
 impl PopupCommandProducer {
+    /// Read only this runtime's cached timing. This never queries the OS,
+    /// borrows pending commands, or retains the command consumer.
+    pub(crate) fn tooltip_delay(&self) -> Duration {
+        self.tooltip_delay.get()
+    }
+
     /// Queue already-prepared content, or release it if the consumer has closed.
     /// No content callback runs while pending storage is borrowed.
     pub(crate) fn request_popup_open(&self, popup: PopupWindow) -> Result<(), PopupQueueClosed> {

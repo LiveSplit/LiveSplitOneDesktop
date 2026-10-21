@@ -10,7 +10,7 @@ use crate::{
     },
 };
 use skia_safe::{FontMgr, Point, Rect};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use winit::{
     event::{ElementState, KeyEvent},
     keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
@@ -28,6 +28,10 @@ impl ButtonData for Action {
 #[test]
 fn icons_identify_actions_immediately_while_text_buttons_keep_the_help_delay() {
     let commands = PopupCommandQueue::new();
+    // Inject a non-default interval so paint appearance cannot accidentally
+    // substitute a platform constant for this runtime's observation.
+    const HELP_DELAY: Duration = Duration::from_millis(650);
+    commands.set_tooltip_delay(HELP_DELAY);
     let fonts = FontContext::new(FontMgr::new());
 
     for appearance in [Appearance::Dark, Appearance::Light] {
@@ -59,9 +63,7 @@ fn icons_identify_actions_immediately_while_text_buttons_keep_the_help_delay() {
             if icon {
                 assert!(deadline >= before && deadline <= after);
             } else {
-                let delay = appearance.tooltip_style().delay;
-                assert!(!delay.is_zero());
-                assert!(deadline >= before + delay && deadline <= after + delay);
+                assert!(deadline >= before + HELP_DELAY && deadline <= after + HELP_DELAY);
             }
 
             button.handle_event(Event::PointerPosition {

@@ -2,9 +2,10 @@
 //!
 //! The runner owns native popup windows; platform/popup interprets owner handles.
 //! Callers keep widget state and borrowed owner windows on the UI thread.
-//! Construction captures caller-supplied styles and does not own preference policy.
+//! Construction captures caller-supplied styles. The injected popup producer also
+//! supplies cached system timing; widgets never observe the OS or choose defaults.
 
-pub use crate::style_model::TooltipStyle;
+pub use crate::style_model::{TooltipDelay, TooltipStyle};
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer,
@@ -83,7 +84,7 @@ impl<Message> Tooltip<Message> {
     }
 
     pub fn with_delay(mut self, delay: Duration) -> Self {
-        self.state.style.delay = delay;
+        self.state.style.delay = TooltipDelay::Fixed(delay);
         self
     }
 }

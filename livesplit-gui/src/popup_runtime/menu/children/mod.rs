@@ -8,7 +8,10 @@ use crate::{
     diagnostics,
     popup_runtime::{
         PopupSourceId, PopupWindow,
-        menu::{MenuPopup, MenuTooltipTarget, action_grid_button_rects, menu_entry_height},
+        menu::{
+            MenuPopup, MenuTooltipTarget, PendingTooltip, action_grid_button_rects,
+            menu_entry_height,
+        },
     },
     widgets::{
         PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest, TooltipPopupRequest,
@@ -122,6 +125,13 @@ impl MenuPopup {
         self.sync_tooltip_at(Instant::now())
     }
 
+    pub(crate) fn pending_tooltip_deadline(&self) -> Option<Instant> {
+        let pending = self.pending_tooltip?;
+        pending
+            .delay
+            .deadline(pending.started, self.producer.tooltip_delay())
+    }
+
     pub(crate) fn sync_tooltip_at(&mut self, now: Instant) -> bool {
         let hovered = self.target_tooltip();
 
@@ -131,12 +141,14 @@ impl MenuPopup {
             return false;
         }
 
-        // Retain a pending deadline while moving within one row. Like ordinary
+        // Retain the hover instant while moving within one row. Like ordinary
         // widgets, menus use the supplied style's delay; only icon actions opt
         // into immediate identification. Do not shape text until it is due.
-        let pending = self
-            .pending_tooltip
-            .filter(|(target, _)| hovered.as_ref().is_some_and(|(next, _)| target == next));
+        let pending = self.pending_tooltip.filter(|pending| {
+            hovered
+                .as_ref()
+                .is_some_and(|(next, _)| pending.target == *next)
+        });
         let changed = self.close_tooltip();
         let Some((target, tooltip)) = hovered else {
             return changed;
@@ -150,10 +162,20 @@ impl MenuPopup {
             return changed;
         }
 
-        let deadline = pending.map_or_else(|| now + self.tooltip_style(target).delay, |(_, at)| at);
+        let pending = pending.unwrap_or_else(|| PendingTooltip {
+            target,
+            started: now,
+            delay: self.tooltip_style(target).delay,
+        });
+        let Some(deadline) = pending
+            .delay
+            .deadline(pending.started, self.producer.tooltip_delay())
+        else {
+            return changed;
+        };
 
         if now < deadline {
-            self.pending_tooltip = Some((target, deadline));
+            self.pending_tooltip = Some(pending);
             return changed;
         }
 

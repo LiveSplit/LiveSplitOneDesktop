@@ -1,4 +1,4 @@
-//! OS preference observation and validated caret timing for one runtime.
+//! OS preference observation and cached UI timing for one runtime.
 //!
 //! Backends own native queries and change notifications; the runner decides when
 //! to refresh windows. No preference is process-global, and callers must retain
@@ -6,16 +6,24 @@
 
 mod caret;
 
-pub(crate) use crate::platform::preferences_backend::WindowObserver;
+pub(crate) use crate::platform::preferences_backend::{DEFAULT_TOOLTIP_DELAY, WindowObserver};
 use crate::{platform::preferences_backend, wake::WakeHandle};
 pub(crate) use caret::CaretBlink;
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 use winit::window::Window;
 
 /// Own the last successful observation, independently of paint and frame rate.
 pub(crate) struct Monitor {
     changes: preferences_backend::Changes,
     caret_blink: CaretBlink,
+    tooltip_delay: Duration,
+}
+
+/// Publish independently successful observations; one failed query must not
+/// prevent unrelated preferences from changing in the same notification batch.
+pub(crate) struct Update {
+    pub(crate) caret_blink: Option<CaretBlink>,
+    pub(crate) tooltip_delay: Option<Duration>,
 }
 
 impl Monitor {
@@ -25,11 +33,16 @@ impl Monitor {
             // Until a successful first query, a visible steady caret is safer
             // than guessing whether the user has disabled blinking.
             caret_blink: preferences_backend::caret_blink().unwrap_or(CaretBlink::STEADY),
+            tooltip_delay: preferences_backend::tooltip_delay().unwrap_or(DEFAULT_TOOLTIP_DELAY),
         }
     }
 
     pub(crate) fn caret_blink(&self) -> CaretBlink {
         self.caret_blink
+    }
+
+    pub(crate) fn tooltip_delay(&self) -> Duration {
+        self.tooltip_delay
     }
 
     pub(crate) fn observe_window(&self, window: Rc<dyn Window>) -> Option<WindowObserver> {
@@ -38,20 +51,106 @@ impl Monitor {
 
     /// Query only after a native notification, resume or focus acquisition. A
     /// failed query keeps the last observation instead of changing behavior.
-    pub(crate) fn refresh(&mut self, force: bool) -> Option<CaretBlink> {
+    pub(crate) fn refresh(&mut self, force: bool) -> Option<Update> {
+        self.refresh_observations(
+            force,
+            preferences_backend::caret_blink,
+            preferences_backend::tooltip_delay,
+        )
+    }
+
+    // Keep query admission testable without observing the host's preferences.
+    // Production passes concrete functions; this stores no callbacks and adds
+    // neither dynamic dispatch nor another task to the event loop.
+    fn refresh_observations(
+        &mut self,
+        force: bool,
+        read_caret: impl FnOnce() -> Option<CaretBlink>,
+        read_tooltip: impl FnOnce() -> Option<Duration>,
+    ) -> Option<Update> {
         let changed = self.changes.take_changed();
 
         if !force && !changed {
             return None;
         }
 
-        let next = preferences_backend::caret_blink()?;
+        let caret_blink = accept_observation(&mut self.caret_blink, read_caret());
+        let tooltip_delay = accept_observation(&mut self.tooltip_delay, read_tooltip());
+        (caret_blink.is_some() || tooltip_delay.is_some()).then_some(Update {
+            caret_blink,
+            tooltip_delay,
+        })
+    }
+}
 
-        if next == self.caret_blink {
-            return None;
+fn accept_observation<T: Copy + Eq>(current: &mut T, observed: Option<T>) -> Option<T> {
+    let next = observed?;
+
+    if *current == next {
+        return None;
+    }
+
+    *current = next;
+    Some(next)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn monitor() -> Monitor {
+        Monitor {
+            changes: preferences_backend::Changes::new(WakeHandle::from_callback(|| {
+                panic!("windowless preference fixtures receive no native notification");
+            })),
+            caret_blink: CaretBlink::STEADY,
+            tooltip_delay: Duration::from_millis(500),
         }
+    }
 
-        self.caret_blink = next;
-        Some(next)
+    #[test]
+    fn an_idle_refresh_does_not_query_any_native_preference() {
+        let mut monitor = monitor();
+        assert!(
+            monitor
+                .refresh_observations(
+                    false,
+                    || panic!("idle must not query caret settings"),
+                    || panic!("idle must not query tooltip settings"),
+                )
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn failed_queries_preserve_observations_without_blocking_other_updates() {
+        let mut monitor = monitor();
+        let delay = Duration::from_millis(250);
+        let blink = CaretBlink::from_millis(700, 700).unwrap();
+        let update = monitor
+            .refresh_observations(true, || None, || Some(delay))
+            .unwrap();
+        assert_eq!(update.caret_blink, None);
+        assert_eq!(update.tooltip_delay, Some(delay));
+        assert_eq!(monitor.caret_blink(), CaretBlink::STEADY);
+        assert_eq!(monitor.tooltip_delay(), delay);
+
+        let update = monitor
+            .refresh_observations(true, || Some(blink), || None)
+            .unwrap();
+        assert_eq!(update.caret_blink, Some(blink));
+        assert_eq!(update.tooltip_delay, None);
+        assert_eq!(monitor.caret_blink(), blink);
+        assert_eq!(monitor.tooltip_delay(), delay);
+        assert!(
+            monitor
+                .refresh_observations(true, || Some(blink), || Some(delay))
+                .is_none()
+        );
+        assert!(
+            monitor
+                .refresh_observations(true, || None, || None)
+                .is_none()
+        );
     }
 }

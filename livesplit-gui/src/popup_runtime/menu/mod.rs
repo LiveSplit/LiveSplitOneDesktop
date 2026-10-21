@@ -23,7 +23,10 @@ use crate::{
         geometry::rect_contains,
     },
     theme::AppearanceHandle,
-    widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest},
+    widgets::{
+        PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest,
+        TooltipDelay,
+    },
 };
 use skia_safe::{Point, Rect};
 use std::time::Instant;
@@ -44,9 +47,10 @@ pub(crate) struct MenuPopup {
     pub(crate) child_source_id: Option<PopupSourceId>,
     pub(crate) tooltip_source_id: Option<PopupSourceId>,
     pub(crate) open_tooltip_target: Option<MenuTooltipTarget>,
-    // Only explanatory row help waits. The target travels with its deadline so
-    // pointer movement cannot deliver a previous row's help after selection changes.
-    pending_tooltip: Option<(MenuTooltipTarget, Instant)>,
+    // Only explanatory row help waits. Retain its target and original hover
+    // instant so live system timing updates can move the deadline without
+    // resetting hover or delivering a previous row's help after selection changes.
+    pending_tooltip: Option<PendingTooltip>,
     window_id: Option<WindowId>,
     screen_position: PhysicalPosition<i32>,
     monitor_bounds: Option<ScreenBounds>,
@@ -71,7 +75,7 @@ impl PopupContent for MenuPopup {
     }
 
     fn next_update_at(&self) -> Option<Instant> {
-        self.pending_tooltip.map(|(_, deadline)| deadline)
+        self.pending_tooltip_deadline()
     }
 
     fn handle_update(&mut self, now: Instant) -> PopupUpdate {
@@ -152,6 +156,15 @@ enum HoverDetail {
 pub(crate) enum MenuTooltipTarget {
     Entry(usize),
     GridButton(usize, usize),
+}
+
+#[derive(Clone, Copy)]
+struct PendingTooltip {
+    target: MenuTooltipTarget,
+    started: Instant,
+    // Keep policy, rather than resolved duration or paint style. Deadline scans
+    // only read the timing cell; they do not reconstruct a theme's full style.
+    delay: TooltipDelay,
 }
 
 impl MenuPopup {

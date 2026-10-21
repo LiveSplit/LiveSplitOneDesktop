@@ -3,6 +3,8 @@
 //! This owns no child widget or application policy. Callers forward owner-local
 //! events, measure text after content changes, and keep the weak popup producer
 //! on its originating UI thread. Native owner handles are borrowed per request.
+//! The injected producer supplies cached timing for System delays, independently
+//! of paint/measurement. Hover instants survive preference changes without reset.
 
 use crate::{
     FontContext, FrameRequest, PopupCommandProducer, diagnostics,
@@ -135,6 +137,12 @@ impl State {
         self.hover_started_at = Some(now);
     }
 
+    fn hover_deadline(&self) -> Option<Instant> {
+        self.style
+            .delay
+            .deadline(self.hover_started_at?, self.popups.tooltip_delay())
+    }
+
     pub(crate) fn handle_event(&mut self, event: Event<'_>) -> bool {
         let mut changed = false;
         match event {
@@ -164,7 +172,13 @@ impl State {
                         self.start_hover(Instant::now());
                     }
 
-                    if self.style.delay.is_zero() && !self.popup_visible {
+                    if self
+                        .style
+                        .delay
+                        .resolve(self.popups.tooltip_delay())
+                        .is_zero()
+                        && !self.popup_visible
+                    {
                         changed |= self.open_tooltip(window);
                     }
                 } else if was_hovered {
@@ -175,9 +189,9 @@ impl State {
             Event::Frame { now, window } => {
                 if self.hovered
                     && !self.popup_visible
-                    && self.hover_started_at.is_some_and(|started_at| {
-                        now.duration_since(started_at) >= self.style.delay
-                    })
+                    && self
+                        .hover_deadline()
+                        .is_some_and(|deadline| now >= deadline)
                 {
                     changed |= self.open_tooltip(window);
                 }
@@ -208,8 +222,7 @@ impl State {
         // requiring another pointer event.
         FrameRequest::deadline(
             if self.hovered && !self.popup_visible && self.has_measured_text() {
-                self.hover_started_at
-                    .map(|started_at| started_at + self.style.delay)
+                self.hover_deadline()
             } else {
                 None
             },
@@ -243,7 +256,11 @@ mod tests {
     //! Cache invalidation and idle scheduling use explicit text, style and font
     //! owners. CPU shaping and supplied hover instants need no native windows.
 
-    use crate::{PopupCommandQueue, theme::Appearance, widgets::tooltip::state::*};
+    use crate::{
+        PopupCommandQueue,
+        theme::Appearance,
+        widgets::{TooltipDelay, tooltip::state::*},
+    };
     use skia_safe::FontMgr;
     use std::time::Duration;
 
@@ -255,6 +272,75 @@ mod tests {
     const TARGET_HEIGHT: f32 = 20.0;
 
     #[test]
+    fn system_delay_changes_reuse_hover_and_measurement_but_keep_explicit_overrides() {
+        let fonts = FontContext::new(FontMgr::new());
+        let started = Instant::now();
+        let commands = PopupCommandQueue::new();
+        let independent = PopupCommandQueue::new();
+        independent.set_tooltip_delay(Duration::from_millis(700));
+
+        for appearance in [Appearance::Dark, Appearance::Light] {
+            for (style, fixed) in [
+                (appearance.tooltip_style(), None),
+                (appearance.tooltip_style().for_icon(), Some(Duration::ZERO)),
+                (
+                    {
+                        let mut style = appearance.tooltip_style();
+                        style.delay = TooltipDelay::Fixed(Duration::from_millis(30));
+                        style
+                    },
+                    Some(Duration::from_millis(30)),
+                ),
+            ] {
+                commands.set_tooltip_delay(Duration::from_millis(500));
+                let mut state = State::new("fixture.help", style.clone(), &commands.producer());
+                state.measure(&fonts);
+                state.hovered = true;
+                state.start_hover(started);
+                let measured = state.measurement.as_deref().unwrap() as *const _;
+
+                for system_ms in [500, 900, 100] {
+                    commands.set_tooltip_delay(Duration::from_millis(system_ms));
+                    let delay = fixed.unwrap_or(Duration::from_millis(system_ms));
+                    assert_eq!(state.frame_request().deadline, Some(started + delay));
+                    assert_eq!(state.hover_started_at, Some(started));
+                    state.measure(&fonts);
+                    assert_eq!(
+                        state.measurement.as_deref().unwrap() as *const _,
+                        measured,
+                        "changing system timing must not reshape unchanged help"
+                    );
+                }
+
+                let mut other = State::new("fixture.help", style, &independent.producer());
+                other.measure(&fonts);
+                other.hovered = true;
+                other.start_hover(started);
+                assert_eq!(
+                    other.frame_request().deadline,
+                    Some(started + fixed.unwrap_or(Duration::from_millis(700)))
+                );
+                state.handle_event(Event::CursorLeft);
+                assert_eq!(state.frame_request(), FrameRequest::default());
+                other.popup_visible = true;
+                assert_eq!(other.frame_request(), FrameRequest::default());
+            }
+        }
+    }
+
+    #[test]
+    fn an_unrepresentable_explicit_delay_does_not_panic_or_rearm_idle_work() {
+        let commands = PopupCommandQueue::new();
+        let mut style = Appearance::Dark.tooltip_style();
+        style.delay = TooltipDelay::Fixed(Duration::MAX);
+        let mut state = State::new("fixture.help", style, &commands.producer());
+        state.popup_size = (TARGET_WIDTH, TARGET_HEIGHT);
+        state.hovered = true;
+        state.start_hover(Instant::now());
+        assert_eq!(state.frame_request(), FrameRequest::default());
+    }
+
+    #[test]
     fn empty_or_unmeasured_help_keeps_an_elapsed_hover_idle() {
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
@@ -262,7 +348,7 @@ mod tests {
         let started = now - ELAPSED_HOVER;
 
         for appearance in [Appearance::Dark, Appearance::Light] {
-            for delay in [Duration::ZERO, appearance.tooltip_style().delay] {
+            for delay in [TooltipDelay::Fixed(Duration::ZERO), TooltipDelay::System] {
                 for text in ["", "fixture.help"] {
                     let mut style = appearance.tooltip_style();
                     style.delay = delay;
@@ -276,7 +362,9 @@ mod tests {
                     assert_eq!(state.frame_request(), FrameRequest::default());
                     state.measure(&fonts);
                     let expected =
-                        FrameRequest::deadline((!text.is_empty()).then_some(started + delay));
+                        FrameRequest::deadline((!text.is_empty()).then_some(
+                            started + delay.resolve(commands.producer().tooltip_delay()),
+                        ));
                     assert_eq!(state.frame_request(), expected);
                     assert_eq!(state.frame_request(), expected);
                 }
@@ -294,7 +382,7 @@ mod tests {
 
         for appearance in [Appearance::Dark, Appearance::Light] {
             let style = appearance.tooltip_style();
-            let delay = style.delay;
+            let delay = commands.producer().tooltip_delay();
             let mut state = State::new("fixture.initial", style, &commands.producer());
             state.rect = Rect::from_wh(TARGET_WIDTH, TARGET_HEIGHT);
             let pointer = Event::PointerPosition {

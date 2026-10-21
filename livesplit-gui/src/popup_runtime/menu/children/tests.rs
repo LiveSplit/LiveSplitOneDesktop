@@ -317,6 +317,9 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
 #[test]
 fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
     let queue = PopupCommandQueue::new();
+    // Explanatory menu help must use the same injected interval as widgets.
+    const HELP_DELAY: Duration = Duration::from_millis(650);
+    queue.set_tooltip_delay(HELP_DELAY);
     let independent = PopupCommandQueue::new();
     let mut popup = menu(
         Some(FontContext::new(FontMgr::new())),
@@ -334,7 +337,7 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
     let deadline = popup
         .next_update_at()
         .expect("row help waits for its delay");
-    assert_eq!(deadline, now + popup.appearance.get().tooltip_style().delay);
+    assert_eq!(deadline, now + HELP_DELAY);
     assert!(
         !popup
             .handle_update(deadline - Duration::from_nanos(1))
@@ -361,6 +364,61 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
             && source_id.matches(&source)));
     assert!(independent.drain().is_empty());
     assert!(queue.drain().is_empty());
+}
+
+#[test]
+fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
+    let queue = PopupCommandQueue::new();
+    queue.set_tooltip_delay(Duration::from_millis(650));
+    let mut popup = menu(
+        Some(FontContext::new(FontMgr::new())),
+        LiveAppearance::new(Appearance::Dark).reader(),
+        queue.producer(),
+    );
+    popup.request.entries[0] =
+        PopupMenuEntry::action(7, "fixture.action").with_tooltip("fixture.tooltip");
+    popup.window_id = Some(WindowId::from_raw(47));
+    popup.hovered_index = Some(0);
+    let started = Instant::now();
+    assert!(!popup.sync_tooltip_at(started));
+    assert!(!popup.sync_tooltip_at(started + Duration::from_millis(50)));
+    assert_eq!(
+        popup.next_update_at(),
+        Some(started + Duration::from_millis(650))
+    );
+
+    queue.set_tooltip_delay(Duration::from_millis(900));
+    assert_eq!(
+        popup.next_update_at(),
+        Some(started + Duration::from_millis(900))
+    );
+    assert!(
+        !popup
+            .handle_update(started + Duration::from_millis(650))
+            .redraw_popup
+    );
+    assert_eq!(
+        popup.next_update_at(),
+        Some(started + Duration::from_millis(900))
+    );
+
+    queue.set_tooltip_delay(Duration::from_millis(100));
+    assert_eq!(
+        popup.next_update_at(),
+        Some(started + Duration::from_millis(100))
+    );
+    assert!(
+        popup
+            .handle_update(started + Duration::from_millis(650))
+            .redraw_popup
+    );
+    assert_eq!(popup.next_update_at(), None);
+    assert!(
+        !popup
+            .handle_update(started + Duration::from_millis(900))
+            .redraw_popup
+    );
+    assert_eq!(queue.drain().len(), 1, "elapsed help opens exactly once");
 }
 
 #[test]

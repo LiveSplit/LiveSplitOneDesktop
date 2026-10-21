@@ -35,4 +35,4 @@ pub use table::TableStyle;
 pub use text_block::{TextBlockAlign, TextBlockStyle};
 pub use text_input::{TextInputColors, TextInputSingleLineAlign, TextInputStyle};
 pub use toggle::{ToggleColors, ToggleStyle};
-pub use tooltip::TooltipStyle;
+pub use tooltip::{TooltipDelay, TooltipStyle};

@@ -56,6 +56,7 @@ impl<A: Application> Runner<A> {
         // Fonts can fail before Runner owns the fields. Preserve the same
         // application-before-consumer destruction order on this error path.
         let popup_commands = popups;
+        popup_commands.set_tooltip_delay(preferences.tooltip_delay());
         let mut app = app;
         let manager = FontMgr::new();
         let _typeface = manager
@@ -87,7 +88,15 @@ impl<A: Application> Runner<A> {
     }
 
     fn refresh_preferences(&mut self, force: bool) {
-        let Some(caret_blink) = self.preferences.refresh(force) else {
+        let Some(update) = self.preferences.refresh(force) else {
+            return;
+        };
+
+        if let Some(delay) = update.tooltip_delay {
+            self.popup_commands.set_tooltip_delay(delay);
+        }
+
+        let Some(caret_blink) = update.caret_blink else {
             return;
         };
 

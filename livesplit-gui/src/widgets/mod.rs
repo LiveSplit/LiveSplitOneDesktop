@@ -89,6 +89,6 @@ pub(crate) use text_input::TextInputContextMenuPopupRequest;
 pub use text_input::{TextInput, TextInputActionLabels, TextInputChrome, TextInputHandle};
 pub use toggle::{Toggle, ToggleColors, ToggleHandle, ToggleStyle};
 pub(crate) use tooltip::TooltipPopupRequest;
-pub use tooltip::{Tooltip, TooltipStyle};
+pub use tooltip::{Tooltip, TooltipDelay, TooltipStyle};
 pub(crate) use widget::merge_updates;
 pub use widget::{Event, FlexProperties, RenderState, Update, Widget};

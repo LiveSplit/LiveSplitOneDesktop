@@ -69,7 +69,7 @@ fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_dr
 fn style(appearance: Appearance) -> TooltipStyle {
     let mut style = appearance.tooltip_style();
     // Logical-pixel metrics exercise captured tooltip measurement and wrapping.
-    style.delay = HOVER_DELAY;
+    style.delay = TooltipDelay::Fixed(HOVER_DELAY);
     style.font_size = 17.0;
     style.max_width = 230.0;
     style.padding_x = 13.0;

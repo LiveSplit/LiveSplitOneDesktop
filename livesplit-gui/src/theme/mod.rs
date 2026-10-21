@@ -25,7 +25,7 @@ use crate::style_model::{
     DropdownStyle, Insets, LinkColors, LinkStyle, PanelStyle, SegmentedControlColors,
     SegmentedControlStyle, SelectableListColors, SelectableListStyle, TableStyle, TextBlockAlign,
     TextBlockStyle, TextInputColors, TextInputSingleLineAlign, TextInputStyle, ToggleColors,
-    ToggleStyle, TooltipStyle,
+    ToggleStyle, TooltipDelay, TooltipStyle,
 };
 pub use live::{AppearanceHandle, LiveAppearance};
 use skia_safe::{Color, Point};
@@ -757,7 +757,7 @@ impl Appearance {
     pub fn tooltip_style(self) -> TooltipStyle {
         let palette = self.palette();
         TooltipStyle {
-            delay: Duration::from_millis(450),
+            delay: TooltipDelay::System,
             font_size: FONT_SIZE_BODY,
             font_families: FONT_FAMILIES,
             max_width: 280.0,

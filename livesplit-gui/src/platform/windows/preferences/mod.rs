@@ -8,8 +8,38 @@ mod observer;
 
 use crate::{diagnostics, platform::preferences::CaretBlink};
 pub(crate) use observer::{Changes, WindowObserver};
-use std::io;
-use windows_sys::Win32::{System::Threading::INFINITE, UI::WindowsAndMessaging::GetCaretBlinkTime};
+use std::{io, time::Duration};
+use windows_sys::Win32::{
+    System::Threading::INFINITE,
+    UI::{Input::KeyboardAndMouse::GetDoubleClickTime, WindowsAndMessaging::GetCaretBlinkTime},
+};
+
+// Native tooltip controls derive their initial delay from double-click timing.
+// Keep the documented 500 ms default only for an unavailable/invalid first read.
+// https://learn.microsoft.com/windows/win32/controls/ttm-setdelaytime
+pub(crate) const DEFAULT_TOOLTIP_DELAY: Duration = Duration::from_millis(500);
+// GetDoubleClickTime documents this maximum in milliseconds.
+const MAX_DOUBLE_CLICK_INTERVAL_MS: u32 = 5000;
+
+pub(crate) fn tooltip_delay() -> Option<Duration> {
+    // SAFETY: this query has no pointer, handle or thread prerequisites.
+    let interval = unsafe { GetDoubleClickTime() };
+    let delay = decode_tooltip_delay(interval);
+
+    if delay.is_none() {
+        diagnostics::report(format_args!(
+            "Invalid Windows double-click interval for tooltip timing: {interval} ms"
+        ));
+    }
+
+    delay
+}
+
+fn decode_tooltip_delay(interval: u32) -> Option<Duration> {
+    (1..=MAX_DOUBLE_CLICK_INTERVAL_MS)
+        .contains(&interval)
+        .then(|| Duration::from_millis(u64::from(interval)))
+}
 
 pub(crate) fn caret_blink() -> Option<CaretBlink> {
     // SAFETY: GetCaretBlinkTime has no pointer, handle or thread prerequisites.
@@ -39,6 +69,20 @@ fn decode_caret_blink(interval: u32) -> Option<CaretBlink> {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn tooltip_initial_delay_follows_the_native_double_click_interval() {
+        for interval in [1, 500, 700, 5000] {
+            assert_eq!(
+                decode_tooltip_delay(interval),
+                Some(Duration::from_millis(interval as u64))
+            );
+        }
+
+        for invalid in [0, 5001, u32::MAX] {
+            assert_eq!(decode_tooltip_delay(invalid), None);
+        }
+    }
 
     #[test]
     fn native_blink_time_is_one_phase_and_infinite_disables_wakes() {

@@ -17,6 +17,37 @@ use skia_safe::{FontMgr, Point};
 use winit::dpi::PhysicalPosition;
 
 #[test]
+fn timing_publication_is_instance_owned_and_does_not_retain_pending_work() {
+    use std::time::Duration;
+
+    let queue = PopupCommandQueue::new();
+    let independent = PopupCommandQueue::new();
+    let producer = queue.producer();
+    let cloned = producer.clone();
+    independent.set_tooltip_delay(Duration::from_millis(900));
+    queue.set_tooltip_delay(Duration::from_millis(250));
+    assert_eq!(producer.tooltip_delay(), Duration::from_millis(250));
+    assert_eq!(cloned.tooltip_delay(), Duration::from_millis(250));
+    assert_eq!(queue.producer().tooltip_delay(), Duration::from_millis(250));
+    assert_eq!(
+        independent.producer().tooltip_delay(),
+        Duration::from_millis(900)
+    );
+
+    // Reading timing must not touch a potentially borrowed publication buffer.
+    let borrowed = queue.pending.borrow_mut();
+    assert_eq!(producer.tooltip_delay(), Duration::from_millis(250));
+    drop(borrowed);
+    drop(queue);
+    assert_eq!(producer.tooltip_delay(), Duration::from_millis(250));
+    assert_eq!(
+        producer.request_popup_close(&PopupSourceId::new()),
+        Err(PopupQueueClosed)
+    );
+    assert!(independent.drain().is_empty());
+}
+
+#[test]
 fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
     let queue = PopupCommandQueue::new();
     let producer = queue.producer();
