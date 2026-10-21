@@ -136,6 +136,13 @@ pub(crate) fn route_accessibility_action<Message>(
         return Update::none();
     };
 
+    // An action can outlive the accessibility tree that supplied its path.
+    // Reject a removed child before clearing live siblings, otherwise a stale
+    // focus request silently blurs the current control without a redraw.
+    if index >= children.len() {
+        return Update::none();
+    }
+
     if request.action == Action::Focus {
         for (child_index, child) in children.iter_mut().enumerate() {
             if child_index != index {
@@ -145,11 +152,7 @@ pub(crate) fn route_accessibility_action<Message>(
         }
     }
 
-    let Some(child) = children.get_mut(index) else {
-        return Update::none();
-    };
-
-    child.handle_accessibility_action(rest, request)
+    children[index].handle_accessibility_action(rest, request)
 }
 
 pub(crate) fn dispatch_keyboard_to_focused_child<Message>(

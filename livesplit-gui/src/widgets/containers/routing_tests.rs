@@ -405,6 +405,43 @@ fn accessibility_paths_focus_and_actions_survive_container_routing() {
 }
 
 #[test]
+fn stale_accessibility_focus_routes_preserve_focus_and_keyboard_input() {
+    let request = ActionRequest {
+        action: Action::Focus,
+        target_tree: TreeId::ROOT,
+        target_node: NodeId(0),
+        data: None,
+    };
+    let enter = key(NamedKey::Enter, ElementState::Pressed);
+
+    for kind in KINDS {
+        let controls = array::from_fn(Control::new);
+        let mut parent = container(kind, &controls);
+        let selected = 2;
+        controls[selected].state.borrow_mut().ime = true;
+        assert!(
+            parent
+                .handle_accessibility_action(&[selected], &request)
+                .needs_redraw
+        );
+
+        // An absent route or an index from an older, larger tree must be a
+        // no-op. In particular, it must not blur an unrelated live text field.
+        for path in [&[][..], &[controls.len()], &[usize::MAX]] {
+            let update = parent.handle_accessibility_action(path, &request);
+            assert!(!update.needs_redraw);
+            assert!(update.message.is_none());
+            assert_eq!(focused(&controls), [selected]);
+            assert!(parent.ime_allowed());
+            assert_eq!(
+                parent.handle_event(Event::KeyboardInput(&enter)).message,
+                Some(selected)
+            );
+        }
+    }
+}
+
+#[test]
 fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_order() -> GuiResult<()>
 {
     let fonts = FontContext::new(FontMgr::new());
