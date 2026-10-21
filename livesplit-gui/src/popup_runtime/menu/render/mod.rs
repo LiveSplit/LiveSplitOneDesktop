@@ -211,7 +211,7 @@ impl MenuPopup {
                     };
 
                     draw_vertical_gradient_rect(canvas, item_rect, top, bottom);
-                } else if highlighted && appearance.has_forced_colors() {
+                } else if highlighted && appearance.has_high_contrast() {
                     let mut fill = Paint::default();
                     fill.set_color(appearance.selected_row_top_color());
                     canvas.draw_rect(item_rect, &fill);
@@ -231,7 +231,7 @@ impl MenuPopup {
                 }
 
                 let text_color = if *enabled {
-                    if *active || (highlighted && appearance.has_forced_colors()) {
+                    if *active || (highlighted && appearance.has_high_contrast()) {
                         appearance.selected_text_color()
                     } else {
                         appearance.text_color()

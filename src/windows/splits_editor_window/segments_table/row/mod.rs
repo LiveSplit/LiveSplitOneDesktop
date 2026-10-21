@@ -377,7 +377,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
         if self.row.starts_new_section {
             let mut paint = Paint::default();
             let text = appearance.text_color();
-            paint.set_color(if appearance.has_forced_colors() {
+            paint.set_color(if appearance.has_high_contrast() {
                 text
             } else {
                 text.with_a(70)

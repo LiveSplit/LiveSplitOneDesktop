@@ -41,7 +41,7 @@ fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() 
         app.sync_system_theme(Some(Theme::Dark));
         assert_eq!(retained.get().text_color(), colors.text);
         assert_eq!(retained.get().panel_background_color(), colors.canvas);
-        assert!(!other.ui_state.appearance.get().has_forced_colors());
+        assert!(!other.ui_state.appearance.get().has_high_contrast());
         app.restore_ui_preferences_from_config();
         app.on_contrast_changed(Contrast::Standard);
         assert_eq!(retained.get(), Appearance::Light);

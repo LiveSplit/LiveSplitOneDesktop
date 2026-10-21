@@ -119,7 +119,7 @@ impl HotkeyButtonWidget {
         style.font_size = 16.0;
         style.padding_y = 0.0;
 
-        if self.handle.recording() && !appearance.has_forced_colors() {
+        if self.handle.recording() && !appearance.has_high_contrast() {
             style.colors.text = Self::RECORDING_COLOR;
             style.colors.hover_text = Self::RECORDING_COLOR;
             style.colors.pressed_text = Self::RECORDING_COLOR;

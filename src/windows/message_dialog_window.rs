@@ -265,7 +265,7 @@ fn error_icon(appearance: Appearance) -> Icon {
             size: 28.0,
             // Keep the recognizable error shape when a custom contrast palette
             // makes the ordinary red accent unreadable against its canvas.
-            color: if appearance.has_forced_colors() {
+            color: if appearance.has_high_contrast() {
                 appearance.text_color()
             } else {
                 Color::from_rgb(255, 0, 0)

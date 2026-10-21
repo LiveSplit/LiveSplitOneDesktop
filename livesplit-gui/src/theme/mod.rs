@@ -310,7 +310,7 @@ impl Appearance {
     }
 
     /// Whether foreground/background pairs must come from a forced palette.
-    pub fn has_forced_colors(self) -> bool {
+    pub fn has_high_contrast(self) -> bool {
         matches!(self.contrast, Contrast::Forced(_))
     }
 
@@ -578,12 +578,12 @@ impl Appearance {
                 border: self.border_color(),
                 focused_border: self.focus_border_color(),
                 text,
-                hover_text: if self.has_forced_colors() {
+                hover_text: if self.has_high_contrast() {
                     self.selected_text_color()
                 } else {
                     text
                 },
-                pressed_text: if self.has_forced_colors() {
+                pressed_text: if self.has_high_contrast() {
                     self.selected_text_color()
                 } else {
                     text
@@ -660,18 +660,18 @@ impl Appearance {
                 indicator: self.text_color(),
                 popup_fill: palette.dropdown_popup_fill,
                 popup_border: palette.dropdown_popup_border,
-                popup_hover_fill: if self.has_forced_colors() {
+                popup_hover_fill: if self.has_high_contrast() {
                     self.selected_row_top_color()
                 } else {
                     self.hover_row_color()
                 },
-                popup_hover_text: if self.has_forced_colors() {
+                popup_hover_text: if self.has_high_contrast() {
                     self.selected_text_color()
                 } else {
                     self.text_color()
                 },
                 popup_selected_fill: self.selected_row_top_color(),
-                popup_selected_text: if self.has_forced_colors() {
+                popup_selected_text: if self.has_high_contrast() {
                     self.selected_text_color()
                 } else {
                     self.text_color()
@@ -698,7 +698,7 @@ impl Appearance {
                 track_off: palette.toggle_track_off,
                 track_on: palette.toggle_track_on,
                 track_hover: palette.toggle_track_hover,
-                border: if self.has_forced_colors() {
+                border: if self.has_high_contrast() {
                     self.border_color()
                 } else {
                     argb(0, 0, 0, 0)
@@ -741,7 +741,7 @@ impl Appearance {
                 selection: palette.text_selection,
                 unfocused_selection: palette.unfocused_selection,
                 selected_text: self
-                    .has_forced_colors()
+                    .has_high_contrast()
                     .then_some(self.selected_text_color()),
                 preedit_text: self.text_color(),
                 preedit_background: palette.field_highlight,
@@ -800,12 +800,12 @@ impl Appearance {
             colors: SegmentedControlColors {
                 fill_top: button.colors.fill_top,
                 fill_bottom: button.colors.fill_bottom,
-                hover_fill_top: if self.has_forced_colors() {
+                hover_fill_top: if self.has_high_contrast() {
                     button.colors.fill_top
                 } else {
                     button.colors.hover_fill_top
                 },
-                hover_fill_bottom: if self.has_forced_colors() {
+                hover_fill_bottom: if self.has_high_contrast() {
                     button.colors.fill_bottom
                 } else {
                     button.colors.hover_fill_bottom
@@ -837,13 +837,13 @@ impl Appearance {
                 shadow: palette.dropdown_popup_shadow,
                 odd_fill: self.light_row_color(),
                 even_fill: self.dark_row_color(),
-                hover_fill: if self.has_forced_colors() {
+                hover_fill: if self.has_high_contrast() {
                     self.selected_row_top_color()
                 } else {
                     self.hover_row_color()
                 },
                 hover_text: self
-                    .has_forced_colors()
+                    .has_high_contrast()
                     .then_some(self.selected_text_color()),
                 selected_fill_top: self.selected_row_top_color(),
                 selected_fill_bottom: self.selected_row_bottom_color(),

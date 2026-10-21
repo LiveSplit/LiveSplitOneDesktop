@@ -248,7 +248,7 @@ pub(crate) fn color_picker_text_input_style(
             label: colors.muted_text,
             text: colors.input_text,
             invalid_text: colors.invalid_input_text,
-            placeholder: if appearance.has_forced_colors() {
+            placeholder: if appearance.has_high_contrast() {
                 colors.muted_text
             } else {
                 Color::from_argb(
