@@ -1,8 +1,8 @@
 //! Read Windows contrast enablement and user-selected system color pairs.
 //!
-//! This backend owns the native query and returned scheme-buffer lifetime. It
-//! never changes settings, retains native pointers or selects an application
-//! theme. Call only at the runtime's notification/focus/resume boundaries.
+//! This backend owns the native query, but does not take ownership of its scheme
+//! pointer. It never changes settings, retains native pointers or selects an
+//! application theme. Call only at notification/focus/resume boundaries.
 
 use crate::{
     diagnostics,
@@ -11,7 +11,6 @@ use crate::{
 use skia_safe::Color;
 use std::{io, mem::size_of};
 use windows_sys::Win32::{
-    Foundation::LocalFree,
     Graphics::Gdi::{
         COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT,
         COLOR_HOTLIGHT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor,
@@ -28,8 +27,8 @@ pub(crate) fn read() -> Option<Contrast> {
         ..Default::default()
     };
     // SAFETY: the size matches live writable HIGHCONTRASTW storage. This GET
-    // action retains no pointer. Its optional allocated scheme name is freed
-    // below on both success and failure, without being read or stored.
+    // action retains no pointer. The returned scheme pointer is neither read nor
+    // retained: only the flags and the independently queried colors are needed.
     let success = unsafe {
         SystemParametersInfoW(
             SPI_GETHIGHCONTRAST,
@@ -38,24 +37,17 @@ pub(crate) fn read() -> Option<Contrast> {
             0,
         )
     };
-    let error = (success == 0).then(io::Error::last_os_error);
 
-    if !native.lpszDefaultScheme.is_null() {
-        // SAFETY: the API documents a system-allocated buffer released with
-        // LocalFree. This is its sole release; no consumer retains the pointer.
-        // https://learn.microsoft.com/windows/win32/api/winuser/ns-winuser-highcontrastw
-        let failed = unsafe { LocalFree(native.lpszDefaultScheme.cast()) };
-        if !failed.is_null() {
-            diagnostics::report(format_args!(
-                "Cannot release Windows contrast scheme buffer: {}",
-                io::Error::last_os_error()
-            ));
-        }
-    }
-
-    if let Some(error) = error {
+    // Windows 11 (build 26100.9711) returns the same cached scheme pointer on
+    // successive GETs. Despite HIGHCONTRASTW's documentation saying LocalFree,
+    // freeing it corrupts native storage and a later focus refresh double-frees
+    // it. Leave it with Windows, as WinForms does when reading HighContrast.
+    // Revisit only if Windows provides a different explicit ownership contract.
+    // https://github.com/dotnet/winforms/blob/main/src/System.Windows.Forms/System/Windows/Forms/SystemInformation.cs
+    if success == 0 {
         diagnostics::report(format_args!(
-            "Cannot read Windows contrast preference: {error}"
+            "Cannot read Windows contrast preference: {}",
+            io::Error::last_os_error()
         ));
         return None;
     }
@@ -104,6 +96,17 @@ mod tests {
         );
         assert_eq!(color(0), Color::BLACK);
         assert_eq!(color(0x00563412), Color::from_rgb(0x12, 0x34, 0x56));
+    }
+
+    #[test]
+    #[ignore = "reads the host Windows contrast settings; no windows or setting changes"]
+    fn native_contrast_can_be_refreshed_repeatedly() {
+        // A single read misses ownership errors in the returned scheme pointer.
+        // Reproduce the repeated queries made by focus and preference changes in
+        // one process, so incorrectly releasing cached native storage is caught.
+        for _ in 0..64 {
+            assert!(read().is_some(), "Windows supplies contrast settings");
+        }
     }
 
     #[test]
