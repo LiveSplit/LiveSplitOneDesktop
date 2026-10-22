@@ -2,7 +2,6 @@
 //! policy. Native hook availability is optional; a missing or poisoned resolver
 //! uses stable key names without reading potentially inconsistent native state.
 
-use crate::platform::input::display;
 use livesplit_core::{
     HotkeySystem,
     event::CommandSink,
@@ -63,7 +62,11 @@ impl HotkeyDisplayResolver {
                 .map(|system| system.resolve(hotkey.key_code).into_owned())
                 .unwrap_or_else(|| hotkey.key_code.name().to_owned());
 
-            display::hotkey(hotkey.modifiers, resolved_key)
+            if hotkey.modifiers.is_empty() {
+                resolved_key
+            } else {
+                format!("{} + {resolved_key}", hotkey.modifiers)
+            }
         }))
     }
 

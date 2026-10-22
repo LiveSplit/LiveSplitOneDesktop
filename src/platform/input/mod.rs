@@ -1,11 +1,9 @@
-//! Hotkey focus, binding-label policy and core registration/query adapters.
+//! Main-window hotkey focus policy and core registration/query adapters.
 //!
 //! Concrete windows retain timer commands and popup action dispatch. Backends own
 //! focus/suppression decisions and determine whether facility callbacks run; no
 //! portable focus operation may acquire the hotkey lock. Callers borrow existing
 //! storage on the UI thread and never retain its mutex guard across callbacks.
-
-pub mod display;
 
 use livesplit_core::{HotkeySystem, event::CommandSink};
 use livesplit_gui::diagnostics;
