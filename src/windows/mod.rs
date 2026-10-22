@@ -6,6 +6,7 @@
 
 mod about_window;
 mod catalog_error_text;
+mod dialog_buttons;
 mod dialog_shell;
 mod editor_common;
 mod layout_editor_window;

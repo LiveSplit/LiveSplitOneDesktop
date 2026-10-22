@@ -7,6 +7,7 @@
 pub mod app_icon;
 pub mod browser;
 pub mod capabilities;
+pub mod dialog;
 pub mod input;
 #[cfg(not(test))]
 pub mod locale;

@@ -6,6 +6,7 @@
 
 use crate::{
     localization::{Label, LiveLanguage, resolve},
+    platform::dialog::BUTTON_ORDER,
     window_commands::{
         AboutWindowCommand, DialogContinuation, MessageDialogCommand, TextPromptCommand,
     },
@@ -58,6 +59,7 @@ fn press<C: DialogContent>(
     dialog.handle_event_with_clock(Event::KeyboardInput(&key(Key::Named(name))), || now)
 }
 
+#[track_caller]
 fn tree<C: DialogContent>(
     dialog: &mut DialogWindow<C>,
     fonts: &FontContext,
@@ -68,6 +70,7 @@ fn tree<C: DialogContent>(
         .into_parts()
 }
 
+#[track_caller]
 fn question() -> MessageDialogWindow {
     MessageDialogWindow::question(
         KEY,
@@ -101,6 +104,7 @@ fn question() -> MessageDialogWindow {
     )
 }
 
+#[track_caller]
 fn decision(update: Update<MessageDialogCommand>) -> SumOfBestCleaningDecision {
     let Some(MessageDialogCommand {
         dialog: KEY,
@@ -136,15 +140,20 @@ fn question_preserves_default_focused_footer_cancel_and_opening_guard() {
         SumOfBestCleaningDecision::Skip
     ));
     dialog.handle_event_with_clock(Event::Focused(true), || base);
-    assert!(matches!(
-        decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)),
-        SumOfBestCleaningDecision::Apply
-    ));
+    let (initial, after_right) = if BUTTON_ORDER.focuses_last() {
+        (
+            SumOfBestCleaningDecision::Skip,
+            SumOfBestCleaningDecision::Apply,
+        )
+    } else {
+        (
+            SumOfBestCleaningDecision::Apply,
+            SumOfBestCleaningDecision::Skip,
+        )
+    };
+    assert!(decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)) == initial);
     press(&mut dialog, NamedKey::ArrowRight, base + ACTIVATABLE);
-    assert!(matches!(
-        decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)),
-        SumOfBestCleaningDecision::Skip
-    ));
+    assert!(decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)) == after_right);
     assert!(matches!(
         decision(press(&mut dialog, NamedKey::Escape, base + ACTIVATABLE)),
         SumOfBestCleaningDecision::Cancel

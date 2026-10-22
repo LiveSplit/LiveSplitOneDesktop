@@ -9,6 +9,7 @@ use crate::{
     window_commands::TextPromptCommand,
     windows::{
         TextPromptDialogConfig, TextPromptSubmit,
+        dialog_buttons::confirmation_row,
         dialog_shell::{
             ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
             InitialFocus,
@@ -20,7 +21,7 @@ use livesplit_gui::{
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_TEXT_BOX},
     widgets::{
-        Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Row, Spacer,
+        Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Spacer,
         TextBlock, TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign,
     },
     winit::dpi::LogicalSize,
@@ -182,18 +183,16 @@ fn text_prompt_dialog_root(
             .push(TextBlock::new(description, appearance.muted_text_style()))
             .push(TextInput::new(input, popups))
             .push(Flexible::new(Spacer::new(0.0)).grow(1.0).min_height(0.0)),
-        Align::new(
-            Row::new()
-                .spacing(12.0)
-                .push(Button::with_style(
-                    TextPromptDialogAction::Confirm(confirm_label),
-                    appearance.dialog_button_style(),
-                ))
-                .push(Button::with_style(
-                    TextPromptDialogAction::Cancel(language),
-                    appearance.dialog_button_style(),
-                )),
-        )
+        Align::new(confirmation_row(
+            Button::with_style(
+                TextPromptDialogAction::Confirm(confirm_label),
+                appearance.dialog_button_style(),
+            ),
+            Button::with_style(
+                TextPromptDialogAction::Cancel(language),
+                appearance.dialog_button_style(),
+            ),
+        ))
         .horizontal(HorizontalAlign::End)
         .vertical(VerticalAlign::Center),
         appearance.dialog_scroll_style(),

@@ -6,9 +6,11 @@
 
 use crate::{
     localization::LanguageHandle,
+    platform::dialog::{BUTTON_ORDER, ButtonOrder},
     window_commands::MessageDialogCommand,
     windows::{
         DialogButtonConfig, DialogButtonLabel, MessageDialogKind, QuestionDialogConfig,
+        dialog_buttons::BUTTON_SPACING,
         dialog_shell::{
             ActivationPolicy, DialogContent, DialogGeometry, DialogInteraction, DialogWindow,
             InitialFocus,
@@ -75,6 +77,7 @@ impl MessageDialogWindow {
             },
             language,
             appearance,
+            BUTTON_ORDER,
         )
     }
 
@@ -98,6 +101,7 @@ impl MessageDialogWindow {
             },
             language,
             appearance,
+            BUTTON_ORDER,
         )
     }
 
@@ -107,20 +111,51 @@ impl MessageDialogWindow {
         config: DialogWindowConfig,
         language: LanguageHandle,
         appearance: Appearance,
+        order: ButtonOrder,
     ) -> Self {
-        let root = message_dialog_root(
-            config.description,
-            config.kind,
-            &config.buttons,
-            language,
-            appearance,
+        let footer = order
+            .indices(
+                config.buttons.len(),
+                config.default_button,
+                config.cancel_button,
+            )
+            .fold(Row::new().spacing(BUTTON_SPACING), |row, index| {
+                row.push(Button::with_style(
+                    DialogButtonAction {
+                        index,
+                        label: config.buttons[index].label,
+                        language: language.clone(),
+                    },
+                    appearance.dialog_button_style(),
+                ))
+            });
+        let root = DialogScaffold::new(
+            Column::new().push(
+                Flexible::new(message_dialog_body(
+                    config.description,
+                    config.kind,
+                    appearance,
+                ))
+                .grow(1.0)
+                .shrink(1.0)
+                .min_height(0.0),
+            ),
+            Align::new(footer)
+                .horizontal(HorizontalAlign::End)
+                .vertical(VerticalAlign::Center),
+            appearance.dialog_scroll_style(),
+            appearance.dialog_footer_style(),
         );
         Self::with_content(
             key,
             owner,
             GEOMETRY,
             DialogInteraction {
-                focus: InitialFocus::First,
+                focus: if order.focuses_last() {
+                    InitialFocus::Last
+                } else {
+                    InitialFocus::First
+                },
                 activation: ActivationPolicy::Guarded,
             },
             MessageDialogContent {
@@ -180,43 +215,6 @@ impl ButtonData for DialogButtonAction {
     fn label(&self) -> &str {
         self.label.resolve(self.language.get())
     }
-}
-
-fn message_dialog_root(
-    description: String,
-    kind: MessageDialogKind,
-    buttons: &[DialogButtonConfig],
-    language: LanguageHandle,
-    appearance: Appearance,
-) -> DialogScaffold<DialogButtonAction> {
-    let footer =
-        buttons
-            .iter()
-            .enumerate()
-            .fold(Row::new().spacing(12.0), |row, (index, button)| {
-                row.push(Button::with_style(
-                    DialogButtonAction {
-                        index,
-                        label: button.label,
-                        language: language.clone(),
-                    },
-                    appearance.dialog_button_style(),
-                ))
-            });
-
-    DialogScaffold::new(
-        Column::new().push(
-            Flexible::new(message_dialog_body(description, kind, appearance))
-                .grow(1.0)
-                .shrink(1.0)
-                .min_height(0.0),
-        ),
-        Align::new(footer)
-            .horizontal(HorizontalAlign::End)
-            .vertical(VerticalAlign::Center),
-        appearance.dialog_scroll_style(),
-        appearance.dialog_footer_style(),
-    )
 }
 
 fn message_dialog_body(
@@ -284,4 +282,152 @@ fn question_icon(appearance: Appearance) -> Icon {
             stroke_width: 2.0,
             absolute_stroke_width: true,
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+        platform::dialog::ButtonOrder,
+        window_commands::{DialogContinuation, SumOfBestCleaningDecision},
+        windows::{
+            FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, WindowContent, WindowWidget,
+            dialog_shell::DialogContent, message_dialog_window::*,
+        },
+    };
+    use livesplit_core::Lang;
+    use livesplit_gui::{
+        FontContext,
+        accesskit::{Action, ActionRequest, Role, TreeId},
+        skia_safe::FontMgr,
+        widgets::Event,
+    };
+
+    const LABELS: [DialogButtonLabel; 3] = [
+        DialogButtonLabel::Yes,
+        DialogButtonLabel::No,
+        DialogButtonLabel::Cancel,
+    ];
+
+    #[track_caller]
+    fn question(lang: Lang, appearance: Appearance, order: ButtonOrder) -> MessageDialogWindow {
+        let buttons = LABELS
+            .into_iter()
+            .zip([
+                SumOfBestCleaningDecision::Apply,
+                SumOfBestCleaningDecision::Skip,
+                SumOfBestCleaningDecision::Cancel,
+            ])
+            .map(|(label, decision)| {
+                DialogButtonConfig::new(
+                    label,
+                    Some(DialogContinuation::RespondSumOfBestCleaning(decision)),
+                )
+            })
+            .collect();
+
+        MessageDialogWindow::from_config(
+            WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW),
+            MAIN_WINDOW_KEY,
+            DialogWindowConfig {
+                title: "fixture.question".into(),
+                description: "fixture.body".into(),
+                kind: MessageDialogKind::Question,
+                buttons,
+                // The default deliberately differs from the first response:
+                // choosing by visual position would accept the wrong decision.
+                default_button: 1,
+                cancel_button: Some(2),
+            },
+            LiveLanguage::new(lang).reader(),
+            appearance,
+            order,
+        )
+    }
+
+    #[track_caller]
+    fn response_index(command: MessageDialogCommand) -> usize {
+        match command.next {
+            Some(DialogContinuation::RespondSumOfBestCleaning(decision)) => match decision {
+                SumOfBestCleaningDecision::Apply => 0,
+                SumOfBestCleaningDecision::Skip => 1,
+                SumOfBestCleaningDecision::Cancel => 2,
+            },
+            _ => panic!("fixture buttons retain their original responses"),
+        }
+    }
+
+    #[test]
+    fn native_order_keeps_question_geometry_focus_and_responses_consistent() {
+        let fonts = FontContext::new(FontMgr::new());
+        let key = WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW);
+
+        for &lang in SUPPORTED_LANGUAGES {
+            for appearance in [Appearance::Light, Appearance::Dark] {
+                for (order, expected, initial) in [
+                    (ButtonOrder::Declared, [0, 1, 2], 0),
+                    (ButtonOrder::DefaultLast, [0, 2, 1], 1),
+                ] {
+                    let mut dialog = question(lang, appearance, order);
+                    dialog.handle_event(Event::Focused(true));
+                    let (tree, paths) = dialog
+                        .accessibility_tree(
+                            "fixture.question",
+                            &fonts,
+                            GEOMETRY.initial.width as f32,
+                            GEOMETRY.initial.height as f32,
+                        )
+                        .unwrap()
+                        .into_parts();
+                    let buttons: Vec<_> = tree
+                        .nodes
+                        .iter()
+                        .filter(|(_, node)| node.role() == Role::Button)
+                        .collect();
+                    assert_eq!(buttons.len(), LABELS.len());
+                    assert_eq!(
+                        buttons
+                            .iter()
+                            .map(|(_, node)| node.label().unwrap())
+                            .collect::<Vec<_>>(),
+                        expected.map(|index| LABELS[index].resolve(lang))
+                    );
+                    assert_eq!(
+                        tree.focus,
+                        buttons[expected.iter().position(|index| *index == initial).unwrap()].0
+                    );
+
+                    for (position, (id, node)) in buttons.iter().enumerate() {
+                        let bounds = node.bounds().unwrap();
+                        assert!(bounds.x0 >= 0.0 && bounds.x1 <= GEOMETRY.initial.width);
+                        if position > 0 {
+                            assert!(buttons[position - 1].1.bounds().unwrap().x1 < bounds.x0);
+                        }
+                        let command = dialog
+                            .handle_accessibility_action(
+                                &paths[id],
+                                &ActionRequest {
+                                    action: Action::Click,
+                                    target_tree: TreeId::ROOT,
+                                    target_node: *id,
+                                    data: None,
+                                },
+                            )
+                            .message
+                            .unwrap();
+                        assert_eq!(response_index(command), expected[position]);
+                    }
+
+                    assert_eq!(
+                        response_index(dialog.content().default_command(key).unwrap()),
+                        1
+                    );
+                    assert_eq!(
+                        response_index(dialog.content().cancel_command(key).unwrap()),
+                        2
+                    );
+                }
+            }
+        }
+    }
 }

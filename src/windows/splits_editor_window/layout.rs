@@ -10,6 +10,7 @@
 use crate::{
     localization::LanguageHandle,
     windows::{
+        dialog_buttons::confirmation_row,
         editor_common::editor_tabs_style,
         splits_editor_window::{
             action::{
@@ -178,21 +179,17 @@ fn splits_editor_footer(
     appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
     Card::with_style(
-        Align::new(
-            Row::new()
-                .spacing(12.0)
-                .push(
-                    Button::with_style(
-                        SplitsEditorCommand::ConfirmClose.with_language(language),
-                        appearance.dialog_button_style(),
-                    )
-                    .with_enabled_handle(confirm_enabled),
-                )
-                .push(Button::with_style(
-                    SplitsEditorCommand::CancelClose.with_language(language),
-                    appearance.dialog_button_style(),
-                )),
-        )
+        Align::new(confirmation_row(
+            Button::with_style(
+                SplitsEditorCommand::ConfirmClose.with_language(language),
+                appearance.dialog_button_style(),
+            )
+            .with_enabled_handle(confirm_enabled),
+            Button::with_style(
+                SplitsEditorCommand::CancelClose.with_language(language),
+                appearance.dialog_button_style(),
+            ),
+        ))
         .horizontal(HorizontalAlign::End),
         // The shared factory provides the footer's padding and flat chrome.
         // Keep this ordinary Card/Column routing; dialog arrow policy is separate.

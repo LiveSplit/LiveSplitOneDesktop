@@ -4,14 +4,15 @@
 //! this module owns composition, not commands or preference selection. Callers keep
 //! widget handles on the UI thread; buttons clone actions when reporting activation.
 
+use crate::windows::dialog_buttons::confirmation_row;
 use livesplit_gui::{
     PopupCommandProducer,
     skia_safe::Color,
     theme::{Appearance, AppearanceHandle},
     widgets::{
         ActionButton, Align, Button, ButtonColors, ButtonData, ButtonStyle, Card, Column, Flexible,
-        HorizontalAlign, IconDefinition, IconElement, IconStyle, Row, ScrollPanel,
-        SegmentedControl, SegmentedControlHandle, SegmentedControlStyle, Widget, dialog_footer,
+        HorizontalAlign, IconDefinition, IconElement, IconStyle, ScrollPanel, SegmentedControl,
+        SegmentedControlHandle, SegmentedControlStyle, Widget, dialog_footer,
     },
 };
 
@@ -137,12 +138,10 @@ fn editor_footer<Message: ButtonData + Clone + 'static>(
     // Editor chrome shares the dialog's styles, while retaining its ordinary
     // Column routing. Using DialogScaffold here would add footer arrow-key policy.
     dialog_footer(
-        Align::new(
-            Row::new()
-                .spacing(12.0)
-                .push(editor_footer_button(confirm_action, appearance))
-                .push(editor_footer_button(cancel_action, appearance)),
-        )
+        Align::new(confirmation_row(
+            editor_footer_button(confirm_action, appearance),
+            editor_footer_button(cancel_action, appearance),
+        ))
         .horizontal(HorizontalAlign::End),
         appearance.dialog_footer_style(),
     )
