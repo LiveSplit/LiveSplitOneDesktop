@@ -53,7 +53,13 @@ impl<A: Application> Runner<A> {
             match command {
                 PopupCommand::Open { popup } => {
                     let mut popup = popup.into_popup(&self.fonts, &self.appearance);
-                    self.close_popup_if_owner(popup.owner_window_id());
+                    if !self.popups.prepare_open(
+                        popup.owner_window_id(),
+                        popup.wants_focus(),
+                        |entry| entry.popup.wants_focus(),
+                    ) {
+                        continue;
+                    }
                     // A queued open can outlive its owner. Never attach cached raw
                     // ownership to a missing parent or construct an orphan popup.
                     let Some(parent) = self.parent_window_for_id(popup.owner_window_id()) else {
@@ -124,10 +130,6 @@ impl<A: Application> Runner<A> {
 
     fn remove_popup_subtree(&mut self, window_id: WindowId) {
         self.popups.close(window_id, PopupClose::Subtree);
-    }
-
-    pub(crate) fn close_popup_if_owner(&mut self, owner_window_id: WindowId) {
-        self.popups.close_owned(owner_window_id);
     }
 
     pub(crate) fn process_pending_popup_focus_updates(&mut self) {

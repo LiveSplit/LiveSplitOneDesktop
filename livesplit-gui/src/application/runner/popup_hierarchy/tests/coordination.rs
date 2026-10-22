@@ -20,6 +20,7 @@ struct Entry<'a> {
     id: Id,
     owner: Id,
     focused: bool,
+    focusable: bool,
     pointer: bool,
     released: &'a RefCell<Vec<Id>>,
 }
@@ -51,6 +52,7 @@ fn entry(id: Id, owner: Id, released: &RefCell<Vec<Id>>) -> Entry<'_> {
         id,
         owner,
         focused: false,
+        focusable: true,
         pointer: false,
         released,
     }
@@ -70,6 +72,70 @@ fn settle(hierarchy: &mut PopupHierarchy<Entry<'_>, PopupClose>, owner_focused: 
         },
         |hierarchy, id, scope| hierarchy.close(id, scope),
     );
+}
+
+#[test]
+fn a_rearmed_tooltip_cannot_replace_a_menu_or_its_submenu() {
+    let released = RefCell::default();
+    let mut hierarchy: PopupHierarchy<_, PopupClose> = PopupHierarchy::new();
+    hierarchy.insert(entry(Child, Owner, &released)).focusable = false;
+
+    // Activation replaces the original tooltip before native menu focus has
+    // arrived. A subsequent hover refresh must not undo that activation.
+    assert!(hierarchy.prepare_open(Owner, true, |entry| entry.focusable));
+    assert_eq!(*released.borrow(), [Child]);
+    hierarchy.insert(entry(Root, Owner, &released));
+    hierarchy.defer_focus(Root, PopupClose::Hierarchy);
+    assert!(!hierarchy.prepare_open(Owner, false, |entry| entry.focusable));
+    assert_eq!(hierarchy.len(), 1);
+    assert!(!hierarchy.pending_focus_is_empty());
+    assert_eq!(*released.borrow(), [Child]);
+
+    hierarchy.insert(entry(Grandchild, Root, &released));
+    assert!(!hierarchy.prepare_open(Root, false, |entry| entry.focusable));
+    assert!(!hierarchy.prepare_open(Owner, false, |entry| entry.focusable));
+    assert!(
+        hierarchy
+            .iter()
+            .map(|entry| entry.id)
+            .eq([Root, Grandchild])
+    );
+    assert_eq!(*released.borrow(), [Child]);
+
+    // Another interactive action still replaces the entire owned branch and
+    // cancels its staged blur, just as it did before passive admission existed.
+    assert!(hierarchy.prepare_open(Owner, true, |entry| entry.focusable));
+    assert!(hierarchy.is_empty());
+    assert!(hierarchy.pending_focus_is_empty());
+    assert_eq!(*released.borrow(), [Child, Grandchild, Root]);
+}
+
+#[test]
+fn passive_replacement_remains_local_and_menu_child_help_still_opens() {
+    let released = RefCell::default();
+    let mut hierarchy: PopupHierarchy<_, PopupClose> = PopupHierarchy::new();
+    hierarchy.insert(entry(Root, Owner, &released));
+
+    // A menu can explain its rows and icon actions without replacing itself.
+    assert!(hierarchy.prepare_open(Root, false, |entry| entry.focusable));
+    hierarchy.insert(entry(Child, Root, &released)).focusable = false;
+    assert!(hierarchy.prepare_open(Root, false, |entry| entry.focusable));
+    assert_eq!(*released.borrow(), [Child]);
+    assert!(hierarchy.iter().map(|entry| entry.id).eq([Root]));
+
+    // An unrelated window's tooltip neither dismisses nor gets blocked by Root.
+    assert!(hierarchy.prepare_open(OtherOwner, false, |entry| entry.focusable));
+    hierarchy
+        .insert(entry(Grandchild, OtherOwner, &released))
+        .focusable = false;
+    assert!(!hierarchy.prepare_open(Owner, false, |entry| entry.focusable));
+    assert!(
+        hierarchy
+            .iter()
+            .map(|entry| entry.id)
+            .eq([Root, Grandchild])
+    );
+    assert_eq!(*released.borrow(), [Child]);
 }
 
 #[test]

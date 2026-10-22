@@ -83,6 +83,29 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
         );
     }
 
+    /// Admit a replacement before closing any owned subtree. Passive help must
+    /// never replace an interactive popup: layout/pointer refreshes can rearm a
+    /// tooltip immediately after its control opens a menu. Focus eligibility,
+    /// rather than the current native focus, keeps this rule valid during the
+    /// asynchronous handoff into a newly created menu or dropdown.
+    ///
+    /// Interactive replacements retain normal descendant-first closure. A menu
+    /// may still show its own child tooltip when it has no interactive child;
+    /// popups belonging to other owners do not affect this decision.
+    pub(crate) fn prepare_open(
+        &mut self,
+        owner: P::Id,
+        incoming_wants_focus: bool,
+        wants_focus: impl FnMut(&P) -> bool,
+    ) -> bool {
+        if !incoming_wants_focus && self.input_target(owner, wants_focus).is_some() {
+            return false;
+        }
+
+        self.close_owned(owner);
+        true
+    }
+
     /// Dismiss transient content after a palette change, using ordinary close
     /// effects and cancelling pending focus decisions for every descendant.
     pub(crate) fn dismiss_all(&mut self) {
