@@ -43,6 +43,8 @@ pub struct ActionButton<T> {
 impl<T: ButtonData + Clone> ActionButton<T> {
     /// Both the named action and its help reader are mandatory, even for icons.
     /// The reader must be a side-effect-free query; unchanged text allocates nothing.
+    /// Return empty help for labelled controls whose visible name is sufficient;
+    /// they retain menu activation without scheduling or opening a tooltip.
     pub fn new(
         button: Button<T>,
         tooltip: fn(&T) -> &str,

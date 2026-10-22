@@ -32,10 +32,9 @@ use livesplit_gui::{
     skia_safe::{Canvas, Rect},
     theme::Appearance,
     widgets::{
-        ActionButton, Align, Button, ButtonData, ButtonEnabledHandle, Card, Column, Event,
-        FlexProperties, Flexible, HorizontalAlign, Insets, Measure, Padding, PopupMenuHandle, Row,
-        ScrollViewport, SegmentedControl, SegmentedControlHandle, Slot, SlotHandle, Update,
-        VerticalAlign, Widget,
+        ActionButton, Align, Button, ButtonEnabledHandle, Card, Column, Event, FlexProperties,
+        Flexible, HorizontalAlign, Insets, Measure, Padding, PopupMenuHandle, Row, ScrollViewport,
+        SegmentedControl, SegmentedControlHandle, Slot, SlotHandle, Update, VerticalAlign, Widget,
     },
     winit::{cursor::CursorIcon, keyboard::ModifiersState},
 };
@@ -426,7 +425,10 @@ fn popup_side_button(
 ) -> ActionButton<SplitsEditorAction> {
     ActionButton::new(
         side_button(action, language, appearance),
-        ButtonData::label,
+        // These menu openers already display their full localized names.
+        // Empty help uses the shared tooltip state's disabled path, retaining
+        // the same menu/focus/accessibility control without redundant popups.
+        |_| "",
         appearance.tooltip_style(),
         popups,
     )
@@ -466,4 +468,88 @@ pub struct EditorShell {
     pub editor_panel: SlotHandle<SplitsEditorAction>,
     pub metadata_panel: SlotHandle<SplitsEditorAction>,
     pub timing_tabs: SegmentedControlHandle,
+}
+
+#[cfg(test)]
+mod tests {
+    //! Real localized menu buttons keep hover quiet while retaining activation.
+    //! Geometry and accessibility run on CPU; native menu lifetime is validated
+    //! through the shared popup manager and separate desktop checks.
+
+    use crate::{
+        localization::{LiveLanguage, SUPPORTED_LANGUAGES},
+        windows::splits_editor_window::{
+            action::SplitsEditorCommand,
+            comparisons::ComparisonsCommand,
+            layout::{SPLITS_EDITOR_COLUMN_WIDTH, popup_side_button},
+        },
+    };
+    use livesplit_gui::{
+        AccessibilityBuilder, FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
+        accesskit::{Action, ActionRequest, HasPopup, Role, TreeId},
+        skia_safe::{FontMgr, Rect},
+        theme::Appearance,
+        widgets::{ButtonData, Event, PopupMenuEntry, PopupMenuHandle, Widget},
+    };
+
+    #[test]
+    fn labelled_menu_buttons_have_no_hover_help_but_keep_names_and_activation() {
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+
+        for &lang in SUPPORTED_LANGUAGES {
+            let language = LiveLanguage::new(lang);
+
+            for appearance in [Appearance::Light, Appearance::Dark] {
+                for command in [
+                    ComparisonsCommand::OpenComparisonsMenu,
+                    ComparisonsCommand::OpenCleaningMenu,
+                ] {
+                    let mut button = popup_side_button(
+                        SplitsEditorCommand::Comparisons(command),
+                        PopupMenuHandle::new([PopupMenuEntry::action(1, "fixture.item")]),
+                        PopupSourceId::new(),
+                        &language.reader(),
+                        appearance,
+                        &commands.producer(),
+                    );
+                    let measure = button.measure(&fonts, SPLITS_EDITOR_COLUMN_WIDTH).unwrap();
+                    let bounds = Rect::from_wh(measure.width, measure.height);
+                    button.layout(&fonts, bounds).unwrap();
+                    button.handle_event(Event::PointerPosition {
+                        position: bounds.center(),
+                    });
+                    assert_eq!(button.frame_request(), FrameRequest::default());
+
+                    let mut builder = AccessibilityBuilder::new("fixture", bounds);
+                    let mut nodes = Vec::new();
+                    button.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+                    let (tree, _) = builder.finish(nodes).into_parts();
+                    let (id, node) = tree
+                        .nodes
+                        .iter()
+                        .find(|(_, node)| node.role() == Role::Button)
+                        .unwrap();
+                    assert_eq!(node.label(), Some(button.data().label()));
+                    assert_eq!(node.has_popup(), Some(HasPopup::Menu));
+                    assert!(node.supports_action(Action::ShowContextMenu));
+
+                    let update = button.handle_accessibility_action(
+                        &[],
+                        &ActionRequest {
+                            action: Action::Click,
+                            target_tree: TreeId::ROOT,
+                            target_node: *id,
+                            data: None,
+                        },
+                    );
+                    assert!(update.message.is_none());
+                    assert!(button.has_focus());
+                    assert!(button.frame_request().deadline.is_some());
+                    button.clear_focus();
+                    assert_eq!(button.frame_request(), FrameRequest::default());
+                }
+            }
+        }
+    }
 }
