@@ -13,7 +13,8 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
-        containers::geometry::rect_contains, form::ScrollLayout,
+        containers::{geometry::rect_contains, wheel_gesture::WheelGesture},
+        form::ScrollLayout,
     },
 };
 use accesskit::{Action, ActionRequest, NodeId};
@@ -117,6 +118,7 @@ pub struct ScrollViewport<Message> {
     style: PanelStyle,
     child: Box<dyn Widget<Message>>,
     scroll: ScrollState,
+    wheel_gesture: WheelGesture<bool>,
     layout: Option<ScrollViewportLayout>,
     rect: Rect,
     cursor_in_bounds: bool,
@@ -133,6 +135,7 @@ impl<Message> ScrollViewport<Message> {
             style,
             child: Box::new(child),
             scroll: ScrollState::new(),
+            wheel_gesture: WheelGesture::default(),
             layout: None,
             rect: Rect::new_empty(),
             cursor_in_bounds: false,
@@ -375,6 +378,10 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     update
                 }
             }
+            Event::Focused(false) => {
+                self.wheel_gesture.clear();
+                self.handle_child_event(event, false)
+            }
             Event::CursorLeft => {
                 self.cursor_in_bounds = false;
                 self.handle_child_event(event, false)
@@ -404,14 +411,18 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     self.handle_child_event(event, button == MouseButton::Left)
                 }
             }
-            Event::MouseWheel(delta) => {
-                if !self.cursor_in_bounds {
-                    return Update::none();
+            Event::MouseWheel { delta, phase } => {
+                match self.wheel_gesture.route(phase, self.cursor_in_bounds) {
+                    Some(false) => Update::none(),
+                    Some(true) => {
+                        let mut update = self.handle_child_event(event, false);
+                        update.needs_redraw |= self.scroll.handle_mouse_wheel(delta);
+                        update
+                    }
+                    // Cancellation must reach nested areas even when this
+                    // wrapper was not a target; no scroll delta is applied.
+                    None => self.handle_child_event(event, false),
                 }
-
-                let mut update = self.handle_child_event(event, false);
-                update.needs_redraw |= self.scroll.handle_mouse_wheel(delta);
-                update
             }
 
             Event::KeyboardInput(key_event)

@@ -387,8 +387,8 @@ impl<A: Application> Runner<A> {
 
                 self.window_mouse_input(key, state, button, position);
             }
-            WindowEvent::MouseWheel { delta, .. } => {
-                self.window_mouse_wheel(key, delta);
+            WindowEvent::MouseWheel { delta, phase, .. } => {
+                self.window_mouse_wheel(key, delta, phase);
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);

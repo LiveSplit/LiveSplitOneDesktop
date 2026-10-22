@@ -29,7 +29,7 @@ use std::cell::Ref;
 use winit::{
     cursor::CursorIcon,
     dpi::LogicalSize,
-    event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta},
+    event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
     keyboard::{Key, NamedKey},
 };
 
@@ -84,8 +84,8 @@ impl PopupContent for DropdownPopup {
         Self::handle_mouse_input(self, state, button)
     }
 
-    fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> PopupUpdate {
-        Self::handle_mouse_wheel(self, delta)
+    fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta, phase: TouchPhase) -> PopupUpdate {
+        Self::handle_mouse_wheel(self, delta, phase)
     }
 
     fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
@@ -192,7 +192,11 @@ impl DropdownPopup {
         self.clamp_scroll_offset();
     }
 
-    pub(crate) fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> PopupUpdate {
+    pub(crate) fn handle_mouse_wheel(
+        &mut self,
+        delta: &MouseScrollDelta,
+        _phase: TouchPhase,
+    ) -> PopupUpdate {
         let scroll_amount = match delta {
             // Even though rows may wrap to multiple lines, wheel "line" deltas
             // should still feel like advancing by roughly one nominal row.

@@ -19,7 +19,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
         skia_safe::{PictureRecorder, Point},
         winit::{
             application::ApplicationHandler,
-            event::{MouseScrollDelta, WindowEvent},
+            event::{MouseScrollDelta, TouchPhase, WindowEvent},
             event_loop::{ActiveEventLoop, EventLoop},
             platform::windows::EventLoopBuilderExtWindows,
             window::WindowId,
@@ -80,7 +80,10 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
 
             assert!(
                 settings
-                    .handle_event(Event::MouseWheel(&MouseScrollDelta::LineDelta(0.0, -1.0)))
+                    .handle_event(Event::MouseWheel {
+                        delta: &MouseScrollDelta::LineDelta(0.0, -1.0),
+                        phase: TouchPhase::Moved
+                    })
                     .needs_redraw,
                 "actual scrolling must still request a frame"
             );

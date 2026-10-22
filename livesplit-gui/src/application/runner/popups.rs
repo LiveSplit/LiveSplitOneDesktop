@@ -407,8 +407,8 @@ impl<A: Application> Runner<A> {
 
                 self.popup_mouse_input(popup_window_id, state, button, position);
             }
-            WindowEvent::MouseWheel { delta, .. } => {
-                self.popup_mouse_wheel(popup_window_id, delta);
+            WindowEvent::MouseWheel { delta, phase, .. } => {
+                self.popup_mouse_wheel(popup_window_id, delta, phase);
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let update = self

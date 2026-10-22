@@ -332,9 +332,10 @@ fn unchanged_input_and_paint_do_not_reshape_the_catalog_or_visible_labels() -> G
             popup.handle_cursor_moved(Point::new(12.0, row as f32));
             popup.cursor_icon();
             popup.popup_height();
-            popup.handle_mouse_wheel(&MouseScrollDelta::PixelDelta(PhysicalPosition::new(
-                0.0, 0.0,
-            )));
+            popup.handle_mouse_wheel(
+                &MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 0.0)),
+                TouchPhase::Moved,
+            );
             pixels(&mut popup, &fonts)?;
         }
     }

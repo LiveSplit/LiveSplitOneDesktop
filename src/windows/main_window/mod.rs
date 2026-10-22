@@ -39,6 +39,7 @@ pub use file_action::{FileActionResult, finish_file_action};
 mod geometry;
 mod hotkeys;
 mod menu;
+mod scroll;
 mod window;
 
 type AutoSplitterLoad =
@@ -74,6 +75,7 @@ pub struct MainWindow {
     // Published explicitly by rendering the last scene. Scheduling reads this
     // in constant time; external commands request a fresh scene through a wake.
     layout_animates: bool,
+    split_scroll: scroll::SplitScroll,
     cursor_position: Option<Point>,
     resize_direction: Option<ResizeDirection>,
     modifiers: ModifiersState,
@@ -156,6 +158,7 @@ impl MainWindow {
             image_cache: ImageCache::new(),
             renderer: SkiaRenderer::new(),
             layout_animates: false,
+            split_scroll: scroll::SplitScroll::default(),
             cursor_position: None,
             resize_direction: None,
             modifiers: ModifiersState::default(),

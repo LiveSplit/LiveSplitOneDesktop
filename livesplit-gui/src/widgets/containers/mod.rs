@@ -30,12 +30,15 @@ mod spacer;
 mod table;
 mod table_layout;
 mod table_viewport;
+mod wheel_gesture;
 mod wrap;
 
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
 mod routing_tests;
+#[cfg(test)]
+mod wheel_tests;
 
 pub use crate::style_model::TableStyle;
 pub use align::{Align, HorizontalAlign, VerticalAlign};

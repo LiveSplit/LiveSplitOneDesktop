@@ -9,7 +9,7 @@ use crate::{
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Insets, containers::table_viewport::*},
-    winit::event::MouseScrollDelta,
+    winit::event::{MouseScrollDelta, TouchPhase},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -131,8 +131,10 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             panel.handle_event(Event::PointerPosition {
                 position: panel.content_rect.center(),
             });
-            let update =
-                panel.handle_event(Event::MouseWheel(&MouseScrollDelta::LineDelta(-1.0, -1.0)));
+            let update = panel.handle_event(Event::MouseWheel {
+                delta: &MouseScrollDelta::LineDelta(-1.0, -1.0),
+                phase: TouchPhase::Moved,
+            });
             assert!(update.needs_redraw);
             assert!(update.message.is_none());
             assert_eq!((panel.scroll_offset_x, panel.scroll_offset_y), (56.0, 56.0));

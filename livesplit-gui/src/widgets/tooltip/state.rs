@@ -202,7 +202,7 @@ impl State {
             | Event::ContextMenu { .. }
             | Event::Ime(_)
             | Event::ModifiersChanged(_)
-            | Event::MouseWheel(_) => {
+            | Event::MouseWheel { .. } => {
                 if !self.hovered {
                     self.hover_started_at = None;
                     changed |= self.close_tooltip();

@@ -11,7 +11,10 @@ use crate::{
     accesskit::{self, ActionRequest, NodeId},
     drawing::draw_rect_stroke,
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
-    widgets::{Event, Measure, PanelStyle, Update, Widget},
+    widgets::{
+        Event, Measure, PanelStyle, Update, Widget,
+        containers::{table_viewport::input::WheelTarget, wheel_gesture::WheelGesture},
+    },
     winit::{
         cursor::CursorIcon,
         event::{ElementState, MouseButton},
@@ -51,6 +54,7 @@ pub struct TableViewport<Message, P> {
     child_height: f32,
     header: Box<dyn Widget<Message>>,
     body: Box<dyn Widget<Message>>,
+    wheel_gesture: WheelGesture<WheelTarget>,
     scroll_offset_x: f32,
     scroll_offset_y: f32,
     max_scroll_offset_x: f32,
@@ -91,6 +95,7 @@ impl<Message, P> TableViewport<Message, P> {
             child_height: 0.0,
             header: Box::new(header),
             body: Box::new(body),
+            wheel_gesture: WheelGesture::default(),
             scroll_offset_x: 0.0,
             scroll_offset_y: 0.0,
             max_scroll_offset_x: 0.0,
@@ -222,7 +227,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 button: MouseButton::Left,
                 ..
             } => self.handle_primary_button(event, state),
-            Event::MouseWheel(delta) => self.handle_wheel(event, delta),
+            Event::MouseWheel { delta, phase } => self.handle_wheel(event, delta, phase),
             Event::KeyboardInput(key_event)
                 if key_event.state == ElementState::Pressed
                     && matches!(
@@ -241,6 +246,10 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             }
             Event::ContextMenu { .. } => self.handle_focused_event(event),
             _ => {
+                if matches!(event, Event::Focused(false)) {
+                    self.wheel_gesture.clear();
+                }
+
                 let mut update = self.handle_header_event(event.clone(), false);
                 let body_update = self.handle_body_event(event, false);
                 update.needs_redraw |= body_update.needs_redraw;

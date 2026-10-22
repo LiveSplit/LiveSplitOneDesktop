@@ -31,7 +31,7 @@ use livesplit_gui::{
     skia_safe::{AlphaType, Canvas, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
     theme::Appearance,
     widgets::{self, ButtonData, Column, Event, Measure, Update, Widget},
-    winit::event::MouseScrollDelta,
+    winit::event::{MouseScrollDelta, TouchPhase},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -448,9 +448,10 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                 });
 
                 for direction in [1.0, -1.0] {
-                    editor.shell.root.handle_event(Event::MouseWheel(
-                        &MouseScrollDelta::LineDelta(0.0, direction * SCROLL_TO_END_LINES),
-                    ));
+                    editor.shell.root.handle_event(Event::MouseWheel {
+                        delta: &MouseScrollDelta::LineDelta(0.0, direction * SCROLL_TO_END_LINES),
+                        phase: TouchPhase::Moved,
+                    });
                     let (scrolled, _) = tree(&mut editor, &fonts, size).into_parts();
                     assert_alignment(&scrolled, panel.get(), lang);
                     let scrolled = actions(&scrolled, lang);

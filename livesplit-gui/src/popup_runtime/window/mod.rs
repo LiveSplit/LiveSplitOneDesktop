@@ -39,7 +39,8 @@ use winit::{
     cursor::CursorIcon,
     dpi::{LogicalPosition, PhysicalPosition},
     event::{
-        ButtonSource, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent,
+        ButtonSource, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase,
+        WindowEvent,
     },
     keyboard::ModifiersState,
     raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
@@ -272,8 +273,12 @@ impl PopupWindow {
             .handle_mouse_input(state, button, click_settings)
     }
 
-    pub(crate) fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> PopupUpdate {
-        self.kind.content_mut().handle_mouse_wheel(delta)
+    pub(crate) fn handle_mouse_wheel(
+        &mut self,
+        delta: &MouseScrollDelta,
+        phase: TouchPhase,
+    ) -> PopupUpdate {
+        self.kind.content_mut().handle_mouse_wheel(delta, phase)
     }
 
     pub(crate) fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) -> PopupUpdate {

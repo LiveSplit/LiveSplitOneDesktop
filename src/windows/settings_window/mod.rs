@@ -320,7 +320,7 @@ impl SettingsWindow {
                 | Event::KeyboardInput(_)
                 | Event::Ime(_)
                 | Event::MouseInput { .. }
-                | Event::MouseWheel(_)
+                | Event::MouseWheel { .. }
         )
     }
 

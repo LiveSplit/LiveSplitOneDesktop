@@ -113,7 +113,7 @@ impl WindowWidget for LayoutEditorWindow {
             Event::CursorMoved { .. }
                 | Event::CursorLeft
                 | Event::MouseInput { .. }
-                | Event::MouseWheel(_)
+                | Event::MouseWheel { .. }
         );
 
         let update = self.root.handle_event(event);

@@ -24,7 +24,7 @@ use livesplit_gui::{
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
-        event::{ElementState, MouseButton, MouseScrollDelta},
+        event::{ElementState, MouseButton},
         window::{Theme, WindowAttributes, WindowLevel},
     },
 };
@@ -178,6 +178,10 @@ impl WindowWidget for MainWindow {
 
         match event {
             Event::Focused(focused) => {
+                if !focused {
+                    self.split_scroll.clear();
+                }
+
                 if should_ignore_focus_event(focused, self.suppress_focus_loss_from_context_menu) {
                     return Update::none();
                 }
@@ -233,22 +237,18 @@ impl WindowWidget for MainWindow {
                 position,
                 ..
             } => Update::redraw_if(self.open_context_menu(window, position)),
-            Event::MouseWheel(delta) => {
-                match delta {
-                    MouseScrollDelta::LineDelta(_, y) if *y > 0.0 => self.shared_layout.scroll_up(),
-                    MouseScrollDelta::LineDelta(_, y) if *y < 0.0 => {
-                        self.shared_layout.scroll_down()
+            Event::MouseWheel { delta, phase } => {
+                let steps = self.split_scroll.steps(delta, phase);
+
+                for _ in 0..steps.unsigned_abs() {
+                    if steps > 0 {
+                        self.shared_layout.scroll_up();
+                    } else {
+                        self.shared_layout.scroll_down();
                     }
-                    MouseScrollDelta::PixelDelta(delta) if delta.y > 0.0 => {
-                        self.shared_layout.scroll_up()
-                    }
-                    MouseScrollDelta::PixelDelta(delta) if delta.y < 0.0 => {
-                        self.shared_layout.scroll_down()
-                    }
-                    _ => return Update::none(),
                 }
 
-                Update::redraw()
+                Update::redraw_if(steps != 0)
             }
             _ => Update::none(),
         }

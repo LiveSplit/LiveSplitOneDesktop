@@ -13,7 +13,7 @@ use skia_safe::{Canvas, Point, Rect};
 use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
-    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
+    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
     keyboard::ModifiersState,
     window::Window,
 };
@@ -47,7 +47,13 @@ pub enum Event<'a> {
         /// handlers must not replace these with native queries or fixed timings.
         click_settings: ClickSettings,
     },
-    MouseWheel(&'a MouseScrollDelta),
+    /// Wheel pixels have already been converted to logical window units. Keep
+    /// native gesture boundaries intact so scroll areas can retain their target
+    /// even when the pointer moves during a trackpad gesture.
+    MouseWheel {
+        delta: &'a MouseScrollDelta,
+        phase: TouchPhase,
+    },
     KeyboardInput(&'a KeyEvent),
     /// Platform-recognized keyboard request for the focused control's context
     /// menu. The native owner is explicit so opening never waits for mouse motion

@@ -12,7 +12,7 @@ use crate::{
 use skia_safe::Point;
 use winit::{
     dpi::PhysicalPosition,
-    event::{ElementState, MouseButton, MouseScrollDelta},
+    event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase},
     window::WindowId,
 };
 
@@ -106,7 +106,12 @@ impl<A: Application> Runner<A> {
         self.sync_cursor_icon_for(key);
     }
 
-    pub(crate) fn window_mouse_wheel(&mut self, key: WindowKey, delta: MouseScrollDelta) {
+    pub(crate) fn window_mouse_wheel(
+        &mut self,
+        key: WindowKey,
+        delta: MouseScrollDelta,
+        phase: TouchPhase,
+    ) {
         let scale_factor = self
             .windows
             .get(&key)
@@ -116,7 +121,10 @@ impl<A: Application> Runner<A> {
         if content_dispatch::dispatch_window_event(
             &mut self.app,
             key,
-            Event::MouseWheel(&adjusted_delta),
+            Event::MouseWheel {
+                delta: &adjusted_delta,
+                phase,
+            },
         ) {
             self.request_window_redraw(key);
         }
@@ -207,7 +215,12 @@ impl<A: Application> Runner<A> {
         self.finish_popup_input_update(popup_window_id, update);
     }
 
-    pub(crate) fn popup_mouse_wheel(&mut self, popup_window_id: WindowId, delta: MouseScrollDelta) {
+    pub(crate) fn popup_mouse_wheel(
+        &mut self,
+        popup_window_id: WindowId,
+        delta: MouseScrollDelta,
+        phase: TouchPhase,
+    ) {
         let scale_factor = self
             .popups
             .iter()
@@ -219,7 +232,7 @@ impl<A: Application> Runner<A> {
             .popups
             .iter_mut()
             .find(|popup| popup.id() == popup_window_id)
-            .map(|popup| popup.popup.handle_mouse_wheel(&adjusted_delta))
+            .map(|popup| popup.popup.handle_mouse_wheel(&adjusted_delta, phase))
             .unwrap_or_else(PopupUpdate::none);
         self.apply_popup_update(popup_window_id, update);
         self.sync_popup_cursor_icon(popup_window_id);

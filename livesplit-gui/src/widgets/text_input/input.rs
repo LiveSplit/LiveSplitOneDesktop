@@ -89,7 +89,7 @@ impl<T: TextInputChrome> TextInput<T> {
                     ControlFlow::Continue(changed) => Update::redraw_if(changed),
                 }
             }
-            Event::MouseWheel(_) => Update::none(),
+            Event::MouseWheel { .. } => Update::none(),
             Event::ContextMenu { window } => {
                 let Some(changed) = self.open_focused_context_menu(window) else {
                     return Update::none();

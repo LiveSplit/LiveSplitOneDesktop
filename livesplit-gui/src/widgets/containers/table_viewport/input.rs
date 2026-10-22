@@ -5,10 +5,19 @@
 //! dispatch; synthetic pointer refreshes update hit regions without dragging.
 
 use crate::{
-    widgets::{Event, Update, containers::table_viewport::TableViewport},
-    winit::event::{ElementState, MouseScrollDelta},
+    widgets::{Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport},
+    winit::event::{ElementState, MouseScrollDelta, TouchPhase},
 };
 use skia_safe::Point;
+
+/// A table keeps the same child route as well as the same scroll owner. Moving
+/// across the fixed header during a gesture must not redirect its tail to rows.
+#[derive(Clone, Copy)]
+pub(crate) enum WheelTarget {
+    Outside,
+    Header,
+    Body,
+}
 
 impl<Message, P> TableViewport<Message, P> {
     pub(crate) fn handle_pointer_position(
@@ -165,8 +174,28 @@ impl<Message, P> TableViewport<Message, P> {
         &mut self,
         event: Event<'_>,
         delta: &MouseScrollDelta,
+        phase: TouchPhase,
     ) -> Update<Message> {
-        if !self.cursor_in_bounds {
+        let hit = if !self.cursor_in_bounds {
+            WheelTarget::Outside
+        } else if self.cursor_in_viewport {
+            WheelTarget::Body
+        } else {
+            WheelTarget::Header
+        };
+        let target = self.wheel_gesture.route(phase, hit);
+
+        if target.is_none() {
+            // Release both child routes, including one that was not underneath
+            // the pointer. A lost native end must not leave nested capture.
+            let mut update = self.handle_header_event(event.clone(), false);
+            let body_update = self.handle_body_event(event, false);
+            update.needs_redraw |= body_update.needs_redraw;
+            update.message = update.message.or(body_update.message);
+            return update;
+        }
+
+        if matches!(target, Some(WheelTarget::Outside)) {
             return Update::none();
         }
 
@@ -174,13 +203,13 @@ impl<Message, P> TableViewport<Message, P> {
 
         match delta {
             MouseScrollDelta::LineDelta(x, y) => {
-                let next_scroll_y =
-                    (self.scroll_offset_y - y * 56.0).clamp(0.0, self.max_scroll_offset_y);
+                let next_scroll_y = (self.scroll_offset_y - y * SCROLL_LINE_DISTANCE)
+                    .clamp(0.0, self.max_scroll_offset_y);
                 changed |= (next_scroll_y - self.scroll_offset_y).abs() > f32::EPSILON;
                 self.scroll_offset_y = next_scroll_y;
 
-                let next_scroll_x =
-                    (self.scroll_offset_x - x * 56.0).clamp(0.0, self.max_scroll_offset_x);
+                let next_scroll_x = (self.scroll_offset_x - x * SCROLL_LINE_DISTANCE)
+                    .clamp(0.0, self.max_scroll_offset_x);
                 changed |= (next_scroll_x - self.scroll_offset_x).abs() > f32::EPSILON;
                 self.scroll_offset_x = next_scroll_x;
             }
@@ -199,7 +228,7 @@ impl<Message, P> TableViewport<Message, P> {
             _ => {}
         }
 
-        if self.cursor_in_viewport {
+        if matches!(target, Some(WheelTarget::Body)) {
             let mut update = self.handle_body_event(event, false);
             update.needs_redraw |= changed;
             update

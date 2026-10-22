@@ -15,7 +15,7 @@ use accesskit::{Action, ActionRequest, NodeId};
 use skia_safe::Rect;
 use winit::{
     cursor::CursorIcon,
-    event::{ElementState, MouseButton},
+    event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase},
     keyboard::{Key, ModifiersState, NamedKey},
 };
 
@@ -23,6 +23,10 @@ use winit::{
 pub(crate) struct ChildEventRouter {
     modifiers: ModifiersState,
 }
+
+// Cancellation carries no movement. Keep its immutable borrowed payload here
+// so focus cleanup does not allocate or need a native window.
+const CANCELLED_WHEEL_DELTA: MouseScrollDelta = MouseScrollDelta::LineDelta(0.0, 0.0);
 
 impl ChildEventRouter {
     /// Select the common collection policy without taking ownership of children.
@@ -61,7 +65,23 @@ impl ChildEventRouter {
                 dispatch_mouse_input_to_children(children, event.clone(), *state, *button)
             }
             Event::Focused(focused) => {
-                Update::redraw_if(dispatch_focus_to_children(children, *focused))
+                // End gestures in unfocused areas too, without introducing
+                // Focused(false) notifications into previously untouched
+                // branches. A field can intentionally retain a suggestion
+                // popup through native blur; changing that protocol would
+                // dismiss it as soon as it opens.
+                let mut update = if *focused {
+                    Update::none()
+                } else {
+                    merge_updates(children.iter_mut().map(|child| {
+                        child.handle_event(Event::MouseWheel {
+                            delta: &CANCELLED_WHEEL_DELTA,
+                            phase: TouchPhase::Cancelled,
+                        })
+                    }))
+                };
+                update.needs_redraw |= dispatch_focus_to_children(children, *focused);
+                update
             }
             _ => merge_updates(
                 children

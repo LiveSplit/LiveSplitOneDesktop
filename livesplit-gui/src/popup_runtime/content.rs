@@ -14,7 +14,7 @@ use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
     dpi::LogicalSize,
-    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta},
+    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
     keyboard::ModifiersState,
 };
 
@@ -62,7 +62,7 @@ pub(crate) trait PopupContent {
         click_settings: ClickSettings,
     ) -> PopupUpdate;
 
-    fn handle_mouse_wheel(&mut self, _delta: &MouseScrollDelta) -> PopupUpdate {
+    fn handle_mouse_wheel(&mut self, _delta: &MouseScrollDelta, _phase: TouchPhase) -> PopupUpdate {
         PopupUpdate::none()
     }
 

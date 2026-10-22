@@ -1,10 +1,18 @@
+//! Shared vertical scroll bounds and scrollbar interactions for form viewports.
+//!
+//! Callers own layout, gesture targeting and redraw requests. Offsets remain
+//! clamped to synchronized content bounds; pointer coordinates and wheel pixels
+//! must already be in logical window units.
+
 use skia_safe::Point;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
-use crate::widgets::{
-    // FormScreenLayout,
-    ScrollablePanelLayout,
-};
+use crate::widgets::ScrollablePanelLayout;
+
+/// Logical pixels represented by one wheel line in continuous scroll areas.
+/// Discrete consumers use the same distance to accumulate trackpad pixels into
+/// steps, keeping scrolling independent of device DPI and event frequency.
+pub const SCROLL_LINE_DISTANCE: f32 = 56.0;
 
 pub trait ScrollLayout {
     fn scrollbar_thumb_contains(&self, point: Point) -> bool;
@@ -244,7 +252,7 @@ impl ScrollState {
         }
 
         let scroll_amount = match delta {
-            MouseScrollDelta::LineDelta(_, y) => *y * 56.0,
+            MouseScrollDelta::LineDelta(_, y) => *y * SCROLL_LINE_DISTANCE,
             MouseScrollDelta::PixelDelta(delta) => delta.y as f32,
             // Future delta units need an explicit conversion before scrolling.
             _ => 0.0,
