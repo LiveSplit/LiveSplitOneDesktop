@@ -12,7 +12,9 @@ use crate::{
         content_dispatch, window_registry::WindowRegistry,
     },
     diagnostics,
-    platform::preferences::Monitor as PreferencesMonitor,
+    platform::{
+        application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
+    },
     rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
     theme::AppearanceHandle,
@@ -26,6 +28,7 @@ use winit::{
 };
 
 mod frames;
+pub mod native_lifecycle;
 mod pointer;
 mod popup_delivery;
 mod popup_focus;
@@ -44,6 +47,9 @@ mod native_lifetime;
 pub(crate) use popup_hierarchy::PopupHierarchy;
 
 impl<A: Application> Runner<A> {
+    // Keep the independently owned service lifetimes explicit, instead of hiding
+    // callbacks and teardown ordering inside a general runtime context.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         context: RenderContext,
         app: A,
@@ -51,6 +57,7 @@ impl<A: Application> Runner<A> {
         text_input_menu_labels: TextInputContextMenuLabelsHandle,
         appearance: AppearanceHandle,
         popups: crate::PopupCommandQueue,
+        native_application: NativeApplication,
         preferences: PreferencesMonitor,
     ) -> GuiResult<Self> {
         // Fonts can fail before Runner owns the fields. Preserve the same
@@ -77,6 +84,8 @@ impl<A: Application> Runner<A> {
             accessibility_events: Arc::default(),
             frame_clock: FrameClock::new(frame_wake_scheduler),
             preferences,
+            native_application,
+            native_quit: native_lifecycle::QuitFlow::default(),
             app,
             windows: WindowRegistry::default(),
             popups: PopupHierarchy::new(),

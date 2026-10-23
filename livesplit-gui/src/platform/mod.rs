@@ -4,6 +4,7 @@
 //! lower presentation contracts; window and popup facades select native operations
 //! and shared geometry. Callers preserve each backend's UI-thread/teardown contracts.
 
+pub mod application;
 pub(crate) mod input;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux;

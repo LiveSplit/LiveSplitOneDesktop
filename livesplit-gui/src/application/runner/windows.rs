@@ -43,7 +43,18 @@ impl<A: Application> Runner<A> {
         // Lifecycle requests may create confirmations or replace logical
         // content. Drain before taking the desired-window snapshot, not during
         // redraw aggregation after that snapshot has already been reconciled.
+        let reopen = self.deliver_native_requests(event_loop)?;
         self.app.on_lifecycle_work();
+
+        if self.finish_native_quit() {
+            // Keep the loop alive until the main-queue native reply can run
+            // outside this callback. No new ordinary or popup windows may open.
+            if !self.native_application.termination_pending() {
+                event_loop.exit();
+            }
+            return Ok(());
+        }
+
         let desired_windows = self.app.windows();
         let desired_keys = desired_windows
             .iter()
@@ -190,7 +201,17 @@ impl<A: Application> Runner<A> {
         self.sync_modal_window_states();
         self.sync_popup(event_loop)?;
 
-        if self.windows.is_empty() && self.popups.is_empty() {
+        if reopen && let Some(key) = self.app.on_reopen() {
+            let key = self.deepest_modal_blocker(key).unwrap_or(key);
+            if let Some(window) = self.windows.get(&key) {
+                self.native_application.activate(window.window.as_ref());
+            }
+        }
+
+        if self.windows.is_empty()
+            && self.popups.is_empty()
+            && !self.native_application.termination_pending()
+        {
             event_loop.exit();
         }
 

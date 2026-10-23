@@ -11,6 +11,7 @@ use crate::{
     ClickSettings, FrameRequest, PopupCommandQueue,
     application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
     platform::{
+        application::Session as NativeApplication,
         preferences::Monitor as PreferencesMonitor,
         window::{apply_platform_window_attributes, center_owned_window, native_owner_window},
         windows::present::window_hwnd,
@@ -391,6 +392,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         text_input::test_context_menu_labels(),
         LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
+        NativeApplication::new(WakeHandle::new(event_loop.create_proxy())).unwrap(),
         PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy())),
     )
     .unwrap();
@@ -883,6 +885,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         text_input::test_context_menu_labels(),
         LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
+        NativeApplication::new(WakeHandle::new(el.create_proxy())).unwrap(),
         PreferencesMonitor::new(WakeHandle::new(el.create_proxy())),
     )
     .unwrap();

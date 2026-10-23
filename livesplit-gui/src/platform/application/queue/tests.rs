@@ -1,0 +1,119 @@
+//! Windowless coverage of request ownership, termination replies and teardown.
+
+use crate::{
+    WakeHandle,
+    platform::application::{Request, queue::Queue},
+};
+use std::{
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+fn queue() -> (Rc<Queue>, Arc<AtomicUsize>) {
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let count = wakes.clone();
+    let queue = Queue::new(WakeHandle::from_callback(move || {
+        count.fetch_add(1, Ordering::Relaxed);
+    }));
+    (queue, wakes)
+}
+
+#[test]
+fn requests_retain_owned_paths_and_arrival_order_without_idle_wakes() {
+    let (queue, wakes) = queue();
+    let producer = Queue::producer(&queue);
+    producer.open_files(Vec::new());
+    assert!(queue.take_requests().is_empty());
+    assert_eq!(wakes.load(Ordering::Relaxed), 0);
+
+    let paths = vec![PathBuf::from("run.lss"), PathBuf::from("layout.ls1l")];
+    producer.open_files(paths.clone());
+    producer.reopen();
+    assert!(producer.request_quit());
+    assert_eq!(
+        queue.take_requests(),
+        [Request::OpenFiles(paths), Request::Reopen, Request::Quit]
+    );
+    assert_eq!(wakes.load(Ordering::Relaxed), 3);
+
+    assert!(queue.take_requests().is_empty());
+    assert!(queue.take_requests().is_empty());
+    assert_eq!(wakes.load(Ordering::Relaxed), 3);
+}
+
+#[test]
+fn termination_coalesces_until_the_native_reply_and_cancel_allows_retry() {
+    let (queue, wakes) = queue();
+    let producer = Queue::producer(&queue);
+    assert!(!queue.queue_reply(false));
+    assert!(!queue.finish_reply(false));
+    assert!(!queue.termination_pending());
+
+    assert!(producer.request_quit());
+    assert!(producer.request_quit());
+    assert_eq!(queue.take_requests(), [Request::Quit]);
+    assert!(queue.termination_pending());
+    assert_eq!(wakes.load(Ordering::Relaxed), 1);
+
+    assert!(queue.queue_reply(false));
+    assert!(!queue.queue_reply(true));
+    assert!(!queue.finish_reply(true));
+    assert!(producer.request_quit());
+    assert!(queue.take_requests().is_empty());
+    assert!(queue.termination_pending());
+    assert!(queue.finish_reply(false));
+    assert!(!queue.finish_reply(false));
+    assert!(!queue.termination_pending());
+
+    assert!(producer.request_quit());
+    assert_eq!(queue.take_requests(), [Request::Quit]);
+    assert!(queue.queue_reply(true));
+    assert!(queue.finish_reply(true));
+    assert!(!queue.termination_pending());
+    assert_eq!(wakes.load(Ordering::Relaxed), 2);
+}
+
+#[test]
+fn shutdown_discards_work_and_invalidates_scheduled_replies() {
+    for reply in [None, Some(false), Some(true)] {
+        let (queue, wakes) = queue();
+        let producer = Queue::producer(&queue);
+        producer.reopen();
+        assert!(producer.request_quit());
+
+        if let Some(allowed) = reply {
+            assert!(queue.queue_reply(allowed));
+        }
+
+        assert!(queue.close());
+        assert!(!queue.close());
+        assert!(!queue.termination_pending());
+        assert!(queue.take_requests().is_empty());
+        assert!(!queue.finish_reply(false));
+        assert!(!queue.finish_reply(true));
+        assert!(!producer.request_quit());
+        producer.reopen();
+        producer.open_files(vec![PathBuf::from("late.lss")]);
+        assert!(queue.take_requests().is_empty());
+        assert_eq!(wakes.load(Ordering::Relaxed), 2);
+    }
+}
+
+#[test]
+fn producers_do_not_keep_the_session_alive_or_wake_a_later_session() {
+    let (queue, wakes) = queue();
+    let weak = Rc::downgrade(&queue);
+    let producer = Queue::producer(&queue);
+    assert!(!queue.close());
+    drop(queue);
+    assert!(weak.upgrade().is_none());
+
+    assert!(!producer.request_quit());
+    producer.reopen();
+    producer.open_files(vec![PathBuf::from("late.lss")]);
+    assert_eq!(wakes.load(Ordering::Relaxed), 0);
+}

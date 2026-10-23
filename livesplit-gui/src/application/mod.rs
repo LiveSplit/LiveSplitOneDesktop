@@ -16,6 +16,7 @@ use crate::{
     FontContext, GuiResult,
     background::BackgroundRuntime,
     platform::{
+        application::Session as NativeApplication,
         pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
         preferences::Monitor as PreferencesMonitor,
     },
@@ -271,6 +272,9 @@ pub fn run_application<A: Application + 'static>(
     // Bind each service to this loop so late notifications cannot be redirected
     // to another application instance. The handle owns the originating proxy.
     let wake = WakeHandle::new(event_loop_proxy);
+    // Install after winit creates NSApplication, before entering its event loop.
+    // Startup file deliveries can then wait in the instance-owned mailbox.
+    let native_application = NativeApplication::new(wake.clone())?;
     app.on_background_ready(background.executor(wake.clone()));
     app.on_wake_ready(wake.clone());
     let context = RenderContext::new(
@@ -292,6 +296,7 @@ pub fn run_application<A: Application + 'static>(
         text_input_menu_labels,
         appearance,
         popup_commands,
+        native_application,
         preferences,
     )?;
 
@@ -305,6 +310,8 @@ struct Runner<A> {
     accessibility_events: Arc<AccessibilityEventQueue>,
     frame_clock: FrameClock,
     preferences: PreferencesMonitor,
+    native_application: NativeApplication,
+    native_quit: runner::native_lifecycle::QuitFlow,
     app: A,
     windows: window_registry::WindowRegistry<WindowKey, WindowState>,
     popups: runner::PopupHierarchy<PopupState, PopupUpdate>,

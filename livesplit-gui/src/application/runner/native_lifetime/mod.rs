@@ -18,7 +18,10 @@ use crate::application::tests::popup_focus_flow::app;
 use crate::{
     PopupCommandQueue,
     application::{GuiResult, PopupUpdate, Runner},
-    platform::{pacing::start_frame_wake_scheduler, preferences::Monitor as PreferencesMonitor},
+    platform::{
+        application::Session as NativeApplication, pacing::start_frame_wake_scheduler,
+        preferences::Monitor as PreferencesMonitor,
+    },
     popup_runtime::{PopupSourceId, PopupWindow},
     rendering::RenderContext,
     text_input,
@@ -196,6 +199,7 @@ impl Harness {
             text_input::test_context_menu_labels(),
             LiveAppearance::new(Appearance::Dark).reader(),
             PopupCommandQueue::new(),
+            NativeApplication::new(WakeHandle::new(event_loop.create_proxy()))?,
             PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy())),
         )?;
         runner.sync_windows(event_loop)?;
