@@ -9,11 +9,13 @@
 //! Failed preference loads protect the original file from every write for the
 //! session; recovery is re-evaluated only on the next application launch.
 
-use crate::{appearance::ThemePreference, constants, localization, the_run::TheRunSettings};
+use crate::{
+    appearance::ThemePreference, constants, document, localization, the_run::TheRunSettings,
+};
 use directories::ProjectDirs;
 use livesplit_core::{
     HotkeyConfig, HotkeySystem, Lang, Layout, Run, Segment, Timer, TimingMethod, event, hotkey,
-    layout::{self, LayoutSettings},
+    layout::LayoutSettings,
     run::{
         LinkedLayout,
         parser::{TimerKind, composite},
@@ -28,7 +30,7 @@ use std::{
     error::Error,
     fmt,
     fs::{self, create_dir_all},
-    io::{self, Cursor},
+    io,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -441,7 +443,7 @@ impl Config {
     }
 
     pub fn open_layout(&mut self, timer: Option<&mut Timer>, path: &Path) -> ConfigResult<Layout> {
-        let (layout, can_save) = Self::parse_layout_with_path(path)?;
+        let (layout, can_save) = document::read_layout(path)?;
         self.general.can_save_layout = can_save;
         self.general.layout = Some(path.into());
 
@@ -686,7 +688,7 @@ impl Config {
                     return None;
                 }
                 LinkedLayout::Path(path) => {
-                    if let Ok((layout, can_save)) = Self::parse_layout_with_path(Path::new(path))
+                    if let Ok((layout, can_save)) = document::read_layout(Path::new(path))
                         .inspect_err(|error| {
                             diagnostics::report(format_args!(
                                 "Cannot load linked layout {path}: {error}; trying the configured layout"
@@ -703,7 +705,7 @@ impl Config {
         }
 
         let path = self.general.layout.as_deref()?;
-        let (layout, can_save) = Self::parse_layout_with_path(path)
+        let (layout, can_save) = document::read_layout(path)
             .inspect_err(|error| {
                 diagnostics::report(format_args!(
                     "Cannot load configured layout {}: {error}; using the default layout",
@@ -713,25 +715,6 @@ impl Config {
             .ok()?;
         self.general.can_save_layout = can_save;
         Some(layout)
-    }
-
-    fn parse_layout_with_path(path: &Path) -> ConfigResult<(Layout, bool)> {
-        let file = fs::read_to_string(path)?;
-
-        if let Ok(settings) = LayoutSettings::from_json(Cursor::new(&file)) {
-            // The XML parser already rejects component-free layouts, while JSON
-            // settings parsing only checks the format. Enforce the same content
-            // invariant before publishing a layout that its editor cannot open.
-            if settings.components.is_empty() {
-                return Err(layout::parser::Error::Empty.into());
-            }
-
-            return Ok((Layout::from_settings(settings), true));
-        }
-
-        layout::parser::parse(&file)
-            .map(|layout| (layout, false))
-            .map_err(Into::into)
     }
 }
 
@@ -763,7 +746,7 @@ mod tests {
         localization::{Label, SUPPORTED_LANGUAGES, get_locale_opt, locale, resolve},
         shared_layout::SharedLayout,
     };
-    use livesplit_core::run::saver::livesplit;
+    use livesplit_core::{layout, run::saver::livesplit};
 
     #[test]
     fn first_launch_uses_writable_defaults_without_creating_a_file_on_load() {
@@ -926,7 +909,7 @@ mod tests {
 
     #[track_caller]
     fn assert_empty_layout_rejected(path: &Path) {
-        let Err(error) = Config::parse_layout_with_path(path) else {
+        let Err(error) = document::read_layout(path) else {
             panic!("a layout with no components must be rejected at the file boundary");
         };
         assert!(matches!(

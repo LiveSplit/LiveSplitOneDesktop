@@ -9,6 +9,7 @@ mod browser;
 mod cleaning_workflow;
 mod config;
 mod constants;
+mod document;
 mod file_dialog;
 mod hotkey;
 mod localization;

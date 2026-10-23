@@ -13,6 +13,7 @@ use crate::{
     },
 };
 use rfd::FileDialog;
+use std::path::{Path, PathBuf};
 
 impl MainWindow {
     pub fn new_splits(&mut self) {
@@ -70,6 +71,10 @@ impl MainWindow {
             return Ok(false);
         };
 
+        self.load_splits(path)
+    }
+
+    pub fn load_splits(&mut self, path: PathBuf) -> FileActionResult {
         let result = {
             let mut timer = self
                 .timer
@@ -124,13 +129,17 @@ impl MainWindow {
             return Ok(false);
         };
 
+        self.load_layout(&path)
+    }
+
+    pub fn load_layout(&mut self, path: &Path) -> FileActionResult {
         let result = {
             let mut timer = self
                 .timer
                 .write()
                 .expect("timer lock should not be poisoned");
             self.config
-                .update(|config| config.open_layout(Some(&mut timer), &path))
+                .update(|config| config.open_layout(Some(&mut timer), path))
         };
 
         match result {
