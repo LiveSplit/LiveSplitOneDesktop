@@ -1,4 +1,4 @@
-//! Command-modifier and context-menu bindings selected independently of widgets.
+//! Command, context-menu and dialog bindings selected independently of widgets.
 //!
 //! Callers supply winit modifier state; widgets retain shortcut/selection routing.
 //! This module owns no input state, native events, window or accessibility focus.
@@ -10,6 +10,7 @@ use winit::keyboard::{Key, ModifiersState};
 
 #[cfg(any(not(target_os = "macos"), test))]
 mod control;
+mod dialog;
 #[cfg(any(not(target_os = "macos"), test))]
 mod editing;
 #[cfg(any(all(not(target_os = "windows"), not(target_os = "macos")), test))]
@@ -21,6 +22,12 @@ mod windows;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(not(target_os = "macos"))]
+pub use control::dialog_key_action;
+pub use dialog::DialogKeyAction;
+#[cfg(target_os = "macos")]
+pub use macos::dialog_key_action;
 
 // Shortcut handling and additive-selection gestures should follow the
 // platform's primary command key instead of sprinkling ad hoc

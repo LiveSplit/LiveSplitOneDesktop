@@ -1,9 +1,24 @@
-//! Shared Windows/Linux command and context-menu shortcut policy.
+//! Shared Windows/Linux command, context-menu and dialog shortcut policy.
 //!
 //! This module owns no input events or widget state. Callers supply modifier state;
 //! other modifiers do not change whether the primary command modifier is active.
 
+use crate::platform::input::DialogKeyAction;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
+
+/// Preserve Return-to-focused-footer and existing modifier handling in dialogs.
+/// Modifier filtering here would change established Windows/Linux behavior.
+pub fn dialog_key_action(
+    key: Key<&str>,
+    _modifiers: ModifiersState,
+    footer_has_focus: bool,
+) -> DialogKeyAction {
+    match key {
+        Key::Named(NamedKey::Enter) if !footer_has_focus => DialogKeyAction::Default,
+        Key::Named(NamedKey::Escape) => DialogKeyAction::Cancel,
+        _ => DialogKeyAction::Widget,
+    }
+}
 
 /// Report Control, independently of Meta, Shift and Alt.
 pub fn command_modifier_active(modifiers: ModifiersState) -> bool {

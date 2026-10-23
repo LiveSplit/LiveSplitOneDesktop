@@ -4,10 +4,122 @@
 //! the host without a cross-target build. No native key delivery is certified.
 
 use crate::{
-    platform::input::{self, control, editing, linux, macos, windows},
+    platform::input::{self, DialogKeyAction, control, editing, linux, macos, windows},
     text_input::{EditCommand, Movement},
 };
 use winit::keyboard::{Key, ModifiersState, NamedKey};
+
+#[test]
+fn dialog_return_targets_are_independent_of_space_and_button_focus() {
+    for footer_has_focus in [false, true] {
+        for (key, conventional, apple) in [
+            (
+                Key::Named(NamedKey::Enter),
+                if footer_has_focus {
+                    DialogKeyAction::Widget
+                } else {
+                    DialogKeyAction::Default
+                },
+                DialogKeyAction::Default,
+            ),
+            (
+                Key::Named(NamedKey::Escape),
+                DialogKeyAction::Cancel,
+                DialogKeyAction::Cancel,
+            ),
+            (
+                Key::Character(" "),
+                DialogKeyAction::Widget,
+                DialogKeyAction::Widget,
+            ),
+            (
+                Key::Character("."),
+                DialogKeyAction::Widget,
+                DialogKeyAction::Widget,
+            ),
+            (
+                Key::Named(NamedKey::Tab),
+                DialogKeyAction::Widget,
+                DialogKeyAction::Widget,
+            ),
+        ] {
+            assert_eq!(
+                control::dialog_key_action(key.clone(), ModifiersState::empty(), footer_has_focus),
+                conventional
+            );
+            assert_eq!(
+                macos::dialog_key_action(key.clone(), ModifiersState::empty(), footer_has_focus),
+                apple
+            );
+            let expected = if cfg!(target_os = "macos") {
+                apple
+            } else {
+                conventional
+            };
+            assert_eq!(
+                input::dialog_key_action(key, ModifiersState::empty(), footer_has_focus),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn dialog_cancel_chords_require_exact_native_modifiers() {
+    for bits in 0..16 {
+        let modifiers = [
+            ModifiersState::SHIFT,
+            ModifiersState::CONTROL,
+            ModifiersState::ALT,
+            ModifiersState::META,
+        ]
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| bits & (1 << index) != 0)
+        .fold(ModifiersState::empty(), |flags, (_, flag)| flags | flag);
+        let cancel = modifiers == ModifiersState::META;
+        assert_eq!(
+            macos::dialog_key_action(Key::Character("."), modifiers, false),
+            if cancel {
+                DialogKeyAction::Cancel
+            } else {
+                DialogKeyAction::Widget
+            }
+        );
+        assert_eq!(
+            macos::edit_shortcut(Key::Character("."), modifiers),
+            cancel.then_some(EditCommand::Cancel)
+        );
+        assert_eq!(
+            control::dialog_key_action(Key::Character("."), modifiers, false),
+            DialogKeyAction::Widget
+        );
+
+        for key in [Key::Named(NamedKey::Enter), Key::Named(NamedKey::Escape)] {
+            if !modifiers.is_empty() {
+                assert_eq!(
+                    macos::dialog_key_action(key.clone(), modifiers, true),
+                    DialogKeyAction::Ignore
+                );
+            }
+            let expected = if key == Key::Named(NamedKey::Escape) {
+                DialogKeyAction::Cancel
+            } else {
+                DialogKeyAction::Widget
+            };
+            assert_eq!(control::dialog_key_action(key, modifiers, true), expected);
+        }
+
+        // Modified Space can carry layout text, notably Option-space. Keep it
+        // with the widget instead of treating every modifier as a shortcut.
+        for footer_has_focus in [false, true] {
+            assert_eq!(
+                macos::dialog_key_action(Key::Character(" "), modifiers, footer_has_focus),
+                DialogKeyAction::Widget,
+            );
+        }
+    }
+}
 
 #[test]
 fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {

@@ -8,16 +8,17 @@
 
 use crate::windows::{WindowContent, WindowWidget, with_main_window_icon};
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
-    WindowDefinition, WindowKey,
+    AccessibilityBuilder, AccessibilityTreeState, DialogKeyAction, FontContext, FrameRequest,
+    GuiResult, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
+    dialog_key_action,
     skia_safe::{Canvas, Rect},
     widgets::{DialogScaffold, Event, RenderState, Update, Widget},
     winit::{
         cursor::CursorIcon,
         dpi::LogicalSize,
         event::ElementState,
-        keyboard::{Key, NamedKey},
+        keyboard::{Key, ModifiersState, NamedKey},
         window::{Theme, WindowAttributes},
     },
 };
@@ -97,6 +98,7 @@ pub struct DialogWindow<C: DialogContent> {
     // notifications must not restart traversal or steal the user's input focus.
     initial_focus: Option<InitialFocus>,
     activation: ActivationGate,
+    modifiers: ModifiersState,
 }
 
 impl<C: DialogContent> DialogWindow<C> {
@@ -121,6 +123,7 @@ impl<C: DialogContent> DialogWindow<C> {
                 },
                 ActivationPolicy::Immediate => ActivationGate::Immediate,
             },
+            modifiers: ModifiersState::empty(),
         }
     }
 
@@ -132,8 +135,26 @@ impl<C: DialogContent> DialogWindow<C> {
     fn handle_event_with_clock(
         &mut self,
         event: Event<'_>,
-        mut now: impl FnMut() -> Instant,
+        now: impl FnMut() -> Instant,
     ) -> Update<C::Command> {
+        self.handle_event_with_policy(event, now, dialog_key_action)
+    }
+
+    // Inject only key classification and time. This lets tests exercise native
+    // default/cancel decisions against the actual retained footer without a
+    // window, while production always selects the GUI backend's native policy.
+    fn handle_event_with_policy(
+        &mut self,
+        event: Event<'_>,
+        mut now: impl FnMut() -> Instant,
+        key_action: impl Fn(Key<&str>, ModifiersState, bool) -> DialogKeyAction,
+    ) -> Update<C::Command> {
+        match &event {
+            Event::ModifiersChanged(modifiers) => self.modifiers = *modifiers,
+            Event::Focused(false) => self.modifiers = ModifiersState::empty(),
+            _ => {}
+        }
+
         if matches!(&event, Event::Focused(true))
             && let Some(focus) = self.initial_focus.take()
         {
@@ -147,23 +168,34 @@ impl<C: DialogContent> DialogWindow<C> {
 
         match &event {
             Event::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
+                let action = key_action(
+                    key_event.logical_key.as_ref(),
+                    self.modifiers,
+                    self.root.footer_has_focus(),
+                );
+
+                if action == DialogKeyAction::Ignore {
+                    return Update::none();
+                }
+
                 // Winit reports Space as a character. Suppress it too so the
                 // key that opened the dialog cannot immediately activate it.
+                // Native character shortcuts (such as Command-period) use the
+                // same guard as named Return/Escape, before focused buttons act.
                 if self.activation.suppressed(&mut now)
-                    && matches!(
-                        key_event.logical_key.as_ref(),
-                        Key::Named(NamedKey::Enter | NamedKey::Escape) | Key::Character(" ")
-                    )
+                    && (matches!(action, DialogKeyAction::Default | DialogKeyAction::Cancel)
+                        || matches!(
+                            key_event.logical_key.as_ref(),
+                            Key::Named(NamedKey::Enter | NamedKey::Escape) | Key::Character(" ")
+                        ))
                 {
                     return Update::none();
                 }
 
-                let command = match key_event.logical_key {
-                    Key::Named(NamedKey::Enter) if !self.root.footer_has_focus() => {
-                        self.content.default_command(self.key)
-                    }
-                    Key::Named(NamedKey::Escape) => self.content.cancel_command(self.key),
-                    _ => None,
+                let command = match action {
+                    DialogKeyAction::Default => self.content.default_command(self.key),
+                    DialogKeyAction::Cancel => self.content.cancel_command(self.key),
+                    DialogKeyAction::Widget | DialogKeyAction::Ignore => None,
                 };
 
                 if let Some(command) = command {
