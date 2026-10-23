@@ -193,6 +193,30 @@ fn question_preserves_default_focused_footer_cancel_and_opening_guard() {
 }
 
 #[test]
+fn interpreted_default_and_cancel_use_the_same_dialog_guard_and_responses() {
+    let base = Instant::now();
+    let mut dialog = question();
+    dialog.activation = ActivationGate::Guarded { opened_at: base };
+
+    for (command, expected) in [
+        (EditCommand::InsertNewline, SumOfBestCleaningDecision::Skip),
+        (EditCommand::Cancel, SumOfBestCleaningDecision::Cancel),
+    ] {
+        let event = Event::Edit {
+            command,
+            repeat: false,
+        };
+        assert!(
+            dialog
+                .handle_event_with_clock(event.clone(), || base + GUARDED)
+                .message
+                .is_none()
+        );
+        assert!(decision(dialog.handle_event_with_clock(event, || base + ACTIVATABLE)) == expected);
+    }
+}
+
+#[test]
 fn designated_default_precedes_footer_activation_while_space_keeps_its_target() {
     let fonts = FontContext::new(FontMgr::new());
     let mut dialog = question();

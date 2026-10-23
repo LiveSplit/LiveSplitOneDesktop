@@ -1,7 +1,8 @@
 //! Command, context-menu and dialog bindings selected independently of widgets.
 //!
 //! Callers supply winit modifier state; widgets retain shortcut/selection routing.
-//! This module owns no input state, native events, window or accessibility focus.
+//! Backends retain per-window native interpretation state; widgets and the runner
+//! own editing and focus. No process-wide input state or native window is retained.
 
 #[cfg(not(target_os = "macos"))]
 use crate::text_input::EditCommand;
@@ -17,6 +18,8 @@ mod editing;
 mod linux;
 #[cfg(any(target_os = "macos", test))]
 mod macos;
+#[cfg(not(target_os = "macos"))]
+mod portable;
 #[cfg(any(target_os = "windows", test))]
 mod windows;
 
@@ -28,6 +31,11 @@ pub use control::dialog_key_action;
 pub use dialog::DialogKeyAction;
 #[cfg(target_os = "macos")]
 pub use macos::dialog_key_action;
+
+#[cfg(target_os = "macos")]
+pub(crate) use macos::{KeyInterpretation, native_handler};
+#[cfg(not(target_os = "macos"))]
+pub(crate) use portable::{KeyInterpretation, native_handler};
 
 // Shortcut handling and additive-selection gestures should follow the
 // platform's primary command key instead of sprinkling ad hoc

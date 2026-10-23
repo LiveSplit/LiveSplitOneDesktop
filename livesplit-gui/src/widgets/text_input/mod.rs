@@ -139,7 +139,17 @@ where
     /// Controller/model callbacks keep their construction order; context menus and
     /// suggestions cannot select an unrelated runtime from ambient state.
     pub fn new(model: TextInputHandle<T>, popups: &PopupCommandProducer) -> Self {
-        let mut controller = TextInputController::new();
+        Self::with_controller(model, popups, TextInputController::new())
+    }
+
+    // Keep controller ownership explicit so windowless editing tests can omit
+    // the native clipboard service. Production still creates its controller
+    // before mounting field/view state, preserving resource initialization order.
+    fn with_controller(
+        model: TextInputHandle<T>,
+        popups: &PopupCommandProducer,
+        mut controller: TextInputController,
+    ) -> Self {
         model.with_field_mut(|field| controller.set_focused_field(slice::from_mut(field), None));
         Self {
             model,

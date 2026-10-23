@@ -199,6 +199,7 @@ impl State {
 
             Event::MouseInput { .. }
             | Event::KeyboardInput(_)
+            | Event::Edit { .. }
             | Event::ContextMenu { .. }
             | Event::Ime(_)
             | Event::ModifiersChanged(_)

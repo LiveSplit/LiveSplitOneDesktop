@@ -6,8 +6,10 @@
 //! concrete storage and teardown with the owner; it requires no additional box.
 
 use crate::{
-    ClickSettings, FontContext, GuiResult, ImeCursorArea, popup_runtime::PopupUpdate,
-    text_input::TextInputContextMenuLabelsHandle, theme::Appearance,
+    ClickSettings, FontContext, GuiResult, ImeCursorArea,
+    popup_runtime::PopupUpdate,
+    text_input::{EditCommand, TextInputContextMenuLabelsHandle},
+    theme::Appearance,
 };
 use skia_safe::{Canvas, Point};
 use std::time::Instant;
@@ -71,6 +73,12 @@ pub(crate) trait PopupContent {
     }
 
     fn handle_keyboard_input(&mut self, _event: &KeyEvent) -> PopupUpdate {
+        PopupUpdate::none()
+    }
+
+    /// Interpreted editing stays with this popup, even if it has no editor. An
+    /// unhandled command must never fall through to a field in its owner window.
+    fn handle_edit_command(&mut self, _command: EditCommand, _repeat: bool) -> PopupUpdate {
         PopupUpdate::none()
     }
 

@@ -27,6 +27,7 @@ use crate::{
         text_input_context_menu::TextInputContextMenuPopup,
         tooltip::TooltipPopup,
     },
+    text_input::EditCommand,
     theme::AppearanceHandle,
     widgets::{
         ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest,
@@ -291,6 +292,14 @@ impl PopupWindow {
 
     pub(crate) fn handle_ime(&mut self, event: Ime) -> PopupUpdate {
         self.kind.content_mut().handle_ime(event)
+    }
+
+    pub(crate) fn handle_edit_command(
+        &mut self,
+        command: EditCommand,
+        repeat: bool,
+    ) -> PopupUpdate {
+        self.kind.content_mut().handle_edit_command(command, repeat)
     }
 
     pub(crate) fn handle_owner_event(&mut self, event: &WindowEvent) -> PopupUpdate {

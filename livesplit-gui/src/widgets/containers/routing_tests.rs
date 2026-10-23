@@ -7,6 +7,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    text_input::EditCommand,
     theme::Appearance,
     widgets::{
         Event, Measure, RenderState, Update, Widget, WrapLayoutStyle,
@@ -47,6 +48,7 @@ struct State {
     accept_tab: bool,
     tabs: usize,
     commits: usize,
+    edits: usize,
     redraw: bool,
     hovered: bool,
     rect: Rect,
@@ -71,6 +73,7 @@ impl Control {
                 accept_tab: false,
                 tabs: 0,
                 commits: 0,
+                edits: 0,
                 redraw: false,
                 hovered: false,
                 rect: Rect::new_empty(),
@@ -87,6 +90,15 @@ impl Widget<usize> for Control {
         let mut state = self.state.borrow_mut();
 
         match event {
+            Event::Edit { command, .. } => {
+                state.edits += 1;
+
+                if matches!(command, EditCommand::NextField { .. }) {
+                    state.tabs += 1;
+                }
+
+                Update::with_message(self.id)
+            }
             Event::KeyboardInput(key) => {
                 if key.state == ElementState::Pressed
                     && key.logical_key == Key::Named(NamedKey::Tab)
@@ -329,6 +341,54 @@ fn containers_traverse_tab_skip_unfocusable_children_and_forward_consumed_tab() 
         assert!(parent.handle_event(Event::Focused(false)).needs_redraw);
         assert!(focused(&controls).is_empty());
         assert!(!parent.handle_event(Event::Focused(false)).needs_redraw);
+    }
+}
+
+#[test]
+fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting() {
+    for kind in KINDS {
+        let controls = array::from_fn(Control::new);
+        controls[1].state.borrow_mut().focusable = false;
+        let mut parent = container(kind, &controls);
+
+        // The selector's direction owns traversal, regardless of the raw key's
+        // modifiers. Custom native bindings need not use the physical Tab key.
+        parent.handle_event(Event::ModifiersChanged(ModifiersState::SHIFT));
+
+        for next in [0, 2, 3, 0] {
+            parent.handle_event(Event::Edit {
+                command: EditCommand::NextField { backwards: false },
+                repeat: false,
+            });
+            assert_eq!(focused(&controls), [next]);
+        }
+
+        parent.handle_event(Event::Edit {
+            command: EditCommand::NextField { backwards: true },
+            repeat: false,
+        });
+        assert_eq!(focused(&controls), [3]);
+
+        let update = parent.handle_event(Event::Edit {
+            command: EditCommand::Copy,
+            repeat: false,
+        });
+        assert_eq!(update.message, Some(3));
+        assert_eq!(
+            controls
+                .iter()
+                .map(|control| control.state.borrow().edits)
+                .collect::<Vec<_>>(),
+            [0, 0, 0, 1]
+        );
+
+        controls[3].state.borrow_mut().accept_tab = true;
+        parent.handle_event(Event::Edit {
+            command: EditCommand::NextField { backwards: false },
+            repeat: false,
+        });
+        assert_eq!(focused(&controls), [3]);
+        assert_eq!(controls[3].state.borrow().tabs, 1);
     }
 }
 

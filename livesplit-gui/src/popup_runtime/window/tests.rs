@@ -10,7 +10,7 @@
 use crate::{
     platform::popup::{PopupRole as Role, x11_popup_role},
     popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
-    text_input::TextInputContextMenuState,
+    text_input::{EditCommand, TextInputContextMenuState},
     theme::{Appearance, LiveAppearance},
     widgets::{DropdownStyle, PopupMenuInitialSelection},
 };
@@ -72,6 +72,27 @@ const FIXTURES: &[Fixture] = &[
     Fixture::ColorPicker,
     Fixture::Tooltip,
 ];
+
+#[test]
+fn non_editing_popups_do_not_apply_or_bubble_native_text_commands() {
+    for fixture in [
+        Fixture::Dropdown,
+        Fixture::Menu,
+        Fixture::Submenu,
+        Fixture::ContextMenu,
+        Fixture::Tooltip,
+    ] {
+        let mut popup = fixture.make();
+        assert!(!popup.ime_allowed());
+
+        for command in [EditCommand::Undo, EditCommand::Copy, EditCommand::Cancel] {
+            assert_eq!(
+                effects(popup.handle_edit_command(command, false)),
+                NO_EFFECT
+            );
+        }
+    }
+}
 
 impl Fixture {
     fn make(self) -> PopupWindow {

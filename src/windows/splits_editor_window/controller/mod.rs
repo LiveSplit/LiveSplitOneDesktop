@@ -770,6 +770,7 @@ impl WindowWidget for SplitsEditorWindow {
             Event::PopupResult(_)
                 | Event::MouseInput { .. }
                 | Event::KeyboardInput(_)
+                | Event::Edit { .. }
                 | Event::Ime(_)
                 | Event::Focused(_)
         );

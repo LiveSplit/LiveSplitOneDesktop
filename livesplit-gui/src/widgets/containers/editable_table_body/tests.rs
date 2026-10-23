@@ -65,6 +65,7 @@ impl TableBodyInteraction<usize> for Interaction {
     }
 }
 
+#[track_caller]
 fn row(count: usize) -> EditableTableRow<usize> {
     let mut widget = Row::new();
     let mut cells = Vec::new();
@@ -77,6 +78,32 @@ fn row(count: usize) -> EditableTableRow<usize> {
 
     EditableTableRow::new(SlotHandle::new(widget), cells)
         .expect("the row fixture supplies at least one cell")
+}
+
+#[test]
+fn interpreted_vertical_navigation_selects_the_row_and_preserves_the_column() {
+    let mut body =
+        EditableTableBody::new(ROW_HEIGHT, [row(3), row(1), row(2)], Interaction::default());
+    assert!(body.cell_handles[0][2].focus_first());
+
+    for (movement, row) in [
+        (Movement::DownOrEnd, 1),
+        (Movement::DownOrEnd, 2),
+        (Movement::UpOrStart, 1),
+    ] {
+        assert_eq!(
+            body.handle_event(Event::Edit {
+                command: EditCommand::Move {
+                    movement,
+                    extend: false
+                },
+                repeat: false,
+            })
+            .message,
+            Some(row)
+        );
+        assert_eq!(body.focused_cell(), Some((row, 0)));
+    }
 }
 
 #[test]

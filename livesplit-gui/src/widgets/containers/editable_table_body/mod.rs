@@ -9,6 +9,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Point, Rect},
+    text_input::{EditCommand, Movement},
     widgets::{Column, Event, Measure, Slot, SlotHandle, Update, Widget},
     winit::{
         cursor::CursorIcon,
@@ -235,25 +236,38 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
             _ => {}
         }
 
-        if let Event::KeyboardInput(key_event) = &event
-            && key_event.state == ElementState::Pressed
-        {
-            let move_up = matches!(
-                key_event.logical_key.as_ref(),
-                Key::Named(NamedKey::ArrowUp)
-            );
-            let move_down = matches!(
-                key_event.logical_key.as_ref(),
-                Key::Named(NamedKey::ArrowDown)
-            );
-
-            if move_up || move_down {
-                if let Some(target_row_index) = self.move_focus_vertical(move_up) {
-                    return Update::redraw_with(self.interaction.select_row(target_row_index));
+        let vertical = match &event {
+            Event::KeyboardInput(key) if key.state == ElementState::Pressed => {
+                match key.logical_key.as_ref() {
+                    Key::Named(NamedKey::ArrowUp) => Some(true),
+                    Key::Named(NamedKey::ArrowDown) => Some(false),
+                    _ => None,
                 }
-
-                return Update::none();
             }
+            Event::Edit {
+                command:
+                    EditCommand::Move {
+                        movement: Movement::Up | Movement::UpOrStart,
+                        ..
+                    },
+                ..
+            } => Some(true),
+            Event::Edit {
+                command:
+                    EditCommand::Move {
+                        movement: Movement::Down | Movement::DownOrEnd,
+                        ..
+                    },
+                ..
+            } => Some(false),
+            _ => None,
+        };
+
+        if let Some(up) = vertical {
+            return match self.move_focus_vertical(up) {
+                Some(row) => Update::redraw_with(self.interaction.select_row(row)),
+                None => Update::none(),
+            };
         }
 
         self.root.handle_event(event)

@@ -29,7 +29,9 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupResult, PopupValue, WindowPresentation,
+    accesskit::{Action, ActionRequest, TreeId},
     skia_safe::{EncodedImageFormat, FontMgr, Rect, surfaces},
+    text_input::EditCommand,
     theme::{self, Appearance, AppearanceHandle},
     widgets::{Event, TextInputChrome, TextInputHandle, ToggleHandle, Update, Widget},
     winit::{
@@ -53,6 +55,56 @@ mod variable_appearance_tests;
 #[track_caller]
 fn window() -> SplitsEditorWindow {
     window_with_language(&LiveLanguage::new(Lang::English))
+}
+
+#[test]
+fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
+    let mut window = window();
+    const GAME: &str = "fixture-game";
+    window
+        .metadata
+        .game_name
+        .with_field_mut(|field| field.input.set_text_and_reset_history(GAME.into()));
+    window.apply_non_action_update(Update::none());
+    let (tree, paths) = window
+        .accessibility_tree("fixture", &FontContext::new(FontMgr::new()), 800.0, 700.0)
+        .expect("the real editor lays out without a native window")
+        .into_parts();
+    let (id, _) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.value() == Some(GAME))
+        .expect("the game input is exposed to accessibility");
+    WindowWidget::handle_accessibility_action(
+        &mut window,
+        &paths[id],
+        &ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node: *id,
+            data: None,
+        },
+    );
+
+    for command in [EditCommand::SelectAll, EditCommand::DeleteSelection] {
+        WindowWidget::handle_event(
+            &mut window,
+            Event::Edit {
+                command,
+                repeat: false,
+            },
+        );
+    }
+
+    assert_eq!(window.editor.run().game_name(), "");
+    WindowWidget::handle_event(
+        &mut window,
+        Event::Edit {
+            command: EditCommand::Undo,
+            repeat: false,
+        },
+    );
+    assert_eq!(window.editor.run().game_name(), GAME);
 }
 
 #[test]

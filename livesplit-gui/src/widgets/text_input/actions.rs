@@ -157,6 +157,7 @@ impl<T: TextInputChrome> TextInput<T> {
             Event::Focused(false) => state.cancel(),
             Event::MouseInput { .. }
             | Event::KeyboardInput(_)
+            | Event::Edit { .. }
             | Event::ContextMenu { .. }
             | Event::Ime(_) => state.help.handle_event(Event::CursorLeft),
             _ => state.help.handle_event(event),

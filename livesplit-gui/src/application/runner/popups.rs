@@ -187,7 +187,10 @@ impl<A: Application> Runner<A> {
             .sync_cursor_icon(popup.popup.cursor_icon());
     }
 
-    fn topmost_focusable_popup_descendant(&self, owner_window_id: WindowId) -> Option<WindowId> {
+    pub(crate) fn topmost_focusable_popup_descendant(
+        &self,
+        owner_window_id: WindowId,
+    ) -> Option<WindowId> {
         self.popups
             .input_target(owner_window_id, |popup| popup.popup.wants_focus())
     }

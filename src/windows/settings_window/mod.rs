@@ -318,6 +318,7 @@ impl SettingsWindow {
             event,
             Event::PopupResult(_)
                 | Event::KeyboardInput(_)
+                | Event::Edit { .. }
                 | Event::Ime(_)
                 | Event::MouseInput { .. }
                 | Event::MouseWheel { .. }

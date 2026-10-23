@@ -9,11 +9,10 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
     text_input::{
-        TextInput as TextInputModel, TextInputContextMenuAction, TextInputStyle,
-        TextInputSuggestion,
+        EditCommand, TextInput as TextInputModel, TextInputContextMenuAction, TextInputStyle,
+        TextInputSuggestion, controller_without_clipboard,
     },
-    theme,
-    theme::{FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
+    theme::{self, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
     widgets::{Event, RenderState, text_input::*},
 };
 use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
@@ -24,6 +23,42 @@ use winit::{cursor::CursorIcon, keyboard::NamedKey};
 struct Chrome;
 
 struct SuggestionChrome;
+
+#[test]
+fn interpreted_edits_keep_undo_preedit_and_unfocused_fields_local() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "original".into(), false);
+    let mut input = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    let edit = |command| Event::Edit {
+        command,
+        repeat: false,
+    };
+
+    // A broadcast or stale root event must not mutate an unfocused field.
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::SelectAll));
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::DeleteSelection));
+    assert_eq!(model.text(), "original");
+
+    assert!(Widget::<()>::focus_first(&mut input));
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::SelectAll));
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::DeleteSelection));
+    assert_eq!(model.text(), "");
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::Undo));
+    assert_eq!(model.text(), "original");
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::Redo));
+    assert_eq!(model.text(), "");
+
+    model.with_field_mut(|field| field.input.set_preedit("한".into(), Some((0, 3))));
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::Cancel));
+    model.with_field_mut(|field| assert!(!field.input.has_active_preedit()));
+    assert!(Widget::<()>::has_focus(&input));
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::Cancel));
+    assert!(!Widget::<()>::has_focus(&input));
+}
 
 #[test]
 fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {

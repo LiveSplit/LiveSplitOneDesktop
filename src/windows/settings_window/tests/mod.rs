@@ -4,11 +4,16 @@
 //! persistence. Desktop event delivery has a separate ignored fixture.
 
 mod automatic_language;
-use crate::{localization, the_run::TheRunSettings, windows::settings_window::*};
+use crate::{
+    localization::{self, Label},
+    the_run::TheRunSettings,
+    windows::settings_window::*,
+};
 use livesplit_gui::{
     PopupCommandQueue,
-    accesskit::{self, Role, Toggled, TreeId},
+    accesskit::{self, Action, ActionRequest, Role, Toggled, TreeId},
     skia_safe::FontMgr,
+    text_input::EditCommand,
     theme::{Appearance, LiveAppearance},
 };
 
@@ -158,6 +163,75 @@ fn window(accelerated: bool) -> SettingsWindow {
         None,
         &PopupCommandQueue::new().producer(),
     )
+}
+
+#[test]
+fn interpreted_credential_edits_refresh_dependent_controls_without_another_event() {
+    let key = "00000000-0000-0000-0000-000000000000";
+    let mut window = window(true).with_the_run_settings(TheRunSettings {
+        upload_key: key.into(),
+        live_tracking: true,
+        stats_uploading: true,
+    });
+    let fonts = FontContext::new(FontMgr::new());
+    let (tree, paths) = window
+        .accessibility_tree("fixture", &fonts, 520.0, 2000.0)
+        .unwrap()
+        .into_parts();
+    let (id, _) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::PasswordInput)
+        .unwrap();
+    WindowWidget::handle_accessibility_action(
+        &mut window,
+        &paths[id],
+        &ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node: *id,
+            data: None,
+        },
+    );
+
+    for command in [EditCommand::SelectAll, EditCommand::DeleteSelection] {
+        WindowWidget::handle_event(
+            &mut window,
+            Event::Edit {
+                command,
+                repeat: false,
+            },
+        );
+    }
+
+    assert_eq!(window.the_run.key.text(), "");
+    let (tree, _) = window
+        .accessibility_tree("fixture", &fonts, 520.0, 2000.0)
+        .unwrap()
+        .into_parts();
+    let label = localization::resolve(Label::TheRunGgLiveTracking, window.effective_language());
+    assert!(
+        tree.nodes
+            .iter()
+            .all(|(_, node)| node.label() != Some(label))
+    );
+    WindowWidget::handle_event(
+        &mut window,
+        Event::Edit {
+            command: EditCommand::Undo,
+            repeat: false,
+        },
+    );
+    assert_eq!(window.the_run.key.text(), key);
+    let (tree, _) = window
+        .accessibility_tree("fixture", &fonts, 520.0, 2000.0)
+        .unwrap()
+        .into_parts();
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some(label))
+    );
 }
 
 #[test]

@@ -11,7 +11,10 @@ use crate::{
         GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
-    platform::preferences::{Monitor as PreferencesMonitor, WindowObserver},
+    platform::{
+        input::KeyInterpretation,
+        preferences::{Monitor as PreferencesMonitor, WindowObserver},
+    },
     rendering::{Presenter, RenderContext},
 };
 use skia_safe::{Canvas, Color, Point};
@@ -62,6 +65,7 @@ pub(crate) struct WindowState {
     current_cursor_icon: CursorIcon,
     pub(crate) current_cursor_position: Option<Point>,
     pub(crate) modifiers: ModifiersState,
+    pub(crate) key_interpretation: KeyInterpretation,
     ime: ime::State,
 }
 
@@ -105,6 +109,7 @@ impl WindowState {
             current_cursor_icon: CursorIcon::Default,
             current_cursor_position: None,
             modifiers: ModifiersState::empty(),
+            key_interpretation: KeyInterpretation::default(),
             ime: ime::State::default(),
         };
 

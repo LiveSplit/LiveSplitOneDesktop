@@ -270,7 +270,7 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    fn blocked_dialog_target(&self, key: WindowKey) -> Option<Rc<dyn Window>> {
+    pub(crate) fn blocked_dialog_target(&self, key: WindowKey) -> Option<Rc<dyn Window>> {
         let blocker = self.deepest_modal_blocker(key)?;
         self.windows
             .get(&blocker)

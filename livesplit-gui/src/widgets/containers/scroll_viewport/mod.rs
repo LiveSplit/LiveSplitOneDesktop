@@ -11,6 +11,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    text_input::EditCommand,
     widgets::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
         containers::{geometry::rect_contains, wheel_gesture::WheelGesture},
@@ -431,6 +432,10 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             {
                 self.handle_child_event(event, true)
             }
+            Event::Edit {
+                command: EditCommand::NextField { .. },
+                ..
+            } => self.handle_child_event(event, true),
             _ => self.handle_child_event(event, false),
         }
     }

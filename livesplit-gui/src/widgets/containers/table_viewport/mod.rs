@@ -244,7 +244,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 // cell visible" path that Tab already uses.
                 self.handle_focused_event(event)
             }
-            Event::ContextMenu { .. } => self.handle_focused_event(event),
+            Event::Edit { .. } | Event::ContextMenu { .. } => self.handle_focused_event(event),
             _ => {
                 if matches!(event, Event::Focused(false)) {
                     self.wheel_gesture.clear();

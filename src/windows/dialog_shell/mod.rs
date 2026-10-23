@@ -13,6 +13,7 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     dialog_key_action,
     skia_safe::{Canvas, Rect},
+    text_input::EditCommand,
     widgets::{DialogScaffold, Event, RenderState, Update, Widget},
     winit::{
         cursor::CursorIcon,
@@ -167,6 +168,32 @@ impl<C: DialogContent> DialogWindow<C> {
         }
 
         match &event {
+            Event::Edit {
+                command: EditCommand::InsertNewline | EditCommand::Cancel,
+                ..
+            } => {
+                if self.activation.suppressed(&mut now) {
+                    return Update::none();
+                }
+
+                // Native selectors describe the interpreted intention, including
+                // custom key bindings. Do not classify the original key again.
+                let command = if matches!(
+                    event,
+                    Event::Edit {
+                        command: EditCommand::Cancel,
+                        ..
+                    }
+                ) {
+                    self.content.cancel_command(self.key)
+                } else {
+                    self.content.default_command(self.key)
+                };
+
+                if let Some(command) = command {
+                    return Update::redraw_with(command);
+                }
+            }
             Event::KeyboardInput(key_event) if key_event.state == ElementState::Pressed => {
                 let action = key_action(
                     key_event.logical_key.as_ref(),

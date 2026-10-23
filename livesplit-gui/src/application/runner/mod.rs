@@ -13,7 +13,8 @@ use crate::{
     },
     diagnostics,
     platform::{
-        application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
+        application::Session as NativeApplication, input,
+        preferences::Monitor as PreferencesMonitor,
     },
     rendering::RenderContext,
     text_input::TextInputContextMenuLabelsHandle,
@@ -23,7 +24,9 @@ use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use skia_safe::{FontMgr, FontStyle};
 use std::{error::Error, io, sync::Arc, time::Instant};
 use winit::{
-    application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop,
+    application::{ApplicationHandler, macos::ApplicationHandlerExtMacOS},
+    event::WindowEvent,
+    event_loop::ActiveEventLoop,
     window::WindowId,
 };
 
@@ -38,6 +41,7 @@ mod popup_lifecycle;
 mod popups;
 mod scheduling;
 mod surface_storage;
+mod text_commands;
 mod window_removal;
 mod windows;
 
@@ -162,6 +166,10 @@ impl<A: Application> Runner<A> {
 }
 
 impl<A: Application + 'static> ApplicationHandler for Runner<A> {
+    fn macos_handler(&mut self) -> Option<&mut dyn ApplicationHandlerExtMacOS> {
+        input::native_handler(self)
+    }
+
     fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.refresh_preferences(true);
         self.app.on_system_theme_changed(event_loop.system_theme());
@@ -213,6 +221,22 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        if let WindowEvent::KeyboardInput {
+            event,
+            is_synthetic,
+            ..
+        } = &event
+        {
+            match self.dispatch_interpreted_key(event_loop, window_id, event, *is_synthetic) {
+                Ok(true) => return,
+                Ok(false) => {}
+                Err(error) => {
+                    self.handle_error(event_loop, error);
+                    return;
+                }
+            }
+        }
+
         if matches!(event, WindowEvent::Focused(true)) {
             self.refresh_preferences(true);
         }

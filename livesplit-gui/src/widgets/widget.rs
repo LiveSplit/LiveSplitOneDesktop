@@ -6,7 +6,7 @@
 
 use crate::{
     AccessibilityBuilder, ClickSettings, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    widgets::Measure,
+    text_input::EditCommand, widgets::Measure,
 };
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Point, Rect};
@@ -55,6 +55,12 @@ pub enum Event<'a> {
         phase: TouchPhase,
     },
     KeyboardInput(&'a KeyEvent),
+    /// An interpreted editing intention, delivered only along the focused path.
+    /// Its originating key must not also be dispatched as raw keyboard input.
+    Edit {
+        command: EditCommand,
+        repeat: bool,
+    },
     /// Platform-recognized keyboard request for the focused control's context
     /// menu. The native owner is explicit so opening never waits for mouse motion
     /// or a later frame. Containers route this only along their focused branch.

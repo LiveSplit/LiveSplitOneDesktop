@@ -14,7 +14,7 @@ use crate::{
         input_model::{ColorInputFields, ColorPickerMode},
     },
     text_input::{
-        TextInputColors, TextInputContextMenuAction, TextInputContextMenuState,
+        EditCommand, TextInputColors, TextInputContextMenuAction, TextInputContextMenuState,
         TextInputController, TextInputLayout, TextInputProps, TextInputSingleLineAlign,
         TextInputStyle, draw_text_input,
     },
@@ -151,6 +151,11 @@ impl ColorPickerInputs {
     pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> bool {
         self.controller
             .handle_keyboard_input(self.fields.fields_mut(), &self.layouts, event)
+    }
+
+    pub(crate) fn handle_edit_command(&mut self, command: EditCommand) -> bool {
+        self.controller
+            .apply_edit_command(self.fields.fields_mut(), &self.layouts, command)
     }
 
     /// An IME composition gets the first Escape before popup dismissal. Ordinary

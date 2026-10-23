@@ -6,6 +6,7 @@
 
 use crate::{
     ClickSettings, PopupValue,
+    text_input::EditCommand,
     widgets::{
         Event, Update,
         text_input::{TextInput, TextInputChrome},
@@ -101,23 +102,16 @@ impl<T: TextInputChrome> TextInput<T> {
                 ControlFlow::Break(update) => return update,
                 ControlFlow::Continue(changed) => Update::redraw_if(changed),
             },
+            Event::Edit { command, repeat } => {
+                Update::redraw_if(self.handle_field_edit(command, repeat))
+            }
             Event::Ime(event) => {
                 let changed = self.model.with_field_mut(|field| {
                     self.controller
                         .handle_ime_event(slice::from_mut(field), event)
                 });
 
-                if changed {
-                    self.sync_dismissed_inline_suggestion();
-                }
-
-                let popup_changed = if changed {
-                    self.close_suggestion_menu()
-                } else {
-                    false
-                };
-
-                Update::redraw_if(changed || popup_changed)
+                Update::redraw_if(self.finish_field_edit(changed))
             }
             Event::Frame { .. } => Update::none(),
         };
@@ -250,16 +244,39 @@ impl<T: TextInputChrome> TextInput<T> {
                 .handle_keyboard_input(slice::from_mut(field), &self.layouts, event)
         });
 
-        if changed {
-            self.sync_dismissed_inline_suggestion();
+        ControlFlow::Continue(self.finish_field_edit(changed))
+    }
+
+    /// Native interpretation shares editing effects with raw input, but never
+    /// reclassifies the original key. In particular, a remapped Tab still gets
+    /// suggestion completion before the enclosing container traverses focus.
+    fn handle_field_edit(&mut self, command: EditCommand, repeat: bool) -> bool {
+        if command == EditCommand::Cancel && !repeat && self.dismiss_current_inline_suggestion() {
+            return true;
         }
 
-        let popup_changed = if changed {
-            self.close_suggestion_menu()
-        } else {
-            false
-        };
+        if matches!(command, EditCommand::NextField { .. }) {
+            return !repeat && self.autocomplete_current_input();
+        }
 
-        ControlFlow::Continue(changed || popup_changed)
+        let changed = self.model.with_field_mut(|field| {
+            self.controller
+                .apply_edit_command(slice::from_mut(field), &self.layouts, command)
+        });
+
+        self.finish_field_edit(changed)
+    }
+
+    /// Keyboard, interpreted and IME edits invalidate the same suggestion state.
+    /// Call after releasing the field borrow: closing a popup can publish effects
+    /// to its originating queue. A changed edit already requires a redraw even
+    /// when closing its suggestion menu has no further visible effect.
+    fn finish_field_edit(&mut self, changed: bool) -> bool {
+        if changed {
+            self.sync_dismissed_inline_suggestion();
+            self.close_suggestion_menu();
+        }
+
+        changed
     }
 }

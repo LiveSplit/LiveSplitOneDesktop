@@ -9,6 +9,7 @@
 
 use crate::{
     AccessibilityBuilder, FrameRequest, ImeCursorArea,
+    text_input::EditCommand,
     widgets::{Event, Update, Widget, merge_updates},
 };
 use accesskit::{Action, ActionRequest, NodeId};
@@ -58,7 +59,11 @@ impl ChildEventRouter {
                     self.modifiers.contains(ModifiersState::SHIFT),
                 )
             }
-            Event::KeyboardInput(_) | Event::ContextMenu { .. } => {
+            Event::Edit {
+                command: EditCommand::NextField { backwards },
+                ..
+            } => handle_tab_key(children, event.clone(), *backwards),
+            Event::KeyboardInput(_) | Event::Edit { .. } | Event::ContextMenu { .. } => {
                 dispatch_keyboard_to_focused_child(children, event)
             }
             Event::MouseInput { state, button, .. } => {

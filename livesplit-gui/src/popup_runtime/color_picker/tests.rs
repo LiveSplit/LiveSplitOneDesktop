@@ -19,7 +19,7 @@ use crate::{
         content::PopupContent,
         text_input_context_menu::TextInputContextMenuPopup,
     },
-    text_input::{TextInputContextMenuAction, TextInputContextMenuState},
+    text_input::{EditCommand, TextInputContextMenuAction, TextInputContextMenuState},
     theme::{Appearance, FONT_SIZE_BODY},
     widgets::{
         ColorPickerPopupRequest, PopupMenuInitialSelection, TextInputContextMenuPopupRequest,
@@ -61,6 +61,39 @@ fn key(named: NamedKey) -> KeyEvent {
         key_without_modifiers: Key::Named(named),
         text_with_all_modifiers: None,
     }
+}
+
+#[cfg_attr(
+    not(target_os = "windows"),
+    ignore = "requires a native clipboard service; run in a desktop session"
+)]
+#[test]
+fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
+    let (mut picker, queue) = picker();
+    picker.handle_keyboard_input(&key(NamedKey::Tab));
+    assert!(picker.ime_allowed());
+    let original = picker.current_color();
+
+    PopupContent::handle_edit_command(&mut picker, EditCommand::SelectAll, false);
+    picker.handle_ime(Ime::Commit("00ff00".into()));
+    let green = picker.current_color();
+    assert_ne!(green, original);
+    let update = PopupContent::handle_edit_command(&mut picker, EditCommand::Undo, false);
+    assert_eq!(picker.current_color(), original);
+    assert!(update.redraw_owner && update.result.is_some());
+    PopupContent::handle_edit_command(&mut picker, EditCommand::Redo, false);
+    assert_eq!(picker.current_color(), green);
+
+    picker.handle_ime(Ime::Preedit("한".into(), Some((0, 3))));
+    let update = PopupContent::handle_edit_command(&mut picker, EditCommand::Cancel, false);
+    assert_eq!(update.close, PopupClose::None);
+    assert!(picker.ime_allowed());
+    assert_eq!(picker.current_color(), green);
+    assert_eq!(
+        PopupContent::handle_edit_command(&mut picker, EditCommand::Cancel, false).close,
+        PopupClose::Subtree
+    );
+    assert!(queue.drain().is_empty());
 }
 
 // The pinned Windows clipboard constructor creates an inert wrapper. Other
