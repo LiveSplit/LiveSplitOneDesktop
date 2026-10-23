@@ -1,7 +1,23 @@
+//! Dutch labels for application-owned UI text.
+//! Locale selection and user-provided content stay with callers.
+
 use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::MenuFile => "Archief",
+        Label::MenuWindow => "Venster",
+        Label::MenuAbout => "Over {app}",
+        Label::MenuSettings => "Instellingen…",
+        Label::MenuQuit => "Stop {app}",
+        Label::MenuHide => "Verberg {app}",
+        Label::MenuHideOthers => "Verberg andere",
+        Label::MenuShowAll => "Toon alles",
+        Label::MenuServices => "Voorzieningen",
+        Label::MenuMinimize => "Minimaliseer",
+        Label::MenuZoom => "Zoom",
+        Label::MenuBringAllToFront => "Alles naar voren",
+
         Label::TheRunGgUploadKeyDescription => {
             "Met je uploadsleutel kan LiveSplit One rungegevens naar je therun.gg-account sturen. Gebruik de link naast dit veld om je sleutel op te halen."
         }

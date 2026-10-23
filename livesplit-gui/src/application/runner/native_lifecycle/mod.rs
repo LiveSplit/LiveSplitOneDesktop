@@ -68,10 +68,12 @@ impl<A: Application> Runner<A> {
             return Ok(false);
         }
 
-        if requests
-            .iter()
-            .any(|request| matches!(request, Request::Quit | Request::OpenFiles(_)))
-        {
+        if requests.iter().any(|request| {
+            matches!(
+                request,
+                Request::Quit | Request::OpenFiles(_) | Request::Menu(_)
+            )
+        }) {
             // A native request may replace content or open a confirmation. Use
             // the normal close protocol first; a pending popup opening must not
             // capture focus back from the new workflow.
@@ -88,6 +90,7 @@ impl<A: Application> Runner<A> {
                     .request(|| self.app.on_quit_requested(QuitReason::Application)),
                 Request::OpenFiles(paths) => self.app.on_open_files(paths),
                 Request::Reopen => reopen = true,
+                Request::Menu(command) => self.app.on_menu_command(command),
             }
         }
         Ok(reopen)

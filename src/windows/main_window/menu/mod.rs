@@ -45,7 +45,9 @@ fn file_action_update(result: FileActionResult) -> Update<MainWindowCommand> {
 }
 
 impl MainWindow {
-    fn menu_state(&self) -> State {
+    /// Copy owned menu metadata under one timer read lock. Release the lock
+    /// before localization, native menu construction or command effects.
+    pub fn menu_state(&self) -> State {
         let timer = self
             .timer
             .read()
@@ -61,6 +63,27 @@ impl MainWindow {
             splits_modified: timer.run().has_been_modified(),
             layout_modified: self.shared_layout.is_modified(),
         }
+    }
+
+    /// Check a native menu cache without cloning names or scanning segments.
+    /// The read lock ends before any localization, native calls or workflows.
+    pub fn menu_state_matches(&self, state: &State) -> bool {
+        let timer = self
+            .timer
+            .read()
+            .expect("timer lock should not be poisoned");
+        state.current_phase == timer.current_phase()
+            && state.current_split_index == timer.current_split_index()
+            && state.segment_count == timer.run().len()
+            && state.current_comparison == timer.current_comparison()
+            && state
+                .comparisons
+                .iter()
+                .map(String::as_str)
+                .eq(timer.run().comparisons())
+            && state.current_timing_method == timer.current_timing_method()
+            && state.splits_modified == timer.run().has_been_modified()
+            && state.layout_modified == self.shared_layout.is_modified()
     }
 
     pub fn apply_popup_result(

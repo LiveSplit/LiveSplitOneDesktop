@@ -51,7 +51,8 @@ pub struct Description<'a> {
     pub disabled_reason: Option<&'static str>,
 }
 
-/// Snapshot captured only for menu opening or resolving a comparison selection.
+/// Snapshot captured for menu opening, changed native publications or comparison
+/// selection. Unchanged cache checks borrow live state without copying names.
 /// Owned names release the timer read lock before localization or popup effects.
 pub struct State {
     pub current_phase: TimerPhase,

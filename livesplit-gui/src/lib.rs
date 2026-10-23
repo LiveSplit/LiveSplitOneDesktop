@@ -19,6 +19,7 @@ pub use frame::FrameRequest;
 mod icon_model;
 pub mod icons;
 mod list_navigation;
+pub mod menu_bar;
 mod platform;
 mod popup_result;
 mod popup_runtime;

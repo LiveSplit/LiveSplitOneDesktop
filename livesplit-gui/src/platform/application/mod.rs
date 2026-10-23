@@ -5,10 +5,13 @@
 //! wake the originating loop; only the runner invokes application callbacks.
 //! Replies must follow window teardown, and shutdown detaches native callbacks.
 
+use crate::menu_bar;
 use std::{collections::VecDeque, path::PathBuf};
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(target_os = "macos", test))]
+mod menu_tracking;
 #[cfg(not(target_os = "macos"))]
 mod portable;
 #[cfg(any(target_os = "macos", test))]
@@ -28,6 +31,7 @@ pub enum Request {
     Quit,
     OpenFiles(Vec<PathBuf>),
     Reopen,
+    Menu(menu_bar::Command),
 }
 
 /// An owned delivery batch; draining transfers paths without cloning them.

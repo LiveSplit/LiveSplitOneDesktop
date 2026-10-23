@@ -1,7 +1,23 @@
+//! Italian labels for application-owned UI text.
+//! Locale selection and user-provided content stay with callers.
+
 use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::MenuFile => "File",
+        Label::MenuWindow => "Finestra",
+        Label::MenuAbout => "Informazioni su {app}",
+        Label::MenuSettings => "Impostazioni…",
+        Label::MenuQuit => "Esci da {app}",
+        Label::MenuHide => "Nascondi {app}",
+        Label::MenuHideOthers => "Nascondi altre",
+        Label::MenuShowAll => "Mostra tutte",
+        Label::MenuServices => "Servizi",
+        Label::MenuMinimize => "Contrai",
+        Label::MenuZoom => "Ridimensiona",
+        Label::MenuBringAllToFront => "Porta tutto in primo piano",
+
         Label::TheRunGgUploadKeyDescription => {
             "La chiave di upload consente a LiveSplit One di inviare i dati delle run al tuo account therun.gg. Usa il collegamento accanto a questo campo per ottenere la chiave."
         }

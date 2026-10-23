@@ -15,6 +15,7 @@ mod window_content;
 use crate::{
     FontContext, GuiResult,
     background::BackgroundRuntime,
+    menu_bar,
     platform::{
         application::Session as NativeApplication,
         pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
@@ -232,6 +233,17 @@ pub trait Application {
     /// lifecycle work must not introduce periodic wakes or idle frame requests.
     fn on_lifecycle_work(&mut self) {}
 
+    /// Lend a cached native menu publication. Called only on supporting
+    /// backends, before startup and at ordinary UI boundaries. An unchanged
+    /// publication must avoid allocations and retain its revision.
+    fn menu_bar(&mut self) -> Option<&menu_bar::Definition> {
+        None
+    }
+
+    /// Deliver outside native/content borrows. Reject stale identities and
+    /// revalidate availability against current application state before acting.
+    fn on_menu_command(&mut self, _command: menu_bar::Command) {}
+
     fn on_window_closed(&mut self, key: WindowKey);
 
     fn on_system_theme_changed(&mut self, theme: Option<Theme>);
@@ -263,7 +275,10 @@ pub fn run_application<A: Application + 'static>(
     // application-owned producers/content are released before the consumer.
     let popup_commands = popups;
     let mut app = app;
-    let event_loop = EventLoop::builder().build()?;
+    let mut builder = EventLoop::builder();
+    let custom_menu = NativeApplication::supports_menu_bar() && app.menu_bar().is_some();
+    NativeApplication::configure_event_loop(&mut builder, custom_menu);
+    let event_loop = builder.build()?;
     event_loop.set_control_flow(ControlFlow::Wait);
 
     let event_loop_proxy = event_loop.create_proxy();
@@ -274,7 +289,10 @@ pub fn run_application<A: Application + 'static>(
     let wake = WakeHandle::new(event_loop_proxy);
     // Install after winit creates NSApplication, before entering its event loop.
     // Startup file deliveries can then wait in the instance-owned mailbox.
-    let native_application = NativeApplication::new(wake.clone())?;
+    let mut native_application = NativeApplication::new(wake.clone())?;
+    if custom_menu {
+        native_application.sync_menu(app.menu_bar());
+    }
     app.on_background_ready(background.executor(wake.clone()));
     app.on_wake_ready(wake.clone());
     let context = RenderContext::new(

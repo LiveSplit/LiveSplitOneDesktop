@@ -14,6 +14,7 @@ use crate::{
         window_state::{WindowStateOptions, sanitize_ime_cursor_area},
     },
     platform::{
+        application::Session as NativeApplication,
         input,
         window::{
             WindowOwner, apply_platform_window_attributes, center_owned_window,
@@ -206,6 +207,10 @@ impl<A: Application> Runner<A> {
             if let Some(window) = self.windows.get(&key) {
                 self.native_application.activate(window.window.as_ref());
             }
+        }
+
+        if NativeApplication::supports_menu_bar() {
+            self.native_application.sync_menu(self.app.menu_bar());
         }
 
         if self.windows.is_empty()

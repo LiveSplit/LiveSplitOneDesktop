@@ -1,7 +1,7 @@
 //! Windowless coverage of request ownership, termination replies and teardown.
 
 use crate::{
-    WakeHandle,
+    WakeHandle, menu_bar,
     platform::application::{Request, queue::Queue},
 };
 use std::{
@@ -116,4 +116,23 @@ fn producers_do_not_keep_the_session_alive_or_wake_a_later_session() {
     producer.reopen();
     producer.open_files(vec![PathBuf::from("late.lss")]);
     assert_eq!(wakes.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn menu_callbacks_preserve_item_identity_and_late_notifications_are_inert() {
+    let (queue, wakes) = queue();
+    let producer = Queue::producer(&queue);
+    let command = menu_bar::Command {
+        generation: 9,
+        index: 3,
+    };
+    producer.menu_command(command);
+    producer.wake();
+    assert_eq!(queue.take_requests(), [Request::Menu(command)]);
+    assert_eq!(wakes.load(Ordering::Relaxed), 2);
+    assert!(!queue.close());
+    producer.menu_command(command);
+    producer.wake();
+    assert!(queue.take_requests().is_empty());
+    assert_eq!(wakes.load(Ordering::Relaxed), 2);
 }

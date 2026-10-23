@@ -1,7 +1,23 @@
+//! German labels for application-owned UI text.
+//! Locale selection and user-provided content stay with callers.
+
 use crate::localization::Label;
 
 pub fn resolve(label: Label) -> &'static str {
     match label {
+        Label::MenuFile => "Ablage",
+        Label::MenuWindow => "Fenster",
+        Label::MenuAbout => "Über {app}",
+        Label::MenuSettings => "Einstellungen…",
+        Label::MenuQuit => "{app} beenden",
+        Label::MenuHide => "{app} ausblenden",
+        Label::MenuHideOthers => "Andere ausblenden",
+        Label::MenuShowAll => "Alle einblenden",
+        Label::MenuServices => "Dienste",
+        Label::MenuMinimize => "Im Dock ablegen",
+        Label::MenuZoom => "Zoomen",
+        Label::MenuBringAllToFront => "Alle nach vorne bringen",
+
         Label::TheRunGgUploadKeyDescription => {
             "Dein Upload-Schlüssel erlaubt LiveSplit One, Run-Daten an dein therun.gg-Konto zu senden. Über den Link neben diesem Feld erhältst du deinen Schlüssel."
         }

@@ -1,0 +1,215 @@
+//! Localized native menu publications from the shared application command model.
+//!
+//! All fixed command slots retain their order across phases and languages; only
+//! the trailing comparison list changes identity. Native selectors and modifier
+//! masks belong to the platform. Edit/Close actions need focused-content policy
+//! and are deliberately not represented as timer commands here.
+
+use crate::{
+    app::menu_bar::admits,
+    application_menu::{Command, Description, FileOperation, FileTarget, State},
+    localization::{Label, resolve},
+};
+use livesplit_core::{Lang, TimerPhase, TimingMethod};
+use livesplit_gui::menu_bar::{
+    Command as Selection, Definition, Group, Item, Role, Shortcut, SystemAction,
+};
+
+// Product identity is not translated; templates determine its grammatical place.
+const APPLICATION_NAME: &str = "LiveSplit One";
+
+/// Describe a stable command slot against current state, including Start/Split.
+pub fn description(state: &State, command: Command, lang: Lang) -> Option<Description<'_>> {
+    // One stable slot covers Start/Split. Both commands use split_or_start;
+    // choose current presentation/availability without changing its identity.
+    let command = if command == Command::StartTimer && state.current_phase != TimerPhase::NotRunning
+    {
+        Command::Split
+    } else {
+        command
+    };
+    state.describe(command, lang)
+}
+
+struct Builder<'a> {
+    state: &'a State,
+    lang: Lang,
+    permitted: bool,
+    generation: u64,
+    commands: Vec<Command>,
+}
+
+impl Builder<'_> {
+    fn action(&mut self, command: Command, shortcut: Option<Shortcut>) -> Item {
+        let metadata = description(self.state, command, self.lang)
+            .expect("native menu commands are enumerated from the supplied snapshot");
+        let selection = Selection {
+            generation: self.generation,
+            index: self.commands.len(),
+        };
+        self.commands.push(command);
+        Item::Command {
+            title: metadata.label.into(),
+            command: selection,
+            enabled: admits(command, self.permitted) && metadata.enabled,
+            selected: metadata.selected,
+            shortcut,
+        }
+    }
+
+    fn label(&self, label: Label) -> String {
+        resolve(label, self.lang).into()
+    }
+
+    fn named(&self, label: Label) -> String {
+        resolve(label, self.lang).replace("{app}", APPLICATION_NAME)
+    }
+
+    fn system(&self, label: Label, action: SystemAction) -> Item {
+        Item::System {
+            title: self.named(label),
+            action,
+        }
+    }
+
+    fn application(&mut self) -> Group {
+        let mut about = self.action(Command::About, None);
+        let mut settings = self.action(Command::Settings, primary(','));
+        if let Item::Command { title, .. } = &mut about {
+            *title = self.named(Label::MenuAbout);
+        }
+        if let Item::Command { title, .. } = &mut settings {
+            *title = self.label(Label::MenuSettings);
+        }
+        Group {
+            title: APPLICATION_NAME.into(),
+            role: Role::Commands,
+            items: vec![
+                about,
+                settings,
+                Item::Separator,
+                Item::Services(self.label(Label::MenuServices)),
+                self.system(Label::MenuHide, SystemAction::Hide),
+                self.system(Label::MenuHideOthers, SystemAction::HideOthers),
+                self.system(Label::MenuShowAll, SystemAction::ShowAll),
+                Item::Separator,
+                self.system(Label::MenuQuit, SystemAction::Quit),
+            ],
+        }
+    }
+
+    fn files(&mut self) -> Group {
+        let items = self
+            .state
+            .file_menus()
+            .into_iter()
+            .map(|file| {
+                let items = FileOperation::ORDER
+                    .into_iter()
+                    .map(|operation| {
+                        let shortcut = match (file.target, operation) {
+                            (FileTarget::Splits, FileOperation::Open) => primary('o'),
+                            (FileTarget::Splits, FileOperation::Save) => primary('s'),
+                            (FileTarget::Splits, FileOperation::SaveAs) => Some(Shortcut {
+                                key: 's',
+                                shifted: true,
+                            }),
+                            _ => None,
+                        };
+                        self.action(file.command(operation), shortcut)
+                    })
+                    .collect();
+                let title = self.label(match file.target {
+                    FileTarget::Splits => Label::Splits,
+                    FileTarget::Layout => Label::Layout,
+                });
+                Item::Submenu(Group {
+                    title,
+                    role: Role::Commands,
+                    items,
+                })
+            })
+            .collect();
+        Group {
+            title: self.label(Label::MenuFile),
+            role: Role::Commands,
+            items,
+        }
+    }
+
+    fn timer(&mut self) -> Group {
+        let mut items: Vec<_> = [
+            Command::StartTimer,
+            Command::Reset,
+            Command::UndoSplit,
+            Command::SkipSplit,
+            Command::TogglePause,
+            Command::UndoAllPauses,
+        ]
+        .into_iter()
+        .map(|command| self.action(command, None))
+        .collect();
+        items.push(Item::Separator);
+        for method in [TimingMethod::RealTime, TimingMethod::GameTime] {
+            items.push(self.action(Command::SetTimingMethod(method), None));
+        }
+        let comparisons = (0..self.state.comparisons.len())
+            .map(|index| self.action(Command::SetComparison(index), None))
+            .collect();
+        items.push(Item::Submenu(Group {
+            title: self.label(Label::CompareAgainst),
+            role: Role::Commands,
+            items: comparisons,
+        }));
+        Group {
+            title: self.label(Label::Timer),
+            role: Role::Commands,
+            items,
+        }
+    }
+
+    fn windows(&self) -> Group {
+        Group {
+            title: self.label(Label::MenuWindow),
+            role: Role::Window,
+            items: vec![
+                self.system(Label::MenuMinimize, SystemAction::Minimize),
+                self.system(Label::MenuZoom, SystemAction::Zoom),
+                Item::Separator,
+                self.system(Label::MenuBringAllToFront, SystemAction::BringAllToFront),
+            ],
+        }
+    }
+}
+
+fn primary(key: char) -> Option<Shortcut> {
+    Some(Shortcut {
+        key,
+        shifted: false,
+    })
+}
+
+/// Build only after cache invalidation. Command order is stable until the
+/// supplied comparison identities change and require a new generation.
+pub fn build(
+    state: &State,
+    lang: Lang,
+    permitted: bool,
+    revision: u64,
+    generation: u64,
+) -> (Definition, Vec<Command>) {
+    let mut builder = Builder {
+        state,
+        lang,
+        permitted,
+        generation,
+        commands: Vec::new(),
+    };
+    let menus = vec![
+        builder.application(),
+        builder.files(),
+        builder.timer(),
+        builder.windows(),
+    ];
+    (Definition { revision, menus }, builder.commands)
+}

@@ -39,6 +39,7 @@ fn application(config: Config) -> LiveSplitOne {
     let shared_config = SharedConfig::default();
     shared_config.update(|stored| *stored = config);
     LiveSplitOne {
+        menu_bar: Default::default(),
         background: None,
         config: shared_config,
         ui_state,

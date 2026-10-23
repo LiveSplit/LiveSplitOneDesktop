@@ -38,6 +38,7 @@ mod cleaning;
 mod commands;
 mod dialogs;
 mod documents;
+mod menu_bar;
 mod preferences;
 mod quit;
 mod window_dispatch;
@@ -104,6 +105,7 @@ struct AppBootstrap {
 }
 
 struct LiveSplitOne {
+    menu_bar: menu_bar::Cache,
     background: Option<livesplit_gui::BackgroundExecutor>,
     config: SharedConfig,
     ui_state: AppUiState,
@@ -168,6 +170,7 @@ impl LiveSplitOne {
 
         let mut app = Self {
             background: None,
+            menu_bar: menu_bar::Cache::default(),
             config: bootstrap.config.clone(),
             ui_state: bootstrap.ui_state,
             shared_layout: bootstrap.shared_layout.clone(),

@@ -1,7 +1,23 @@
+//! Russian labels for application-owned UI text.
+//! Locale selection and user-provided content stay with callers.
+
 use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::MenuFile => "Файл",
+        Label::MenuWindow => "Окно",
+        Label::MenuAbout => "О программе {app}",
+        Label::MenuSettings => "Настройки…",
+        Label::MenuQuit => "Завершить {app}",
+        Label::MenuHide => "Скрыть {app}",
+        Label::MenuHideOthers => "Скрыть остальные",
+        Label::MenuShowAll => "Показать все",
+        Label::MenuServices => "Службы",
+        Label::MenuMinimize => "Свернуть",
+        Label::MenuZoom => "Масштабировать",
+        Label::MenuBringAllToFront => "Все окна на передний план",
+
         Label::TheRunGgUploadKeyDescription => {
             "Ключ загрузки позволяет LiveSplit One отправлять данные забегов в ваш аккаунт therun.gg. Чтобы получить ключ, воспользуйтесь ссылкой рядом с этим полем."
         }

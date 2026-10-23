@@ -1,7 +1,23 @@
+//! Traditional Chinese labels for application-owned UI text.
+//! Locale selection and user-provided content stay with callers.
+
 use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::MenuFile => "檔案",
+        Label::MenuWindow => "視窗",
+        Label::MenuAbout => "關於 {app}",
+        Label::MenuSettings => "設定…",
+        Label::MenuQuit => "結束 {app}",
+        Label::MenuHide => "隱藏 {app}",
+        Label::MenuHideOthers => "隱藏其他",
+        Label::MenuShowAll => "全部顯示",
+        Label::MenuServices => "服務",
+        Label::MenuMinimize => "縮到最小",
+        Label::MenuZoom => "縮放",
+        Label::MenuBringAllToFront => "將所有視窗移到最前",
+
         Label::TheRunGgUploadKeyDescription => {
             "上傳金鑰可讓 LiveSplit One 將跑圖資料傳送到你的 therun.gg 帳號。點擊此輸入框旁的連結以取得金鑰。"
         }

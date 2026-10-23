@@ -109,6 +109,19 @@ pub const fn locale(lang: Lang) -> &'static str {
 // fails the build until every language provides a translation.
 #[derive(Clone, Copy)]
 pub enum Label {
+    MenuFile,
+    MenuWindow,
+    MenuAbout,
+    MenuSettings,
+    MenuQuit,
+    MenuHide,
+    MenuHideOthers,
+    MenuShowAll,
+    MenuServices,
+    MenuMinimize,
+    MenuZoom,
+    MenuBringAllToFront,
+
     ActivateAutoSplitter,
     DeactivateAutoSplitter,
     AutoSplitterWebsite,

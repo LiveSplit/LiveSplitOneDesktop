@@ -1,7 +1,23 @@
+//! Japanese labels for application-owned UI text.
+//! Locale selection and user-provided content stay with callers.
+
 use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::MenuFile => "ファイル",
+        Label::MenuWindow => "ウインドウ",
+        Label::MenuAbout => "{app}について",
+        Label::MenuSettings => "設定…",
+        Label::MenuQuit => "{app}を終了",
+        Label::MenuHide => "{app}を非表示",
+        Label::MenuHideOthers => "ほかを非表示",
+        Label::MenuShowAll => "すべてを表示",
+        Label::MenuServices => "サービス",
+        Label::MenuMinimize => "しまう",
+        Label::MenuZoom => "拡大／縮小",
+        Label::MenuBringAllToFront => "すべてを手前に移動",
+
         Label::TheRunGgUploadKeyDescription => {
             "アップロードキーを使用すると、LiveSplit One から therun.gg アカウントにランのデータを送信できます。この欄の横にあるリンクからキーを取得してください。"
         }

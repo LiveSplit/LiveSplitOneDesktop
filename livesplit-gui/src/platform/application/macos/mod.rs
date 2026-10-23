@@ -7,7 +7,7 @@
 //! Producers and delayed replies hold weak session references, never UI state.
 
 use crate::{
-    GuiResult, WakeHandle, diagnostics,
+    GuiResult, WakeHandle, diagnostics, menu_bar,
     platform::application::{
         Requests,
         queue::{Producer, Queue},
@@ -21,7 +21,11 @@ use objc2::{
 use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSApplicationTerminateReply};
 use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSURL};
 use std::{io, ptr, rc::Rc};
-use winit::window::Window;
+use winit::{
+    event_loop::EventLoopBuilder, platform::macos::EventLoopBuilderExtMacOS, window::Window,
+};
+
+mod menus;
 
 define_class!(
     #[unsafe(super(NSObject))]
@@ -95,9 +99,26 @@ pub struct Session {
     app: Retained<NSApplication>,
     delegate: Retained<Delegate>,
     queue: Rc<Queue>,
+    menus: menus::Owner,
 }
 
 impl Session {
+    /// This backend installs caller-owned native menu publications.
+    pub const fn supports_menu_bar() -> bool {
+        true
+    }
+
+    /// Suppress winit's English default menu only when the caller provides one.
+    pub fn configure_event_loop(builder: &mut EventLoopBuilder, custom_menu: bool) {
+        builder.with_default_menu(!custom_menu);
+    }
+
+    /// Refresh outside native callbacks. A tracked hierarchy retains its current
+    /// publication until the final menu closes and wakes reconciliation.
+    pub fn sync_menu(&mut self, menu: Option<&menu_bar::Definition>) {
+        self.menus.sync(menu);
+    }
+
     /// Install after creating winit's event loop. Wrong-thread installation or an
     /// existing application delegate is an error; never replace another owner.
     pub fn new(wake: WakeHandle) -> GuiResult<Self> {
@@ -114,10 +135,12 @@ impl Session {
         let queue = Queue::new(wake);
         let delegate = Delegate::new(mtm, Queue::producer(&queue));
         app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        let menus = menus::Owner::new(app.clone(), Queue::producer(&queue));
         Ok(Self {
             app,
             delegate,
             queue,
+            menus,
         })
     }
 
@@ -168,6 +191,10 @@ impl Session {
     /// Detach this delegate and invalidate queued replies before resource teardown.
     /// Repeated calls are inert; invoke outside an executing winit handler.
     pub fn shutdown(&mut self) {
+        // Cancelling native tracking can itself invoke menu observers. Make all
+        // producers and delayed replies inert before releasing native resources.
+        let cancel_termination = self.queue.close();
+        self.menus.shutdown();
         let this = ProtocolObject::<dyn NSApplicationDelegate>::from_ref(&*self.delegate);
         if self
             .app
@@ -178,7 +205,7 @@ impl Session {
             self.app.setDelegate(None);
         }
 
-        if self.queue.close() {
+        if cancel_termination {
             // Runner teardown runs after winit releases its handler borrow.
             // Invalidate queued main-thread replies before cancelling this wait.
             self.app.replyToApplicationShouldTerminate(false);

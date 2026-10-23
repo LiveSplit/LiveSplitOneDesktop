@@ -14,7 +14,7 @@ use crate::{
 };
 use livesplit_gui::{
     Application, FontContext, GuiResult, QuitReason, QuitResponse, WindowDefinition, WindowKey,
-    WindowPresentation,
+    WindowPresentation, menu_bar,
     theme::{CaretWidth, Contrast, Motion},
     widgets::Update,
     winit::window::{Theme, Window},
@@ -24,6 +24,15 @@ use std::{mem, path::PathBuf};
 impl Application for LiveSplitOne {
     type Command = WindowCommand;
     type Content<'a> = RoutedContent<'a>;
+
+    fn menu_bar(&mut self) -> Option<&menu_bar::Definition> {
+        self.refresh_native_menu();
+        self.menu_bar.bar()
+    }
+
+    fn on_menu_command(&mut self, command: menu_bar::Command) {
+        self.apply_native_menu(command);
+    }
 
     fn content(&self, key: WindowKey) -> Option<&dyn WindowPresentation> {
         self.window(key)

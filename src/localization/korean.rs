@@ -1,7 +1,23 @@
+//! Korean labels for application-owned UI text.
+//! Locale selection and user-provided content stay with callers.
+
 use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::MenuFile => "파일",
+        Label::MenuWindow => "윈도우",
+        Label::MenuAbout => "{app}에 관하여",
+        Label::MenuSettings => "설정…",
+        Label::MenuQuit => "{app} 종료",
+        Label::MenuHide => "{app} 가리기",
+        Label::MenuHideOthers => "기타 가리기",
+        Label::MenuShowAll => "모두 보기",
+        Label::MenuServices => "서비스",
+        Label::MenuMinimize => "최소화",
+        Label::MenuZoom => "확대/축소",
+        Label::MenuBringAllToFront => "모두 앞으로 가져오기",
+
         Label::TheRunGgUploadKeyDescription => {
             "업로드 키를 사용하면 LiveSplit One에서 therun.gg 계정으로 런 데이터를 보낼 수 있습니다. 이 입력란 옆의 링크에서 키를 받으세요."
         }

@@ -5,7 +5,7 @@
 //! allocated only for delivered requests; an empty drain does no allocation.
 
 use crate::{
-    WakeHandle,
+    WakeHandle, menu_bar,
     platform::application::{Request, Requests},
 };
 use std::{
@@ -155,6 +155,22 @@ impl Producer {
     /// Request activation without selecting or retaining application content.
     pub fn reopen(&self) {
         self.publish(Request::Reopen);
+    }
+
+    /// Queue the immutable identity captured by the originating native item.
+    pub fn menu_command(&self, command: menu_bar::Command) {
+        self.publish(Request::Menu(command));
+    }
+
+    /// Reconcile after menu tracking ends, even if no command was selected.
+    /// Closed consumers ignore the notification just like late deliveries.
+    pub fn wake(&self) {
+        if let Some(queue) = self.0.upgrade() {
+            let open = queue.state.borrow().is_some();
+            if open {
+                queue.wake();
+            }
+        }
     }
 
     fn publish(&self, request: Request) {
