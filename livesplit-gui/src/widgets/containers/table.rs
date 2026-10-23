@@ -7,7 +7,7 @@
 //! indices are values.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_rect_stroke,
     style_model::TableStyle,
     widgets::{
@@ -177,6 +177,10 @@ impl<Message> Widget<Message> for Table<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         child_dispatch::ime_cursor_area_in_children(&self.children)
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        child_dispatch::editing_in_children(&self.children)
     }
 
     fn focused_rect(&self) -> Option<Rect> {

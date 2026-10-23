@@ -8,7 +8,7 @@
 //! native focus or frame scheduling, and callers must not reenter slice mutation.
 
 use crate::{
-    AccessibilityBuilder, FrameRequest, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FrameRequest, ImeCursorArea,
     text_input::EditCommand,
     widgets::{Event, Update, Widget, merge_updates},
 };
@@ -113,6 +113,14 @@ pub(crate) fn frame_request_in_children<Message>(
 
 pub(crate) fn ime_allowed_in_children<Message>(children: &[Box<dyn Widget<Message>>]) -> bool {
     children.iter().any(|child| child.ime_allowed())
+}
+
+pub(crate) fn editing_in_children<Message>(
+    children: &[Box<dyn Widget<Message>>],
+) -> Option<EditingContext> {
+    // Each child exposes only its focused editor. Asking has_focus separately
+    // would walk each descendant subtree twice during snapshot publication.
+    children.iter().find_map(|child| child.editing())
 }
 
 pub(crate) fn ime_cursor_area_in_children<Message>(

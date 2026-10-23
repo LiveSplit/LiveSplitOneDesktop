@@ -10,7 +10,7 @@
 //! gap free and allow chrome to paint there; it is outside the child's clip.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     text_input::EditCommand,
     widgets::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
@@ -619,6 +619,10 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.child.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.child.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

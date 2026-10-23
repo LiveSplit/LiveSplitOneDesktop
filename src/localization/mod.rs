@@ -110,6 +110,7 @@ pub const fn locale(lang: Lang) -> &'static str {
 #[derive(Clone, Copy)]
 pub enum Label {
     MenuFile,
+    MenuEdit,
     MenuWindow,
     MenuAbout,
     MenuSettings,
@@ -166,6 +167,8 @@ pub enum Label {
     Cancel,
     Yes,
     No,
+    Undo,
+    Redo,
     Cut,
     Copy,
     Paste,

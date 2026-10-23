@@ -7,7 +7,7 @@
 //! caller's live color callback, independently of scrolling and focus state.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{self, ActionRequest, NodeId},
     drawing::draw_rect_stroke,
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
@@ -569,6 +569,10 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         self.body
             .ime_cursor_area()
             .or_else(|| self.header.ime_cursor_area())
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.body.editing().or_else(|| self.header.editing())
     }
 
     fn focused_rect(&self) -> Option<Rect> {

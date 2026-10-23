@@ -5,7 +5,7 @@
 //! Keep children and replacement handles on the UI thread and borrow caller-owned fonts.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
         Card, CardStyle, Column, Event, FlexProperties, Flexible, Measure, PanelStyle, ScrollPanel,
         Slot, SlotHandle, Update, Widget,
@@ -159,6 +159,10 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.root.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.root.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

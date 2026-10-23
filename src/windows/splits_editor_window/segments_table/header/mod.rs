@@ -16,7 +16,7 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Paint, Point, Rect},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_BODY},
@@ -536,6 +536,10 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
 
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.content.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.content.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

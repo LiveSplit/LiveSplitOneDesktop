@@ -28,7 +28,7 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Rect},
     theme::Appearance,
@@ -401,6 +401,10 @@ impl<Message> Widget<Message> for FixedSize<Message> {
 
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.child.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.child.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

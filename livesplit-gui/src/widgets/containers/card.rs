@@ -10,7 +10,7 @@
 
 pub use crate::style_model::CardStyle;
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_round_rect_stroke,
     widgets::{Event, Measure, Update, Widget},
 };
@@ -158,6 +158,10 @@ impl<Message> Widget<Message> for Card<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.child.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.child.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

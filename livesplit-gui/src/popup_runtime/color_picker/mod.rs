@@ -9,7 +9,7 @@
 //! colors and controller/clipboard construction remain independent of that input.
 
 use crate::{
-    ClickSettings, FontContext, GuiResult, ImeCursorArea, PopupValue,
+    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, PopupValue,
     color_model::{ColorValue, PREDEFINED_COLORS},
     diagnostics,
     platform::popup::PopupHandle,
@@ -139,6 +139,10 @@ impl PopupContent for ColorPickerPopup {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         Self::ime_cursor_area(self)
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        Self::editing(self)
     }
 }
 
@@ -538,6 +542,10 @@ impl ColorPickerPopup {
 
     pub(crate) fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.inputs.ime_cursor_area()
+    }
+
+    pub(crate) fn editing(&self) -> Option<EditingContext> {
+        self.inputs.editing()
     }
 
     pub(crate) fn cursor_icon(&self) -> CursorIcon {

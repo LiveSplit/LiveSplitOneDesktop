@@ -18,7 +18,7 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Image as SkiaImage, Point, Rect},
     theme::{Appearance, FONT_SIZE_CONTROL},
@@ -268,6 +268,10 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
 
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.content.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.content.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

@@ -72,6 +72,7 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
     let (mut picker, queue) = picker();
     picker.handle_keyboard_input(&key(NamedKey::Tab));
     assert!(picker.ime_allowed());
+    let editor = PopupContent::editing(&picker).unwrap();
     let original = picker.current_color();
 
     PopupContent::handle_edit_command(&mut picker, EditCommand::SelectAll, false);
@@ -83,6 +84,11 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
     assert!(update.redraw_owner && update.result.is_some());
     PopupContent::handle_edit_command(&mut picker, EditCommand::Redo, false);
     assert_eq!(picker.current_color(), green);
+    assert!(
+        editor
+            .target
+            .matches(&PopupContent::editing(&picker).unwrap().target)
+    );
 
     picker.handle_ime(Ime::Preedit("한".into(), Some((0, 3))));
     let update = PopupContent::handle_edit_command(&mut picker, EditCommand::Cancel, false);
@@ -94,6 +100,8 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
         PopupClose::Subtree
     );
     assert!(queue.drain().is_empty());
+    drop(picker);
+    assert!(!editor.target.is_live());
 }
 
 // The pinned Windows clipboard constructor creates an inert wrapper. Other

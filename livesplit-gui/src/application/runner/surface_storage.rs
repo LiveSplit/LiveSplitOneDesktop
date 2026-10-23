@@ -11,6 +11,7 @@ use crate::application::Runner;
 
 impl<A> Runner<A> {
     pub(crate) fn release_surfaces(&mut self) {
+        self.focused_window = None;
         self.windows.clear(|| self.popups.teardown());
     }
 }

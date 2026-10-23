@@ -4,11 +4,17 @@
 //! retain their existing close/activation behavior; the shared runner can use
 //! the same lifecycle boundary without introducing wakes or idle work.
 
-use crate::{GuiResult, WakeHandle, menu_bar, platform::application::Requests};
+use crate::{
+    GuiResult, WakeHandle, menu_bar,
+    platform::application::{Requests, editing},
+};
 use winit::{event_loop::EventLoopBuilder, window::Window};
 
 /// Eventless backend with no native ownership or scheduling side effects.
 pub struct Session;
+
+/// No responder-chain resource is installed on ordinary window backends.
+pub struct WindowObserver;
 
 impl Session {
     /// Ordinary window backends do not request native menu publications.
@@ -21,6 +27,12 @@ impl Session {
 
     /// No menu cache, allocation or native installation is needed here.
     pub fn sync_menu(&mut self, _menu: Option<&menu_bar::Definition>) {}
+
+    pub fn sync_editing(&mut self, _editing: Option<editing::Publication>) {}
+
+    pub fn observe_window(&self, _window: &dyn Window) -> GuiResult<Option<WindowObserver>> {
+        Ok(None)
+    }
 
     /// Match the native constructor without registering any callback or wake.
     pub fn new(_wake: WakeHandle) -> GuiResult<Self> {

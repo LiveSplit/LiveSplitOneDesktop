@@ -5,7 +5,7 @@ use crate::{
     app::{LiveSplitOne, menu_bar::presentation::build, tests::bootstrap},
     application_menu::{Command, tests::snapshot},
     auto_splitter_catalog::PreparationGate,
-    localization::SUPPORTED_LANGUAGES,
+    localization::{Label, SUPPORTED_LANGUAGES, resolve},
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::ABOUT_WINDOW_KEY,
 };
@@ -13,6 +13,7 @@ use livesplit_core::{Lang, TimerPhase, TimingMethod, hotkey};
 use livesplit_gui::{
     Application, PopupCommandQueue,
     menu_bar::{Command as Selection, Definition, Group, Item, SystemAction},
+    text_input::editing::Action,
 };
 
 #[track_caller]
@@ -116,6 +117,46 @@ fn all_languages_and_timer_phases_keep_command_slots_and_authored_names() {
             }
             assert!(seen.into_iter().all(|seen| seen));
         }
+    }
+}
+
+#[test]
+fn edit_actions_are_localized_and_independent_of_timer_command_availability() {
+    for &lang in SUPPORTED_LANGUAGES {
+        let (bar, _) = build(
+            &snapshot(TimerPhase::Running, Some(0), 2),
+            lang,
+            false,
+            1,
+            2,
+        );
+        let menu = bar
+            .menus
+            .iter()
+            .find(|menu| menu.title == resolve(Label::MenuEdit, lang))
+            .unwrap();
+        let actions: Vec<_> = menu
+            .items
+            .iter()
+            .filter_map(|item| {
+                let Item::Edit { title, action } = item else {
+                    return None;
+                };
+                let label = match action {
+                    Action::Undo => Label::Undo,
+                    Action::Redo => Label::Redo,
+                    Action::Cut => Label::Cut,
+                    Action::Copy => Label::Copy,
+                    Action::Paste => Label::Paste,
+                    Action::Delete => Label::Delete,
+                    Action::SelectAll => Label::SelectAll,
+                };
+                assert_eq!(title, resolve(label, lang));
+                assert!(!title.is_empty());
+                Some(*action)
+            })
+            .collect();
+        assert_eq!(actions, Action::ALL);
     }
 }
 

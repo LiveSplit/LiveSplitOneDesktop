@@ -60,6 +60,30 @@ impl QuitFlow {
     }
 }
 
+/// Preserve the editing context until its request runs. Destructive workflows
+/// dismiss popups immediately before their own delivery, never ahead of an
+/// earlier text edit in the same batch. The injected close operation can fail;
+/// stop delivery so the runner's ordinary error/teardown path handles that case.
+fn deliver_in_order<C, E>(
+    context: &mut C,
+    requests: impl IntoIterator<Item = Request>,
+    mut dismiss: impl FnMut(&mut C) -> Result<(), E>,
+    mut deliver: impl FnMut(&mut C, Request),
+) -> Result<(), E> {
+    for request in requests {
+        if matches!(
+            request,
+            Request::Quit | Request::OpenFiles(_) | Request::Menu(_)
+        ) {
+            dismiss(context)?;
+        }
+
+        deliver(context, request);
+    }
+
+    Ok(())
+}
+
 impl<A: Application> Runner<A> {
     /// Return an explicit reopen intent for activation after reconciliation.
     pub fn deliver_native_requests(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<bool> {
@@ -68,31 +92,27 @@ impl<A: Application> Runner<A> {
             return Ok(false);
         }
 
-        if requests.iter().any(|request| {
-            matches!(
-                request,
-                Request::Quit | Request::OpenFiles(_) | Request::Menu(_)
-            )
-        }) {
-            // A native request may replace content or open a confirmation. Use
-            // the normal close protocol first; a pending popup opening must not
-            // capture focus back from the new workflow.
-            drop(self.popup_commands.drain());
-            self.popups.dismiss_all();
-            self.sync_popup(event_loop)?;
-        }
-
         let mut reopen = false;
-        for request in requests {
-            match request {
-                Request::Quit => self
+
+        deliver_in_order(
+            self,
+            requests,
+            |runner| {
+                drop(runner.popup_commands.drain());
+                runner.popups.dismiss_all();
+                runner.sync_popup(event_loop)
+            },
+            |runner, request| match request {
+                Request::Quit => runner
                     .native_quit
-                    .request(|| self.app.on_quit_requested(QuitReason::Application)),
-                Request::OpenFiles(paths) => self.app.on_open_files(paths),
+                    .request(|| runner.app.on_quit_requested(QuitReason::Application)),
+                Request::OpenFiles(paths) => runner.app.on_open_files(paths),
                 Request::Reopen => reopen = true,
-                Request::Menu(command) => self.app.on_menu_command(command),
-            }
-        }
+                Request::Menu(command) => runner.app.on_menu_command(command),
+                Request::Edit(request) => runner.deliver_edit_request(request),
+            },
+        )?;
+
         Ok(reopen)
     }
 

@@ -7,7 +7,7 @@
 
 use crate::{
     menu_bar::{Command as MenuCommand, Definition, Group, Item, Role, Shortcut, SystemAction},
-    platform::application::{menu_tracking::Tracking, queue::Producer},
+    platform::application::{macos::editing, menu_tracking::Tracking, queue::Producer},
 };
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
@@ -175,6 +175,14 @@ impl Publication {
             let native = match item {
                 Item::Separator => NSMenuItem::separatorItem(mtm),
                 Item::System { title, action } => system_item(mtm, title, *action),
+                Item::Edit { title, action } => {
+                    let (selector, shortcut) = editing::binding(*action);
+                    let item = menu_item(mtm, title, Some(selector), "");
+                    if let Some(shortcut) = shortcut {
+                        set_shortcut(&item, shortcut);
+                    }
+                    item
+                }
                 Item::Services(title) => {
                     let services = NSMenu::new(mtm);
                     let item = menu_item(mtm, title, None, "");

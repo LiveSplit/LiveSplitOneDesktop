@@ -11,7 +11,7 @@
 //! supplies lazy inputs through the lower facade; this runtime owns state transitions.
 
 use crate::{
-    ClickSettings, FontContext, GuiResult, ImeCursorArea,
+    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     platform::popup::{
         PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
         clears_owner_blur_suppression, hide_popup_window, popup_definition_attributes,
@@ -344,6 +344,10 @@ impl PopupWindow {
 
     pub(crate) fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.kind.content().ime_cursor_area()
+    }
+
+    pub(crate) fn editing(&self) -> Option<EditingContext> {
+        self.kind.content().editing()
     }
 }
 

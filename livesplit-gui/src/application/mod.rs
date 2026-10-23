@@ -324,6 +324,8 @@ pub fn run_application<A: Application + 'static>(
 }
 
 struct Runner<A> {
+    // Native focus notifications, not per-frame OS queries, select menu context.
+    focused_window: Option<WindowId>,
     context: RenderContext,
     accessibility_events: Arc<AccessibilityEventQueue>,
     frame_clock: FrameClock,

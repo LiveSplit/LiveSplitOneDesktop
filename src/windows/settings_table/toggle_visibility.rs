@@ -6,7 +6,7 @@
 
 use crate::windows::settings_table::*;
 use livesplit_gui::{
-    FrameRequest,
+    EditingContext, FrameRequest,
     accesskit::NodeId,
     widgets::{FlexProperties, Measure},
 };
@@ -139,6 +139,10 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         self.is_visible()
             .then(|| self.child.ime_cursor_area())
             .flatten()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.is_visible().then(|| self.child.editing()).flatten()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

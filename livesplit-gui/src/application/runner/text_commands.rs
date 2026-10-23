@@ -7,7 +7,7 @@
 
 use crate::{
     application::{Application, GuiResult, Runner, WindowKey, content_dispatch},
-    platform::input::KeyInterpretation,
+    platform::{application::editing, input::KeyInterpretation},
     text_input::EditCommand,
     widgets::Event,
 };
@@ -39,6 +39,77 @@ impl<A: Application + 'static> ApplicationHandlerExtMacOS for Runner<A> {
 }
 
 impl<A: Application> Runner<A> {
+    /// Walk only the focused branch. Tokens clone weak metadata, not field text;
+    /// unchanged frames allocate nothing and never query the native pasteboard.
+    pub(crate) fn focused_editing(&self) -> Option<editing::Publication> {
+        let source = self.focused_window?;
+        // The editing query already admits only a focused text control. Do not
+        // first walk its tree for IME admission: menu editing also works when an
+        // input deliberately disables composition, and needs only one traversal.
+        let target = self.input_target(source)?;
+        let (target, editor) = match target {
+            Target::Window(key) => (
+                self.windows.get(&key)?.id(),
+                self.app.content(key)?.editing()?,
+            ),
+            Target::Popup(id) => (
+                id,
+                self.popups
+                    .iter()
+                    .find(|popup| popup.id() == id)?
+                    .popup
+                    .editing()?,
+            ),
+        };
+        Some(editing::Publication {
+            source,
+            target,
+            editor,
+        })
+    }
+
+    /// A native selection is permission to recheck, not to retarget whatever
+    /// field happens to be focused after asynchronous wake delivery.
+    pub(crate) fn deliver_edit_request(&mut self, request: editing::Request) {
+        let Some(current) = self.focused_editing() else {
+            return;
+        };
+        if !current.admits(&request) {
+            return;
+        }
+
+        // Focus notifications can still be queued behind the proxy wake. Check
+        // native focus once per selected action, never once per frame, so a
+        // newly active file chooser/window cannot leave the old editor active.
+        let source_has_focus = if let Some(key) = self.windows.key_for_native(request.source) {
+            self.windows
+                .get(&key)
+                .is_some_and(|window| window.window.has_focus())
+        } else {
+            self.popups
+                .iter()
+                .find(|popup| popup.id() == request.source)
+                .is_some_and(|popup| popup.window_state.window.has_focus())
+        };
+        if !source_has_focus {
+            return;
+        }
+
+        let target = self
+            .windows
+            .key_for_native(request.target)
+            .map(Target::Window)
+            .or_else(|| {
+                self.popups
+                    .iter()
+                    .any(|popup| popup.id() == request.target)
+                    .then_some(Target::Popup(request.target))
+            });
+        if let Some(target) = target {
+            self.dispatch_edit(request.target, target, request.action.command(), false);
+        }
+    }
+
     fn key_interpretation(&mut self, id: WindowId) -> Option<&mut KeyInterpretation> {
         if let Some(key) = self.windows.key_for_native(id) {
             return self
@@ -90,6 +161,19 @@ impl<A: Application> Runner<A> {
     }
 
     fn edit_target(&self, source: WindowId) -> Option<Target> {
+        self.input_target(source).filter(|target| match target {
+            Target::Window(key) => content_dispatch::ime_allowed(&self.app, *key),
+            Target::Popup(id) => self
+                .popups
+                .iter()
+                .find(|popup| popup.id() == *id)
+                .is_some_and(|popup| popup.popup.ime_allowed()),
+        })
+    }
+
+    // Identity/modality selection is shared by native key interpretation and
+    // Edit-menu snapshots; their separate content queries own text admission.
+    fn input_target(&self, source: WindowId) -> Option<Target> {
         let target = self.topmost_focusable_popup_descendant(source).or_else(|| {
             self.popups
                 .iter()
@@ -98,16 +182,12 @@ impl<A: Application> Runner<A> {
         });
 
         if let Some(target) = target {
-            return self
-                .popups
-                .iter()
-                .find(|popup| popup.id() == target)
-                .filter(|popup| popup.popup.ime_allowed())
-                .map(|_| Target::Popup(target));
+            return Some(Target::Popup(target));
         }
 
         let key = self.windows.key_for_native(source)?;
-        (self.blocked_dialog_target(key).is_none() && content_dispatch::ime_allowed(&self.app, key))
+        self.blocked_dialog_target(key)
+            .is_none()
             .then_some(Target::Window(key))
     }
 

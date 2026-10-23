@@ -10,7 +10,7 @@ use crate::{
     windows::settings_window::*,
 };
 use livesplit_gui::{
-    PopupCommandQueue,
+    PopupCommandQueue, WindowPresentation,
     accesskit::{self, Action, ActionRequest, Role, Toggled, TreeId},
     skia_safe::FontMgr,
     text_input::EditCommand,
@@ -194,6 +194,9 @@ fn interpreted_credential_edits_refresh_dependent_controls_without_another_event
         },
     );
 
+    let context = WindowPresentation::editing(&window).unwrap();
+    assert!(!context.availability.can_copy && !context.availability.can_cut);
+
     for command in [EditCommand::SelectAll, EditCommand::DeleteSelection] {
         WindowWidget::handle_event(
             &mut window,
@@ -205,6 +208,11 @@ fn interpreted_credential_edits_refresh_dependent_controls_without_another_event
     }
 
     assert_eq!(window.the_run.key.text(), "");
+    assert!(
+        context
+            .target
+            .matches(&WindowPresentation::editing(&window).unwrap().target)
+    );
     let (tree, _) = window
         .accessibility_tree("fixture", &fonts, 520.0, 2000.0)
         .unwrap()

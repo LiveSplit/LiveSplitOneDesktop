@@ -6,7 +6,7 @@
 //! or replace that same content. Native identity checks remain with the runner.
 
 use crate::{
-    AccessibilityTreeState, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{Event, RenderState, Update},
 };
 use accesskit::ActionRequest;
@@ -34,6 +34,12 @@ pub trait WindowPresentation {
 
     /// Whether a currently focused editable control accepts native IME input.
     fn ime_allowed(&self) -> bool;
+
+    /// Focused text-menu state, absent for non-text controls. This pure query
+    /// carries no field text and must not read the native clipboard on frames.
+    fn editing(&self) -> Option<EditingContext> {
+        None
+    }
 
     /// Logical caret geometry and input hints, absent when no input owns a caret.
     fn ime_cursor_area(&self) -> Option<ImeCursorArea>;
@@ -119,6 +125,10 @@ impl<T: WindowPresentation + ?Sized> WindowPresentation for &mut T {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         (**self).ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        (**self).editing()
     }
 
     fn cursor_icon(&self) -> CursorIcon {

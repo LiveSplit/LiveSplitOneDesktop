@@ -8,8 +8,8 @@
 
 use crate::windows::{WindowContent, WindowWidget, with_main_window_icon};
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, DialogKeyAction, FontContext, FrameRequest,
-    GuiResult, WindowDefinition, WindowKey,
+    AccessibilityBuilder, AccessibilityTreeState, DialogKeyAction, EditingContext, FontContext,
+    FrameRequest, GuiResult, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
     dialog_key_action,
     skia_safe::{Canvas, Rect},
@@ -308,6 +308,10 @@ impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
 
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.root.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.root.editing()
     }
 
     fn cursor_icon(&self) -> CursorIcon {

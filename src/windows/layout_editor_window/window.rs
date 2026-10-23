@@ -13,8 +13,8 @@ use crate::{
     },
 };
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
-    WindowDefinition,
+    AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
+    GuiResult, WindowDefinition,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Rect},
     widgets::{Event, RenderState, Update, Widget},
@@ -83,6 +83,10 @@ impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
 
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.root.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.root.editing()
     }
 
     fn cursor_icon(&self) -> CursorIcon {

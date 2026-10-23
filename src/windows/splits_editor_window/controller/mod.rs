@@ -36,8 +36,8 @@ use livesplit_core::{
     settings::Image as RunImage,
 };
 use livesplit_gui::{
-    AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
-    WindowDefinition,
+    AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
+    GuiResult, WindowDefinition,
     accesskit::ActionRequest,
     command_modifier_active, diagnostics,
     skia_safe::{Canvas, Rect},
@@ -675,6 +675,10 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
 
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.shell.root.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.shell.root.editing()
     }
 
     fn cursor_icon(&self) -> CursorIcon {

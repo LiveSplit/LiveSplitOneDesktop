@@ -14,6 +14,7 @@ use crate::{
         window_state::sanitize_ime_cursor_area,
     },
     diagnostics,
+    platform::application::Session as NativeApplication,
     popup_runtime::{PopupClose, PopupCommand},
 };
 use std::{rc::Rc, time::Instant};
@@ -89,6 +90,10 @@ impl<A: Application> Runner<A> {
                     popup.on_window_opened(window.as_ref());
                     let mut window_state =
                         WindowState::for_popup(&self.context, window, &self.preferences)?;
+                    window_state.observe_editing(&self.native_application)?;
+                    if NativeApplication::supports_menu_bar() && window_state.window.has_focus() {
+                        self.focused_window = Some(window_state.id());
+                    }
                     window_state.sync_cursor_icon(popup.cursor_icon());
                     let hint = popup
                         .ime_cursor_area()

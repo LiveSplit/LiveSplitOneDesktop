@@ -29,6 +29,7 @@ mod render_primitives;
 mod rendering;
 mod style_model;
 pub mod text_input;
+pub use text_input::editing::Context as EditingContext;
 mod text_layout;
 pub mod theme;
 mod wake;

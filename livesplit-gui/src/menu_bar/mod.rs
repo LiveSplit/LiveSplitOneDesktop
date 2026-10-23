@@ -6,6 +6,8 @@
 //! have a separate caller-owned generation so presentation refreshes need not
 //! invalidate an otherwise valid action. Revalidate tokens before dispatch.
 
+use crate::text_input::editing;
+
 /// Opaque application selection, copied by a native callback without app access.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Command {
@@ -68,6 +70,12 @@ pub enum Item {
     System {
         title: String,
         action: SystemAction,
+    },
+    /// Standard focused editing, with backend-owned shortcuts and validation.
+    /// These actions never share opaque timer/application command identities.
+    Edit {
+        title: String,
+        action: editing::Action,
     },
     Services(String),
     Submenu(Group),

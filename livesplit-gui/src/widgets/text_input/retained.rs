@@ -7,7 +7,7 @@
 //! the UI thread; callbacks must not reenter the same mounted view.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Rect},
     text_input::KillBuffer,
@@ -116,6 +116,10 @@ impl<T: TextInputChrome, Message> Widget<Message> for RetainedTextInput<T> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.with_view::<Message, _>(|child| child.ime_cursor_area())
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.with_view::<Message, _>(|child| child.editing())
     }
 
     fn focused_rect(&self) -> Option<Rect> {

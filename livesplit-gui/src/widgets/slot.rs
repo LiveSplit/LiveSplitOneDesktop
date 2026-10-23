@@ -4,7 +4,7 @@
 //! and their widget on the same UI thread; native window lifetimes belong elsewhere.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{Event, FlexProperties, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
@@ -175,6 +175,10 @@ impl<Message> Widget<Message> for Slot<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.handle.with_child(|child| child.ime_cursor_area())
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.handle.with_child(|child| child.editing())
     }
 
     fn focused_rect(&self) -> Option<Rect> {

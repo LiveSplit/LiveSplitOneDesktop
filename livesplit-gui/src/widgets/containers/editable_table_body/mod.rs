@@ -6,7 +6,7 @@
 //! least one focusable cell, and the supplied positive row height matches layout.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Point, Rect},
     text_input::{EditCommand, Movement},
@@ -353,6 +353,10 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
 
     fn ime_cursor_area(&self) -> Option<crate::ImeCursorArea> {
         self.root.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.root.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

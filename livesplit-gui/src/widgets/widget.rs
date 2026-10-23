@@ -5,8 +5,8 @@
 //! each call, retaining one font-resource domain for a widget tree's cached layout.
 
 use crate::{
-    AccessibilityBuilder, ClickSettings, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    text_input::EditCommand, widgets::Measure,
+    AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
+    ImeCursorArea, text_input::EditCommand, widgets::Measure,
 };
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Point, Rect};
@@ -260,6 +260,13 @@ pub trait Widget<Message = ()> {
 
     fn ime_allowed(&self) -> bool {
         false
+    }
+
+    /// Pure editing capabilities of the focused leaf. Wrappers forward only
+    /// their active focused branch; non-text controls return None. No clipboard
+    /// query, text export, style sampling or native resource belongs here.
+    fn editing(&self) -> Option<EditingContext> {
+        None
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {

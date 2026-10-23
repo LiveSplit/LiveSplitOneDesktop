@@ -84,6 +84,7 @@ impl<A: Application> Runner<A> {
         app.on_fonts_ready(&fonts);
 
         Ok(Self {
+            focused_window: None,
             context,
             accessibility_events: Arc::default(),
             frame_clock: FrameClock::new(frame_wake_scheduler),
@@ -221,6 +222,14 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        if let WindowEvent::Focused(focused) = &event {
+            if *focused {
+                self.focused_window = Some(window_id);
+            } else if self.focused_window == Some(window_id) {
+                self.focused_window = None;
+            }
+        }
+
         if let WindowEvent::KeyboardInput {
             event,
             is_synthetic,

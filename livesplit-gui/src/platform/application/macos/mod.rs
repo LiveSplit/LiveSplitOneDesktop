@@ -9,7 +9,7 @@
 use crate::{
     GuiResult, WakeHandle, diagnostics, menu_bar,
     platform::application::{
-        Requests,
+        Requests, editing as edit_state,
         queue::{Producer, Queue},
     },
 };
@@ -20,12 +20,14 @@ use objc2::{
 };
 use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSApplicationTerminateReply};
 use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSURL};
-use std::{io, ptr, rc::Rc};
+use std::{cell::RefCell, io, ptr, rc::Rc};
 use winit::{
     event_loop::EventLoopBuilder, platform::macos::EventLoopBuilderExtMacOS, window::Window,
 };
 
+mod editing;
 mod menus;
+pub use editing::WindowObserver;
 
 define_class!(
     #[unsafe(super(NSObject))]
@@ -100,6 +102,7 @@ pub struct Session {
     delegate: Retained<Delegate>,
     queue: Rc<Queue>,
     menus: menus::Owner,
+    editing: Rc<RefCell<edit_state::State>>,
 }
 
 impl Session {
@@ -117,6 +120,23 @@ impl Session {
     /// publication until the final menu closes and wakes reconciliation.
     pub fn sync_menu(&mut self, menu: Option<&menu_bar::Definition>) {
         self.menus.sync(menu);
+    }
+
+    /// Publish only pure focus/capability metadata outside native callbacks.
+    pub fn sync_editing(&mut self, editing: Option<edit_state::Publication>) {
+        self.editing.borrow_mut().publish(editing);
+    }
+
+    /// Own an insertion in this winit view's otherwise unmodified responder
+    /// chain. The guard must release before its native window is destroyed.
+    pub fn observe_window(&self, window: &dyn Window) -> GuiResult<Option<WindowObserver>> {
+        WindowObserver::new(
+            window,
+            self.editing.clone(),
+            Queue::producer(&self.queue),
+            self.app.mtm(),
+        )
+        .map(Some)
     }
 
     /// Install after creating winit's event loop. Wrong-thread installation or an
@@ -141,6 +161,7 @@ impl Session {
             delegate,
             queue,
             menus,
+            editing: Rc::default(),
         })
     }
 
@@ -194,6 +215,7 @@ impl Session {
         // Cancelling native tracking can itself invoke menu observers. Make all
         // producers and delayed replies inert before releasing native resources.
         let cancel_termination = self.queue.close();
+        self.editing.borrow_mut().close();
         self.menus.shutdown();
         let this = ProtocolObject::<dyn NSApplicationDelegate>::from_ref(&*self.delegate);
         if self

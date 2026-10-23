@@ -150,6 +150,11 @@ impl<A: Application> Runner<A> {
                 &self.preferences,
             )?;
 
+            state.observe_editing(&self.native_application)?;
+            if NativeApplication::supports_menu_bar() && state.window.has_focus() {
+                self.focused_window = Some(state.id());
+            }
+
             if let Some(accessibility) = state.accessibility.as_mut() {
                 // accesskit_xplat does not observe winit events itself. Seed
                 // native bounds before showing the window; window events keep
@@ -210,6 +215,7 @@ impl<A: Application> Runner<A> {
         }
 
         if NativeApplication::supports_menu_bar() {
+            self.native_application.sync_editing(self.focused_editing());
             self.native_application.sync_menu(self.app.menu_bar());
         }
 

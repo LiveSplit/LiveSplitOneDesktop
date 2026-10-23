@@ -2,8 +2,8 @@
 //!
 //! All fixed command slots retain their order across phases and languages; only
 //! the trailing comparison list changes identity. Native selectors and modifier
-//! masks belong to the platform. Edit/Close actions need focused-content policy
-//! and are deliberately not represented as timer commands here.
+//! masks belong to the platform. Focused Edit actions have their own contract,
+//! independent of timer commands and opaque application selection identities.
 
 use crate::{
     app::menu_bar::admits,
@@ -11,8 +11,9 @@ use crate::{
     localization::{Label, resolve},
 };
 use livesplit_core::{Lang, TimerPhase, TimingMethod};
-use livesplit_gui::menu_bar::{
-    Command as Selection, Definition, Group, Item, Role, Shortcut, SystemAction,
+use livesplit_gui::{
+    menu_bar::{Command as Selection, Definition, Group, Item, Role, Shortcut, SystemAction},
+    text_input::editing,
 };
 
 // Product identity is not translated; templates determine its grammatical place.
@@ -168,6 +169,36 @@ impl Builder<'_> {
         }
     }
 
+    fn editing(&self) -> Group {
+        let item = |action| Item::Edit {
+            title: self.label(match action {
+                editing::Action::Undo => Label::Undo,
+                editing::Action::Redo => Label::Redo,
+                editing::Action::Cut => Label::Cut,
+                editing::Action::Copy => Label::Copy,
+                editing::Action::Paste => Label::Paste,
+                editing::Action::Delete => Label::Delete,
+                editing::Action::SelectAll => Label::SelectAll,
+            }),
+            action,
+        };
+        Group {
+            title: self.label(Label::MenuEdit),
+            role: Role::Commands,
+            items: vec![
+                item(editing::Action::Undo),
+                item(editing::Action::Redo),
+                Item::Separator,
+                item(editing::Action::Cut),
+                item(editing::Action::Copy),
+                item(editing::Action::Paste),
+                item(editing::Action::Delete),
+                Item::Separator,
+                item(editing::Action::SelectAll),
+            ],
+        }
+    }
+
     fn windows(&self) -> Group {
         Group {
             title: self.label(Label::MenuWindow),
@@ -208,6 +239,7 @@ pub fn build(
     let menus = vec![
         builder.application(),
         builder.files(),
+        builder.editing(),
         builder.timer(),
         builder.windows(),
     ];

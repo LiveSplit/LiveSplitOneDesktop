@@ -25,6 +25,31 @@ struct Chrome;
 struct SuggestionChrome;
 
 #[test]
+fn edit_context_expires_on_eye_button_focus_and_does_not_retain_a_dropped_view() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "credential".into(), false);
+    model.with_field_mut(|field| field.input.set_secret(true));
+    let mut input =
+        TextInput::with_controller(model, &queue.producer(), controller_without_clipboard());
+    Widget::<()>::layout(
+        &mut input,
+        &FontContext::new(FontMgr::new()),
+        Rect::from_xywh(0.0, 0.0, 320.0, 40.0),
+    )
+    .unwrap();
+    assert!(Widget::<()>::focus_first(&mut input));
+    let field = Widget::<()>::editing(&input).unwrap();
+    assert!(Widget::<()>::advance_focus_within(&mut input, false));
+    assert!(Widget::<()>::editing(&input).is_none());
+    assert!(!field.target.is_live());
+    assert!(Widget::<()>::advance_focus_within(&mut input, true));
+    let refocused = Widget::<()>::editing(&input).unwrap();
+    assert!(!refocused.target.matches(&field.target));
+    drop(input);
+    assert!(!refocused.target.is_live());
+}
+
+#[test]
 fn interpreted_edits_keep_undo_preedit_and_unfocused_fields_local() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "original".into(), false);

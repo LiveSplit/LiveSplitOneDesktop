@@ -6,8 +6,8 @@
 //! supply a Canvas for render's pointer refresh without native input or windows.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    text_input::EditCommand,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    text_input::{EditCommand, editing},
     theme::Appearance,
     widgets::{
         Event, Measure, RenderState, Update, Widget, WrapLayoutStyle,
@@ -43,6 +43,7 @@ const EARLY: Duration = Duration::from_millis(10);
 const LATE: Duration = Duration::from_millis(30);
 
 struct State {
+    edit_focus: editing::Focus,
     focused: bool,
     focusable: bool,
     accept_tab: bool,
@@ -68,6 +69,7 @@ impl Control {
         Self {
             id,
             state: Rc::new(RefCell::new(State {
+                edit_focus: editing::Focus::default(),
                 focused: false,
                 focusable: true,
                 accept_tab: false,
@@ -138,6 +140,7 @@ impl Widget<usize> for Control {
         let mut state = self.state.borrow_mut();
         let changed = state.focused;
         state.focused = false;
+        state.edit_focus.reset();
         changed
     }
 
@@ -175,6 +178,17 @@ impl Widget<usize> for Control {
     fn ime_allowed(&self) -> bool {
         let state = self.state.borrow();
         state.focused && state.ime
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        let state = self.state.borrow();
+        (state.focused && state.ime).then(|| EditingContext {
+            target: state.edit_focus.token(),
+            availability: editing::Availability {
+                can_select_all: true,
+                ..editing::Availability::default()
+            },
+        })
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
@@ -389,6 +403,24 @@ fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting(
         });
         assert_eq!(focused(&controls), [3]);
         assert_eq!(controls[3].state.borrow().tabs, 1);
+    }
+}
+
+#[test]
+fn editing_snapshot_follows_only_the_focused_child_in_every_collection() {
+    for kind in KINDS {
+        let controls = array::from_fn(Control::new);
+        controls[1].state.borrow_mut().ime = true;
+        let mut parent = container(kind, &controls);
+        assert!(parent.focus_first());
+        assert!(parent.editing().is_none());
+        assert!(parent.advance_focus_within(false));
+        let field = parent.editing().unwrap();
+        assert!(field.availability.can_select_all);
+        assert!(field.target.matches(&parent.editing().unwrap().target));
+        assert!(parent.advance_focus_within(false));
+        assert!(parent.editing().is_none());
+        assert!(!field.target.is_live());
     }
 }
 

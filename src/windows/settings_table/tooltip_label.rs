@@ -5,7 +5,7 @@
 
 use crate::windows::settings_table::*;
 use livesplit_gui::{
-    FrameRequest,
+    EditingContext, FrameRequest,
     accesskit::NodeId,
     widgets::{FlexProperties, Measure},
 };
@@ -127,6 +127,13 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         match self {
             Self::Plain(widget) => widget.ime_cursor_area(),
             Self::WithTooltip(widget) => widget.ime_cursor_area(),
+        }
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        match self {
+            Self::Plain(widget) => widget.editing(),
+            Self::WithTooltip(widget) => widget.editing(),
         }
     }
 

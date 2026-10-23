@@ -9,7 +9,7 @@ mod commands;
 use crate::{
     ClickSettings, ImeCursorArea, diagnostics, platform,
     text_input::{
-        EditCommand, KillBuffer, TextInput, TextInputField, TextInputHit, TextInputLayout,
+        EditCommand, KillBuffer, TextInput, TextInputField, TextInputHit, TextInputLayout, editing,
         normalize_paste_text, text::line_boundary_range,
     },
 };
@@ -54,6 +54,7 @@ pub struct TextInputController {
     modifiers: ModifiersState,
     cursor_position: Point,
     focused_field: Option<usize>,
+    editing_focus: editing::Focus,
     drag_state: Option<DragState>,
     last_click: Option<ClickState>,
     // Allocated lazily for standalone controllers; application callers inject a
@@ -80,6 +81,7 @@ impl TextInputController {
             modifiers: ModifiersState::empty(),
             cursor_position: Point::new(0.0, 0.0),
             focused_field: Some(0),
+            editing_focus: editing::Focus::default(),
             drag_state: None,
             last_click: None,
             kill_buffer: None,
@@ -88,6 +90,38 @@ impl TextInputController {
 
     pub fn focused_field(&self) -> Option<usize> {
         self.focused_field
+    }
+
+    /// Describe the currently focused field without touching native clipboard
+    /// contents. The caller must clear focus before replacing its field storage.
+    /// Selection/history changes reuse the lease; moving focus invalidates it.
+    pub fn editing<T>(&self, fields: &[TextInputField<T>]) -> Option<editing::Context> {
+        let input = &fields.get(self.focused_field?)?.input;
+        let mut availability = Self::field_editing_actions(input);
+        let clipboard = self.clipboard.is_some();
+        availability.can_copy &= clipboard;
+        availability.can_cut &= clipboard;
+        availability.can_paste = clipboard;
+        Some(editing::Context {
+            target: self.editing_focus.token(),
+            availability,
+        })
+    }
+
+    // Share the secret/selection/history policy with the custom context menu.
+    // That menu still probes pasteable text only when opened; native Edit menus
+    // validate the pasteboard format in their backend, never on timer frames.
+    fn field_editing_actions(input: &TextInput) -> editing::Availability {
+        let can_copy = input.has_selection() && !input.is_secret_masked();
+        editing::Availability {
+            can_undo: input.can_undo(),
+            can_redo: input.can_redo(),
+            can_cut: can_copy,
+            can_copy,
+            can_paste: false,
+            can_delete: input.has_selection(),
+            can_select_all: !input.text().is_empty(),
+        }
     }
 
     /// Share the caller's application-local kill buffer. Configure before input
@@ -254,17 +288,15 @@ impl TextInputController {
         fields: &[TextInputField<T>],
     ) -> Option<TextInputContextMenuState> {
         let field = fields.get(self.focused_field?)?;
-        let has_selection = field.input.has_selection();
-        let can_copy = has_selection && !field.input.is_secret_masked();
-        let has_text = !field.input.text().is_empty();
+        let actions = Self::field_editing_actions(&field.input);
         let can_paste = self.clipboard_has_pasteable_text(field.input.is_multiline());
 
         Some(TextInputContextMenuState {
-            can_cut: can_copy,
-            can_copy,
+            can_cut: actions.can_cut,
+            can_copy: actions.can_copy,
             can_paste,
-            can_delete: has_selection,
-            can_select_all: has_text,
+            can_delete: actions.can_delete,
+            can_select_all: actions.can_select_all,
         })
     }
 
@@ -389,6 +421,7 @@ impl TextInputController {
             }
         }
 
+        self.editing_focus.reset();
         self.focused_field = index;
         self.last_click = self
             .last_click

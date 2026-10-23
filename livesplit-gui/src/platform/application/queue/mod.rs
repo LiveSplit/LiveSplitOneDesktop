@@ -6,7 +6,7 @@
 
 use crate::{
     WakeHandle, menu_bar,
-    platform::application::{Request, Requests},
+    platform::application::{Request, Requests, editing},
 };
 use std::{
     cell::RefCell,
@@ -160,6 +160,11 @@ impl Producer {
     /// Queue the immutable identity captured by the originating native item.
     pub fn menu_command(&self, command: menu_bar::Command) {
         self.publish(Request::Menu(command));
+    }
+
+    /// Retain the originating editor's weak lease, independently of app commands.
+    pub fn edit(&self, request: editing::Request) {
+        self.publish(Request::Edit(request));
     }
 
     /// Reconcile after menu tracking ends, even if no command was selected.

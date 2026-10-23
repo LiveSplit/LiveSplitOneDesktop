@@ -6,6 +6,7 @@ use crate::localization::Label;
 pub const fn resolve(label: Label) -> &'static str {
     match label {
         Label::MenuFile => "Archivo",
+        Label::MenuEdit => "Edición",
         Label::MenuWindow => "Ventana",
         Label::MenuAbout => "Acerca de {app}",
         Label::MenuSettings => "Configuración…",
@@ -101,6 +102,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Yes => "Sí",
         Label::No => "No",
         Label::Ok => "Aceptar",
+        Label::Undo => "Deshacer",
+        Label::Redo => "Rehacer",
         Label::Cut => "Cortar",
         Label::Copy => "Copiar",
         Label::Paste => "Pegar",

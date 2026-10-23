@@ -19,7 +19,7 @@ use crate::{
 };
 use livesplit_core::run::editor::SelectionState;
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
     command_modifier_active,
     drawing::draw_vertical_gradient_rect,
@@ -398,6 +398,10 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
 
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.content.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.content.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

@@ -8,7 +8,7 @@
 pub use crate::style_model::{TooltipDelay, TooltipStyle};
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupCommandProducer,
     platform::popup::PopupHandle,
     widgets::{Event, Measure, Update, Widget},
 };
@@ -169,6 +169,10 @@ impl<Message> Widget<Message> for Tooltip<Message> {
 
     fn ime_cursor_area(&self) -> Option<crate::ImeCursorArea> {
         self.child.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.child.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

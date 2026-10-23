@@ -86,6 +86,8 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
         },
     );
 
+    let menu = WindowPresentation::editing(&window).unwrap();
+
     for command in [EditCommand::SelectAll, EditCommand::DeleteSelection] {
         WindowWidget::handle_event(
             &mut window,
@@ -97,6 +99,9 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
     }
 
     assert_eq!(window.editor.run().game_name(), "");
+    let deleted = WindowPresentation::editing(&window).unwrap();
+    assert!(deleted.target.matches(&menu.target));
+    assert!(deleted.availability.can_undo);
     WindowWidget::handle_event(
         &mut window,
         Event::Edit {
@@ -105,6 +110,26 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
         },
     );
     assert_eq!(window.editor.run().game_name(), GAME);
+    assert!(
+        WindowPresentation::editing(&window)
+            .unwrap()
+            .availability
+            .can_redo
+    );
+}
+
+#[test]
+fn editor_menu_focus_tracks_segment_cells_and_excludes_the_icon() {
+    let mut window = grouped_window();
+    window.shell.root.clear_focus();
+    assert!(window.shell.editor_panel.focus_first());
+    assert!(WindowPresentation::editing(&window).is_none());
+    assert!(window.shell.editor_panel.advance_focus_within(false));
+    let name = WindowPresentation::editing(&window).unwrap();
+    assert!(window.shell.editor_panel.advance_focus_within(false));
+    let time = WindowPresentation::editing(&window).unwrap();
+    assert!(!time.target.matches(&name.target));
+    assert!(!name.target.is_live());
 }
 
 #[test]

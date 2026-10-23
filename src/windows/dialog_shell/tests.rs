@@ -376,6 +376,9 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
         .expect("the prompt renders without a native window");
     assert!(dialog.ime_allowed());
     assert!(dialog.ime_cursor_area().is_some());
+    let editor = dialog.editing().unwrap();
+    assert!(editor.availability.can_select_all);
+    assert!(!editor.availability.can_undo);
     assert!(
         press(&mut dialog, NamedKey::Enter, base + GUARDED)
             .message

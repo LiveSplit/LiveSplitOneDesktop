@@ -2,7 +2,12 @@
 
 use crate::{
     WakeHandle, menu_bar,
-    platform::application::{Request, queue::Queue},
+    platform::application::{
+        Request,
+        editing::{Publication, State},
+        queue::Queue,
+    },
+    text_input::editing::{Action, Availability, Context, Focus},
 };
 use std::{
     path::PathBuf,
@@ -20,6 +25,47 @@ fn queue() -> (Rc<Queue>, Arc<AtomicUsize>) {
         count.fetch_add(1, Ordering::Relaxed);
     }));
     (queue, wakes)
+}
+
+#[test]
+fn edit_delivery_retains_weak_identity_and_does_not_revive_a_closed_queue() {
+    let (queue, wakes) = queue();
+    let producer = Queue::producer(&queue);
+    let focus = Focus::default();
+    let source = winit::window::WindowId::from_raw(1);
+    let mut state = State::default();
+    state.publish(Some(Publication {
+        source,
+        target: source,
+        editor: Context {
+            target: focus.token(),
+            availability: Availability {
+                can_undo: true,
+                ..Availability::default()
+            },
+        },
+    }));
+    let request = state.request(source, Action::Undo).unwrap();
+    producer.edit(request.clone());
+    producer.menu_command(menu_bar::Command {
+        generation: 1,
+        index: 0,
+    });
+    assert_eq!(
+        queue.take_requests(),
+        [
+            Request::Edit(request.clone()),
+            Request::Menu(menu_bar::Command {
+                generation: 1,
+                index: 0
+            })
+        ]
+    );
+    assert_eq!(wakes.load(Ordering::Relaxed), 2);
+    queue.close();
+    producer.edit(request);
+    assert!(queue.take_requests().is_empty());
+    assert_eq!(wakes.load(Ordering::Relaxed), 2);
 }
 
 #[test]

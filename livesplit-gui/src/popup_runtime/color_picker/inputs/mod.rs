@@ -7,7 +7,7 @@
 //! current mode; drawing reuses layout storage without copying validity or bounds.
 
 use crate::{
-    ClickSettings, FontContext, ImeCursorArea,
+    ClickSettings, EditingContext, FontContext, ImeCursorArea,
     color_model::ColorValue,
     popup_runtime::color_picker::{
         geometry::ColorPickerGeometry,
@@ -174,6 +174,10 @@ impl ColorPickerInputs {
 
     pub(crate) fn ime_allowed(&self) -> bool {
         self.controller.ime_allowed()
+    }
+
+    pub(crate) fn editing(&self) -> Option<EditingContext> {
+        self.controller.editing(self.fields.fields())
     }
 
     pub(crate) fn ime_cursor_area(&self) -> Option<ImeCursorArea> {

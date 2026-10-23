@@ -8,6 +8,8 @@
 use crate::menu_bar;
 use std::{collections::VecDeque, path::PathBuf};
 
+pub mod editing;
+
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(target_os = "macos", test))]
@@ -18,9 +20,9 @@ mod portable;
 mod queue;
 
 #[cfg(target_os = "macos")]
-pub use macos::Session;
+pub use macos::{Session, WindowObserver};
 #[cfg(not(target_os = "macos"))]
-pub use portable::Session;
+pub use portable::{Session, WindowObserver};
 
 /// Owned work delivered outside the native callback and any content borrow.
 #[derive(Debug, PartialEq, Eq)]
@@ -32,6 +34,7 @@ pub enum Request {
     OpenFiles(Vec<PathBuf>),
     Reopen,
     Menu(menu_bar::Command),
+    Edit(editing::Request),
 }
 
 /// An owned delivery batch; draining transfers paths without cloning them.

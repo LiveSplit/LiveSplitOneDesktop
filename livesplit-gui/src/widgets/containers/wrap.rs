@@ -4,7 +4,7 @@
 //! the shared Taffy flex engine in [`super::flex_layout`].
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
         Event, Measure, Update, Widget, WrapLayoutStyle,
         containers::{
@@ -136,6 +136,10 @@ impl<Message> Widget<Message> for Wrap<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         child_dispatch::ime_cursor_area_in_children(&self.children)
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        child_dispatch::editing_in_children(&self.children)
     }
 
     fn focused_rect(&self) -> Option<Rect> {

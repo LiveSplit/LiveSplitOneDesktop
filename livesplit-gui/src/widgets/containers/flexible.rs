@@ -5,7 +5,7 @@
 //! forwarded to the child.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{Event, FlexProperties, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
@@ -121,6 +121,10 @@ impl<Message> Widget<Message> for Flexible<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         self.child.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.child.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

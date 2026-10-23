@@ -8,7 +8,7 @@
 //! model borrows and redraw decisions stay within their input or paint responsibility.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     text_input::{TextInputProps, draw_text_input, measure_text_input_height},
     widgets::{
@@ -380,6 +380,21 @@ where
 
     fn ime_allowed(&self) -> bool {
         self.controller.ime_allowed()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        // The eye is a separate keyboard control. A retained field selection
+        // must not advertise text actions while that button owns focus.
+        if self
+            .secret_visibility
+            .as_ref()
+            .is_some_and(|toggle| toggle.button.has_focus())
+        {
+            return None;
+        }
+
+        let field = self.model.0.field.borrow();
+        self.controller.editing(slice::from_ref(&*field))
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {

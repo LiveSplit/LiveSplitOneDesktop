@@ -6,7 +6,7 @@
 //! concrete storage and teardown with the owner; it requires no additional box.
 
 use crate::{
-    ClickSettings, FontContext, GuiResult, ImeCursorArea,
+    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     popup_runtime::PopupUpdate,
     text_input::{EditCommand, TextInputContextMenuLabelsHandle},
     theme::Appearance,
@@ -100,6 +100,11 @@ pub(crate) trait PopupContent {
 
     fn ime_allowed(&self) -> bool {
         false
+    }
+
+    /// Non-editing popups do not expose an editor behind their hierarchy.
+    fn editing(&self) -> Option<EditingContext> {
+        None
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {

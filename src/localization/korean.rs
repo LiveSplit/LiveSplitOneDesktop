@@ -6,6 +6,7 @@ use crate::localization::Label;
 pub const fn resolve(label: Label) -> &'static str {
     match label {
         Label::MenuFile => "파일",
+        Label::MenuEdit => "편집",
         Label::MenuWindow => "윈도우",
         Label::MenuAbout => "{app}에 관하여",
         Label::MenuSettings => "설정…",
@@ -92,6 +93,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::No => "아니요",
         Label::Ok => "확인",
         Label::Cancel => "취소",
+        Label::Undo => "실행 취소",
+        Label::Redo => "실행 복귀",
         Label::Cut => "잘라내기",
         Label::Copy => "복사",
         Label::Paste => "붙여넣기",

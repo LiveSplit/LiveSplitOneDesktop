@@ -12,6 +12,7 @@ use crate::{
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
     platform::{
+        application::{Session as NativeApplication, WindowObserver as EditingObserver},
         input::KeyInterpretation,
         preferences::{Monitor as PreferencesMonitor, WindowObserver},
     },
@@ -50,6 +51,8 @@ pub(crate) struct WindowState {
     pub(crate) accessibility: Option<AccessibilityWindowState>,
     // Remove the native callback while this window and its UI thread are alive.
     _preference_observer: Option<WindowObserver>,
+    // Restore the view's responder chain while its native window is still alive.
+    editing_observer: Option<EditingObserver>,
     pub(crate) owner: Option<WindowKey>,
     pub(crate) modal: bool,
     pub(crate) window: Rc<dyn Window>,
@@ -94,6 +97,7 @@ impl WindowState {
         let mut state = Self {
             accessibility,
             _preference_observer: preferences.observe_window(window.clone()),
+            editing_observer: None,
             owner: options.owner,
             modal: options.modal,
             scale_factor: window.scale_factor(),
@@ -142,6 +146,13 @@ impl WindowState {
 
     pub(crate) fn id(&self) -> WindowId {
         self.window.id()
+    }
+
+    pub(crate) fn observe_editing(&mut self, application: &NativeApplication) -> GuiResult<()> {
+        if self.editing_observer.is_none() {
+            self.editing_observer = application.observe_window(self.window.as_ref())?;
+        }
+        Ok(())
     }
 
     pub(crate) fn request_redraw(&self) {

@@ -1,8 +1,66 @@
 //! Pure permission tests; native reply scheduling is covered by the mailbox.
 
-use crate::application::{
-    QuitDecision, QuitResponse, defer_quit, runner::native_lifecycle::QuitFlow,
+use crate::{
+    application::{
+        QuitDecision, QuitResponse, defer_quit,
+        runner::native_lifecycle::{QuitFlow, deliver_in_order},
+    },
+    menu_bar,
+    platform::application::{Request, editing},
+    text_input::editing::{Action, Focus},
 };
+use winit::window::WindowId;
+
+#[test]
+fn text_popup_is_edited_before_a_later_workflow_dismisses_it() {
+    let source = WindowId::from_raw(1);
+    let focus = Focus::default();
+    let edit = editing::Request {
+        source,
+        target: source,
+        field: focus.token(),
+        action: Action::Undo,
+    };
+    let mut popup = (true, false);
+    deliver_in_order(
+        &mut popup,
+        [
+            Request::Edit(edit),
+            Request::Menu(menu_bar::Command {
+                generation: 0,
+                index: 0,
+            }),
+        ],
+        |(open, edited)| -> Result<(), ()> {
+            assert!(*edited);
+            *open = false;
+            Ok(())
+        },
+        |(open, edited), request| match request {
+            Request::Edit(_) => {
+                assert!(*open);
+                *edited = true;
+            }
+            Request::Menu(_) => assert!(!*open),
+            _ => panic!("the fixture only delivers an edit and a workflow"),
+        },
+    )
+    .unwrap();
+    assert_eq!(popup, (false, true));
+}
+
+#[test]
+fn failed_popup_teardown_stops_native_workflow_delivery() {
+    let mut delivered = false;
+    let result = deliver_in_order(
+        &mut delivered,
+        [Request::Quit],
+        |_| Err("fixture.teardown"),
+        |delivered, _| *delivered = true,
+    );
+    assert_eq!(result, Err("fixture.teardown"));
+    assert!(!delivered);
+}
 
 #[test]
 fn permission_is_delivered_once_and_prevents_recreation() {

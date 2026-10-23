@@ -7,6 +7,7 @@
 mod command;
 mod context_menu_labels;
 mod controller;
+pub mod editing;
 mod field;
 mod geometry;
 mod layout;

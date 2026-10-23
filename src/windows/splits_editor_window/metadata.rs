@@ -23,7 +23,8 @@ use crate::{
 };
 use livesplit_core::{Lang, RunEditor, run::editor::State as RunEditorState};
 use livesplit_gui::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupSourceId, PopupValue,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
+    PopupValue,
     accesskit::{ActionRequest, NodeId},
     skia_safe::{Canvas, Image as SkiaImage, Point, Rect},
     text_input::{TextInput as TextInputModel, TextInputStyle, TextInputSuggestion},
@@ -348,6 +349,10 @@ impl Widget<SplitsEditorAction> for GameIconCardWidget {
 
     fn ime_cursor_area(&self) -> Option<livesplit_gui::ImeCursorArea> {
         self.card.ime_cursor_area()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.card.editing()
     }
 
     fn focused_rect(&self) -> Option<Rect> {

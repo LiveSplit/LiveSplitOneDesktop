@@ -5,7 +5,7 @@
 //! and child queries. Native focus and scheduling belong to the runtime.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     widgets::{
         Event, Measure, Update, Widget,
         containers::{
@@ -162,6 +162,10 @@ impl<Message> Widget<Message> for Column<Message> {
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         child_dispatch::ime_cursor_area_in_children(&self.children)
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        child_dispatch::editing_in_children(&self.children)
     }
 
     fn focused_rect(&self) -> Option<Rect> {

@@ -4,7 +4,7 @@
 //! control expansion; this module neither persists it nor creates native windows.
 
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
     widgets::{
@@ -549,6 +549,10 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         self.is_expanded()
             .then(|| self.content.ime_cursor_area())
             .flatten()
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.is_expanded().then(|| self.content.editing()).flatten()
     }
 
     fn focused_rect(&self) -> Option<Rect> {
