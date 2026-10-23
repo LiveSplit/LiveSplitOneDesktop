@@ -58,6 +58,8 @@ impl MainWindow {
             current_comparison: timer.current_comparison().to_owned(),
             comparisons: timer.run().comparisons().map(str::to_owned).collect(),
             current_timing_method: timer.current_timing_method(),
+            splits_modified: timer.run().has_been_modified(),
+            layout_modified: self.shared_layout.is_modified(),
         }
     }
 
@@ -71,7 +73,14 @@ impl MainWindow {
 
         let action = *self.context_menu_actions.get(id)?;
 
-        let update = match action {
+        Some(self.apply_menu_command(action))
+    }
+
+    /// Apply an application-menu command through the existing timer and file
+    /// workflows. Native menu callbacks must enqueue the command for UI-thread
+    /// delivery, never reenter window content while it is borrowed.
+    pub fn apply_menu_command(&mut self, command: Command) -> Update<MainWindowCommand> {
+        match command {
             Command::EditSplits => {
                 Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::SplitsEditor))
             }
@@ -142,9 +151,7 @@ impl MainWindow {
                 drop(self.command_sink.set_current_timing_method(timing_method));
                 Update::redraw()
             }
-        };
-
-        Some(update)
+        }
     }
 
     pub fn open_context_menu(
@@ -194,7 +201,6 @@ impl MainWindow {
         // No arithmetic namespace can turn a comparison into another command.
         let (entries, actions) = build_main_window_menu_entries(
             &self.menu_state(),
-            self.main_window_dialog_state(),
             self.config
                 .read(|config| Self::configured_language(config, &self.automatic_language)),
         );

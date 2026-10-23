@@ -7,9 +7,10 @@
 
 use crate::{
     app::{LiveSplitOne, tests::bootstrap},
+    application_menu::Command as MenuCommand,
     auto_splitter_catalog::PreparationGate,
     timer_command_sink::MainWindowCommandSink,
-    window_commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
+    window_commands::{AuxiliaryWindow, MainWindowCommand, MainWindowWorkflow, MessageDialogKind},
     windows::{
         ABOUT_WINDOW_KEY, LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY,
         SPLITS_EDITOR_WINDOW_KEY,
@@ -33,6 +34,80 @@ const AUXILIARY_WINDOWS: [(AuxiliaryWindow, WindowKey); 4] = [
     (AuxiliaryWindow::Settings, SETTINGS_WINDOW_KEY),
     (AuxiliaryWindow::About, ABOUT_WINDOW_KEY),
 ];
+
+#[test]
+fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
+    let (mut app, _, timer) = application();
+
+    for (command, key) in [
+        (MenuCommand::EditSplits, SPLITS_EDITOR_WINDOW_KEY),
+        (MenuCommand::EditLayout, LAYOUT_EDITOR_WINDOW_KEY),
+        (MenuCommand::Settings, SETTINGS_WINDOW_KEY),
+        (MenuCommand::About, ABOUT_WINDOW_KEY),
+    ] {
+        let update = app
+            .main_window
+            .as_mut()
+            .unwrap()
+            .apply_menu_command(command);
+        assert!(app.apply_update(update));
+        assert!(app.has_window(key));
+        app.close_window(key);
+    }
+
+    for (command, expected) in [
+        (MenuCommand::NewSplits, MainWindowWorkflow::NewSplits),
+        (MenuCommand::OpenSplits, MainWindowWorkflow::OpenSplits),
+        (MenuCommand::NewLayout, MainWindowWorkflow::NewLayout),
+        (MenuCommand::OpenLayout, MainWindowWorkflow::OpenLayout),
+        (MenuCommand::Exit, MainWindowWorkflow::Exit),
+    ] {
+        let update = app
+            .main_window
+            .as_mut()
+            .unwrap()
+            .apply_menu_command(command);
+        assert!(update.needs_redraw);
+        assert!(
+            matches!(update.message, Some(MainWindowCommand::BeginWorkflow(workflow)) if workflow == expected)
+        );
+    }
+
+    let main = app.main_window.as_mut().unwrap();
+    assert!(
+        main.apply_menu_command(MenuCommand::StartTimer)
+            .needs_redraw
+    );
+    assert_eq!(timer.get_timer().current_phase(), TimerPhase::Running);
+    assert!(
+        main.apply_menu_command(MenuCommand::TogglePause)
+            .needs_redraw
+    );
+    assert_eq!(timer.get_timer().current_phase(), TimerPhase::Paused);
+    assert!(
+        main.apply_menu_command(MenuCommand::TogglePause)
+            .needs_redraw
+    );
+    assert_eq!(timer.get_timer().current_phase(), TimerPhase::Running);
+
+    assert!(
+        main.apply_menu_command(MenuCommand::SetTimingMethod(TimingMethod::GameTime))
+            .needs_redraw
+    );
+    // A comparison may have disappeared since a native menu cached its item.
+    // Preserve the existing no-op behavior for an index outside the current run.
+    let update = main.apply_menu_command(MenuCommand::SetComparison(usize::MAX));
+    assert!(!update.needs_redraw);
+    assert!(update.message.is_none());
+
+    // Timing/comparison changes retain the normal queued application route.
+    // Observe them after the same wake callback that drains timer requests.
+    app.take_global_redraw_request();
+    assert_eq!(
+        timer.get_timer().current_timing_method(),
+        TimingMethod::GameTime
+    );
+}
 
 #[track_caller]
 fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink) {

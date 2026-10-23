@@ -1,17 +1,16 @@
 //! Localized main-menu entries from typed timer/file descriptions.
 //!
-//! The model decides section order and command availability; this adapter owns
-//! icons, labels and popup entry shape. Callers supply the resolved saved language
+//! The model decides command labels and availability; this adapter owns icons,
+//! group headings and popup entry shape. Callers supply the resolved saved language
 //! and immutable snapshots. Building occurs only when opening a menu, never during
 //! drawing, and retains no timer locks, native windows or application references.
 
 use crate::{
     application_menu::{
-        Command, FileMenuDescription, FileOperation, FileTarget, Section, State, TimerButton,
-        TimerControl, TimerMenu,
+        Command, Description, FileMenuDescription, FileOperation, FileTarget, Section, State,
+        TimerButton, TimerControl, TimerMenu,
     },
     localization::{Label, resolve},
-    windows::MainWindowDialogState,
 };
 use livesplit_core::{Lang, TimingMethod};
 use livesplit_gui::{
@@ -30,7 +29,6 @@ const UNDO_ALL_PAUSES_STROKE_WIDTH: f32 = 2.5;
 
 pub fn build_main_window_menu_entries(
     state: &State,
-    dialog_state: MainWindowDialogState,
     lang: Lang,
 ) -> (Vec<PopupMenuEntry>, PopupMenuActionMap<Command>) {
     let mut entries = Vec::new();
@@ -42,40 +40,31 @@ pub fn build_main_window_menu_entries(
         }
 
         match section {
-            Section::Timer => entries.push(timer_menu(state.timer_menu(), lang, &mut actions)),
+            Section::Timer => entries.push(timer_menu(state, lang, &mut actions)),
             Section::Comparison => {
                 append_comparison_entries(&mut entries, state, lang, &mut actions)
             }
             Section::Files => entries.extend(
                 state
-                    .file_menus(dialog_state.splits_modified, dialog_state.layout_modified)
+                    .file_menus()
                     .into_iter()
-                    .map(|description| file_menu(description, lang, &mut actions)),
+                    .map(|description| file_menu(description, state, lang, &mut actions)),
             ),
             Section::Application => entries.extend([
                 action_entry(
-                    Command::Settings,
-                    Label::Settings,
-                    &SETTINGS_ICON,
-                    true,
-                    lang,
+                    describe(state, Command::Settings, lang),
+                    Some(&SETTINGS_ICON),
                     &mut actions,
                 ),
                 action_entry(
-                    Command::About,
-                    Label::About,
-                    &INFO_ICON,
-                    true,
-                    lang,
+                    describe(state, Command::About, lang),
+                    Some(&INFO_ICON),
                     &mut actions,
                 ),
             ]),
             Section::Exit => entries.push(action_entry(
-                Command::Exit,
-                Label::Exit,
-                &LOG_OUT_ICON,
-                true,
-                lang,
+                describe(state, Command::Exit, lang),
+                Some(&LOG_OUT_ICON),
                 &mut actions,
             )),
         }
@@ -83,69 +72,73 @@ pub fn build_main_window_menu_entries(
     (entries, actions)
 }
 
+fn describe(state: &State, command: Command, lang: Lang) -> Description<'_> {
+    // Every comparison index is enumerated from this exact snapshot; all other
+    // commands have unconditional label identities. Absence is a renderer bug,
+    // not a recoverable failure or permission to silently omit a menu item.
+    state
+        .describe(command, lang)
+        .expect("the renderer only describes commands present in its supplied snapshot")
+}
+
 fn action_entry(
-    action: Command,
-    label: Label,
-    icon: &'static IconDefinition,
-    enabled: bool,
-    lang: Lang,
+    description: Description<'_>,
+    icon: Option<&'static IconDefinition>,
     actions: &mut PopupMenuActionMap<Command>,
 ) -> PopupMenuEntry {
-    let label = resolve(label, lang);
-
-    if enabled {
-        PopupMenuEntry::action(actions.insert(action), label)
+    let id = actions.insert(description.command);
+    let mut entry = if description.enabled {
+        PopupMenuEntry::action(id, description.label)
     } else {
-        PopupMenuEntry::disabled_action(actions.insert(action), label)
+        PopupMenuEntry::disabled_action(id, description.label)
     }
-    .with_icon(icon)
+    .with_active(description.selected);
+
+    if let Some(icon) = icon {
+        entry = entry.with_icon(icon);
+    }
+
+    if let Some(reason) = description.disabled_reason {
+        entry = entry.with_tooltip(reason);
+    }
+
+    entry
 }
 
 fn timer_menu(
-    menu: TimerMenu,
+    state: &State,
     lang: Lang,
     actions: &mut PopupMenuActionMap<Command>,
 ) -> PopupMenuEntry {
-    match menu {
+    match state.timer_menu(lang) {
         TimerMenu::Start => action_entry(
-            Command::StartTimer,
-            Label::StartTimer,
-            &FILLED_PLAY_ICON,
-            true,
-            lang,
+            describe(state, Command::StartTimer, lang),
+            Some(&FILLED_PLAY_ICON),
             actions,
         ),
         TimerMenu::Controls(buttons) => PopupMenuEntry::button_grid(
             TIMER_CONTROL_COLUMNS,
-            buttons.map(|button| timer_button(button, lang, actions)),
+            buttons.map(|button| timer_button(button, actions)),
         ),
     }
 }
 
-fn timer_button(
-    button: TimerButton,
-    lang: Lang,
-    actions: &mut PopupMenuActionMap<Command>,
-) -> PopupMenuButton {
-    let (label, icon, stroke_width) = match button.control {
-        TimerControl::Split => (Label::Split, &SPLIT_ICON, None),
-        TimerControl::UndoSplit => (Label::UndoSplit, &ARROW_UP_ICON, None),
-        TimerControl::Pause => (Label::Pause, &FILLED_PAUSE_ICON, None),
-        TimerControl::Resume => (Label::Resume, &FILLED_PLAY_ICON, None),
-        TimerControl::Reset => (Label::Reset, &FILLED_SQUARE_ICON, None),
-        TimerControl::SkipSplit => (Label::SkipSplit, &ARROW_DOWN_ICON, None),
-        TimerControl::UndoAllPauses => (
-            Label::UndoAllPauses,
-            &UNDO_ALL_PAUSES_ICON,
-            Some(UNDO_ALL_PAUSES_STROKE_WIDTH),
-        ),
+fn timer_button(button: TimerButton, actions: &mut PopupMenuActionMap<Command>) -> PopupMenuButton {
+    let (icon, stroke_width) = match button.control {
+        TimerControl::Split => (&SPLIT_ICON, None),
+        TimerControl::UndoSplit => (&ARROW_UP_ICON, None),
+        TimerControl::Pause => (&FILLED_PAUSE_ICON, None),
+        TimerControl::Resume => (&FILLED_PLAY_ICON, None),
+        TimerControl::Reset => (&FILLED_SQUARE_ICON, None),
+        TimerControl::SkipSplit => (&ARROW_DOWN_ICON, None),
+        TimerControl::UndoAllPauses => (&UNDO_ALL_PAUSES_ICON, Some(UNDO_ALL_PAUSES_STROKE_WIDTH)),
     };
     PopupMenuButton {
         id: actions.insert(button.control.action()),
         icon,
         enabled: button.enabled,
-        label: resolve(label, lang),
-        tooltip: Some(resolve(label, lang)),
+        label: button.label,
+        tooltip: Some(button.label),
         icon_stroke_width: stroke_width,
     }
 }
@@ -156,30 +149,40 @@ fn append_comparison_entries(
     lang: Lang,
     actions: &mut PopupMenuActionMap<Command>,
 ) {
-    let comparisons = state
-        .comparisons
-        .iter()
-        .enumerate()
-        .map(|(index, comparison)| {
-            PopupMenuEntry::action(actions.insert(Command::SetComparison(index)), comparison)
-                .with_active(comparison == &state.current_comparison)
-        });
+    let comparisons = state.comparisons.iter().enumerate().map(|(index, _)| {
+        action_entry(
+            describe(state, Command::SetComparison(index), lang),
+            None,
+            actions,
+        )
+    });
     entries.push(PopupMenuEntry::header(resolve(Label::CompareAgainst, lang)));
     entries.push(
         PopupMenuEntry::submenu(state.current_comparison.clone(), comparisons)
             .with_icon(&SEARCH_ICON),
     );
+    let real_time = describe(
+        state,
+        Command::SetTimingMethod(TimingMethod::RealTime),
+        lang,
+    );
+    let game_time = describe(
+        state,
+        Command::SetTimingMethod(TimingMethod::GameTime),
+        lang,
+    );
     entries.push(PopupMenuEntry::toggle(
-        actions.insert(Command::SetTimingMethod(TimingMethod::RealTime)),
-        resolve(Label::RealTime, lang),
-        actions.insert(Command::SetTimingMethod(TimingMethod::GameTime)),
-        resolve(Label::GameTime, lang),
-        state.current_timing_method == TimingMethod::GameTime,
+        actions.insert(real_time.command),
+        real_time.label,
+        actions.insert(game_time.command),
+        game_time.label,
+        game_time.selected,
     ));
 }
 
 fn file_menu(
     description: FileMenuDescription,
+    state: &State,
     lang: Lang,
     actions: &mut PopupMenuActionMap<Command>,
 ) -> PopupMenuEntry {
@@ -192,26 +195,22 @@ fn file_menu(
     let mut entries = Vec::with_capacity(FileOperation::ORDER.len() + 1);
 
     for operation in FileOperation::ORDER {
-        let (label, icon) = match operation {
-            FileOperation::Edit => (Label::Edit, &SQUARE_PEN_ICON),
-            FileOperation::New => (Label::New, &PLUS_ICON),
-            FileOperation::Open => (Label::Open, &FOLDER_OPEN_ICON),
-            FileOperation::Save => (Label::Save, &SAVE_ICON),
-            FileOperation::SaveAs => (Label::SaveAs, &SAVE_ICON),
+        let icon = match operation {
+            FileOperation::Edit => &SQUARE_PEN_ICON,
+            FileOperation::New => &PLUS_ICON,
+            FileOperation::Open => &FOLDER_OPEN_ICON,
+            FileOperation::Save | FileOperation::SaveAs => &SAVE_ICON,
         };
 
         if operation == FileOperation::New {
             entries.push(PopupMenuEntry::separator());
         }
 
-        let command = description.command(operation);
-        let mut entry = action_entry(command.action, label, icon, command.enabled, lang, actions);
-
-        if !command.enabled {
-            entry = entry.with_tooltip(resolve(Label::EditWhileRunningError, lang));
-        }
-
-        entries.push(entry);
+        entries.push(action_entry(
+            describe(state, description.command(operation), lang),
+            Some(icon),
+            actions,
+        ));
     }
 
     PopupMenuEntry::submenu(resolve(title, lang), entries)

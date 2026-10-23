@@ -1,11 +1,18 @@
 //! Windowless application-menu sections, controls and file commands.
 //!
-//! The model owns command identities and enablement, not localization, icons,
-//! native popup state or command effects. Callers supply an immutable timer/run
-//! snapshot; comparison indices retain their existing selection-time meaning.
+//! The model owns command identities, localized labels and availability, not
+//! icons, native menu state or command effects. Callers supply an immutable
+//! timer/run snapshot and a resolved language. Comparison indices retain their
+//! existing selection-time meaning; refresh native menu caches when state changes.
 
-use livesplit_core::{TimingMethod, timing::TimerPhase};
+use crate::localization::{Label, resolve};
+use livesplit_core::{Lang, TimingMethod, timing::TimerPhase};
 
+#[cfg(test)]
+pub mod tests;
+
+/// Application actions shared by menu renderers, independent of native item IDs.
+/// Comparison indices must be resolved against the current run at dispatch time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     EditSplits,
@@ -32,6 +39,18 @@ pub enum Command {
     SetTimingMethod(TimingMethod),
 }
 
+/// Borrowed, renderer-independent command metadata; resolving it allocates nothing.
+/// File labels are relative to their Splits/Layout group. Comparison names are
+/// authored content and remain unchanged by localization.
+#[derive(Clone, Copy)]
+pub struct Description<'a> {
+    pub command: Command,
+    pub label: &'a str,
+    pub enabled: bool,
+    pub selected: bool,
+    pub disabled_reason: Option<&'static str>,
+}
+
 /// Snapshot captured only for menu opening or resolving a comparison selection.
 /// Owned names release the timer read lock before localization or popup effects.
 pub struct State {
@@ -41,6 +60,8 @@ pub struct State {
     pub current_comparison: String,
     pub comparisons: Vec<String>,
     pub current_timing_method: TimingMethod,
+    pub splits_modified: bool,
+    pub layout_modified: bool,
 }
 
 /// Sections are separated by one divider; their order is independent of rendering.
@@ -91,6 +112,7 @@ impl TimerControl {
 #[derive(Clone, Copy)]
 pub struct TimerButton {
     pub control: TimerControl,
+    pub label: &'static str,
     pub enabled: bool,
 }
 
@@ -125,40 +147,126 @@ impl FileOperation {
 pub struct FileMenuDescription {
     pub target: FileTarget,
     pub dirty: bool,
-    edit_enabled: bool,
-}
-
-pub struct FileMenuCommand {
-    pub action: Command,
-    pub enabled: bool,
 }
 
 impl FileMenuDescription {
-    pub fn command(&self, operation: FileOperation) -> FileMenuCommand {
-        use Command as Action;
+    pub fn command(&self, operation: FileOperation) -> Command {
         use FileOperation::{Edit, New, Open, Save, SaveAs};
         use FileTarget::{Layout, Splits};
 
-        FileMenuCommand {
-            action: match (self.target, operation) {
-                (Splits, Edit) => Action::EditSplits,
-                (Splits, New) => Action::NewSplits,
-                (Splits, Open) => Action::OpenSplits,
-                (Splits, Save) => Action::SaveSplits,
-                (Splits, SaveAs) => Action::SaveSplitsAs,
-                (Layout, Edit) => Action::EditLayout,
-                (Layout, New) => Action::NewLayout,
-                (Layout, Open) => Action::OpenLayout,
-                (Layout, Save) => Action::SaveLayout,
-                (Layout, SaveAs) => Action::SaveLayoutAs,
-            },
-            enabled: operation != Edit || self.edit_enabled,
+        match (self.target, operation) {
+            (Splits, Edit) => Command::EditSplits,
+            (Splits, New) => Command::NewSplits,
+            (Splits, Open) => Command::OpenSplits,
+            (Splits, Save) => Command::SaveSplits,
+            (Splits, SaveAs) => Command::SaveSplitsAs,
+            (Layout, Edit) => Command::EditLayout,
+            (Layout, New) => Command::NewLayout,
+            (Layout, Open) => Command::OpenLayout,
+            (Layout, Save) => Command::SaveLayout,
+            (Layout, SaveAs) => Command::SaveLayoutAs,
         }
     }
 }
 
 impl State {
-    pub fn timer_menu(&self) -> TimerMenu {
+    /// Describe a command for this snapshot. A missing comparison returns `None`
+    /// rather than inventing a label or mapping its index to another command.
+    pub fn describe(&self, command: Command, lang: Lang) -> Option<Description<'_>> {
+        if let Command::SetComparison(index) = command {
+            let comparison = self.comparisons.get(index)?;
+            return Some(Description {
+                command,
+                label: comparison,
+                enabled: true,
+                selected: comparison == &self.current_comparison,
+                disabled_reason: None,
+            });
+        }
+
+        self.describe_fixed(command, lang)
+    }
+
+    // Fixed controls borrow only immutable translation tables. Preserve that
+    // lifetime for icon-button labels/tooltips instead of allocating owned
+    // strings or unnecessarily tying those labels to the run snapshot.
+    fn describe_fixed(&self, command: Command, lang: Lang) -> Option<Description<'static>> {
+        let label = match command {
+            Command::EditSplits | Command::EditLayout => Label::Edit,
+            Command::NewSplits | Command::NewLayout => Label::New,
+            Command::OpenSplits | Command::OpenLayout => Label::Open,
+            Command::SaveSplits | Command::SaveLayout => Label::Save,
+            Command::SaveSplitsAs | Command::SaveLayoutAs => Label::SaveAs,
+            Command::StartTimer => Label::StartTimer,
+            Command::Split => Label::Split,
+            Command::Reset => Label::Reset,
+            Command::UndoSplit => Label::UndoSplit,
+            Command::SkipSplit => Label::SkipSplit,
+            Command::TogglePause => {
+                if self.current_phase == TimerPhase::Paused {
+                    Label::Resume
+                } else {
+                    Label::Pause
+                }
+            }
+            Command::UndoAllPauses => Label::UndoAllPauses,
+            Command::Settings => Label::Settings,
+            Command::About => Label::About,
+            Command::Exit => Label::Exit,
+            Command::SetTimingMethod(TimingMethod::RealTime) => Label::RealTime,
+            Command::SetTimingMethod(TimingMethod::GameTime) => Label::GameTime,
+            Command::SetComparison(_) => return None,
+        };
+        let enabled = self.enabled(command);
+
+        Some(Description {
+            command,
+            label: resolve(label, lang),
+            enabled,
+            selected: matches!(command, Command::SetTimingMethod(method) if method == self.current_timing_method),
+            disabled_reason: (command == Command::EditSplits && !enabled)
+                .then(|| resolve(Label::EditWhileRunningError, lang)),
+        })
+    }
+
+    // Keep availability here rather than repeating timer-phase checks in each
+    // renderer. The control grid and standalone native items then agree even
+    // for commands hidden by the context menu while no attempt is running.
+    fn enabled(&self, command: Command) -> bool {
+        match command {
+            Command::StartTimer | Command::EditSplits => {
+                self.current_phase == TimerPhase::NotRunning
+            }
+            Command::Split => self.current_phase == TimerPhase::Running,
+            Command::UndoSplit => {
+                self.current_phase == TimerPhase::Ended
+                    || self.current_split_index.is_some_and(|index| index > 0)
+            }
+            Command::TogglePause => {
+                matches!(self.current_phase, TimerPhase::Running | TimerPhase::Paused)
+            }
+            Command::Reset | Command::UndoAllPauses => self.current_phase != TimerPhase::NotRunning,
+            Command::SkipSplit => self
+                .current_split_index
+                .is_some_and(|index| index + 1 < self.segment_count),
+            Command::SetComparison(index) => index < self.comparisons.len(),
+            Command::NewSplits
+            | Command::OpenSplits
+            | Command::SaveSplits
+            | Command::SaveSplitsAs
+            | Command::EditLayout
+            | Command::NewLayout
+            | Command::OpenLayout
+            | Command::SaveLayout
+            | Command::SaveLayoutAs
+            | Command::Settings
+            | Command::About
+            | Command::Exit
+            | Command::SetTimingMethod(_) => true,
+        }
+    }
+
+    pub fn timer_menu(&self, lang: Lang) -> TimerMenu {
         if self.current_phase == TimerPhase::NotRunning {
             return TimerMenu::Start;
         }
@@ -166,56 +274,42 @@ impl State {
         // Availability is decided per control:
         // Undo/Skip inspect the run position separately from the pause/split phase.
         // Reset and Undo All Pauses remain callable for every active attempt.
-        TimerMenu::Controls([
-            TimerButton {
-                control: TimerControl::Split,
-                enabled: self.current_phase == TimerPhase::Running,
-            },
-            TimerButton {
-                control: TimerControl::UndoSplit,
-                enabled: self.current_phase == TimerPhase::Ended
-                    || self.current_split_index.is_some_and(|index| index > 0),
-            },
-            TimerButton {
-                control: if self.current_phase == TimerPhase::Paused {
+        TimerMenu::Controls(
+            [
+                TimerControl::Split,
+                TimerControl::UndoSplit,
+                if self.current_phase == TimerPhase::Paused {
                     TimerControl::Resume
                 } else {
                     TimerControl::Pause
                 },
-                enabled: matches!(self.current_phase, TimerPhase::Running | TimerPhase::Paused),
-            },
-            TimerButton {
-                control: TimerControl::Reset,
-                enabled: true,
-            },
-            TimerButton {
-                control: TimerControl::SkipSplit,
-                enabled: self
-                    .current_split_index
-                    .is_some_and(|index| index + 1 < self.segment_count),
-            },
-            TimerButton {
-                control: TimerControl::UndoAllPauses,
-                enabled: true,
-            },
-        ])
+                TimerControl::Reset,
+                TimerControl::SkipSplit,
+                TimerControl::UndoAllPauses,
+            ]
+            .map(|control| {
+                let description = self
+                    .describe_fixed(control.action(), lang)
+                    .expect("timer controls always have application-owned labels");
+
+                TimerButton {
+                    control,
+                    label: description.label,
+                    enabled: description.enabled,
+                }
+            }),
+        )
     }
 
-    pub fn file_menus(
-        &self,
-        splits_modified: bool,
-        layout_modified: bool,
-    ) -> [FileMenuDescription; 2] {
+    pub fn file_menus(&self) -> [FileMenuDescription; 2] {
         [
             FileMenuDescription {
                 target: FileTarget::Splits,
-                dirty: splits_modified,
-                edit_enabled: self.current_phase == TimerPhase::NotRunning,
+                dirty: self.splits_modified,
             },
             FileMenuDescription {
                 target: FileTarget::Layout,
-                dirty: layout_modified,
-                edit_enabled: true,
+                dirty: self.layout_modified,
             },
         ]
     }

@@ -2,13 +2,10 @@
 //! Native popup creation, hotkeys, timer commands and persistence stay outside.
 
 use crate::{
-    application_menu::*,
+    application_menu::{tests::snapshot, *},
     config::Config,
     localization::{self, AutomaticLanguage, Label, LiveLanguage, SUPPORTED_LANGUAGES, resolve},
-    windows::{
-        MainWindowDialogState,
-        main_window::{MainWindow, menu::presentation::build_main_window_menu_entries},
-    },
+    windows::main_window::{MainWindow, menu::presentation::build_main_window_menu_entries},
 };
 use livesplit_core::{Lang, TimingMethod, timing::TimerPhase};
 use livesplit_gui::{
@@ -21,6 +18,7 @@ use livesplit_gui::{
 };
 use std::{collections::BTreeSet, iter};
 
+#[track_caller]
 fn id(actions: &PopupMenuActionMap<Command>, target: Command) -> usize {
     let mut id = 0;
 
@@ -34,6 +32,7 @@ fn id(actions: &PopupMenuActionMap<Command>, target: Command) -> usize {
     panic!("the menu contains the expected typed action: {target:?}");
 }
 
+#[track_caller]
 fn action<'a>(
     entries: &'a [PopupMenuEntry],
     actions: &PopupMenuActionMap<Command>,
@@ -104,15 +103,12 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
                 current_comparison: comparisons[1].clone(),
                 comparisons: comparisons.to_vec(),
                 current_timing_method: TimingMethod::GameTime,
+                splits_modified: true,
+                layout_modified: false,
             };
 
             let (entries, actions) = build_main_window_menu_entries(
                 &state,
-                MainWindowDialogState {
-                    current_attempt_has_new_best_times: false,
-                    splits_modified: true,
-                    layout_modified: false,
-                },
                 MainWindow::configured_language(&config, &automatic),
             );
             assert!(
@@ -179,17 +175,6 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
     }
 }
 
-fn snapshot(phase: TimerPhase, index: Option<usize>, segment_count: usize) -> State {
-    State {
-        current_phase: phase,
-        current_split_index: index,
-        segment_count,
-        current_comparison: "authored.β".to_owned(),
-        comparisons: Vec::new(),
-        current_timing_method: TimingMethod::RealTime,
-    }
-}
-
 #[test]
 fn large_comparison_lists_keep_every_action_distinct_from_timer_and_file_commands() {
     // Cross both old arithmetic boundaries, including the former Real/Game Time
@@ -200,8 +185,7 @@ fn large_comparison_lists_keep_every_action_distinct_from_timer_and_file_command
         .map(|index| format!("fixture.比較.{index}"))
         .collect();
     state.current_comparison = state.comparisons[1_000].clone();
-    let (entries, actions) =
-        build_main_window_menu_entries(&state, MainWindowDialogState::default(), Lang::Japanese);
+    let (entries, actions) = build_main_window_menu_entries(&state, Lang::Japanese);
     let comparisons = entries
         .iter()
         .find_map(|entry| match entry {
@@ -239,132 +223,7 @@ fn large_comparison_lists_keep_every_action_distinct_from_timer_and_file_command
     assert_eq!(actions.get(usize::MAX), None);
 }
 
-#[test]
-fn timer_policy_preserves_first_last_paused_and_ended_control_availability() {
-    assert!(matches!(
-        snapshot(TimerPhase::NotRunning, None, 0).timer_menu(),
-        TimerMenu::Start
-    ));
-
-    for (phase, index, count, enabled, pause) in [
-        (
-            TimerPhase::Running,
-            Some(0),
-            1,
-            [true, false, true, true, false, true],
-            TimerControl::Pause,
-        ),
-        (
-            TimerPhase::Running,
-            Some(0),
-            3,
-            [true, false, true, true, true, true],
-            TimerControl::Pause,
-        ),
-        (
-            TimerPhase::Running,
-            Some(1),
-            3,
-            [true, true, true, true, true, true],
-            TimerControl::Pause,
-        ),
-        (
-            TimerPhase::Running,
-            Some(2),
-            3,
-            [true, true, true, true, false, true],
-            TimerControl::Pause,
-        ),
-        (
-            TimerPhase::Paused,
-            Some(0),
-            3,
-            [false, false, true, true, true, true],
-            TimerControl::Resume,
-        ),
-        (
-            TimerPhase::Paused,
-            Some(2),
-            3,
-            [false, true, true, true, false, true],
-            TimerControl::Resume,
-        ),
-        (
-            TimerPhase::Ended,
-            None,
-            3,
-            [false, true, false, true, false, true],
-            TimerControl::Pause,
-        ),
-    ] {
-        let TimerMenu::Controls(buttons) = snapshot(phase, index, count).timer_menu() else {
-            panic!("active attempts expose their controls");
-        };
-
-        assert_eq!(buttons.map(|button| button.enabled), enabled);
-        assert_eq!(buttons[2].control, pause);
-        // Assert semantic commands independently of the presentation adapter's
-        // local ID assignment, including the shared Pause/Resume command.
-        assert_eq!(
-            buttons.map(|button| button.control.action()),
-            [
-                Command::Split,
-                Command::UndoSplit,
-                Command::TogglePause,
-                Command::Reset,
-                Command::SkipSplit,
-                Command::UndoAllPauses
-            ]
-        );
-    }
-}
-
-#[test]
-fn file_policy_keeps_targets_dirty_state_and_commands_independent() {
-    use Command::*;
-
-    for phase in [
-        TimerPhase::NotRunning,
-        TimerPhase::Running,
-        TimerPhase::Paused,
-        TimerPhase::Ended,
-    ] {
-        for (splits_dirty, layout_dirty) in
-            [(false, false), (false, true), (true, false), (true, true)]
-        {
-            let [splits, layout] = snapshot(phase, None, 2).file_menus(splits_dirty, layout_dirty);
-            assert_eq!(splits.target, FileTarget::Splits);
-            assert_eq!(layout.target, FileTarget::Layout);
-            assert_eq!(splits.dirty, splits_dirty);
-            assert_eq!(layout.dirty, layout_dirty);
-
-            for (menu, expected_actions) in [
-                (
-                    splits,
-                    [EditSplits, NewSplits, OpenSplits, SaveSplits, SaveSplitsAs],
-                ),
-                (
-                    layout,
-                    [EditLayout, NewLayout, OpenLayout, SaveLayout, SaveLayoutAs],
-                ),
-            ] {
-                for (operation, expected_action) in
-                    FileOperation::ORDER.into_iter().zip(expected_actions)
-                {
-                    let command = menu.command(operation);
-                    assert_eq!(command.action, expected_action);
-                    assert_eq!(
-                        command.enabled,
-                        menu.target == FileTarget::Layout
-                            || operation != FileOperation::Edit
-                            || phase == TimerPhase::NotRunning
-                    );
-                }
-            }
-        }
-    }
-}
-
+#[track_caller]
 fn assert_icon(actual: &IconDefinition, expected: &IconDefinition) {
     // Catalog entries are const values, so pointer identity need not survive
     // promotion across modules. Compare their actual immutable drawing geometry.
@@ -378,6 +237,7 @@ fn assert_icon(actual: &IconDefinition, expected: &IconDefinition) {
     );
 }
 
+#[track_caller]
 fn assert_file_menu(
     actual: &PopupMenuEntry,
     lang: Lang,
@@ -451,16 +311,9 @@ fn rendered_sections_preserve_order_icons_tooltips_and_empty_comparisons_in_ever
             TimerPhase::Paused,
             TimerPhase::Ended,
         ] {
-            let state = snapshot(phase, Some(0), 2);
-            let (entries, actions) = build_main_window_menu_entries(
-                &state,
-                MainWindowDialogState {
-                    current_attempt_has_new_best_times: false,
-                    splits_modified: false,
-                    layout_modified: true,
-                },
-                lang,
-            );
+            let mut state = snapshot(phase, Some(0), 2);
+            state.layout_modified = true;
+            let (entries, actions) = build_main_window_menu_entries(&state, lang);
             let [
                 timer,
                 PopupMenuEntry::Separator,
