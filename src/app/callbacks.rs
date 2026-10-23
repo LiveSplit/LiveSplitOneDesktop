@@ -10,13 +10,11 @@ use crate::{
         window_dispatch::{RoutedContent, WindowCommand},
     },
     timer_command_sink::PendingMainWindowCommand,
-    windows::{
-        LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, MainWindowWorkflow,
-        WindowContent,
-    },
+    windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, WindowContent},
 };
 use livesplit_gui::{
-    Application, FontContext, GuiResult, WindowDefinition, WindowKey, WindowPresentation,
+    Application, FontContext, GuiResult, QuitReason, QuitResponse, WindowDefinition, WindowKey,
+    WindowPresentation,
     theme::{CaretWidth, Contrast, Motion},
     widgets::Update,
     winit::window::{Theme, Window},
@@ -157,7 +155,10 @@ impl Application for LiveSplitOne {
 
     fn on_window_close_requested(&mut self, key: WindowKey) -> bool {
         if key == MAIN_WINDOW_KEY {
-            self.begin_main_window_workflow(MainWindowWorkflow::Exit);
+            // Keep native removal deferred to the established workflow even
+            // when it completes synchronously. Window reconciliation remains
+            // responsible for releasing popups and ordinary native resources.
+            drop(self.on_quit_requested(QuitReason::WindowClose));
             false
         } else if key == LAYOUT_EDITOR_WINDOW_KEY {
             self.close_layout_editor(false);
@@ -166,6 +167,10 @@ impl Application for LiveSplitOne {
             self.close_window(key);
             true
         }
+    }
+
+    fn on_quit_requested(&mut self, reason: QuitReason) -> QuitResponse {
+        self.request_quit(reason)
     }
 
     fn on_window_opened(&mut self, _key: WindowKey, _window: &dyn Window) -> GuiResult<()> {

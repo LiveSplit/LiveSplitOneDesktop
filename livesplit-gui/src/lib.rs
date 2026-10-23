@@ -37,7 +37,8 @@ pub mod widgets;
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
 pub use application::{
-    Application, ImeCursorArea, WindowContent, WindowDefinition, WindowKey, WindowPresentation,
+    Application, ImeCursorArea, PendingQuit, QuitCompletion, QuitDecision, QuitReason,
+    QuitResponse, WindowContent, WindowDefinition, WindowKey, WindowPresentation, defer_quit,
     dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event, run_application,
 };
 pub use popup_runtime::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed, PopupSourceId};

@@ -54,6 +54,7 @@ fn application(config: Config) -> LiveSplitOne {
         about_window: None,
         dialogs: HashMap::new(),
         workflow_dialogs: HashSet::new(),
+        pending_quit: None,
         sum_of_best_cleaning: None,
         global_redraw_requested: false,
         next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,

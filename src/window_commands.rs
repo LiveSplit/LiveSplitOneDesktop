@@ -11,7 +11,7 @@ use crate::{
     timer_command_sink::ResetRequestCompletion,
 };
 use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
-use livesplit_gui::WindowKey;
+use livesplit_gui::{QuitCompletion, WindowKey};
 use std::path::PathBuf;
 
 pub use crate::{
@@ -95,7 +95,17 @@ pub enum MainWindowAction {
 #[derive(Clone)]
 pub struct MainWindowWorkflowResponse {
     pub step: WorkflowStep,
-    pub reset_completion: Option<ResetRequestCompletion>,
+    pub completion: WorkflowCompletion,
+}
+
+/// A workflow has at most one requesting protocol. Alternative dialog responses
+/// share its explicit completion authority; closing without a continuation drops
+/// the final quit authority and cancels, while reset drop semantics stay intact.
+#[derive(Clone)]
+pub enum WorkflowCompletion {
+    None,
+    Reset(ResetRequestCompletion),
+    Quit(QuitCompletion),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

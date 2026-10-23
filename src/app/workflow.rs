@@ -11,14 +11,14 @@ use crate::{
     localization,
     run_workflow::{SaveTarget, WorkflowAnswer, WorkflowQuestion, WorkflowReset, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
-    window_commands::{DialogContinuation, MainWindowWorkflowResponse},
+    window_commands::{DialogContinuation, MainWindowWorkflowResponse, WorkflowCompletion},
     windows::{
         DialogButtonConfig, DialogButtonLabel, MAIN_WINDOW_KEY, MainWindow, MainWindowAction,
         MainWindowDialogState, MainWindowWorkflow, QuestionDialogConfig, finish_file_action,
     },
 };
 use livesplit_core::event;
-use livesplit_gui::{WindowKey, widgets::Update};
+use livesplit_gui::{QuitCompletion, QuitDecision, QuitReason, WindowKey, widgets::Update};
 
 impl LiveSplitOne {
     fn main_window_dialog_state(&self) -> MainWindowDialogState {
@@ -41,12 +41,8 @@ impl LiveSplitOne {
         })
     }
 
-    fn complete_reset_request(
-        &self,
-        completion: &Option<ResetRequestCompletion>,
-        result: event::Result,
-    ) {
-        if let Some(completion) = completion {
+    fn complete_reset_request(&self, completion: &WorkflowCompletion, result: event::Result) {
+        if let WorkflowCompletion::Reset(completion) = completion {
             completion.complete(result);
         }
     }
@@ -54,7 +50,7 @@ impl LiveSplitOne {
     fn perform_main_window_reset(
         &mut self,
         reset: &WorkflowReset,
-        completion: &Option<ResetRequestCompletion>,
+        completion: &WorkflowCompletion,
     ) -> bool {
         let save_splits = reset.save_on_reset_applies() && self.config.read(Config::save_on_reset);
         let (result, saved) = self
@@ -74,7 +70,7 @@ impl LiveSplitOne {
     fn open_main_window_workflow_question(
         &mut self,
         question: WorkflowQuestion,
-        completion: Option<ResetRequestCompletion>,
+        completion: WorkflowCompletion,
     ) {
         let conflicts_with_reset = question.conflicts_with_reset();
         let (title, description) = match &question {
@@ -106,7 +102,7 @@ impl LiveSplitOne {
                 step => Some(DialogContinuation::ContinueMainWindowWorkflow(
                     MainWindowWorkflowResponse {
                         step,
-                        reset_completion: completion.clone(),
+                        completion: completion.clone(),
                     },
                 )),
             };
@@ -131,11 +127,24 @@ impl LiveSplitOne {
     }
 
     pub fn begin_main_window_workflow(&mut self, workflow: MainWindowWorkflow) {
+        if workflow == MainWindowWorkflow::Exit {
+            drop(self.request_quit(QuitReason::Application));
+            return;
+        }
+
+        self.begin_workflow(workflow, WorkflowCompletion::None);
+    }
+
+    pub fn begin_quit_workflow(&mut self, completion: QuitCompletion) {
+        self.begin_workflow(
+            MainWindowWorkflow::Exit,
+            WorkflowCompletion::Quit(completion),
+        );
+    }
+
+    fn begin_workflow(&mut self, workflow: MainWindowWorkflow, completion: WorkflowCompletion) {
         let step = workflow.begin(None, self.main_window_dialog_state());
-        self.continue_main_window_workflow(MainWindowWorkflowResponse {
-            step,
-            reset_completion: None,
-        });
+        self.continue_main_window_workflow(MainWindowWorkflowResponse { step, completion });
     }
 
     pub fn begin_main_window_reset(
@@ -154,14 +163,14 @@ impl LiveSplitOne {
         let step = MainWindowWorkflow::Reset.begin(update_times, self.main_window_dialog_state());
         self.continue_main_window_workflow(MainWindowWorkflowResponse {
             step,
-            reset_completion: Some(completion),
+            completion: WorkflowCompletion::Reset(completion),
         });
     }
 
     pub fn continue_main_window_workflow(&mut self, response: MainWindowWorkflowResponse) {
         let MainWindowWorkflowResponse {
             mut step,
-            reset_completion,
+            completion,
         } = response;
 
         loop {
@@ -173,7 +182,7 @@ impl LiveSplitOne {
                     workflow.check_layout(self.main_window_dialog_state())
                 }
                 WorkflowStep::Question(question) => {
-                    self.open_main_window_workflow_question(question, reset_completion);
+                    self.open_main_window_workflow_question(question, completion);
                     return;
                 }
                 WorkflowStep::Save(save) => {
@@ -194,16 +203,24 @@ impl LiveSplitOne {
                 }
                 WorkflowStep::Reset(reset) => {
                     self.global_redraw_requested |=
-                        self.perform_main_window_reset(&reset, &reset_completion);
+                        self.perform_main_window_reset(&reset, &completion);
                     reset.complete()
                 }
                 WorkflowStep::Finish(workflow) => {
                     self.finish_main_window_workflow(workflow);
+
+                    if let WorkflowCompletion::Quit(completion) = completion {
+                        // Permission follows logical owner/child cleanup. Native
+                        // requesters can now finish termination, while ordinary
+                        // window-close callers keep their existing reconciliation.
+                        completion.complete(QuitDecision::Allowed);
+                    }
+
                     return;
                 }
                 WorkflowStep::CancelReset => {
                     self.complete_reset_request(
-                        &reset_completion,
+                        &completion,
                         Err(event::Error::RunnerDecidedAgainstReset),
                     );
                     return;

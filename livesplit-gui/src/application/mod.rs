@@ -10,6 +10,7 @@
 mod accessibility_bridge;
 mod content_dispatch;
 mod frame_clock;
+mod quit;
 mod window_content;
 use crate::{
     FontContext, GuiResult,
@@ -30,6 +31,7 @@ pub use content_dispatch::{
     dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event,
 };
 use frame_clock::FrameClock;
+pub use quit::{PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitResponse, defer_quit};
 use skia_safe::Point;
 use std::sync::Arc;
 pub use window_content::{WindowContent, WindowPresentation};
@@ -201,6 +203,16 @@ pub trait Application {
     fn on_window_opened(&mut self, key: WindowKey, window: &dyn Window) -> GuiResult<()>;
 
     fn on_window_close_requested(&mut self, key: WindowKey) -> bool;
+
+    /// Request application-wide termination through the application's normal
+    /// confirmation workflow. Window-close handlers decide which logical window
+    /// represents the application and delegate here; auxiliary closes stay local.
+    /// Deferred observers are checked after application callbacks, never by
+    /// continuously requesting frames. Native termination integration belongs to
+    /// the backend and must honor cancellation as well as delayed permission.
+    fn on_quit_requested(&mut self, _reason: QuitReason) -> QuitResponse {
+        QuitResponse::Allowed
+    }
 
     fn on_window_closed(&mut self, key: WindowKey);
 

@@ -12,7 +12,7 @@ use crate::{
     window_commands::{
         DialogButtonConfig, DialogButtonLabel, DialogContinuation, MainWindowWorkflow,
         MainWindowWorkflowResponse, QuestionDialogConfig, SplitsEditorWindowCommand,
-        TextPromptDialogConfig, TextPromptSubmit,
+        TextPromptDialogConfig, TextPromptSubmit, WorkflowCompletion,
     },
     windows::SPLITS_EDITOR_WINDOW_KEY,
 };
@@ -40,7 +40,7 @@ fn completion_result(completion: &mut ResetRequestCompletion) -> Poll<event::Res
 fn workflow(step: WorkflowStep, completion: ResetRequestCompletion) -> DialogContinuation {
     DialogContinuation::ContinueMainWindowWorkflow(MainWindowWorkflowResponse {
         step,
-        reset_completion: Some(completion),
+        completion: WorkflowCompletion::Reset(completion),
     })
 }
 

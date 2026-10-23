@@ -21,7 +21,7 @@ use crate::{
 };
 use livesplit_core::{HotkeySystem, Lang, Timer, hotkey};
 use livesplit_gui::{
-    GuiResult, PopupCommandQueue, WindowKey, diagnostics, run_application,
+    GuiResult, PendingQuit, PopupCommandQueue, WindowKey, diagnostics, run_application,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion},
     winit::window::Theme,
@@ -37,6 +37,7 @@ mod cleaning;
 mod commands;
 mod dialogs;
 mod preferences;
+mod quit;
 mod window_dispatch;
 mod window_lifecycle;
 mod workflow;
@@ -116,6 +117,10 @@ struct LiveSplitOne {
     // Only run-changing workflow questions conflict with another reset request.
     // Editor dialogs and layout-only workflows do not gate auto splitters.
     workflow_dialogs: HashSet<WindowKey>,
+    // Coalesce native/menu requests while one quit confirmation is pending.
+    // This observes the result only; dialog continuations own completion, so
+    // dismissing the last one cancels without retaining a request cycle.
+    pending_quit: Option<PendingQuit>,
     // Stored only while a real question awaits its response. The prompt owns
     // its replay position and token; dropping it cancels future cleaning work.
     sum_of_best_cleaning: Option<CleaningPrompt>,
@@ -170,6 +175,7 @@ impl LiveSplitOne {
             about_window: None,
             dialogs: HashMap::new(),
             workflow_dialogs: HashSet::new(),
+            pending_quit: None,
             sum_of_best_cleaning: None,
             global_redraw_requested: false,
             next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,
