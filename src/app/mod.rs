@@ -27,8 +27,9 @@ use livesplit_gui::{
     winit::window::Theme,
 };
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
+    vec::IntoIter,
 };
 
 mod bootstrap;
@@ -36,6 +37,7 @@ mod callbacks;
 mod cleaning;
 mod commands;
 mod dialogs;
+mod documents;
 mod preferences;
 mod quit;
 mod window_dispatch;
@@ -46,6 +48,8 @@ mod workflow;
 mod frame_tests;
 #[cfg(test)]
 mod input_tests;
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;
 
@@ -121,6 +125,9 @@ struct LiveSplitOne {
     // This observes the result only; dialog continuations own completion, so
     // dismissing the last one cancels without retaining a request cycle.
     pending_quit: Option<PendingQuit>,
+    // Incoming batches wait for auxiliary content to close. An active workflow
+    // owns its remaining paths, so cancelling it discards only that batch.
+    pending_documents: VecDeque<IntoIter<PathBuf>>,
     // Stored only while a real question awaits its response. The prompt owns
     // its replay position and token; dropping it cancels future cleaning work.
     sum_of_best_cleaning: Option<CleaningPrompt>,
@@ -176,6 +183,7 @@ impl LiveSplitOne {
             dialogs: HashMap::new(),
             workflow_dialogs: HashSet::new(),
             pending_quit: None,
+            pending_documents: VecDeque::new(),
             sum_of_best_cleaning: None,
             global_redraw_requested: false,
             next_dialog_key: FIRST_DIALOG_WINDOW_KEY_RAW,

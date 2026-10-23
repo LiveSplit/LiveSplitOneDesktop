@@ -40,6 +40,10 @@ use winit::{
 
 impl<A: Application> Runner<A> {
     pub(crate) fn sync_windows(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<()> {
+        // Lifecycle requests may create confirmations or replace logical
+        // content. Drain before taking the desired-window snapshot, not during
+        // redraw aggregation after that snapshot has already been reconciled.
+        self.app.on_lifecycle_work();
         let desired_windows = self.app.windows();
         let desired_keys = desired_windows
             .iter()

@@ -19,7 +19,7 @@ use livesplit_gui::{
     widgets::Update,
     winit::window::{Theme, Window},
 };
-use std::mem;
+use std::{mem, path::PathBuf};
 
 impl Application for LiveSplitOne {
     type Command = WindowCommand;
@@ -171,6 +171,18 @@ impl Application for LiveSplitOne {
 
     fn on_quit_requested(&mut self, reason: QuitReason) -> QuitResponse {
         self.request_quit(reason)
+    }
+
+    fn on_open_files(&mut self, paths: Vec<PathBuf>) {
+        self.enqueue_documents(paths);
+    }
+
+    fn on_reopen(&mut self) -> Option<WindowKey> {
+        self.reopen_target()
+    }
+
+    fn on_lifecycle_work(&mut self) {
+        self.process_pending_documents();
     }
 
     fn on_window_opened(&mut self, _key: WindowKey, _window: &dyn Window) -> GuiResult<()> {

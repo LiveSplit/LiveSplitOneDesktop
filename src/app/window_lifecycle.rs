@@ -58,16 +58,21 @@ impl LiveSplitOne {
         // focus to either a game or an editor, and regaining it does not close
         // that editor. Every auxiliary window and nested dialog participates;
         // closing one must not enable hotkeys or topmost while another remains.
-        let auxiliary_open = self.splits_editor.is_some()
-            || self.layout_editor.is_some()
-            || self.settings_window.is_some()
-            || self.about_window.is_some()
-            || !self.dialogs.is_empty();
+        let auxiliary_open = self.has_auxiliary_windows();
         self.set_main_window_hotkeys_suspended(auxiliary_open);
 
         if let Some(window) = self.main_window.as_mut() {
             window.set_always_on_top_suspended(auxiliary_open);
         }
+    }
+
+    /// Logical auxiliary lifetimes, independent of native focus or hook state.
+    pub fn has_auxiliary_windows(&self) -> bool {
+        self.splits_editor.is_some()
+            || self.layout_editor.is_some()
+            || self.settings_window.is_some()
+            || self.about_window.is_some()
+            || !self.dialogs.is_empty()
     }
 
     /// Unregister hooks and suppress in-flight/local hotkey input together.

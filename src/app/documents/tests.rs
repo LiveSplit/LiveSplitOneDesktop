@@ -1,0 +1,215 @@
+//! Lifecycle document delivery through real windowless application workflows.
+//!
+//! Temporary files supply incoming content. The existing recovery write guard
+//! prevents accepted paths from reaching persisted user preferences. No native
+//! chooser, window, hotkey registration or network is involved.
+
+use crate::{
+    app::{
+        LiveSplitOne,
+        test_support::{self, dirty_splits, question, respond},
+    },
+    config::{Config, default_run},
+    document::Kind,
+    localization::{Label, SUPPORTED_LANGUAGES, resolve},
+    window_commands::{AuxiliaryWindow, MainWindowCommand, MessageDialogKind},
+    windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
+};
+use livesplit_core::{Lang, Layout, TimerPhase, run::saver::livesplit};
+use livesplit_gui::{Application, FontContext, skia_safe::FontMgr};
+use std::{fs, path::Path};
+
+#[track_caller]
+fn application(lang: Lang) -> LiveSplitOne {
+    let app = test_support::application(lang);
+    app.config
+        .update(|config| *config = Config::session_defaults_for_test());
+    app
+}
+
+#[track_caller]
+fn write_run(path: &Path, game: &str) {
+    let mut run = default_run(Lang::English);
+    run.set_game_name(game);
+    let mut bytes = String::new();
+    livesplit::save_run(&run, &mut bytes).unwrap();
+    fs::write(path, bytes).unwrap();
+}
+
+#[track_caller]
+fn write_layout(path: &Path) {
+    let mut layout = Layout::default_layout(Lang::English);
+    layout.components.truncate(1);
+    let mut bytes = Vec::new();
+    layout.settings().write_json(&mut bytes).unwrap();
+    fs::write(path, bytes).unwrap();
+}
+
+#[track_caller]
+fn game(app: &LiveSplitOne) -> String {
+    app.main_window
+        .as_ref()
+        .unwrap()
+        .current_run()
+        .game_name()
+        .to_owned()
+}
+
+#[test]
+fn invalid_documents_report_errors_before_confirmation_or_timer_mutation() {
+    let directory = tempfile::tempdir().unwrap();
+    let splits = directory.path().join("broken.lss");
+    let layout = directory.path().join("empty.ls1l");
+    let missing = directory.path().join("missing.lss");
+    fs::write(&splits, "fixture.invalid-splits").unwrap();
+    fs::write(&layout, r#"{"components":[]}"#).unwrap();
+
+    for &lang in SUPPORTED_LANGUAGES {
+        for path in [&splits, &layout, &missing] {
+            let mut app = application(lang);
+            let timer = app.main_window.as_ref().unwrap().shared_timer();
+            timer.write().unwrap().start().unwrap();
+            let previous_game = game(&app);
+            let config = app
+                .config
+                .read(|config| serde_yaml::to_string(config).unwrap());
+            app.on_open_files(vec![path.clone()]);
+            app.on_lifecycle_work();
+
+            assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
+            assert_eq!(game(&app), previous_game);
+            assert_eq!(
+                app.config
+                    .read(|config| serde_yaml::to_string(config).unwrap()),
+                config
+            );
+            let dialog = question(&app);
+            assert_eq!(
+                app.dialogs
+                    .get_mut(&dialog)
+                    .unwrap()
+                    .definition(None)
+                    .attributes
+                    .title,
+                resolve(Kind::for_path(path).error_title(), lang),
+            );
+        }
+    }
+}
+
+#[test]
+fn auxiliary_windows_delay_deliveries_and_cancel_discards_only_its_batch() {
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    let first = directory.path().join("first.lss");
+    let discarded = directory.path().join("discarded.lss");
+    let independent = directory.path().join("independent.lss");
+    write_run(&first, "fixture.first");
+    write_run(&discarded, "fixture.discarded");
+    write_run(&independent, "fixture.independent");
+    let mut app = application(Lang::German);
+    dirty_splits(&app);
+    let previous = game(&app);
+    app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings));
+    app.on_open_files(vec![first, discarded]);
+    app.on_open_files(vec![independent.clone()]);
+    app.on_lifecycle_work();
+    assert!(app.dialogs.is_empty());
+    assert_eq!(game(&app), previous);
+
+    app.close_window(SETTINGS_WINDOW_KEY);
+    app.on_lifecycle_work();
+    respond(&mut app, &fonts, Label::Cancel);
+    app.on_lifecycle_work();
+    respond(&mut app, &fonts, Label::No);
+    app.on_lifecycle_work();
+    assert_eq!(game(&app), "fixture.independent");
+    assert_eq!(
+        app.config.read(Config::current_splits_path),
+        Some(independent)
+    );
+    assert!(app.dialogs.is_empty() && app.pending_documents.is_empty());
+}
+
+#[test]
+fn file_snapshots_survive_confirmations_and_batches_advance_in_order() {
+    let fonts = FontContext::new(FontMgr::new());
+    let directory = tempfile::tempdir().unwrap();
+    let splits = directory.path().join("incoming.lss");
+    let layout = directory.path().join("incoming.LS1L");
+    write_run(&splits, "fixture.prepared");
+    write_layout(&layout);
+    let mut app = application(Lang::Japanese);
+    dirty_splits(&app);
+    app.shared_layout.open_editor();
+    app.shared_layout.mark_editor_modified();
+    app.shared_layout.close_editor_and_commit();
+    app.on_open_files(vec![splits.clone(), layout.clone()]);
+    app.on_lifecycle_work();
+    write_run(&splits, "fixture.changed-after-confirmation");
+    respond(&mut app, &fonts, Label::No);
+    assert_eq!(game(&app), "fixture.prepared");
+
+    app.on_lifecycle_work();
+    let dialog = question(&app);
+    assert_eq!(
+        app.dialogs
+            .get_mut(&dialog)
+            .unwrap()
+            .definition(None)
+            .attributes
+            .title,
+        resolve(Label::SaveLayoutQuestionTitle, Lang::Japanese)
+    );
+    fs::remove_file(&layout).unwrap();
+    respond(&mut app, &fonts, Label::No);
+    app.on_lifecycle_work();
+    assert_eq!(app.shared_layout.settings().components.len(), 1);
+    assert_eq!(app.config.read(Config::current_layout_path), Some(layout));
+    assert!(app.config.read(Config::can_directly_save_layout));
+    assert!(app.dialogs.is_empty() && app.pending_documents.is_empty());
+}
+
+#[test]
+fn reopen_targets_existing_timer_or_its_deepest_dialog_without_resurrection() {
+    let mut app = application(Lang::English);
+    assert_eq!(app.on_reopen(), Some(MAIN_WINDOW_KEY));
+    app.open_message_dialog(
+        MAIN_WINDOW_KEY,
+        String::new(),
+        String::new(),
+        MessageDialogKind::Info,
+    );
+    let owner = question(&app);
+    app.open_message_dialog(owner, String::new(), String::new(), MessageDialogKind::Info);
+    let child = app.owned_windows[&owner][0];
+    assert_eq!(app.on_reopen(), Some(child));
+    app.close_window(owner);
+    assert_eq!(app.on_reopen(), Some(MAIN_WINDOW_KEY));
+    app.close_window(MAIN_WINDOW_KEY);
+    assert_eq!(app.on_reopen(), None);
+    assert!(app.windows().is_empty());
+}
+
+#[test]
+fn a_failed_open_discards_remaining_paths_and_empty_deliveries_stay_idle() {
+    let directory = tempfile::tempdir().unwrap();
+    let rejected = directory.path().join("missing.lss");
+    let skipped = directory.path().join("skipped.lss");
+    write_run(&skipped, "fixture.must-not-open");
+    let mut app = application(Lang::Dutch);
+    let original = game(&app);
+    app.on_open_files(Vec::new());
+    app.on_lifecycle_work();
+    assert!(app.pending_documents.is_empty() && app.dialogs.is_empty());
+
+    app.on_open_files(vec![rejected, skipped]);
+    app.on_lifecycle_work();
+    let error = question(&app);
+    app.close_window(error);
+    app.on_lifecycle_work();
+    assert_eq!(game(&app), original);
+    assert!(app.pending_documents.is_empty() && app.dialogs.is_empty());
+    app.take_global_redraw_request();
+    assert!(!app.take_global_redraw_request());
+}

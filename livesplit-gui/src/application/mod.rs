@@ -33,7 +33,7 @@ pub use content_dispatch::{
 use frame_clock::FrameClock;
 pub use quit::{PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitResponse, defer_quit};
 use skia_safe::Point;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 pub use window_content::{WindowContent, WindowPresentation};
 use window_state::WindowState;
 use winit::{
@@ -213,6 +213,23 @@ pub trait Application {
     fn on_quit_requested(&mut self, _reason: QuitReason) -> QuitResponse {
         QuitResponse::Allowed
     }
+
+    /// Accept an owned batch of external file paths on the UI thread. The
+    /// application chooses formats, validates files and confirms replacements;
+    /// native callbacks enqueue delivery instead of reentering borrowed content.
+    fn on_open_files(&mut self, _paths: Vec<PathBuf>) {}
+
+    /// Select existing logical content to show for a native reopen request.
+    /// Return `None` while exiting or when there is nothing to reopen. The
+    /// backend owns activation/restore policy and honors native modal blockers.
+    fn on_reopen(&mut self) -> Option<WindowKey> {
+        None
+    }
+
+    /// Advance deferred lifecycle requests after content dispatch and before
+    /// enumerating desired windows. Use existing callback boundaries; queued
+    /// lifecycle work must not introduce periodic wakes or idle frame requests.
+    fn on_lifecycle_work(&mut self) {}
 
     fn on_window_closed(&mut self, key: WindowKey);
 

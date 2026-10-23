@@ -1,0 +1,88 @@
+//! Shared windowless application fixtures and localized dialog activation.
+//!
+//! These helpers create no native windows or hotkey hooks and never load user
+//! preferences. Callers that exercise successful file activation must inject a
+//! configuration whose persistence is disabled before starting their workflow.
+
+use crate::{
+    app::{LiveSplitOne, tests::bootstrap},
+    auto_splitter_catalog::PreparationGate,
+    localization::{Label, resolve},
+};
+use livesplit_core::{Lang, hotkey};
+use livesplit_gui::{
+    FontContext, PopupCommandQueue, WindowKey,
+    accesskit::{Action, ActionRequest, Role, TreeId},
+    dispatch_accessibility_action,
+};
+
+// Logical test bounds fit the real confirmation footer in every language; no
+// surface or native size negotiation participates in these decision tests.
+const WIDTH: f32 = 520.0;
+const HEIGHT: f32 = 360.0;
+
+#[track_caller]
+pub fn application(lang: Lang) -> LiveSplitOne {
+    let mut app = LiveSplitOne::new(
+        bootstrap(lang, None),
+        PreparationGate::new(),
+        PopupCommandQueue::new().producer(),
+        |_, _| Err(hotkey::Error::AlreadyRegistered),
+    );
+    let warning = *app.dialogs.keys().next().unwrap();
+    app.close_window(warning);
+    app.main_window
+        .as_ref()
+        .unwrap()
+        .shared_timer()
+        .write()
+        .unwrap()
+        .mark_as_unmodified();
+    app
+}
+
+#[track_caller]
+pub fn dirty_splits(app: &LiveSplitOne) {
+    let timer = app.main_window.as_ref().unwrap().shared_timer();
+    let mut timer = timer.write().unwrap();
+    let mut run = timer.run().clone();
+    run.set_game_name("fixture.unsaved-game");
+    run.mark_as_modified();
+    timer.set_run(run).unwrap();
+    assert!(timer.run().has_been_modified());
+}
+
+#[track_caller]
+pub fn question(app: &LiveSplitOne) -> WindowKey {
+    assert_eq!(app.dialogs.len(), 1);
+    *app.dialogs.keys().next().unwrap()
+}
+
+#[track_caller]
+pub fn respond(app: &mut LiveSplitOne, fonts: &FontContext, label: Label) {
+    let dialog = question(app);
+    let lang = app.ui_state.effective_language();
+    let (tree, paths) = app
+        .window_mut(dialog)
+        .unwrap()
+        .accessibility_tree("fixture", fonts, WIDTH, HEIGHT)
+        .unwrap()
+        .into_parts();
+    let button = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::Button && node.label() == Some(resolve(label, lang)))
+        .unwrap()
+        .0;
+    assert!(dispatch_accessibility_action(
+        app,
+        dialog,
+        &paths[&button],
+        &ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: button,
+            data: None
+        },
+    ));
+}

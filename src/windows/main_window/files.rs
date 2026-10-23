@@ -5,6 +5,7 @@
 
 use crate::{
     config::Config,
+    document::{self, Prepared},
     file_dialog,
     localization::Label,
     windows::main_window::{
@@ -12,6 +13,7 @@ use crate::{
         file_action::{FileActionError, FileActionResult},
     },
 };
+use livesplit_core::Layout;
 use rfd::FileDialog;
 use std::path::{Path, PathBuf};
 
@@ -89,6 +91,44 @@ impl MainWindow {
             })
         };
 
+        self.finish_splits_load(result)
+    }
+
+    /// Activate the file snapshot retained by an external-open confirmation.
+    /// Preparation already finished before this method takes the timer lock.
+    pub fn apply_document(&mut self, document: Prepared) -> FileActionResult {
+        match document {
+            Prepared::Splits(file) => {
+                let result = {
+                    let mut timer = self
+                        .timer
+                        .write()
+                        .expect("timer lock should not be poisoned");
+                    self.config.update(|config| {
+                        config.apply_splits_file(
+                            &mut timer,
+                            file,
+                            Self::configured_language(config, &self.automatic_language),
+                        )
+                    })
+                };
+                self.finish_splits_load(result)
+            }
+            Prepared::Layout(file) => {
+                let layout = {
+                    let mut timer = self
+                        .timer
+                        .write()
+                        .expect("timer lock should not be poisoned");
+                    self.config
+                        .update(|config| config.apply_layout_file(Some(&mut timer), file))
+                };
+                self.finish_layout_load(Ok(layout))
+            }
+        }
+    }
+
+    fn finish_splits_load(&mut self, result: document::Result<Option<Layout>>) -> FileActionResult {
         match result {
             Ok(Some(mut layout)) => {
                 self.load_run_auto_splitter_state();
@@ -142,6 +182,10 @@ impl MainWindow {
                 .update(|config| config.open_layout(Some(&mut timer), path))
         };
 
+        self.finish_layout_load(result)
+    }
+
+    fn finish_layout_load(&mut self, result: document::Result<Layout>) -> FileActionResult {
         match result {
             Ok(mut layout) => {
                 let window_size = self.recommended_window_size_for_layout(&mut layout);

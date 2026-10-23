@@ -8,6 +8,7 @@
 use crate::{
     app::LiveSplitOne,
     config::Config,
+    document::{Kind, OpenRequest, Prepared},
     localization,
     run_workflow::{SaveTarget, WorkflowAnswer, WorkflowQuestion, WorkflowReset, WorkflowStep},
     timer_command_sink::ResetRequestCompletion,
@@ -19,6 +20,7 @@ use crate::{
 };
 use livesplit_core::event;
 use livesplit_gui::{QuitCompletion, QuitDecision, QuitReason, WindowKey, widgets::Update};
+use std::{path::PathBuf, vec::IntoIter};
 
 impl LiveSplitOne {
     fn main_window_dialog_state(&self) -> MainWindowDialogState {
@@ -142,6 +144,23 @@ impl LiveSplitOne {
         );
     }
 
+    /// The document kind chooses the existing replacement policy. Retain the
+    /// parsed content in the continuation instead of reopening a native chooser.
+    pub fn begin_document_workflow(
+        &mut self,
+        document: Prepared,
+        remaining_files: IntoIter<PathBuf>,
+    ) {
+        let workflow = match document.kind() {
+            Kind::Splits => MainWindowWorkflow::OpenSplits,
+            Kind::Layout => MainWindowWorkflow::OpenLayout,
+        };
+        self.begin_workflow(
+            workflow,
+            WorkflowCompletion::OpenDocument(OpenRequest::new(document, remaining_files)),
+        );
+    }
+
     fn begin_workflow(&mut self, workflow: MainWindowWorkflow, completion: WorkflowCompletion) {
         let step = workflow.begin(None, self.main_window_dialog_state());
         self.continue_main_window_workflow(MainWindowWorkflowResponse { step, completion });
@@ -207,6 +226,11 @@ impl LiveSplitOne {
                     reset.complete()
                 }
                 WorkflowStep::Finish(workflow) => {
+                    if let WorkflowCompletion::OpenDocument(request) = completion {
+                        self.finish_document_open(request);
+                        return;
+                    }
+
                     self.finish_main_window_workflow(workflow);
 
                     if let WorkflowCompletion::Quit(completion) = completion {

@@ -7,8 +7,8 @@
 //! Dialog continuations are acyclic workflow responses, never arbitrary commands.
 
 use crate::{
-    appearance::ThemePreference, localization, run_workflow::WorkflowStep, the_run::TheRunSettings,
-    timer_command_sink::ResetRequestCompletion,
+    appearance::ThemePreference, document::OpenRequest, localization, run_workflow::WorkflowStep,
+    the_run::TheRunSettings, timer_command_sink::ResetRequestCompletion,
 };
 use livesplit_core::{HotkeyConfig, Lang, Run, TimingMethod};
 use livesplit_gui::{QuitCompletion, WindowKey};
@@ -106,6 +106,7 @@ pub enum WorkflowCompletion {
     None,
     Reset(ResetRequestCompletion),
     Quit(QuitCompletion),
+    OpenDocument(OpenRequest),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

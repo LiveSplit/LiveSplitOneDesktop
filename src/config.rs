@@ -409,16 +409,25 @@ impl Config {
         path: PathBuf,
         lang: Lang,
     ) -> ConfigResult<Option<Layout>> {
-        let file = fs::read(&path)?;
-        let run = composite::parse(&file, Some(&path))?;
-        timer.set_run(run.run).map_err(|_| {
+        self.apply_splits_file(timer, document::RunFile::read(path, lang)?, lang)
+    }
+
+    /// Activate already-validated splits after their replacement confirmations.
+    pub fn apply_splits_file(
+        &mut self,
+        timer: &mut Timer,
+        file: document::RunFile,
+        lang: Lang,
+    ) -> ConfigResult<Option<Layout>> {
+        let (run, path, native) = file.into_parts();
+        timer.set_run(run).map_err(|_| {
             io::Error::other(localization::resolve(
                 localization::Label::EmptySplitsError,
                 lang,
             ))
         })?;
 
-        self.splits.can_save = run.kind == TimerKind::LiveSplit;
+        self.splits.can_save = native;
         self.splits.current = Some(path);
         self.splits.apply_current_state(timer);
         self.splits.add_to_history(timer.run());
@@ -443,16 +452,25 @@ impl Config {
     }
 
     pub fn open_layout(&mut self, timer: Option<&mut Timer>, path: &Path) -> ConfigResult<Layout> {
-        let (layout, can_save) = document::read_layout(path)?;
+        Ok(self.apply_layout_file(timer, document::LayoutFile::read(path.into())?))
+    }
+
+    /// Publish only validated layout content and its matching source identity.
+    pub fn apply_layout_file(
+        &mut self,
+        timer: Option<&mut Timer>,
+        file: document::LayoutFile,
+    ) -> Layout {
+        let (layout, path, can_save) = file.into_parts();
         self.general.can_save_layout = can_save;
-        self.general.layout = Some(path.into());
+        self.general.layout = Some(path.clone());
 
         if let Some(timer) = timer {
             timer.layout_path_changed(path.to_str());
         }
 
         self.save_config();
-        Ok(layout)
+        layout
     }
 
     pub fn can_directly_save_splits(&self) -> bool {
@@ -610,6 +628,16 @@ impl Config {
             },
             Some(path.to_owned()),
         )
+    }
+
+    /// In-memory document fixtures must never persist their accepted file paths
+    /// into the maintainer's preferences. Exercise the existing write guard.
+    #[cfg(test)]
+    pub fn session_defaults_for_test() -> Self {
+        Self {
+            save_permission: ConfigSavePermission::RecoveryRequired,
+            ..Self::default()
+        }
     }
 
     fn save_config(&self) {
