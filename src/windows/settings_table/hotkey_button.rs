@@ -7,6 +7,7 @@
 //! window or publishing preferences. Recording and selection share only the handle.
 
 use crate::windows::{editor_common::compact_remove_button, settings_table::*};
+use livesplit_core::hotkey::display::Binding;
 use livesplit_gui::{
     FrameRequest, PopupCommandProducer,
     accesskit::NodeId,
@@ -70,34 +71,42 @@ pub struct HotkeyButtonWidget {
     cursor_position: Point,
     modifiers: ModifiersState,
     appearance: AppearanceHandle,
+    lang: Lang,
 }
 
 impl HotkeyButtonWidget {
     const RECORDING_DOT_DIAMETER: f32 = 14.0;
     const RECORDING_COLOR: Color = Color::from_rgb(255, 0, 0);
 
-    pub fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle) -> Self {
+    pub fn new(handle: HotkeyButtonHandle, appearance: AppearanceHandle, lang: Lang) -> Self {
         Self {
             handle,
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
             modifiers: ModifiersState::default(),
             appearance,
+            lang,
         }
     }
 
     fn button_label(&self) -> String {
         let state = self.handle.0.borrow();
 
-        match (state.value, state.recording) {
-            (Some(hotkey), _) => state
-                .resolver
-                .as_ref()
-                .map(|resolver| resolver.resolve(hotkey))
-                .unwrap_or_else(|| hotkey.to_string()),
-            (None, true) => String::new(),
-            (None, false) => String::new(),
-        }
+        let Some(hotkey) = state.value else {
+            return String::new();
+        };
+
+        // The row supplies its resolved preview language. The same core display
+        // path handles native lookup and hook-free fallback; saved identifiers
+        // are never reused as UI labels or reconstructed from localized text.
+        state
+            .resolver
+            .as_ref()
+            .map_or_else(
+                || Binding::new(hotkey, self.lang),
+                |resolver| resolver.resolve(hotkey, self.lang),
+            )
+            .to_string()
     }
 
     fn shows_recording_dot(&self) -> bool {
@@ -433,12 +442,56 @@ mod tests {
         localization::{Label, SUPPORTED_LANGUAGES, resolve},
         windows::settings_table::hotkey_button::*,
     };
+    use livesplit_core::SharedTimer;
     use livesplit_gui::{
         PopupCommandQueue,
         accesskit::{Action, Role, TreeId},
         skia_safe::FontMgr,
         theme::LiveAppearance,
     };
+
+    #[test]
+    fn localized_labels_preserve_recorded_values_with_and_without_a_resolver() {
+        let binding = "Ctrl + Shift + Numpad1".parse().unwrap();
+        let changed = "Alt + NumpadEnter".parse().unwrap();
+        let resolver = HotkeyDisplayResolver::new::<SharedTimer>(None);
+
+        for &lang in SUPPORTED_LANGUAGES {
+            for appearance in [Appearance::Dark, Appearance::Light] {
+                let appearance = LiveAppearance::new(appearance);
+
+                for resolver in [None, Some(resolver.clone())] {
+                    let handle = HotkeyButtonHandle::new(Some(binding), resolver);
+                    let button = HotkeyButtonWidget::new(handle.clone(), appearance.reader(), lang);
+                    assert_eq!(
+                        button.button_label(),
+                        Binding::new(binding, lang).to_string()
+                    );
+                    assert_eq!(handle.value(), Some(binding));
+                    assert_eq!(
+                        handle.value().unwrap().to_string(),
+                        "Ctrl + Shift + Numpad1"
+                    );
+
+                    handle.set_recording(true);
+                    handle.set_value(Some(changed));
+                    assert_eq!(
+                        button.button_label(),
+                        Binding::new(changed, lang).to_string()
+                    );
+                    assert!(handle.recording());
+                    assert_eq!(handle.value(), Some(changed));
+
+                    handle.set_value(None);
+                    assert!(button.button_label().is_empty());
+                    assert!(button.shows_recording_dot());
+                    handle.set_recording(false);
+                    assert!(button.button_label().is_empty());
+                    assert!(!button.shows_recording_dot());
+                }
+            }
+        }
+    }
 
     #[test]
     fn localized_clear_actions_are_accessible_and_hidden_empty_slots_cannot_act() {

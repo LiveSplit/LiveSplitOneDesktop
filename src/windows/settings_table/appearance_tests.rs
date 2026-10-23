@@ -93,7 +93,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
     let handle = HotkeyButtonHandle::new(Some(hotkey), None);
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Dark);
-    let mut button = HotkeyButtonWidget::new(handle.clone(), owner.reader());
+    let mut button = HotkeyButtonWidget::new(handle.clone(), owner.reader(), Lang::English);
     let commands = PopupCommandQueue::new();
     let mut clear = HotkeyClearWidget::new(
         handle.clone(),
@@ -101,7 +101,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
         resolve(Label::ClearHotkey, Lang::English),
         &commands.producer(),
     );
-    let mut independent = HotkeyButtonWidget::new(handle.clone(), other.reader());
+    let mut independent = HotkeyButtonWidget::new(handle.clone(), other.reader(), Lang::English);
     let clear_rect = Rect::from_xywh(4.0, 4.0, 20.0, 20.0);
     let independent_pixels = paint(&mut independent, &fonts, BUTTON_RECT);
     let mut previous = None;
@@ -177,7 +177,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
             );
         }
 
-        let mut fresh = HotkeyButtonWidget::new(handle.clone(), owner.reader());
+        let mut fresh = HotkeyButtonWidget::new(handle.clone(), owner.reader(), Lang::English);
         assert_eq!(
             paint(&mut fresh, &fonts, BUTTON_RECT),
             paint(&mut button, &fonts, BUTTON_RECT)

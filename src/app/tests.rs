@@ -14,7 +14,7 @@ use crate::{
 use livesplit_core::{
     Lang, Layout, Timer, TimerPhase,
     event::{CommandSink, TimerQuery},
-    hotkey::{Error, Hotkey, KeyCode, Modifiers},
+    hotkey::{Error, Hotkey, KeyCode, Modifiers, display::Binding},
 };
 use livesplit_gui::{Application, FontContext, PopupCommandQueue, skia_safe::FontMgr};
 use std::path::PathBuf;
@@ -145,12 +145,15 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         let main = app.main_window.as_mut().unwrap();
         main.set_focus_state(false);
         main.set_focus_state(true);
+        let hotkey = Hotkey {
+            key_code: KeyCode::Numpad1,
+            modifiers: Modifiers::CONTROL | Modifiers::SHIFT,
+        };
         assert_eq!(
-            main.hotkey_display_resolver().resolve(Hotkey {
-                key_code: KeyCode::KeyA,
-                modifiers: Modifiers::empty(),
-            }),
-            KeyCode::KeyA.name(),
+            main.hotkey_display_resolver()
+                .resolve(hotkey, lang)
+                .to_string(),
+            Binding::new(hotkey, lang).to_string(),
         );
         let commands = commands.unwrap();
         drop(commands.split_or_start());

@@ -48,7 +48,7 @@ pub fn build_hotkey_row<Message: 'static>(
         .vertical_align(VerticalAlign::Center)
         .push(
             Flexible::new(Tooltip::new_with_style(
-                HotkeyButtonWidget::new(handle.clone(), appearance.clone()),
+                HotkeyButtonWidget::new(handle.clone(), appearance.clone(), lang),
                 tr(Label::HotkeyButtonTooltip, lang),
                 row.appearance.tooltip_style(),
                 row.popups,

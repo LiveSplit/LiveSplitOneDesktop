@@ -1,11 +1,11 @@
 //! Translates keyboard events and resolves binding labels without owning input
 //! policy. Native hook availability is optional; a missing or poisoned resolver
-//! uses stable key names without reading potentially inconsistent native state.
+//! uses core's localized fallback without reading inconsistent native state.
 
 use livesplit_core::{
-    HotkeySystem,
+    HotkeySystem, Lang,
     event::CommandSink,
-    hotkey::{Hotkey, KeyCode as HotkeyKeyCode, Modifiers as HotkeyModifiers},
+    hotkey::{Hotkey, KeyCode as HotkeyKeyCode, Modifiers as HotkeyModifiers, display::Binding},
 };
 use livesplit_gui::winit::{
     event::{ElementState, KeyEvent},
@@ -48,30 +48,29 @@ pub fn hotkey_from_key_event(event: &KeyEvent, modifiers: ModifiersState) -> Opt
 }
 
 #[derive(Clone)]
-pub struct HotkeyDisplayResolver(Arc<dyn Fn(Hotkey) -> String + Send + Sync>);
+pub struct HotkeyDisplayResolver(Arc<dyn Fn(Hotkey, Lang) -> Binding<Lang> + Send + Sync>);
 
 impl HotkeyDisplayResolver {
     pub fn new<S>(system: Option<Arc<Mutex<HotkeySystem<S>>>>) -> Self
     where
         S: CommandSink + Clone + Send + 'static,
     {
-        Self(Arc::new(move |hotkey| {
-            let resolved_key = system
+        Self(Arc::new(move |hotkey, lang| {
+            system
                 .as_ref()
                 .and_then(|system| system.lock().ok())
-                .map(|system| system.resolve(hotkey.key_code).into_owned())
-                .unwrap_or_else(|| hotkey.key_code.name().to_owned());
-
-            if hotkey.modifiers.is_empty() {
-                resolved_key
-            } else {
-                format!("{} + {resolved_key}", hotkey.modifiers)
-            }
+                .map_or_else(
+                    || Binding::new(hotkey, lang),
+                    |system| system.resolve_hotkey(hotkey, lang),
+                )
         }))
     }
 
-    pub fn resolve(&self, hotkey: Hotkey) -> String {
-        (self.0)(hotkey)
+    /// Resolve native character keys under the hook lock, returning an owned
+    /// display value. Formatting happens after the guard is released; modifier
+    /// names, separators and fallback labels all remain core's responsibility.
+    pub fn resolve(&self, hotkey: Hotkey, lang: Lang) -> Binding<Lang> {
+        (self.0)(hotkey, lang)
     }
 }
 
