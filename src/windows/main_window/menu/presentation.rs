@@ -6,14 +6,12 @@
 //! drawing, and retains no timer locks, native windows or application references.
 
 use crate::{
-    localization::{Label, resolve},
-    windows::{
-        MainWindowDialogState,
-        main_window::menu::model::{
-            FileMenuDescription, FileOperation, FileTarget, MainWindowMenuAction,
-            MainWindowMenuState, MenuSection, TimerButton, TimerControl, TimerMenu,
-        },
+    application_menu::{
+        Command, FileMenuDescription, FileOperation, FileTarget, Section, State, TimerButton,
+        TimerControl, TimerMenu,
     },
+    localization::{Label, resolve},
+    windows::MainWindowDialogState,
 };
 use livesplit_core::{Lang, TimingMethod};
 use livesplit_gui::{
@@ -31,35 +29,32 @@ const TIMER_CONTROL_COLUMNS: usize = 3;
 const UNDO_ALL_PAUSES_STROKE_WIDTH: f32 = 2.5;
 
 pub fn build_main_window_menu_entries(
-    state: &MainWindowMenuState,
+    state: &State,
     dialog_state: MainWindowDialogState,
     lang: Lang,
-) -> (
-    Vec<PopupMenuEntry>,
-    PopupMenuActionMap<MainWindowMenuAction>,
-) {
+) -> (Vec<PopupMenuEntry>, PopupMenuActionMap<Command>) {
     let mut entries = Vec::new();
     let mut actions = PopupMenuActionMap::new();
 
-    for (index, section) in MenuSection::ORDER.into_iter().enumerate() {
+    for (index, section) in Section::ORDER.into_iter().enumerate() {
         if index > 0 {
             entries.push(PopupMenuEntry::separator());
         }
 
         match section {
-            MenuSection::Timer => entries.push(timer_menu(state.timer_menu(), lang, &mut actions)),
-            MenuSection::Comparison => {
+            Section::Timer => entries.push(timer_menu(state.timer_menu(), lang, &mut actions)),
+            Section::Comparison => {
                 append_comparison_entries(&mut entries, state, lang, &mut actions)
             }
-            MenuSection::Files => entries.extend(
+            Section::Files => entries.extend(
                 state
                     .file_menus(dialog_state.splits_modified, dialog_state.layout_modified)
                     .into_iter()
                     .map(|description| file_menu(description, lang, &mut actions)),
             ),
-            MenuSection::Application => entries.extend([
+            Section::Application => entries.extend([
                 action_entry(
-                    MainWindowMenuAction::Settings,
+                    Command::Settings,
                     Label::Settings,
                     &SETTINGS_ICON,
                     true,
@@ -67,7 +62,7 @@ pub fn build_main_window_menu_entries(
                     &mut actions,
                 ),
                 action_entry(
-                    MainWindowMenuAction::About,
+                    Command::About,
                     Label::About,
                     &INFO_ICON,
                     true,
@@ -75,8 +70,8 @@ pub fn build_main_window_menu_entries(
                     &mut actions,
                 ),
             ]),
-            MenuSection::Exit => entries.push(action_entry(
-                MainWindowMenuAction::Exit,
+            Section::Exit => entries.push(action_entry(
+                Command::Exit,
                 Label::Exit,
                 &LOG_OUT_ICON,
                 true,
@@ -89,12 +84,12 @@ pub fn build_main_window_menu_entries(
 }
 
 fn action_entry(
-    action: MainWindowMenuAction,
+    action: Command,
     label: Label,
     icon: &'static IconDefinition,
     enabled: bool,
     lang: Lang,
-    actions: &mut PopupMenuActionMap<MainWindowMenuAction>,
+    actions: &mut PopupMenuActionMap<Command>,
 ) -> PopupMenuEntry {
     let label = resolve(label, lang);
 
@@ -109,11 +104,11 @@ fn action_entry(
 fn timer_menu(
     menu: TimerMenu,
     lang: Lang,
-    actions: &mut PopupMenuActionMap<MainWindowMenuAction>,
+    actions: &mut PopupMenuActionMap<Command>,
 ) -> PopupMenuEntry {
     match menu {
         TimerMenu::Start => action_entry(
-            MainWindowMenuAction::StartTimer,
+            Command::StartTimer,
             Label::StartTimer,
             &FILLED_PLAY_ICON,
             true,
@@ -130,7 +125,7 @@ fn timer_menu(
 fn timer_button(
     button: TimerButton,
     lang: Lang,
-    actions: &mut PopupMenuActionMap<MainWindowMenuAction>,
+    actions: &mut PopupMenuActionMap<Command>,
 ) -> PopupMenuButton {
     let (label, icon, stroke_width) = match button.control {
         TimerControl::Split => (Label::Split, &SPLIT_ICON, None),
@@ -157,20 +152,17 @@ fn timer_button(
 
 fn append_comparison_entries(
     entries: &mut Vec<PopupMenuEntry>,
-    state: &MainWindowMenuState,
+    state: &State,
     lang: Lang,
-    actions: &mut PopupMenuActionMap<MainWindowMenuAction>,
+    actions: &mut PopupMenuActionMap<Command>,
 ) {
     let comparisons = state
         .comparisons
         .iter()
         .enumerate()
         .map(|(index, comparison)| {
-            PopupMenuEntry::action(
-                actions.insert(MainWindowMenuAction::SetComparison(index)),
-                comparison,
-            )
-            .with_active(comparison == &state.current_comparison)
+            PopupMenuEntry::action(actions.insert(Command::SetComparison(index)), comparison)
+                .with_active(comparison == &state.current_comparison)
         });
     entries.push(PopupMenuEntry::header(resolve(Label::CompareAgainst, lang)));
     entries.push(
@@ -178,13 +170,9 @@ fn append_comparison_entries(
             .with_icon(&SEARCH_ICON),
     );
     entries.push(PopupMenuEntry::toggle(
-        actions.insert(MainWindowMenuAction::SetTimingMethod(
-            TimingMethod::RealTime,
-        )),
+        actions.insert(Command::SetTimingMethod(TimingMethod::RealTime)),
         resolve(Label::RealTime, lang),
-        actions.insert(MainWindowMenuAction::SetTimingMethod(
-            TimingMethod::GameTime,
-        )),
+        actions.insert(Command::SetTimingMethod(TimingMethod::GameTime)),
         resolve(Label::GameTime, lang),
         state.current_timing_method == TimingMethod::GameTime,
     ));
@@ -193,7 +181,7 @@ fn append_comparison_entries(
 fn file_menu(
     description: FileMenuDescription,
     lang: Lang,
-    actions: &mut PopupMenuActionMap<MainWindowMenuAction>,
+    actions: &mut PopupMenuActionMap<Command>,
 ) -> PopupMenuEntry {
     let (title, icon) = match description.target {
         FileTarget::Splits => (Label::Splits, &LIST_ICON),

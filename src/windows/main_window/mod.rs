@@ -5,6 +5,7 @@
 //! field order determines implicit resource teardown.
 
 use crate::{
+    application_menu,
     auto_splitter_catalog::{CatalogError, CatalogService, PreparationGate, PreparedAutoSplitter},
     config::{Config, SharedConfig},
     localization,
@@ -83,7 +84,7 @@ pub struct MainWindow {
     always_on_top_suspended: bool,
     suppress_focus_loss_from_context_menu: bool,
     context_menu: PopupMenuHandle,
-    context_menu_actions: PopupMenuActionMap<menu::MainWindowMenuAction>,
+    context_menu_actions: PopupMenuActionMap<application_menu::Command>,
     context_menu_source: PopupSourceId,
     initial_resize_sync_pending: bool,
     pending_programmatic_resize: Option<LogicalSize<f64>>,

@@ -1,14 +1,18 @@
 //! Main-window menu snapshot capture, native opening and action dispatch.
 //!
-//! Child modules own windowless menu policy and localized composition. Application
-//! workflows resolve prompts and file/timer methods apply operations. Callers use
-//! the UI thread; action precedence and backend focus policy retain their order.
+//! Application-menu policy is shared outside this window; the presentation child
+//! owns popup composition. Workflows resolve prompts and file/timer methods apply
+//! operations. Callers use the UI thread; action precedence and backend focus
+//! policy retain their order.
 
 use crate::{
+    application_menu::{Command, State},
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::{
         MainWindowWorkflow,
-        main_window::{FileActionResult, MainWindow},
+        main_window::{
+            FileActionResult, MainWindow, menu::presentation::build_main_window_menu_entries,
+        },
     },
 };
 use livesplit_core::event::CommandSink;
@@ -18,13 +22,11 @@ use livesplit_gui::{
     widgets::{Update, open_popup_menu},
     winit::{dpi::PhysicalSize, window::Window},
 };
-use model::MainWindowMenuState;
-use presentation::build_main_window_menu_entries;
 
-pub use model::MainWindowMenuAction;
-
-mod model;
 mod presentation;
+
+#[cfg(test)]
+mod presentation_tests;
 
 const MAIN_WINDOW_MENU_WIDTH: f64 = 260.0;
 
@@ -43,13 +45,13 @@ fn file_action_update(result: FileActionResult) -> Update<MainWindowCommand> {
 }
 
 impl MainWindow {
-    fn menu_state(&self) -> MainWindowMenuState {
+    fn menu_state(&self) -> State {
         let timer = self
             .timer
             .read()
             .expect("timer lock should not be poisoned");
 
-        MainWindowMenuState {
+        State {
             current_phase: timer.current_phase(),
             current_split_index: timer.current_split_index(),
             segment_count: timer.run().len(),
@@ -70,62 +72,62 @@ impl MainWindow {
         let action = *self.context_menu_actions.get(id)?;
 
         let update = match action {
-            MainWindowMenuAction::EditSplits => {
+            Command::EditSplits => {
                 Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::SplitsEditor))
             }
-            MainWindowMenuAction::EditLayout => {
+            Command::EditLayout => {
                 Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::LayoutEditor))
             }
-            MainWindowMenuAction::Settings => {
+            Command::Settings => {
                 Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::Settings))
             }
-            MainWindowMenuAction::About => {
+            Command::About => {
                 Update::redraw_with(MainWindowCommand::OpenWindow(AuxiliaryWindow::About))
             }
-            MainWindowMenuAction::NewSplits => Update::redraw_with(
-                MainWindowCommand::BeginWorkflow(MainWindowWorkflow::NewSplits),
-            ),
-            MainWindowMenuAction::NewLayout => Update::redraw_with(
-                MainWindowCommand::BeginWorkflow(MainWindowWorkflow::NewLayout),
-            ),
-            MainWindowMenuAction::OpenSplits => Update::redraw_with(
-                MainWindowCommand::BeginWorkflow(MainWindowWorkflow::OpenSplits),
-            ),
-            MainWindowMenuAction::OpenLayout => Update::redraw_with(
-                MainWindowCommand::BeginWorkflow(MainWindowWorkflow::OpenLayout),
-            ),
-            MainWindowMenuAction::SaveSplits => file_action_update(self.save_splits()),
-            MainWindowMenuAction::SaveSplitsAs => file_action_update(self.save_splits_as()),
-            MainWindowMenuAction::SaveLayout => file_action_update(self.save_layout()),
-            MainWindowMenuAction::SaveLayoutAs => file_action_update(self.save_layout_as()),
-            MainWindowMenuAction::StartTimer | MainWindowMenuAction::Split => {
+            Command::NewSplits => Update::redraw_with(MainWindowCommand::BeginWorkflow(
+                MainWindowWorkflow::NewSplits,
+            )),
+            Command::NewLayout => Update::redraw_with(MainWindowCommand::BeginWorkflow(
+                MainWindowWorkflow::NewLayout,
+            )),
+            Command::OpenSplits => Update::redraw_with(MainWindowCommand::BeginWorkflow(
+                MainWindowWorkflow::OpenSplits,
+            )),
+            Command::OpenLayout => Update::redraw_with(MainWindowCommand::BeginWorkflow(
+                MainWindowWorkflow::OpenLayout,
+            )),
+            Command::SaveSplits => file_action_update(self.save_splits()),
+            Command::SaveSplitsAs => file_action_update(self.save_splits_as()),
+            Command::SaveLayout => file_action_update(self.save_layout()),
+            Command::SaveLayoutAs => file_action_update(self.save_layout_as()),
+            Command::StartTimer | Command::Split => {
                 drop(self.command_sink.split_or_start());
                 Update::redraw()
             }
-            MainWindowMenuAction::Reset => {
+            Command::Reset => {
                 drop(self.command_sink.reset(None));
                 Update::redraw()
             }
-            MainWindowMenuAction::UndoSplit => {
+            Command::UndoSplit => {
                 drop(self.command_sink.undo_split());
                 Update::redraw()
             }
-            MainWindowMenuAction::SkipSplit => {
+            Command::SkipSplit => {
                 drop(self.command_sink.skip_split());
                 Update::redraw()
             }
-            MainWindowMenuAction::TogglePause => {
+            Command::TogglePause => {
                 drop(self.command_sink.toggle_pause_or_start());
                 Update::redraw()
             }
-            MainWindowMenuAction::UndoAllPauses => {
+            Command::UndoAllPauses => {
                 drop(self.command_sink.undo_all_pauses());
                 Update::redraw()
             }
-            MainWindowMenuAction::Exit => {
+            Command::Exit => {
                 Update::redraw_with(MainWindowCommand::BeginWorkflow(MainWindowWorkflow::Exit))
             }
-            MainWindowMenuAction::SetComparison(comparison_index) => {
+            Command::SetComparison(comparison_index) => {
                 if let Some(comparison) = self.menu_state().comparisons.get(comparison_index) {
                     drop(
                         self.command_sink
@@ -136,7 +138,7 @@ impl MainWindow {
                     Update::none()
                 }
             }
-            MainWindowMenuAction::SetTimingMethod(timing_method) => {
+            Command::SetTimingMethod(timing_method) => {
                 drop(self.command_sink.set_current_timing_method(timing_method));
                 Update::redraw()
             }

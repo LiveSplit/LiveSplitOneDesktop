@@ -3,6 +3,7 @@
 mod app;
 mod app_icon;
 mod appearance;
+mod application_menu;
 mod auto_splitter_catalog;
 mod browser;
 mod cleaning_workflow;
