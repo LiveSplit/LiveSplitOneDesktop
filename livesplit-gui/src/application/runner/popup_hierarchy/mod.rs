@@ -213,6 +213,9 @@ impl<P: ClosingPopup, U> Drop for PopupHierarchy<P, U> {
 
 #[cfg(test)]
 impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
+    // Only the Windows/Linux desktop fixtures inspect indexed native entries.
+    // Keep this observation out of targets without those fixtures.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     pub(crate) fn entries(&self) -> &[P] {
         &self.entries
     }
@@ -225,6 +228,8 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
         self.pending_focus.is_empty()
     }
 
+    // Native focus traces are currently implemented only for these platforms.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     pub(crate) fn pending_focus(&self) -> impl Iterator<Item = &(P::Id, U)> {
         self.pending_focus.iter()
     }
