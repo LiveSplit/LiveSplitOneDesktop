@@ -9,6 +9,8 @@ use livesplit_core::{HotkeySystem, event::CommandSink};
 use livesplit_gui::diagnostics;
 use std::sync::Mutex;
 
+#[cfg(any(target_os = "windows", test))]
+mod fallback;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]

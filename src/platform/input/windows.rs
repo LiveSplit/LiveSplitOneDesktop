@@ -5,7 +5,8 @@
 //! with focus committed before registration and no lock held during resolution.
 
 use crate::platform::input::GlobalHotkeyMode;
-use livesplit_core::hotkey::Hotkey;
+
+pub use crate::platform::input::fallback::focused_hotkey;
 
 #[derive(Default)]
 pub struct HotkeyFocus {
@@ -41,17 +42,4 @@ impl HotkeyFocus {
 
 pub fn should_ignore_focus_event(focused: bool, suppression: bool) -> bool {
     !focused && suppression
-}
-
-/// Resolve locally only when global registration is inactive, independent of the
-/// cached focus bit. Adding a focus check would change the old fallback behavior.
-pub fn focused_hotkey(
-    global_active: impl FnOnce() -> bool,
-    resolve: impl FnOnce() -> Option<Hotkey>,
-) -> Option<Hotkey> {
-    if global_active() {
-        return None;
-    }
-
-    resolve()
 }
