@@ -10,12 +10,16 @@ use crate::{
     config::Config,
     hotkey::{self, HotkeyDisplayResolver},
     platform::input::{self, apply_global_hotkey_mode, global_hotkeys_active},
-    timer_command_sink::MainWindowCommandBlocker,
+    timer_command_sink::{MainWindowCommandBlocker, MainWindowCommandSink},
     window_commands::MainWindowCommand,
     windows::main_window::MainWindow,
 };
-use livesplit_core::{HotkeySystem, event::CommandSink, hotkey::Hotkey};
-use livesplit_gui::{widgets::Update, winit::event::KeyEvent};
+use livesplit_core::{
+    HotkeyConfig, HotkeySystem,
+    event::CommandSink,
+    hotkey::{Hotkey, Result as HotkeyResult},
+};
+use livesplit_gui::{diagnostics, widgets::Update, winit::event::KeyEvent};
 use std::sync::{Arc, Mutex};
 
 /// A native file picker runs a nested OS loop outside the application's window
@@ -166,9 +170,19 @@ impl MainWindow {
         Update::redraw()
     }
 
-    pub fn apply_hotkey_config(
+    pub fn apply_hotkey_config(&mut self, config: HotkeyConfig) -> Result<(), String> {
+        self.apply_hotkey_config_with(config, HotkeySystem::with_config)
+    }
+
+    /// Supply initialization explicitly so unavailable native hooks can be tested
+    /// without creating registrations or depending on desktop permissions.
+    fn apply_hotkey_config_with(
         &mut self,
-        config: livesplit_core::HotkeyConfig,
+        config: HotkeyConfig,
+        initialize: impl FnOnce(
+            MainWindowCommandSink,
+            HotkeyConfig,
+        ) -> HotkeyResult<HotkeySystem<MainWindowCommandSink>>,
     ) -> Result<(), String> {
         if let Some(system) = &self.hotkey_system {
             system
@@ -177,12 +191,17 @@ impl MainWindow {
                 .set_config(config)
                 .map_err(|error| error.to_string())?;
         } else {
-            // An explicit Settings apply is a useful retry point (unlike every
-            // frame or focus event). Failure leaves the timer and Settings open,
-            // using the existing owned error dialog without saving bad bindings.
-            let system = HotkeySystem::with_config(self.hotkey_sink.clone(), config)
-                .map_err(|error| error.to_string())?;
-            self.hotkey_system = Some(Arc::new(Mutex::new(system)));
+            // Retry only on an explicit Settings apply, never on a frame or focus
+            // event. Startup already explained that global hotkeys are unavailable:
+            // another permission/backend failure must not prevent saving unrelated
+            // preferences or bindings for a future session. A working system's
+            // rejected binding above still reports an actionable apply failure.
+            match initialize(self.hotkey_sink.clone(), config) {
+                Ok(system) => self.hotkey_system = Some(Arc::new(Mutex::new(system))),
+                Err(error) => diagnostics::report(format_args!(
+                    "Global hotkeys remain unavailable after Settings apply: {error}"
+                )),
+            }
         }
 
         // Configuration changes and retries must preserve suspension while
@@ -199,13 +218,70 @@ impl MainWindow {
 #[cfg(test)]
 mod tests {
     use crate::{
-        timer_command_sink::MainWindowCommandBlocker,
-        windows::main_window::hotkeys::with_suspended_hotkeys,
+        auto_splitter_catalog::PreparationGate,
+        config::{Config, SharedConfig, default_run},
+        localization::{AutomaticLanguage, LiveLanguage},
+        shared_layout::SharedLayout,
+        timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
+        windows::main_window::{
+            MainWindow, MainWindowLanguageInputs, hotkeys::with_suspended_hotkeys,
+        },
     };
+    use livesplit_core::{
+        HotkeyConfig, Lang, Layout, Timer,
+        hotkey::{Error, Hotkey, KeyCode},
+    };
+    use livesplit_gui::PopupCommandQueue;
     use std::{
         cell::Cell,
         panic::{AssertUnwindSafe, catch_unwind},
     };
+
+    #[test]
+    fn unavailable_hotkeys_allow_settings_apply_and_retry_with_the_latest_bindings() {
+        let config = SharedConfig::default();
+        let (mut main, startup_error) = MainWindow::new(
+            SharedLayout::new(Layout::default(), config.read(Config::main_window_size)),
+            Timer::new(default_run(Lang::English)).unwrap(),
+            config,
+            MainWindowCommandBlocker::default(),
+            PendingMainWindowCommandQueue::default(),
+            PreparationGate::new(),
+            MainWindowLanguageInputs {
+                live: LiveLanguage::new(Lang::English).reader(),
+                automatic: AutomaticLanguage::new(|| Lang::English),
+            },
+            &PopupCommandQueue::new().producer(),
+            |_, _| Err(Error::AlreadyRegistered),
+        );
+        assert!(startup_error.is_some());
+        main.set_hotkeys_suspended(true);
+        let mut attempts = 0;
+
+        // Each explicit apply retries initialization with the edited bindings.
+        // The caller must still get success so Settings can persist them and
+        // unrelated preferences even when no native hook can be constructed.
+        for key_code in [KeyCode::Numpad1, KeyCode::Numpad2] {
+            let hotkey = Hotkey::from(key_code);
+            let config = HotkeyConfig {
+                split: Some(hotkey),
+                ..HotkeyConfig::default()
+            };
+            let result = main.apply_hotkey_config_with(config, |_, received| {
+                attempts += 1;
+                assert_eq!(received.split, Some(hotkey));
+                Err(Error::AlreadyRegistered)
+            });
+
+            assert!(result.is_ok());
+            assert!(main.hotkey_system.is_none());
+            assert!(main.hotkey_blocker.is_blocked());
+        }
+
+        assert_eq!(attempts, 2);
+        main.set_hotkeys_suspended(false);
+        assert!(!main.hotkey_blocker.is_blocked());
+    }
 
     #[test]
     fn native_picker_suspends_registration_and_restores_prior_policy() {

@@ -325,8 +325,9 @@ impl Config {
     }
 
     /// Apply values for this session and return the actual persistence outcome.
-    /// A failed write keeps these values alongside the already-applied native
-    /// hotkeys. Rolling back only configuration would leave the two inconsistent.
+    /// A failed write keeps these values alongside any applied native hotkeys.
+    /// Bindings are also saved when hooks remain unavailable, for a later session.
+    /// Rolling back only configuration would leave a working hook inconsistent.
     /// Supply the resolved UI language for recovery instructions, including when
     /// the selected preference is Automatic. Failed startup loads require restart.
     pub fn apply_settings(
