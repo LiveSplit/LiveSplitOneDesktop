@@ -98,6 +98,7 @@ fn interpreted_vertical_navigation_selects_the_row_and_preserves_the_column() {
                     extend: false
                 },
                 repeat: false,
+                kill_buffer: &Default::default(),
             })
             .message,
             Some(row)

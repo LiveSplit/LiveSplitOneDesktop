@@ -87,7 +87,7 @@ fn non_editing_popups_do_not_apply_or_bubble_native_text_commands() {
 
         for command in [EditCommand::Undo, EditCommand::Copy, EditCommand::Cancel] {
             assert_eq!(
-                effects(popup.handle_edit_command(command, false)),
+                effects(popup.handle_edit_command(command, false, &Default::default())),
                 NO_EFFECT
             );
         }

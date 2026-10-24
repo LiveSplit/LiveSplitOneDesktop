@@ -28,6 +28,7 @@ pub struct RetainedTextInput<T> {
 impl<T: TextInputChrome> RetainedTextInput<T> {
     /// Inject the owner's shared UI-session buffer before dispatching input.
     /// Reusing a mount keeps its existing controller and other editing state.
+    /// Interpreted edits use the session buffer supplied by their event instead.
     pub fn with_kill_buffer(self, buffer: KillBuffer) -> Self {
         self.view.borrow_mut().controller.set_kill_buffer(buffer);
         self

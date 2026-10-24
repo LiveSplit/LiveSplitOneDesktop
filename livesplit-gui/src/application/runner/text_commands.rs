@@ -200,7 +200,9 @@ impl<A: Application> Runner<A> {
     ) {
         if let Target::Popup(target) = target {
             if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == target) {
-                let update = popup.popup.handle_edit_command(command, repeat);
+                let update = popup
+                    .popup
+                    .handle_edit_command(command, repeat, &self.kill_buffer);
                 self.finish_popup_input_update(target, update);
             }
 
@@ -223,7 +225,11 @@ impl<A: Application> Runner<A> {
         if content_dispatch::dispatch_window_event(
             &mut self.app,
             key,
-            Event::Edit { command, repeat },
+            Event::Edit {
+                command,
+                repeat,
+                kill_buffer: &self.kill_buffer,
+            },
         ) {
             if let Some(window) = self.windows.get_mut(&key) {
                 window.reset_caret_blink();

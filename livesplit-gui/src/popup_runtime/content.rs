@@ -8,7 +8,7 @@
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     popup_runtime::PopupUpdate,
-    text_input::{EditCommand, TextInputContextMenuLabelsHandle},
+    text_input::{EditCommand, KillBuffer, TextInputContextMenuLabelsHandle},
     theme::Appearance,
 };
 use skia_safe::{Canvas, Point};
@@ -78,7 +78,12 @@ pub(crate) trait PopupContent {
 
     /// Interpreted editing stays with this popup, even if it has no editor. An
     /// unhandled command must never fall through to a field in its owner window.
-    fn handle_edit_command(&mut self, _command: EditCommand, _repeat: bool) -> PopupUpdate {
+    fn handle_edit_command(
+        &mut self,
+        _command: EditCommand,
+        _repeat: bool,
+        _kill_buffer: &KillBuffer,
+    ) -> PopupUpdate {
         PopupUpdate::none()
     }
 

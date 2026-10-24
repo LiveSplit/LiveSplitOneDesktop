@@ -18,7 +18,7 @@ use crate::{
         content::{PopupContent, PopupPaintInputs},
         geometry::rect_contains,
     },
-    text_input::{EditCommand, TextInputContextMenuAction, TextInputContextMenuState},
+    text_input::{EditCommand, KillBuffer, TextInputContextMenuAction, TextInputContextMenuState},
     widgets::{
         ColorPickerPopupRequest, PopupMenuInitialSelection, TextInputContextMenuPopupRequest,
     },
@@ -95,14 +95,19 @@ impl PopupContent for ColorPickerPopup {
         Self::handle_ime(self, event)
     }
 
-    fn handle_edit_command(&mut self, command: EditCommand, _repeat: bool) -> PopupUpdate {
+    fn handle_edit_command(
+        &mut self,
+        command: EditCommand,
+        _repeat: bool,
+        kill_buffer: &KillBuffer,
+    ) -> PopupUpdate {
         // Match ordinary Escape: composition cancellation gets the first key;
         // without composition the popup closes instead of merely blurring a field.
         if command == EditCommand::Cancel && !self.inputs.has_active_preedit() {
             return PopupUpdate::close();
         }
 
-        if self.inputs.handle_edit_command(command) {
+        if self.inputs.handle_edit_command(command, kill_buffer) {
             self.apply_text_input_state()
         } else {
             PopupUpdate::none()

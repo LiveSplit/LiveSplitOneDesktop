@@ -102,7 +102,12 @@ impl<T: TextInputChrome> TextInput<T> {
                 ControlFlow::Break(update) => return update,
                 ControlFlow::Continue(changed) => Update::redraw_if(changed),
             },
-            Event::Edit { command, repeat } => {
+            Event::Edit {
+                command,
+                repeat,
+                kill_buffer,
+            } => {
+                self.controller.set_kill_buffer(kill_buffer.clone());
                 Update::redraw_if(self.handle_field_edit(command, repeat))
             }
             Event::Ime(event) => {

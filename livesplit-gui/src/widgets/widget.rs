@@ -6,7 +6,9 @@
 
 use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
-    ImeCursorArea, text_input::EditCommand, widgets::Measure,
+    ImeCursorArea,
+    text_input::{EditCommand, KillBuffer},
+    widgets::Measure,
 };
 use accesskit::{ActionRequest, NodeId};
 use skia_safe::{Canvas, Point, Rect};
@@ -60,6 +62,9 @@ pub enum Event<'a> {
     Edit {
         command: EditCommand,
         repeat: bool,
+        /// One session-owned buffer follows edits across fields and windows.
+        /// Borrow it explicitly rather than discovering it through popup state.
+        kill_buffer: &'a KillBuffer,
     },
     /// Platform-recognized keyboard request for the focused control's context
     /// menu. The native owner is explicit so opening never waits for mouse motion

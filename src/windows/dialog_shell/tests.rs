@@ -205,6 +205,7 @@ fn interpreted_default_and_cancel_use_the_same_dialog_guard_and_responses() {
         let event = Event::Edit {
             command,
             repeat: false,
+            kill_buffer: &Default::default(),
         };
         assert!(
             dialog

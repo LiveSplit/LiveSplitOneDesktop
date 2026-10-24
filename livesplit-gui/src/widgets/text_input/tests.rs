@@ -9,8 +9,8 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
     text_input::{
-        EditCommand, TextInput as TextInputModel, TextInputContextMenuAction, TextInputStyle,
-        TextInputSuggestion, controller_without_clipboard,
+        Boundary, EditCommand, KillBuffer, TextInput as TextInputModel, TextInputContextMenuAction,
+        TextInputStyle, TextInputSuggestion, controller_without_clipboard,
     },
     theme::{self, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
     widgets::{Event, RenderState, text_input::*},
@@ -23,6 +23,67 @@ use winit::{cursor::CursorIcon, keyboard::NamedKey};
 struct Chrome;
 
 struct SuggestionChrome;
+
+#[test]
+fn interpreted_kill_and_yank_share_the_session_without_exporting_secret_text() {
+    let queue = PopupCommandQueue::new();
+    let kill_buffer = KillBuffer::default();
+    let edit = |command| Event::Edit {
+        command,
+        repeat: false,
+        kill_buffer: &kill_buffer,
+    };
+    let source = TextInputHandle::new(Chrome, "é中 shared".into(), false);
+    let mut input = TextInput::with_controller(
+        source.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    assert!(Widget::<()>::focus_first(&mut input));
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::SelectAll));
+    assert!(
+        Widget::<()>::handle_event(&mut input, edit(EditCommand::Kill(Boundary::ParagraphEnd)))
+            .needs_redraw
+    );
+    assert_eq!(source.text(), "");
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::Undo));
+    assert_eq!(source.text(), "é中 shared");
+    drop(input);
+    drop(source);
+
+    // Destroying the source, and killing in a revealed password field, must
+    // neither clear the session nor retain/export the password's contents.
+    let secret = TextInputHandle::new(Chrome, "private".into(), false);
+    secret.with_field_mut(|field| {
+        field.input.set_secret(true);
+        field.input.set_secret_visible(true);
+    });
+    let mut password = TextInput::with_controller(
+        secret.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    assert!(Widget::<()>::focus_first(&mut password));
+    Widget::<()>::handle_event(&mut password, edit(EditCommand::SelectAll));
+    Widget::<()>::handle_event(
+        &mut password,
+        edit(EditCommand::Kill(Boundary::ParagraphEnd)),
+    );
+    assert_eq!(secret.text(), "");
+    drop(password);
+
+    let destination = TextInputHandle::new(Chrome, String::new(), false);
+    let mut input = TextInput::with_controller(
+        destination.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    assert!(Widget::<()>::focus_first(&mut input));
+    assert!(Widget::<()>::handle_event(&mut input, edit(EditCommand::Yank)).needs_redraw);
+    assert_eq!(destination.text(), "é中 shared");
+    Widget::<()>::handle_event(&mut input, edit(EditCommand::Undo));
+    assert_eq!(destination.text(), "");
+}
 
 #[test]
 fn edit_context_expires_on_eye_button_focus_and_does_not_retain_a_dropped_view() {
@@ -58,9 +119,11 @@ fn interpreted_edits_keep_undo_preedit_and_unfocused_fields_local() {
         &queue.producer(),
         controller_without_clipboard(),
     );
+    let kill_buffer = KillBuffer::default();
     let edit = |command| Event::Edit {
         command,
         repeat: false,
+        kill_buffer: &kill_buffer,
     };
 
     // A broadcast or stale root event must not mutate an unfocused field.

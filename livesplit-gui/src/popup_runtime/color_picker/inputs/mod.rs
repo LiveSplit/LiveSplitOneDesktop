@@ -14,9 +14,9 @@ use crate::{
         input_model::{ColorInputFields, ColorPickerMode},
     },
     text_input::{
-        EditCommand, TextInputColors, TextInputContextMenuAction, TextInputContextMenuState,
-        TextInputController, TextInputLayout, TextInputProps, TextInputSingleLineAlign,
-        TextInputStyle, draw_text_input,
+        EditCommand, KillBuffer, TextInputColors, TextInputContextMenuAction,
+        TextInputContextMenuState, TextInputController, TextInputLayout, TextInputProps,
+        TextInputSingleLineAlign, TextInputStyle, draw_text_input,
     },
     theme::{Appearance, FONT_FAMILIES, FONT_SIZE_BODY, FONT_SIZE_HIDDEN},
     widgets::ColorPickerStyle,
@@ -31,6 +31,9 @@ use winit::{
 // controller construction does, so pure field-model tests cover those platforms.
 #[cfg(all(test, target_os = "windows"))]
 mod tests;
+
+#[cfg(test)]
+mod edit_tests;
 
 pub(crate) enum ColorInputEdit {
     Unfocused,
@@ -153,7 +156,12 @@ impl ColorPickerInputs {
             .handle_keyboard_input(self.fields.fields_mut(), &self.layouts, event)
     }
 
-    pub(crate) fn handle_edit_command(&mut self, command: EditCommand) -> bool {
+    pub(crate) fn handle_edit_command(
+        &mut self,
+        command: EditCommand,
+        kill_buffer: &KillBuffer,
+    ) -> bool {
+        self.controller.set_kill_buffer(kill_buffer.clone());
         self.controller
             .apply_edit_command(self.fields.fields_mut(), &self.layouts, command)
     }

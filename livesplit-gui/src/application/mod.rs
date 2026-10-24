@@ -23,7 +23,7 @@ use crate::{
     },
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
-    text_input::TextInputContextMenuLabelsHandle,
+    text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
     theme::{AppearanceHandle, CaretWidth},
     wake::WakeHandle,
     widgets::Update,
@@ -324,6 +324,9 @@ pub fn run_application<A: Application + 'static>(
 }
 
 struct Runner<A> {
+    // Native kill/yank follows the application session, including popup fields.
+    // Controllers retain only this text buffer, never its source field/window.
+    kill_buffer: KillBuffer,
     // Native focus notifications, not per-frame OS queries, select menu context.
     focused_window: Option<WindowId>,
     context: RenderContext,

@@ -373,6 +373,7 @@ fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting(
             parent.handle_event(Event::Edit {
                 command: EditCommand::NextField { backwards: false },
                 repeat: false,
+                kill_buffer: &Default::default(),
             });
             assert_eq!(focused(&controls), [next]);
         }
@@ -380,12 +381,14 @@ fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting(
         parent.handle_event(Event::Edit {
             command: EditCommand::NextField { backwards: true },
             repeat: false,
+            kill_buffer: &Default::default(),
         });
         assert_eq!(focused(&controls), [3]);
 
         let update = parent.handle_event(Event::Edit {
             command: EditCommand::Copy,
             repeat: false,
+            kill_buffer: &Default::default(),
         });
         assert_eq!(update.message, Some(3));
         assert_eq!(
@@ -400,6 +403,7 @@ fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting(
         parent.handle_event(Event::Edit {
             command: EditCommand::NextField { backwards: false },
             repeat: false,
+            kill_buffer: &Default::default(),
         });
         assert_eq!(focused(&controls), [3]);
         assert_eq!(controls[3].state.borrow().tabs, 1);

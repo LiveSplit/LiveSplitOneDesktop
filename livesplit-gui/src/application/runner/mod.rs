@@ -17,7 +17,7 @@ use crate::{
         preferences::Monitor as PreferencesMonitor,
     },
     rendering::RenderContext,
-    text_input::TextInputContextMenuLabelsHandle,
+    text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
     theme::AppearanceHandle,
 };
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
@@ -84,6 +84,7 @@ impl<A: Application> Runner<A> {
         app.on_fonts_ready(&fonts);
 
         Ok(Self {
+            kill_buffer: KillBuffer::default(),
             focused_window: None,
             context,
             accessibility_events: Arc::default(),

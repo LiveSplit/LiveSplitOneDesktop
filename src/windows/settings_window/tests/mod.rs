@@ -203,6 +203,7 @@ fn interpreted_credential_edits_refresh_dependent_controls_without_another_event
             Event::Edit {
                 command,
                 repeat: false,
+                kill_buffer: &Default::default(),
             },
         );
     }
@@ -228,6 +229,7 @@ fn interpreted_credential_edits_refresh_dependent_controls_without_another_event
         Event::Edit {
             command: EditCommand::Undo,
             repeat: false,
+            kill_buffer: &Default::default(),
         },
     );
     assert_eq!(window.the_run.key.text(), key);

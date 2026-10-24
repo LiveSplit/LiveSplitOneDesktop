@@ -75,14 +75,24 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
     let editor = PopupContent::editing(&picker).unwrap();
     let original = picker.current_color();
 
-    PopupContent::handle_edit_command(&mut picker, EditCommand::SelectAll, false);
+    PopupContent::handle_edit_command(
+        &mut picker,
+        EditCommand::SelectAll,
+        false,
+        &Default::default(),
+    );
     picker.handle_ime(Ime::Commit("00ff00".into()));
     let green = picker.current_color();
     assert_ne!(green, original);
-    let update = PopupContent::handle_edit_command(&mut picker, EditCommand::Undo, false);
+    let update = PopupContent::handle_edit_command(
+        &mut picker,
+        EditCommand::Undo,
+        false,
+        &Default::default(),
+    );
     assert_eq!(picker.current_color(), original);
     assert!(update.redraw_owner && update.result.is_some());
-    PopupContent::handle_edit_command(&mut picker, EditCommand::Redo, false);
+    PopupContent::handle_edit_command(&mut picker, EditCommand::Redo, false, &Default::default());
     assert_eq!(picker.current_color(), green);
     assert!(
         editor
@@ -91,12 +101,23 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
     );
 
     picker.handle_ime(Ime::Preedit("한".into(), Some((0, 3))));
-    let update = PopupContent::handle_edit_command(&mut picker, EditCommand::Cancel, false);
+    let update = PopupContent::handle_edit_command(
+        &mut picker,
+        EditCommand::Cancel,
+        false,
+        &Default::default(),
+    );
     assert_eq!(update.close, PopupClose::None);
     assert!(picker.ime_allowed());
     assert_eq!(picker.current_color(), green);
     assert_eq!(
-        PopupContent::handle_edit_command(&mut picker, EditCommand::Cancel, false).close,
+        PopupContent::handle_edit_command(
+            &mut picker,
+            EditCommand::Cancel,
+            false,
+            &Default::default()
+        )
+        .close,
         PopupClose::Subtree
     );
     assert!(queue.drain().is_empty());

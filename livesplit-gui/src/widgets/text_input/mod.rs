@@ -183,6 +183,7 @@ where
 
     /// Use the caller's shared UI-session kill buffer rather than a private one.
     /// Configure before dispatching input; sharing stores no field or view handle.
+    /// Interpreted edits use the session buffer supplied by their event instead.
     pub fn with_kill_buffer(mut self, buffer: KillBuffer) -> Self {
         self.controller.set_kill_buffer(buffer);
         self
