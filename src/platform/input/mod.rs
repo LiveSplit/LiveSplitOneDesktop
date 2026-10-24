@@ -9,11 +9,11 @@ use livesplit_core::{HotkeySystem, event::CommandSink};
 use livesplit_gui::diagnostics;
 use std::sync::Mutex;
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
 mod fallback;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 mod macos;
 #[cfg(any(not(target_os = "windows"), test))]
 mod portable;

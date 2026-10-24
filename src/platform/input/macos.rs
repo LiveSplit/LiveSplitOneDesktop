@@ -1,8 +1,11 @@
-//! macOS input selection using the shared implementation.
+//! macOS hotkey registration and local fallback policy.
 //!
-//! Reuse the existing registration policy without changing focus or suppression.
-//! The application retains hotkey ownership and explicit auxiliary-window suspension.
+//! Available global hooks remain active independently of timer focus. If native
+//! permission or hook creation fails, key events reaching the timer can use the
+//! saved bindings locally. The application suspends both paths while auxiliary
+//! windows or native dialogs own input; this backend adds no polling or retries.
 
-pub use crate::platform::input::portable::{
-    HotkeyFocus, focused_hotkey, should_ignore_focus_event,
+pub use crate::platform::input::{
+    fallback::focused_hotkey,
+    portable::{HotkeyFocus, should_ignore_focus_event},
 };

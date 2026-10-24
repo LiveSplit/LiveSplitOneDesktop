@@ -1,8 +1,9 @@
 //! Owns the existing main-window focus/hotkey switching and configuration methods.
 //! Timer workflow decisions and native event dispatch stay outside this module.
-//! Callers update focus and modifiers on the UI thread; Windows retains its local
-//! focused shortcuts/global registration switch through platform/input, while
-//! other targets use a no-op focus switch and focused-key lookup. Auxiliary
+//! Callers update focus and modifiers on the UI thread. Windows switches between
+//! global and focused shortcuts; macOS falls back locally when global hooks are
+//! unavailable without changing registrations on focus. Other targets retain
+//! their existing input policy. Auxiliary
 //! windows suspend both registration and local dispatch, independently of commands
 //! supplied by auto splitters or explicit controls.
 
@@ -110,7 +111,7 @@ impl MainWindow {
     }
 
     fn focused_hotkey(&self, event: &KeyEvent) -> Option<Hotkey> {
-        // Inactive global hooks normally enable the Windows local fallback.
+        // Inactive global hooks enable the Windows/macOS local fallback.
         // Auxiliary-window suspension must disable that fallback too, including
         // when the timer regains focus while an editor is still open.
         if self.hotkey_blocker.is_blocked() {
@@ -133,7 +134,7 @@ impl MainWindow {
         };
 
         // Preserve the backend's focused-key policy when global hooks are
-        // unavailable. The saved bindings remain usable by Windows' local path;
+        // unavailable. Saved bindings remain usable locally on Windows/macOS;
         // other platforms keep their existing input behavior.
         let config = self.hotkey_system.as_ref().map_or_else(
             || self.config.read(Config::hotkeys),

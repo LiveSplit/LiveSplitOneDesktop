@@ -21,7 +21,14 @@ use livesplit_core::{
     event::{self, CommandSink, TimerQuery},
     hotkey,
 };
-use livesplit_gui::{Application, PopupCommandQueue, WindowKey, winit::window::WindowLevel};
+use livesplit_gui::{
+    Application, PopupCommandQueue, WindowKey,
+    winit::{
+        event::{ElementState, KeyEvent},
+        keyboard::{Key, KeyCode, KeyLocation, PhysicalKey},
+        window::WindowLevel,
+    },
+};
 use std::{
     future::Future,
     pin::pin,
@@ -34,6 +41,66 @@ const AUXILIARY_WINDOWS: [(AuxiliaryWindow, WindowKey); 4] = [
     (AuxiliaryWindow::Settings, SETTINGS_WINDOW_KEY),
     (AuxiliaryWindow::About, ABOUT_WINDOW_KEY),
 ];
+
+#[test]
+fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windows() {
+    let (mut app, _, timer) = application();
+    assert_eq!(
+        app.config
+            .read(|config| config.hotkeys().split)
+            .unwrap()
+            .key_code,
+        hotkey::KeyCode::Numpad1,
+    );
+    let event = KeyEvent {
+        physical_key: PhysicalKey::Code(KeyCode::Numpad1),
+        logical_key: Key::Character("1".into()),
+        key_without_modifiers: Key::Character("1".into()),
+        text: Some("1".into()),
+        text_with_all_modifiers: None,
+        location: KeyLocation::Numpad,
+        state: ElementState::Pressed,
+        repeat: false,
+    };
+    let locally_supported = cfg!(any(target_os = "windows", target_os = "macos"));
+    let main = app.main_window.as_mut().unwrap();
+    main.set_focus_state(true);
+    assert_eq!(
+        main.handle_focused_timer_hotkey(&event).needs_redraw,
+        locally_supported
+    );
+    let phase = if locally_supported {
+        TimerPhase::Running
+    } else {
+        TimerPhase::NotRunning
+    };
+    assert_eq!(timer.get_timer().current_phase(), phase);
+
+    for (window, key) in AUXILIARY_WINDOWS {
+        app.handle_main_window_command(MainWindowCommand::OpenWindow(window));
+        let main = app.main_window.as_mut().unwrap();
+        // Even a click back into the timer must not reactivate local bindings
+        // while any editor/dialog owns the interaction.
+        main.set_focus_state(true);
+        assert!(!main.handle_focused_timer_hotkey(&event).needs_redraw);
+        assert_eq!(timer.get_timer().current_phase(), phase);
+        assert!(app.on_window_close_requested(key));
+    }
+
+    let main = app.main_window.as_mut().unwrap();
+    assert_eq!(
+        main.handle_focused_timer_hotkey(&event).needs_redraw,
+        locally_supported
+    );
+    assert_eq!(
+        timer.get_timer().current_phase(),
+        if locally_supported {
+            TimerPhase::Ended
+        } else {
+            TimerPhase::NotRunning
+        },
+    );
+}
 
 #[test]
 fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {

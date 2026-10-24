@@ -5,7 +5,7 @@
 //! command dispatch, native focus delivery and registration errors remain outside.
 
 use crate::platform::input::{
-    HotkeyFocus, focused_hotkey, portable, should_ignore_focus_event, windows,
+    HotkeyFocus, focused_hotkey, macos, portable, should_ignore_focus_event, windows,
 };
 use livesplit_core::hotkey::{Hotkey, KeyCode, Modifiers};
 use std::{
@@ -215,11 +215,36 @@ fn selected_bindings_preserve_focus_and_menu_policy() {
         },
     );
 
-    if cfg!(target_os = "windows") {
+    if cfg!(any(target_os = "windows", target_os = "macos")) {
         assert_eq!(result, Some(shortcut()));
         assert_eq!(queries.into_inner(), [Query::Activation, Query::Resolution]);
     } else {
         assert_eq!(result, None);
         assert!(queries.into_inner().is_empty());
     }
+}
+
+#[test]
+fn macos_missing_global_hooks_allow_local_keys_without_changing_focus_policy() {
+    let mut focus = macos::HotkeyFocus::new();
+
+    for focused in [false, true, false] {
+        focus.set_focus(focused, |_| {
+            panic!("Mac focus does not change global registrations")
+        });
+        assert!(focus.global_mode().active);
+        assert!(!macos::should_ignore_focus_event(false, true));
+    }
+
+    assert_eq!(
+        macos::focused_hotkey(|| false, || Some(shortcut())),
+        Some(shortcut())
+    );
+    assert_eq!(
+        macos::focused_hotkey(
+            || true,
+            || panic!("active global hooks must prevent duplicate local delivery")
+        ),
+        None,
+    );
 }
