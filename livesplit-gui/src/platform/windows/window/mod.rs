@@ -21,6 +21,11 @@ use winit::{
 #[cfg(test)]
 mod tests;
 
+/// Native show already owns activation; preserve explicit focus for modals.
+pub(crate) fn activates_on_show(_active: bool, modal: bool) -> bool {
+    modal
+}
+
 /// Borrowed native owner for immediate window creation on this UI thread.
 ///
 /// The private handle keeps raw HWNDs inside the backend. This token does not

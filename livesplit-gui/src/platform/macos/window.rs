@@ -19,6 +19,13 @@ pub(crate) use crate::platform::portable::window::{
     window_surface_screen_position,
 };
 
+/// Creation is hidden until presentation resources are ready. AppKit visibility
+/// deliberately does not activate a window, so honor the caller's activation
+/// request at that later boundary. Modal windows must receive input as well.
+pub(crate) fn activates_on_show(active: bool, modal: bool) -> bool {
+    active || modal
+}
+
 /// Preserve normal editor chrome. A caller's borderless ordinary window gets
 /// hidden native chrome without setting `titlebar_hidden`: that flag would
 /// select a truly borderless NSWindow and lose native edge resizing again.
@@ -63,9 +70,18 @@ pub(crate) fn configure_view(view: &NSView) -> GuiResult<()> {
 
 #[cfg(test)]
 mod tests {
-    use crate::platform::macos::window::apply_platform_window_attributes;
+    use crate::platform::macos::window::{activates_on_show, apply_platform_window_attributes};
     use std::any::Any;
     use winit::{platform::macos::WindowAttributesMacOS, window::WindowAttributes};
+
+    #[test]
+    fn deferred_show_honors_activation_without_focusing_passive_windows() {
+        let ordinary = WindowAttributes::default();
+        let passive = WindowAttributes::default().with_active(false);
+        assert!(activates_on_show(ordinary.active, false));
+        assert!(!activates_on_show(passive.active, false));
+        assert!(activates_on_show(passive.active, true));
+    }
 
     #[test]
     fn edge_to_edge_windows_keep_resizing_and_transparency_with_native_chrome_hidden() {

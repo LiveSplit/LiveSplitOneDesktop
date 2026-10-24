@@ -17,9 +17,10 @@ unicode-segmentation = "1.13.3"
 # Upstream master (including the Wayland stale-update fix) plus Windows
 # owned-window decoration / multi-monitor popup placement fixes, the X11
 # focus-event fix, owning Wayland popup ancestry through event-loop shutdown,
-# and retaining Windows IME key ownership after composition finishes.
+# retaining Windows IME key ownership after composition finishes, and showing
+# AppKit windows without implicitly stealing keyboard focus.
 # Pin the tested integration so popup semantics cannot drift.
-winit = { git = "https://github.com/CryZe/winit", rev = "82625ad06cef7be85a886ecb2d3a8b08178b9267" }
+winit = { git = "https://github.com/CryZe/winit", rev = "e2b33fadc29412d1738c3da15622a4ee33474129" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and

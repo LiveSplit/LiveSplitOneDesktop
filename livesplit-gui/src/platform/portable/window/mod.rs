@@ -29,6 +29,13 @@ pub(crate) fn native_owner_window(_window: &dyn Window) -> Option<WindowOwner> {
     None
 }
 
+/// Preserve the established explicit focus request only for modal windows.
+/// Other activation remains with these backends' native show behavior.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn activates_on_show(_active: bool, modal: bool) -> bool {
+    modal
+}
+
 // AppKit reuses owner/geometry fallbacks but supplies its own creation policy.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn apply_platform_window_attributes(

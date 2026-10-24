@@ -17,7 +17,7 @@ use crate::{
         application::Session as NativeApplication,
         input,
         window::{
-            WindowOwner, apply_platform_window_attributes, center_owned_window,
+            WindowOwner, activates_on_show, apply_platform_window_attributes, center_owned_window,
             native_owner_window, presenter_uses_transparency, preserve_window_alpha,
             sync_modal_window_states,
         },
@@ -106,6 +106,7 @@ impl<A: Application> Runner<A> {
                 event_loop.display_handle().map(|handle| handle.as_raw())
             });
             let native_transparent = definition.attributes.transparent || preserve_alpha;
+            let activate = activates_on_show(definition.attributes.active, definition.modal);
             let window_attributes = apply_platform_window_attributes(
                 definition
                     .attributes
@@ -189,7 +190,7 @@ impl<A: Application> Runner<A> {
 
             state.window.set_visible(true);
 
-            if definition.modal {
+            if activate {
                 state.window.focus_window();
             }
 
