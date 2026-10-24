@@ -30,6 +30,10 @@ impl Session {
 
     pub fn sync_editing(&mut self, _editing: Option<editing::Publication>) {}
 
+    /// These backends require no process activity assertion. In particular, do
+    /// not sample application timer state or acquire its lock on an idle path.
+    pub fn sync_background_activity(&mut self, _needed: impl FnOnce() -> bool) {}
+
     pub fn observe_window(&self, _window: &dyn Window) -> GuiResult<Option<WindowObserver>> {
         Ok(None)
     }
@@ -57,4 +61,16 @@ impl Session {
 
     /// No native resources or queued callbacks need detaching.
     pub fn shutdown(&mut self) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Session;
+
+    #[test]
+    fn background_activity_skips_application_queries_on_unsupported_backends() {
+        Session.sync_background_activity(|| {
+            panic!("the portable backend must not sample timing state")
+        });
+    }
 }

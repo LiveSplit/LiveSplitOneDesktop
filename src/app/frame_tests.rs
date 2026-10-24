@@ -134,12 +134,22 @@ fn a_running_timer_does_not_animate_a_static_layout() {
     app.shared_layout
         .replace(layout, app.shared_layout.window_size());
     assert_eq!(paint(&mut app), FrameRequest::default());
+    assert!(!app.requires_background_activity());
     app.take_global_redraw_request();
 
     drop(sink.start());
     assert!(app.take_global_redraw_request());
     assert_eq!(paint(&mut app), FrameRequest::default());
+    assert!(app.requires_background_activity());
     assert!(!app.take_global_redraw_request());
+
+    drop(sink.pause());
+    assert!(!app.requires_background_activity());
+    drop(sink.resume());
+    assert!(app.requires_background_activity());
+    drop(sink.split());
+    drop(sink.split());
+    assert!(!app.requires_background_activity());
 }
 
 #[test]

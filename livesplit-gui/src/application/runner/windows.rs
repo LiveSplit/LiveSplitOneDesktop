@@ -205,6 +205,8 @@ impl<A: Application> Runner<A> {
             })?;
         }
 
+        self.native_application
+            .sync_background_activity(|| self.app.requires_background_activity());
         self.sync_modal_window_states();
         self.sync_popup(event_loop)?;
 

@@ -9,7 +9,10 @@
 use crate::{
     GuiResult, WakeHandle, diagnostics, menu_bar,
     platform::application::{
-        Requests, editing as edit_state,
+        Requests,
+        activity::Lease,
+        editing as edit_state,
+        macos::activity::Activity,
         queue::{Producer, Queue},
     },
 };
@@ -25,6 +28,7 @@ use winit::{
     event_loop::EventLoopBuilder, platform::macos::EventLoopBuilderExtMacOS, window::Window,
 };
 
+mod activity;
 mod editing;
 mod menus;
 pub use editing::WindowObserver;
@@ -103,6 +107,7 @@ pub struct Session {
     queue: Rc<Queue>,
     menus: menus::Owner,
     editing: Rc<RefCell<edit_state::State>>,
+    activity: Lease<Activity>,
 }
 
 impl Session {
@@ -125,6 +130,12 @@ impl Session {
     /// Publish only pure focus/capability metadata outside native callbacks.
     pub fn sync_editing(&mut self, editing: Option<edit_state::Publication>) {
         self.editing.borrow_mut().publish(editing);
+    }
+
+    /// Sample only at existing UI boundaries; an unchanged lease does no native
+    /// work. This does not depend on focus, occlusion or animation requests.
+    pub fn sync_background_activity(&mut self, needed: impl FnOnce() -> bool) {
+        self.activity.sync(needed(), Activity::begin);
     }
 
     /// Own an insertion in this winit view's otherwise unmodified responder
@@ -162,6 +173,7 @@ impl Session {
             queue,
             menus,
             editing: Rc::default(),
+            activity: Lease::default(),
         })
     }
 
@@ -212,6 +224,7 @@ impl Session {
     /// Detach this delegate and invalidate queued replies before resource teardown.
     /// Repeated calls are inert; invoke outside an executing winit handler.
     pub fn shutdown(&mut self) {
+        self.activity.clear();
         // Cancelling native tracking can itself invoke menu observers. Make all
         // producers and delayed replies inert before releasing native resources.
         let cancel_termination = self.queue.close();

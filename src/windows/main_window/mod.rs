@@ -32,6 +32,7 @@ use std::{
 };
 
 mod actions;
+mod activity;
 mod auto_splitter;
 mod file_action;
 mod files;

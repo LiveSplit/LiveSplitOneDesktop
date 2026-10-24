@@ -11,6 +11,8 @@ use std::{collections::VecDeque, path::PathBuf};
 pub mod closing;
 pub mod editing;
 
+#[cfg(any(target_os = "macos", test))]
+mod activity;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(target_os = "macos", test))]

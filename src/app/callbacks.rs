@@ -34,6 +34,12 @@ impl Application for LiveSplitOne {
         self.apply_native_menu(command);
     }
 
+    fn requires_background_activity(&self) -> bool {
+        self.main_window
+            .as_ref()
+            .is_some_and(|main| main.requires_background_activity())
+    }
+
     fn content(&self, key: WindowKey) -> Option<&dyn WindowPresentation> {
         self.window(key)
             .map(|window| window as &dyn WindowPresentation)

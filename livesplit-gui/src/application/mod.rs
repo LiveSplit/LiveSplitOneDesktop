@@ -198,6 +198,14 @@ pub trait Application {
         true
     }
 
+    /// Whether background timing work must remain responsive while occluded.
+    /// Supporting backends sample this at existing reconciliation boundaries;
+    /// it must not allocate, poll the OS or request frames. This is independent
+    /// of visible animation, since a timer may use a completely static layout.
+    fn requires_background_activity(&self) -> bool {
+        false
+    }
+
     fn windows(&self) -> Vec<WindowDefinition>;
 
     fn take_global_redraw_request(&mut self) -> bool;
