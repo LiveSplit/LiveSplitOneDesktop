@@ -483,6 +483,46 @@ pub fn text_input_context_menu_labels(lang: Lang) -> TextInputContextMenuLabels 
 mod tests {
     use crate::localization::*;
     use livesplit_core::TimeSpan;
+    use std::{fs, path::Path};
+
+    #[test]
+    fn finder_document_names_match_every_application_language() {
+        // Finder reads these resources before running our code. Keep its static
+        // translations in sync with the labels used by the app's file choosers,
+        // including language additions, without parsing Rust in the build tool.
+        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/macos");
+        assert_eq!(
+            fs::read_dir(&resources).unwrap().count(),
+            SUPPORTED_LANGUAGES.len()
+        );
+
+        for &lang in SUPPORTED_LANGUAGES {
+            let actual = fs::read_to_string(
+                resources.join(format!("{}.lproj/InfoPlist.strings", locale(lang))),
+            )
+            .unwrap();
+            let mut expected = String::new();
+
+            for (identifier, label) in [
+                ("org.livesplit.splits", Label::LiveSplitSplits),
+                ("org.livesplit.layout", Label::LiveSplitLayouts),
+                ("org.livesplit.one.layout", Label::LiveSplitOneLayouts),
+            ] {
+                // These existing labels contain neither quotes nor escapes.
+                // Fail explicitly if a future translation needs plist escaping.
+                let label = resolve(label, lang);
+                assert!(!label.contains(['"', '\\', '\n', '\r']));
+                expected.push_str(&format!("\"{identifier}\" = \"{label}\";\n"));
+            }
+
+            assert_eq!(
+                actual.lines().collect::<Vec<_>>(),
+                expected.lines().collect::<Vec<_>>(),
+                "{} Finder names",
+                locale(lang)
+            );
+        }
+    }
 
     #[test]
     fn language_choices_keep_automatic_separate_from_resolved_display_language() {
