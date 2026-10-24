@@ -95,6 +95,7 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
                 command,
                 repeat: false,
                 kill_buffer: &Default::default(),
+                viewport: None,
             },
         );
     }
@@ -109,6 +110,7 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
             command: EditCommand::Undo,
             repeat: false,
             kill_buffer: &Default::default(),
+            viewport: None,
         },
     );
     assert_eq!(window.editor.run().game_name(), GAME);

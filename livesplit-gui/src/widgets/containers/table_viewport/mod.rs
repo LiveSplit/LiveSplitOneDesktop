@@ -14,7 +14,7 @@ use crate::{
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
         containers::{table_viewport::input::WheelTarget, wheel_gesture::WheelGesture},
-        form::scroll_target_offset,
+        form::scroll_request_offset,
     },
     winit::{
         cursor::CursorIcon,
@@ -58,6 +58,9 @@ pub struct TableViewport<Message, P> {
     wheel_gesture: WheelGesture<WheelTarget>,
     scroll_offset_x: f32,
     scroll_offset_y: f32,
+    // Retained body/caret coordinates use the last successful layout's origin,
+    // even when queued input has already advanced the logical scroll offset.
+    layout_scroll_offset_y: f32,
     max_scroll_offset_x: f32,
     max_scroll_offset_y: f32,
     thumb_drag_offset_x: Option<f32>,
@@ -99,6 +102,7 @@ impl<Message, P> TableViewport<Message, P> {
             wheel_gesture: WheelGesture::default(),
             scroll_offset_x: 0.0,
             scroll_offset_y: 0.0,
+            layout_scroll_offset_y: 0.0,
             max_scroll_offset_x: 0.0,
             max_scroll_offset_y: 0.0,
             thumb_drag_offset_x: None,
@@ -182,7 +186,9 @@ impl<Message, P> TableViewport<Message, P> {
         event: Event<'_>,
         request_scroll_to_focus: bool,
     ) -> Update<Message> {
-        let update = self.header.handle_event(event);
+        let update = self
+            .header
+            .handle_event(event.with_edit_viewport(self.header_rect));
         self.finish_child_update(update, request_scroll_to_focus)
     }
 
@@ -197,12 +203,13 @@ impl<Message, P> TableViewport<Message, P> {
 
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
 
-        if let Some(target) = update.scroll_request.take() {
-            let next = scroll_target_offset(
-                target,
+        if let Some(request) = update.scroll_request.take() {
+            let next = scroll_request_offset(
+                request,
                 self.scroll_offset_y,
                 self.max_scroll_offset_y,
-                self.content_rect.height(),
+                self.content_rect,
+                self.layout_scroll_offset_y,
             );
             update.needs_redraw |= (next - self.scroll_offset_y).abs() > f32::EPSILON;
             self.scroll_offset_y = next;
@@ -216,7 +223,9 @@ impl<Message, P> TableViewport<Message, P> {
         event: Event<'_>,
         request_scroll_to_focus: bool,
     ) -> Update<Message> {
-        let update = self.body.handle_event(event);
+        let update = self
+            .body
+            .handle_event(event.with_edit_viewport(self.content_rect));
         self.finish_child_update(update, request_scroll_to_focus)
     }
 }
@@ -472,6 +481,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             )?;
         }
 
+        self.layout_scroll_offset_y = self.scroll_offset_y;
         Ok(())
     }
 

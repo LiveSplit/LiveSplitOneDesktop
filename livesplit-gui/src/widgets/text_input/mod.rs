@@ -32,6 +32,8 @@ mod actions;
 mod chrome;
 mod context_menu;
 mod input;
+#[cfg(test)]
+mod page_tests;
 mod retained;
 mod secret_visibility;
 mod suggestions;

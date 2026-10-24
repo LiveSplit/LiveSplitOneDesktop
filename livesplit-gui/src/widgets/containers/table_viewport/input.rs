@@ -5,7 +5,7 @@
 //! dispatch; synthetic pointer refreshes update hit regions without dragging.
 
 use crate::{
-    text_input::EditCommand,
+    text_input::{EditCommand, Movement},
     widgets::{Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport},
     winit::event::{ElementState, MouseScrollDelta, TouchPhase},
 };
@@ -239,13 +239,20 @@ impl<Message, P> TableViewport<Message, P> {
     }
 
     pub(crate) fn handle_focused_event(&mut self, event: Event<'_>) -> Update<Message> {
-        // Scroll-only selectors deliberately leave the caret offscreen. Do not
-        // reveal it in this table when a nested viewport consumed the request,
-        // or when composition refused it, either.
+        // Scroll-only selectors and caret pages supply their own viewport
+        // requests. Revealing the entire focused field would fight that request
+        // for a tall editor, or move this table after a nested viewport consumed
+        // it. Composition may also have refused the command altogether.
         let reveal_focus = !matches!(
             event,
             Event::Edit {
                 command: EditCommand::Scroll(_),
+                ..
+            } | Event::Edit {
+                command: EditCommand::Move {
+                    movement: Movement::PageUp | Movement::PageDown,
+                    ..
+                },
                 ..
             }
         );

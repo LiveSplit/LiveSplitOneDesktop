@@ -4,29 +4,55 @@
 //! clamped to synchronized content bounds; pointer coordinates and wheel pixels
 //! must already be in logical window units.
 
-use skia_safe::Point;
+use skia_safe::{Point, Rect};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
-use crate::{text_input::ScrollTarget, widgets::ScrollablePanelLayout};
+use crate::{
+    text_input::ScrollTarget,
+    widgets::{ScrollRequest, ScrollablePanelLayout},
+};
 
 /// Resolve a vertical scroll intention in logical pixels. `max_offset` is the
 /// synchronized nonnegative overflow; a page is the visible content height,
 /// excluding any fixed table header. Every result stays inside those bounds.
-pub(crate) fn scroll_target_offset(
-    target: ScrollTarget,
+pub(crate) fn scroll_request_offset(
+    request: ScrollRequest,
     offset: f32,
     max_offset: f32,
-    viewport_height: f32,
+    viewport: Rect,
+    layout_offset: f32,
 ) -> f32 {
-    let page = viewport_height.max(0.0);
+    let page = viewport.height().max(0.0);
 
-    match target {
-        ScrollTarget::DocumentStart => 0.0,
-        ScrollTarget::DocumentEnd => max_offset,
-        ScrollTarget::PageUp => offset - page,
-        ScrollTarget::PageDown => offset + page,
+    match request {
+        ScrollRequest::To(ScrollTarget::DocumentStart) => 0.0,
+        ScrollRequest::To(ScrollTarget::DocumentEnd) => max_offset,
+        ScrollRequest::To(ScrollTarget::PageUp) => offset - page,
+        ScrollRequest::To(ScrollTarget::PageDown) => offset + page,
+        ScrollRequest::ByAndReveal { delta, rect } => {
+            let next = (offset + delta).clamp(0.0, max_offset);
+            // Caret rectangles still refer to the most recent child layout.
+            // Several commands (or a wheel event) can precede the next frame.
+            let shift = next - layout_offset;
+            visible_offset(
+                next,
+                rect.top - shift,
+                rect.bottom - shift,
+                (viewport.top, viewport.bottom),
+            )
+        }
     }
     .clamp(0.0, max_offset)
+}
+
+fn visible_offset(offset: f32, top: f32, bottom: f32, viewport: (f32, f32)) -> f32 {
+    if top < viewport.0 {
+        offset - (viewport.0 - top)
+    } else if bottom > viewport.1 {
+        offset + (bottom - viewport.1)
+    } else {
+        offset
+    }
 }
 
 /// Logical pixels represented by one wheel line in continuous scroll areas.
@@ -108,6 +134,9 @@ impl ScrollLayout for ScrollablePanelLayout {
 pub struct ScrollState {
     cursor_position: Point,
     scroll_offset: f32,
+    // Coordinate origin of the retained child geometry, independently of input
+    // that has changed the offset since the most recent successful layout.
+    layout_offset: f32,
     max_scroll_offset: f32,
     scrollbar_drag: Option<ScrollbarDragState>,
 }
@@ -128,6 +157,7 @@ impl ScrollState {
         Self {
             cursor_position: Point::new(0.0, 0.0),
             scroll_offset: 0.0,
+            layout_offset: 0.0,
             max_scroll_offset: 0.0,
             scrollbar_drag: None,
         }
@@ -139,6 +169,12 @@ impl ScrollState {
 
     pub fn scroll_offset(&self) -> f32 {
         self.scroll_offset
+    }
+
+    /// Publish the scroll origin used by a successfully placed child. Call after
+    /// child layout, never after input alone; caret requests carry that geometry.
+    pub(crate) fn did_layout(&mut self) {
+        self.layout_offset = self.scroll_offset;
     }
 
     pub fn is_dragging(&self) -> bool {
@@ -165,12 +201,13 @@ impl ScrollState {
     }
 
     /// Apply an explicit scroll request without changing focus or its caret.
-    pub(crate) fn scroll_to(&mut self, target: ScrollTarget, viewport_height: f32) -> bool {
-        self.set_scroll_offset(scroll_target_offset(
-            target,
+    pub(crate) fn apply_request(&mut self, request: ScrollRequest, viewport: Rect) -> bool {
+        self.set_scroll_offset(scroll_request_offset(
+            request,
             self.scroll_offset,
             self.max_scroll_offset,
-            viewport_height,
+            viewport,
+            self.layout_offset,
         ))
     }
 
@@ -180,16 +217,12 @@ impl ScrollState {
         item_bottom: f32,
         viewport: (f32, f32),
     ) -> bool {
-        let (viewport_top, viewport_bottom) = viewport;
-        let next_scroll_offset = if item_top < viewport_top {
-            self.scroll_offset - (viewport_top - item_top)
-        } else if item_bottom > viewport_bottom {
-            self.scroll_offset + (item_bottom - viewport_bottom)
-        } else {
-            self.scroll_offset
-        };
-
-        self.set_scroll_offset(next_scroll_offset)
+        self.set_scroll_offset(visible_offset(
+            self.scroll_offset,
+            item_top,
+            item_bottom,
+            viewport,
+        ))
     }
 
     /// Update hit testing without continuing an in-progress drag or selection.
@@ -297,5 +330,46 @@ impl ScrollState {
 
         self.scroll_offset = next_scroll_offset;
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Pure pre-scroll caret coordinates and bounded reveal behavior, in logical
+    //! pixels. Native key interpretation and window layout are outside this seam.
+
+    use crate::widgets::{ScrollRequest, form::scroll_request_offset};
+    use skia_safe::Rect;
+
+    #[test]
+    fn page_reveal_compensates_for_the_actual_clamped_scroll() {
+        let viewport = Rect::from_xywh(0.0, 10.0, 100.0, 100.0);
+
+        for (delta, caret_y, max, expected) in [
+            (100.0, 145.0, 200.0, 120.0),
+            (100.0, 100.0, 70.0, 70.0),
+            (-100.0, -40.0, 200.0, 0.0),
+            (0.0, 111.0, 200.0, 31.0),
+        ] {
+            let request = ScrollRequest::ByAndReveal {
+                delta,
+                rect: Rect::from_xywh(0.0, caret_y, 1.0, 10.0),
+            };
+            assert_eq!(
+                scroll_request_offset(request, 20.0, max, viewport, 20.0),
+                expected
+            );
+        }
+
+        // The previous page changed the offset from 20 to 120 without a layout.
+        // The second caret rectangle must compensate for both page movements.
+        let request = ScrollRequest::ByAndReveal {
+            delta: 100.0,
+            rect: Rect::from_xywh(0.0, 245.0, 1.0, 10.0),
+        };
+        assert_eq!(
+            scroll_request_offset(request, 120.0, 300.0, viewport, 20.0),
+            220.0
+        );
     }
 }

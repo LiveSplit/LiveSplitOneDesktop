@@ -1,0 +1,160 @@
+//! Native page movement through actual fields and scroll containers, on CPU.
+//!
+//! Fixtures own fonts, surface and clipboard-free controllers. These tests check
+//! command routing, immediate caret reveal and selection; AppKit key delivery and
+//! the runtime's native windows are deliberately outside this windowless layer.
+
+use crate::{
+    FontContext, PopupCommandQueue,
+    text_input::{
+        EditCommand, KillBuffer, Movement, TextInput as Model, TextInputStyle,
+        controller_without_clipboard,
+    },
+    theme::{Appearance, FONT_SIZE_TEXT_BOX},
+    widgets::{
+        Event, Insets, ScrollPanel, ScrollViewport, Spacer, TableViewport, TableViewportColors,
+        Widget,
+        text_input::{TextInput, TextInputChrome, TextInputHandle},
+    },
+};
+use skia_safe::{Color, FontMgr, Rect, Surface, surfaces};
+
+// Logical window units: enough visible rows for a page, with many more rows in
+// the field. A nonzero origin catches content-local/window-local mixups.
+const WIDTH: i32 = 400;
+const HEIGHT: i32 = 200;
+const HEADER_HEIGHT: f32 = 30.0;
+const LINE: &str = "abé🔒中 xyz";
+const COLUMN: &str = "abé";
+const ROWS: usize = 40;
+
+struct Chrome;
+
+impl TextInputChrome for Chrome {
+    fn label(&self) -> &str {
+        ""
+    }
+
+    fn placeholder(&self) -> &str {
+        ""
+    }
+
+    fn style(&self, _: &Model) -> TextInputStyle {
+        Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Kind {
+    Viewport,
+    Panel,
+    Table,
+}
+
+#[track_caller]
+fn paint(widget: &mut dyn Widget<()>, surface: &mut Surface, fonts: &FontContext, bounds: Rect) {
+    widget.layout(fonts, bounds).unwrap();
+    widget.draw(surface.canvas(), fonts, true).unwrap();
+}
+
+#[test]
+fn caret_page_commands_reveal_the_new_position_and_keep_the_selection_anchor() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_xywh(7.0, 11.0, WIDTH as f32 - 20.0, HEIGHT as f32 - 20.0);
+    let queue = PopupCommandQueue::new();
+    let buffer = KillBuffer::default();
+
+    for kind in [Kind::Viewport, Kind::Panel, Kind::Table] {
+        for extend in [false, true] {
+            let model = TextInputHandle::new(Chrome, vec![LINE; ROWS].join("\n"), true);
+            let mut input = TextInput::with_controller(
+                model.clone(),
+                &queue.producer(),
+                controller_without_clipboard(),
+            );
+            assert!(Widget::<()>::focus_first(&mut input));
+            let start = 3 * (LINE.len() + 1) + COLUMN.len();
+            model.with_field_mut(|field| field.input.set_caret(start, false));
+            let mut style = Appearance::Dark.panel_style();
+            style.viewport_padding = 0.0;
+            style.content_padding = Insets::default();
+            let mut widget: Box<dyn Widget<()>> = match kind {
+                Kind::Viewport => Box::new(ScrollViewport::new(style, input)),
+                Kind::Panel => Box::new(ScrollPanel::new(style, input)),
+                Kind::Table => Box::new(TableViewport::new(
+                    style,
+                    0.0,
+                    Spacer::new(HEADER_HEIGHT),
+                    input,
+                    || TableViewportColors {
+                        fill: Color::TRANSPARENT,
+                        border: Color::TRANSPARENT,
+                    },
+                )),
+            };
+            let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT)).unwrap();
+            paint(&mut *widget, &mut surface, &fonts, bounds);
+            let before = widget.ime_cursor_area().unwrap();
+
+            for (movement, later) in [(Movement::PageDown, true), (Movement::PageUp, false)] {
+                let update = widget.handle_event(Event::Edit {
+                    command: EditCommand::Move { movement, extend },
+                    repeat: false,
+                    kill_buffer: &buffer,
+                    viewport: None,
+                });
+                assert!(update.needs_redraw, "{kind:?}");
+                assert!(update.scroll_request.is_none());
+
+                if later {
+                    // Native bindings may deliver several commands before a
+                    // frame; key repeat can also outpace painting. This round
+                    // trip must not accumulate an extra scroll from old geometry.
+                    for movement in [Movement::PageDown, Movement::PageUp] {
+                        let update = widget.handle_event(Event::Edit {
+                            command: EditCommand::Move { movement, extend },
+                            repeat: true,
+                            kill_buffer: &buffer,
+                            viewport: None,
+                        });
+                        assert!(update.needs_redraw);
+                        assert!(update.scroll_request.is_none());
+                    }
+                }
+
+                model.with_field_mut(|field| {
+                    let caret = field.input.display_caret().unwrap();
+                    assert_eq!(caret > start, later);
+                    assert_eq!(field.input.anchor(), if extend { start } else { caret });
+                });
+                paint(&mut *widget, &mut surface, &fonts, bounds);
+                let area = widget.ime_cursor_area().unwrap();
+                assert!(area.position.y >= bounds.top);
+                assert!(area.position.y + area.size.1 <= bounds.bottom);
+                // Line rounding may shift by part of one line. Merely revealing
+                // the caret at the bottom would fail this relative-position check.
+                assert!(
+                    (area.position.y - before.position.y).abs() <= before.size.1,
+                    "{kind:?} {movement:?}: {} -> {} (caret height {})",
+                    before.position.y,
+                    area.position.y,
+                    before.size.1
+                );
+            }
+
+            model.with_field_mut(|field| field.input.set_preedit("한".into(), Some((0, 3))));
+            let update = widget.handle_event(Event::Edit {
+                command: EditCommand::Move {
+                    movement: Movement::PageDown,
+                    extend,
+                },
+                repeat: false,
+                kill_buffer: &buffer,
+                viewport: None,
+            });
+            assert!(!update.needs_redraw);
+            assert!(update.scroll_request.is_none());
+            model.with_field_mut(|field| assert!(field.input.has_active_preedit()));
+        }
+    }
+}

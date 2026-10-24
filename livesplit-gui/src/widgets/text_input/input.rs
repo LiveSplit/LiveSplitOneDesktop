@@ -6,13 +6,13 @@
 
 use crate::{
     ClickSettings, PopupValue,
-    text_input::EditCommand,
+    text_input::{EditCommand, Movement},
     widgets::{
-        Event, Update,
+        Event, ScrollRequest, Update,
         text_input::{TextInput, TextInputChrome},
     },
 };
-use skia_safe::Point;
+use skia_safe::{Point, Rect};
 use std::{ops::ControlFlow, slice};
 use winit::{
     event::{ElementState, KeyEvent, MouseButton},
@@ -106,6 +106,7 @@ impl<T: TextInputChrome> TextInput<T> {
                 command,
                 repeat,
                 kill_buffer,
+                viewport,
             } => {
                 self.controller.set_kill_buffer(kill_buffer.clone());
 
@@ -123,7 +124,40 @@ impl<T: TextInputChrome> TextInput<T> {
                         Update::none()
                     }
                 } else {
-                    Update::redraw_if(self.handle_field_edit(command, repeat))
+                    let page = matches!(
+                        command,
+                        EditCommand::Move {
+                            movement: Movement::PageUp | Movement::PageDown,
+                            ..
+                        }
+                    );
+                    let before = if page {
+                        self.model
+                            .with_field_mut(|field| self.layouts.first()?.caret_rect(&field.input))
+                    } else {
+                        None
+                    };
+                    let changed = self.handle_field_edit(command, repeat, viewport);
+                    let mut update = Update::redraw_if(changed);
+
+                    if changed && page {
+                        update.scroll_request = self.model.with_field_mut(|field| {
+                            let layout = self.layouts.first()?;
+                            let rect = layout.caret_rect(&field.input)?;
+                            // Match the actual shaped-line movement, including
+                            // short lines and endpoint clamping, rather than
+                            // accumulating a fractional line on every page.
+                            let delta =
+                                if field.input.is_multiline() && !field.input.is_secret_masked() {
+                                    rect.top - before?.top
+                                } else {
+                                    0.0
+                                };
+                            Some(ScrollRequest::ByAndReveal { delta, rect })
+                        });
+                    }
+
+                    update
                 }
             }
             Event::Ime(event) => {
@@ -271,7 +305,12 @@ impl<T: TextInputChrome> TextInput<T> {
     /// Native interpretation shares editing effects with raw input, but never
     /// reclassifies the original key. In particular, a remapped Tab still gets
     /// suggestion completion before the enclosing container traverses focus.
-    fn handle_field_edit(&mut self, command: EditCommand, repeat: bool) -> bool {
+    fn handle_field_edit(
+        &mut self,
+        command: EditCommand,
+        repeat: bool,
+        viewport: Option<Rect>,
+    ) -> bool {
         if command == EditCommand::Cancel && !repeat && self.dismiss_current_inline_suggestion() {
             return true;
         }
@@ -281,8 +320,12 @@ impl<T: TextInputChrome> TextInput<T> {
         }
 
         let changed = self.model.with_field_mut(|field| {
-            self.controller
-                .apply_edit_command(slice::from_mut(field), &self.layouts, command)
+            self.controller.apply_edit_command_with_viewport(
+                slice::from_mut(field),
+                &self.layouts,
+                command,
+                viewport,
+            )
         });
 
         self.finish_field_edit(changed)

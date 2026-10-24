@@ -18,6 +18,16 @@ use winit::{
 };
 
 mod interpretation;
+
+/// Logical points kept as context between caret pages. This matches the default
+/// NSScrollView verticalPageScroll overlap (also measured on macOS 26.3.1).
+/// https://developer.apple.com/documentation/appkit/nsscrollview/verticalpagescroll
+const CARET_PAGE_OVERLAP: f32 = 10.0;
+
+pub(crate) fn caret_page_distance(viewport_height: f32) -> f32 {
+    (viewport_height - CARET_PAGE_OVERLAP).max(0.0)
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) use interpretation::KeyInterpretation;
 
@@ -206,6 +216,8 @@ pub(crate) fn standard_edit_command(selector: &str) -> Option<EditCommand> {
         "moveWordRight" | "moveWordForward" => Some(Movement::WordRight),
         "moveUp" => Some(Movement::UpOrStart),
         "moveDown" => Some(Movement::DownOrEnd),
+        "pageUp" => Some(Movement::PageUp),
+        "pageDown" => Some(Movement::PageDown),
         "moveToBeginningOfLine" | "moveToLeftEndOfLine" => Some(Movement::LineStart),
         "moveToEndOfLine" | "moveToRightEndOfLine" => Some(Movement::LineEnd),
         "moveToBeginningOfDocument" => Some(Movement::DocumentStart),
@@ -407,6 +419,8 @@ mod tests {
             ("moveWordForward", Movement::WordRight),
             ("moveUp", Movement::UpOrStart),
             ("moveDown", Movement::DownOrEnd),
+            ("pageUp", Movement::PageUp),
+            ("pageDown", Movement::PageDown),
             ("moveToBeginningOfLine", Movement::LineStart),
             ("moveToLeftEndOfLine", Movement::LineStart),
             ("moveToEndOfLine", Movement::LineEnd),

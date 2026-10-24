@@ -14,7 +14,7 @@ use crate::{
         controller_without_clipboard,
     },
     theme::{self, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
-    widgets::{Event, RenderState, text_input::*},
+    widgets::{Event, RenderState, ScrollRequest, text_input::*},
 };
 use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
 use skia_safe::{FontMgr, surfaces};
@@ -68,11 +68,12 @@ fn scroll_intentions_preserve_selection_and_history_and_respect_composition() {
                         command: EditCommand::Scroll(target),
                         repeat: false,
                         kill_buffer: &kill_buffer,
+                        viewport: None,
                     },
                 );
                 assert_eq!(
                     update.scroll_request,
-                    (focused && !composing).then_some(target)
+                    (focused && !composing).then_some(ScrollRequest::To(target))
                 );
                 assert!(!update.needs_redraw);
                 assert!(update.message.is_none());
@@ -102,6 +103,7 @@ fn interpreted_kill_and_yank_share_the_session_without_exporting_secret_text() {
         command,
         repeat: false,
         kill_buffer: &kill_buffer,
+        viewport: None,
     };
     let source = TextInputHandle::new(Chrome, "é中 shared".into(), false);
     let mut input = TextInput::with_controller(
@@ -178,6 +180,7 @@ fn edit_context_expires_on_eye_button_focus_and_does_not_retain_a_dropped_view()
             command: EditCommand::Scroll(ScrollTarget::DocumentEnd),
             repeat: false,
             kill_buffer: &Default::default(),
+            viewport: None,
         },
     );
     assert!(update.scroll_request.is_none());
@@ -203,6 +206,7 @@ fn interpreted_edits_keep_undo_preedit_and_unfocused_fields_local() {
         command,
         repeat: false,
         kill_buffer: &kill_buffer,
+        viewport: None,
     };
 
     // A broadcast or stale root event must not mutate an unfocused field.

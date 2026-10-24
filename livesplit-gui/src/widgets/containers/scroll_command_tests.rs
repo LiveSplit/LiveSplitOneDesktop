@@ -6,10 +6,10 @@
 
 use crate::{
     FontContext, GuiResult,
-    text_input::{EditCommand, ScrollTarget},
+    text_input::{EditCommand, Movement, ScrollTarget},
     theme::Appearance,
     widgets::{
-        Event, Insets, Measure, Update, Widget,
+        Event, Insets, Measure, ScrollRequest, Update, Widget,
         containers::{ScrollPanel, ScrollViewport, TableViewport, TableViewportColors},
     },
 };
@@ -42,6 +42,30 @@ struct Editor {
 
 impl Widget<()> for Editor {
     fn handle_event(&mut self, event: Event<'_>) -> Update<()> {
+        if let Event::Edit {
+            command:
+                EditCommand::Move {
+                    movement: Movement::PageDown,
+                    ..
+                },
+            viewport: Some(viewport),
+            ..
+        } = event
+            && self.focused
+        {
+            let mut update = Update::redraw();
+            update.scroll_request = Some(ScrollRequest::ByAndReveal {
+                delta: viewport.height(),
+                rect: Rect::from_xywh(
+                    viewport.left,
+                    viewport.bottom + SHORT_HEIGHT,
+                    SHORT_HEIGHT,
+                    SHORT_HEIGHT,
+                ),
+            });
+            return update;
+        }
+
         if let Event::Edit {
             command: EditCommand::Scroll(target),
             ..
@@ -149,6 +173,7 @@ fn scroll(widget: &mut dyn Widget<()>, target: ScrollTarget) -> bool {
         command: EditCommand::Scroll(target),
         repeat: true,
         kill_buffer: &Default::default(),
+        viewport: None,
     });
     assert!(
         update.scroll_request.is_none(),
@@ -252,4 +277,81 @@ fn nested_viewports_stop_scroll_requests_even_at_boundaries_or_without_overflow(
             }
         }
     }
+}
+
+#[test]
+fn caret_page_reveal_stays_in_the_nearest_nested_viewport() {
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH, HEIGHT);
+
+    for outer in KINDS {
+        for inner in KINDS {
+            for height in [SHORT_HEIGHT, CONTENT_HEIGHT] {
+                let body = Rc::new(Cell::new(Rect::new_empty()));
+                let nested = Rc::new(Cell::new(Rect::new_empty()));
+                let mut widget = viewport(
+                    outer,
+                    Nested {
+                        viewport: viewport(
+                            inner,
+                            Editor {
+                                placed: body.clone(),
+                                height,
+                                focused: true,
+                            },
+                        ),
+                        placed: nested.clone(),
+                    },
+                );
+                widget.layout(&fonts, bounds).unwrap();
+                let initial_outer = nested.get();
+                let initial_body = body.get();
+                let update = widget.handle_event(Event::Edit {
+                    command: EditCommand::Move {
+                        movement: Movement::PageDown,
+                        extend: false,
+                    },
+                    repeat: false,
+                    kill_buffer: &Default::default(),
+                    viewport: None,
+                });
+                assert!(update.needs_redraw);
+                assert!(update.scroll_request.is_none());
+                widget.layout(&fonts, bounds).unwrap();
+                assert_eq!(nested.get(), initial_outer, "{outer:?} / {inner:?}");
+                assert_eq!(body.get().top < initial_body.top, height == CONTENT_HEIGHT);
+            }
+        }
+    }
+}
+
+#[test]
+fn nested_edit_clips_intersect_and_a_fully_clipped_field_stays_clipped() {
+    let buffer = Default::default();
+    let event = Event::Edit {
+        command: EditCommand::Move {
+            movement: Movement::PageDown,
+            extend: false,
+        },
+        repeat: false,
+        kill_buffer: &buffer,
+        viewport: None,
+    };
+    let event = event
+        .with_edit_viewport(Rect::from_xywh(10.0, 20.0, WIDTH, HEIGHT))
+        .with_edit_viewport(Rect::from_xywh(20.0, 10.0, WIDTH, HEIGHT));
+    let Event::Edit { viewport, .. } = event.clone() else {
+        panic!("the event stays an edit")
+    };
+    assert_eq!(
+        viewport,
+        Some(Rect::new(20.0, 20.0, 10.0 + WIDTH, 10.0 + HEIGHT))
+    );
+    let event = event
+        .with_edit_viewport(Rect::from_xywh(0.0, HEIGHT * 2.0, WIDTH, HEIGHT))
+        .with_edit_viewport(Rect::from_wh(WIDTH, HEIGHT));
+    let Event::Edit { viewport, .. } = event else {
+        panic!("the event stays an edit")
+    };
+    assert!(viewport.unwrap().is_empty());
 }

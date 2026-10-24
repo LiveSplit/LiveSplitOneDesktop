@@ -266,3 +266,11 @@ fn primary_modifier_mapping_preserves_all_flag_combinations() {
         }
     }
 }
+
+#[test]
+fn caret_page_distance_matches_native_overlap_without_affecting_control_backends() {
+    for (height, native) in [(0.0, 0.0), (5.0, 0.0), (180.0, 170.0), (360.0, 350.0)] {
+        assert_eq!(macos::caret_page_distance(height), native);
+        assert_eq!(control::caret_page_distance(height), height);
+    }
+}

@@ -324,6 +324,11 @@ impl<Message> ScrollViewport<Message> {
         event: Event<'_>,
         request_scroll_to_focus: bool,
     ) -> Update<Message> {
+        let event = if let Some(layout) = self.layout.as_ref() {
+            event.with_edit_viewport(layout.content_rect())
+        } else {
+            event
+        };
         let mut update = self.child.handle_event(event);
 
         if request_scroll_to_focus {
@@ -334,12 +339,12 @@ impl<Message> ScrollViewport<Message> {
 
         // Consume at the nearest viewport, including at either boundary. Apply
         // after pending focus visibility so it cannot undo deliberate scrolling.
-        if let Some(target) = update.scroll_request.take() {
-            let height = self
+        if let Some(request) = update.scroll_request.take() {
+            let viewport = self
                 .layout
                 .as_ref()
-                .map_or(0.0, |layout| layout.content_rect().height());
-            update.needs_redraw |= self.scroll.scroll_to(target, height);
+                .map_or_default(|layout| layout.content_rect());
+            update.needs_redraw |= self.scroll.apply_request(request, viewport);
         }
 
         update
@@ -575,6 +580,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             child_measure.height,
         );
         self.child.layout(fonts, child_rect)?;
+        self.scroll.did_layout();
         self.layout = Some(layout);
         Ok(())
     }

@@ -229,6 +229,7 @@ impl<A: Application> Runner<A> {
                 command,
                 repeat,
                 kill_buffer: &self.kill_buffer,
+                viewport: None,
             },
         ) {
             if let Some(window) = self.windows.get_mut(&key) {

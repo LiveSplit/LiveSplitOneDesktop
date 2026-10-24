@@ -27,8 +27,12 @@ mod windows;
 mod tests;
 
 #[cfg(not(target_os = "macos"))]
+pub(crate) use control::caret_page_distance;
+#[cfg(not(target_os = "macos"))]
 pub use control::dialog_key_action;
 pub use dialog::DialogKeyAction;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::caret_page_distance;
 #[cfg(target_os = "macos")]
 pub use macos::dialog_key_action;
 

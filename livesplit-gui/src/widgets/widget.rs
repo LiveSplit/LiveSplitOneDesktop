@@ -65,6 +65,9 @@ pub enum Event<'a> {
         /// One session-owned buffer follows edits across fields and windows.
         /// Borrow it explicitly rather than discovering it through popup state.
         kill_buffer: &'a KillBuffer,
+        /// Logical window-space clip supplied by enclosing scroll containers.
+        /// None means the editor uses its own text bounds as the visible area.
+        viewport: Option<Rect>,
     },
     /// Platform-recognized keyboard request for the focused control's context
     /// menu. The native owner is explicit so opening never waits for mouse motion
@@ -73,6 +76,25 @@ pub enum Event<'a> {
         window: &'a dyn Window,
     },
     Ime(Ime),
+}
+
+impl Event<'_> {
+    /// Restrict an edit to this container's visible content. Nested viewports
+    /// intersect clips rather than measuring a page through an outer clip.
+    /// Other events retain their existing routing and coordinate system.
+    pub fn with_edit_viewport(mut self, bounds: Rect) -> Self {
+        if let Self::Edit { viewport, .. } = &mut self {
+            *viewport = Some(viewport.map_or(bounds, |mut outer| {
+                if outer.intersect(bounds) {
+                    outer
+                } else {
+                    Rect::default()
+                }
+            }));
+        }
+
+        self
+    }
 }
 
 /// Input state sampled by the window runner for this frame. Pointer coordinates
@@ -87,10 +109,26 @@ pub struct RenderState {
 pub struct Update<Message> {
     pub needs_redraw: bool,
     pub message: Option<Message>,
-    /// An editor's scroll-only intention for its nearest enclosing viewport.
+    /// A focused editor's intention for its nearest enclosing viewport.
     /// The viewport consumes this even at a boundary: no redraw is not the same
     /// as permission to scroll an outer viewport. Message mapping preserves it.
-    pub scroll_request: Option<ScrollTarget>,
+    pub scroll_request: Option<ScrollRequest>,
+}
+
+/// A focused child's vertical scrolling intention, in logical window space.
+/// The nearest viewport consumes it. Revealing a freshly moved caret does not
+/// require a paint or a second query through potentially stale focus geometry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ScrollRequest {
+    To(ScrollTarget),
+    /// Move by a logical vertical distance, then reveal the supplied caret.
+    /// `rect` uses the most recent layout's coordinates; viewports compensate
+    /// for all clamped movement since then, including commands before a paint.
+    /// Zero distance only reveals the caret.
+    ByAndReveal {
+        delta: f32,
+        rect: Rect,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -147,7 +185,7 @@ impl<Message> Update<Message> {
         Self {
             needs_redraw: false,
             message: None,
-            scroll_request: Some(target),
+            scroll_request: Some(ScrollRequest::To(target)),
         }
     }
 

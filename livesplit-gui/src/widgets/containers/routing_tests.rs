@@ -10,7 +10,7 @@ use crate::{
     text_input::{EditCommand, ScrollTarget, editing},
     theme::Appearance,
     widgets::{
-        Event, Measure, RenderState, Update, Widget, WrapLayoutStyle,
+        Event, Measure, RenderState, ScrollRequest, Update, Widget, WrapLayoutStyle,
         containers::{Column, Row, Table, Wrap},
     },
 };
@@ -375,8 +375,12 @@ fn collection_routing_and_message_mapping_preserve_scroll_requests() {
             command: EditCommand::Scroll(ScrollTarget::DocumentEnd),
             repeat: false,
             kill_buffer: &Default::default(),
+            viewport: None,
         });
-        assert_eq!(update.scroll_request, Some(ScrollTarget::DocumentEnd));
+        assert_eq!(
+            update.scroll_request,
+            Some(ScrollRequest::To(ScrollTarget::DocumentEnd))
+        );
         assert_eq!(update.message, Some(1));
         assert!(!update.needs_redraw);
         assert_eq!(controls[0].state.borrow().edits, 1);
@@ -404,6 +408,7 @@ fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting(
                 command: EditCommand::NextField { backwards: false },
                 repeat: false,
                 kill_buffer: &Default::default(),
+                viewport: None,
             });
             assert_eq!(focused(&controls), [next]);
         }
@@ -412,6 +417,7 @@ fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting(
             command: EditCommand::NextField { backwards: true },
             repeat: false,
             kill_buffer: &Default::default(),
+            viewport: None,
         });
         assert_eq!(focused(&controls), [3]);
 
@@ -419,6 +425,7 @@ fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting(
             command: EditCommand::Copy,
             repeat: false,
             kill_buffer: &Default::default(),
+            viewport: None,
         });
         assert_eq!(update.message, Some(3));
         assert_eq!(
@@ -434,6 +441,7 @@ fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting(
             command: EditCommand::NextField { backwards: false },
             repeat: false,
             kill_buffer: &Default::default(),
+            viewport: None,
         });
         assert_eq!(focused(&controls), [3]);
         assert_eq!(controls[3].state.borrow().tabs, 1);

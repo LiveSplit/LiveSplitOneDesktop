@@ -6,6 +6,12 @@
 use crate::platform::input::DialogKeyAction;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
+/// The ordinary page extent for callers explicitly requesting caret movement.
+/// Existing Windows/Linux keymaps do not translate keys into this command.
+pub(crate) fn caret_page_distance(viewport_height: f32) -> f32 {
+    viewport_height.max(0.0)
+}
+
 /// Preserve Return-to-focused-footer and existing modifier handling in dialogs.
 /// Modifier filtering here would change established Windows/Linux behavior.
 pub fn dialog_key_action(

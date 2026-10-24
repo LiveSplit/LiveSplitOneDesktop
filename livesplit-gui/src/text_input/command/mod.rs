@@ -49,6 +49,9 @@ pub enum Movement {
     WordRight,
     Up,
     Down,
+    /// Move through shaped text by the visible text viewport's height.
+    PageUp,
+    PageDown,
     LineStart,
     LineEnd,
     DocumentStart,

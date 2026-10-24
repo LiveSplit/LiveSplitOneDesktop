@@ -93,4 +93,4 @@ pub use toggle::{Toggle, ToggleColors, ToggleHandle, ToggleStyle};
 pub(crate) use tooltip::TooltipPopupRequest;
 pub use tooltip::{Tooltip, TooltipDelay, TooltipStyle};
 pub(crate) use widget::merge_updates;
-pub use widget::{Event, FlexProperties, RenderState, Update, Widget};
+pub use widget::{Event, FlexProperties, RenderState, ScrollRequest, Update, Widget};
