@@ -49,7 +49,7 @@ fn requested_alpha_observes_once_and_preserves_protocol_policy() {
         ),
         (
             Ok(RawDisplayHandle::AppKit(AppKitDisplayHandle::new())),
-            false,
+            true,
         ),
         (Err(HandleError::NotSupported), false),
         (Err(HandleError::Unavailable), false),

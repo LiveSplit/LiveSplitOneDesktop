@@ -22,11 +22,12 @@ unicode-segmentation = "1.13.3"
 winit = { git = "https://github.com/CryZe/winit", rev = "82625ad06cef7be85a886ecb2d3a8b08178b9267" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
-# Softbuffer 0.4.8 plus Wayland ARGB buffers and a native alpha-format query.
+# Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and
+# premultiplied CoreGraphics images for nonopaque AppKit windows.
 # Pin the shared integration so Windows, X11 and Wayland checkouts cannot drift
 # through machine-local dependency patches. Windows uses its own presenter and
 # does not build this dependency.
-softbuffer = { git = "https://github.com/CryZe/softbuffer", rev = "f5533f5ec6200a42ab63d6be8d8c314c4a77d23b" }
+softbuffer = { git = "https://github.com/CryZe/softbuffer", rev = "189136fc4063958a803c74d03925c5f6bcf03e88" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Reuse the existing D-Bus/stream crates rather than adding a toolkit dependency.

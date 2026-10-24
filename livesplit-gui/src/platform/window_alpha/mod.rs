@@ -20,7 +20,9 @@ pub(crate) fn preserve_window_alpha(
 ) -> bool {
     // Native alpha needs both an alpha-capable window and preserved
     // premultiplied pixels. Wayland uses its transparency hint (no opaque
-    // region); X11 must request a depth-32 visual at window creation.
+    // region); X11 must request a depth-32 visual at window creation. AppKit
+    // needs a nonopaque NSWindow with a clear background; the softbuffer fork
+    // then selects premultiplied CoreGraphics images for that native window.
     // The software presenter then queries the actual buffer format so
     // X11's fallback to a depth-24 visual still uses the XRGB contract.
     // Windows retains its separate composition/layered-window path.
@@ -28,7 +30,10 @@ pub(crate) fn preserve_window_alpha(
         && display().is_ok_and(|handle| {
             matches!(
                 handle,
-                RawDisplayHandle::Wayland(_) | RawDisplayHandle::Xlib(_) | RawDisplayHandle::Xcb(_)
+                RawDisplayHandle::Wayland(_)
+                    | RawDisplayHandle::Xlib(_)
+                    | RawDisplayHandle::Xcb(_)
+                    | RawDisplayHandle::AppKit(_)
             )
         })
 }
