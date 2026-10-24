@@ -11,10 +11,13 @@
 use crate::{
     GuiResult,
     menu_bar::Shortcut,
-    platform::application::{
-        closing,
-        editing::{self, State},
-        queue::Producer,
+    platform::{
+        application::{
+            closing,
+            editing::{self, State},
+            queue::Producer,
+        },
+        macos::window::configure_view,
     },
     text_input::editing::Action,
 };
@@ -177,6 +180,7 @@ impl WindowObserver {
         // thread. Retain it before the borrowed handle or window reference ends.
         let view = unsafe { Retained::retain(handle.ns_view.cast::<NSView>().as_ptr()) }
             .ok_or_else(|| io::Error::other("Cannot retain the AppKit input view"))?;
+        configure_view(&view)?;
         let close_source = closing::Source::new(window.id());
         let responder = Responder::new(
             mtm,

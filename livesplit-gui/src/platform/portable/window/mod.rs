@@ -6,10 +6,10 @@
 //! keep application modal/creation/visibility sequencing outside this backend.
 
 use crate::platform::window_geometry::fallback_surface_screen_position;
-use winit::{
-    dpi::PhysicalPosition,
-    window::{Window, WindowAttributes},
-};
+use winit::{dpi::PhysicalPosition, window::Window};
+
+#[cfg(not(target_os = "macos"))]
+use winit::window::WindowAttributes;
 
 #[cfg(test)]
 mod tests;
@@ -29,6 +29,8 @@ pub(crate) fn native_owner_window(_window: &dyn Window) -> Option<WindowOwner> {
     None
 }
 
+// AppKit reuses owner/geometry fallbacks but supplies its own creation policy.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn apply_platform_window_attributes(
     attributes: WindowAttributes,
     _owner: Option<WindowOwner>,

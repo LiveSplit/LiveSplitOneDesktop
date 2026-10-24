@@ -6,3 +6,8 @@
 pub fn offers_hardware_acceleration_setting() -> bool {
     true
 }
+
+/// Borderless timer edges use winit's supported native resize-drag operation.
+pub fn supports_drag_resize_window() -> bool {
+    true
+}

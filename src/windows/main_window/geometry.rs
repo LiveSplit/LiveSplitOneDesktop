@@ -4,7 +4,10 @@
 //! distinction between programmatic/passive synchronization and user resizing;
 //! layout recommendations consume the existing timer/layout state without extra work.
 
-use crate::{skia_renderer::recommended_layout_resolution, windows::main_window::MainWindow};
+use crate::{
+    platform::capabilities::supports_drag_resize_window,
+    skia_renderer::recommended_layout_resolution, windows::main_window::MainWindow,
+};
 use livesplit_core::layout::Layout;
 use livesplit_gui::{
     skia_safe::Point,
@@ -43,6 +46,10 @@ impl MainWindow {
         window: &dyn Window,
         position: Point,
     ) -> Option<ResizeDirection> {
+        if !supports_drag_resize_window() {
+            return None;
+        }
+
         let scale_factor = window.scale_factor() as f32;
         let size = window.surface_size();
         let width = size.width as f32 / scale_factor;
