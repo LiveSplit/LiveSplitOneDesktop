@@ -8,6 +8,7 @@
 use crate::menu_bar;
 use std::{collections::VecDeque, path::PathBuf};
 
+pub mod closing;
 pub mod editing;
 
 #[cfg(target_os = "macos")]
@@ -35,6 +36,7 @@ pub enum Request {
     Reopen,
     Menu(menu_bar::Command),
     Edit(editing::Request),
+    Close(closing::Request),
 }
 
 /// An owned delivery batch; draining transfers paths without cloning them.

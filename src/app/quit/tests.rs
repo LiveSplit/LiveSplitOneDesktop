@@ -48,6 +48,35 @@ fn clean_quit_and_main_window_close_keep_existing_owner_cleanup() {
 }
 
 #[test]
+fn main_window_close_preserves_unsaved_splits_and_can_be_cancelled() {
+    let fonts = FontContext::new(FontMgr::new());
+
+    for &lang in SUPPORTED_LANGUAGES {
+        let mut app = application(lang);
+        dirty_splits(&app);
+        assert!(!app.on_window_close_requested(MAIN_WINDOW_KEY));
+        question(&app);
+        respond(&mut app, &fonts, Label::Cancel);
+        assert!(app.has_window(MAIN_WINDOW_KEY));
+        assert!(app.dialogs.is_empty());
+        assert!(
+            app.main_window
+                .as_ref()
+                .unwrap()
+                .shared_timer()
+                .read()
+                .unwrap()
+                .run()
+                .has_been_modified(),
+        );
+
+        assert!(!app.on_window_close_requested(MAIN_WINDOW_KEY));
+        respond(&mut app, &fonts, Label::No);
+        assert!(app.windows().is_empty());
+    }
+}
+
+#[test]
 fn repeated_quits_share_a_question_and_cancellation_allows_a_fresh_retry() {
     let fonts = FontContext::new(FontMgr::new());
 

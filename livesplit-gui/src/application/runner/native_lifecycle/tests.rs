@@ -2,11 +2,11 @@
 
 use crate::{
     application::{
-        QuitDecision, QuitResponse, defer_quit,
-        runner::native_lifecycle::{QuitFlow, deliver_in_order},
+        QuitDecision, QuitResponse, WindowKey, defer_quit,
+        runner::native_lifecycle::{QuitFlow, close_target, deliver_in_order},
     },
     menu_bar,
-    platform::application::{Request, editing},
+    platform::application::{Request, closing, editing},
     text_input::editing::{Action, Focus},
 };
 use winit::window::WindowId;
@@ -36,13 +36,17 @@ fn text_popup_is_edited_before_a_later_workflow_dismisses_it() {
             *open = false;
             Ok(())
         },
-        |(open, edited), request| match request {
-            Request::Edit(_) => {
-                assert!(*open);
-                *edited = true;
+        |(open, edited), request| {
+            match request {
+                Request::Edit(_) => {
+                    assert!(*open);
+                    *edited = true;
+                }
+                Request::Menu(_) => assert!(!*open),
+                _ => panic!("the fixture only delivers an edit and a workflow"),
             }
-            Request::Menu(_) => assert!(!*open),
-            _ => panic!("the fixture only delivers an edit and a workflow"),
+
+            Ok(())
         },
     )
     .unwrap();
@@ -56,10 +60,61 @@ fn failed_popup_teardown_stops_native_workflow_delivery() {
         &mut delivered,
         [Request::Quit],
         |_| Err("fixture.teardown"),
-        |delivered, _| *delivered = true,
+        |delivered, _| {
+            *delivered = true;
+            Ok(())
+        },
     );
     assert_eq!(result, Err("fixture.teardown"));
     assert!(!delivered);
+}
+
+#[test]
+fn close_targets_its_original_window_or_popup_owner_before_dismissal() {
+    let owner = WindowKey::new(1);
+    let source = closing::Source::new(WindowId::from_raw(2));
+    let request = source.request();
+    assert_eq!(
+        close_target(&request, |_| Some(owner), |_| panic!("ordinary window")),
+        Some(owner),
+    );
+    assert_eq!(
+        close_target(&request, |_| None, |_| Some(owner)),
+        Some(owner),
+    );
+    assert_eq!(close_target(&request, |_| None, |_| None), None);
+
+    drop(source);
+    let replacement = closing::Source::new(request.window);
+    assert_eq!(
+        close_target(
+            &request,
+            |_| panic!("expired requests cannot observe a replacement"),
+            |_| panic!("expired requests cannot observe a popup owner"),
+        ),
+        None,
+    );
+    assert_eq!(
+        close_target(&replacement.request(), |_| Some(owner), |_| None),
+        Some(owner),
+    );
+}
+
+#[test]
+fn failed_close_delivery_stops_the_rest_of_the_native_batch() {
+    let source = closing::Source::new(WindowId::from_raw(1));
+    let mut delivered = Vec::new();
+    let result = deliver_in_order(
+        &mut delivered,
+        [Request::Close(source.request()), Request::Reopen],
+        |_| -> Result<(), &str> { panic!("close must resolve its popup before dismissal") },
+        |delivered, request| {
+            delivered.push(request);
+            Err("fixture.close-teardown")
+        },
+    );
+    assert_eq!(result, Err("fixture.close-teardown"));
+    assert_eq!(delivered, [Request::Close(source.request())]);
 }
 
 #[test]

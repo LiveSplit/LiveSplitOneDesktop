@@ -6,7 +6,7 @@
 
 use crate::{
     WakeHandle, menu_bar,
-    platform::application::{Request, Requests, editing},
+    platform::application::{Request, Requests, closing, editing},
 };
 use std::{
     cell::RefCell,
@@ -165,6 +165,11 @@ impl Producer {
     /// Retain the originating editor's weak lease, independently of app commands.
     pub fn edit(&self, request: editing::Request) {
         self.publish(Request::Edit(request));
+    }
+
+    /// Capture the responder's original window without retaining its lifetime.
+    pub fn close_window(&self, request: closing::Request) {
+        self.publish(Request::Close(request));
     }
 
     /// Reconcile after menu tracking ends, even if no command was selected.

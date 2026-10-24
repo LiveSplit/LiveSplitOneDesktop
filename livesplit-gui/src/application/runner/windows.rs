@@ -249,6 +249,15 @@ impl<A: Application> Runner<A> {
         );
     }
 
+    /// Share title-bar and native-menu policy without recursively reconciling
+    /// windows while the lifecycle mailbox is already being drained.
+    pub(crate) fn request_window_close(&mut self, key: WindowKey) {
+        if self.app.on_window_close_requested(key) {
+            self.remove_window(key);
+            self.app.on_window_closed(key);
+        }
+    }
+
     fn sync_modal_window_states(&self) {
         sync_modal_window_states(
             || {
@@ -363,11 +372,7 @@ impl<A: Application> Runner<A> {
         }
 
         match event {
-            WindowEvent::CloseRequested if self.app.on_window_close_requested(key) => {
-                self.remove_window(key);
-                self.app.on_window_closed(key);
-            }
-            WindowEvent::CloseRequested => {}
+            WindowEvent::CloseRequested => self.request_window_close(key),
             WindowEvent::Focused(focused) => {
                 if !focused && let Some(window) = self.windows.get_mut(&key) {
                     window.modifiers = Default::default();

@@ -1,8 +1,10 @@
-//! Per-view AppKit responder insertion and standard Edit-menu bindings.
+//! Per-view AppKit responder insertion for editing and window close requests.
 //!
 //! Winit keeps its view as first responder/IME client. An instance-owned responder
 //! immediately after that view handles standard actions using cached field state,
-//! without application borrows. Native file-dialog fields keep their own responder
+//! without application borrows. Close uses the same application policy as the
+//! title-bar button, including borderless windows that lack a native close button.
+//! Native file-dialog fields keep their own responder
 //! chains and validation. The runner exclusively owns this insertion until Drop,
 //! which restores the original link before releasing the adapter or native view.
 
@@ -10,6 +12,7 @@ use crate::{
     GuiResult,
     menu_bar::Shortcut,
     platform::application::{
+        closing,
         editing::{self, State},
         queue::Producer,
     },
@@ -35,6 +38,7 @@ struct Actions {
     source: WindowId,
     state: Rc<RefCell<State>>,
     producer: Producer,
+    close: closing::Request,
     pasteboard: Retained<NSPasteboard>,
     // Construct once per window, not during validation or on timer frames.
     text_types: Retained<NSArray<NSString>>,
@@ -87,11 +91,25 @@ define_class!(
             // validation returns, independently of those outer Rust owners.
             let receiver: Retained<Self> = self.into();
             let item: Retained<NSMenuItem> = item.into();
-            item.action().and_then(action).is_some_and(|action| receiver.ivars().allows(action))
+            match item.action() {
+                Some(selector) if selector == sel!(performClose:) => receiver.ivars().close.is_live(),
+                selector => selector.and_then(action).is_some_and(|action| receiver.ivars().allows(action)),
+            }
         }
     }
 
     impl Responder {
+        #[unsafe(method(performClose:))]
+        fn close(&self, _sender: Option<&AnyObject>) {
+            // Queue rather than closing NSWindow directly: the app may need a
+            // save confirmation or editor discard, and winit owns native removal.
+            let receiver: Retained<Self> = self.into();
+            let actions = receiver.ivars();
+            if actions.close.is_live() {
+                actions.producer.close_window(actions.close.clone());
+            }
+        }
+
         #[unsafe(method(undo:))]
         fn undo(&self, _sender: Option<&AnyObject>) { self.dispatch(Action::Undo); }
 
@@ -134,6 +152,9 @@ impl Responder {
 /// of the inserted non-owning links. Drop while the owning native window lives;
 /// no other subsystem may mutate this view's nextResponder during the guard.
 pub struct WindowObserver {
+    // The adapter holds only a weak lease, so even a retained callback expires
+    // when this guard is removed. Drop it before releasing native responder objects.
+    _close_source: closing::Source,
     view: Retained<NSView>,
     responder: Retained<Responder>,
     previous: Option<Retained<NSResponder>>,
@@ -156,12 +177,14 @@ impl WindowObserver {
         // thread. Retain it before the borrowed handle or window reference ends.
         let view = unsafe { Retained::retain(handle.ns_view.cast::<NSView>().as_ptr()) }
             .ok_or_else(|| io::Error::other("Cannot retain the AppKit input view"))?;
+        let close_source = closing::Source::new(window.id());
         let responder = Responder::new(
             mtm,
             Actions {
                 source: window.id(),
                 state,
                 producer,
+                close: close_source.request(),
                 pasteboard: NSPasteboard::generalPasteboard(),
                 // SAFETY: AppKit exports this immutable NSString constant; copying
                 // its reference into an owning NSArray preserves its native lifetime.
@@ -178,6 +201,7 @@ impl WindowObserver {
             previous
         };
         Ok(Self {
+            _close_source: close_source,
             view,
             responder,
             previous,

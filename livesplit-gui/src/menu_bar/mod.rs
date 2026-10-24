@@ -48,6 +48,8 @@ pub struct Shortcut {
 #[derive(Clone, Copy)]
 pub enum SystemAction {
     Quit,
+    /// Close the focused window through its ordinary close-request policy.
+    Close,
     Hide,
     HideOthers,
     ShowAll,

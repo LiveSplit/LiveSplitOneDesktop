@@ -8,10 +8,11 @@
 use crate::{
     application::{
         Application, GuiResult, PendingQuit, QuitDecision, QuitReason, QuitResponse, Runner,
+        WindowKey,
     },
-    platform::application::Request,
+    platform::application::{Request, closing},
 };
-use winit::event_loop::ActiveEventLoop;
+use winit::{event_loop::ActiveEventLoop, window::WindowId};
 
 #[cfg(test)]
 mod tests;
@@ -68,7 +69,7 @@ fn deliver_in_order<C, E>(
     context: &mut C,
     requests: impl IntoIterator<Item = Request>,
     mut dismiss: impl FnMut(&mut C) -> Result<(), E>,
-    mut deliver: impl FnMut(&mut C, Request),
+    mut deliver: impl FnMut(&mut C, Request) -> Result<(), E>,
 ) -> Result<(), E> {
     for request in requests {
         if matches!(
@@ -78,10 +79,24 @@ fn deliver_in_order<C, E>(
             dismiss(context)?;
         }
 
-        deliver(context, request);
+        deliver(context, request)?;
     }
 
     Ok(())
+}
+
+/// Resolve before closing popups: a focused picker belongs to its ordinary
+/// owner, and teardown removes that ownership observation. Expired selections
+/// must not query a replacement native window, even if its ID was recycled.
+fn close_target(
+    request: &closing::Request,
+    ordinary: impl FnOnce(WindowId) -> Option<WindowKey>,
+    popup_owner: impl FnOnce(WindowId) -> Option<WindowKey>,
+) -> Option<WindowKey> {
+    request
+        .is_live()
+        .then(|| ordinary(request.window).or_else(|| popup_owner(request.window)))
+        .flatten()
 }
 
 impl<A: Application> Runner<A> {
@@ -102,18 +117,65 @@ impl<A: Application> Runner<A> {
                 runner.popups.dismiss_all();
                 runner.sync_popup(event_loop)
             },
-            |runner, request| match request {
-                Request::Quit => runner
-                    .native_quit
-                    .request(|| runner.app.on_quit_requested(QuitReason::Application)),
-                Request::OpenFiles(paths) => runner.app.on_open_files(paths),
-                Request::Reopen => reopen = true,
-                Request::Menu(command) => runner.app.on_menu_command(command),
-                Request::Edit(request) => runner.deliver_edit_request(request),
+            |runner, request| {
+                match request {
+                    Request::Quit => runner
+                        .native_quit
+                        .request(|| runner.app.on_quit_requested(QuitReason::Application)),
+                    Request::OpenFiles(paths) => runner.app.on_open_files(paths),
+                    Request::Reopen => reopen = true,
+                    Request::Menu(command) => runner.app.on_menu_command(command),
+                    Request::Edit(request) => runner.deliver_edit_request(request),
+                    Request::Close(request) => runner.deliver_close_request(event_loop, request)?,
+                }
+
+                Ok(())
             },
         )?;
 
         Ok(reopen)
+    }
+
+    fn deliver_close_request(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        request: closing::Request,
+    ) -> GuiResult<()> {
+        let Some(key) = close_target(
+            &request,
+            |id| self.windows.key_for_native(id),
+            |id| {
+                self.popups
+                    .root(id, |owner| self.windows.contains_native(owner))
+                    .and_then(|root| self.windows.key_for_native(root.owner_id))
+            },
+        ) else {
+            return Ok(());
+        };
+
+        // A confirmation may have appeared since selection. Do not let a queued
+        // owner close discard its modal child; the next Cmd+W targets that child.
+        if let Some(blocker) = self.blocked_dialog_target(key) {
+            blocker.focus_window();
+            return Ok(());
+        }
+
+        let Some(id) = self.windows.get(&key).map(|window| window.id()) else {
+            return Ok(());
+        };
+
+        // Retain the resolved owner identity, not the popup lease: dismissal
+        // deliberately expires that lease. Finish child teardown before app
+        // policy can create a save confirmation or remove an editor's content.
+        drop(self.popup_commands.drain());
+        self.popups.dismiss_all();
+        self.sync_popup(event_loop)?;
+
+        if self.windows.is_current(key, id) && self.app.content(key).is_some() {
+            self.request_window_close(key);
+        }
+
+        Ok(())
     }
 
     /// True prevents window creation after authorization, even while AppKit's

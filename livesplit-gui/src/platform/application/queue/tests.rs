@@ -3,7 +3,7 @@
 use crate::{
     WakeHandle, menu_bar,
     platform::application::{
-        Request,
+        Request, closing,
         editing::{Publication, State},
         queue::Queue,
     },
@@ -25,6 +25,26 @@ fn queue() -> (Rc<Queue>, Arc<AtomicUsize>) {
         count.fetch_add(1, Ordering::Relaxed);
     }));
     (queue, wakes)
+}
+
+#[test]
+fn close_requests_keep_arrival_order_and_cannot_wake_a_closed_session() {
+    let (queue, wakes) = queue();
+    let producer = Queue::producer(&queue);
+    let source = closing::Source::new(winit::window::WindowId::from_raw(1));
+    let request = source.request();
+    producer.close_window(request.clone());
+    producer.reopen();
+    assert_eq!(
+        queue.take_requests(),
+        [Request::Close(request.clone()), Request::Reopen],
+    );
+    assert_eq!(wakes.load(Ordering::Relaxed), 2);
+
+    queue.close();
+    producer.close_window(request);
+    assert!(queue.take_requests().is_empty());
+    assert_eq!(wakes.load(Ordering::Relaxed), 2);
 }
 
 #[test]

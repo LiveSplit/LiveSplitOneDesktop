@@ -100,7 +100,7 @@ impl Builder<'_> {
     }
 
     fn files(&mut self) -> Group {
-        let items = self
+        let mut items: Vec<_> = self
             .state
             .file_menus()
             .into_iter()
@@ -131,6 +131,12 @@ impl Builder<'_> {
                 })
             })
             .collect();
+
+        // Window closing stays available while an editor owns the interaction.
+        // AppKit targets the focused responder, rather than a timer command.
+        items.push(Item::Separator);
+        items.push(self.system(Label::MenuCloseWindow, SystemAction::Close));
+
         Group {
             title: self.label(Label::MenuFile),
             role: Role::Commands,

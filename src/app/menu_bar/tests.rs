@@ -121,6 +121,47 @@ fn all_languages_and_timer_phases_keep_command_slots_and_authored_names() {
 }
 
 #[test]
+fn close_window_is_localized_and_available_independently_of_timer_commands() {
+    for &lang in SUPPORTED_LANGUAGES {
+        for permitted in [false, true] {
+            let (bar, _) = build(
+                &snapshot(TimerPhase::Running, Some(0), 2),
+                lang,
+                permitted,
+                1,
+                2,
+            );
+            let file = bar
+                .menus
+                .iter()
+                .find(|menu| menu.title == resolve(Label::MenuFile, lang))
+                .unwrap();
+            let Some(Item::System { title, action }) = file.items.last() else {
+                panic!("Close Window must follow the file operations");
+            };
+            assert_eq!(title, resolve(Label::MenuCloseWindow, lang));
+            assert!(!title.is_empty());
+            assert!(matches!(action, SystemAction::Close));
+            assert!(matches!(file.items[file.items.len() - 2], Item::Separator));
+            assert_eq!(
+                bar.menus
+                    .iter()
+                    .flat_map(items)
+                    .filter(|entry| matches!(
+                        entry,
+                        Item::System {
+                            action: SystemAction::Close,
+                            ..
+                        }
+                    ))
+                    .count(),
+                1,
+            );
+        }
+    }
+}
+
+#[test]
 fn edit_actions_are_localized_and_independent_of_timer_command_availability() {
     for &lang in SUPPORTED_LANGUAGES {
         let (bar, _) = build(

@@ -383,6 +383,7 @@ fn set_shortcut(item: &NSMenuItem, shortcut: Shortcut) {
 fn system_item(mtm: MainThreadMarker, title: &str, action: SystemAction) -> Retained<NSMenuItem> {
     let (selector, key, modifiers) = match action {
         SystemAction::Quit => (sel!(terminate:), "q", NSEventModifierFlags::Command),
+        SystemAction::Close => (sel!(performClose:), "w", NSEventModifierFlags::Command),
         SystemAction::Hide => (sel!(hide:), "h", NSEventModifierFlags::Command),
         SystemAction::HideOthers => (
             sel!(hideOtherApplications:),
