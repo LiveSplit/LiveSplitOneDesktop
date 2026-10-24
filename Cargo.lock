@@ -2243,6 +2243,7 @@ dependencies = [
  "accesskit",
  "accesskit_xplat",
  "arboard",
+ "block2 0.6.2",
  "bytemuck",
  "dispatch2",
  "futures-lite",

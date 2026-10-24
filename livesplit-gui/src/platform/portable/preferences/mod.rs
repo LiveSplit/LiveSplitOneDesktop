@@ -60,10 +60,10 @@ pub(crate) fn caret_width() -> Option<CaretWidth> {
     Some(CaretWidth::DEFAULT)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod observer;
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) use observer::Changes;
 pub(crate) struct WindowObserver;
 

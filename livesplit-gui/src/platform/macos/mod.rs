@@ -1,12 +1,13 @@
 //! macOS facilities selected independently of Linux and Windows policy.
 //!
-//! Preserve the current software presentation, winit deadline scheduling and
-//! unsupported-native-operation fallbacks. AppKit integration belongs behind
-//! these interfaces; callers retain UI-thread windows and subscription lifetimes.
+//! Native preferences own their subscription independently of windows. Software
+//! presentation, winit deadline scheduling and unsupported window operations
+//! retain their fallbacks; callers retain UI-thread windows and native lifetimes.
 
 pub(crate) mod popup;
+pub(crate) mod preferences;
 
 pub(crate) use crate::platform::{
-    portable::{frame_scheduler, preferences, window},
+    portable::{frame_scheduler, window},
     softbuffer as present,
 };
