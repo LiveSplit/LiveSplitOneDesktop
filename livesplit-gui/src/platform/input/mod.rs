@@ -37,9 +37,9 @@ pub(crate) use macos::caret_page_distance;
 pub use macos::dialog_key_action;
 
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{KeyInterpretation, native_handler};
+pub(crate) use macos::{KeyInterpretation, PointerButtons, native_handler};
 #[cfg(not(target_os = "macos"))]
-pub(crate) use portable::{KeyInterpretation, native_handler};
+pub(crate) use portable::{KeyInterpretation, PointerButtons, native_handler};
 
 // Shortcut handling and additive-selection gestures should follow the
 // platform's primary command key instead of sprinkling ad hoc

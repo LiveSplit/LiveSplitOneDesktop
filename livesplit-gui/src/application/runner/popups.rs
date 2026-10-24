@@ -209,15 +209,26 @@ impl<A: Application> Runner<A> {
         popup_input::forward(
             self,
             target,
-            move |this, popup_window_id| {
-                this.popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| popup.popup.handle_modifiers_changed(modifiers))
-                    .unwrap_or_else(PopupUpdate::none)
-            },
+            move |this, popup_window_id| this.popup_modifiers_changed(popup_window_id, modifiers),
             Self::apply_popup_update,
         )
+    }
+
+    /// Native and owner-forwarded modifiers must update the same snapshot used
+    /// by pointer interpretation, before popup controls receive the change.
+    fn popup_modifiers_changed(
+        &mut self,
+        popup_window_id: WindowId,
+        modifiers: ModifiersState,
+    ) -> PopupUpdate {
+        self.popups
+            .iter_mut()
+            .find(|popup| popup.id() == popup_window_id)
+            .map(|popup| {
+                popup.window_state.modifiers = modifiers;
+                popup.popup.handle_modifiers_changed(modifiers)
+            })
+            .unwrap_or_else(PopupUpdate::none)
     }
 
     pub(crate) fn forward_keyboard_input_to_popup(
@@ -390,12 +401,7 @@ impl<A: Application> Runner<A> {
                 self.sync_popup_cursor_icon(popup_window_id);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
-                let update = self
-                    .popups
-                    .iter_mut()
-                    .find(|popup| popup.id() == popup_window_id)
-                    .map(|popup| popup.popup.handle_modifiers_changed(modifiers.state()))
-                    .unwrap_or_else(PopupUpdate::none);
+                let update = self.popup_modifiers_changed(popup_window_id, modifiers.state());
                 self.apply_popup_update(popup_window_id, update);
             }
             WindowEvent::PointerMoved { position, .. } => {

@@ -13,7 +13,7 @@ use crate::{
     },
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
-        input::KeyInterpretation,
+        input::{KeyInterpretation, PointerButtons},
         preferences::{Monitor as PreferencesMonitor, WindowObserver},
     },
     rendering::{Presenter, RenderContext},
@@ -23,6 +23,7 @@ use std::{cell::Cell, rc::Rc, time::Instant};
 use winit::{
     cursor::{Cursor, CursorIcon},
     dpi::{LogicalPosition, LogicalSize},
+    event::{ElementState, MouseButton},
     keyboard::ModifiersState,
     window::{ImeHint, Theme, Window, WindowId, WindowLevel},
 };
@@ -68,6 +69,7 @@ pub(crate) struct WindowState {
     current_cursor_icon: CursorIcon,
     pub(crate) current_cursor_position: Option<Point>,
     pub(crate) modifiers: ModifiersState,
+    pointer_buttons: PointerButtons,
     pub(crate) key_interpretation: KeyInterpretation,
     ime: ime::State,
 }
@@ -113,6 +115,7 @@ impl WindowState {
             current_cursor_icon: CursorIcon::Default,
             current_cursor_position: None,
             modifiers: ModifiersState::empty(),
+            pointer_buttons: PointerButtons::default(),
             key_interpretation: KeyInterpretation::default(),
             ime: ime::State::default(),
         };
@@ -146,6 +149,14 @@ impl WindowState {
 
     pub(crate) fn id(&self) -> WindowId {
         self.window.id()
+    }
+
+    /// Ordinary and popup input share backend button interpretation. Keep this
+    /// state through blur because a context-menu press can transfer focus before
+    /// the matching release. Window teardown discards the pair automatically.
+    pub(crate) fn mouse_button(&mut self, state: ElementState, button: MouseButton) -> MouseButton {
+        self.pointer_buttons
+            .translate(state, button, self.modifiers)
     }
 
     pub(crate) fn observe_editing(&mut self, application: &NativeApplication) -> GuiResult<()> {

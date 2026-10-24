@@ -1,4 +1,4 @@
-//! macOS primary modifiers, fallback editing keys and native selector policy.
+//! macOS modifiers, pointer gestures, fallback editing keys and native selectors.
 //!
 //! Callers supply existing modifier state and keep shortcut/selection decisions;
 //! other modifiers do not change whether the primary command modifier is active.
@@ -18,6 +18,9 @@ use winit::{
 };
 
 mod interpretation;
+mod pointer;
+
+pub(crate) use pointer::PointerButtons;
 
 /// Logical points kept as context between caret pages. This matches the default
 /// NSScrollView verticalPageScroll overlap (also measured on macOS 26.3.1).

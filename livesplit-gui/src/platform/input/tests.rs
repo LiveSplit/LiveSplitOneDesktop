@@ -1,13 +1,178 @@
-//! Window-free coverage of both primary-modifier policies and their public binding.
+//! Window-free coverage of native modifier, pointer and key-binding policies.
 //!
-//! Both backends here are pure flag queries, so the non-native mapping can run on
-//! the host without a cross-target build. No native key delivery is certified.
+//! Backend policies and gesture pairing run on the host without cross-target
+//! builds. These tests certify no native mouse or keyboard event delivery.
 
 use crate::{
     platform::input::{self, DialogKeyAction, control, editing, linux, macos, windows},
     text_input::{EditCommand, Movement},
 };
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::{
+    event::{ElementState, MouseButton},
+    keyboard::{Key, ModifiersState, NamedKey},
+};
+
+#[test]
+fn macos_control_click_uses_the_secondary_button_and_preserves_other_buttons() {
+    for bits in 0..16 {
+        let modifiers = [
+            ModifiersState::SHIFT,
+            ModifiersState::CONTROL,
+            ModifiersState::ALT,
+            ModifiersState::META,
+        ]
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| bits & (1 << index) != 0)
+        .fold(ModifiersState::empty(), |flags, (_, flag)| flags | flag);
+
+        for button in [
+            MouseButton::Left,
+            MouseButton::Right,
+            MouseButton::Middle,
+            MouseButton::Back,
+            MouseButton::Forward,
+            MouseButton::try_from_u8(12).unwrap(),
+        ] {
+            let expected = if button == MouseButton::Left && modifiers.control_key() {
+                MouseButton::Right
+            } else {
+                button
+            };
+            let mut pointer = macos::PointerButtons::default();
+            assert_eq!(
+                pointer.translate(ElementState::Pressed, button, modifiers),
+                expected,
+            );
+            assert_eq!(
+                pointer.translate(ElementState::Released, button, ModifiersState::empty()),
+                expected,
+            );
+        }
+    }
+}
+
+#[test]
+fn changing_control_during_a_click_cannot_change_its_release_or_the_next_click() {
+    let mut pointer = macos::PointerButtons::default();
+
+    for (pressed, released, expected) in [
+        (
+            ModifiersState::CONTROL,
+            ModifiersState::empty(),
+            MouseButton::Right,
+        ),
+        (
+            ModifiersState::empty(),
+            ModifiersState::CONTROL,
+            MouseButton::Left,
+        ),
+        (
+            ModifiersState::empty(),
+            ModifiersState::empty(),
+            MouseButton::Left,
+        ),
+    ] {
+        assert_eq!(
+            pointer.translate(ElementState::Pressed, MouseButton::Left, pressed),
+            expected,
+        );
+        assert_eq!(
+            pointer.translate(ElementState::Released, MouseButton::Left, released),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn popup_handoffs_and_other_buttons_do_not_replace_the_owners_control_click() {
+    let mut owner = macos::PointerButtons::default();
+    let mut popup = macos::PointerButtons::default();
+    assert_eq!(
+        owner.translate(
+            ElementState::Pressed,
+            MouseButton::Left,
+            ModifiersState::CONTROL
+        ),
+        MouseButton::Right,
+    );
+
+    // A menu may take focus before the owner's release. Its own ordinary clicks
+    // and simultaneous physical buttons must not overwrite that owner's pair.
+    for state in [ElementState::Pressed, ElementState::Released] {
+        assert_eq!(
+            popup.translate(state, MouseButton::Left, ModifiersState::empty()),
+            MouseButton::Left,
+        );
+        assert_eq!(
+            owner.translate(state, MouseButton::Middle, ModifiersState::CONTROL),
+            MouseButton::Middle,
+        );
+    }
+
+    assert_eq!(
+        owner.translate(
+            ElementState::Released,
+            MouseButton::Left,
+            ModifiersState::empty()
+        ),
+        MouseButton::Right,
+    );
+}
+
+#[test]
+fn fresh_primary_presses_replace_lost_releases_without_reusing_a_control_click() {
+    let mut pointer = macos::PointerButtons::default();
+    pointer.translate(
+        ElementState::Pressed,
+        MouseButton::Left,
+        ModifiersState::CONTROL,
+    );
+
+    for state in [ElementState::Pressed, ElementState::Released] {
+        assert_eq!(
+            pointer.translate(state, MouseButton::Left, ModifiersState::empty()),
+            MouseButton::Left,
+        );
+    }
+
+    // An unmatched up is not a new Control-click: context-menu intent is chosen
+    // only by a press, so releasing over a new window cannot open another menu.
+    assert_eq!(
+        pointer.translate(
+            ElementState::Released,
+            MouseButton::Left,
+            ModifiersState::CONTROL
+        ),
+        MouseButton::Left,
+    );
+}
+
+#[test]
+fn native_pointer_binding_reserves_control_click_only_on_macos() {
+    for modifiers in [
+        ModifiersState::empty(),
+        ModifiersState::CONTROL,
+        ModifiersState::META,
+        ModifiersState::CONTROL | ModifiersState::SHIFT,
+    ] {
+        for button in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
+            let mut pointer = input::PointerButtons::default();
+            let expected = if cfg!(target_os = "macos")
+                && modifiers.control_key()
+                && button == MouseButton::Left
+            {
+                MouseButton::Right
+            } else {
+                button
+            };
+
+            for state in [ElementState::Pressed, ElementState::Released] {
+                assert_eq!(pointer.translate(state, button, modifiers), expected);
+            }
+        }
+    }
+}
 
 #[test]
 fn dialog_return_targets_are_independent_of_space_and_button_focus() {

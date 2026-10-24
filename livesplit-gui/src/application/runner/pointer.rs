@@ -71,14 +71,17 @@ impl<A: Application> Runner<A> {
         let window = self.windows.get(&key).map(|window| window.window.clone());
         let event_position = logical_position(position, scale_factor);
 
-        if let Some(window_state) = self.windows.get_mut(&key) {
+        let button = if let Some(window_state) = self.windows.get_mut(&key) {
             // Wayland may clear hover state with `PointerLeft` during compositor-managed
             // window moves, but the subsequent button press still contains valid
             // surface-local coordinates. Prefer the position carried by the button event
             // so clicks like "move the window, then right click" don't require an extra
             // motion event to rebuild the cache.
             window_state.current_cursor_position = Some(event_position);
-        }
+            window_state.mouse_button(state, button)
+        } else {
+            button
+        };
 
         let position = Some(event_position);
 
@@ -189,7 +192,7 @@ impl<A: Application> Runner<A> {
             .map_or(1.0, |popup| popup.window_state.scale_factor);
         let position = logical_position(position, scale_factor);
 
-        if let Some(popup) = self
+        let button = if let Some(popup) = self
             .popups
             .iter_mut()
             .find(|popup| popup.id() == popup_window_id)
@@ -200,7 +203,10 @@ impl<A: Application> Runner<A> {
             // position from the button event so popup interactions don't depend on a
             // prior motion event.
             popup.window_state.current_cursor_position = Some(position);
-        }
+            popup.window_state.mouse_button(state, button)
+        } else {
+            button
+        };
 
         let update = self
             .popups
