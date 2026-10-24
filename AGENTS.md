@@ -243,6 +243,12 @@ the repository.
 
 ## Dependencies
 
+- Fix dependency bugs in the dependency itself, on our fork when necessary.
+  Never add application or GUI-framework workarounds for a dependency defect.
+  Investigate which crate owns the failure, make the correction there and test
+  it at that boundary. Keep legitimate application policy separate from defects
+  in the APIs implementing it; use the cleanest ownership boundary instead of
+  compensating for broken behavior in a caller.
 - Declare dependencies shared by several crates at the workspace level. Do not
   commit machine-local `path` or `[patch]` overrides. Pin forks to exact git
   revisions and explain why in `Cargo.toml`. A dependency on an upstream branch
