@@ -130,6 +130,7 @@ impl WindowWidget for LayoutEditorWindow {
             Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
+                scroll_request: update.scroll_request,
             },
             sync_settings,
         )
@@ -150,6 +151,7 @@ impl WindowWidget for LayoutEditorWindow {
             Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
+                scroll_request: update.scroll_request,
             },
             true,
         )

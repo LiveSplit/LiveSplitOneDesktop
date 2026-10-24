@@ -547,6 +547,7 @@ impl SplitsEditorWindow {
             return Update {
                 needs_redraw: true,
                 message: update.message,
+                scroll_request: update.scroll_request,
             };
         }
 
@@ -633,6 +634,7 @@ impl SplitsEditorWindow {
             } else {
                 auto_splitter_path_command.or(update.message)
             },
+            scroll_request: update.scroll_request,
         }
     }
 }

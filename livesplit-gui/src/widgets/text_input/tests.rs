@@ -9,8 +9,9 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
     text_input::{
-        Boundary, EditCommand, KillBuffer, TextInput as TextInputModel, TextInputContextMenuAction,
-        TextInputStyle, TextInputSuggestion, controller_without_clipboard,
+        Boundary, EditCommand, KillBuffer, ScrollTarget, TextInput as TextInputModel,
+        TextInputContextMenuAction, TextInputStyle, TextInputSuggestion,
+        controller_without_clipboard,
     },
     theme::{self, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
     widgets::{Event, RenderState, text_input::*},
@@ -23,6 +24,75 @@ use winit::{cursor::CursorIcon, keyboard::NamedKey};
 struct Chrome;
 
 struct SuggestionChrome;
+
+#[test]
+fn scroll_intentions_preserve_selection_and_history_and_respect_composition() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "original".into(), false);
+    let mut input = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    let kill_buffer = KillBuffer::default();
+    let targets = [
+        ScrollTarget::DocumentStart,
+        ScrollTarget::DocumentEnd,
+        ScrollTarget::PageUp,
+        ScrollTarget::PageDown,
+    ];
+
+    for focused in [false, true] {
+        if focused {
+            assert!(Widget::<()>::focus_first(&mut input));
+        }
+
+        model.with_field_mut(|field| {
+            field.input.set_selection(0, "original".len());
+            field.input.replace_selection("é中 changed");
+            field.input.set_selection("é".len(), "é中".len());
+        });
+
+        for composing in [false, true] {
+            model.with_field_mut(|field| {
+                if composing {
+                    field.input.set_preedit("한".into(), Some((0, 3)));
+                }
+            });
+            let caret = model.with_field_mut(|field| field.input.display_caret());
+
+            for target in targets {
+                let update = Widget::<()>::handle_event(
+                    &mut input,
+                    Event::Edit {
+                        command: EditCommand::Scroll(target),
+                        repeat: false,
+                        kill_buffer: &kill_buffer,
+                    },
+                );
+                assert_eq!(
+                    update.scroll_request,
+                    (focused && !composing).then_some(target)
+                );
+                assert!(!update.needs_redraw);
+                assert!(update.message.is_none());
+                model.with_field_mut(|field| {
+                    assert_eq!(field.input.text(), "é中 changed");
+                    assert_eq!(field.input.selection_range(), "é".len().."é中".len());
+                    assert_eq!(field.input.display_caret(), caret);
+                    assert_eq!(field.input.has_active_preedit(), composing);
+                });
+            }
+
+            model.with_field_mut(|field| field.input.clear_preedit());
+        }
+
+        model.with_field_mut(|field| {
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), "original");
+        });
+    }
+}
 
 #[test]
 fn interpreted_kill_and_yank_share_the_session_without_exporting_secret_text() {
@@ -102,6 +172,15 @@ fn edit_context_expires_on_eye_button_focus_and_does_not_retain_a_dropped_view()
     let field = Widget::<()>::editing(&input).unwrap();
     assert!(Widget::<()>::advance_focus_within(&mut input, false));
     assert!(Widget::<()>::editing(&input).is_none());
+    let update = Widget::<()>::handle_event(
+        &mut input,
+        Event::Edit {
+            command: EditCommand::Scroll(ScrollTarget::DocumentEnd),
+            repeat: false,
+            kill_buffer: &Default::default(),
+        },
+    );
+    assert!(update.scroll_request.is_none());
     assert!(!field.target.is_live());
     assert!(Widget::<()>::advance_focus_within(&mut input, true));
     let refocused = Widget::<()>::editing(&input).unwrap();

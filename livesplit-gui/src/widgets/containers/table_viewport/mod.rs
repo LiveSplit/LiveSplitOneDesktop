@@ -14,6 +14,7 @@ use crate::{
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
         containers::{table_viewport::input::WheelTarget, wheel_gesture::WheelGesture},
+        form::scroll_target_offset,
     },
     winit::{
         cursor::CursorIcon,
@@ -181,13 +182,32 @@ impl<Message, P> TableViewport<Message, P> {
         event: Event<'_>,
         request_scroll_to_focus: bool,
     ) -> Update<Message> {
-        let mut update = self.header.handle_event(event);
+        let update = self.header.handle_event(event);
+        self.finish_child_update(update, request_scroll_to_focus)
+    }
 
+    fn finish_child_update(
+        &mut self,
+        mut update: Update<Message>,
+        request_scroll_to_focus: bool,
+    ) -> Update<Message> {
         if request_scroll_to_focus {
             self.request_scroll_to_focus();
         }
 
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
+
+        if let Some(target) = update.scroll_request.take() {
+            let next = scroll_target_offset(
+                target,
+                self.scroll_offset_y,
+                self.max_scroll_offset_y,
+                self.content_rect.height(),
+            );
+            update.needs_redraw |= (next - self.scroll_offset_y).abs() > f32::EPSILON;
+            self.scroll_offset_y = next;
+        }
+
         update
     }
 
@@ -196,14 +216,8 @@ impl<Message, P> TableViewport<Message, P> {
         event: Event<'_>,
         request_scroll_to_focus: bool,
     ) -> Update<Message> {
-        let mut update = self.body.handle_event(event);
-
-        if request_scroll_to_focus {
-            self.request_scroll_to_focus();
-        }
-
-        update.needs_redraw |= self.flush_pending_scroll_to_focus();
-        update
+        let update = self.body.handle_event(event);
+        self.finish_child_update(update, request_scroll_to_focus)
     }
 }
 

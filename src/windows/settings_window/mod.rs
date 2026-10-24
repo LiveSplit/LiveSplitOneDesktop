@@ -310,6 +310,7 @@ impl SettingsWindow {
         Update {
             needs_redraw: redraw,
             message,
+            scroll_request: None,
         }
     }
 
@@ -391,6 +392,7 @@ impl SettingsWindow {
                         hardware_acceleration: self.general_hardware_acceleration.get(),
                         the_run: self.the_run.settings(),
                     }),
+                    scroll_request: None,
                 }
             }
             SettingsWindowAction::CancelClose(_) => {
@@ -514,6 +516,7 @@ impl WindowWidget for SettingsWindow {
             Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
+                scroll_request: update.scroll_request,
             }
         }
     }

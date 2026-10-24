@@ -331,6 +331,17 @@ impl<Message> ScrollViewport<Message> {
         }
 
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
+
+        // Consume at the nearest viewport, including at either boundary. Apply
+        // after pending focus visibility so it cannot undo deliberate scrolling.
+        if let Some(target) = update.scroll_request.take() {
+            let height = self
+                .layout
+                .as_ref()
+                .map_or(0.0, |layout| layout.content_rect().height());
+            update.needs_redraw |= self.scroll.scroll_to(target, height);
+        }
+
         update
     }
 }

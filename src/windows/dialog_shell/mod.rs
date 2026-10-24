@@ -240,6 +240,7 @@ impl<C: DialogContent> DialogWindow<C> {
             None => Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
+                scroll_request: update.scroll_request,
             },
         }
     }
@@ -338,6 +339,7 @@ impl<C: DialogContent> WindowWidget for DialogWindow<C> {
             None => Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
+                scroll_request: update.scroll_request,
             },
         }
     }

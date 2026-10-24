@@ -7,7 +7,27 @@
 use skia_safe::Point;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
-use crate::widgets::ScrollablePanelLayout;
+use crate::{text_input::ScrollTarget, widgets::ScrollablePanelLayout};
+
+/// Resolve a vertical scroll intention in logical pixels. `max_offset` is the
+/// synchronized nonnegative overflow; a page is the visible content height,
+/// excluding any fixed table header. Every result stays inside those bounds.
+pub(crate) fn scroll_target_offset(
+    target: ScrollTarget,
+    offset: f32,
+    max_offset: f32,
+    viewport_height: f32,
+) -> f32 {
+    let page = viewport_height.max(0.0);
+
+    match target {
+        ScrollTarget::DocumentStart => 0.0,
+        ScrollTarget::DocumentEnd => max_offset,
+        ScrollTarget::PageUp => offset - page,
+        ScrollTarget::PageDown => offset + page,
+    }
+    .clamp(0.0, max_offset)
+}
 
 /// Logical pixels represented by one wheel line in continuous scroll areas.
 /// Discrete consumers use the same distance to accumulate trackpad pixels into
@@ -142,6 +162,16 @@ impl ScrollState {
 
         self.scroll_offset = clamped;
         true
+    }
+
+    /// Apply an explicit scroll request without changing focus or its caret.
+    pub(crate) fn scroll_to(&mut self, target: ScrollTarget, viewport_height: f32) -> bool {
+        self.set_scroll_offset(scroll_target_offset(
+            target,
+            self.scroll_offset,
+            self.max_scroll_offset,
+            viewport_height,
+        ))
     }
 
     pub fn ensure_visible(

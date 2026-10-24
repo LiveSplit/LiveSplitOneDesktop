@@ -5,6 +5,7 @@
 //! dispatch; synthetic pointer refreshes update hit regions without dragging.
 
 use crate::{
+    text_input::EditCommand,
     widgets::{Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport},
     winit::event::{ElementState, MouseScrollDelta, TouchPhase},
 };
@@ -238,10 +239,21 @@ impl<Message, P> TableViewport<Message, P> {
     }
 
     pub(crate) fn handle_focused_event(&mut self, event: Event<'_>) -> Update<Message> {
+        // Scroll-only selectors deliberately leave the caret offscreen. Do not
+        // reveal it in this table when a nested viewport consumed the request,
+        // or when composition refused it, either.
+        let reveal_focus = !matches!(
+            event,
+            Event::Edit {
+                command: EditCommand::Scroll(_),
+                ..
+            }
+        );
+
         if self.header.has_focus() {
-            self.handle_header_event(event, true)
+            self.handle_header_event(event, reveal_focus)
         } else if self.body.has_focus() {
-            self.handle_body_event(event, true)
+            self.handle_body_event(event, reveal_focus)
         } else {
             Update::none()
         }

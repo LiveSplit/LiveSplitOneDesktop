@@ -7,7 +7,7 @@
 use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
     ImeCursorArea,
-    text_input::{EditCommand, KillBuffer},
+    text_input::{EditCommand, KillBuffer, ScrollTarget},
     widgets::Measure,
 };
 use accesskit::{ActionRequest, NodeId};
@@ -87,6 +87,10 @@ pub struct RenderState {
 pub struct Update<Message> {
     pub needs_redraw: bool,
     pub message: Option<Message>,
+    /// An editor's scroll-only intention for its nearest enclosing viewport.
+    /// The viewport consumes this even at a boundary: no redraw is not the same
+    /// as permission to scroll an outer viewport. Message mapping preserves it.
+    pub scroll_request: Option<ScrollTarget>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -102,6 +106,7 @@ impl<Message> Update<Message> {
         Self {
             needs_redraw: false,
             message: None,
+            scroll_request: None,
         }
     }
 
@@ -109,6 +114,7 @@ impl<Message> Update<Message> {
         Self {
             needs_redraw: true,
             message: None,
+            scroll_request: None,
         }
     }
 
@@ -116,6 +122,7 @@ impl<Message> Update<Message> {
         Self {
             needs_redraw: false,
             message: Some(message),
+            scroll_request: None,
         }
     }
 
@@ -123,6 +130,7 @@ impl<Message> Update<Message> {
         Self {
             needs_redraw: true,
             message: Some(message),
+            scroll_request: None,
         }
     }
 
@@ -134,22 +142,33 @@ impl<Message> Update<Message> {
         }
     }
 
+    /// Ask the nearest viewport to scroll without changing the editor's caret.
+    pub const fn scroll(target: ScrollTarget) -> Self {
+        Self {
+            needs_redraw: false,
+            message: None,
+            scroll_request: Some(target),
+        }
+    }
+
     pub fn map_message<Next>(self, map: impl FnOnce(Message) -> Next) -> Update<Next> {
         Update {
             needs_redraw: self.needs_redraw,
             message: self.message.map(map),
+            scroll_request: self.scroll_request,
         }
     }
 }
 
-/// Combine every update in child order, retaining the first message while still
-/// collecting redraw requests from later children. Iteration must not stop when
+/// Combine every update in child order, retaining the first message and scroll
+/// request while collecting redraws from later children. Iteration must not stop when
 /// a message appears because later callbacks can publish their own visible state.
 pub(crate) fn merge_updates<Message>(
     updates: impl IntoIterator<Item = Update<Message>>,
 ) -> Update<Message> {
     let mut needs_redraw = false;
     let mut message = None;
+    let mut scroll_request = None;
 
     for update in updates {
         needs_redraw |= update.needs_redraw;
@@ -157,11 +176,16 @@ pub(crate) fn merge_updates<Message>(
         if message.is_none() {
             message = update.message;
         }
+
+        if scroll_request.is_none() {
+            scroll_request = update.scroll_request;
+        }
     }
 
     Update {
         needs_redraw,
         message,
+        scroll_request,
     }
 }
 

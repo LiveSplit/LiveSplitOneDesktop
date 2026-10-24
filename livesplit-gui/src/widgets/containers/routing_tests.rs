@@ -7,7 +7,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    text_input::{EditCommand, editing},
+    text_input::{EditCommand, ScrollTarget, editing},
     theme::Appearance,
     widgets::{
         Event, Measure, RenderState, Update, Widget, WrapLayoutStyle,
@@ -95,6 +95,12 @@ impl Widget<usize> for Control {
             Event::Edit { command, .. } => {
                 state.edits += 1;
 
+                if let EditCommand::Scroll(target) = command {
+                    let mut update = Update::scroll(target);
+                    update.message = Some(self.id);
+                    return update.map_message(|id| id + 1);
+                }
+
                 if matches!(command, EditCommand::NextField { .. }) {
                     state.tabs += 1;
                 }
@@ -115,6 +121,7 @@ impl Widget<usize> for Control {
                 Update {
                     needs_redraw: state.redraw,
                     message: Some(self.id),
+                    scroll_request: None,
                 }
             }
             Event::PointerPosition { position } => {
@@ -355,6 +362,29 @@ fn containers_traverse_tab_skip_unfocusable_children_and_forward_consumed_tab() 
         assert!(parent.handle_event(Event::Focused(false)).needs_redraw);
         assert!(focused(&controls).is_empty());
         assert!(!parent.handle_event(Event::Focused(false)).needs_redraw);
+    }
+}
+
+#[test]
+fn collection_routing_and_message_mapping_preserve_scroll_requests() {
+    for kind in KINDS {
+        let controls = array::from_fn(Control::new);
+        let mut parent = container(kind, &controls);
+        assert!(parent.focus_first());
+        let update = parent.handle_event(Event::Edit {
+            command: EditCommand::Scroll(ScrollTarget::DocumentEnd),
+            repeat: false,
+            kill_buffer: &Default::default(),
+        });
+        assert_eq!(update.scroll_request, Some(ScrollTarget::DocumentEnd));
+        assert_eq!(update.message, Some(1));
+        assert!(!update.needs_redraw);
+        assert_eq!(controls[0].state.borrow().edits, 1);
+        assert!(
+            controls[1..]
+                .iter()
+                .all(|control| control.state.borrow().edits == 0)
+        );
     }
 }
 

@@ -830,6 +830,7 @@ impl WindowWidget for SplitsEditorWindow {
                         .auto_splitter_edit()
                         .poll_auto_splitter_settings(now, auto_splitter_visible),
                 message: auto_splitter_path_command,
+                scroll_request: update.scroll_request,
             };
         }
 
@@ -837,12 +838,14 @@ impl WindowWidget for SplitsEditorWindow {
             return Update {
                 needs_redraw: update.needs_redraw,
                 message: None,
+                scroll_request: update.scroll_request,
             };
         }
 
         self.apply_non_action_update(Update {
             needs_redraw: update.needs_redraw,
             message: None,
+            scroll_request: update.scroll_request,
         })
     }
 
@@ -860,6 +863,7 @@ impl WindowWidget for SplitsEditorWindow {
         self.apply_non_action_update(Update {
             needs_redraw: update.needs_redraw,
             message: None,
+            scroll_request: update.scroll_request,
         })
     }
 }

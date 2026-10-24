@@ -38,6 +38,8 @@ mod layout_tests;
 #[cfg(test)]
 mod routing_tests;
 #[cfg(test)]
+mod scroll_command_tests;
+#[cfg(test)]
 mod wheel_tests;
 
 pub use crate::style_model::TableStyle;

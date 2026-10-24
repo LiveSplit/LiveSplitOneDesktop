@@ -108,7 +108,23 @@ impl<T: TextInputChrome> TextInput<T> {
                 kill_buffer,
             } => {
                 self.controller.set_kill_buffer(kill_buffer.clone());
-                Update::redraw_if(self.handle_field_edit(command, repeat))
+
+                // Scroll selectors belong to the containing viewport, not the
+                // caret. Only the focused editor may publish one, and marked
+                // text keeps ownership until the IME finishes composition.
+                if let EditCommand::Scroll(target) = command {
+                    if self.controller.focused_field().is_some()
+                        && self
+                            .model
+                            .with_field_mut(|field| !field.input.has_active_preedit())
+                    {
+                        Update::scroll(target)
+                    } else {
+                        Update::none()
+                    }
+                } else {
+                    Update::redraw_if(self.handle_field_edit(command, repeat))
+                }
             }
             Event::Ime(event) => {
                 let changed = self.model.with_field_mut(|field| {
