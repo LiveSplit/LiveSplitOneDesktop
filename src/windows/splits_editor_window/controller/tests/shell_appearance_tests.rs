@@ -6,6 +6,7 @@
 
 use crate::{
     localization::{Label, LiveLanguage, resolve},
+    platform::dialog::BUTTON_ORDER,
     window_commands::SplitsEditorWindowCommand,
     windows::{
         WindowWidget,
@@ -278,15 +279,13 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
             let (tree, paths) = tree(&root).into_parts();
             let (confirm, confirm_bounds) = button(&tree, Label::Ok, language.get());
             let (cancel, cancel_bounds) = button(&tree, Label::Cancel, language.get());
-            assert_eq!(
-                cancel_bounds.x1,
-                f64::from(WIDTH) - FOOTER_HORIZONTAL_PADDING
-            );
-            assert_eq!(
-                cancel_bounds.y1,
-                f64::from(HEIGHT) - FOOTER_VERTICAL_PADDING
-            );
-            assert_eq!(cancel_bounds.x0 - confirm_bounds.x1, FOOTER_BUTTON_GAP);
+            // Metrics stay exact in either native order; response identity and
+            // each button's painted style are still checked independently below.
+            let [leading, trailing] = BUTTON_ORDER.pair(confirm_bounds, cancel_bounds);
+            assert_eq!(trailing.x1, f64::from(WIDTH) - FOOTER_HORIZONTAL_PADDING);
+            assert_eq!(trailing.y1, f64::from(HEIGHT) - FOOTER_VERTICAL_PADDING);
+            assert_eq!(leading.y1, trailing.y1);
+            assert_eq!(trailing.x0 - leading.x1, FOOTER_BUTTON_GAP);
 
             if let Some(previous) = geometry.replace((confirm_bounds, cancel_bounds)) {
                 assert_eq!((confirm_bounds, cancel_bounds), previous);

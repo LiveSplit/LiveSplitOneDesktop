@@ -10,6 +10,7 @@ use crate::{
         window_dispatch::{RoutedWindow, WindowCommand},
     },
     localization::{AutomaticLanguage, Label, SUPPORTED_LANGUAGES, locale, resolve},
+    platform::dialog::BUTTON_ORDER,
     window_commands::{
         AboutWindowCommand, DialogContinuation, MessageDialogCommand, SumOfBestCleaningDecision,
         TextPromptCommand,
@@ -32,6 +33,7 @@ const DIALOG_WIDTH: f32 = 420.0;
 const DIALOG_HEIGHT: f32 = 200.0;
 type Tree = (TreeUpdate, HashMap<NodeId, Vec<usize>>);
 
+#[track_caller]
 fn tree(window: &mut dyn WindowContent, fonts: &FontContext) -> Tree {
     let title = window.definition(None).attributes.title;
     let state: AccessibilityTreeState = window
@@ -40,6 +42,7 @@ fn tree(window: &mut dyn WindowContent, fonts: &FontContext) -> Tree {
     state.into_parts()
 }
 
+#[track_caller]
 fn buttons(tree: &TreeUpdate) -> Vec<&str> {
     tree.nodes
         .iter()
@@ -48,6 +51,7 @@ fn buttons(tree: &TreeUpdate) -> Vec<&str> {
         .collect()
 }
 
+#[track_caller]
 fn node(tree: &TreeUpdate, role: Role, label: &str) -> NodeId {
     tree.nodes
         .iter()
@@ -56,6 +60,7 @@ fn node(tree: &TreeUpdate, role: Role, label: &str) -> NodeId {
         .0
 }
 
+#[track_caller]
 fn action(
     window: &mut dyn RoutedWindow,
     tree: &Tree,
@@ -101,6 +106,21 @@ fn question() -> QuestionDialogConfig {
         default_button: 1,
         cancel_button: Some(2),
     }
+}
+
+#[track_caller]
+fn question_buttons(lang: Lang) -> Vec<&'static str> {
+    let config = question();
+    // Localization must preserve the platform's visual order as well as the
+    // original response identities. The policy has separate native-order tests.
+    BUTTON_ORDER
+        .indices(
+            config.buttons.len(),
+            config.default_button,
+            config.cancel_button,
+        )
+        .map(|index| config.buttons[index].label.resolve(lang))
+        .collect()
 }
 
 #[test]
@@ -149,14 +169,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
         for key in [existing, newly_opened] {
             let dialog = app.dialogs.get_mut(&key).expect("question remains open");
             let current = tree(dialog.as_mut(), &fonts);
-            assert_eq!(
-                buttons(&current.0),
-                [
-                    resolve(Label::Yes, lang),
-                    resolve(Label::No, lang),
-                    resolve(Label::Cancel, lang)
-                ]
-            );
+            assert_eq!(buttons(&current.0), question_buttons(lang));
             assert_eq!(dialog.definition(None).attributes.title, "fixture.title");
             assert!(
                 current
@@ -196,14 +209,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
                     .as_mut(),
                 &fonts,
             );
-            assert_eq!(
-                buttons(&restored.0),
-                [
-                    resolve(Label::Yes, Lang::English),
-                    resolve(Label::No, Lang::English),
-                    resolve(Label::Cancel, Lang::English)
-                ]
-            );
+            assert_eq!(buttons(&restored.0), question_buttons(Lang::English));
         }
     }
 }
@@ -265,7 +271,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         let current = tree(dialog.as_mut(), &fonts);
         assert_eq!(
             buttons(&current.0),
-            ["fixture.confirm", resolve(Label::Cancel, lang)]
+            BUTTON_ORDER.pair("fixture.confirm", resolve(Label::Cancel, lang))
         );
         assert_eq!(current.0.focus, input);
         assert_eq!(current.1, initial.1);
@@ -351,7 +357,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     );
     assert_eq!(
         buttons(&restored.0),
-        ["fixture.confirm", resolve(Label::Cancel, Lang::English)]
+        BUTTON_ORDER.pair("fixture.confirm", resolve(Label::Cancel, Lang::English))
     );
 }
 
