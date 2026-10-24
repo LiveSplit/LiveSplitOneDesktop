@@ -13,9 +13,14 @@ use std::io;
 // Two eight-pixel scenes cover integer/opaque and fractional/translucent output.
 // Packed RGBA premultiplied readback excludes native N32 order and row padding.
 const SIDE: i32 = 8;
-const ROW_BYTES: usize = SIDE as usize * 4;
+const PIXEL_BYTES: usize = 4;
+const ROW_BYTES: usize = SIDE as usize * PIXEL_BYTES;
 const IMAGE_BYTES: usize = ROW_BYTES * SIDE as usize;
+// CPU gradient quantization can differ by one 8-bit RGB step across targets.
+// This fixture's alpha and fully transparent pixels remain exact.
+const GRADIENT_COLOR_ROUNDING_TOLERANCE: u8 = 1;
 
+#[track_caller]
 fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color)) -> io::Result<Vec<u8>> {
     let mut actual = vec![0; IMAGE_BYTES * 2];
     let info = ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul, None);
@@ -55,7 +60,31 @@ fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color)) -> io::Result<Ve
 #[test]
 fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
     let actual = rasterize(drawing::draw_vertical_gradient_rect)?;
-    assert_eq!(actual.as_slice(), include_bytes!("test_data/gradient.rgba"));
+    let expected = include_bytes!("test_data/gradient.rgba");
+    assert_eq!(actual.len(), expected.len());
+
+    for (pixel, (actual, expected)) in actual
+        .as_chunks::<PIXEL_BYTES>()
+        .0
+        .iter()
+        .zip(expected.as_chunks::<PIXEL_BYTES>().0)
+        .enumerate()
+    {
+        assert_eq!(actual[3], expected[3], "gradient alpha at {pixel}");
+        let tolerance = if expected[3] == 0 {
+            0
+        } else {
+            GRADIENT_COLOR_ROUNDING_TOLERANCE
+        };
+        assert!(
+            actual
+                .iter()
+                .zip(expected)
+                .all(|(actual, expected)| actual.abs_diff(*expected) <= tolerance),
+            "gradient pixel {pixel}: {actual:?} vs {expected:?}"
+        );
+    }
+
     Ok(())
 }
 

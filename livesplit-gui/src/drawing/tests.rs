@@ -14,9 +14,11 @@
 //! - `stroke.rgba`: the rectangle stroke with the six declared stroke widths,
 //!   covering fractional, hairline and oversized insets.
 //!
-//! A mismatch is a rendering change to investigate. Never regenerate a golden
-//! just to make a test pass. The bytes come from Skia's CPU rasterizer, so they
-//! say nothing about GPU or compositor output.
+//! Gradient interpolation permits one 8-bit step of rounding across CPU targets;
+//! transparent pixels and transparent/opaque coverage masks remain exact. Larger
+//! differences are rendering changes to investigate, not a reason to regenerate
+//! goldens. Stroke pixels stay exact. These CPU fixtures do not certify GPU or
+//! compositor output.
 
 use crate::drawing;
 use skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, Rect, paint, surfaces};
@@ -25,10 +27,15 @@ use std::io;
 // Eight logical pixels per side leave room for fractional coverage and transformed
 // clipping while keeping every fixture pixel easy to inspect in the raw goldens.
 const SIDE: i32 = 8;
-const ROW_BYTES: usize = SIDE as usize * 4;
+const PIXEL_BYTES: usize = 4;
+const ROW_BYTES: usize = SIDE as usize * PIXEL_BYTES;
 const IMAGE_BYTES: usize = ROW_BYTES * SIDE as usize;
 const CASES: usize = 6;
+// CPU gradient interpolation can round its final 8-bit conversion differently.
+// One step covers that quantization, without tolerating shifted coverage edges.
+const GRADIENT_ROUNDING_TOLERANCE: u8 = 1;
 
+#[track_caller]
 fn scene(canvas: &Canvas, index: usize) -> (Rect, Color, Color) {
     canvas.clear(Color::TRANSPARENT);
 
@@ -74,6 +81,7 @@ fn scene(canvas: &Canvas, index: usize) -> (Rect, Color, Color) {
     }
 }
 
+#[track_caller]
 fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color, usize)) -> io::Result<Vec<u8>> {
     let mut actual = vec![0; IMAGE_BYTES * CASES];
     let info = ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul, None);
@@ -94,6 +102,7 @@ fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color, usize)) -> io::Re
     Ok(actual)
 }
 
+#[track_caller]
 pub(crate) fn assert_gradient_pixels(
     mut draw: impl FnMut(&Canvas, Rect, Color, Color, bool),
     anti_alias: bool,
@@ -107,11 +116,42 @@ pub(crate) fn assert_gradient_pixels(
         include_bytes!("test_data/gradient_hard.rgba")
     };
 
-    assert_eq!(
-        actual.as_slice(),
-        expected,
-        "gradient antialias={anti_alias}"
-    );
+    assert_eq!(actual.len(), expected.len());
+
+    for (pixel, (actual, expected)) in actual
+        .as_chunks::<PIXEL_BYTES>()
+        .0
+        .iter()
+        .zip(expected.as_chunks::<PIXEL_BYTES>().0)
+        .enumerate()
+    {
+        // Partial-alpha interpolation also rounds, but a shape must never grow
+        // into transparent pixels or lose its fully opaque coverage. In
+        // particular, zero-alpha premultiplied pixels remain byte-exact.
+        assert_eq!(
+            actual[3] == 0,
+            expected[3] == 0,
+            "transparent mask at {pixel}"
+        );
+        assert_eq!(
+            actual[3] == 255,
+            expected[3] == 255,
+            "opaque mask at {pixel}"
+        );
+        let tolerance = if expected[3] == 0 {
+            0
+        } else {
+            GRADIENT_ROUNDING_TOLERANCE
+        };
+        assert!(
+            actual
+                .iter()
+                .zip(expected)
+                .all(|(actual, expected)| actual.abs_diff(*expected) <= tolerance),
+            "gradient antialias={anti_alias}, pixel {pixel}: {actual:?} vs {expected:?}"
+        );
+    }
+
     Ok(())
 }
 
