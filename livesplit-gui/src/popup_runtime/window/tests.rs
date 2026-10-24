@@ -264,6 +264,7 @@ fn opened_handles() -> [(Result<RawWindowHandle, HandleError>, bool); 7] {
     ]
 }
 
+#[track_caller]
 fn assert_common_attributes(attributes: &WindowAttributes) {
     assert!(!attributes.decorations);
     assert!(!attributes.resizable);
@@ -330,7 +331,7 @@ fn opened_handle_policy_preserves_first_owner_blur_contract() {
 }
 
 #[test]
-fn non_x11_or_failed_handle_does_not_rearm_consumed_owner_blur_suppression() {
+fn retained_or_failed_handle_policy_does_not_rearm_consumed_owner_blur_suppression() {
     for &fixture in FIXTURES {
         for (handle, _) in opened_handles()
             .into_iter()
@@ -416,12 +417,7 @@ fn win32_placement_uses_logical_anchor_and_flip_slide_adjustments() {
 #[test]
 fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
     for &fixture in FIXTURES {
-        for parent in [
-            Some(xlib_handle()),
-            Some(xcb_handle()),
-            Some(appkit_handle()),
-            None,
-        ] {
+        for parent in [Some(xlib_handle()), Some(xcb_handle()), None] {
             let popup = fixture.make();
             let attributes = popup.definition_attributes(parent);
             assert_common_attributes(&attributes);
@@ -434,6 +430,36 @@ fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
             );
             assert!(attributes.positioner.is_none(), "{fixture:?}");
         }
+    }
+}
+
+#[test]
+fn appkit_popups_use_parent_relative_positions_and_defer_activation_until_show() {
+    for &fixture in FIXTURES {
+        let popup = fixture.make();
+        // Attribute construction only classifies this synthetic handle. Native
+        // parenting is tested separately with real windows on AppKit.
+        let attributes = popup.definition_attributes(Some(appkit_handle()));
+        assert_common_attributes(&attributes);
+        assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
+        assert!(!attributes.active, "{fixture:?}");
+        assert_eq!(
+            attributes.positioner,
+            Some(WindowPositioner::new(
+                WindowAnchor::TopLeft,
+                (
+                    LogicalPosition::new(LOGICAL_X, LOGICAL_Y).into(),
+                    LogicalSize::new(1.0, 1.0).into(),
+                ),
+                LogicalPosition::new(0.0, 0.0).into(),
+                WindowGravity::BottomRight,
+                WindowConstraintAdjustment::FLIP_X
+                    | WindowConstraintAdjustment::FLIP_Y
+                    | WindowConstraintAdjustment::SLIDE_X
+                    | WindowConstraintAdjustment::SLIDE_Y,
+            )),
+            "{fixture:?}",
+        );
     }
 }
 

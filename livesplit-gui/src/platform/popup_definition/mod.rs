@@ -37,9 +37,10 @@ pub(crate) fn popup_definition_attributes(
     role: impl FnOnce() -> PopupRole,
 ) -> WindowAttributes {
     let is_wayland_popup = matches!(parent_window_handle, Some(RawWindowHandle::Wayland(_)));
+    let is_appkit_popup = matches!(parent_window_handle, Some(RawWindowHandle::AppKit(_)));
     let is_anchored_popup = matches!(
         parent_window_handle,
-        Some(RawWindowHandle::Wayland(_) | RawWindowHandle::Win32(_))
+        Some(RawWindowHandle::Wayland(_) | RawWindowHandle::Win32(_) | RawWindowHandle::AppKit(_))
     );
     let attributes = WindowAttributes::default()
         .with_title("")
@@ -49,7 +50,10 @@ pub(crate) fn popup_definition_attributes(
         // winit versions interpret `active` as a grab request, so opt out
         // there to preserve owner-routed keyboard/IME input (forwarded by
         // Runner) and avoid introducing compositor grab/serial requirements.
-        .with_active(wants_focus() && !is_wayland_popup)
+        // AppKit creates a non-activating child panel, then explicitly gives
+        // interactive content native key focus after setup in show(). This
+        // keeps editable popup IME sessions on their own native input view.
+        .with_active(wants_focus() && !is_wayland_popup && !is_appkit_popup)
         .with_transparent(true)
         // Wayland maps popup surfaces through the configure lifecycle;
         // Windows finishes native styles before show() makes them visible.
@@ -66,6 +70,9 @@ pub(crate) fn popup_definition_attributes(
             // Windows placement policy here would change Linux edge cases.
             (zero, position, WindowConstraintAdjustment::empty())
         } else {
+            // Windows and AppKit both apply the positioner against the monitor's
+            // work area. AppKit uses its native content origin and keeps panels
+            // clear of the menu bar and Dock, including when the owner moves.
             (
                 position,
                 zero,
@@ -100,5 +107,7 @@ pub(crate) fn clears_owner_blur_suppression(handle: Result<RawWindowHandle, Hand
     // not a focus handoff to the menu. Let Runner defer and resolve it
     // against the hierarchy's native focus, rather than discarding it.
     // Keep the existing suppression on Wayland and Windows unchanged.
+    // AppKit explicitly focuses interactive panels after setup and likewise
+    // retains its existing owner-to-popup opening handoff suppression.
     handle.is_ok_and(|handle| matches!(handle, RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)))
 }

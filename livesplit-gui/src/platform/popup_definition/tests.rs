@@ -63,7 +63,7 @@ fn parents() -> [(Option<RawWindowHandle>, Input, bool); 6] {
             Some(RawWindowHandle::AppKit(AppKitWindowHandle::new(
                 NonNull::<u8>::dangling().cast(),
             ))),
-            Input::PhysicalPosition,
+            Input::LogicalPosition,
             false,
         ),
         (None, Input::PhysicalPosition, false),
