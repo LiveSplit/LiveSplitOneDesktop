@@ -6,10 +6,11 @@ resolver = "3"
 [workspace.dependencies]
 # Keep the app and GUI on the same core revision so an update cannot leave the
 # GUI using fonts or rendering APIs from an older, machine-specific checkout.
-# This deliberately tracks upstream `master` (maintainer decision): the committed
-# Cargo.lock pins the exact revision, and it only moves through a separate,
-# reviewed `cargo update -p livesplit-core`, never as a side effect of other work.
-livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", branch = "master", features = ["rendering"] }
+# Normally this tracks upstream `master` (maintainer decision), with Cargo.lock
+# updated only through a separate, reviewed `cargo update -p livesplit-core`.
+# This feature branch temporarily pins our fork for explicit macOS hotkey
+# permission checks/requests until that backend change is reviewed upstream.
+livesplit-core = { git = "https://github.com/CryZe/livesplit-core", rev = "953f1c69d76308f2847109adccf38a3cb6e687f2", features = ["rendering"] }
 
 [package]
 build = "build/main.rs"
