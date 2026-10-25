@@ -144,6 +144,16 @@ pub fn resolve(label: Label) -> &'static str {
         Label::HotkeyAlreadyInUseDescription => {
             "Dieser Hotkey ist bereits einer anderen Aktion zugewiesen."
         }
+        Label::EnableGlobalHotkeys => "Globale Hotkeys aktivieren...",
+        Label::HotkeyInputMonitoringRequired => {
+            "Erlaube in den macOS-Systemeinstellungen die Überwachung von Tastatureingaben, um globale Hotkeys zu aktivieren. Die Bedienelemente des Timers können weiterhin verwendet werden."
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "Erlaube in den macOS-Systemeinstellungen den Zugriff auf die Bedienungshilfen, um globale Hotkeys zu aktivieren. Die Bedienelemente des Timers können weiterhin verwendet werden."
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "Globale Hotkeys sind nicht verfügbar. Mit der Schaltfläche unten kannst du den Zugriff erlauben oder es erneut versuchen. Andere Einstellungen können weiterhin gespeichert werden."
+        }
         Label::HotkeysUnavailableTitle => "Globale Hotkeys nicht verfügbar",
         Label::HotkeysUnavailableDescription => {
             "Globale Hotkeys sind nicht verfügbar. Die Bedienelemente des Timers können weiterhin verwendet werden."

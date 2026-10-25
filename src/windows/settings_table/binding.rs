@@ -5,12 +5,15 @@
 //! surface localized errors; this module owns no window workflow. Background-image
 //! extraction may populate the optional image cache.
 
-use crate::windows::settings_table::{
-    ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache,
-    ModifiersState, SettingTextChrome, SettingsDescription, TextInputHandle, TextSettingKind,
-    ToggleHandle, Value, background::settings_color_from_color_value, font::FontBinding,
-    gradient::GradientBinding, hotkey_from_key_event, layout_background::LayoutBackgroundBinding,
-    optional_text::OptionalTextBinding,
+use crate::{
+    hotkey::HotkeyDisplayResolver,
+    windows::settings_table::{
+        ColorPickerHandle, DropdownHandle, DropdownSettingKind, HotkeyButtonHandle, ImageCache,
+        ModifiersState, SettingTextChrome, SettingsDescription, TextInputHandle, TextSettingKind,
+        ToggleHandle, Value, background::settings_color_from_color_value, font::FontBinding,
+        gradient::GradientBinding, hotkey_from_key_event,
+        layout_background::LayoutBackgroundBinding, optional_text::OptionalTextBinding,
+    },
 };
 use livesplit_gui::winit::event::KeyEvent;
 
@@ -74,6 +77,13 @@ pub enum SettingBinding {
 }
 
 impl SettingBinding {
+    /// Refresh native key labels in place; unrelated setting kinds are unchanged.
+    pub fn set_hotkey_display_resolver(&self, resolver: Option<HotkeyDisplayResolver>) {
+        if let Self::Hotkey { handle, .. } = self {
+            handle.set_display_resolver(resolver);
+        }
+    }
+
     pub const fn index(&self) -> usize {
         match self {
             Self::Bool { index, .. }

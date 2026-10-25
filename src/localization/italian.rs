@@ -135,6 +135,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => {
             "Non è stato possibile analizzare uno o più tasti rapidi."
         }
+        Label::EnableGlobalHotkeys => "Abilita tasti rapidi globali...",
+        Label::HotkeyInputMonitoringRequired => {
+            "Consenti il monitoraggio della tastiera nelle impostazioni di sistema di macOS per abilitare i tasti rapidi globali. Puoi comunque usare i comandi del timer."
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "Consenti l’accesso alle funzioni di accessibilità nelle impostazioni di sistema di macOS per abilitare i tasti rapidi globali. Puoi comunque usare i comandi del timer."
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "I tasti rapidi globali non sono disponibili. Usa il pulsante qui sotto per concedere l’accesso o riprovare. Le altre impostazioni possono comunque essere salvate."
+        }
         Label::HotkeysUnavailableTitle => "Tasti rapidi globali non disponibili",
         Label::HotkeysUnavailableDescription => {
             "I tasti rapidi globali non sono disponibili. Puoi comunque usare i comandi del timer."

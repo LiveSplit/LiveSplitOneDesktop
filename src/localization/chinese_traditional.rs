@@ -113,6 +113,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "热键",
         Label::InvalidHotkeyTitle => "无效热键",
         Label::InvalidHotkeyDescription => "一个或多个热键无法解析。",
+        Label::EnableGlobalHotkeys => "啟用全域熱鍵...",
+        Label::HotkeyInputMonitoringRequired => {
+            "請在 macOS 系統設定中允許監控鍵盤輸入，以啟用全域熱鍵。您仍然可以使用計時器的控制項。"
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "請在 macOS 系統設定中允許輔助使用存取權限，以啟用全域熱鍵。您仍然可以使用計時器的控制項。"
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "全域熱鍵無法使用。請使用下方的按鈕授予存取權限或重試；其他設定仍然可以儲存。"
+        }
         Label::HotkeysUnavailableTitle => "全域熱鍵無法使用",
         Label::HotkeysUnavailableDescription => "全域熱鍵無法使用。您仍然可以使用計時器的控制項。",
         Label::ApplyHotkeysFailedTitle => "应用热键失败",

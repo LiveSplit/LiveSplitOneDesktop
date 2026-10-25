@@ -9,12 +9,13 @@ use crate::{
     localization::{AutomaticLanguage, Label, SUPPORTED_LANGUAGES, resolve},
     shared_layout::SharedLayout,
     timer_command_sink::{MainWindowCommandBlocker, PendingMainWindowCommandQueue},
+    window_commands::SettingsWindowCommand,
     windows::MAIN_WINDOW_KEY,
 };
 use livesplit_core::{
     Lang, Layout, Timer, TimerPhase,
     event::{CommandSink, TimerQuery},
-    hotkey::{Error, Hotkey, KeyCode, Modifiers, display::Binding},
+    hotkey::{Error, Hotkey, KeyCode, Modifiers, Permission, display::Binding},
 };
 use livesplit_gui::{Application, FontContext, PopupCommandQueue, skia_safe::FontMgr};
 use std::path::PathBuf;
@@ -158,5 +159,48 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         let commands = commands.unwrap();
         drop(commands.split_or_start());
         assert_eq!(commands.get_timer().current_phase(), TimerPhase::Running);
+    }
+}
+
+#[test]
+fn missing_permission_keeps_startup_running_with_fully_localized_guidance() {
+    let fonts = FontContext::new(FontMgr::new());
+    for &lang in SUPPORTED_LANGUAGES {
+        for (permission, label) in [
+            (
+                Permission::InputMonitoring,
+                Label::HotkeyInputMonitoringRequired,
+            ),
+            (
+                Permission::Accessibility,
+                Label::HotkeyAccessibilityRequired,
+            ),
+        ] {
+            let mut app = LiveSplitOne::new(
+                bootstrap(lang, None),
+                PreparationGate::new(),
+                PopupCommandQueue::new().producer(),
+                |_, _| Err(Error::PermissionRequired(permission)),
+            );
+            assert!(app.main_window.is_some());
+            assert_eq!(app.dialogs.len(), 1);
+            let (&key, dialog) = app.dialogs.iter_mut().next().unwrap();
+            let (tree, _) = dialog
+                .accessibility_tree("fixture", &fonts, 520.0, 400.0)
+                .unwrap()
+                .into_parts();
+            assert!(
+                tree.nodes
+                    .iter()
+                    .any(|(_, node)| node.label() == Some(resolve(label, lang)))
+            );
+            assert!(!tree.nodes.iter().any(|(_, node)| node.label()
+                == Some(Error::PermissionRequired(permission).to_string().as_str())));
+            app.close_window(key);
+            assert!(app.has_window(MAIN_WINDOW_KEY));
+            assert!(!app.hotkey_blocker.is_blocked());
+            app.handle_settings_command(SettingsWindowCommand::RequestHotkeyAccess);
+            assert!(app.dialogs.is_empty());
+        }
     }
 }

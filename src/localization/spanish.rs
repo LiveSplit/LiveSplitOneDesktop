@@ -133,6 +133,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Atajos de teclado",
         Label::InvalidHotkeyTitle => "Atajo no válido",
         Label::InvalidHotkeyDescription => "No se pudo analizar uno o más atajos.",
+        Label::EnableGlobalHotkeys => "Activar atajos globales...",
+        Label::HotkeyInputMonitoringRequired => {
+            "Permite la monitorización del teclado en los ajustes del sistema de macOS para activar los atajos globales. Puedes seguir usando los controles del temporizador."
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "Permite el acceso de accesibilidad en los ajustes del sistema de macOS para activar los atajos globales. Puedes seguir usando los controles del temporizador."
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "Los atajos globales no están disponibles. Usa el botón de abajo para conceder acceso o reintentarlo. Los demás ajustes se pueden seguir guardando."
+        }
         Label::HotkeysUnavailableTitle => "Atajos globales no disponibles",
         Label::HotkeysUnavailableDescription => {
             "Los atajos globales no están disponibles. Puedes seguir usando los controles del temporizador."

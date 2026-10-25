@@ -126,6 +126,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeyAlreadyInUseDescription => {
             "That hotkey is already assigned to another action."
         }
+        Label::EnableGlobalHotkeys => "Enable Global Hotkeys...",
+        Label::HotkeyInputMonitoringRequired => {
+            "Allow keyboard input monitoring in macOS System Settings to enable global hotkeys. You can still use the timer's controls."
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "Allow Accessibility access in macOS System Settings to enable global hotkeys. You can still use the timer's controls."
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "Global hotkeys are unavailable. Use the button below to grant access or retry; other settings can still be saved."
+        }
         Label::HotkeysUnavailableTitle => "Global Hotkeys Unavailable",
         Label::HotkeysUnavailableDescription => {
             "Global hotkeys are unavailable. You can still use the timer's controls."

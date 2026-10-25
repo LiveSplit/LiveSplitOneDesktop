@@ -14,7 +14,7 @@ use livesplit_gui::{
     skia_safe::paint,
     widgets::{ActionButton, ButtonData, ButtonStyle},
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, mem, rc::Rc};
 
 #[derive(Clone)]
 pub struct HotkeyButtonHandle(Rc<RefCell<HotkeyButtonState>>);
@@ -26,6 +26,17 @@ impl HotkeyButtonHandle {
             recording: false,
             resolver,
         })))
+    }
+
+    /// Change display lookup without replacing the recorded value or recording
+    /// state. Release the old resolver after the borrow: its last owner may stop
+    /// a native hook worker, which must not run inside a control-state borrow.
+    pub fn set_display_resolver(&self, resolver: Option<HotkeyDisplayResolver>) {
+        let previous = {
+            let mut state = self.0.borrow_mut();
+            mem::replace(&mut state.resolver, resolver)
+        };
+        drop(previous);
     }
 
     pub fn value(&self) -> Option<Hotkey> {

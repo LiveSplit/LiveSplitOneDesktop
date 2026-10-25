@@ -9,6 +9,7 @@ use crate::{
     auto_splitter_catalog::PreparationGate,
     cleaning_workflow::CleaningPrompt,
     config::{Config, SharedConfig},
+    hotkey,
     localization::{self, AutomaticLanguage, LiveLanguage},
     shared_layout::SharedLayout,
     timer_command_sink::{
@@ -19,7 +20,7 @@ use crate::{
         MainWindowLanguageInputs, MessageDialogKind, SettingsWindow, SplitsEditorWindow,
     },
 };
-use livesplit_core::{HotkeySystem, Lang, Timer, hotkey};
+use livesplit_core::{HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
 use livesplit_gui::{
     GuiResult, PendingQuit, PopupCommandQueue, WindowKey, diagnostics, run_application,
     text_input::TextInputContextMenuLabelsHandle,
@@ -149,7 +150,7 @@ impl LiveSplitOne {
         initialize_hotkeys: impl FnOnce(
             &Config,
             MainWindowCommandSink,
-        ) -> hotkey::Result<HotkeySystem<MainWindowCommandSink>>,
+        ) -> HotkeyResult<HotkeySystem<MainWindowCommandSink>>,
     ) -> Self {
         let language = bootstrap.ui_state.language.reader();
         let automatic_language = bootstrap.ui_state.automatic_language.clone();
@@ -225,11 +226,7 @@ impl LiveSplitOne {
                 app.ui_state
                     .resolve(localization::Label::HotkeysUnavailableTitle)
                     .to_owned(),
-                format!(
-                    "{}\n\n{error}",
-                    app.ui_state
-                        .resolve(localization::Label::HotkeysUnavailableDescription)
-                ),
+                hotkey::failure_description(&error, app.ui_state.language.get()),
                 MessageDialogKind::Info,
             );
         }

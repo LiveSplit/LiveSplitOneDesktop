@@ -4,6 +4,7 @@
 //! persistence. Desktop event delivery has a separate ignored fixture.
 
 mod automatic_language;
+mod permission;
 use crate::{
     localization::{self, Label},
     the_run::TheRunSettings,

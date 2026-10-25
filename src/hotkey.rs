@@ -1,11 +1,16 @@
 //! Translates keyboard events and resolves binding labels without owning input
-//! policy. Native hook availability is optional; a missing or poisoned resolver
+//! policy. Typed access failures use the application language tables.
+//! Native hook availability is optional; a missing or poisoned resolver
 //! uses core's localized fallback without reading inconsistent native state.
 
+use crate::localization::{self, Label};
 use livesplit_core::{
     HotkeySystem, Lang,
     event::CommandSink,
-    hotkey::{Hotkey, KeyCode as HotkeyKeyCode, Modifiers as HotkeyModifiers, display::Binding},
+    hotkey::{
+        Error, Hotkey, KeyCode as HotkeyKeyCode, Modifiers as HotkeyModifiers, Permission,
+        display::Binding,
+    },
 };
 use livesplit_gui::winit::{
     event::{ElementState, KeyEvent},
@@ -282,4 +287,78 @@ fn convert_winit_key_code(code: WinitKeyCode) -> Option<HotkeyKeyCode> {
         F23,
         F24,
     )
+}
+
+/// Translate the dependency's typed permission identifier, without inferring an
+/// OS privilege from its English diagnostic or querying native state.
+pub fn permission_description(error: &Error) -> Option<Label> {
+    match error {
+        Error::PermissionRequired(Permission::InputMonitoring) => {
+            Some(Label::HotkeyInputMonitoringRequired)
+        }
+        Error::PermissionRequired(Permission::Accessibility) => {
+            Some(Label::HotkeyAccessibilityRequired)
+        }
+        _ => None,
+    }
+}
+
+/// Startup failures retain generic guidance unless the dependency identifies a
+/// missing grant. No current error means Settings is offering an explicit retry.
+pub fn access_help(error: Option<&Error>) -> Label {
+    error.map_or(Label::HotkeyPermissionRetryHelp, |error| {
+        permission_description(error).unwrap_or(Label::HotkeysUnavailableDescription)
+    })
+}
+
+/// Format a startup failure once. Known grants already have localized guidance;
+/// keep their English technical diagnostic in logs rather than duplicating it in
+/// the dialog. Other backend errors retain their actionable technical details.
+pub fn failure_description(error: &Error, lang: Lang) -> String {
+    let guidance = localization::resolve(access_help(Some(error)), lang);
+    if matches!(error, Error::PermissionRequired(_)) {
+        guidance.to_owned()
+    } else {
+        format!("{guidance}\n\n{error}")
+    }
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use crate::{
+        hotkey::{access_help, permission_description},
+        localization::{self, Label},
+    };
+    use livesplit_core::hotkey::{Error, Permission};
+
+    #[test]
+    fn typed_permission_guidance_and_retry_help_use_every_language_table() {
+        for &lang in localization::SUPPORTED_LANGUAGES {
+            for (permission, label) in [
+                (
+                    Permission::InputMonitoring,
+                    Label::HotkeyInputMonitoringRequired,
+                ),
+                (
+                    Permission::Accessibility,
+                    Label::HotkeyAccessibilityRequired,
+                ),
+            ] {
+                let error = Error::PermissionRequired(permission);
+                assert_eq!(
+                    localization::resolve(access_help(Some(&error)), lang),
+                    localization::resolve(label, lang)
+                );
+            }
+            assert!(permission_description(&Error::AlreadyRegistered).is_none());
+            assert_eq!(
+                localization::resolve(access_help(Some(&Error::AlreadyRegistered)), lang),
+                localization::resolve(Label::HotkeysUnavailableDescription, lang)
+            );
+            assert_eq!(
+                localization::resolve(access_help(None), lang),
+                localization::resolve(Label::HotkeyPermissionRetryHelp, lang)
+            );
+        }
+    }
 }

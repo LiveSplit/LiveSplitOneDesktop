@@ -131,6 +131,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Skróty klawiszowe",
         Label::InvalidHotkeyTitle => "Nieprawidłowy skrót",
         Label::InvalidHotkeyDescription => "Nie udało się odczytać co najmniej jednego skrótu.",
+        Label::EnableGlobalHotkeys => "Włącz globalne skróty klawiszowe...",
+        Label::HotkeyInputMonitoringRequired => {
+            "Zezwól na monitorowanie klawiatury w ustawieniach systemowych macOS, aby włączyć globalne skróty klawiszowe. Nadal możesz korzystać z przycisków timera."
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "Zezwól na dostęp do funkcji dostępności w ustawieniach systemowych macOS, aby włączyć globalne skróty klawiszowe. Nadal możesz korzystać z przycisków timera."
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "Globalne skróty klawiszowe są niedostępne. Użyj przycisku poniżej, aby przyznać dostęp lub spróbować ponownie. Pozostałe ustawienia nadal można zapisać."
+        }
         Label::HotkeysUnavailableTitle => "Globalne skróty klawiszowe niedostępne",
         Label::HotkeysUnavailableDescription => {
             "Globalne skróty klawiszowe są niedostępne. Nadal możesz korzystać z przycisków timera."

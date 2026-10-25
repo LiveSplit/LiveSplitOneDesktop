@@ -106,6 +106,10 @@ impl LiveSplitOne {
     }
 
     fn open_settings(&mut self) {
+        let permission_help = self
+            .main_window
+            .as_ref()
+            .and_then(MainWindow::hotkey_permission_help);
         let hotkey_display_resolver = self
             .main_window
             .as_ref()
@@ -130,6 +134,7 @@ impl LiveSplitOne {
                     hotkey_display_resolver.clone(),
                     &self.popups,
                 )
+                .with_hotkey_permission_help(permission_help)
                 .with_startup_hardware_acceleration(self.ui_state.startup_hardware_acceleration)
                 .with_the_run_settings(self.config.read(Config::the_run_settings)),
             );

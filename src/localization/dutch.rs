@@ -137,6 +137,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Sneltoetsen",
         Label::InvalidHotkeyTitle => "Ongeldige sneltoets",
         Label::InvalidHotkeyDescription => "Een of meer sneltoetsen konden niet worden verwerkt.",
+        Label::EnableGlobalHotkeys => "Globale sneltoetsen inschakelen...",
+        Label::HotkeyInputMonitoringRequired => {
+            "Sta het volgen van toetsenbordinvoer toe in de systeeminstellingen van macOS om globale sneltoetsen in te schakelen. Je kunt de bediening van de timer nog steeds gebruiken."
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "Sta toegankelijkheidstoegang toe in de systeeminstellingen van macOS om globale sneltoetsen in te schakelen. Je kunt de bediening van de timer nog steeds gebruiken."
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "Globale sneltoetsen zijn niet beschikbaar. Gebruik de knop hieronder om toegang te verlenen of het opnieuw te proberen. Andere instellingen kunnen nog steeds worden opgeslagen."
+        }
         Label::HotkeysUnavailableTitle => "Globale sneltoetsen niet beschikbaar",
         Label::HotkeysUnavailableDescription => {
             "Globale sneltoetsen zijn niet beschikbaar. Je kunt de bediening van de timer nog steeds gebruiken."

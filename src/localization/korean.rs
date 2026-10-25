@@ -123,6 +123,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "단축키",
         Label::InvalidHotkeyTitle => "잘못된 단축키",
         Label::InvalidHotkeyDescription => "하나 이상의 단축키를 해석할 수 없습니다.",
+        Label::EnableGlobalHotkeys => "전역 단축키 활성화...",
+        Label::HotkeyInputMonitoringRequired => {
+            "전역 단축키를 활성화하려면 macOS 시스템 설정에서 키보드 입력 모니터링을 허용하세요. 타이머의 컨트롤은 계속 사용할 수 있습니다."
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "전역 단축키를 활성화하려면 macOS 시스템 설정에서 손쉬운 사용 접근을 허용하세요. 타이머의 컨트롤은 계속 사용할 수 있습니다."
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "전역 단축키를 사용할 수 없습니다. 아래 버튼으로 접근을 허용하거나 다시 시도하세요. 다른 설정은 계속 저장할 수 있습니다."
+        }
         Label::HotkeysUnavailableTitle => "전역 단축키를 사용할 수 없음",
         Label::HotkeysUnavailableDescription => {
             "전역 단축키를 사용할 수 없습니다. 타이머의 컨트롤은 계속 사용할 수 있습니다."

@@ -30,6 +30,8 @@ pub enum MessageDialogKind {
 /// Requests produced by Settings; preview does not persist the supplied choices.
 #[derive(Clone)]
 pub enum SettingsWindowCommand {
+    /// Explicit user admission for the backend permission request and hook retry.
+    RequestHotkeyAccess,
     PreviewUiPreferences {
         lang: Option<Lang>,
         theme: ThemePreference,

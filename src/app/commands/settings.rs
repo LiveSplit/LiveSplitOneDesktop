@@ -14,6 +14,25 @@ use crate::{
 impl LiveSplitOne {
     pub fn handle_settings_command(&mut self, command: SettingsWindowCommand) {
         match command {
+            SettingsWindowCommand::RequestHotkeyAccess => {
+                // A delayed command from a closed window cannot prompt. Do not
+                // retain a Settings content borrow while the OS handles access.
+                if self.settings_window.is_none() {
+                    return;
+                }
+                if let Some(main) = &mut self.main_window {
+                    if main.hotkey_permission_help().is_none() {
+                        return;
+                    }
+                    main.request_hotkey_access();
+                    let help = main.hotkey_permission_help();
+                    let resolver = main.hotkey_display_resolver();
+                    if let Some(settings) = &mut self.settings_window {
+                        settings.set_hotkey_display_resolver(Some(resolver));
+                        settings.set_hotkey_permission_help(help);
+                    }
+                }
+            }
             SettingsWindowCommand::PreviewUiPreferences { lang, theme } => {
                 self.preview_ui_preferences(lang, theme);
             }

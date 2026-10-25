@@ -17,8 +17,8 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     theme::Appearance,
     widgets::{
-        Align, Column, Dropdown, DropdownHandle, HorizontalAlign, Slot, SlotHandle, Spacer, Table,
-        TextBlock, Toggle, ToggleHandle, Tooltip, VerticalAlign, Widget,
+        Align, Button, Column, Dropdown, DropdownHandle, HorizontalAlign, Slot, SlotHandle, Spacer,
+        Table, TextBlock, Toggle, ToggleHandle, Tooltip, VerticalAlign, Widget,
     },
 };
 
@@ -38,7 +38,7 @@ pub fn settings_window_root(
 pub fn build_settings_sections(
     lang: Lang,
     general_panel: Table<SettingsWindowAction>,
-    hotkeys_panel: Table<SettingsWindowAction>,
+    hotkeys_panel: impl Widget<SettingsWindowAction> + 'static,
     the_run_panel: Column<SettingsWindowAction>,
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
@@ -249,4 +249,36 @@ pub fn general_label_cell<Message: 'static>(
     let label = Align::new(TextBlock::new(label, appearance.body_text_style()))
         .vertical(VerticalAlign::Center);
     Tooltip::new_with_style(label, tooltip, appearance.tooltip_style(), popups)
+}
+
+/// Empty on unsupported hosts or when hooks exist. The optional body lives in
+/// its own slot so explicit permission responses preserve every settings draft.
+pub fn hotkey_permission_controls(
+    lang: Lang,
+    help: Option<Label>,
+    appearance: Appearance,
+) -> Column<SettingsWindowAction> {
+    // Match the section-to-control separation in logical pixels for the note
+    // and action, without adding any space when the subpanel is absent.
+    const GAP: f32 = 14.0;
+    let Some(help) = help else {
+        return Column::new();
+    };
+    Column::new()
+        .push(Spacer::new(GAP))
+        .push(TextBlock::new(
+            resolve(help, lang),
+            appearance.muted_text_style(),
+        ))
+        .push(Spacer::new(GAP))
+        .push(
+            Align::new(
+                Button::with_style(
+                    SettingsWindowAction::RequestHotkeyAccess(lang),
+                    appearance.button_style(),
+                )
+                .wrap_label(),
+            )
+            .horizontal(HorizontalAlign::Start),
+        )
 }

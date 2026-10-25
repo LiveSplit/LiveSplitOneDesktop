@@ -31,8 +31,8 @@ use livesplit_gui::{
     skia_safe::{Canvas, Rect},
     theme::AppearanceHandle,
     widgets::{
-        ButtonData, Column, DropdownHandle, Event, RenderState, SlotHandle, ToggleHandle, Update,
-        Widget,
+        ButtonData, Column, DropdownHandle, Event, RenderState, Slot, SlotHandle, ToggleHandle,
+        Update, Widget,
     },
     winit::{
         cursor::CursorIcon,
@@ -42,8 +42,9 @@ use livesplit_gui::{
     },
 };
 use view::{
-    GeneralPanelControls, build_general_panel, build_settings_sections, settings_window_root,
-    theme_dropdown_items, theme_dropdown_selected_index, theme_dropdown_value,
+    GeneralPanelControls, build_general_panel, build_settings_sections, hotkey_permission_controls,
+    settings_window_root, theme_dropdown_items, theme_dropdown_selected_index,
+    theme_dropdown_value,
 };
 #[cfg(test)]
 mod appearance_tests;
@@ -74,6 +75,8 @@ pub struct SettingsWindow {
     root: Column<SettingsWindowAction>,
     hotkeys: HotkeyConfig,
     hotkey_display_resolver: Option<HotkeyDisplayResolver>,
+    hotkey_permission_help: Option<Label>,
+    hotkey_permission_panel: SlotHandle<SettingsWindowAction>,
     original_language: Option<Lang>,
     preview_language: Option<Lang>,
     automatic_language: AutomaticLanguage,
@@ -132,6 +135,8 @@ impl SettingsWindow {
             root,
             hotkeys,
             hotkey_display_resolver,
+            hotkey_permission_help: None,
+            hotkey_permission_panel: SlotHandle::new(Column::new()),
             original_language: selected_language,
             preview_language: selected_language,
             automatic_language: language.automatic,
@@ -163,6 +168,33 @@ impl SettingsWindow {
         // independent of both the saved configuration and this dialog's toggle.
         self.startup_hardware_acceleration = enabled;
         self.rebuild_root();
+        self
+    }
+
+    /// A newly available hook changes label resolution, not Settings values or
+    /// recording. Retain existing row handles instead of rebuilding their drafts.
+    pub fn set_hotkey_display_resolver(&mut self, resolver: Option<HotkeyDisplayResolver>) {
+        self.hotkey_display_resolver = resolver.clone();
+        for binding in &self.setting_bindings {
+            binding.set_hotkey_display_resolver(resolver.clone());
+        }
+    }
+
+    /// Update only the permission subpanel: a denied request must not replace
+    /// text fields, lose an invalid hotkey draft or alter the opening snapshot.
+    pub fn set_hotkey_permission_help(&mut self, help: Option<Label>) {
+        self.hotkey_permission_help = help;
+        self.hotkey_permission_panel
+            .set_child(hotkey_permission_controls(
+                self.effective_language(),
+                help,
+                self.appearance.get(),
+            ));
+    }
+
+    /// Configure the opening permission guidance; None omits the entire action.
+    pub fn with_hotkey_permission_help(mut self, help: Option<Label>) -> Self {
+        self.set_hotkey_permission_help(help);
         self
     }
 
@@ -203,6 +235,10 @@ impl SettingsWindow {
             SettingsPanelAppearance::capture(&self.appearance),
         );
         self.setting_bindings = hotkeys_panel.bindings;
+        self.set_hotkey_permission_help(self.hotkey_permission_help);
+        let hotkeys_panel = Column::new()
+            .push(hotkeys_panel.panel)
+            .push(Slot::new(self.hotkey_permission_panel.clone()));
         let general_panel = build_general_panel(
             lang,
             GeneralPanelControls {
@@ -219,7 +255,7 @@ impl SettingsWindow {
         self.settings_panel.set_child(build_settings_sections(
             lang,
             general_panel,
-            hotkeys_panel.panel,
+            hotkeys_panel,
             self.the_run.panel(lang),
             appearance,
             &self.popups,
@@ -328,6 +364,9 @@ impl SettingsWindow {
 
     fn handle_action(&mut self, action: SettingsWindowAction) -> Update<SettingsWindowCommand> {
         match action {
+            SettingsWindowAction::RequestHotkeyAccess(_) => {
+                Update::redraw_with(SettingsWindowCommand::RequestHotkeyAccess)
+            }
             SettingsWindowAction::ImageError { description, .. } => {
                 self.apply_control_updates(true, Some(description))
             }
@@ -538,6 +577,7 @@ impl WindowWidget for SettingsWindow {
 
 #[derive(Clone)]
 enum SettingsWindowAction {
+    RequestHotkeyAccess(Lang),
     ImageError { lang: Lang, description: String },
     OpenTheRunSetup(Lang),
     ApplySettingsControls(Lang),
@@ -552,6 +592,7 @@ enum SettingsSyncError {
 impl ButtonData for SettingsWindowAction {
     fn label(&self) -> &str {
         match self {
+            Self::RequestHotkeyAccess(lang) => resolve(Label::EnableGlobalHotkeys, *lang),
             Self::ImageError { lang, .. } => resolve(Label::FailedToOpenImageTitle, *lang),
             Self::OpenTheRunSetup(lang) => resolve(Label::TheRunGgSetup, *lang),
             Self::ApplySettingsControls(lang) => resolve(Label::ApplySettingsControls, *lang),

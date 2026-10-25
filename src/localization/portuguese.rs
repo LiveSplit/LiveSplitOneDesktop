@@ -135,6 +135,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Teclas de atalho",
         Label::InvalidHotkeyTitle => "Atalho inválido",
         Label::InvalidHotkeyDescription => "Não foi possível analisar um ou mais atalhos.",
+        Label::EnableGlobalHotkeys => "Ativar teclas de atalho globais...",
+        Label::HotkeyInputMonitoringRequired => {
+            "Permita a monitorização do teclado nas Definições do Sistema do macOS para ativar as teclas de atalho globais. Pode continuar a utilizar os controlos do temporizador."
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "Permita o acesso de acessibilidade nas Definições do Sistema do macOS para ativar as teclas de atalho globais. Pode continuar a utilizar os controlos do temporizador."
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "As teclas de atalho globais estão indisponíveis. Utilize o botão abaixo para conceder acesso ou tentar novamente. As outras definições podem continuar a ser guardadas."
+        }
         Label::HotkeysUnavailableTitle => "Teclas de atalho globais indisponíveis",
         Label::HotkeysUnavailableDescription => {
             "As teclas de atalho globais estão indisponíveis. Pode continuar a utilizar os controlos do temporizador."

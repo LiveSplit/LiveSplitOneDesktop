@@ -10,7 +10,11 @@
 use crate::{
     config::Config,
     hotkey::{self, HotkeyDisplayResolver},
-    platform::input::{self, apply_global_hotkey_mode, global_hotkeys_active},
+    localization::Label,
+    platform::{
+        hotkey_access,
+        input::{self, apply_global_hotkey_mode, global_hotkeys_active},
+    },
     timer_command_sink::{MainWindowCommandBlocker, MainWindowCommandSink},
     window_commands::MainWindowCommand,
     windows::main_window::MainWindow,
@@ -211,6 +215,50 @@ impl MainWindow {
         Ok(())
     }
 
+    /// Opening Settings is an explicit observation boundary, never a frame query.
+    pub fn hotkey_permission_help(&self) -> Option<Label> {
+        if self.hotkey_system.is_some() {
+            None
+        } else {
+            hotkey_access::settings_help()
+        }
+    }
+
+    /// Request access from an explicit Settings action, then retry saved bindings.
+    /// Missing grants remain diagnostic-only; the editor keeps its drafts.
+    pub fn request_hotkey_access(&mut self) {
+        self.request_hotkey_access_with(hotkey_access::request, HotkeySystem::with_config);
+    }
+
+    /// The OS prompt runs without holding the hook mutex. Keep saved bindings
+    /// separate from Settings drafts, and retain ordinary editor suspension.
+    fn request_hotkey_access_with(
+        &mut self,
+        request: impl FnOnce() -> HotkeyResult<()>,
+        initialize: impl FnOnce(
+            MainWindowCommandSink,
+            HotkeyConfig,
+        ) -> HotkeyResult<HotkeySystem<MainWindowCommandSink>>,
+    ) {
+        if self.hotkey_system.is_some() {
+            return;
+        }
+
+        if let Err(error) = request() {
+            diagnostics::report(format_args!(
+                "Global hotkey permission request did not grant access: {error}"
+            ));
+            return;
+        }
+
+        let config = self.config.read(Config::hotkeys);
+        // There is no working hook to reconfigure, so this path can only fail
+        // initialization, already diagnosed by the ordinary retry policy.
+        if let Err(error) = self.apply_hotkey_config_with(config, initialize) {
+            diagnostics::report(format_args!("Cannot retry global hotkeys: {error}"));
+        }
+    }
+
     pub fn hotkey_display_resolver(&self) -> HotkeyDisplayResolver {
         HotkeyDisplayResolver::new(self.hotkey_system.clone())
     }
@@ -230,7 +278,7 @@ mod tests {
     };
     use livesplit_core::{
         HotkeyConfig, Lang, Layout, Timer,
-        hotkey::{Error, Hotkey, KeyCode},
+        hotkey::{Error, Hotkey, KeyCode, Permission},
     };
     use livesplit_gui::PopupCommandQueue;
     use std::{
@@ -238,10 +286,9 @@ mod tests {
         panic::{AssertUnwindSafe, catch_unwind},
     };
 
-    #[test]
-    fn unavailable_hotkeys_allow_settings_apply_and_retry_with_the_latest_bindings() {
-        let config = SharedConfig::default();
-        let (mut main, startup_error) = MainWindow::new(
+    #[track_caller]
+    fn main_without_hooks(config: SharedConfig) -> MainWindow {
+        let (main, startup_error) = MainWindow::new(
             SharedLayout::new(Layout::default(), config.read(Config::main_window_size)),
             Timer::new(default_run(Lang::English)).unwrap(),
             config,
@@ -256,6 +303,12 @@ mod tests {
             |_, _| Err(Error::AlreadyRegistered),
         );
         assert!(startup_error.is_some());
+        main
+    }
+
+    #[test]
+    fn unavailable_hotkeys_allow_settings_apply_and_retry_with_the_latest_bindings() {
+        let mut main = main_without_hooks(SharedConfig::default());
         main.set_hotkeys_suspended(true);
         let mut attempts = 0;
 
@@ -282,6 +335,32 @@ mod tests {
         assert_eq!(attempts, 2);
         main.set_hotkeys_suspended(false);
         assert!(!main.hotkey_blocker.is_blocked());
+    }
+
+    #[test]
+    fn explicit_permission_requests_preserve_suspension_and_saved_bindings() {
+        let mut main = main_without_hooks(SharedConfig::default());
+        main.set_hotkeys_suspended(true);
+        main.request_hotkey_access_with(
+            || Err(Error::PermissionRequired(Permission::InputMonitoring)),
+            |_, _| panic!("denied permission must not create a native hook"),
+        );
+        assert!(main.hotkey_system.is_none());
+        assert!(main.hotkey_blocker.is_blocked());
+        let saved = main.config.read(Config::hotkeys);
+        let attempts = Cell::new(0);
+        main.request_hotkey_access_with(
+            || Ok(()),
+            |_, config| {
+                attempts.set(attempts.get() + 1);
+                assert_eq!(config.split, saved.split);
+                Err(Error::AlreadyRegistered)
+            },
+        );
+        assert_eq!(attempts.get(), 1);
+        assert!(main.hotkey_system.is_none());
+        assert!(main.hotkey_blocker.is_blocked());
+        assert_eq!(main.config.read(Config::hotkeys).split, saved.split);
     }
 
     #[test]

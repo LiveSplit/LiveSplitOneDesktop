@@ -135,6 +135,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Raccourcis",
         Label::InvalidHotkeyTitle => "Raccourci invalide",
         Label::InvalidHotkeyDescription => "Un ou plusieurs raccourcis n’ont pas pu être analysés.",
+        Label::EnableGlobalHotkeys => "Activer les raccourcis clavier globaux...",
+        Label::HotkeyInputMonitoringRequired => {
+            "Autorisez la surveillance du clavier dans les réglages système de macOS pour activer les raccourcis clavier globaux. Vous pouvez toujours utiliser les commandes du chronomètre."
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "Autorisez l’accès aux fonctions d’accessibilité dans les réglages système de macOS pour activer les raccourcis clavier globaux. Vous pouvez toujours utiliser les commandes du chronomètre."
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "Les raccourcis clavier globaux sont indisponibles. Utilisez le bouton ci-dessous pour autoriser l’accès ou réessayer. Les autres réglages peuvent toujours être enregistrés."
+        }
         Label::HotkeysUnavailableTitle => "Raccourcis clavier globaux indisponibles",
         Label::HotkeysUnavailableDescription => {
             "Les raccourcis clavier globaux sont indisponibles. Vous pouvez toujours utiliser les commandes du chronomètre."

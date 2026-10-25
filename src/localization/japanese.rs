@@ -133,6 +133,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "ホットキー",
         Label::InvalidHotkeyTitle => "無効なホットキー",
         Label::InvalidHotkeyDescription => "1 つ以上のホットキーを解析できませんでした。",
+        Label::EnableGlobalHotkeys => "グローバルホットキーを有効にする...",
+        Label::HotkeyInputMonitoringRequired => {
+            "グローバルホットキーを有効にするには、macOSのシステム設定でキーボード入力の監視を許可してください。タイマーの操作ボタンは引き続き使用できます。"
+        }
+        Label::HotkeyAccessibilityRequired => {
+            "グローバルホットキーを有効にするには、macOSのシステム設定でアクセシビリティへのアクセスを許可してください。タイマーの操作ボタンは引き続き使用できます。"
+        }
+        Label::HotkeyPermissionRetryHelp => {
+            "グローバルホットキーを使用できません。下のボタンでアクセスを許可するか、再試行してください。他の設定は引き続き保存できます。"
+        }
         Label::HotkeysUnavailableTitle => "グローバルホットキーを使用できません",
         Label::HotkeysUnavailableDescription => {
             "グローバルホットキーを使用できません。タイマーの操作ボタンは引き続き使用できます。"
