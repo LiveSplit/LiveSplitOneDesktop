@@ -4,11 +4,6 @@
 //! Backends retain per-window native interpretation state; widgets and the runner
 //! own editing and focus. No process-wide input state or native window is retained.
 
-#[cfg(not(target_os = "macos"))]
-use crate::text_input::EditCommand;
-#[cfg(not(target_os = "macos"))]
-use winit::keyboard::{Key, ModifiersState};
-
 #[cfg(any(not(target_os = "macos"), test))]
 mod control;
 mod dialog;
@@ -19,7 +14,7 @@ mod linux;
 #[cfg(any(target_os = "macos", test))]
 mod macos;
 #[cfg(not(target_os = "macos"))]
-mod portable;
+mod uninterpreted;
 #[cfg(any(target_os = "windows", test))]
 mod windows;
 
@@ -27,9 +22,9 @@ mod windows;
 mod tests;
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) use control::caret_page_distance;
-#[cfg(not(target_os = "macos"))]
 pub use control::dialog_key_action;
+#[cfg(not(target_os = "macos"))]
+pub(crate) use control::{caret_page_distance, edit_shortcut};
 pub use dialog::DialogKeyAction;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::caret_page_distance;
@@ -39,7 +34,9 @@ pub use macos::dialog_key_action;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{KeyInterpretation, PointerButtons, native_handler};
 #[cfg(not(target_os = "macos"))]
-pub(crate) use portable::{KeyInterpretation, PointerButtons, native_handler};
+pub(crate) use uninterpreted::{
+    KeyInterpretation, PointerButtons, native_handler, standard_edit_command, text_input_allowed,
+};
 
 // Shortcut handling and additive-selection gestures should follow the
 // platform's primary command key instead of sprinkling ad hoc
@@ -59,24 +56,8 @@ pub(crate) use macos::context_menu_requested;
 pub(crate) use windows::context_menu_requested;
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn edit_shortcut(key: Key<&str>, modifiers: ModifiersState) -> Option<EditCommand> {
-    editing::shortcut(key, modifiers, command_modifier_active(modifiers))
-}
-
-#[cfg(not(target_os = "macos"))]
 pub(crate) use editing::named as named_edit_command;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{
     edit_shortcut, named_edit_command, standard_edit_command, text_input_allowed,
 };
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn standard_edit_command(_selector: &str) -> Option<EditCommand> {
-    None
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn text_input_allowed(_modifiers: ModifiersState) -> bool {
-    // Preserve existing event-text admission, including Windows/Linux AltGr.
-    true
-}

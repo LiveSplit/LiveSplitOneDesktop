@@ -20,6 +20,9 @@ use std::slice::{Iter, IterMut};
 #[cfg(test)]
 mod tests;
 
+#[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
+mod native_observations;
+
 /// The sole owner of live popup entries and their staged close decisions.
 ///
 /// Native code may update an entry through a slice iterator, but cannot remove it
@@ -213,25 +216,12 @@ impl<P: ClosingPopup, U> Drop for PopupHierarchy<P, U> {
 
 #[cfg(test)]
 impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
-    // Only the Windows/Linux desktop fixtures inspect indexed native entries.
-    // Keep this observation out of targets without those fixtures.
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    pub(crate) fn entries(&self) -> &[P] {
-        &self.entries
-    }
-
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
     }
 
     pub(crate) fn pending_focus_is_empty(&self) -> bool {
         self.pending_focus.is_empty()
-    }
-
-    // Native focus traces are currently implemented only for these platforms.
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    pub(crate) fn pending_focus(&self) -> impl Iterator<Item = &(P::Id, U)> {
-        self.pending_focus.iter()
     }
 }
 

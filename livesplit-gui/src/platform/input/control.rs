@@ -3,7 +3,10 @@
 //! This module owns no input events or widget state. Callers supply modifier state;
 //! other modifiers do not change whether the primary command modifier is active.
 
-use crate::platform::input::DialogKeyAction;
+use crate::{
+    platform::input::{DialogKeyAction, editing},
+    text_input::EditCommand,
+};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 /// The ordinary page extent for callers explicitly requesting caret movement.
@@ -29,6 +32,10 @@ pub fn dialog_key_action(
 /// Report Control, independently of Meta, Shift and Alt.
 pub fn command_modifier_active(modifiers: ModifiersState) -> bool {
     modifiers.control_key()
+}
+
+pub(crate) fn edit_shortcut(key: Key<&str>, modifiers: ModifiersState) -> Option<EditCommand> {
+    editing::shortcut(key, modifiers, command_modifier_active(modifiers))
 }
 
 pub(crate) fn context_menu_shortcut(key: Key<&str>, modifiers: ModifiersState) -> bool {

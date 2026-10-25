@@ -303,11 +303,11 @@ fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {
         })
     );
     assert_eq!(
-        editing::shortcut(Key::Character("y"), ModifiersState::CONTROL, true),
+        control::edit_shortcut(Key::Character("y"), ModifiersState::CONTROL),
         Some(EditCommand::Redo)
     );
     assert_eq!(
-        editing::shortcut(Key::Character("y"), ModifiersState::empty(), false),
+        control::edit_shortcut(Key::Character("y"), ModifiersState::empty()),
         None
     );
 }
