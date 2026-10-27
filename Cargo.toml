@@ -10,7 +10,7 @@ resolver = "3"
 # updated only through a separate, reviewed `cargo update -p livesplit-core`.
 # This feature branch temporarily pins our fork for explicit macOS hotkey
 # permission checks/requests until that backend change is reviewed upstream.
-livesplit-core = { git = "https://github.com/CryZe/livesplit-core", rev = "953f1c69d76308f2847109adccf38a3cb6e687f2", features = ["rendering"] }
+livesplit-core = { git = "https://github.com/CryZe/livesplit-core", rev = "4e42a30401e70ab83a2bb59087531136ce70c53f", features = ["rendering"] }
 
 [package]
 build = "build/main.rs"
