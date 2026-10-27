@@ -1,22 +1,18 @@
 //! AppKit ordinary-window chrome and native resize policy.
 //!
-//! Caller-requested borderless windows retain their edge-to-edge content but use
-//! a titled NSWindow internally, because AppKit only provides native edge resize
-//! for that style and winit cannot start a programmatic resize drag on macOS.
+//! Caller-requested borderless windows stay square and edge-to-edge. Winit's
+//! AppKit backend tracks their explicit resize gestures without a titled frame;
+//! adding that frame here would clip timer layouts to native rounded corners.
 //! Editors remain independent windows, not native children of the timer. Native
 //! view configuration runs once after attachment, on the owning UI thread.
 
 use crate::GuiResult;
 use objc2_app_kit::{NSView, NSWindowTabbingMode};
-use std::{any::Any, io};
-use winit::{
-    platform::macos::WindowAttributesMacOS,
-    window::{WindowAttributes, WindowType},
-};
+use std::io;
 
 pub(crate) use crate::platform::portable::window::{
-    WindowOwner, native_owner_window, presenter_uses_transparency, sync_modal_window_states,
-    window_surface_screen_position,
+    WindowOwner, apply_platform_window_attributes, native_owner_window,
+    presenter_uses_transparency, sync_modal_window_states, window_surface_screen_position,
 };
 
 /// Creation is hidden until presentation resources are ready. AppKit visibility
@@ -24,37 +20,6 @@ pub(crate) use crate::platform::portable::window::{
 /// request at that later boundary. Modal windows must receive input as well.
 pub(crate) fn activates_on_show(active: bool, modal: bool) -> bool {
     active || modal
-}
-
-/// Preserve normal editor chrome. A caller's borderless ordinary window gets
-/// hidden native chrome without setting `titlebar_hidden`: that flag would
-/// select a truly borderless NSWindow and lose native edge resizing again.
-pub(crate) fn apply_platform_window_attributes(
-    attributes: WindowAttributes,
-    _owner: Option<WindowOwner>,
-    _show_in_taskbar: bool,
-) -> WindowAttributes {
-    if attributes.decorations || attributes.window_type() != WindowType::Window {
-        return attributes;
-    }
-
-    let native = attributes
-        .platform
-        .as_deref()
-        .and_then(|native| (native as &dyn Any).downcast_ref::<WindowAttributesMacOS>())
-        .cloned()
-        .unwrap_or_default();
-
-    attributes
-        .with_decorations(true)
-        .with_platform_attributes(Box::new(
-            native
-                .with_titlebar_hidden(false)
-                .with_titlebar_transparent(true)
-                .with_title_hidden(true)
-                .with_titlebar_buttons_hidden(true)
-                .with_fullsize_content_view(true),
-        ))
 }
 
 /// Prevent unrelated editors from being merged into AppKit tabs. This is a
@@ -84,26 +49,16 @@ mod tests {
     }
 
     #[test]
-    fn edge_to_edge_windows_keep_resizing_and_transparency_with_native_chrome_hidden() {
+    fn borderless_timer_keeps_square_frame_resizing_and_transparency() {
         let attributes = WindowAttributes::default()
             .with_decorations(false)
             .with_transparent(true)
             .with_resizable(true);
         let actual = apply_platform_window_attributes(attributes, None, true);
-        assert!(actual.decorations);
+        assert!(!actual.decorations);
         assert!(actual.resizable);
         assert!(actual.transparent);
-        let native = (actual.platform.as_deref().unwrap() as &dyn Any)
-            .downcast_ref::<WindowAttributesMacOS>()
-            .unwrap();
-        assert_eq!(
-            native,
-            &WindowAttributesMacOS::default()
-                .with_titlebar_transparent(true)
-                .with_title_hidden(true)
-                .with_titlebar_buttons_hidden(true)
-                .with_fullsize_content_view(true),
-        );
+        assert!(actual.platform.is_none());
 
         let editor = apply_platform_window_attributes(WindowAttributes::default(), None, true);
         assert!(editor.decorations);
@@ -111,7 +66,7 @@ mod tests {
     }
 
     #[test]
-    fn hidden_chrome_preserves_other_caller_native_options() {
+    fn borderless_policy_preserves_caller_native_options() {
         let requested = WindowAttributesMacOS::default().with_has_shadow(false);
         let actual = apply_platform_window_attributes(
             WindowAttributes::default()
@@ -123,13 +78,6 @@ mod tests {
         let native = (actual.platform.as_deref().unwrap() as &dyn Any)
             .downcast_ref::<WindowAttributesMacOS>()
             .unwrap();
-        assert_eq!(
-            native,
-            &requested
-                .with_titlebar_transparent(true)
-                .with_title_hidden(true)
-                .with_titlebar_buttons_hidden(true)
-                .with_fullsize_content_view(true),
-        );
+        assert_eq!(native, &requested);
     }
 }

@@ -6,10 +6,10 @@
 //! keep application modal/creation/visibility sequencing outside this backend.
 
 use crate::platform::window_geometry::fallback_surface_screen_position;
-use winit::{dpi::PhysicalPosition, window::Window};
-
-#[cfg(not(target_os = "macos"))]
-use winit::window::WindowAttributes;
+use winit::{
+    dpi::PhysicalPosition,
+    window::{Window, WindowAttributes},
+};
 
 #[cfg(test)]
 mod tests;
@@ -36,8 +36,8 @@ pub(crate) fn activates_on_show(_active: bool, modal: bool) -> bool {
     modal
 }
 
-// AppKit reuses owner/geometry fallbacks but supplies its own creation policy.
-#[cfg(not(target_os = "macos"))]
+/// Honor caller-selected chrome, including truly borderless AppKit timer windows.
+/// Native resizing belongs to winit rather than an implicit title-bar override.
 pub(crate) fn apply_platform_window_attributes(
     attributes: WindowAttributes,
     _owner: Option<WindowOwner>,

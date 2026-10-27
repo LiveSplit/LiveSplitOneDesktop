@@ -18,9 +18,12 @@ unicode-segmentation = "1.13.3"
 # owned-window decoration / multi-monitor popup placement fixes, the X11
 # focus-event fix, owning Wayland popup ancestry through event-loop shutdown,
 # retaining Windows IME key ownership after composition finishes, and showing
-# AppKit windows without implicitly stealing keyboard focus.
+# AppKit windows without implicitly stealing keyboard focus. Borderless AppKit
+# resize gestures keep the timer square without adding a rounded native frame.
+# Validate native AppKit move requests against the live single-click press,
+# matching native background dragging without unmatched completion warnings.
 # Pin the tested integration so popup semantics cannot drift.
-winit = { git = "https://github.com/CryZe/winit", rev = "e2b33fadc29412d1738c3da15622a4ee33474129" }
+winit = { git = "https://github.com/CryZe/winit", rev = "042ce3595358c5080109ee5240f7da625eb054fb" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and

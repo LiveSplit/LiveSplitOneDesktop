@@ -5,8 +5,8 @@
 
 pub use crate::platform::capabilities::portable::offers_hardware_acceleration_setting;
 
-/// AppKit's titled window owns edge resizing before content receives a click.
-/// Never show an in-content resize cursor or invoke winit's unsupported drag.
+/// Winit's AppKit backend tracks borderless resize gestures from primary-button
+/// presses. Keep the timer's normal edge hit testing without a rounded frame.
 pub fn supports_drag_resize_window() -> bool {
-    false
+    true
 }
