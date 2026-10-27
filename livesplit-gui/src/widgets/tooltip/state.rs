@@ -146,7 +146,7 @@ impl State {
     pub(crate) fn handle_event(&mut self, event: Event<'_>) -> bool {
         let mut changed = false;
         match event {
-            Event::Focused(false) | Event::CursorLeft => {
+            Event::Focused(false) | Event::WindowFocused(false) | Event::CursorLeft => {
                 self.hovered = false;
                 self.hover_started_at = None;
                 changed |= self.close_tooltip();
@@ -209,7 +209,7 @@ impl State {
                     changed |= self.close_tooltip();
                 }
             }
-            Event::Focused(true) | Event::PopupResult(_) => {}
+            Event::Focused(true) | Event::WindowFocused(true) | Event::PopupResult(_) => {}
         }
 
         changed

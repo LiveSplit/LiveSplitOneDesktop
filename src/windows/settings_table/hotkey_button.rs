@@ -151,7 +151,9 @@ impl HotkeyButtonWidget {
 impl<Message> Widget<Message> for HotkeyButtonWidget {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            Event::Focused(false) => Update::redraw_if(self.handle.set_recording(false)),
+            Event::Focused(false) | Event::WindowFocused(false) => {
+                Update::redraw_if(self.handle.set_recording(false))
+            }
             Event::ModifiersChanged(modifiers) => {
                 self.modifiers = modifiers;
                 Update::none()

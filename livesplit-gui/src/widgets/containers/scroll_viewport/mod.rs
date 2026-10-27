@@ -395,7 +395,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     update
                 }
             }
-            Event::Focused(false) => {
+            Event::Focused(false) | Event::WindowFocused(false) => {
                 self.wheel_gesture.clear();
                 self.handle_child_event(event, false)
             }

@@ -209,6 +209,15 @@ impl TextInputController {
         self.modifiers = modifiers;
     }
 
+    /// End pointer ownership without invalidating the logical editing target.
+    /// Native window deactivation can transfer input to a text-service panel;
+    /// its eventual insertion still belongs to this field and selection.
+    pub(crate) fn cancel_pointer_gesture(&mut self) {
+        self.drag_state = None;
+        self.last_click = None;
+        self.modifiers = ModifiersState::empty();
+    }
+
     /// Update hit testing without continuing an in-progress drag or selection.
     pub fn set_pointer_position(&mut self, position: Point) {
         self.cursor_position = position;

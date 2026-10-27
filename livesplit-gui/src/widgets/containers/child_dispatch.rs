@@ -69,13 +69,11 @@ impl ChildEventRouter {
             Event::MouseInput { state, button, .. } => {
                 dispatch_mouse_input_to_children(children, event.clone(), *state, *button)
             }
-            Event::Focused(focused) => {
-                // End gestures in unfocused areas too, without introducing
-                // Focused(false) notifications into previously untouched
-                // branches. A field can intentionally retain a suggestion
-                // popup through native blur; changing that protocol would
-                // dismiss it as soon as it opens.
-                let mut update = if *focused {
+            Event::Focused(focused) | Event::WindowFocused(focused) => {
+                // End gestures throughout the tree without turning native
+                // activation into logical control blur. Text-service panels
+                // retain a field's insertion target while their window is key.
+                let cancel = if *focused {
                     Update::none()
                 } else {
                     merge_updates(children.iter_mut().map(|child| {
@@ -85,9 +83,20 @@ impl ChildEventRouter {
                         })
                     }))
                 };
-                update.needs_redraw |= dispatch_focus_to_children(children, *focused);
-                update
+                let focus = if matches!(event, Event::WindowFocused(_)) {
+                    // Broadcast activation so unfocused text fields also know
+                    // whether to paint an active ring when later focused.
+                    merge_updates(
+                        children
+                            .iter_mut()
+                            .map(|child| child.handle_event(event.clone())),
+                    )
+                } else {
+                    Update::redraw_if(dispatch_focus_to_children(children, *focused))
+                };
+                merge_updates([cancel, focus])
             }
+
             _ => merge_updates(
                 children
                     .iter_mut()

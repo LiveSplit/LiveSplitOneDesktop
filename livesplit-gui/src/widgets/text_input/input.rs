@@ -52,6 +52,19 @@ impl<T: TextInputChrome> TextInput<T> {
 
                 Update::redraw_if(changed)
             }
+            Event::WindowFocused(focused) => {
+                let was_active = self.window_active;
+                self.window_active = focused;
+                self.controller.cancel_pointer_gesture();
+                self.preserve_selection_on_next_blur = false;
+
+                // A native text-service panel can become key while this field
+                // remains its insertion client. Keep selection, preedit and the
+                // editing lease; explicit Focused(false) still blurs the field.
+                let has_focus = self.controller.focused_field().is_some();
+                let popup_changed = !focused && has_focus && self.close_suggestion_menu();
+                Update::redraw_if(popup_changed || (has_focus && was_active != focused))
+            }
             Event::ModifiersChanged(modifiers) => {
                 self.controller.handle_modifiers_changed(modifiers);
                 Update::none()

@@ -384,7 +384,7 @@ impl<A: Application> Runner<A> {
                 if content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
-                    Event::Focused(focused),
+                    Event::WindowFocused(focused),
                 ) {
                     self.request_window_redraw(key);
                 }

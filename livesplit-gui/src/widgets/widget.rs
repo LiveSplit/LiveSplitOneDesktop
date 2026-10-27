@@ -24,7 +24,12 @@ use winit::{
 pub enum Event<'a> {
     /// A result for its source, delivered independently of current keyboard focus.
     PopupResult(&'a crate::PopupResult),
+    /// Logical control focus, including explicit traversal and sibling blur.
     Focused(bool),
+    /// Native window activation. Losing the key window need not end its logical
+    /// text focus: AppKit text services can insert while their panel is key.
+    /// Containers preserve this distinction when forwarding to their children.
+    WindowFocused(bool),
     ModifiersChanged(ModifiersState),
     CursorMoved {
         position: Point,

@@ -173,7 +173,9 @@ impl<Message> Widget<Message> for ColorPicker {
 
                 Update::redraw_if(changed)
             }
-            Event::Focused(focused) => {
+            // Activation must not grant keyboard focus to an untouched control.
+            Event::WindowFocused(true) => Update::none(),
+            Event::Focused(focused) | Event::WindowFocused(focused) => {
                 let changed =
                     self.focused != focused || (!focused && (self.focus_visible || self.pressed));
                 self.focused = focused;

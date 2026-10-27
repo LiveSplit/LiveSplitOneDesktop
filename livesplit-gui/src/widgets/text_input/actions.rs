@@ -154,7 +154,7 @@ impl<T: TextInputChrome> TextInput<T> {
             .as_mut()
             .expect("configured inline help remains present");
         match event {
-            Event::Focused(false) => state.cancel(),
+            Event::Focused(false) | Event::WindowFocused(false) => state.cancel(),
             Event::MouseInput { .. }
             | Event::KeyboardInput(_)
             | Event::Edit { .. }

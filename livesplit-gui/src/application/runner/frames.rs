@@ -85,6 +85,7 @@ impl<A: Application> Runner<A> {
         };
 
         let pointer_position = window.current_cursor_position;
+        let active = self.focused_window == Some(window.id());
         let requested_size = window.render(|canvas, width, height, caret_visible| {
             content_dispatch::render(
                 app,
@@ -94,7 +95,7 @@ impl<A: Application> Runner<A> {
                 width,
                 height,
                 RenderState {
-                    caret_visible,
+                    caret_visible: active && caret_visible,
                     pointer_position,
                 },
             )

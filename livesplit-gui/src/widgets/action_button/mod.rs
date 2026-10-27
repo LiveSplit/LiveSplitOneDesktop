@@ -179,7 +179,9 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
             .tooltip
             .set_text((self.tooltip_text)(self.button.data()));
 
-        if matches!(event, Event::Focused(false)) || !self.button.is_enabled() {
+        if matches!(event, Event::Focused(false) | Event::WindowFocused(false))
+            || !self.button.is_enabled()
+        {
             update.needs_redraw |= self.cancel_pending();
         }
 

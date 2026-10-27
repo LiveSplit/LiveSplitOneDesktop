@@ -122,7 +122,7 @@ impl MenuTarget {
         let mut activation = None;
 
         match event {
-            Event::Focused(false) => changed = self.clear_focus(),
+            Event::Focused(false) | Event::WindowFocused(false) => changed = self.clear_focus(),
             Event::MouseInput {
                 state: ElementState::Pressed,
                 button,

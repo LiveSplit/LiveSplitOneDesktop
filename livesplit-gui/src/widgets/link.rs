@@ -114,7 +114,7 @@ where
 {
     fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
         match event {
-            Event::Focused(focused) => {
+            Event::Focused(focused) | Event::WindowFocused(focused) => {
                 if !self.enabled {
                     return Update::redraw_if(self.sync_disabled_state());
                 }

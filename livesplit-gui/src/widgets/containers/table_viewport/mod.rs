@@ -269,7 +269,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             }
             Event::Edit { .. } | Event::ContextMenu { .. } => self.handle_focused_event(event),
             _ => {
-                if matches!(event, Event::Focused(false)) {
+                if matches!(event, Event::Focused(false) | Event::WindowFocused(false)) {
                     self.wheel_gesture.clear();
                 }
 

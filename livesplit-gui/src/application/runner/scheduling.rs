@@ -17,15 +17,14 @@ use winit::event_loop::ActiveEventLoop;
 impl<A: Application> Runner<A> {
     fn next_window_deadline(&self, key: WindowKey, now: Instant) -> Option<Instant> {
         let request = content_dispatch::frame_request(&self.app, key);
+        let window = self.windows.get(&key)?;
         FrameClock::window_deadline(
             request,
-            self.windows
-                .get(&key)
-                .and_then(|window| window.animation_deadline(request.animation, now)),
-            if content_dispatch::ime_allowed(&self.app, key) {
-                self.windows
-                    .get(&key)
-                    .and_then(|window| window.next_caret_toggle_at(now))
+            window.animation_deadline(request.animation, now),
+            if self.focused_window == Some(window.id())
+                && content_dispatch::ime_allowed(&self.app, key)
+            {
+                window.next_caret_toggle_at(now)
             } else {
                 None
             },
@@ -142,7 +141,9 @@ impl<A: Application> Runner<A> {
 
     fn request_due_caret_redraws(&self, now: Instant) {
         for (&key, window) in self.windows.iter() {
-            if !content_dispatch::ime_allowed(&self.app, key) {
+            if self.focused_window != Some(window.id())
+                || !content_dispatch::ime_allowed(&self.app, key)
+            {
                 continue;
             }
 

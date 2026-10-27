@@ -31,6 +31,8 @@ use winit::dpi::PhysicalPosition;
 mod actions;
 mod chrome;
 mod context_menu;
+#[cfg(test)]
+mod focus_tests;
 mod input;
 #[cfg(test)]
 mod page_tests;
@@ -101,6 +103,9 @@ pub struct TextInput<T> {
     suggestion_popup_visible: bool,
     dismissed_inline_suggestion: Option<DismissedInlineSuggestion>,
     preserve_selection_on_next_blur: bool,
+    // Native activation controls focus painting; logical field focus can survive
+    // deactivation while an AppKit text-service panel delivers an insertion.
+    window_active: bool,
     // Ordinary inputs do not need to carry two compiled icons and button state.
     secret_visibility: Option<Box<SecretVisibilityToggle>>,
     // Context/suggestion menus share this weak originating producer.
@@ -166,6 +171,7 @@ where
             suggestion_popup_visible: false,
             dismissed_inline_suggestion: None,
             preserve_selection_on_next_blur: false,
+            window_active: true,
             secret_visibility: None,
             popups: popups.clone(),
             inline_actions: None,

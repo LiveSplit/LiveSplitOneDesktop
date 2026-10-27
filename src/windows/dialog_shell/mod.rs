@@ -152,11 +152,13 @@ impl<C: DialogContent> DialogWindow<C> {
     ) -> Update<C::Command> {
         match &event {
             Event::ModifiersChanged(modifiers) => self.modifiers = *modifiers,
-            Event::Focused(false) => self.modifiers = ModifiersState::empty(),
+            Event::Focused(false) | Event::WindowFocused(false) => {
+                self.modifiers = ModifiersState::empty()
+            }
             _ => {}
         }
 
-        if matches!(&event, Event::Focused(true))
+        if matches!(&event, Event::Focused(true) | Event::WindowFocused(true))
             && let Some(focus) = self.initial_focus.take()
         {
             let changed = match focus {

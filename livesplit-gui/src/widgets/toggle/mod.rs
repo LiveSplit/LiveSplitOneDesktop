@@ -230,7 +230,7 @@ where
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            Event::Focused(focused) => {
+            Event::Focused(focused) | Event::WindowFocused(focused) => {
                 if !focused {
                     let changed = self.focused || self.focus_visible || self.pressed;
                     self.focused = false;

@@ -157,7 +157,9 @@ impl SegmentedControl {
 impl<Message> Widget<Message> for SegmentedControl {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
-            Event::Focused(focused) => {
+            // Activation must not grant keyboard focus to an untouched control.
+            Event::WindowFocused(true) => Update::none(),
+            Event::Focused(focused) | Event::WindowFocused(focused) => {
                 let changed = self.focused != focused || (!focused && self.focus_visible);
                 self.focused = focused;
 

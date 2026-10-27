@@ -190,7 +190,7 @@ impl<Message> CollapsibleSection<Message> {
 impl<Message> Widget<Message> for CollapsibleSection<Message> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event.clone() {
-            Event::Focused(focused) => {
+            Event::Focused(focused) | Event::WindowFocused(focused) => {
                 let button_changed = if focused {
                     false
                 } else {

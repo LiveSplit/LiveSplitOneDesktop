@@ -780,6 +780,7 @@ impl WindowWidget for SplitsEditorWindow {
                 | Event::Edit { .. }
                 | Event::Ime(_)
                 | Event::Focused(_)
+                | Event::WindowFocused(_)
         );
 
         if matches!(

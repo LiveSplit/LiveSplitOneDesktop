@@ -325,7 +325,7 @@ where
         let enabled = self.is_enabled();
 
         match event {
-            Event::Focused(focused) => {
+            Event::Focused(focused) | Event::WindowFocused(focused) => {
                 if !enabled {
                     let changed =
                         self.focused || self.focus_visible || self.pressed || self.hovered;

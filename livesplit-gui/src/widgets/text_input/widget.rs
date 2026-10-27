@@ -343,7 +343,7 @@ where
                         0.0
                     },
                     outer_rect: self.rect,
-                    focused: self.controller.focused_field().is_some(),
+                    focused: self.window_active && self.controller.focused_field().is_some(),
                     caret_visible,
                 },
             )

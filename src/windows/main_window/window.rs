@@ -177,7 +177,7 @@ impl WindowWidget for MainWindow {
         }
 
         match event {
-            Event::Focused(focused) => {
+            Event::Focused(focused) | Event::WindowFocused(focused) => {
                 if !focused {
                     self.split_scroll.clear();
                 }

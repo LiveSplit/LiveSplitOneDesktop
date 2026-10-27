@@ -16,6 +16,21 @@ use winit::{
 };
 
 #[test]
+fn native_activation_does_not_grant_focus_to_an_untouched_dropdown() {
+    let queue = popup_runtime::PopupCommandQueue::new();
+    let mut widget = Dropdown::new_with_style(
+        DropdownHandle::new(["fixture"], None),
+        "",
+        Appearance::Dark.dropdown_style(),
+        &queue.producer(),
+    );
+    for active in [false, true, false, true] {
+        Widget::<()>::handle_event(&mut widget, Event::WindowFocused(active));
+        assert!(!Widget::<()>::has_focus(&widget));
+    }
+}
+
+#[test]
 fn popup_result_updates_only_its_opener_without_follow_up_input() {
     let queue = popup_runtime::PopupCommandQueue::new();
     let model = DropdownHandle::new(["first", "second"], Some(0));

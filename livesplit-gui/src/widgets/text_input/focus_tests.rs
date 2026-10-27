@@ -1,0 +1,187 @@
+//! Native activation versus logical text focus through real widget containers.
+//!
+//! These clipboard-free tests own their fields and event sequences. They exercise
+//! text-service commits and popup results without native windows or a display.
+
+use crate::{
+    PopupCommandQueue, PopupResult, PopupValue,
+    text_input::{
+        TextInput as Model, TextInputContextMenuAction, TextInputStyle,
+        controller_without_clipboard,
+    },
+    theme::{Appearance, FONT_SIZE_TEXT_BOX},
+    widgets::{
+        Column, Event, Row, Widget,
+        text_input::{
+            TextInput, TextInputChrome, TextInputHandle, secret_visibility::SecretVisibilityToggle,
+        },
+    },
+};
+use winit::{
+    event::{ElementState, Ime, KeyEvent},
+    keyboard::{Key, KeyCode, KeyLocation, ModifiersState, PhysicalKey},
+};
+
+struct Chrome;
+
+impl TextInputChrome for Chrome {
+    fn label(&self) -> &str {
+        ""
+    }
+
+    fn placeholder(&self) -> &str {
+        ""
+    }
+
+    fn secret_visibility_label(&self, _visible: bool) -> Option<&str> {
+        Some("fixture")
+    }
+
+    fn style(&self, _: &Model) -> TextInputStyle {
+        Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX)
+    }
+}
+
+fn letter() -> KeyEvent {
+    KeyEvent {
+        physical_key: PhysicalKey::Code(KeyCode::KeyX),
+        logical_key: Key::Character("x".into()),
+        text: Some("x".into()),
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: Some("x".into()),
+        key_without_modifiers: Key::Character("x".into()),
+    }
+}
+
+#[test]
+fn palette_commit_retains_target_selection_and_subsequent_typing_through_containers() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "é old 中".into(), false);
+    let sibling = TextInputHandle::new(Chrome, "untouched".into(), false);
+    let input = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    let other = TextInput::with_controller(
+        sibling.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    let mut root: Column<()> = Column::new().push(Row::new().push(input)).push(other);
+    assert!(root.focus_first());
+    model.with_field_mut(|field| {
+        field.input.set_selection(3, 6);
+        field.input.set_preedit("한".into(), Some((3, 3)));
+    });
+    let target = root.editing().unwrap().target;
+    root.handle_event(Event::ModifiersChanged(ModifiersState::META));
+
+    root.handle_event(Event::WindowFocused(false));
+    assert!(root.ime_allowed());
+    assert!(target.matches(&root.editing().unwrap().target));
+    model.with_field_mut(|field| {
+        assert_eq!(field.input.selection_range(), 3..6);
+        assert!(field.input.has_active_preedit());
+    });
+
+    root.handle_event(Event::Ime(Ime::Enabled));
+    root.handle_event(Event::Ime(Ime::Preedit(String::new(), None)));
+    root.handle_event(Event::Ime(Ime::Commit("😀".into())));
+    assert_eq!(model.text(), "é 😀 中");
+    assert_eq!(sibling.text(), "untouched");
+
+    root.handle_event(Event::WindowFocused(true));
+    assert!(target.matches(&root.editing().unwrap().target));
+    root.handle_event(Event::KeyboardInput(&letter()));
+    assert_eq!(model.text(), "é 😀x 中");
+
+    root.handle_event(Event::Focused(false));
+    assert!(!root.ime_allowed());
+    assert!(!target.is_live());
+    root.handle_event(Event::Ime(Ime::Commit("discarded".into())));
+    assert_eq!(model.text(), "é 😀x 中");
+}
+
+#[test]
+fn context_menu_handoff_preserves_selection_and_explicit_blur_still_ends_focus() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "é old 中".into(), false);
+    let mut input = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    assert!(Widget::<()>::focus_first(&mut input));
+    model.with_field_mut(|field| field.input.set_selection(3, 6));
+    let target = Widget::<()>::editing(&input).unwrap().target;
+    input.preserve_selection_on_next_blur = true;
+
+    Widget::<()>::handle_event(&mut input, Event::WindowFocused(false));
+    assert!(!input.window_active);
+    assert!(Widget::<()>::ime_allowed(&input));
+    assert!(target.is_live());
+    model.with_field_mut(|field| assert_eq!(field.input.selection_range(), 3..6));
+
+    let result = PopupResult::new(
+        input.context_menu_source_id.clone(),
+        PopupValue::TextInput(TextInputContextMenuAction::Delete),
+    );
+    Widget::<()>::handle_event(&mut input, Event::PopupResult(&result));
+    assert_eq!(model.text(), "é  中");
+    Widget::<()>::handle_event(&mut input, Event::WindowFocused(true));
+    assert!(input.window_active);
+    assert!(target.is_live());
+
+    // A canceled second menu retains the current selection too. Its native
+    // handoff must not leave a stale request to preserve a later explicit blur.
+    model.with_field_mut(|field| field.input.set_selection(0, 2));
+    input.preserve_selection_on_next_blur = true;
+    Widget::<()>::handle_event(&mut input, Event::WindowFocused(false));
+    Widget::<()>::handle_event(&mut input, Event::WindowFocused(true));
+    model.with_field_mut(|field| assert_eq!(field.input.selection_range(), 0..2));
+    Widget::<()>::handle_event(&mut input, Event::Focused(false));
+    assert!(!target.is_live());
+    assert!(!Widget::<()>::has_focus(&input));
+    model.with_field_mut(|field| assert!(!field.input.has_selection()));
+}
+
+#[test]
+fn activation_does_not_focus_an_untouched_text_field() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, String::new(), false);
+    let mut input =
+        TextInput::with_controller(model, &queue.producer(), controller_without_clipboard());
+    for active in [false, true, false, true] {
+        Widget::<()>::handle_event(&mut input, Event::WindowFocused(active));
+        assert!(!Widget::<()>::has_focus(&input));
+        assert!(!Widget::<()>::ime_allowed(&input));
+        assert_eq!(input.window_active, active);
+    }
+}
+
+#[test]
+fn deactivation_cancels_secret_button_release_without_blurring_the_text() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "é🔒中".into(), false);
+    model.with_field_mut(|field| field.input.set_secret(true));
+    let mut input = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    assert!(Widget::<()>::focus_first(&mut input));
+    let mut toggle = SecretVisibilityToggle::new().unwrap();
+    toggle.pointer_pressed = true;
+    input.secret_visibility = Some(Box::new(toggle));
+
+    Widget::<()>::handle_event(&mut input, Event::WindowFocused(false));
+    assert!(!input.secret_visibility.as_ref().unwrap().pointer_pressed);
+    assert!(Widget::<()>::ime_allowed(&input));
+    model.with_field_mut(|field| {
+        assert!(!field.input.is_secret_visible());
+        assert!(field.input.has_selection());
+    });
+}
