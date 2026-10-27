@@ -22,8 +22,10 @@ unicode-segmentation = "1.13.3"
 # resize gestures keep the timer square without adding a rounded native frame.
 # Validate native AppKit move requests against the live single-click press,
 # matching native background dragging without unmatched completion warnings.
-# Pin the tested integration so popup semantics cannot drift.
-winit = { git = "https://github.com/CryZe/winit", rev = "042ce3595358c5080109ee5240f7da625eb054fb" }
+# Accept native AppKit text insertions outside key interpretation so the character
+# palette can commit without preedit and leave the next ordinary key available.
+# Pin the tested integration so popup and text-input semantics cannot drift.
+winit = { git = "https://github.com/CryZe/winit", rev = "40dcbe50426c579c152ba0445d15de7cd982bf28" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and
