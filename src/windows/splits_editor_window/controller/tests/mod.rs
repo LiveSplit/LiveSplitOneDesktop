@@ -45,6 +45,7 @@ mod action_appearance_tests;
 mod action_layout_tests;
 mod auto_splitter_appearance_tests;
 mod chrome_focus_tests;
+mod draft_commit_tests;
 mod input_style;
 mod language_tests;
 mod metadata_appearance_tests;

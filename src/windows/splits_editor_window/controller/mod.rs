@@ -358,9 +358,12 @@ impl SplitsEditorWindow {
     }
 
     fn handle_action(&mut self, action: SplitsEditorCommand) -> Update<SplitsEditorWindowCommand> {
-        // Blur may have queued a draft immediately before an action. Commit it
-        // while its canonical row still exists, before selection or movement.
-        self.segments_edit().commit_segment_drafts();
+        // Accessibility can edit an unfocused field and activate an action
+        // without a pointer event or blur. Gather every visible draft at this
+        // command boundary before committing or changing canonical row owners.
+        let mut segments = self.segments_edit();
+        segments.queue_segment_drafts();
+        segments.commit_segment_drafts();
 
         match action {
             SplitsEditorCommand::Segments(command) => self.handle_segments_command(command),
