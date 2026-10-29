@@ -4,13 +4,13 @@ exclude = ["vendor/winit"]
 resolver = "3"
 
 [workspace.dependencies]
-# Keep the app and GUI on the same core revision so an update cannot leave the
-# GUI using fonts or rendering APIs from an older, machine-specific checkout.
-# Normally this tracks upstream `master` (maintainer decision), with Cargo.lock
-# updated only through a separate, reviewed `cargo update -p livesplit-core`.
-# This feature branch temporarily pins our fork for explicit macOS hotkey
-# permission checks/requests until that backend change is reviewed upstream.
-livesplit-core = { git = "https://github.com/CryZe/livesplit-core", rev = "4e42a30401e70ab83a2bb59087531136ce70c53f", features = ["rendering"] }
+# Keep the app and GUI on one Core revision so font and rendering APIs cannot
+# drift between dependencies. Normally this follows upstream master, with the
+# lockfile updated through a separate reviewed cargo update -p livesplit-core.
+# This exact fork pin retains explicit macOS hotkey permission checks on the
+# current upstream base. Return to upstream once that permission API is merged:
+# https://github.com/LiveSplit/livesplit-core/pull/969
+livesplit-core = { git = "https://github.com/CryZe/livesplit-core", rev = "6cd2311d6eea6bf812ba3585ac9f18a095165f2c", features = ["rendering"] }
 
 [package]
 build = "build/main.rs"
