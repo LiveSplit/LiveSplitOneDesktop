@@ -5,12 +5,99 @@
 
 use crate::{
     platform::input::{self, DialogKeyAction, control, editing, linux, macos, windows},
-    text_input::{EditCommand, Movement},
+    text_input::{EditCommand, Movement, TextInputField, controller_without_clipboard},
 };
 use winit::{
-    event::{ElementState, MouseButton},
-    keyboard::{Key, ModifiersState, NamedKey},
+    event::{ElementState, Ime, KeyEvent, MouseButton, WindowEvent},
+    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
 };
+
+fn character_event(text: &str, state: ElementState, repeat: bool, synthetic: bool) -> WindowEvent {
+    let logical_key = Key::Character(text.into());
+    let text = (state == ElementState::Pressed).then(|| text.into());
+
+    WindowEvent::KeyboardInput {
+        device_id: None,
+        event: KeyEvent {
+            physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+            key_without_modifiers: logical_key.clone(),
+            logical_key,
+            text: text.clone(),
+            text_with_all_modifiers: text,
+            location: KeyLocation::Standard,
+            state,
+            repeat,
+        },
+        is_synthetic: synthetic,
+    }
+}
+
+#[test]
+fn popup_focus_return_inserts_each_character_once_and_preserves_real_repeats() {
+    for text in ["t", "r", " ", "é", "👩‍💻"] {
+        let mut controller = controller_without_clipboard();
+        let mut fields = [TextInputField::new((), "query".into(), false)];
+        fields[0].input.set_caret("query".len(), false);
+
+        // The real press is returned by the popup. Windows/X11 can then report
+        // release/press reconciliation while focus moves back to the owner,
+        // before the user's actual repeat or release arrives.
+        for event in [
+            character_event(text, ElementState::Pressed, false, false),
+            character_event(text, ElementState::Released, false, true),
+            character_event(text, ElementState::Pressed, false, true),
+            character_event(text, ElementState::Pressed, true, false),
+            character_event(text, ElementState::Released, false, false),
+        ] {
+            if let Some(WindowEvent::KeyboardInput { event, .. }) = input::for_dispatch(event) {
+                controller.handle_keyboard_input(&mut fields, &[], &event);
+            }
+        }
+
+        assert_eq!(fields[0].input.text(), format!("query{text}{text}"));
+    }
+}
+
+#[test]
+fn focus_keys_never_reach_popup_navigation_or_shortcuts_but_native_events_survive() {
+    for key in [
+        NamedKey::ArrowDown,
+        NamedKey::Enter,
+        NamedKey::Tab,
+        NamedKey::Backspace,
+    ] {
+        for state in [ElementState::Pressed, ElementState::Released] {
+            let mut native = character_event("", state, false, false);
+
+            if let WindowEvent::KeyboardInput { event, .. } = &mut native {
+                event.logical_key = Key::Named(key);
+                event.key_without_modifiers = Key::Named(key);
+                event.text = None;
+                event.text_with_all_modifiers = None;
+            }
+
+            let mut synthetic = native.clone();
+
+            if let WindowEvent::KeyboardInput { is_synthetic, .. } = &mut synthetic {
+                *is_synthetic = true;
+            }
+
+            assert!(input::for_dispatch(synthetic).is_none());
+            assert_eq!(input::for_dispatch(native.clone()), Some(native));
+        }
+    }
+
+    // Focus notifications, modifier changes and IME text have their own
+    // semantics; admission must preserve those instead of filtering by timing.
+    for event in [
+        WindowEvent::Focused(false),
+        WindowEvent::Focused(true),
+        WindowEvent::ModifiersChanged(ModifiersState::CONTROL.into()),
+        WindowEvent::Ime(Ime::Commit("文字".into())),
+    ] {
+        assert_eq!(input::for_dispatch(event.clone()), Some(event));
+    }
+}
 
 #[test]
 fn macos_control_click_uses_the_secondary_button_and_preserves_other_buttons() {

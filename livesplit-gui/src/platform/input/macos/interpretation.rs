@@ -28,16 +28,17 @@ impl KeyInterpretation {
         }
     }
 
-    /// Claim only the real pressed companion, leaving releases and synthetic
-    /// focus-repair events alone. Winit's view.rs key_down always emits this press
-    /// after do_command_by_selector sets forward_key_to_app; an IME-consumed key
+    /// Claim only the pressed companion; the runner filters synthetic focus
+    /// events before interpretation, and releases leave the queue intact. Winit's
+    /// view.rs key_down always emits this press after do_command_by_selector sets
+    /// forward_key_to_app; an IME-consumed key
     /// never produces that selector callback. No timer or timestamp is needed.
     /// https://github.com/CryZe/winit/blob/82625ad06cef7be85a886ecb2d3a8b08178b9267/winit-appkit/src/view.rs#L420-L516
     ///
     /// The caller must drain commands before beginning another press. Applying a
     /// command may remove the native window, which drops any remaining commands.
-    pub(crate) fn begin_key(&mut self, event: &KeyEvent, synthetic: bool) -> bool {
-        if synthetic || event.state != ElementState::Pressed {
+    pub(crate) fn begin_key(&mut self, event: &KeyEvent) -> bool {
+        if event.state != ElementState::Pressed {
             return false;
         }
 
@@ -84,7 +85,7 @@ mod tests {
             native.record("deleteBackward:");
             let event = key(ElementState::Pressed, repeat);
 
-            if native.begin_key(&event, false) {
+            if native.begin_key(&event) {
                 while let Some(command) = native.pop_command() {
                     controller.apply_edit_command(&mut fields, &[], command);
                 }
@@ -92,32 +93,31 @@ mod tests {
                 controller.handle_keyboard_input(&mut fields, &[], &event);
             }
 
-            assert!(!native.begin_key(&key(ElementState::Released, false), false));
+            assert!(!native.begin_key(&key(ElementState::Released, false)));
         }
 
         assert_eq!(fields[0].input.text(), "ab");
-        assert!(!native.begin_key(&key(ElementState::Pressed, false), false));
+        assert!(!native.begin_key(&key(ElementState::Pressed, false)));
     }
 
     #[test]
     fn native_noop_owns_raw_input_without_replaying_its_default_binding() {
         let mut native = KeyInterpretation::default();
         native.record("noop:");
-        assert!(native.begin_key(&key(ElementState::Pressed, false), false));
+        assert!(native.begin_key(&key(ElementState::Pressed, false)));
         assert_eq!(native.pop_command(), None);
     }
 
     #[test]
-    fn ordered_selectors_survive_releases_and_synthetic_focus_keys() {
+    fn ordered_selectors_survive_releases_and_unrelated_windows() {
         let mut native = KeyInterpretation::default();
         let mut unrelated = KeyInterpretation::default();
         native.record("selectAll:");
         native.record("deleteBackward:");
         let pressed = key(ElementState::Pressed, false);
-        assert!(!unrelated.begin_key(&pressed, false));
-        assert!(!native.begin_key(&key(ElementState::Released, false), false));
-        assert!(!native.begin_key(&pressed, true));
-        assert!(native.begin_key(&pressed, false));
+        assert!(!unrelated.begin_key(&pressed));
+        assert!(!native.begin_key(&key(ElementState::Released, false)));
+        assert!(native.begin_key(&pressed));
         assert_eq!(native.pop_command(), Some(EditCommand::SelectAll));
         assert_eq!(
             native.pop_command(),

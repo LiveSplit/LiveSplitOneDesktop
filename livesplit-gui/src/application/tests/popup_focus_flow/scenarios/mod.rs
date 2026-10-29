@@ -167,11 +167,12 @@ fn route(
 }
 
 fn keyboard(key: Key) -> WindowEvent {
-    // Public pinned-winit fields describe local runner input. No OS injection,
-    // fabricated scancode/native handle or physical keyboard delivery is involved.
+    // These local events stand in for real user presses, not winit's synthetic
+    // focus reconciliation (which the runner discards before routing). No OS
+    // injection, fabricated scancode or physical keyboard delivery is involved.
     WindowEvent::KeyboardInput {
         device_id: None,
-        is_synthetic: true,
+        is_synthetic: false,
         event: KeyEvent {
             physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
             key_without_modifiers: key.clone(),

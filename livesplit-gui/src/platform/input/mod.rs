@@ -1,8 +1,33 @@
-//! Command, context-menu and dialog bindings selected independently of widgets.
+//! Native input admission and command, context-menu and dialog bindings.
 //!
 //! Callers supply winit modifier state; widgets retain shortcut/selection routing.
 //! Backends retain per-window native interpretation state; widgets and the runner
 //! own editing and focus. No process-wide input state or native window is retained.
+
+use winit::event::WindowEvent;
+
+/// Admit native events before popup handoff, shortcuts or text interpretation.
+/// Other window events retain their ordering and payload unchanged.
+pub(crate) fn for_dispatch(event: WindowEvent) -> Option<WindowEvent> {
+    // Winit synthesizes presses/releases for held keys on focus changes on
+    // Windows and X11. These reconcile physical key state, not user actions:
+    // closing a suggestion popup while a letter is held would otherwise insert
+    // it again in the owner. Filter before routing so synthetic Down/Enter/Tab
+    // cannot reopen a popup, activate a control or traverse focus either.
+    // Modifier state continues through the separate ModifiersChanged event.
+    // https://rust-windowing.github.io/winit/winit/event/enum.WindowEvent.html#variant.KeyboardInput
+    if matches!(
+        event,
+        WindowEvent::KeyboardInput {
+            is_synthetic: true,
+            ..
+        }
+    ) {
+        return None;
+    }
+
+    Some(event)
+}
 
 #[cfg(any(not(target_os = "macos"), test))]
 mod control;

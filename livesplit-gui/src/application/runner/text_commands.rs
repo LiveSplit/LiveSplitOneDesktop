@@ -129,11 +129,10 @@ impl<A: Application> Runner<A> {
         event_loop: &dyn ActiveEventLoop,
         source: WindowId,
         event: &KeyEvent,
-        synthetic: bool,
     ) -> GuiResult<bool> {
         if !self
             .key_interpretation(source)
-            .is_some_and(|input| input.begin_key(event, synthetic))
+            .is_some_and(|input| input.begin_key(event))
         {
             return Ok(false);
         }

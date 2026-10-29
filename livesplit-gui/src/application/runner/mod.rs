@@ -223,6 +223,10 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        let Some(event) = input::for_dispatch(event) else {
+            return;
+        };
+
         if let WindowEvent::Focused(focused) = &event {
             if *focused {
                 self.focused_window = Some(window_id);
@@ -231,13 +235,8 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             }
         }
 
-        if let WindowEvent::KeyboardInput {
-            event,
-            is_synthetic,
-            ..
-        } = &event
-        {
-            match self.dispatch_interpreted_key(event_loop, window_id, event, *is_synthetic) {
+        if let WindowEvent::KeyboardInput { event, .. } = &event {
+            match self.dispatch_interpreted_key(event_loop, window_id, event) {
                 Ok(true) => return,
                 Ok(false) => {}
                 Err(error) => {

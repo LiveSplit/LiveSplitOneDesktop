@@ -37,7 +37,7 @@ pub(crate) struct KeyInterpretation {
 impl KeyInterpretation {
     pub(crate) fn record(&mut self, _selector: &str) {}
 
-    pub(crate) fn begin_key(&mut self, _event: &KeyEvent, _synthetic: bool) -> bool {
+    pub(crate) fn begin_key(&mut self, _event: &KeyEvent) -> bool {
         false
     }
 
