@@ -49,6 +49,8 @@ pub const FONT_SIZE_BODY: f32 = 14.0;
 pub const FONT_SIZE_CONTROL: f32 = 15.0;
 pub const FONT_SIZE_MENU: f32 = 16.0;
 pub const FONT_SIZE_TEXT_BOX: f32 = 18.0;
+/// Logical-pixel size for section headings within a window.
+pub const FONT_SIZE_HEADING: f32 = 22.0;
 pub const FONT_SIZE_WINDOW_TITLE: f32 = 24.0;
 
 pub const COMPACT_CONTROL_RADIUS: f32 = 5.0;
@@ -161,8 +163,8 @@ static DARK_PALETTE: ThemePalette = ThemePalette {
     selected_text: rgb(255, 255, 255),
     muted_text: argb(178, 238, 238, 238),
     // Matches the LiveSplit One web accent for interactive links.
-    link_text: rgb(50, 114, 241),
-    link_hover_text: rgb(78, 136, 245),
+    link_text: rgb(86, 176, 255),
+    link_hover_text: rgb(86, 176, 255),
     placeholder_text: argb(170, 238, 238, 238),
     border: rgb(64, 64, 64),
     focus_border: rgb(176, 176, 176),
@@ -219,9 +221,9 @@ static LIGHT_PALETTE: ThemePalette = ThemePalette {
     text: rgb(32, 39, 51),
     selected_text: rgb(255, 255, 255),
     muted_text: rgb(58, 71, 92),
-    // Keep link affordance identical across appearances for recognizability.
-    link_text: rgb(50, 114, 241),
-    link_hover_text: rgb(34, 90, 210),
+    // Match the web palette; its hover affordance changes decoration, not color.
+    link_text: rgb(10, 88, 202),
+    link_hover_text: rgb(10, 88, 202),
     placeholder_text: argb(170, 32, 39, 51),
     border: rgb(184, 188, 194),
     focus_border: rgb(43, 52, 66),

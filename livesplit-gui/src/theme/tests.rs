@@ -248,7 +248,18 @@ fn explicit_style_families_and_composition_use_only_the_requested_palette() {
         assert_eq!(appearance.dialog_footer_style().fill, background);
         assert_eq!(appearance.button_style().colors.text, text);
         assert_eq!(appearance.dialog_button_style().colors.text, text);
-        assert_eq!(appearance.link_style().colors.text, rgb(50, 114, 241));
+        assert_eq!(
+            appearance.link_style().colors.text,
+            if appearance == Appearance::Dark {
+                rgb(86, 176, 255)
+            } else {
+                rgb(10, 88, 202)
+            }
+        );
+        assert_eq!(
+            appearance.link_style().colors.text,
+            appearance.link_style().colors.hover_text
+        );
         assert_eq!(appearance.icon_button_style().colors.text, text);
         assert_eq!(appearance.dropdown_style().colors.fill, input);
         assert_eq!(appearance.toggle_style().colors.label, text);

@@ -15,7 +15,7 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    theme::Appearance,
+    theme::{Appearance, FONT_SIZE_HEADING},
     widgets::{
         Align, Button, Column, Dropdown, DropdownHandle, HorizontalAlign, Slot, SlotHandle, Spacer,
         Table, TextBlock, Toggle, ToggleHandle, Tooltip, VerticalAlign, Widget,
@@ -83,8 +83,11 @@ where
 }
 
 fn section_heading<Message: 'static>(text: &str, appearance: Appearance) -> Align<Message> {
-    Align::new(TextBlock::new(text, appearance.heading_text_style(22.0)))
-        .vertical(VerticalAlign::Center)
+    Align::new(TextBlock::new(
+        text,
+        appearance.heading_text_style(FONT_SIZE_HEADING),
+    ))
+    .vertical(VerticalAlign::Center)
 }
 
 /// Construction-only handles for the general panel, in their existing clone order.
