@@ -21,6 +21,7 @@ pub(crate) fn measure(fonts: &FontContext, text: &str, style: &TooltipStyle) -> 
         false,
         false,
     );
+
     (
         (text.width + style.padding_x * 2.0).min(style.max_width.max(1.0)),
         text.height + style.padding_y * 2.0,
@@ -47,6 +48,7 @@ impl Geometry {
             target.center_x() - size.0 * 0.5,
             (target.bottom + style.offset_y).max(0.0),
         );
+
         Self {
             logical_position: position,
             screen_position: PhysicalPosition::new(
@@ -67,6 +69,7 @@ mod tests {
     fn wide_help_stays_centered_past_owner_edges_and_scales_its_desktop_offset() {
         let style = Appearance::Dark.tooltip_style();
         let origin = PhysicalPosition::new(-800, 150);
+
         for scale in [1.0, 1.25, 2.0] {
             for left in [0.0, 12.5, 180.0] {
                 for width in [20.0, 40.0, 180.0] {
@@ -75,10 +78,12 @@ mod tests {
                     let actual = Geometry::below(target, size, &style, origin, scale);
                     assert_eq!(actual.logical_position.x + size.0 * 0.5, target.center_x());
                     assert_eq!(actual.logical_position.y, target.bottom + style.offset_y);
+
                     assert_eq!(
                         actual.screen_position.x,
                         origin.x + (f64::from(actual.logical_position.x) * scale).round() as i32
                     );
+
                     assert_eq!(
                         actual.screen_position.y,
                         origin.y + (f64::from(actual.logical_position.y) * scale).round() as i32
@@ -86,6 +91,7 @@ mod tests {
                 }
             }
         }
+
         assert!(
             Geometry::below(
                 Rect::from_xywh(12.5, 20.0, 40.0, 32.0),

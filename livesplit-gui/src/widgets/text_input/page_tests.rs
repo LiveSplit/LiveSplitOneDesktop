@@ -67,17 +67,20 @@ fn caret_page_commands_reveal_the_new_position_and_keep_the_selection_anchor() {
     for kind in [Kind::Viewport, Kind::Panel, Kind::Table] {
         for extend in [false, true] {
             let model = TextInputHandle::new(Chrome, vec![LINE; ROWS].join("\n"), true);
+
             let mut input = TextInput::with_controller(
                 model.clone(),
                 &queue.producer(),
                 controller_without_clipboard(),
             );
+
             assert!(Widget::<()>::focus_first(&mut input));
             let start = 3 * (LINE.len() + 1) + COLUMN.len();
             model.with_field_mut(|field| field.input.set_caret(start, false));
             let mut style = Appearance::Dark.panel_style();
             style.viewport_padding = 0.0;
             style.content_padding = Insets::default();
+
             let mut widget: Box<dyn Widget<()>> = match kind {
                 Kind::Viewport => Box::new(ScrollViewport::new(style, input)),
                 Kind::Panel => Box::new(ScrollPanel::new(style, input)),
@@ -92,6 +95,7 @@ fn caret_page_commands_reveal_the_new_position_and_keep_the_selection_anchor() {
                     },
                 )),
             };
+
             let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT)).unwrap();
             paint(&mut *widget, &mut surface, &fonts, bounds);
             let before = widget.ime_cursor_area().unwrap();
@@ -131,6 +135,7 @@ fn caret_page_commands_reveal_the_new_position_and_keep_the_selection_anchor() {
                 let area = widget.ime_cursor_area().unwrap();
                 assert!(area.position.y >= bounds.top);
                 assert!(area.position.y + area.size.1 <= bounds.bottom);
+
                 // Line rounding may shift by part of one line. Merely revealing
                 // the caret at the bottom would fail this relative-position check.
                 assert!(

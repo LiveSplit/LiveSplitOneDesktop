@@ -54,6 +54,7 @@ pub(crate) fn apply_platform_window_attributes(
     if let Some(owner) = owner {
         platform_attributes = platform_attributes.with_owner_window(owner.0);
     }
+
     platform_attributes = platform_attributes.with_skip_taskbar(!show_in_taskbar);
     attributes.with_platform_attributes(Box::new(platform_attributes))
 }
@@ -84,6 +85,7 @@ pub(crate) fn window_surface_screen_position(window: &dyn Window) -> PhysicalPos
     // FIXME: https://github.com/rust-windowing/winit/issues/4566
     if let Some(hwnd) = window_hwnd(window) {
         let mut point = POINT { x: 0, y: 0 };
+
         // SAFETY: The caller retains this live window on its UI thread; hwnd is
         // its borrowed Win32 handle and point is writable for the call's duration.
         if unsafe { ClientToScreen(hwnd, &mut point) } != 0 {

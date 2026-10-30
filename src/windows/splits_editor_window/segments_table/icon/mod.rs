@@ -155,6 +155,7 @@ impl Widget<SplitsEditorAction> for SegmentIconCellWidget {
                 self.language.get(),
             ));
             *self.popup_row.borrow_mut() = Some(self.index);
+
             update.needs_redraw |= invocation.open(
                 &self.popup_menu,
                 self.popup_source_id.clone(),

@@ -11,12 +11,14 @@ fn increased_contrast_respects_theme_polarity_and_strengthens_readable_pairs() {
     fn luminance(color: Color) -> f64 {
         let linear = |channel: u8| {
             let value = f64::from(channel) / 255.0;
+
             if value <= 0.04045 {
                 value / 12.92
             } else {
                 ((value + 0.055) / 1.055).powf(2.4)
             }
         };
+
         0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
     }
 
@@ -27,6 +29,7 @@ fn increased_contrast_respects_theme_polarity_and_strengthens_readable_pairs() {
         let second = luminance(second);
         (first.max(second) + 0.05) / (first.min(second) + 0.05)
     };
+
     for (base, canvas, text) in [
         (Appearance::Dark, Color::BLACK, Color::WHITE),
         (Appearance::Light, Color::WHITE, Color::BLACK),
@@ -37,6 +40,7 @@ fn increased_contrast_respects_theme_polarity_and_strengthens_readable_pairs() {
         assert!(increased.has_high_contrast());
         let input = increased.text_input_style(FONT_SIZE_TEXT_BOX);
         let button = increased.button_style();
+
         for (foreground, background) in [
             (input.colors.text, input.colors.fill),
             (input.colors.selected_text.unwrap(), input.colors.selection),
@@ -49,11 +53,14 @@ fn increased_contrast_respects_theme_polarity_and_strengthens_readable_pairs() {
             assert_eq!(foreground.a(), u8::MAX);
             assert_eq!(background.a(), u8::MAX);
         }
+
         assert!(ratio(button.colors.disabled_text, button.colors.disabled_fill_top) >= 4.5);
+
         assert_eq!(
             input.padding_x,
             base.text_input_style(FONT_SIZE_TEXT_BOX).padding_x
         );
+
         assert_eq!(increased.with_contrast(Contrast::Standard), base);
     }
 }
@@ -72,6 +79,7 @@ fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
         disabled_text: rgb(180, 181, 182),
         link: rgb(30, 220, 240),
     };
+
     for base in [Appearance::Dark, Appearance::Light] {
         let forced = base.with_contrast(Contrast::Forced(colors));
         assert_eq!(forced.text_color(), colors.text);
@@ -87,6 +95,7 @@ fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
         assert_eq!(button.colors.hover_fill_top, colors.highlight);
         assert_eq!(button.colors.pressed_text, colors.highlight_text);
         assert_eq!(button.colors.disabled_text, colors.disabled_text);
+
         for (hovered, pressed, expected) in [
             (false, false, colors.button_text),
             (true, false, colors.highlight_text),
@@ -94,21 +103,25 @@ fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
         ] {
             let state = ButtonVisualState { hovered, pressed };
             assert_eq!(state.text_color(&button.colors, true), expected);
+
             assert_eq!(
                 state.text_color(&button.colors, false),
                 colors.disabled_text
             );
         }
+
         let input = forced.text_input_style(FONT_SIZE_TEXT_BOX);
         assert_eq!(input.colors.text, colors.text);
         assert_eq!(input.colors.fill, colors.canvas);
         assert_eq!(input.colors.selection, colors.highlight);
         assert_eq!(input.colors.selected_text, Some(colors.highlight_text));
         assert_eq!(input.colors.placeholder.a(), u8::MAX);
+
         assert_eq!(
             input.padding_x,
             base.text_input_style(FONT_SIZE_TEXT_BOX).padding_x
         );
+
         assert_eq!(forced.toggle_style().colors.border, colors.text);
         assert_eq!(forced.toggle_style().colors.thumb, colors.text);
         let tabs = forced.segmented_control_style();
@@ -119,14 +132,17 @@ fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
         assert_eq!(dropdown.colors.popup_selected_text, colors.highlight_text);
         assert_eq!(dropdown.colors.popup_hover_fill, colors.highlight);
         assert_eq!(dropdown.colors.popup_hover_text, colors.highlight_text);
+
         assert_eq!(
             forced.selectable_list_style().colors.hover_fill,
             colors.highlight
         );
+
         assert_eq!(
             forced.selectable_list_style().colors.hover_text,
             Some(colors.highlight_text)
         );
+
         assert_eq!(forced.with_contrast(Contrast::Standard), base);
     }
 }
@@ -248,6 +264,7 @@ fn explicit_style_families_and_composition_use_only_the_requested_palette() {
         assert_eq!(appearance.dialog_footer_style().fill, background);
         assert_eq!(appearance.button_style().colors.text, text);
         assert_eq!(appearance.dialog_button_style().colors.text, text);
+
         assert_eq!(
             appearance.link_style().colors.text,
             if appearance == Appearance::Dark {
@@ -256,21 +273,26 @@ fn explicit_style_families_and_composition_use_only_the_requested_palette() {
                 rgb(10, 88, 202)
             }
         );
+
         assert_eq!(
             appearance.link_style().colors.text,
             appearance.link_style().colors.hover_text
         );
+
         assert_eq!(appearance.icon_button_style().colors.text, text);
         assert_eq!(appearance.dropdown_style().colors.fill, input);
         assert_eq!(appearance.toggle_style().colors.label, text);
+
         assert_eq!(
             appearance.text_input_style(FONT_SIZE_TEXT_BOX).colors.text,
             text
         );
+
         assert_eq!(
             appearance.heading_text_style(FONT_SIZE_WINDOW_TITLE).color,
             text
         );
+
         assert_eq!(appearance.body_text_style().color, text);
         assert_eq!(appearance.muted_text_style().color, muted);
         assert_eq!(appearance.segmented_control_style().colors.text, text);
@@ -315,6 +337,7 @@ fn explicit_style_snapshots_keep_geometry_and_supplied_font_sizes() {
                 appearance.text_input_style(size).text_font_size.to_bits(),
                 size.to_bits()
             );
+
             assert_eq!(
                 appearance.heading_text_style(size).font_size.to_bits(),
                 size.to_bits()

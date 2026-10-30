@@ -48,6 +48,7 @@ impl ColorPickerPopup {
 
         canvas.clear(Color::TRANSPARENT);
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+
         draw_popup_shadow(
             canvas,
             Rect::from_xywh(
@@ -109,6 +110,7 @@ impl ColorPickerPopup {
 
         for index in 0..mode.input_count() {
             let input_rect = geometry.input_rect(index, width, height);
+
             let caption = build_paragraph(
                 fonts,
                 mode.input_caption(index),
@@ -117,6 +119,7 @@ impl ColorPickerPopup {
                 colors.muted_text,
                 input_rect.width(),
             );
+
             caption.paint(
                 canvas,
                 Point::new(
@@ -161,6 +164,7 @@ fn draw_saturation_value(
         gradient_rect.left + s * gradient_rect.width(),
         gradient_rect.top + (1.0 - v) * gradient_rect.height(),
     );
+
     let mut cursor_outer = Paint::default();
     cursor_outer.set_anti_alias(true);
     cursor_outer.set_style(Style::Stroke);
@@ -190,6 +194,7 @@ fn draw_color_preview(
         colors.checker_light,
         colors.checker_dark,
     );
+
     let mut preview_fill = Paint::default();
     preview_fill.set_anti_alias(true);
     preview_fill.set_color(color.to_skia_color());
@@ -215,6 +220,7 @@ fn draw_color_sliders(
 
     let hue_rect = geometry.hue_rect(width, height);
     draw_hue_slider(canvas, hue_rect);
+
     draw_slider_knob(
         canvas,
         Point::new(slider_value_to_x(hue_rect, h / 360.0), hue_rect.center_y()),
@@ -223,6 +229,7 @@ fn draw_color_sliders(
     );
 
     let alpha_rect = geometry.alpha_rect(width, height);
+
     draw_checkerboard_rounded(
         canvas,
         alpha_rect,
@@ -230,7 +237,9 @@ fn draw_color_sliders(
         colors.checker_light,
         colors.checker_dark,
     );
+
     draw_alpha_color_slider(canvas, alpha_rect, color);
+
     draw_slider_knob(
         canvas,
         Point::new(
@@ -254,6 +263,7 @@ fn draw_swatches(
 
     for (index, swatch) in PREDEFINED_COLORS.iter().enumerate() {
         let rect = geometry.swatch_rect(index, width, height);
+
         draw_checkerboard_oval(
             canvas,
             rect,
@@ -261,6 +271,7 @@ fn draw_swatches(
             colors.checker_light,
             colors.checker_dark,
         );
+
         let mut swatch_fill = Paint::default();
         swatch_fill.set_anti_alias(true);
         swatch_fill.set_color(swatch.to_skia_color());
@@ -284,11 +295,13 @@ fn draw_swatches(
 
 fn draw_checkerboard_oval(canvas: &Canvas, rect: Rect, cell_size: f32, light: Color, dark: Color) {
     let save_count = canvas.save();
+
     canvas.clip_rrect(
         RRect::new_rect_xy(rect, rect.width() * 0.5, rect.height() * 0.5),
         None,
         true,
     );
+
     drawing::draw_checkerboard(canvas, rect, cell_size, light, dark);
     canvas.restore_to_count(save_count);
 }
@@ -326,6 +339,7 @@ fn draw_hue_slider(canvas: &Canvas, rect: Rect) {
         5.0 / 6.0,
         1.0,
     ];
+
     draw_linear_gradient_rounded(
         canvas,
         rect,
@@ -342,6 +356,7 @@ fn draw_alpha_color_slider(canvas: &Canvas, rect: Rect, color: ColorValue) {
         color.with_alpha(1.0).to_skia_color(),
     ];
     let positions = [0.0, 1.0];
+
     draw_linear_gradient_rounded(
         canvas,
         rect,
@@ -374,6 +389,7 @@ fn draw_horizontal_alpha_gradient(
         ),
     ];
     let positions = [0.0, 1.0];
+
     draw_linear_gradient_rect(
         canvas,
         rect,
@@ -406,6 +422,7 @@ fn draw_vertical_alpha_gradient(
         ),
     ];
     let positions = [0.0, 1.0];
+
     draw_linear_gradient_rect(
         canvas,
         rect,
@@ -499,16 +516,19 @@ fn draw_mode_toggle_button(
         Point::new(center_x, upper_mid_y - half_height),
         &icon,
     );
+
     canvas.draw_line(
         Point::new(center_x, upper_mid_y - half_height),
         Point::new(center_x + half_width, upper_mid_y + half_height),
         &icon,
     );
+
     canvas.draw_line(
         Point::new(center_x - half_width, lower_mid_y - half_height),
         Point::new(center_x, lower_mid_y + half_height),
         &icon,
     );
+
     canvas.draw_line(
         Point::new(center_x, lower_mid_y + half_height),
         Point::new(center_x + half_width, lower_mid_y - half_height),

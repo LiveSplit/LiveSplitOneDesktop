@@ -109,12 +109,14 @@ impl<Message> Widget<Message> for Card<Message> {
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
+
         self.content_rect = Rect::from_xywh(
             rect.left + self.style.padding.left,
             rect.top + self.style.padding.top,
             (rect.width() - self.style.padding.left - self.style.padding.right).max(0.0),
             (rect.height() - self.style.padding.top - self.style.padding.bottom).max(0.0),
         );
+
         self.child.layout(fonts, self.content_rect)
     }
 
@@ -122,6 +124,7 @@ impl<Message> Widget<Message> for Card<Message> {
         let mut shadow = Paint::default();
         shadow.set_anti_alias(true);
         shadow.set_color(self.style.shadow);
+
         canvas.draw_round_rect(
             Rect::from_xywh(
                 self.rect.left + self.style.shadow_offset.x,
@@ -137,6 +140,7 @@ impl<Message> Widget<Message> for Card<Message> {
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(self.style.fill);
+
         canvas.draw_round_rect(
             self.rect,
             self.style.border_radius,
@@ -149,6 +153,7 @@ impl<Message> Widget<Message> for Card<Message> {
         border.set_style(paint::Style::Stroke);
         border.set_stroke_width(self.style.border_width);
         border.set_color(self.style.border);
+
         draw_round_rect_stroke(
             canvas,
             self.rect,

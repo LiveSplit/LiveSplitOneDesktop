@@ -60,6 +60,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
         assert_eq!(Some(owner_window_id), menu.window_id);
         assert!(request.is_submenu && source_id.matches(menu.child_source_id.as_ref().unwrap()));
         let mut child = MenuPopup::new(*request, None, menu.appearance.clone(), producer);
+
         assert_eq!(
             child.keyboard_index(),
             Some(0),
@@ -95,6 +96,7 @@ fn explicit_submenu_entry_and_pointer_hover_keep_their_opening_contracts() {
     };
 
     let child = MenuPopup::new(*request, None, menu.appearance.clone(), producer);
+
     assert_eq!(
         child.keyboard_index(),
         None,
@@ -135,11 +137,14 @@ fn initial_submenu_focus_skips_disabled_rows_without_opening_a_descendant() {
     child.window_id = parent.window_id;
     assert_eq!(child.keyboard_index(), Some(2));
     assert!(child.child_source_id.is_none());
+
     assert!(
         queue.drain().is_empty(),
         "initial focus must not expand nested submenus"
     );
+
     child.handle_keyboard_input(&key(NamedKey::Enter));
+
     assert_eq!(
         queue.drain().len(),
         1,
@@ -213,6 +218,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
             let mut menu = toggle_menu(&queue, selected_right);
             let original = menu.request.entries.clone();
             menu.handle_keyboard_input(&key(NamedKey::Home));
+
             assert_eq!(
                 menu.keyboard_toggle_side(0),
                 Some(if selected_right {
@@ -239,12 +245,14 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
             let mut cancelled = toggle_menu(&queue, selected_right);
             cancelled.handle_keyboard_input(&key(NamedKey::Home));
             cancelled.handle_keyboard_input(&key(named));
+
             assert_eq!(
                 cancelled
                     .handle_keyboard_input(&key(NamedKey::Escape))
                     .close,
                 PopupClose::Subtree
             );
+
             assert!(cancelled.request.entries == original);
         }
     }
@@ -293,6 +301,7 @@ fn row_navigation_skips_ineligible_entries_wraps_and_starts_at_directional_edge(
         PopupMenuEntry::toggle(30, "module.left", 31, "module.right", false),
     ];
     let queue = PopupCommandQueue::new();
+
     let mut menu = MenuPopup::new(
         PopupMenuPopupRequest {
             entries,
@@ -361,6 +370,7 @@ fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
             [PopupMenuEntry::action(30, "fixture.child")],
         ),
     ];
+
     let mut menu = MenuPopup::new(
         PopupMenuPopupRequest {
             entries,
@@ -375,6 +385,7 @@ fn navigable_menu(queue: &PopupCommandQueue) -> MenuPopup {
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     // An opaque owner identity lets real child requests reach the test queue;
     // omitting it would hide accidental submenu opening behind a failed request.
     menu.window_id = Some(WindowId::from_raw(1));
@@ -398,10 +409,12 @@ fn vertical_navigation_selects_submenu_rows_without_opening_them() {
         assert!(!update.should_close() && !update.redraw_owner);
         assert_eq!(update.result, None);
         assert_eq!(menu.selected_entry(), Some(expected));
+
         assert!(
             queue.drain().is_empty(),
             "{named:?} must stay in the current menu"
         );
+
         assert!(menu.child_source_id.is_none());
     }
 }

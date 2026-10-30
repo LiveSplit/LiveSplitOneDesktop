@@ -78,6 +78,7 @@ pub fn build(
             language.clone(),
             appearance.clone(),
         );
+
         EditableTableRow::new(SlotHandle::new(row_widget), cells)
             .expect("every segment/group row has at least its name cell")
     });

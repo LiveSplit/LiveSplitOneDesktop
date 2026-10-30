@@ -170,6 +170,7 @@ mod tests {
     use super::*;
     use objc2::rc::autoreleasepool;
     use objc2_foundation::ns_string;
+
     use std::{
         sync::{OnceLock, Weak, atomic::AtomicUsize},
         thread,
@@ -183,10 +184,12 @@ mod tests {
         let count = wakes.clone();
         let pending = Arc::new(Pending::new(WakeHandle::from_callback(move || {
             let pending = observed.get().unwrap().upgrade().unwrap();
+
             assert_eq!(
                 pending.state.load(Ordering::Acquire),
                 State::Invalidated as u8
             );
+
             count.fetch_add(1, Ordering::Relaxed);
         })));
         slot.set(Arc::downgrade(&pending)).unwrap();
@@ -220,6 +223,7 @@ mod tests {
                 pending: pending.clone(),
                 subscription: Some(Subscription::new(center.clone(), name, pending.clone())),
             };
+
             let posting_center = center.clone();
             thread::spawn(move || {
                 autoreleasepool(|_| {

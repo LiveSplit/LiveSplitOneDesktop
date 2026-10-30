@@ -56,16 +56,19 @@ fn registration_exposes_paired_identity_and_borrowed_presentation_state() {
     let owner_drop = Cell::new(false);
     let sibling_drop = Cell::new(false);
     let mut registry = WindowRegistry::default();
+
     assert!(
         registry
             .insert(Key::Owner, entry(Id::Owner, &owner_drop))
             .is_ok()
     );
+
     assert!(
         registry
             .insert(Key::Sibling, entry(Id::Sibling, &sibling_drop))
             .is_ok()
     );
+
     assert_eq!(registry.key_for_native(Id::Owner), Some(Key::Owner));
     assert!(registry.contains_native(Id::Sibling));
     assert!(registry.is_current(Key::Owner, Id::Owner));
@@ -86,13 +89,16 @@ fn registration_exposes_paired_identity_and_borrowed_presentation_state() {
         registry.get(&Key::Owner).map(|state| state.label),
         Some("fixture.updated")
     );
+
     assert_eq!(registry.keys().count(), 2);
     assert_eq!(registry.iter().count(), 2);
+
     assert!(
         registry
             .values()
             .any(|state| state.label == "fixture.sibling")
     );
+
     assert!(!owner_drop.get());
     assert!(!sibling_drop.get());
 }
@@ -102,6 +108,7 @@ fn duplicate_logical_or_native_identity_returns_incoming_state_without_replaceme
     let owner_drop = Cell::new(false);
     let rejected_drop = Cell::new(false);
     let mut registry = WindowRegistry::default();
+
     assert!(
         registry
             .insert(Key::Owner, entry(Id::Owner, &owner_drop))
@@ -131,11 +138,13 @@ fn removal_unlinks_old_native_identity_before_reusing_the_logical_key() {
     let replacement_drop = Cell::new(false);
     let closed_descendants = Cell::new(false);
     let mut registry = WindowRegistry::default();
+
     assert!(
         registry
             .insert(Key::Owner, entry(Id::Owner, &owner_drop))
             .is_ok()
     );
+
     let removed = registry
         .remove(&Key::Owner, |state| {
             assert_eq!(state.id, Id::Owner);
@@ -147,17 +156,20 @@ fn removal_unlinks_old_native_identity_before_reusing_the_logical_key() {
     assert!(!owner_drop.get());
     assert_eq!(registry.key_for_native(Id::Owner), None);
     assert!(!registry.is_current(Key::Owner, Id::Owner));
+
     assert!(
         registry
             .insert(Key::Owner, entry(Id::Replacement, &replacement_drop))
             .is_ok()
     );
+
     assert!(!registry.is_current(Key::Owner, Id::Owner));
     assert!(registry.is_current(Key::Owner, Id::Replacement));
     assert_eq!(registry.key_for_native(Id::Replacement), Some(Key::Owner));
     drop(removed);
     assert!(owner_drop.get());
     assert!(!replacement_drop.get());
+
     assert!(
         registry
             .remove(&Key::Sibling, |_| panic!(
@@ -165,6 +177,7 @@ fn removal_unlinks_old_native_identity_before_reusing_the_logical_key() {
             ))
             .is_none()
     );
+
     assert!(registry.is_current(Key::Owner, Id::Replacement));
 }
 
@@ -172,11 +185,13 @@ fn removal_unlinks_old_native_identity_before_reusing_the_logical_key() {
 fn descendant_cleanup_unwind_keeps_both_indices_published() {
     let owner_drop = Cell::new(false);
     let mut registry = WindowRegistry::default();
+
     assert!(
         registry
             .insert(Key::Owner, entry(Id::Owner, &owner_drop))
             .is_ok()
     );
+
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         registry.remove(&Key::Owner, |_| {
             panic!("injected descendant cleanup failure")
@@ -194,16 +209,19 @@ fn bulk_release_closes_descendants_first_and_retains_both_map_allocations() {
     let owner_drop = Cell::new(false);
     let sibling_drop = Cell::new(false);
     let mut registry = WindowRegistry::default();
+
     assert!(
         registry
             .insert(Key::Owner, entry(Id::Owner, &owner_drop))
             .is_ok()
     );
+
     assert!(
         registry
             .insert(Key::Sibling, entry(Id::Sibling, &sibling_drop))
             .is_ok()
     );
+
     let capacities = (registry.windows.capacity(), registry.native_ids.capacity());
     registry.clear(|| {
         assert!(!owner_drop.get());
@@ -214,12 +232,15 @@ fn bulk_release_closes_descendants_first_and_retains_both_map_allocations() {
     assert!(registry.is_empty());
     assert!(!registry.contains_native(Id::Owner));
     assert!(!registry.contains_native(Id::Sibling));
+
     assert_eq!(
         (registry.windows.capacity(), registry.native_ids.capacity()),
         capacities
     );
+
     registry.clear(|| {});
     assert!(registry.is_empty());
+
     assert_eq!(
         (registry.windows.capacity(), registry.native_ids.capacity()),
         capacities

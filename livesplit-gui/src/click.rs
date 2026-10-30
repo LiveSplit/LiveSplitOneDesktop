@@ -58,6 +58,7 @@ impl ClickSettings {
         }
 
         let offset = current - previous;
+
         match self.area {
             Area::Single => false,
             Area::Radius(radius) => {
@@ -94,9 +95,11 @@ mod tests {
     #[test]
     fn malformed_limits_and_nonfinite_input_never_match() {
         let interval = Duration::from_secs(1);
+
         for radius in [-1.0, f32::NAN, f32::INFINITY] {
             assert!(ClickSettings::within_radius(interval, radius).is_none());
         }
+
         assert!(ClickSettings::within_radius(Duration::ZERO, 1.0).is_none());
         assert!(ClickSettings::within_rectangle(interval, Rect::new_empty()).is_none());
         let settings = ClickSettings::within_radius(interval, 6.0).unwrap();

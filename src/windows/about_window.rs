@@ -311,6 +311,7 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
                 AlphaType::Unpremul,
                 None,
             );
+
             let row_bytes = *width as usize * 4;
             self.image = images::raster_from_data(&info, Data::new_copy(rgba), row_bytes);
         }
@@ -333,6 +334,7 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
                 .max(0.0);
             let draw_width = src_width * scale;
             let draw_height = src_height * scale;
+
             let draw_rect = Rect::from_xywh(
                 self.rect.left + ((self.rect.width() - draw_width) * 0.5).max(0.0),
                 self.rect.top + ((self.rect.height() - draw_height) * 0.5).max(0.0),

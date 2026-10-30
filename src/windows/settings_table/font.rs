@@ -31,12 +31,14 @@ impl FontBinding {
         let enabled = ToggleHandle::new(value.is_some());
         let font = value.cloned().unwrap_or_default();
         let family_items = font_family_dropdown_items(&font.family, families);
+
         let family = DropdownHandle::new(
             family_items.iter().cloned(),
             (!font.family.is_empty())
                 .then(|| family_items.iter().position(|item| item == &font.family))
                 .flatten(),
         );
+
         Self {
             enabled,
             family,
@@ -66,6 +68,7 @@ impl FontBinding {
                 weight: font_weight_from_index(self.weight.selected_index()?)?,
                 stretch: font_stretch_from_index(self.stretch.selected_index()?)?,
             };
+
             (current.as_ref() != Some(&next)).then_some(Value::Font(Some(next)))
         }
     }
@@ -212,6 +215,7 @@ mod tests {
     #[test]
     fn supplied_families_are_sorted_and_deduplicated_with_existing_current_in_place() {
         let families = ["Zulu", "Alpha", "Middle", "Alpha", "Zulu"].map(String::from);
+
         assert_eq!(
             font_family_dropdown_items("Middle", families),
             ["Alpha", "Middle", "Zulu"]
@@ -224,6 +228,7 @@ mod tests {
             font_family_dropdown_items("Unavailable", [String::from("Available")]),
             ["Unavailable", "Available"]
         );
+
         assert_eq!(
             font_family_dropdown_items("Unavailable", []),
             ["Unavailable"]
@@ -236,10 +241,12 @@ mod tests {
             font_family_dropdown_items("", [String::from("First")]),
             ["First"]
         );
+
         assert_eq!(
             font_family_dropdown_items("", [String::from("Second")]),
             ["Second"]
         );
+
         assert!(font_family_dropdown_items("", []).is_empty());
     }
 }

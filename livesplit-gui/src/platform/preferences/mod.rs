@@ -189,6 +189,7 @@ mod tests {
     fn caret_width_changes_publish_once_and_failed_queries_keep_the_last_width() {
         let mut monitor = monitor();
         let wide = CaretWidth::new(8).unwrap();
+
         let refresh = |monitor: &mut Monitor, width| {
             monitor.refresh_observations(
                 true,
@@ -199,15 +200,18 @@ mod tests {
                 || width,
             )
         };
+
         assert_eq!(
             refresh(&mut monitor, Some(wide)).unwrap().caret_width,
             Some(wide)
         );
+
         assert_eq!(monitor.caret_width(), wide);
         assert!(refresh(&mut monitor, Some(wide)).is_none());
         assert!(refresh(&mut monitor, None).is_none());
         assert_eq!(monitor.caret_width(), wide);
         assert_eq!(monitor.caret_blink(), CaretBlink::STEADY);
+
         assert_eq!(
             refresh(&mut monitor, Some(CaretWidth::DEFAULT))
                 .unwrap()
@@ -219,6 +223,7 @@ mod tests {
     #[test]
     fn an_idle_refresh_does_not_query_any_native_preference() {
         let mut monitor = monitor();
+
         assert!(
             monitor
                 .refresh_observations(
@@ -267,6 +272,7 @@ mod tests {
         assert_eq!(update.tooltip_delay, None);
         assert_eq!(monitor.caret_blink(), blink);
         assert_eq!(monitor.tooltip_delay(), delay);
+
         assert!(
             monitor
                 .refresh_observations(
@@ -279,6 +285,7 @@ mod tests {
                 )
                 .is_none()
         );
+
         assert!(
             monitor
                 .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
@@ -291,6 +298,7 @@ mod tests {
         let mut monitor = monitor();
         let mut clicks = preferences_backend::DEFAULT_CLICKS;
         clicks.interval = Duration::from_millis(900);
+
         assert!(
             monitor
                 .refresh_observations(
@@ -303,12 +311,15 @@ mod tests {
                 )
                 .is_none()
         );
+
         assert_eq!(monitor.clicks(1.25), clicks.logical(1.25));
+
         assert!(
             monitor
                 .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
                 .is_none()
         );
+
         assert_eq!(monitor.clicks(1.25), clicks.logical(1.25));
     }
 
@@ -327,12 +338,15 @@ mod tests {
             .unwrap();
         assert_eq!(update.motion, Some(Motion::Reduced));
         assert_eq!(monitor.motion(), Motion::Reduced);
+
         assert!(
             monitor
                 .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
                 .is_none()
         );
+
         assert_eq!(monitor.motion(), Motion::Reduced);
+
         assert!(
             monitor
                 .refresh_observations(
@@ -345,6 +359,7 @@ mod tests {
                 )
                 .is_none()
         );
+
         assert_eq!(
             monitor
                 .refresh_observations(
@@ -364,6 +379,7 @@ mod tests {
     #[test]
     fn contrast_observations_distinguish_disabled_from_failed_queries() {
         let mut monitor = monitor();
+
         let colors = ContrastColors {
             canvas: Color::BLACK,
             text: Color::WHITE,
@@ -374,6 +390,7 @@ mod tests {
             disabled_text: Color::GRAY,
             link: Color::CYAN,
         };
+
         let contrast = Contrast::Forced(colors);
         let update = monitor
             .refresh_observations(
@@ -386,11 +403,13 @@ mod tests {
             )
             .unwrap();
         assert_eq!(update.contrast, Some(contrast));
+
         assert!(
             monitor
                 .refresh_observations(true, || None, || None, || None, |_| (None, None), || None)
                 .is_none()
         );
+
         assert_eq!(monitor.contrast(), contrast);
         let update = monitor
             .refresh_observations(

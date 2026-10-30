@@ -35,6 +35,7 @@ fn application(config: Config) -> LiveSplitOne {
         &config,
         localization::AutomaticLanguage::new(|| Lang::English),
     );
+
     let shared_layout = SharedLayout::new(Layout::default(), config.main_window_size());
     let shared_config = SharedConfig::default();
     shared_config.update(|stored| *stored = config);
@@ -69,6 +70,7 @@ fn application(config: Config) -> LiveSplitOne {
 fn add_dialog(app: &mut LiveSplitOne) -> WindowKey {
     let key = WindowKey::new(app.next_dialog_key);
     app.next_dialog_key += 1;
+
     let dialog = MessageDialogWindow::message(
         key,
         MAIN_WINDOW_KEY,
@@ -78,6 +80,7 @@ fn add_dialog(app: &mut LiveSplitOne) -> WindowKey {
         app.ui_state.language.reader(),
         app.ui_state.appearance.get(),
     );
+
     app.dialogs.insert(key, Box::new(dialog));
     key
 }
@@ -120,6 +123,7 @@ fn native_definitions_follow_preview_and_restore_for_existing_and_new_dialogs() 
     app.ui_state.set_preferences(None, ThemePreference::Light);
     assert_eq!(native_themes(&app), [(existing, Some(Theme::Light))]);
     let opened_during_preview = add_dialog(&mut app);
+
     assert_eq!(
         native_themes(&app),
         [
@@ -131,6 +135,7 @@ fn native_definitions_follow_preview_and_restore_for_existing_and_new_dialogs() 
     app.config
         .read(|config| app.ui_state.restore_from_config(config));
     let opened_after_restore = add_dialog(&mut app);
+
     assert_eq!(
         native_themes(&app),
         [
@@ -171,6 +176,7 @@ fn native_theme_selection_is_isolated_between_application_instances() {
         .ui_state
         .set_preferences(None, ThemePreference::Light);
     assert_eq!(native_themes(&first), [(first_dialog, Some(Theme::Dark))]);
+
     assert_eq!(
         native_themes(&second),
         [(second_dialog, Some(Theme::Light))]
@@ -180,6 +186,7 @@ fn native_theme_selection_is_isolated_between_application_instances() {
         .ui_state
         .set_preferences(None, ThemePreference::Automatic);
     assert_eq!(native_themes(&first), [(first_dialog, None)]);
+
     assert_eq!(
         native_themes(&second),
         [(second_dialog, Some(Theme::Light))]
@@ -191,10 +198,12 @@ fn menu_labels_follow_all_language_previews_and_restore_for_existing_and_new_rea
     use crate::localization::{Label, SUPPORTED_LANGUAGES, resolve};
 
     let config = Config::default();
+
     let mut state = AppUiState::from_config(
         &config,
         localization::AutomaticLanguage::new(|| Lang::English),
     );
+
     let existing_reader = state.text_input_menu_labels.clone();
     let original = existing_reader.snapshot();
 
@@ -212,6 +221,7 @@ fn menu_labels_follow_all_language_previews_and_restore_for_existing_and_new_rea
 
         state.restore_from_config(&config);
         assert_eq!(&*existing_reader.snapshot(), &*original);
+
         assert_eq!(
             &*state.text_input_menu_labels.snapshot(),
             &text_input_context_menu_labels(state.automatic_language.resolve(None))
@@ -222,21 +232,26 @@ fn menu_labels_follow_all_language_previews_and_restore_for_existing_and_new_rea
 #[test]
 fn menu_labels_are_instance_owned_and_reused_for_theme_only_changes() {
     let config = Config::default();
+
     let mut first = AppUiState::from_config(
         &config,
         localization::AutomaticLanguage::new(|| Lang::English),
     );
+
     let mut second = AppUiState::from_config(
         &config,
         localization::AutomaticLanguage::new(|| Lang::English),
     );
+
     let second_original = second.text_input_menu_labels.snapshot();
     first.set_preferences(Some(Lang::German), ThemePreference::Dark);
     let first_preview = first.text_input_menu_labels.snapshot();
+
     assert_eq!(
         &*first_preview,
         &text_input_context_menu_labels(Lang::German)
     );
+
     assert_eq!(
         &*second.text_input_menu_labels.snapshot(),
         &*second_original
@@ -249,10 +264,12 @@ fn menu_labels_are_instance_owned_and_reused_for_theme_only_changes() {
         &first.text_input_menu_labels.snapshot()
     ));
     second.set_preferences(Some(Lang::Japanese), ThemePreference::Automatic);
+
     assert_eq!(
         &*second.text_input_menu_labels.snapshot(),
         &text_input_context_menu_labels(Lang::Japanese)
     );
+
     assert!(Rc::ptr_eq(
         &first_preview,
         &first.text_input_menu_labels.snapshot()
@@ -265,6 +282,7 @@ fn prompt_language_follows_live_previews_and_restores_the_saved_selection() {
 
     let config: Config = serde_yaml::from_str("general:\n  lang: de\n")
         .expect("the in-memory fixture contains a valid persisted language");
+
     let mut state = AppUiState::from_config(
         &config,
         localization::AutomaticLanguage::new(|| Lang::English),
@@ -287,6 +305,7 @@ fn prompt_language_follows_live_previews_and_restores_the_saved_selection() {
 
         state.restore_from_config(&config);
         assert_eq!(locale(state.effective_language()), locale(Lang::German));
+
         assert_eq!(
             state.resolve(Label::SaveSplitsQuestionTitle),
             resolve(Label::SaveSplitsQuestionTitle, Lang::German)
@@ -300,14 +319,17 @@ fn prompt_language_is_instance_owned_and_automatic_does_not_change_saved_prefere
 
     let config: Config = serde_yaml::from_str("general:\n  lang: ja\n")
         .expect("the in-memory fixture contains a valid persisted language");
+
     let mut first = AppUiState::from_config(
         &config,
         localization::AutomaticLanguage::new(|| Lang::English),
     );
+
     let second = AppUiState::from_config(
         &config,
         localization::AutomaticLanguage::new(|| Lang::English),
     );
+
     first.set_preferences(Some(Lang::German), ThemePreference::Dark);
     assert_eq!(locale(first.effective_language()), locale(Lang::German));
     assert_eq!(locale(second.effective_language()), locale(Lang::Japanese));
@@ -317,11 +339,14 @@ fn prompt_language_is_instance_owned_and_automatic_does_not_change_saved_prefere
     // neither borrow another instance's preview nor overwrite the saved choice.
     assert!(first.selected_language.is_none());
     assert_eq!(locale(first.effective_language()), locale(Lang::English));
+
     assert_eq!(
         first.resolve(Label::CleanPrompt),
         resolve(Label::CleanPrompt, Lang::English)
     );
+
     assert_eq!(locale(second.effective_language()), locale(Lang::Japanese));
+
     assert_eq!(
         locale(
             config
@@ -356,11 +381,13 @@ fn run_with_cleaning_candidates() -> livesplit_core::Run {
         run.segment_mut(0)
             .segment_history_mut()
             .insert(attempt, Time::new());
+
         run.segment_mut(1).segment_history_mut().insert(
             attempt,
             Time::new().with_real_time(Some(TimeSpan::from_seconds(seconds))),
         );
     }
+
     run
 }
 
@@ -370,6 +397,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
         localization::{Label, SUPPORTED_LANGUAGES, locale, resolve},
         windows::SPLITS_EDITOR_WINDOW_KEY,
     };
+
     use livesplit_core::run::editor::cleaning::SumOfBestCleaner;
     use livesplit_gui::{FontContext, skia_safe::FontMgr};
 
@@ -414,12 +442,14 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
             .next_potential_clean_up()
             .expect("skipping the first candidate leaves another cleanup")
             .to_string();
+
         assert_eq!(
             app.sum_of_best_cleaning
                 .as_ref()
                 .map(|prompt| prompt.description()),
             Some(expected.as_str())
         );
+
         assert_eq!(app.window_owner.get(&next), Some(&SPLITS_EDITOR_WINDOW_KEY));
         let dialog = app
             .dialogs
@@ -431,6 +461,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
             .accessibility_tree(title, &fonts, 420.0, 190.0)
             .expect("the in-memory dialog lays out using embedded fonts")
             .into_parts();
+
         assert!(
             tree.nodes
                 .iter()
@@ -478,10 +509,12 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
         assert!(app.sum_of_best_cleaning.is_some());
         assert_eq!(app.dialogs.len(), 1);
         let second = WindowKey::new(app.next_dialog_key - 1);
+
         assert_eq!(
             app.window_owner.get(&second),
             Some(&SPLITS_EDITOR_WINDOW_KEY)
         );
+
         app.global_redraw_requested = false;
 
         if let Some(response) = response {
@@ -498,6 +531,7 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
             .as_ref()
             .expect("ending cleaning keeps the editor and its accepted edits")
             .run();
+
         // Compare actual editor history with a separate core-cleaner application;
         // dialog descriptions and opaque token identity are not an oracle.
         for attempt in [1, 2] {
@@ -536,11 +570,13 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
             .accessibility_tree(title, &fonts, 420.0, 190.0)
             .expect("the info dialog lays out without a native window")
             .into_parts();
+
         assert!(
             tree.nodes
                 .iter()
                 .any(|(_, node)| node.label() == Some(resolve(Label::NothingToCleanUp, lang)))
         );
+
         window_commands::activate(&mut app, &fonts, key, Label::Ok);
         assert!(app.dialogs.is_empty());
         assert!(app.sum_of_best_cleaning.is_none());

@@ -39,6 +39,7 @@ impl LayoutBackgroundBinding {
                 appearance,
             )
         };
+
         Self {
             colors: GradientControls::new(
                 LayoutBackgroundSettingKind::labels(lang),

@@ -189,16 +189,19 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
             .menu
             .as_ref()
             .is_some_and(|menu| menu.pending.is_some());
+
         if pending && let Event::Frame { window, .. } = event {
             update.needs_redraw |= self.open_menu(
                 window,
                 Point::new(self.tooltip.rect.left, self.tooltip.rect.bottom),
                 true,
             );
+
             return update;
         }
 
         let activated = update.message.is_some();
+
         if activated {
             // An inline action can remove its own row immediately. Dismiss help
             // before reporting activation so no orphan tooltip outlives the
@@ -208,6 +211,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
 
         if self.menu.is_some() && update.message.take().is_some() {
             update.needs_redraw |= self.tooltip.close_tooltip();
+
             match event {
                 Event::MouseInput {
                     position: Some(position),
@@ -228,6 +232,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         } else if !activated {
             update.needs_redraw |= self.tooltip.handle_event(event);
         }
+
         update
     }
 
@@ -246,16 +251,20 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
         request: &ActionRequest,
     ) -> Update<T> {
         let mut update = self.button.handle_accessibility_action(path, request);
+
         if update.message.is_some() {
             update.needs_redraw |= self.tooltip.handle_event(Event::CursorLeft);
         }
+
         if self.menu.is_some() && update.message.take().is_some() {
             self.button.focus_first();
             self.defer_keyboard_open();
         }
+
         if !self.button.has_focus() {
             update.needs_redraw |= self.cancel_pending();
         }
+
         update
     }
 

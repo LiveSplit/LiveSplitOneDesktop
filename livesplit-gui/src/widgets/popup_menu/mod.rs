@@ -683,6 +683,7 @@ fn publish_menu(
         diagnostics::report(format_args!("Failed to request popup menu: {error}"));
         return false;
     }
+
     true
 }
 

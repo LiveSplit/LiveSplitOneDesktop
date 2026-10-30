@@ -27,6 +27,7 @@ fn plain(text: String, kind: Kind) -> Block {
 pub fn document(info: &GameInfo, category: &str, metadata: &RunMetadata, lang: Lang) -> Document {
     let mut document = Document::default();
     let rules = &info.game.ruleset;
+
     // These are complete localized templates rather than noun/verb fragments.
     // Languages need different clause endings and orders for combined rules.
     let summary = match (rules.default_time, rules.require_video) {

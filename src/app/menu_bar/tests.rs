@@ -24,6 +24,7 @@ fn application() -> LiveSplitOne {
         PopupCommandQueue::new().producer(),
         |_, _| Err(hotkey::Error::AlreadyRegistered),
     );
+
     let warning = *app.dialogs.keys().next().unwrap();
     app.close_window(warning);
     app
@@ -56,6 +57,7 @@ fn selection(app: &mut LiveSplitOne, wanted: Command) -> Selection {
 #[test]
 fn all_languages_and_timer_phases_keep_command_slots_and_authored_names() {
     let mut expected = None;
+
     for &lang in SUPPORTED_LANGUAGES {
         for phase in [
             TimerPhase::NotRunning,
@@ -66,16 +68,20 @@ fn all_languages_and_timer_phases_keep_command_slots_and_authored_names() {
             let mut state = snapshot(phase, Some(0), 2);
             state.comparisons = vec!["authored.β".into(), "author's second name".into()];
             let (bar, commands) = build(&state, lang, true, 1, 2);
+
             if let Some(expected) = &expected {
                 assert_eq!(&commands, expected);
             } else {
                 expected = Some(commands.clone());
             }
+
             assert!(
                 !commands.contains(&Command::Exit),
                 "native Quit must use deferred termination"
             );
+
             let entries: Vec<_> = bar.menus.iter().flat_map(items).collect();
+
             assert_eq!(
                 entries
                     .iter()
@@ -89,7 +95,9 @@ fn all_languages_and_timer_phases_keep_command_slots_and_authored_names() {
                     .count(),
                 1
             );
+
             let mut seen = vec![false; commands.len()];
+
             for entry in entries {
                 match entry {
                     Item::Command {
@@ -103,6 +111,7 @@ fn all_languages_and_timer_phases_keep_command_slots_and_authored_names() {
                         assert_eq!(command.generation, 2);
                         assert!(!seen[command.index]);
                         seen[command.index] = true;
+
                         if let Command::SetComparison(index) = commands[command.index] {
                             assert_eq!(title, &state.comparisons[index]);
                             assert_eq!(*selected, index == 0);
@@ -115,6 +124,7 @@ fn all_languages_and_timer_phases_keep_command_slots_and_authored_names() {
                     _ => {}
                 }
             }
+
             assert!(seen.into_iter().all(|seen| seen));
         }
     }
@@ -131,6 +141,7 @@ fn close_window_is_localized_and_available_independently_of_timer_commands() {
                 1,
                 2,
             );
+
             let file = bar
                 .menus
                 .iter()
@@ -143,6 +154,7 @@ fn close_window_is_localized_and_available_independently_of_timer_commands() {
             assert!(!title.is_empty());
             assert!(matches!(action, SystemAction::Close));
             assert!(matches!(file.items[file.items.len() - 2], Item::Separator));
+
             assert_eq!(
                 bar.menus
                     .iter()
@@ -171,6 +183,7 @@ fn edit_actions_are_localized_and_independent_of_timer_command_availability() {
             1,
             2,
         );
+
         let menu = bar
             .menus
             .iter()
@@ -183,6 +196,7 @@ fn edit_actions_are_localized_and_independent_of_timer_command_availability() {
                 let Item::Edit { title, action } = item else {
                     return None;
                 };
+
                 let label = match action {
                     Action::Undo => Label::Undo,
                     Action::Redo => Label::Redo,
@@ -192,6 +206,7 @@ fn edit_actions_are_localized_and_independent_of_timer_command_availability() {
                     Action::Delete => Label::Delete,
                     Action::SelectAll => Label::SelectAll,
                 };
+
                 assert_eq!(title, resolve(label, lang));
                 assert!(!title.is_empty());
                 Some(*action)
@@ -206,6 +221,7 @@ fn unchanged_publications_keep_revision_and_owned_storage() {
     let mut app = application();
     let Definition { revision, menus } = app.menu_bar().unwrap();
     let (revision, storage) = (*revision, menus.as_ptr());
+
     for _ in 0..5 {
         let bar = app.menu_bar().unwrap();
         assert_eq!(bar.revision, revision);
@@ -238,12 +254,15 @@ fn auxiliary_content_disables_timer_menu_commands_without_changing_their_identit
     let timer = app.main_window.as_ref().unwrap().shared_timer();
     app.handle_main_window_command(MainWindowCommand::OpenWindow(AuxiliaryWindow::About));
     app.on_menu_command(start);
+
     assert_eq!(
         timer.read().unwrap().current_phase(),
         TimerPhase::NotRunning
     );
+
     app.refresh_native_menu();
     let cached = app.menu_bar.current.as_ref().unwrap();
+
     for item in cached.bar.menus.iter().flat_map(items) {
         if let Item::Command {
             enabled, command, ..
@@ -258,6 +277,7 @@ fn auxiliary_content_disables_timer_menu_commands_without_changing_their_identit
             );
         }
     }
+
     app.close_window(ABOUT_WINDOW_KEY);
     app.on_menu_command(start);
     assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
@@ -281,6 +301,7 @@ fn language_refresh_keeps_valid_commands_and_malformed_tokens_are_inert() {
         index: start.index,
     });
     let timer = app.main_window.as_ref().unwrap().shared_timer();
+
     assert_eq!(
         timer.read().unwrap().current_phase(),
         TimerPhase::NotRunning
@@ -293,6 +314,7 @@ fn timing_selection_uses_the_existing_queued_application_route() {
     let game_time = selection(&mut app, Command::SetTimingMethod(TimingMethod::GameTime));
     app.on_menu_command(game_time);
     app.take_global_redraw_request();
+
     assert_eq!(
         app.main_window
             .as_ref()

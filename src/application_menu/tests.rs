@@ -55,6 +55,7 @@ fn command_descriptions_localize_labels_and_explain_disabled_editing() {
                 assert_eq!(description.command, command);
                 assert_eq!(description.label, resolve(label, lang));
                 assert!(!description.selected);
+
                 assert_eq!(
                     description.disabled_reason,
                     (command == Command::EditSplits && phase != TimerPhase::NotRunning)
@@ -63,6 +64,7 @@ fn command_descriptions_localize_labels_and_explain_disabled_editing() {
             }
 
             let pause = state.describe(Command::TogglePause, lang).unwrap();
+
             assert_eq!(
                 pause.label,
                 resolve(
@@ -74,10 +76,12 @@ fn command_descriptions_localize_labels_and_explain_disabled_editing() {
                     lang,
                 ),
             );
+
             assert_eq!(
                 pause.enabled,
                 matches!(phase, TimerPhase::Running | TimerPhase::Paused)
             );
+
             assert_eq!(
                 state.describe(Command::StartTimer, lang).unwrap().enabled,
                 phase == TimerPhase::NotRunning
@@ -118,6 +122,7 @@ fn comparison_names_and_choice_state_remain_owned_by_the_snapshot() {
                 .describe(Command::SetComparison(state.comparisons.len()), lang)
                 .is_none()
         );
+
         assert!(
             state
                 .describe(Command::SetComparison(usize::MAX), lang)
@@ -208,6 +213,7 @@ fn timer_policy_preserves_first_last_paused_and_ended_control_availability() {
 
         assert_eq!(buttons.map(|button| button.enabled), enabled);
         assert_eq!(buttons[2].control, pause);
+
         // Assert semantic commands independently of the presentation adapter's
         // local ID assignment, including the shared Pause/Resume command.
         assert_eq!(
@@ -262,6 +268,7 @@ fn file_policy_keeps_targets_dirty_state_and_commands_independent() {
                     let command = menu.command(operation);
                     assert_eq!(command, expected_action);
                     let description = state.describe(command, Lang::English).unwrap();
+
                     assert_eq!(
                         description.enabled,
                         menu.target == FileTarget::Layout

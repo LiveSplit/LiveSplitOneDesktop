@@ -40,10 +40,12 @@ fn a_file_snapshot_is_owned_and_alternative_responses_deliver_it_only_once() {
     write_run(&path, &run);
     let document = Prepared::read(path.clone(), Lang::English).unwrap();
     assert_eq!(document.kind(), Kind::Splits);
+
     let request = OpenRequest::new(
         document,
         vec![directory.path().join("next.lss")].into_iter(),
     );
+
     let alternative = request.clone();
     fs::remove_file(&path).unwrap();
     let ready = request.take().unwrap();

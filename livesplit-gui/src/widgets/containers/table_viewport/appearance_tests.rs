@@ -79,6 +79,7 @@ fn assert_style<P>(panel: &TableViewport<(), P>, captured: Appearance) {
             style.shadow_offset,
         )
     };
+
     assert_eq!(snapshot(&panel.style), snapshot(&fixture_style(captured)));
 }
 
@@ -120,10 +121,12 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
         let bounds = Rect::from_wh(WIDTH, HEIGHT);
         layout(&mut panel, &fonts, bounds);
         assert_eq!(panel.header_height, HEADER_HEIGHT);
+
         assert_eq!(
             panel.inner_rect,
             Rect::from_xywh(1.0, 1.0, WIDTH - 2.0, HEIGHT - 2.0)
         );
+
         assert_eq!(panel.horizontal_scrollbar_track_rect().is_some(), overflow);
         assert_eq!(panel.vertical_scrollbar_track_rect().is_some(), overflow);
 
@@ -157,12 +160,15 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             body_rect.get(),
             panel.focused_rect(),
         );
+
         let dark = draw(&mut panel, &fonts);
+
         let mut independent = build(
             other.reader(),
             Rc::new(Cell::new(Rect::new_empty())),
             Rc::new(Cell::new(Rect::new_empty())),
         );
+
         layout(&mut independent, &fonts, bounds);
         let independent_pixels = draw(&mut independent, &fonts);
 
@@ -180,6 +186,7 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             assert_color(&pixels, (20, 32), appearance.border_color());
             assert_color(&pixels, (0, 20), appearance.border_color());
             assert_style(&panel, Appearance::Dark);
+
             assert_eq!(
                 (
                     panel.scroll_offset_x,
@@ -195,6 +202,7 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
                 ),
                 state
             );
+
             assert!(panel.has_focus());
             assert_eq!(panel.frame_request(), FrameRequest::default());
 
@@ -210,6 +218,7 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
         other.set(Appearance::Dark);
         assert_eq!(draw(&mut panel, &fonts), retained);
         assert_style(&independent, Appearance::Light);
+
         assert_color(
             &draw(&mut independent, &fonts),
             (318, 158),
@@ -269,6 +278,7 @@ fn draw(widget: &mut impl Widget<()>, fonts: &FontContext) -> Vec<u8> {
 #[track_caller]
 fn assert_color(pixels: &[u8], point: (usize, usize), color: Color) {
     let offset = (point.1 * RASTER_WIDTH as usize + point.0) * PIXEL_BYTES;
+
     assert_eq!(
         &pixels[offset..offset + PIXEL_BYTES],
         &[color.r(), color.g(), color.b(), color.a()]

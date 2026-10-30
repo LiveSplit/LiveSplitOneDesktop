@@ -197,7 +197,6 @@ fn image_and_link_titles_survive_nested_alt_text_and_url_resolution() {
 
     assert!(
         matches!(&span.content, Content::Image { source, alt, title, .. }
-
         if source == "https://example.org/outer.png" && alt == "outer inner alt" && title.as_deref() == Some("image title"))
     );
 
@@ -275,6 +274,7 @@ fn empty_structural_blocks_do_not_style_the_following_tight_list() {
         assert_eq!(document.blocks.len(), 1);
         assert_eq!(document.blocks[0].kind, Kind::Paragraph);
         assert_eq!(document.blocks[0].marker.as_deref(), Some("•"));
+
         assert!(
             document.blocks[0]
                 .spans

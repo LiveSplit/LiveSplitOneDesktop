@@ -157,6 +157,7 @@ impl<T> Button<T> {
             self.focused = false;
             self.focus_visible = false;
         }
+
         self
     }
 
@@ -412,6 +413,7 @@ where
                 self.pressed = false;
                 Update::redraw_with(self.data.clone())
             }
+
             Event::ContextMenu { .. } if enabled && self.focused && self.opens_menu => {
                 Update::redraw_with(self.data.clone())
             }
@@ -439,6 +441,7 @@ where
 
         if self.opens_menu {
             node.set_has_popup(HasPopup::Menu);
+
             if self.is_enabled() {
                 node.add_action(Action::ShowContextMenu);
             }
@@ -563,21 +566,25 @@ where
 
         if let Some(content) = self.content.as_mut() {
             let content = content.widget(state, enabled);
+
             let content_bounds = Rect::from_xywh(
                 rect.left + self.style.padding_x,
                 rect.top + self.style.padding_y,
                 (rect.width() - self.style.padding_x * 2.0).max(0.0),
                 (rect.height() - self.style.padding_y * 2.0).max(0.0),
             );
+
             let measure = content.measure(fonts, content_bounds.width())?;
             let content_width = measure.width.min(content_bounds.width()).max(0.0);
             let content_height = measure.height.min(content_bounds.height()).max(0.0);
+
             let content_rect = Rect::from_xywh(
                 content_bounds.left + ((content_bounds.width() - content_width) * 0.5).max(0.0),
                 content_bounds.top + ((content_bounds.height() - content_height) * 0.5).max(0.0),
                 content_width,
                 content_height,
             );
+
             content.layout(fonts, content_rect)?;
         }
 
@@ -595,6 +602,7 @@ where
 
         if let Some(layout) = self.layout {
             let content_state = self.content_state();
+
             let props = ButtonProps {
                 label: self.data.label(),
                 rect: layout.rect(),
@@ -674,6 +682,7 @@ fn draw_button_with_wrapping(
             TextAlign::Left
         },
     );
+
     let text_x = props.rect.left
         + style.padding_x
         + if wrap_label {
@@ -731,6 +740,7 @@ fn draw_button_background(
     } else {
         style.colors.border
     });
+
     draw_round_rect_stroke(
         canvas,
         props.rect,
@@ -798,6 +808,7 @@ mod tests {
         theme::Appearance,
         widgets::{RenderState, button::*},
     };
+
     use skia_safe::{FontMgr, surfaces};
     use winit::cursor::CursorIcon;
 
@@ -814,6 +825,7 @@ mod tests {
         let fonts = FontContext::new(FontMgr::new());
         let mut surface = surfaces::raster_n32_premul((160, 40)).unwrap();
         let enabled = ButtonEnabledHandle::new(true);
+
         let frame = RenderState {
             pointer_position: Some(Point::new(80.0, 20.0)),
             selection_active: true,

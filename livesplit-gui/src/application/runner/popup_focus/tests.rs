@@ -75,6 +75,7 @@ fn owned_snapshot_keeps_replacement_order_and_is_independent_of_live_cancellatio
     // Cancelling a staged ID cannot reach back into the detached batch. Native
     // existence/interaction is still freshly decided when that batch resolves.
     queue.cancel(Root);
+
     snapshot.resolve(
         &mut &trace,
         |trace, id| {
@@ -83,6 +84,7 @@ fn owned_snapshot_keeps_replacement_order_and_is_independent_of_live_cancellatio
         },
         |trace, id, _update| trace.borrow_mut().push(Apply(id)),
     );
+
     assert_eq!(
         *trace.borrow(),
         [
@@ -94,12 +96,14 @@ fn owned_snapshot_keeps_replacement_order_and_is_independent_of_live_cancellatio
             Dropped(Replacement),
         ]
     );
+
     assert!(
         queue
             .iter()
             .map(|(id, u)| (*id, u.tag))
             .eq([(Other, Fresh)])
     );
+
     queue.cancel(Other);
     assert!(queue.is_empty());
     assert_eq!(trace.borrow().last(), Some(&Dropped(Fresh)));
@@ -114,6 +118,7 @@ fn owned_snapshot_observes_live_changes_and_leaves_callback_work_for_the_next_ba
     }
 
     let trace = Trace::default();
+
     let mut context = QueuedContext {
         trace: &trace,
         interacting: None,
@@ -124,6 +129,7 @@ fn owned_snapshot_observes_live_changes_and_leaves_callback_work_for_the_next_ba
     context.pending.defer(Child, update(Skipped, &trace));
     context.pending.defer(Other, update(Second, &trace));
     let snapshot = context.pending.take_pending();
+
     snapshot.resolve(
         &mut context,
         |context, id| {
@@ -140,6 +146,7 @@ fn owned_snapshot_observes_live_changes_and_leaves_callback_work_for_the_next_ba
             }
         },
     );
+
     assert_eq!(
         *trace.borrow(),
         [
@@ -154,6 +161,7 @@ fn owned_snapshot_observes_live_changes_and_leaves_callback_work_for_the_next_ba
             Dropped(Second),
         ]
     );
+
     assert!(
         context
             .pending
@@ -161,8 +169,10 @@ fn owned_snapshot_observes_live_changes_and_leaves_callback_work_for_the_next_ba
             .map(|(id, u)| (*id, u.tag))
             .eq([(Missing, Fresh)])
     );
+
     trace.borrow_mut().clear();
     let snapshot = context.pending.take_pending();
+
     snapshot.resolve(
         &mut context,
         |context, id| {
@@ -171,10 +181,12 @@ fn owned_snapshot_observes_live_changes_and_leaves_callback_work_for_the_next_ba
         },
         |context, id, _update| context.trace.borrow_mut().push(Apply(id)),
     );
+
     assert_eq!(
         *trace.borrow(),
         [Check(Missing), Apply(Missing), Dropped(Fresh)]
     );
+
     assert!(context.pending.is_empty());
 }
 
@@ -196,18 +208,21 @@ fn deferral_replaces_all_matching_updates_at_the_tail() {
             .map(|(id, u)| (*id, u.tag))
             .eq([(Other, Skipped), (Root, Replacement),])
     );
+
     assert_eq!(pending.capacity(), capacity);
     assert_eq!(*trace.borrow(), [Dropped(First), Dropped(Second)]);
 
     // Repeating a blur must replace the queued decision again, even after its
     // first replacement changed the relative processing order.
     defer(&mut pending, Root, update(Fresh, &trace));
+
     assert!(
         pending
             .iter()
             .map(|(id, u)| (*id, u.tag))
             .eq([(Other, Skipped), (Root, Fresh),])
     );
+
     assert_eq!(
         *trace.borrow(),
         [Dropped(First), Dropped(Second), Dropped(Replacement)],
@@ -227,6 +242,7 @@ fn cancellation_preserves_unrelated_order_and_capacity() {
 
     cancel(&mut pending, Missing);
     assert!(trace.borrow().is_empty());
+
     assert!(
         pending
             .iter()
@@ -235,12 +251,14 @@ fn cancellation_preserves_unrelated_order_and_capacity() {
     );
 
     cancel(&mut pending, Root);
+
     assert!(
         pending
             .iter()
             .map(|(id, u)| (*id, u.tag))
             .eq([(Child, First), (Other, Skipped),])
     );
+
     assert_eq!(pending.capacity(), capacity);
     assert_eq!(*trace.borrow(), [Dropped(Second), Dropped(Replacement)]);
 
@@ -302,6 +320,7 @@ fn check(context: &Context<'_>, id: Id) -> bool {
 #[test]
 fn resolution_observes_mutations_and_keeps_new_work_for_the_next_snapshot() {
     let trace = Trace::default();
+
     let mut context = Context {
         trace: &trace,
         interacting: None,
@@ -338,6 +357,7 @@ fn resolution_observes_mutations_and_keeps_new_work_for_the_next_snapshot() {
             Dropped(Second),
         ],
     );
+
     assert!(
         context
             .pending
@@ -351,10 +371,12 @@ fn resolution_observes_mutations_and_keeps_new_work_for_the_next_snapshot() {
     resolve(&mut context, pending, check, |context, id, _update| {
         context.trace.borrow_mut().push(Apply(id));
     });
+
     assert_eq!(
         *trace.borrow(),
         [Check(Missing), Apply(Missing), Dropped(Fresh)]
     );
+
     assert!(context.pending.is_empty());
 }
 
@@ -366,6 +388,7 @@ enum Hook {
 
 fn assert_resolution_unwind(hook: Hook) {
     let trace = Trace::default();
+
     let mut context = Context {
         trace: &trace,
         interacting: None,
@@ -389,6 +412,7 @@ fn assert_resolution_unwind(hook: Hook) {
                 if hook == Hook::Interaction {
                     panic_any(hook);
                 }
+
                 interacting
             },
             |context, id, _update| {
@@ -402,6 +426,7 @@ fn assert_resolution_unwind(hook: Hook) {
     };
 
     assert_eq!(payload.downcast_ref::<Hook>(), Some(&hook));
+
     let expected = match hook {
         Hook::Interaction => vec![
             Check(Root),
@@ -419,6 +444,7 @@ fn assert_resolution_unwind(hook: Hook) {
     };
 
     assert_eq!(*trace.borrow(), expected);
+
     assert!(
         context
             .pending
@@ -609,6 +635,7 @@ fn unrelated_roots_skip_focus_queries_and_interaction_stops_the_scan() {
         },
     ];
     assert!(!interaction(&trace, Some(Root), true, &entries[..2]));
+
     assert_eq!(
         *trace.borrow(),
         [OwnerFocus, RootOf(Other), RootOf(Missing)]
@@ -616,6 +643,7 @@ fn unrelated_roots_skip_focus_queries_and_interaction_stops_the_scan() {
 
     trace.borrow_mut().clear();
     assert!(interaction(&trace, Some(Root), true, &entries));
+
     assert_eq!(
         *trace.borrow(),
         [
@@ -685,6 +713,7 @@ fn resolution_distinguishes_internal_transfer_owner_pointer_and_external_blur() 
         }];
         let mut pending = Vec::new();
         defer(&mut pending, Root, update(First, &trace));
+
         resolve(
             &mut &trace,
             pending,
@@ -694,6 +723,7 @@ fn resolution_distinguishes_internal_transfer_owner_pointer_and_external_blur() 
             },
             |trace, id, _update| trace.borrow_mut().push(Apply(id)),
         );
+
         assert_eq!(trace.borrow().as_slice(), expected);
     }
 }

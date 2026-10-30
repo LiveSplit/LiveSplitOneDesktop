@@ -35,6 +35,7 @@ pub(crate) fn draw_round_rect_stroke(
     paint: &Paint,
 ) {
     let inset = stroke_width * 0.5;
+
     canvas.draw_round_rect(
         inset_rect(rect, inset),
         (radius - inset).max(0.0),
@@ -94,12 +95,14 @@ pub(crate) fn draw_linear_gradient_rect<const N: usize>(
     // allocating a temporary Vec<Color4f> on every control/menu draw. Colors and
     // Gradient only borrow the array until shader creation; no storage is retained.
     let colors = colors.map(color_to_color4f);
+
     let gradient_colors = gradient::Colors::new(
         &colors,
         positions.map(|p| p.as_slice()),
         TileMode::Clamp,
         None,
     );
+
     let gradient = gradient::Gradient::new(gradient_colors, gradient::Interpolation::default());
     let Some(shader) = gradient::shaders::linear_gradient(endpoints, &gradient, None) else {
         return;

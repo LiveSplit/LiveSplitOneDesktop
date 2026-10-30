@@ -238,10 +238,12 @@ fn missing_content_never_consumes_another_windows_command_or_requests_redraw() {
         let mut app = App::new();
         assert!(!deliver(&mut app, MISSING, input));
         assert!(app.content.is_some());
+
         assert_eq!(
             app.content.as_ref().and_then(|content| content.command),
             Some(Command::Close)
         );
+
         assert!(!ime_allowed(&app, MISSING));
         assert!(ime_allowed(&app, OWNER));
         assert!(ime_cursor_area(&app, MISSING).is_none());
@@ -262,17 +264,22 @@ fn resize_and_scale_changes_publish_content_geometry_and_release_the_adapter() {
     let scaled = LogicalSize::new(320.0, 240.0);
     resized(&mut app, OWNER, original, 1.0);
     assert!(!app.borrowed.get());
+
     assert_eq!(
         app.content.as_ref().and_then(|content| content.geometry),
         Some((original, 1.0))
     );
+
     scale_factor_changed(&mut app, OWNER, scaled, 2.0);
     assert!(!app.borrowed.get());
+
     assert_eq!(
         app.content.as_ref().and_then(|content| content.geometry),
         Some((scaled, 2.0))
     );
+
     resized(&mut app, MISSING, original, 1.0);
+
     assert_eq!(
         app.content.as_ref().and_then(|content| content.geometry),
         Some((scaled, 2.0))

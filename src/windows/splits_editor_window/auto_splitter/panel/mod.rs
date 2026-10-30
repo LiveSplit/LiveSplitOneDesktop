@@ -110,6 +110,7 @@ fn build_auto_splitter_settings_group_content(
             } => {
                 let heading_level = *heading_level;
                 let handle = handle.clone();
+
                 let header = build_auto_splitter_setting_title_header(
                     description,
                     tooltip.as_deref(),
@@ -118,6 +119,7 @@ fn build_auto_splitter_settings_group_content(
                     popups,
                 );
                 *index += 1;
+
                 let section_content = build_auto_splitter_settings_group_content(
                     bindings,
                     index,
@@ -126,6 +128,7 @@ fn build_auto_splitter_settings_group_content(
                     appearance,
                     popups,
                 );
+
                 content = content.push(Padding::new(
                     Insets {
                         left: (auto_splitter_setting_indent(heading_level) - nested_section_indent)

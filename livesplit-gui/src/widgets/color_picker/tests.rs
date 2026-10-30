@@ -19,19 +19,23 @@ fn live_popup_value_is_applied_by_the_owner_event_without_focus_or_paint() {
     let original = ColorValue::from_rgb8(20, 40, 80);
     let replacement = ColorValue::from_rgb8(80, 40, 20);
     let handle = ColorPickerHandle::new(original);
+
     let mut widget = ColorPicker::new_with_style(
         handle.clone(),
         "fixture.color",
         Appearance::Dark.color_picker_style(),
         &queue.producer(),
     );
+
     let unrelated = PopupResult::new(PopupSourceId::new(), PopupValue::Color(replacement));
     assert!(!Widget::<()>::handle_event(&mut widget, Event::PopupResult(&unrelated)).needs_redraw);
     assert_eq!(handle.get(), original);
+
     let result = PopupResult::new(
         widget.popup_source_id.clone(),
         PopupValue::Color(replacement),
     );
+
     assert!(Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result)).needs_redraw);
     assert_eq!(handle.get(), replacement);
     assert!(!Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result)).needs_redraw);
@@ -98,27 +102,34 @@ fn assert_same(actual: &mut ColorPicker, reference: &mut ColorPicker, fonts: &Fo
         paint(actual, fonts) == paint(reference, fonts),
         "picker paint matches the fluent replacement path"
     );
+
     assert_eq!(actual.handle.get(), reference.handle.get());
     assert_eq!(actual.accessible_label, reference.accessible_label);
     assert_eq!(actual.style.popup_width, reference.style.popup_width);
     assert_eq!(actual.style.gradient_width, reference.style.gradient_width);
+
     assert_eq!(
         actual.style.colors.popup_fill,
         reference.style.colors.popup_fill
     );
+
     assert_eq!(
         Widget::<()>::focused_rect(actual),
         Widget::<()>::focused_rect(reference)
     );
+
     assert_eq!(
         Widget::<()>::cursor_icon(actual),
         Widget::<()>::cursor_icon(reference)
     );
+
     assert_eq!(Widget::<()>::frame_request(actual), FrameRequest::default());
+
     assert_eq!(
         Widget::<()>::frame_request(reference),
         FrameRequest::default()
     );
+
     let actual_tree = tree(actual);
     let reference_tree = tree(reference);
     assert_eq!(actual_tree.focus, reference_tree.focus);
@@ -150,6 +161,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 style(appearance),
                 &PopupCommandQueue::new().producer(),
             );
+
             let mut reference = ColorPicker::new_with_style(
                 ColorPickerHandle::new(color),
                 "module.色",
@@ -161,10 +173,12 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                 .expect("the explicit picker measures");
             let expected = Widget::<()>::measure(&mut reference, &fonts, WIDTH as f32)
                 .expect("the replacement picker measures");
+
             assert_eq!(
                 (measure.width, measure.height),
                 (expected.width, expected.height)
             );
+
             assert_eq!(
                 (measure.width, measure.height),
                 (BUTTON_WIDTH, BUTTON_HEIGHT)
@@ -183,6 +197,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                         position: bounds().center(),
                     },
                 );
+
                 assert!(update.needs_redraw && update.message.is_none());
                 widget.pressed = true;
             }
@@ -196,6 +211,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                     .find(|(_, node)| node.role() == Role::Button)
                     .map(|(id, _)| id)
                     .expect("the laid-out picker exposes its accessible button");
+
                 let update = Widget::<()>::handle_accessibility_action(
                     widget,
                     &[],
@@ -206,6 +222,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                         data: None,
                     },
                 );
+
                 assert!(update.needs_redraw && update.message.is_none());
                 assert!(widget.focused && widget.focus_visible && !widget.pressed);
                 assert!(widget.handle.set(REPLACEMENT));
@@ -215,6 +232,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
 
             for widget in [&mut actual, &mut reference] {
                 let target_node = tree(widget).focus;
+
                 let update = Widget::<()>::handle_accessibility_action(
                     widget,
                     &[],
@@ -225,6 +243,7 @@ fn explicit_style_matches_original_paint_metrics_accessibility_and_live_color() 
                         data: None,
                     },
                 );
+
                 assert!(update.needs_redraw && update.message.is_none());
                 Widget::<()>::handle_event(widget, Event::CursorLeft);
             }
@@ -256,6 +275,7 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
     for appearance in [Appearance::Dark, Appearance::Light] {
         let handle = ColorPickerHandle::new(ColorValue::from_rgb8(20, 40, 80));
         let conversions = Rc::new(Cell::new(0));
+
         let label = UpdatingLabel {
             handle: handle.clone(),
             conversions: conversions.clone(),
@@ -268,12 +288,14 @@ fn constructor_converts_the_label_once_and_keeps_color_model_updates_live() {
             style(appearance),
             &PopupCommandQueue::new().producer(),
         );
+
         assert_eq!(conversions.get(), 1);
         assert!(Rc::ptr_eq(&handle.0, &widget.handle.0));
         assert_eq!(widget.handle.get(), REPLACEMENT);
         assert_eq!(widget.accessible_label, "module.converted");
         assert!(widget.layout.is_none());
         assert!(!widget.focused && !widget.focus_visible && !widget.hovered && !widget.pressed);
+
         assert_eq!(
             Widget::<()>::frame_request(&widget),
             FrameRequest::default()
@@ -288,6 +310,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
     for explicit in [false, true] {
         let handle = ColorPickerHandle::new(ColorValue::from_rgb8(20, 40, 80));
         let retained = handle.clone();
+
         let mut widget = {
             // A caller-owned borrow proves construction itself does not sample
             // color. This plain authored label deliberately does not reenter it.
@@ -313,12 +336,14 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
 
         Widget::<()>::layout(&mut widget, &fonts, bounds()).expect("the retained picker lays out");
         Widget::<()>::focus_first(&mut widget);
+
         Widget::<()>::handle_event(
             &mut widget,
             Event::PointerPosition {
                 position: bounds().center(),
             },
         );
+
         widget.pressed = true;
         let cursor = widget.cursor_position;
         let conversions = Rc::new(Cell::new(0));
@@ -333,6 +358,7 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
         assert!(Rc::ptr_eq(&handle.0, &widget.handle.0));
         assert_eq!(widget.handle.get(), REPLACEMENT);
         assert_eq!(widget.accessible_label, "module.replacement");
+
         assert_eq!(
             widget
                 .layout
@@ -341,13 +367,17 @@ fn constructors_and_fluent_builders_preserve_model_identity_and_mounted_state() 
                 .rect,
             bounds()
         );
+
         assert_eq!(widget.cursor_position, cursor);
         assert!(widget.focused && widget.focus_visible && widget.hovered && widget.pressed);
+
         assert_eq!(
             widget.style.colors.popup_fill,
             Appearance::Light.color_picker_style().colors.popup_fill
         );
+
         assert_eq!(Widget::<()>::focused_rect(&widget), Some(bounds()));
+
         assert_eq!(
             Widget::<()>::frame_request(&widget),
             FrameRequest::default()

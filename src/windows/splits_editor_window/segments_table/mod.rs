@@ -105,6 +105,7 @@ pub fn build_segments_table(
         comparison_header_menu_source,
         comparison_header_menu_name,
     } = handles;
+
     let data = SegmentsTableData {
         comparison_names: state.comparison_names.clone(),
         // Presentation order comes from core; identities come from each row.
@@ -140,6 +141,7 @@ pub fn build_segments_table(
         appearance.clone(),
         &popups,
     );
+
     let table = body::build(
         &data,
         SegmentsTableInputs {

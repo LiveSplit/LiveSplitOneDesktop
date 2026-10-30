@@ -127,6 +127,7 @@ impl<Message> Widget<Message> for Image {
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
         self.rect = rect;
         let (intrinsic_width, intrinsic_height) = self.intrinsic_size();
+
         self.image_rect = match self.style.fit {
             ImageFit::Fill => rect,
             ImageFit::None => {
@@ -160,6 +161,7 @@ impl<Message> Widget<Message> for Image {
         }
 
         let paint = Paint::default();
+
         canvas.draw_image_rect_with_sampling_options(
             &self.image,
             None,
@@ -167,6 +169,7 @@ impl<Message> Widget<Message> for Image {
             SamplingOptions::default(),
             &paint,
         );
+
         Ok(())
     }
 }

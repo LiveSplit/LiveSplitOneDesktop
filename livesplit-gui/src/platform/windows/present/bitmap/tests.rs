@@ -65,9 +65,11 @@ fn bitmap_drop_returns_gdi_objects_to_baseline() -> GuiResult<()> {
     eprintln!(
         "[native-teardown] GDI objects: baseline={baseline}, live={live}, released={released}"
     );
+
     assert_eq!(
         released, baseline,
         "bitmap/DC destruction leaked GDI objects"
     );
+
     Ok(())
 }

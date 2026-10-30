@@ -30,11 +30,13 @@ impl LayoutEditorWindow {
         // the underlying variables come from the current run rather than the
         // layout editor itself.
         self.add_component_custom_variables = self.current_custom_variables();
+
         let (entries, actions) = build_add_component_menu_entries(
             state.layout_direction,
             &self.add_component_custom_variables,
             self.language.get(),
         );
+
         self.add_component_menu.set_entries(entries);
         self.add_component_actions = actions;
         // The surrounding root rebuild already invalidates these presentation changes.
@@ -44,6 +46,7 @@ impl LayoutEditorWindow {
         self.sync_action_buttons(&state.buttons);
 
         let comparisons = self.current_comparisons();
+
         let settings_panel = build_settings_panel(
             current_settings_description(&state, self.active_settings_tab),
             SettingsPanelMessages::new(
@@ -71,6 +74,7 @@ impl LayoutEditorWindow {
             },
             SettingsPanelAppearance::capture(&self.appearance),
         );
+
         self.setting_bindings = settings_panel.bindings;
         self.settings_panel.set_child(settings_panel.panel);
     }
@@ -150,6 +154,7 @@ impl LayoutEditorWindow {
                     break;
                 }
             }
+
             pending_change
         };
 

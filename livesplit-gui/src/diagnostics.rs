@@ -29,10 +29,12 @@ mod tests {
     #[test]
     fn diagnostics_preserve_context_and_tolerate_a_closed_output() {
         let mut output = Vec::new();
+
         report_to(
             &mut output,
             format_args!("operation: {}", io::ErrorKind::PermissionDenied),
         );
+
         assert_eq!(
             String::from_utf8(output).unwrap(),
             "operation: permission denied\n"

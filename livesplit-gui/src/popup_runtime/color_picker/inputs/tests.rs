@@ -19,6 +19,7 @@ fn draw(inputs: &mut ColorPickerInputs, caret_visible: bool) -> io::Result<Point
     let mut surface =
         surfaces::raster_n32_premul((style.popup_width.ceil() as i32, height.ceil() as i32))
             .ok_or_else(|| io::Error::other("color form fixture allocation failed"))?;
+
     inputs.draw(
         surface.canvas(),
         &FontContext::new(FontMgr::new()),
@@ -27,6 +28,7 @@ fn draw(inputs: &mut ColorPickerInputs, caret_visible: bool) -> io::Result<Point
         appearance,
         caret_visible,
     );
+
     Ok(geometry.input_rect(0, style.popup_width, height).center())
 }
 
@@ -40,11 +42,13 @@ fn channel_multiple_clicks_use_the_supplied_limits() -> io::Result<()> {
     for settings in [ClickSettings::SINGLE, ClickSettings::SINGLE, repeated] {
         inputs.handle_mouse_input(ElementState::Pressed, MouseButton::Left, settings);
         inputs.handle_mouse_input(ElementState::Released, MouseButton::Left, settings);
+
         assert_eq!(
             inputs.fields.fields()[0].input.has_selection(),
             settings == repeated
         );
     }
+
     Ok(())
 }
 
@@ -64,16 +68,19 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
         let point = draw(&mut inputs, true)?;
         assert!(inputs.contains(point));
         inputs.handle_cursor_moved(point);
+
         inputs.handle_mouse_input(
             ElementState::Pressed,
             MouseButton::Left,
             ClickSettings::SINGLE,
         );
+
         inputs.handle_mouse_input(
             ElementState::Released,
             MouseButton::Left,
             ClickSettings::SINGLE,
         );
+
         inputs.apply_context_menu_action(TextInputContextMenuAction::SelectAll);
         assert!(inputs.handle_ime(Ime::Commit("invalid.中".to_owned())));
         inputs.fields.fields_mut()[0]
@@ -100,6 +107,7 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
         let field = &inputs.fields.fields()[0];
         assert_eq!(field.input.text(), "invalid.中");
         assert_eq!(field.input.selection_range(), 0.."invalid".len());
+
         assert_eq!(
             field
                 .input
@@ -108,11 +116,13 @@ fn retained_form_preserves_focused_drafts_and_ime_and_resets_focus_when_mode_cha
                 .text,
             "あ"
         );
+
         assert!(field.data.invalid());
 
         // A new committed draft proposes a color; the form has no publication handle.
         inputs.handle_ime(Ime::Preedit(String::new(), None));
         inputs.apply_context_menu_action(TextInputContextMenuAction::SelectAll);
+
         let valid = match mode {
             ColorPickerMode::Hex => "#abc",
             ColorPickerMode::Rgb => "255",

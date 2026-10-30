@@ -44,6 +44,7 @@ fn rasterize(icon: &mut impl Widget<LayoutEditorAction>, fonts: &FontContext) ->
 #[test]
 fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
     let fonts = FontContext::new(FontMgr::empty());
+
     let expected = |appearance: Appearance, enabled| {
         let reference = Icon::from_definition(&TRASH_ICON)
             .expect("the static trash icon has valid geometry")
@@ -83,6 +84,7 @@ fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
         for state in [false, true] {
             enabled.set(state);
             assert_eq!(rasterize(&mut icon, &fonts), expected(appearance, state));
+
             assert_eq!(
                 rasterize(&mut independent, &fonts),
                 expected(Appearance::Dark, true)
@@ -96,10 +98,12 @@ fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
     drop(owner);
     other.set(Appearance::Light);
     enabled.set(false);
+
     assert_eq!(
         rasterize(&mut icon, &fonts),
         expected(Appearance::Light, false)
     );
+
     assert_eq!(
         rasterize(&mut independent, &fonts),
         expected(Appearance::Light, true)
@@ -113,6 +117,7 @@ fn test_icon_button(
 ) -> ActionButton<LayoutEditorAction> {
     let language = LiveLanguage::new(Lang::English);
     let commands = PopupCommandQueue::new();
+
     let button = icon_button(
         LayoutEditorAction::new(LayoutEditorCommand::RemoveComponent, language.reader()),
         icon,
@@ -120,6 +125,7 @@ fn test_icon_button(
         appearance,
         &commands.producer(),
     );
+
     if let Some(enabled) = enabled {
         button.with_enabled_handle(enabled)
     } else {

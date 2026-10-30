@@ -41,6 +41,7 @@ impl MenuPopup {
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+
         draw_popup_shadow(
             canvas,
             Rect::from_xywh(
@@ -117,6 +118,7 @@ impl MenuPopup {
                     appearance.text_color(),
                     (width - 28.0).max(1.0),
                 );
+
                 let text_y =
                     item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
                 let text_x = ((width - paragraph.longest_line()) * 0.5).max(14.0);
@@ -155,6 +157,7 @@ impl MenuPopup {
                     self.keyboard_grid_button(index)
                         .map(ControlHighlight::Keyboard)
                 };
+
                 draw_menu_button_grid(
                     canvas,
                     fonts,
@@ -174,6 +177,7 @@ impl MenuPopup {
                 line.set_anti_alias(true);
                 line.set_color(appearance.border_color());
                 line.set_stroke_width(1.0);
+
                 canvas.draw_line(
                     Point::new(14.0, item_rect.center_y()),
                     Point::new((width - 14.0).max(14.0), item_rect.center_y()),
@@ -254,6 +258,7 @@ impl MenuPopup {
                     text_color,
                     text_width,
                 );
+
                 let text_y =
                     item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
                 paragraph.paint(canvas, Point::new(text_x, text_y));
@@ -286,11 +291,13 @@ fn draw_menu_chevron(canvas: &Canvas, item_rect: Rect, width: f32, color: Color)
     paint.set_color(color);
     paint.set_style(Style::Stroke);
     paint.set_stroke_width(1.75);
+
     canvas.draw_line(
         Point::new(center_x - size, center_y - size),
         Point::new(center_x, center_y),
         &paint,
     );
+
     canvas.draw_line(
         Point::new(center_x, center_y),
         Point::new(center_x - size, center_y + size),
@@ -362,12 +369,14 @@ fn draw_menu_toggle(
 ) {
     let rect = menu_toggle_rect(item_rect);
     let left_rect = Rect::from_xywh(rect.left, rect.top, rect.width() * 0.5, rect.height());
+
     let right_rect = Rect::from_xywh(
         left_rect.right,
         rect.top,
         rect.width() - left_rect.width(),
         rect.height(),
     );
+
     let border_radius = style.border_radius;
     let border_width = style.border_width;
     let outer_rrect = RRect::new_rect_xy(rect, border_radius, border_radius);
@@ -407,6 +416,7 @@ fn draw_menu_toggle(
             bottom_color,
             false,
         );
+
         draw_menu_toggle_label(
             canvas,
             fonts,
@@ -424,11 +434,13 @@ fn draw_menu_toggle(
     divider.set_anti_alias(true);
     divider.set_color(style.colors.border);
     divider.set_stroke_width(border_width);
+
     canvas.draw_line(
         Point::new(left_rect.right, rect.top + 1.0),
         Point::new(left_rect.right, rect.bottom - 1.0),
         &divider,
     );
+
     canvas.restore_to_count(save_count);
 
     let mut border = Paint::default();
@@ -470,6 +482,7 @@ fn draw_menu_toggle_label(
         color,
         (rect.width() - 12.0).max(1.0),
     );
+
     let text_x = rect.left + ((rect.width() - paragraph.longest_line()) * 0.5).max(6.0);
     let text_y = rect.top + ((rect.height() - paragraph.height()) * 0.5).max(0.0);
     paragraph.paint(canvas, Point::new(text_x, text_y));

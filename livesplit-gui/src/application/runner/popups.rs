@@ -123,6 +123,7 @@ impl<A: Application> Runner<A> {
             match command {
                 PopupCommand::Open { popup } => {
                     let mut popup = popup.into_popup(&self.fonts, &self.appearance);
+
                     if !self.popups.prepare_open(
                         popup.owner_window_id(),
                         popup.accepts_owner_input(),
@@ -130,6 +131,7 @@ impl<A: Application> Runner<A> {
                     ) {
                         continue;
                     }
+
                     // A queued open can outlive its owner. Never attach cached raw
                     // ownership to a missing parent or construct an orphan popup.
                     let Some(parent) = self.parent_window_for_id(popup.owner_window_id()) else {
@@ -160,9 +162,11 @@ impl<A: Application> Runner<A> {
                     let mut window_state =
                         WindowState::for_popup(&self.context, window, &self.preferences)?;
                     window_state.observe_editing(&self.native_application)?;
+
                     if NativeApplication::supports_menu_bar() && window_state.window.has_focus() {
                         self.focused_window = Some(window_state.id());
                     }
+
                     window_state.sync_cursor_icon(popup.cursor_icon());
                     let hint = popup
                         .ime_cursor_area()
@@ -404,6 +408,7 @@ impl<A: Application> Runner<A> {
                 PopupResult::new(popup.popup.source_id().clone(), value),
             ))
         });
+
         let owner_window_needs_redraw = popup_delivery::close_then_deliver(
             self,
             result_target,

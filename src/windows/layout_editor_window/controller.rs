@@ -26,6 +26,7 @@ impl LayoutEditorWindow {
 
         if selection_changed || tab_changed {
             self.rebuild_root();
+
             return Update {
                 needs_redraw: true,
                 message: update.message,

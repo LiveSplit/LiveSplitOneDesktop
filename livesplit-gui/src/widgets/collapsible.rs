@@ -157,6 +157,7 @@ impl<Message> CollapsibleSection<Message> {
             // The expansion change already invalidates the hidden subtree.
             let _ = self.content.clear_focus();
         }
+
         changed
     }
 
@@ -293,6 +294,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             {
                 Update::redraw_if(self.toggle_expanded())
             }
+
             _ => {
                 let header_update = self.header.handle_event(event.clone());
                 let content_update = if self.is_expanded() {
@@ -478,6 +480,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         self.header_rect = Rect::from_xywh(rect.left, rect.top, rect.width(), header_height);
 
         let indicator_size = self.style.icon_style.size;
+
         self.indicator_rect = Rect::from_xywh(
             self.header_rect.left + padding_x,
             self.header_rect.top + (header_height - indicator_size) * 0.5,
@@ -495,6 +498,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
                 .max(0.0),
             (self.header_rect.height() - padding_y * 2.0).max(0.0),
         );
+
         self.header.layout(fonts, self.header_content_rect)?;
 
         let content_y = self.header_rect.bottom + self.style.content_padding.top;
@@ -504,6 +508,7 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         // the content keeps the section body visually grouped under the title
         // instead of hanging under the chevron.
         let content_left = self.content_indent() + self.style.content_padding.left;
+
         self.content_rect = Rect::from_xywh(
             rect.left + content_left,
             content_y,

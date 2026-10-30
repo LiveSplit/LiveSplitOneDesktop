@@ -51,6 +51,7 @@ fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<Seg
     let selected = SelectedSegmentHandle::new(vec![SelectionState::NotSelected; 2]);
     let inputs = segment_row_input_handles_from_values(segment, selected.clone(), &reader);
     let name = inputs.name.clone();
+
     let (row, _) = SegmentsTableRowWidget::new(
         SegmentsTableRowData {
             target: EditorRowTarget::Segment(1),
@@ -71,6 +72,7 @@ fn row(reader: AppearanceHandle) -> (SegmentsTableRowWidget, TextInputHandle<Seg
         LiveLanguage::new(Lang::Japanese).reader(),
         reader,
     );
+
     (row, name)
 }
 
@@ -107,6 +109,7 @@ fn row_background_priority_gradients_and_dividers_follow_the_live_owner() {
                     row.hovered = hovered;
                     row.even = even;
                     row.row.starts_new_section = section;
+
                     // The four backgrounds define priority independently
                     // of parity/section; active and selected share one gradient.
                     let (top, bottom) = match (selection.is_selected_or_active(), hovered, even) {
@@ -201,10 +204,12 @@ fn publication_preserves_row_gestures_focus_drafts_and_independent_owner_lifetim
     name.with_field_mut(|field| {
         assert_eq!(field.input.text(), "uncommitted draft");
         assert_eq!(field.input.selected_text().as_deref(), Some("comm"));
+
         assert_eq!(
             field.data.pending_value.borrow().as_deref(),
             Some("queued value")
         );
+
         assert!(field.input.undo());
         assert_eq!(field.input.text(), "");
     });

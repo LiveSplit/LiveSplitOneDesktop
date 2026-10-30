@@ -136,6 +136,7 @@ fn invalidates(message: &Message) -> bool {
         && header.path().is_some_and(|path| path.as_str() == PATH)
     {
         let body = message.body();
+
         return match body.deserialize::<(&str, &str, zbus::zvariant::Value<'_>)>() {
             Ok((namespace, key, _)) => namespace == NAMESPACE && values::is_supported(key),
             Err(error) => {
@@ -156,6 +157,7 @@ fn invalidates(message: &Message) -> bool {
             .is_some_and(|member| member.as_str() == OWNER_CHANGED)
     {
         let body = message.body();
+
         return match body.deserialize::<(&str, &str, &str)>() {
             Ok((service, _, new_owner)) => service == SERVICE && !new_owner.is_empty(),
             Err(error) => {

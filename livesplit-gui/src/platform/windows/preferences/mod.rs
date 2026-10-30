@@ -96,6 +96,7 @@ impl ClickPreferences {
 
 pub(crate) fn clicks() -> Option<ClickPreferences> {
     let interval = double_click_interval()?;
+
     // SAFETY: these metric queries require neither pointers nor native handles.
     let (width, height) = unsafe {
         (
@@ -103,6 +104,7 @@ pub(crate) fn clicks() -> Option<ClickPreferences> {
             GetSystemMetrics(SM_CYDOUBLECLK),
         )
     };
+
     let decoded = decode_clicks(interval, width, height);
 
     if decoded.is_none() {
@@ -128,6 +130,7 @@ pub(crate) fn tooltip_delay() -> Option<Duration> {
 
 pub(crate) fn motion() -> Option<Motion> {
     let mut animations: i32 = 0;
+
     // SAFETY: this read-only action writes exactly one BOOL into live storage.
     // It neither changes system settings nor retains the supplied pointer.
     let success = unsafe {
@@ -288,18 +291,22 @@ mod tests {
     fn native_blink_time_is_one_phase_and_infinite_disables_wakes() {
         let now = Instant::now();
         let blink = decode_caret_blink(700).unwrap();
+
         assert_eq!(
             blink.sample(now, now),
             (true, Some(now + Duration::from_millis(700)))
         );
+
         assert_eq!(
             blink.sample(now, now + Duration::from_millis(700)),
             (false, Some(now + Duration::from_millis(1400)))
         );
+
         assert_eq!(
             decode_caret_blink(INFINITE).unwrap().sample(now, now),
             (true, None)
         );
+
         assert!(decode_caret_blink(0).is_none(), "zero is a failed OS query");
     }
 }

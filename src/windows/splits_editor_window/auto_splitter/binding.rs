@@ -205,12 +205,14 @@ impl AutoSplitterSettingBinding {
                 *description = widget.description.to_string();
                 *tooltip = widget.tooltip.as_ref().map(ToString::to_string);
                 *default_value = *next_default_value;
+
                 handle.set(
                     settings_map
                         .get(&widget.key)
                         .and_then(AutoSplitterSettingValue::to_bool)
                         .unwrap_or(*next_default_value),
                 );
+
                 Some(panel_changed)
             }
             (
@@ -268,10 +270,12 @@ impl AutoSplitterSettingBinding {
                 *description = widget.description.to_string();
                 *tooltip = widget.tooltip.as_ref().map(ToString::to_string);
                 *filters = next_filters.as_ref().clone();
+
                 sync_text_input(
                     handle,
                     &auto_splitter_file_setting_display_value(settings_map.get(&widget.key)),
                 );
+
                 Some(panel_changed)
             }
             (
@@ -291,6 +295,7 @@ impl AutoSplitterSettingBinding {
                 *description = widget.description.to_string();
                 *tooltip = widget.tooltip.as_ref().map(ToString::to_string);
                 *default_value = next_default.to_string();
+
                 sync_text_input(
                     handle,
                     settings_map
@@ -298,6 +303,7 @@ impl AutoSplitterSettingBinding {
                         .and_then(AutoSplitterSettingValue::as_string)
                         .unwrap_or(next_default),
                 );
+
                 Some(changed)
             }
             _ => None,

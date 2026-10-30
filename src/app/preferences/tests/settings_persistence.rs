@@ -34,18 +34,22 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         let dialog_key = *app.dialogs.keys().next().unwrap();
         assert_eq!(app.window_owner[&dialog_key], SETTINGS_WINDOW_KEY);
         let dialog = app.dialogs.get_mut(&dialog_key).unwrap();
+
         assert_eq!(
             dialog.definition(None).attributes.title,
             resolve(Label::SaveSettingsFailedTitle, lang)
         );
+
         let (tree, _) = dialog
             .accessibility_tree("fixture", &fonts, 460.0, 260.0)
             .unwrap()
             .into_parts();
+
         let description = format!(
             "{}\n\n{diagnostic}",
             resolve(Label::SaveSettingsFailedDescription, lang)
         );
+
         assert!(
             tree.nodes
                 .iter()
@@ -57,10 +61,12 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         app.finish_settings_save(Ok(()));
         assert!(!app.has_window(SETTINGS_WINDOW_KEY));
         assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
+
         assert_eq!(
             get_locale_opt(app.config.read(Config::selected_language)),
             Some(locale(lang))
         );
+
         assert_eq!(
             app.config.read(Config::selected_theme),
             ThemePreference::Light
@@ -72,10 +78,12 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         app.finish_settings_save(Err(diagnostic.into()));
         app.close_window(SETTINGS_WINDOW_KEY);
         assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
+
         assert_eq!(
             get_locale_opt(app.config.read(Config::selected_language)),
             Some(locale(lang))
         );
+
         assert_eq!(
             app.config.read(Config::selected_theme),
             ThemePreference::Light

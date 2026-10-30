@@ -17,6 +17,7 @@ pub struct Activity {
 impl Activity {
     pub fn begin() -> Self {
         let process = NSProcessInfo::processInfo();
+
         // Prevent App Nap for a speedrun/auto splitter even when its window is
         // occluded. Do not request LatencyCritical or disable idle sleep: those
         // stronger policies are unnecessary and would waste laptop power.
@@ -25,6 +26,7 @@ impl Activity {
             // This is a diagnostic activity identifier, not user-visible UI.
             ns_string!("org.LiveSplit.LiveSplitOne.timer"),
         );
+
         Self { process, token }
     }
 }

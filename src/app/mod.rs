@@ -61,12 +61,14 @@ pub fn run() -> GuiResult<()> {
     // managed installation directory. Reopened editors receive clones.
     let popup_commands = PopupCommandQueue::new();
     let bootstrap = AppBootstrap::load();
+
     let app = LiveSplitOne::new(
         bootstrap,
         PreparationGate::new(),
         popup_commands.producer(),
         Config::configure_hotkeys,
     );
+
     let text_input_menu_labels = app.ui_state.text_input_menu_labels.clone();
     let appearance = app.ui_state.appearance.reader();
     run_application(app, text_input_menu_labels, appearance, popup_commands)
@@ -158,6 +160,7 @@ impl LiveSplitOne {
     ) -> Self {
         let language = bootstrap.ui_state.language.reader();
         let automatic_language = bootstrap.ui_state.automatic_language.clone();
+
         let (main_window, hotkey_error) = MainWindow::new(
             bootstrap.shared_layout.clone(),
             bootstrap.timer,
@@ -226,6 +229,7 @@ impl LiveSplitOne {
             // explain the degraded capability without aborting startup or
             // leaving a native dialog outside application lifetime management.
             diagnostics::report(format_args!("Global hotkeys unavailable: {error}"));
+
             app.open_message_dialog(
                 MAIN_WINDOW_KEY,
                 app.ui_state

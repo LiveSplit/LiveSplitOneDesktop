@@ -45,6 +45,7 @@ const AUXILIARY_WINDOWS: [(AuxiliaryWindow, WindowKey); 4] = [
 #[test]
 fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windows() {
     let (mut app, _, timer) = application();
+
     assert_eq!(
         app.config
             .read(|config| config.hotkeys().split)
@@ -52,6 +53,7 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
             .key_code,
         hotkey::KeyCode::Numpad1,
     );
+
     let event = KeyEvent {
         physical_key: PhysicalKey::Code(KeyCode::Numpad1),
         logical_key: Key::Character("1".into()),
@@ -62,13 +64,16 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
         state: ElementState::Pressed,
         repeat: false,
     };
+
     let locally_supported = cfg!(any(target_os = "windows", target_os = "macos"));
     let main = app.main_window.as_mut().unwrap();
     main.set_focus_state(true);
+
     assert_eq!(
         main.handle_focused_timer_hotkey(&event).needs_redraw,
         locally_supported
     );
+
     let phase = if locally_supported {
         TimerPhase::Running
     } else {
@@ -88,10 +93,12 @@ fn unavailable_global_hooks_use_saved_local_bindings_and_respect_auxiliary_windo
     }
 
     let main = app.main_window.as_mut().unwrap();
+
     assert_eq!(
         main.handle_focused_timer_hotkey(&event).needs_redraw,
         locally_supported
     );
+
     assert_eq!(
         timer.get_timer().current_phase(),
         if locally_supported {
@@ -141,26 +148,33 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
     }
 
     let main = app.main_window.as_mut().unwrap();
+
     assert!(
         main.apply_menu_command(MenuCommand::StartTimer)
             .needs_redraw
     );
+
     assert_eq!(timer.get_timer().current_phase(), TimerPhase::Running);
+
     assert!(
         main.apply_menu_command(MenuCommand::TogglePause)
             .needs_redraw
     );
+
     assert_eq!(timer.get_timer().current_phase(), TimerPhase::Paused);
+
     assert!(
         main.apply_menu_command(MenuCommand::TogglePause)
             .needs_redraw
     );
+
     assert_eq!(timer.get_timer().current_phase(), TimerPhase::Running);
 
     assert!(
         main.apply_menu_command(MenuCommand::SetTimingMethod(TimingMethod::GameTime))
             .needs_redraw
     );
+
     // A comparison may have disappeared since a native menu cached its item.
     // Preserve the existing no-op behavior for an index outside the current run.
     let update = main.apply_menu_command(MenuCommand::SetComparison(usize::MAX));
@@ -170,6 +184,7 @@ fn application_menu_commands_keep_existing_routes_without_popup_item_ids() {
     // Timing/comparison changes retain the normal queued application route.
     // Observe them after the same wake callback that drains timer requests.
     app.take_global_redraw_request();
+
     assert_eq!(
         timer.get_timer().current_timing_method(),
         TimingMethod::GameTime
@@ -182,6 +197,7 @@ fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink)
     let config = serde_yaml::from_str("general:\n  always-on-top: true\n").unwrap();
     bootstrap.config.update(|stored| *stored = config);
     let mut hotkeys = None;
+
     let mut app = LiveSplitOne::new(
         bootstrap,
         PreparationGate::new(),
@@ -191,6 +207,7 @@ fn application() -> (LiveSplitOne, MainWindowCommandSink, MainWindowCommandSink)
             Err(hotkey::Error::AlreadyRegistered)
         },
     );
+
     let warning = *app.dialogs.keys().next().unwrap();
     app.close_window(warning);
     let auto_splitter = app
@@ -222,6 +239,7 @@ fn assert_ok(future: impl Future<Output = event::Result>) {
 #[track_caller]
 fn assert_hotkeys_suspended(app: &LiveSplitOne, hotkeys: &MainWindowCommandSink) {
     assert!(app.hotkey_blocker.is_blocked());
+
     assert_eq!(
         app.windows()
             .iter()
@@ -230,6 +248,7 @@ fn assert_hotkeys_suspended(app: &LiveSplitOne, hotkeys: &MainWindowCommandSink)
             .window_level,
         WindowLevel::Normal,
     );
+
     assert_busy(hotkeys.split_or_start());
     assert_busy(hotkeys.reset(None));
     assert_busy(hotkeys.undo_split());
@@ -244,6 +263,7 @@ fn assert_hotkeys_suspended(app: &LiveSplitOne, hotkeys: &MainWindowCommandSink)
 #[track_caller]
 fn assert_restored(app: &LiveSplitOne) {
     assert!(!app.hotkey_blocker.is_blocked());
+
     assert_eq!(
         app.windows()
             .iter()
@@ -270,10 +290,12 @@ fn every_auxiliary_window_suspends_only_hotkeys_and_matches_topmost() {
         assert_ok(auto_splitter.set_custom_variable("fixture.variable".into(), "value".into()));
         drop(auto_splitter.set_current_timing_method(TimingMethod::GameTime));
         app.take_global_redraw_request();
+
         assert_eq!(
             auto_splitter.get_timer().current_phase(),
             TimerPhase::Running
         );
+
         assert_eq!(
             auto_splitter.get_timer().current_timing_method(),
             TimingMethod::GameTime
@@ -306,13 +328,16 @@ fn nested_dialogs_and_multiple_editors_keep_hotkeys_suspended() {
             String::new(),
             MessageDialogKind::Error,
         );
+
         let parent = WindowKey::new(app.next_dialog_key - 1);
+
         app.open_message_dialog(
             parent,
             String::new(),
             String::new(),
             MessageDialogKind::Info,
         );
+
         let child = WindowKey::new(app.next_dialog_key - 1);
         assert_hotkeys_suspended(&app, &hotkeys);
         assert_ok(auto_splitter.start());
@@ -343,13 +368,16 @@ fn owner_teardown_does_not_restore_hotkeys_while_another_window_remains() {
         String::new(),
         MessageDialogKind::Error,
     );
+
     let parent = WindowKey::new(app.next_dialog_key - 1);
+
     app.open_message_dialog(
         parent,
         String::new(),
         String::new(),
         MessageDialogKind::Info,
     );
+
     app.close_window(SETTINGS_WINDOW_KEY);
     assert!(app.dialogs.is_empty() && app.window_owner.is_empty());
     assert_hotkeys_suspended(&app, &hotkeys);
@@ -378,28 +406,35 @@ fn queued_hotkeys_are_rejected_but_auto_splitter_resets_and_timing_changes_pass(
                 String::new(),
                 MessageDialogKind::Info,
             );
+
             WindowKey::new(app.next_dialog_key - 1)
         };
+
         app.take_global_redraw_request();
         assert_busy(&mut hotkey_reset);
         assert_ok(&mut auto_reset);
+
         assert_eq!(
             auto_splitter.get_timer().current_phase(),
             TimerPhase::NotRunning
         );
+
         assert_eq!(
             auto_splitter.get_timer().current_timing_method(),
             TimingMethod::GameTime
         );
+
         assert!(app.pending_main_window_commands.drain().next().is_none());
 
         app.close_window(key);
         app.take_global_redraw_request();
         assert_restored(&app);
+
         assert_eq!(
             auto_splitter.get_timer().current_phase(),
             TimerPhase::NotRunning
         );
+
         assert_ok(hotkeys.start());
     }
 }
@@ -411,11 +446,13 @@ fn a_reset_question_rejects_only_another_reset_and_in_flight_hotkeys() {
     assert_ok(auto_splitter.initialize_game_time());
     assert_ok(auto_splitter.set_game_time(TimeSpan::from_seconds(10.0)));
     assert_ok(auto_splitter.split());
+
     assert!(
         auto_splitter
             .get_timer()
             .current_attempt_has_new_best_times()
     );
+
     let mut first_reset = auto_splitter.reset(None);
     let mut second_reset = auto_splitter.reset(Some(false));
     drop(hotkeys.set_current_timing_method(TimingMethod::RealTime));
@@ -427,10 +464,12 @@ fn a_reset_question_rejects_only_another_reset_and_in_flight_hotkeys() {
     assert_busy(&mut second_reset);
     assert_hotkeys_suspended(&app, &hotkeys);
     assert_eq!(auto_splitter.get_timer().current_phase(), TimerPhase::Ended);
+
     assert_eq!(
         auto_splitter.get_timer().current_timing_method(),
         TimingMethod::GameTime
     );
+
     assert_ok(auto_splitter.set_custom_variable("fixture.variable".into(), "updated".into()));
     assert!(app.pending_main_window_commands.drain().next().is_none());
 

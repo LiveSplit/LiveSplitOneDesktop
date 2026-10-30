@@ -59,6 +59,7 @@ fn main_window_close_preserves_unsaved_splits_and_can_be_cancelled() {
         respond(&mut app, &fonts, Label::Cancel);
         assert!(app.has_window(MAIN_WINDOW_KEY));
         assert!(app.dialogs.is_empty());
+
         assert!(
             app.main_window
                 .as_ref()
@@ -138,6 +139,7 @@ fn quitting_stays_pending_across_splits_and_layout_questions() {
         assert_eq!(pending.decision(), None);
         let layout_question = question(&app);
         assert_ne!(layout_question, splits_question);
+
         assert_eq!(
             app.dialogs
                 .get_mut(&layout_question)

@@ -127,10 +127,12 @@ fn macos_control_click_uses_the_secondary_button_and_preserves_other_buttons() {
                 button
             };
             let mut pointer = macos::PointerButtons::default();
+
             assert_eq!(
                 pointer.translate(ElementState::Pressed, button, modifiers),
                 expected,
             );
+
             assert_eq!(
                 pointer.translate(ElementState::Released, button, ModifiersState::empty()),
                 expected,
@@ -164,6 +166,7 @@ fn changing_control_during_a_click_cannot_change_its_release_or_the_next_click()
             pointer.translate(ElementState::Pressed, MouseButton::Left, pressed),
             expected,
         );
+
         assert_eq!(
             pointer.translate(ElementState::Released, MouseButton::Left, released),
             expected,
@@ -175,6 +178,7 @@ fn changing_control_during_a_click_cannot_change_its_release_or_the_next_click()
 fn popup_handoffs_and_other_buttons_do_not_replace_the_owners_control_click() {
     let mut owner = macos::PointerButtons::default();
     let mut popup = macos::PointerButtons::default();
+
     assert_eq!(
         owner.translate(
             ElementState::Pressed,
@@ -191,6 +195,7 @@ fn popup_handoffs_and_other_buttons_do_not_replace_the_owners_control_click() {
             popup.translate(state, MouseButton::Left, ModifiersState::empty()),
             MouseButton::Left,
         );
+
         assert_eq!(
             owner.translate(state, MouseButton::Middle, ModifiersState::CONTROL),
             MouseButton::Middle,
@@ -210,6 +215,7 @@ fn popup_handoffs_and_other_buttons_do_not_replace_the_owners_control_click() {
 #[test]
 fn fresh_primary_presses_replace_lost_releases_without_reusing_a_control_click() {
     let mut pointer = macos::PointerButtons::default();
+
     pointer.translate(
         ElementState::Pressed,
         MouseButton::Left,
@@ -299,15 +305,18 @@ fn dialog_return_targets_are_independent_of_space_and_button_focus() {
                 control::dialog_key_action(key.clone(), ModifiersState::empty(), footer_has_focus),
                 conventional
             );
+
             assert_eq!(
                 macos::dialog_key_action(key.clone(), ModifiersState::empty(), footer_has_focus),
                 apple
             );
+
             let expected = if cfg!(target_os = "macos") {
                 apple
             } else {
                 conventional
             };
+
             assert_eq!(
                 input::dialog_key_action(key, ModifiersState::empty(), footer_has_focus),
                 expected
@@ -330,6 +339,7 @@ fn dialog_cancel_chords_require_exact_native_modifiers() {
         .filter(|(index, _)| bits & (1 << index) != 0)
         .fold(ModifiersState::empty(), |flags, (_, flag)| flags | flag);
         let cancel = modifiers == ModifiersState::META;
+
         assert_eq!(
             macos::dialog_key_action(Key::Character("."), modifiers, false),
             if cancel {
@@ -338,10 +348,12 @@ fn dialog_cancel_chords_require_exact_native_modifiers() {
                 DialogKeyAction::Widget
             }
         );
+
         assert_eq!(
             macos::edit_shortcut(Key::Character("."), modifiers),
             cancel.then_some(EditCommand::Cancel)
         );
+
         assert_eq!(
             control::dialog_key_action(Key::Character("."), modifiers, false),
             DialogKeyAction::Widget
@@ -354,6 +366,7 @@ fn dialog_cancel_chords_require_exact_native_modifiers() {
                     DialogKeyAction::Ignore
                 );
             }
+
             let expected = if key == Key::Named(NamedKey::Escape) {
                 DialogKeyAction::Cancel
             } else {
@@ -382,6 +395,7 @@ fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {
             extend: false
         })
     );
+
     assert_eq!(
         editing::named(NamedKey::Home, ModifiersState::CONTROL),
         Some(EditCommand::Move {
@@ -389,10 +403,12 @@ fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {
             extend: false
         })
     );
+
     assert_eq!(
         control::edit_shortcut(Key::Character("y"), ModifiersState::CONTROL),
         Some(EditCommand::Redo)
     );
+
     assert_eq!(
         control::edit_shortcut(Key::Character("y"), ModifiersState::empty()),
         None
@@ -418,10 +434,12 @@ fn context_menu_bindings_are_platform_owned_and_require_exact_modifiers() {
         for named in [NamedKey::ContextMenu, NamedKey::F10, NamedKey::Enter] {
             let key = Key::Named(named);
             let menu = named == NamedKey::ContextMenu && modifiers.is_empty();
+
             assert_eq!(
                 control::context_menu_shortcut(key.as_ref(), modifiers),
                 menu || named == NamedKey::F10 && modifiers == ModifiersState::SHIFT
             );
+
             assert_eq!(macos::context_menu_shortcut(key.as_ref(), modifiers), menu);
         }
     }
@@ -533,10 +551,12 @@ fn secondary_click_opening_matches_each_platform_transition() {
         windows::POPUP_POLICY.context_menu_mouse_state,
         ElementState::Released
     );
+
     assert_eq!(
         linux::POPUP_POLICY.context_menu_mouse_state,
         ElementState::Pressed
     );
+
     assert_eq!(
         macos::POPUP_POLICY.context_menu_mouse_state,
         ElementState::Pressed

@@ -178,6 +178,7 @@ impl<Message, P> TableViewport<Message, P> {
         if self.child_width > 0.0 || self.child_height > 0.0 {
             self.pending_scroll_to_focus = false;
         }
+
         changed
     }
 
@@ -211,6 +212,7 @@ impl<Message, P> TableViewport<Message, P> {
                 self.content_rect,
                 self.layout_scroll_offset_y,
             );
+
             update.needs_redraw |= (next - self.scroll_offset_y).abs() > f32::EPSILON;
             self.scroll_offset_y = next;
         }
@@ -267,6 +269,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 // cell visible" path that Tab already uses.
                 self.handle_focused_event(event)
             }
+
             Event::Edit { .. } | Event::ContextMenu { .. } => self.handle_focused_event(event),
             _ => {
                 if matches!(event, Event::Focused(false) | Event::WindowFocused(false)) {
@@ -280,6 +283,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 if update.message.is_none() {
                     update.message = body_update.message;
                 }
+
                 update
             }
         }
@@ -332,6 +336,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             self.request_scroll_to_focus();
             update.needs_redraw |= self.flush_pending_scroll_to_focus();
         }
+
         update
     }
 
@@ -363,6 +368,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         if changed {
             self.request_scroll_to_focus();
         }
+
         changed || self.flush_pending_scroll_to_focus()
     }
 
@@ -372,6 +378,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         if changed {
             self.request_scroll_to_focus();
         }
+
         changed || self.flush_pending_scroll_to_focus()
     }
 
@@ -391,6 +398,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         if changed {
             self.request_scroll_to_focus();
         }
+
         changed || self.flush_pending_scroll_to_focus()
     }
 
@@ -412,12 +420,14 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
+
         self.inner_rect = Rect::from_xywh(
             rect.left + TABLE_SCROLL_BORDER_INSET,
             rect.top + TABLE_SCROLL_BORDER_INSET,
             (rect.width() - TABLE_SCROLL_BORDER_INSET * 2.0).max(0.0),
             (rect.height() - TABLE_SCROLL_BORDER_INSET * 2.0).max(0.0),
         );
+
         let base_content_width = (self.inner_rect.width() - self.style.scrollbar_width).max(0.0);
         self.child_width = self.content_width.max(base_content_width);
         let header_measure = self.header.measure(fonts, self.child_width)?;
@@ -448,6 +458,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             base_content_width,
             content_height,
         );
+
         self.max_scroll_offset_x = (self.child_width - self.content_rect.width()).max(0.0);
         self.max_scroll_offset_y = (self.child_height - self.content_rect.height()).max(0.0);
         self.scroll_offset_x = self.scroll_offset_x.clamp(0.0, self.max_scroll_offset_x);
@@ -509,24 +520,28 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         canvas.draw_rect(self.rect, &fill);
 
         let header_save_count = canvas.save();
+
         let header_clip_rect = Rect::from_xywh(
             self.header_rect.left,
             self.header_rect.top - HORIZONTAL_SCROLL_CLIP_BLEED,
             self.header_rect.width() + SCROLLBAR_GUTTER_CLIP_BLEED,
             self.header_rect.height() + HORIZONTAL_SCROLL_CLIP_BLEED * 2.0,
         );
+
         canvas.clip_rect(header_clip_rect, None, false);
         let header_draw_result = self.header.draw(canvas, fonts, caret_visible);
         canvas.restore_to_count(header_save_count);
         header_draw_result?;
 
         let save_count = canvas.save();
+
         let clip_rect = Rect::from_xywh(
             self.content_rect.left,
             self.content_rect.top,
             self.content_rect.width() + SCROLLBAR_GUTTER_CLIP_BLEED,
             self.content_rect.height() + SCROLLBAR_GUTTER_CLIP_BLEED,
         );
+
         canvas.clip_rect(clip_rect, None, false);
         let draw_result = self.body.draw(canvas, fonts, caret_visible);
         canvas.restore_to_count(save_count);
@@ -536,6 +551,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         header_divider.set_anti_alias(true);
         header_divider.set_color(colors.border);
         header_divider.set_stroke_width(1.0);
+
         canvas.draw_line(
             Point::new(self.inner_rect.left, self.header_rect.bottom - 0.5),
             Point::new(self.inner_rect.right, self.header_rect.bottom - 0.5),
@@ -546,6 +562,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             let mut track = Paint::default();
             track.set_anti_alias(true);
             track.set_color(self.style.scrollbar_track);
+
             canvas.draw_round_rect(
                 track_rect,
                 self.style.scrollbar_radius,
@@ -557,6 +574,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 let mut thumb = Paint::default();
                 thumb.set_anti_alias(true);
                 thumb.set_color(self.style.scrollbar_thumb);
+
                 canvas.draw_round_rect(
                     thumb_rect,
                     self.style.scrollbar_radius,
@@ -570,6 +588,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             let mut track = Paint::default();
             track.set_anti_alias(true);
             track.set_color(self.style.scrollbar_track);
+
             canvas.draw_round_rect(
                 track_rect,
                 self.style.scrollbar_radius,
@@ -581,6 +600,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 let mut thumb = Paint::default();
                 thumb.set_anti_alias(true);
                 thumb.set_color(self.style.scrollbar_thumb);
+
                 canvas.draw_round_rect(
                     thumb_rect,
                     self.style.scrollbar_radius,

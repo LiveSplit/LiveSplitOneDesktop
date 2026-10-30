@@ -29,6 +29,7 @@ fn timing_publication_is_instance_owned_and_does_not_retain_pending_work() {
     assert_eq!(producer.tooltip_delay(), Duration::from_millis(250));
     assert_eq!(cloned.tooltip_delay(), Duration::from_millis(250));
     assert_eq!(queue.producer().tooltip_delay(), Duration::from_millis(250));
+
     assert_eq!(
         independent.producer().tooltip_delay(),
         Duration::from_millis(900)
@@ -40,10 +41,12 @@ fn timing_publication_is_instance_owned_and_does_not_retain_pending_work() {
     drop(borrowed);
     drop(queue);
     assert_eq!(producer.tooltip_delay(), Duration::from_millis(250));
+
     assert_eq!(
         producer.request_popup_close(&PopupSourceId::new()),
         Err(PopupQueueClosed)
     );
+
     assert!(independent.drain().is_empty());
 }
 
@@ -327,6 +330,7 @@ fn consumer_drop_releases_pending_storage_and_closes_every_producer() {
         })
         .expect("the fixture queue owns the pending payload");
     drop(queue);
+
     assert!(
         storage.upgrade().is_none(),
         "producers cannot retain pending storage after consumer drop"
@@ -381,6 +385,7 @@ fn detached_prepared_payload_survives_consumer_drop_without_reviving_the_queue()
     let popup = popup.into_popup(&fonts, &appearance);
     assert!(popup.source_matches(&source));
     assert_eq!(popup.owner_window_id(), owner);
+
     assert_eq!(
         producer.publish(PopupCommand::Close { source_id: source }),
         Err(PopupQueueClosed)
@@ -394,6 +399,7 @@ fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_cons
     let producer = queue.producer();
     let source = PopupSourceId::new();
     let owner = WindowId::from_raw(48);
+
     let request = || PopupMenuPopupRequest {
         entries: Vec::new(),
         logical_position: Point::new(4.0, 5.0),
@@ -403,6 +409,7 @@ fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_cons
         is_submenu: false,
         initial_selection: PopupMenuInitialSelection::None,
     };
+
     producer
         .request_menu_open(source.clone(), owner, request())
         .expect("the detached fixture's consumer is owned");

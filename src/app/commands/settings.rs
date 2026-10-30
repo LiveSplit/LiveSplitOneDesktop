@@ -20,13 +20,16 @@ impl LiveSplitOne {
                 if self.settings_window.is_none() {
                     return;
                 }
+
                 if let Some(main) = &mut self.main_window {
                     if main.hotkey_permission_help().is_none() {
                         return;
                     }
+
                     main.request_hotkey_access();
                     let help = main.hotkey_permission_help();
                     let resolver = main.hotkey_display_resolver();
+
                     if let Some(settings) = &mut self.settings_window {
                         settings.set_hotkey_display_resolver(Some(resolver));
                         settings.set_hotkey_permission_help(help);
@@ -78,6 +81,7 @@ impl LiveSplitOne {
                         if let Some(editor) = &mut self.splits_editor {
                             editor.configure_speedrun_com(speedrun_com);
                         }
+
                         self.apply_ui_preferences(lang, theme);
                         self.finish_settings_save(saved.map_err(|error| error.to_string()));
                     }

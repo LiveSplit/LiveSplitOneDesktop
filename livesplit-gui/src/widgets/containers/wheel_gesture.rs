@@ -74,6 +74,7 @@ mod tests {
     #[test]
     fn wheels_without_boundaries_keep_following_the_pointer() {
         let mut gesture = WheelGesture::default();
+
         for hit in [true, false, true] {
             assert_eq!(gesture.route(TouchPhase::Moved, hit), Some(hit));
         }

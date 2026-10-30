@@ -181,12 +181,14 @@ impl<Message> Widget<Message> for Icon {
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
         self.rect = rect;
         let side = rect.width().min(rect.height()).max(0.0);
+
         self.icon_rect = Rect::from_xywh(
             rect.left + ((rect.width() - side) * 0.5).max(0.0),
             rect.top + ((rect.height() - side) * 0.5).max(0.0),
             side,
             side,
         );
+
         Ok(())
     }
 

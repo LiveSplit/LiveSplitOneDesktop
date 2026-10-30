@@ -61,16 +61,19 @@ fn palette_commit_retains_target_selection_and_subsequent_typing_through_contain
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "é old 中".into(), false);
     let sibling = TextInputHandle::new(Chrome, "untouched".into(), false);
+
     let input = TextInput::with_controller(
         model.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     let other = TextInput::with_controller(
         sibling.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     let mut root: Column<()> = Column::new().push(Row::new().push(input)).push(other);
     assert!(root.focus_first());
     model.with_field_mut(|field| {
@@ -110,11 +113,13 @@ fn palette_commit_retains_target_selection_and_subsequent_typing_through_contain
 fn context_menu_handoff_preserves_selection_and_explicit_blur_still_ends_focus() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "é old 中".into(), false);
+
     let mut input = TextInput::with_controller(
         model.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     assert!(Widget::<()>::focus_first(&mut input));
     model.with_field_mut(|field| field.input.set_selection(3, 6));
     let target = Widget::<()>::editing(&input).unwrap().target;
@@ -130,6 +135,7 @@ fn context_menu_handoff_preserves_selection_and_explicit_blur_still_ends_focus()
         input.context_menu_source_id.clone(),
         PopupValue::TextInput(TextInputContextMenuAction::Delete),
     );
+
     Widget::<()>::handle_event(&mut input, Event::PopupResult(&result));
     assert_eq!(model.text(), "é  中");
     Widget::<()>::handle_event(&mut input, Event::WindowFocused(true));
@@ -153,11 +159,13 @@ fn context_menu_handoff_preserves_selection_and_explicit_blur_still_ends_focus()
 fn suggestion_menu_activation_keeps_the_menu_and_its_insertion_target() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "typed".into(), false);
+
     let mut input = TextInput::with_controller(
         model.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     assert!(Widget::<()>::focus_first(&mut input));
     let target = Widget::<()>::editing(&input).unwrap().target;
     // Publication has already succeeded. Native activation arrives later and
@@ -171,16 +179,19 @@ fn suggestion_menu_activation_keeps_the_menu_and_its_insertion_target() {
         matches!(command,
         PopupCommand::Close { source_id } if source_id.matches(&input.suggestion_menu_source_id))
     });
+
     assert!(
         !closes_menu,
         "native activation queued a close for the open suggestion menu"
     );
+
     assert!(input.suggestion_popup_visible);
 
     let result = PopupResult::new(
         input.suggestion_menu_source_id.clone(),
         PopupValue::Menu(action),
     );
+
     Widget::<()>::handle_event(&mut input, Event::PopupResult(&result));
     assert_eq!(model.text(), "chosen");
     assert!(target.is_live());
@@ -198,10 +209,12 @@ fn explicit_suggestion_field_blur_closes_the_menu_and_ends_editing() {
     input.suggestion_popup_visible = true;
     Widget::<()>::handle_event(&mut input, Event::Focused(false));
     assert!(!input.suggestion_popup_visible);
+
     assert!(
         !target.is_live(),
         "closing a suggestion menu must not skip logical field blur"
     );
+
     assert!(!Widget::<()>::has_focus(&input));
 }
 
@@ -211,6 +224,7 @@ fn activation_does_not_focus_an_untouched_text_field() {
     let model = TextInputHandle::new(Chrome, String::new(), false);
     let mut input =
         TextInput::with_controller(model, &queue.producer(), controller_without_clipboard());
+
     for active in [false, true, false, true] {
         Widget::<()>::handle_event(&mut input, Event::WindowFocused(active));
         assert!(!Widget::<()>::has_focus(&input));
@@ -224,11 +238,13 @@ fn deactivation_cancels_secret_button_release_without_blurring_the_text() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "é🔒中".into(), false);
     model.with_field_mut(|field| field.input.set_secret(true));
+
     let mut input = TextInput::with_controller(
         model.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     assert!(Widget::<()>::focus_first(&mut input));
     let mut toggle = SecretVisibilityToggle::new().unwrap();
     toggle.pointer_pressed = true;

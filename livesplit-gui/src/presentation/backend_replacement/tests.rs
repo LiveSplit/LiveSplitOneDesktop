@@ -140,6 +140,7 @@ fn assert_successful_replacement(has_old: bool) -> GuiResult<()> {
 
     assert!(identity.get().is_some());
     assert_eq!(Some(ptr::from_ref(installed.as_ref())), identity.get());
+
     assert_trace(
         &trace,
         if has_old {
@@ -148,8 +149,10 @@ fn assert_successful_replacement(has_old: bool) -> GuiResult<()> {
             &[Created, Prepared, Wrapped]
         },
     );
+
     // Releasing the actual slot is a fixture boundary, not simulated native Drop.
     drop(backend.take());
+
     assert_trace(
         &trace,
         if has_old {
@@ -158,6 +161,7 @@ fn assert_successful_replacement(has_old: bool) -> GuiResult<()> {
             &[Created, Prepared, Wrapped, Dropped(New)]
         },
     );
+
     Ok(())
 }
 
@@ -195,6 +199,7 @@ fn creation_error_leaves_empty_slot_and_preserves_identity() {
         ));
         assert!(backend.is_none());
         assert!(ptr::eq(actual.as_ref(), identity));
+
         assert_trace(
             &trace,
             if has_old {
@@ -203,7 +208,9 @@ fn creation_error_leaves_empty_slot_and_preserves_identity() {
                 &[Created]
             },
         );
+
         drop(actual);
+
         assert_trace(
             &trace,
             if has_old {
@@ -240,6 +247,7 @@ fn preparation_error_drops_uninstalled_value_and_preserves_identity() {
     assert!(ptr::eq(actual.as_ref(), identity));
     assert_trace(&trace, &[Dropped(Old), Created, Prepared, Dropped(New)]);
     drop(actual);
+
     assert_trace(
         &trace,
         &[
@@ -293,6 +301,7 @@ fn assert_replacement_unwind(hook: Hook) {
                 if hook == Hook::Wrap {
                     panic_any(hook);
                 }
+
                 new
             },
         )

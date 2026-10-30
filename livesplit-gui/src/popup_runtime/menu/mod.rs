@@ -184,6 +184,7 @@ impl MenuPopup {
             request.initial_selection,
             PopupMenuInitialSelection::FirstSelectable
         );
+
         let mut menu = Self {
             pointer: popup::Pointer::default(),
             screen_position: request.screen_position,
@@ -208,6 +209,7 @@ impl MenuPopup {
         if select_first {
             menu.select_keyboard_entry(first_selectable_index(&menu.request.entries));
         }
+
         menu
     }
 
@@ -341,6 +343,7 @@ impl MenuPopup {
                     last_selectable_index(&self.request.entries),
                     RowDirection::Previous,
                 );
+
                 let submenu_changed = self.close_child_popup();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
@@ -408,6 +411,7 @@ impl MenuPopup {
                         .filter(|&button| buttons[button].enabled)
                 })
                 .or_else(|| grid_navigation::enabled_edge(buttons, RowDirection::Next));
+
             let direction = match side {
                 MenuToggleSide::Left => RowDirection::Previous,
                 MenuToggleSide::Right => RowDirection::Next,
@@ -499,6 +503,7 @@ impl MenuPopup {
                 {
                     Some(index)
                 }
+
                 _ => None,
             })
     }

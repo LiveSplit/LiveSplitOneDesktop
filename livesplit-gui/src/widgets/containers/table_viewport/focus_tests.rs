@@ -19,6 +19,7 @@ impl ButtonData for Target {
 #[test]
 fn header_and_body_traverse_as_distinct_focus_groups_with_unique_accessible_paths() {
     let appearance = Appearance::Dark;
+
     let mut panel = TableViewport::new(
         appearance.panel_style(),
         320.0,
@@ -29,6 +30,7 @@ fn header_and_body_traverse_as_distinct_focus_groups_with_unique_accessible_path
             border: Color::TRANSPARENT,
         },
     );
+
     let rect = Rect::from_wh(320.0, 160.0);
     panel
         .layout(&FontContext::new(FontMgr::new()), rect)

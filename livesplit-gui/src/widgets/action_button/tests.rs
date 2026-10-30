@@ -106,23 +106,28 @@ fn keyboard_menu_requests_one_immediate_frame_and_cancels_on_blur_or_disable() {
             crate::PopupSourceId::new(),
             200.0,
         );
+
         assert!(button.focus_first());
         assert_eq!(button.frame_request(), FrameRequest::default());
         let before = Instant::now();
         let event = key(key_value);
+
         assert!(
             button
                 .handle_event(Event::KeyboardInput(&event))
                 .message
                 .is_none()
         );
+
         let pending = button.frame_request();
         assert!(!pending.animation);
+
         assert!(
             pending
                 .deadline
                 .is_some_and(|deadline| deadline >= before && deadline <= Instant::now())
         );
+
         assert!(commands.drain().is_empty());
         assert!(button.handle_event(Event::Focused(false)).needs_redraw);
         assert_eq!(button.frame_request(), FrameRequest::default());
@@ -154,6 +159,7 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
         crate::PopupSourceId::new(),
         200.0,
     );
+
     let bounds = Rect::from_wh(160.0, 40.0);
     button
         .layout(&FontContext::new(FontMgr::empty()), bounds)
@@ -181,6 +187,7 @@ fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
                 data: None,
             },
         );
+
         assert!(update.needs_redraw && update.message.is_none());
         assert!(button.has_focus() && button.frame_request().deadline.is_some());
         button.clear_focus();

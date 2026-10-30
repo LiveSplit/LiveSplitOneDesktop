@@ -103,12 +103,14 @@ impl<Message> Widget<Message> for Padding<Message> {
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
+
         self.content_rect = Rect::from_xywh(
             rect.left + self.insets.left,
             rect.top + self.insets.top,
             (rect.width() - self.insets.left - self.insets.right).max(0.0),
             (rect.height() - self.insets.top - self.insets.bottom).max(0.0),
         );
+
         self.child.layout(fonts, self.content_rect)
     }
 

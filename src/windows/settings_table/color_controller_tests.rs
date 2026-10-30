@@ -154,6 +154,7 @@ fn all_gradient_variants_round_trip_and_retain_hidden_edited_colors() {
                         .current_value(&description(expected), None)
                         .is_none()
                 );
+
                 assert!(!binding.has_invalid_input(&initial));
                 assert_eq!(controls.primary.get(), PRIMARY);
                 assert_eq!(controls.secondary.get(), SECONDARY);
@@ -161,6 +162,7 @@ fn all_gradient_variants_round_trip_and_retain_hidden_edited_colors() {
 
             controls.kind.set_selected(None);
             assert!(binding.current_value(&initial, None).is_none());
+
             assert!(
                 binding
                     .current_value(&description(Value::Bool(false)), None)
@@ -202,10 +204,12 @@ fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
                             matches!(node.role(), Role::ComboBox | Role::Button | Role::TextInput)
                         })
                         .collect();
+
                     let image = matches!(
                         expected,
                         Value::LayoutBackground(SettingsLayoutBackground::Image(_))
                     );
+
                     // The existing image chooser is mouse-only and publishes no
                     // accessible/focusable node. Its separate widget issue is
                     // recorded; retain the dropdown plus three editable fields
@@ -241,12 +245,14 @@ fn variant_visibility_labels_geometry_and_tab_order_follow_retained_controls() {
                     // retained row must match constructing that same variant.
                     let mut fresh = build(&description(expected.clone()), lang);
                     let expected_measure = fresh.panel.measure(&fonts, width).unwrap();
+
                     assert_eq!(
                         (measure.width, measure.height),
                         (expected_measure.width, expected_measure.height),
                         "variant {selected}, language {}, width {width}",
                         localization::locale(lang)
                     );
+
                     assert!(panel.panel.focus_first());
 
                     for (index, (id, _)) in interactive.iter().enumerate() {

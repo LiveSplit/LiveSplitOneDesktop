@@ -57,6 +57,7 @@ mod tests {
         localization::{self, Label, SUPPORTED_LANGUAGES},
         windows::main_window::file_action::*,
     };
+
     use std::{env, fs};
 
     #[test]

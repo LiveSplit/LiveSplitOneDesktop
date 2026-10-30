@@ -304,14 +304,17 @@ mod tests {
             edit_action(Kind::Suggestions, EditCommand::InsertNewline, false),
             KeyAction::Accept
         );
+
         assert_eq!(
             edit_action(Kind::Suggestions, EditCommand::InsertNewline, true),
             KeyAction::None
         );
+
         assert_eq!(
             edit_action(Kind::Suggestions, EditCommand::Copy, false),
             KeyAction::Edit
         );
+
         assert_eq!(
             edit_action(
                 Kind::Suggestions,
@@ -320,6 +323,7 @@ mod tests {
             ),
             KeyAction::AcceptAndEdit
         );
+
         assert_eq!(
             edit_action(Kind::Menu, EditCommand::InsertNewline, false),
             KeyAction::None

@@ -11,6 +11,7 @@ use winit::window::Window;
 #[test]
 fn empty_registry_enumerates_once_without_blocker_queries() {
     let mut enumerations = 0;
+
     sync_modal_window_states(
         || {
             enumerations += 1;
@@ -18,5 +19,6 @@ fn empty_registry_enumerates_once_without_blocker_queries() {
         },
         |()| panic!("an empty registry must not query modal blockers"),
     );
+
     assert_eq!(enumerations, 1);
 }

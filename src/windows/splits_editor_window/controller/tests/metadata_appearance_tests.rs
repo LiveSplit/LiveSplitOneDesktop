@@ -46,6 +46,7 @@ fn inputs() -> MetadataInputHandles {
             Appearance::Dark,
         )
     };
+
     MetadataInputHandles {
         game_name: field("fixture.game", false),
         category_name: field("fixture.category", false),
@@ -60,6 +61,7 @@ fn assert_card_fill(pixels: &[u8], appearance: Appearance, origin: (usize, usize
     const INSET: usize = 6;
     let offset = ((origin.1 + INSET) * WIDTH as usize + origin.0 + INSET) * PIXEL_BYTES;
     let fill = appearance.card_style().fill;
+
     assert_eq!(
         &pixels[offset..offset + PIXEL_BYTES],
         &[fill.r(), fill.g(), fill.b(), fill.a()]
@@ -91,6 +93,7 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
 
     for has_icon in [false, true] {
         let inputs = inputs();
+
         let build = |appearance| {
             build_splits_editor_metadata_section(
                 has_icon.then(|| image.clone()),
@@ -146,6 +149,7 @@ fn metadata_cards_capture_each_palette_for_images_and_placeholders_without_resty
                     field.data.style.colors.fill,
                     Appearance::Dark.input_fill_color()
                 );
+
                 assert_eq!(field.input.text(), "fixture.value");
             });
         }
@@ -174,6 +178,7 @@ fn assert_icon_column_changes(
     assert_eq!(after.len(), before.len());
     assert_eq!(table_before.len(), before.len());
     assert_eq!(table_after.len(), before.len());
+
     assert!(
         before != after,
         "rebuilding must capture the owner's new card palette"
@@ -196,11 +201,13 @@ fn assert_icon_column_changes(
                 }))
             {
                 let offset = index * PIXEL_BYTES;
+
                 assert_eq!(
                     old,
                     &table_before[offset..offset + PIXEL_BYTES],
                     "old changed pixel belongs to the table at ({x}, {y})"
                 );
+
                 assert_eq!(
                     new,
                     &table_after[offset..offset + PIXEL_BYTES],
@@ -223,6 +230,7 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
     assert_fields(&independent, Appearance::Light);
     paint(&mut editor.shell.root, &fonts);
     let (initial, paths) = tree(&editor.shell.root).into_parts();
+
     let find = |label| {
         initial
             .nodes
@@ -237,12 +245,14 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
         .1
         .bounds()
         .expect("the game input has bounds");
+
     let request = |action| ActionRequest {
         action,
         target_tree: TreeId::ROOT,
         target_node: cancel,
         data: None,
     };
+
     editor
         .shell
         .root
@@ -267,12 +277,14 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
     let captured_table = paint_slot(&editor.shell.editor_panel, &fonts);
     let independent_pixels = paint(&mut independent.shell.root, &fonts);
     owner.set(Appearance::Light);
+
     assert_only_slot_paint_changed(
         &captured,
         &paint(&mut editor.shell.root, &fonts),
         &captured_table,
         &paint_slot(&editor.shell.editor_panel, &fonts),
     );
+
     editor.theme_changed();
     let refreshed = paint(&mut editor.shell.root, &fonts);
     let action_bounds: Vec<_> = tree(&Slot::new(editor.shell.action_panel.clone()))
@@ -283,6 +295,7 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
         .filter(|(_, node)| node.role() == Role::Button)
         .filter_map(|(_, node)| node.bounds())
         .collect();
+
     assert_icon_column_changes(
         &captured,
         &refreshed,
@@ -291,17 +304,21 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
         &captured_table,
         &paint_slot(&editor.shell.editor_panel, &fonts),
     );
+
     let padding = splits_editor_body_style(Appearance::Dark).padding;
+
     assert_card_fill(
         &refreshed,
         Appearance::Light,
         (padding.left as usize, padding.top as usize),
     );
+
     assert_fields(&editor, Appearance::Dark);
     assert!(paint(&mut independent.shell.root, &fonts) == independent_pixels);
     let (current, current_paths) = tree(&editor.shell.root).into_parts();
     assert_eq!(current.focus, cancel);
     assert_eq!(current_paths[&cancel], paths[&cancel]);
+
     assert_eq!(
         current
             .nodes
@@ -314,6 +331,7 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
             .find(|(id, _)| *id == cancel)
             .and_then(|(_, node)| node.bounds())
     );
+
     owner.set(Appearance::Dark);
     editor.theme_changed();
     assert!(paint(&mut editor.shell.root, &fonts) == captured);
@@ -346,6 +364,7 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
             .message,
         Some(SplitsEditorWindowCommand::Cancel)
     ));
+
     // Password and other field semantics are not imported into ordinary metadata.
     assert!(
         current

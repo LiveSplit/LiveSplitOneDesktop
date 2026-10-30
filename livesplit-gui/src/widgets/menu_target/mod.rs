@@ -177,6 +177,7 @@ impl MenuTarget {
             }
             _ => {}
         }
+
         (changed, activation)
     }
 
@@ -287,6 +288,7 @@ impl MenuTarget {
         paint.set_anti_alias(true);
         paint.set_style(paint::Style::Stroke);
         paint.set_stroke_width(self.style.focused_border_width);
+
         draw_round_rect_stroke(
             canvas,
             self.rect,

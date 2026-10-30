@@ -47,6 +47,7 @@ fn redraw_requests_coalesce_until_dirty_is_cleared() {
     pending.set(false);
     request_redraw(&pending, || post_redraw(&pending, &trace));
     assert!(pending.get());
+
     assert_eq!(
         trace.borrow().as_slice(),
         &[Effect::PostRedraw, Effect::PostRedraw]
@@ -65,6 +66,7 @@ fn renderability_preserves_size_occlusion_and_minimized_query_order() {
         (WINDOW_SIZE, false, None, true, 1),
     ] {
         let observed = Cell::new(0);
+
         assert_eq!(
             can_render(size, occluded, || {
                 observed.set(observed.get() + 1);
@@ -73,6 +75,7 @@ fn renderability_preserves_size_occlusion_and_minimized_query_order() {
             expected,
             "{size:?}, occluded {occluded}, minimized {minimized:?}"
         );
+
         assert_eq!(observed.get(), queries);
     }
 }
@@ -97,6 +100,7 @@ fn begin_marks_dirty_before_queries_and_retains_it() -> GuiResult<()> {
         ] {
             let pending = Cell::new(initially_dirty);
             let trace = RefCell::new(Vec::new());
+
             assert_eq!(
                 begin_redraw(
                     &pending,
@@ -113,6 +117,7 @@ fn begin_marks_dirty_before_queries_and_retains_it() -> GuiResult<()> {
                 )?,
                 admitted
             );
+
             assert!(pending.get());
             assert_eq!(trace.borrow().as_slice(), expected);
         }
@@ -175,6 +180,7 @@ fn readiness_errors_propagate_without_clearing_dirty_or_posting() {
         let trace = RefCell::new(Vec::new());
         let expected: Box<dyn Error> = Box::new(io::Error::other("injected readiness failure"));
         let identity: *const dyn Error = expected.as_ref();
+
         let renderable = || {
             assert!(pending.get());
             trace.borrow_mut().push(Effect::Renderability);
@@ -200,6 +206,7 @@ fn readiness_errors_propagate_without_clearing_dirty_or_posting() {
 
         assert!(ptr::eq(actual.as_ref(), identity), "{attempt:?}");
         assert!(pending.get());
+
         assert_eq!(
             trace.borrow().as_slice(),
             &[Effect::Renderability, Effect::Readiness]
@@ -225,6 +232,7 @@ fn animation_deadlines_preserve_short_circuit_query_order() {
     ] {
         let pending = Cell::new(dirty);
         let trace = RefCell::new(Vec::new());
+
         assert_eq!(
             animation_deadline(
                 animation,
@@ -242,6 +250,7 @@ fn animation_deadlines_preserve_short_circuit_query_order() {
             ),
             None
         );
+
         assert_eq!(pending.get(), dirty);
         assert_eq!(trace.borrow().as_slice(), expected);
     }
@@ -263,6 +272,7 @@ fn software_deadline_uses_now_first_and_retains_existing_presentation_deadline()
     ] {
         let pending = Cell::new(false);
         let trace = RefCell::new(Vec::new());
+
         assert_eq!(
             animation_deadline(
                 true,
@@ -280,7 +290,9 @@ fn software_deadline_uses_now_first_and_retains_existing_presentation_deadline()
             ),
             Some(expected)
         );
+
         assert!(!pending.get());
+
         assert_eq!(
             trace.borrow().as_slice(),
             &[Effect::Renderability, Effect::Pacing]
@@ -293,6 +305,7 @@ fn admission_trace_coalesces_waits_and_posts_without_clearing_dirty() -> GuiResu
     let pending = Cell::new(false);
     let ready = Cell::new(false);
     let trace = RefCell::new(Vec::new());
+
     let renderable = || {
         assert!(pending.get());
         can_render(WINDOW_SIZE, false, || {
@@ -318,6 +331,7 @@ fn admission_trace_coalesces_waits_and_posts_without_clearing_dirty() -> GuiResu
     assert!(begin_redraw(&pending, renderable, readiness)?);
     assert!(begin_redraw(&pending, renderable, readiness)?);
     assert!(pending.get());
+
     assert_eq!(
         trace.borrow().as_slice(),
         &[
@@ -335,5 +349,6 @@ fn admission_trace_coalesces_waits_and_posts_without_clearing_dirty() -> GuiResu
             Effect::Readiness,
         ]
     );
+
     Ok(())
 }

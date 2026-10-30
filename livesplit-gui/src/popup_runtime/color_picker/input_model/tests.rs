@@ -158,6 +158,7 @@ fn focused_invalid_drafts_keep_selection_composition_and_history_while_other_fie
         let field = &fields.fields()[0];
         assert_eq!(field.input.text(), draft);
         assert_eq!(field.input.selection_range(), selection);
+
         assert_eq!(
             field
                 .input
@@ -166,6 +167,7 @@ fn focused_invalid_drafts_keep_selection_composition_and_history_while_other_fie
                 .text,
             "あ"
         );
+
         assert!(field.data.invalid());
         let alpha = fields.fields().last().expect("every mode has alpha");
         assert_eq!(alpha.input.text(), "80");

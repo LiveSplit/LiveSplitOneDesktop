@@ -63,10 +63,12 @@ pub(crate) fn assert_frame_pacing(
     let mut state = WindowState::for_popup(context, window, &preferences).unwrap();
     assert_eq!(state.presenter.is_gpu(), gpu);
     let now = Instant::now();
+
     assert_eq!(
         state.animation_deadline(true, now),
         (!state.presenter.is_frame_paced()).then_some(now)
     );
+
     assert_eq!(state.animation_deadline(false, now), None);
 
     for _ in 0..3 {
@@ -81,6 +83,7 @@ pub(crate) fn assert_frame_pacing(
             assert!(Instant::now() < timeout, "window frame admission stalled");
             thread::sleep(Duration::from_millis(1));
         }
+
         // A permit remains available until actually drawn, including if winit
         // coalesces several readiness/input events before RedrawRequested.
         assert!(state.begin_redraw().unwrap());
@@ -92,6 +95,7 @@ pub(crate) fn assert_frame_pacing(
             .unwrap();
         assert!(!state.redraw_pending.get());
         let deadline = state.animation_deadline(true, Instant::now());
+
         assert_eq!(
             deadline,
             if state.presenter.is_frame_paced() {
@@ -140,6 +144,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         popup_runtime::PopupSourceId,
         widgets::{PopupMenuEntry, PopupMenuHandle, open_popup_menu},
     };
+
     use winit::platform::windows::EventLoopBuilderExtWindows;
 
     struct Harness {
@@ -188,6 +193,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             };
 
             let dialog_style = unsafe { GetWindowLongPtrW(dialog_hwnd, GWL_STYLE) } as u32;
+
             assert_eq!(
                 dialog_style & (WS_CAPTION | WS_SYSMENU),
                 WS_CAPTION | WS_SYSMENU,
@@ -266,19 +272,24 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             let popup = &self.runner.popups.entries()[0];
             let actual_position =
                 crate::window_surface_screen_position(popup.window_state.window.as_ref());
+
             assert_eq!(
                 actual_position, expected_position,
                 "popup anchor shifted on the desktop (owner client origin: {origin:?})"
             );
+
             assert_eq!(
                 popup.window_state.presenter.is_gpu(),
                 self.hardware_acceleration
             );
+
             assert_eq!(popup.window_state.window.is_visible(), Some(true));
+
             assert!(
                 popup.window_state.frame_clock.last_presented_at().is_none(),
                 "opening a popup must not draw a hidden frame"
             );
+
             assert!(popup.window_state.redraw_pending.get());
         }
 
@@ -338,6 +349,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 let hwnd =
                     window_hwnd(self.runner.popups.entries()[0].window_state.window.as_ref())
                         .unwrap();
+
                 assert_eq!(
                     unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32 & WS_CAPTION,
                     0,
@@ -369,11 +381,13 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         thread::sleep(Duration::from_millis(1100));
         proxy.wake_up();
     });
+
     let context = RenderContext::new(
         event_loop.owned_display_handle(),
         hardware_acceleration,
         WakeHandle::new(event_loop.create_proxy()),
     );
+
     let popup_commands = PopupCommandQueue::new();
     let runner = Runner::new(
         context,
@@ -400,6 +414,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     // outside it so an early exit still fails the native popup regression.
     let rendered = Rc::new(Cell::new(false));
     let dismissed = Rc::new(Cell::new(false));
+
     let harness = Harness {
         external: None,
         dismissed: dismissed.clone(),
@@ -411,10 +426,12 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 
     event_loop.run_app(harness).unwrap();
     watchdog.join().unwrap();
+
     assert!(
         rendered.get(),
         "visible popup never received its first frame"
     );
+
     assert!(
         !dropdown || dismissed.get(),
         "dropdown stayed open after external focus"
@@ -429,6 +446,7 @@ fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
 
     let hwnd = window_hwnd(window).unwrap();
     let size = window.surface_size();
+
     let sample = || unsafe {
         let dc = GetDC(hwnd);
         assert!(!dc.is_null());
@@ -436,12 +454,15 @@ fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
             .map(|y| GetPixel(dc, (size.width / 2) as i32, y as i32))
             .collect::<Vec<_>>();
         ReleaseDC(hwnd, dc);
+
         assert!(
             pixels.iter().all(|&pixel| pixel != u32::MAX),
             "GetPixel could not read popup content"
         );
+
         pixels
     };
+
     // Inspect the real GDI destination, not Skia's source bitmap: the latter
     // remains correct even when DefWindowProc overwrites the displayed menu.
     // Do not render another app frame between samples, since that would hide
@@ -456,11 +477,14 @@ fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
         sample(),
         "native frame repaint overwrote popup content"
     );
+
     let deactivate = unsafe { SendMessageW(hwnd, WM_NCACTIVATE, 0, 0) };
+
     assert_ne!(
         deactivate, 0,
         "borderless window must still allow deactivation"
     );
+
     assert_eq!(before, sample(), "deactivation overwrote popup content");
     unsafe {
         SendMessageW(hwnd, WM_NCACTIVATE, 1, 0);
@@ -594,6 +618,7 @@ fn replaced_widgets_accept_stationary_clicks() {
         Button, ButtonData, Column, Event, Insets, Padding, RenderState, ScrollViewport, Slot,
         SlotHandle, Widget,
     };
+
     use winit::platform::windows::EventLoopBuilderExtWindows;
 
     #[derive(Clone, Debug, PartialEq, Eq)]
@@ -614,6 +639,7 @@ fn replaced_widgets_accept_stationary_clicks() {
             let fonts = FontContext::new(FontMgr::new());
             let mut surface = surfaces::raster_n32_premul((300, 120)).unwrap();
             let pointer = Some(Point::new(80.0, 25.0));
+
             let frame = RenderState {
                 selection_active: true,
                 caret_visible: false,
@@ -632,6 +658,7 @@ fn replaced_widgets_accept_stationary_clicks() {
                     .message
                     .is_none()
                 );
+
                 root.handle_event(Event::MouseInput {
                     click_settings: ClickSettings::SINGLE,
                     state: ElementState::Released,
@@ -656,12 +683,14 @@ fn replaced_widgets_accept_stationary_clicks() {
                 root.render(surface.canvas(), &fonts, 300.0, 120.0, frame)
                     .unwrap();
                 assert_eq!(root.cursor_icon(), CursorIcon::Pointer);
+
                 assert_eq!(
                     click(&mut root),
                     Some(Action(action)),
                     "replacement lost the stationary pointer"
                 );
             }
+
             // Even without a render/motion between layout and input, buttons
             // must use the position carried by the click, not a cached origin.
             let mut fresh = Button::with_style(Action(9), Appearance::Dark.button_style());
@@ -745,6 +774,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         popup_runtime::PopupSourceId,
         widgets::{PopupMenuEntry, PopupMenuHandle, open_popup_menu},
     };
+
     use winit::platform::windows::EventLoopBuilderExtWindows;
     struct Harness {
         runner: Runner<MenuApp>,
@@ -839,6 +869,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                         .unwrap();
                     self.child.set(None);
                 }
+
                 unsafe {
                     WindowsAndMessaging::SendMessageW(hwnd, WM_MOUSEMOVE, 0, x | (y << 16));
                 }
@@ -857,6 +888,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
     let worker = thread::spawn(move || {
         for _ in 0..12 {
             thread::sleep(Duration::from_millis(50));
+
             // Only the menu test synthesizes input. Animation gets one wake at
             // the very end, solely to stop the test if frame scheduling stalls.
             if submenu {

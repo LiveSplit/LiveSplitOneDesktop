@@ -15,12 +15,14 @@ use winit::window::WindowId;
 fn text_popup_is_edited_before_a_later_workflow_dismisses_it() {
     let source = WindowId::from_raw(1);
     let focus = Focus::default();
+
     let edit = editing::Request {
         source,
         target: source,
         field: focus.token(),
         action: Action::Undo,
     };
+
     let mut popup = (true, false);
     deliver_in_order(
         &mut popup,
@@ -56,6 +58,7 @@ fn text_popup_is_edited_before_a_later_workflow_dismisses_it() {
 #[test]
 fn failed_popup_teardown_stops_native_workflow_delivery() {
     let mut delivered = false;
+
     let result = deliver_in_order(
         &mut delivered,
         [Request::Quit],
@@ -65,6 +68,7 @@ fn failed_popup_teardown_stops_native_workflow_delivery() {
             Ok(())
         },
     );
+
     assert_eq!(result, Err("fixture.teardown"));
     assert!(!delivered);
 }
@@ -74,18 +78,22 @@ fn close_targets_its_original_window_or_popup_owner_before_dismissal() {
     let owner = WindowKey::new(1);
     let source = closing::Source::new(WindowId::from_raw(2));
     let request = source.request();
+
     assert_eq!(
         close_target(&request, |_| Some(owner), |_| panic!("ordinary window")),
         Some(owner),
     );
+
     assert_eq!(
         close_target(&request, |_| None, |_| Some(owner)),
         Some(owner),
     );
+
     assert_eq!(close_target(&request, |_| None, |_| None), None);
 
     drop(source);
     let replacement = closing::Source::new(request.window);
+
     assert_eq!(
         close_target(
             &request,
@@ -94,6 +102,7 @@ fn close_targets_its_original_window_or_popup_owner_before_dismissal() {
         ),
         None,
     );
+
     assert_eq!(
         close_target(&replacement.request(), |_| Some(owner), |_| None),
         Some(owner),
@@ -104,6 +113,7 @@ fn close_targets_its_original_window_or_popup_owner_before_dismissal() {
 fn failed_close_delivery_stops_the_rest_of_the_native_batch() {
     let source = closing::Source::new(WindowId::from_raw(1));
     let mut delivered = Vec::new();
+
     let result = deliver_in_order(
         &mut delivered,
         [Request::Close(source.request()), Request::Reopen],
@@ -113,6 +123,7 @@ fn failed_close_delivery_stops_the_rest_of_the_native_batch() {
             Err("fixture.close-teardown")
         },
     );
+
     assert_eq!(result, Err("fixture.close-teardown"));
     assert_eq!(delivered, [Request::Close(source.request())]);
 }

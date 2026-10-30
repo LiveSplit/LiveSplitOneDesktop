@@ -38,10 +38,12 @@ pub(crate) fn popup_definition_attributes(
 ) -> WindowAttributes {
     let is_wayland_popup = matches!(parent_window_handle, Some(RawWindowHandle::Wayland(_)));
     let is_appkit_popup = matches!(parent_window_handle, Some(RawWindowHandle::AppKit(_)));
+
     let is_anchored_popup = matches!(
         parent_window_handle,
         Some(RawWindowHandle::Wayland(_) | RawWindowHandle::Win32(_) | RawWindowHandle::AppKit(_))
     );
+
     let attributes = WindowAttributes::default()
         .with_title("")
         .with_decorations(false)
@@ -82,6 +84,7 @@ pub(crate) fn popup_definition_attributes(
                     | WindowConstraintAdjustment::SLIDE_Y,
             )
         };
+
         attributes
             .with_window_type(WindowType::Popup)
             .with_positioner(WindowPositioner::new(

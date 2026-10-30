@@ -165,6 +165,7 @@ impl MainWindow {
                         self.command_sink
                             .set_current_comparison(comparison.clone().into()),
                     );
+
                     Update::redraw()
                 } else {
                     Update::none()
@@ -196,6 +197,7 @@ impl MainWindow {
             MAIN_WINDOW_MENU_WIDTH,
             &self.popups,
         );
+
         self.hotkey_focus
             .context_menu_opened(opened, &mut self.suppress_focus_loss_from_context_menu);
         opened
@@ -203,6 +205,7 @@ impl MainWindow {
 
     pub fn open_keyboard_context_menu(&mut self, window: &dyn Window) -> bool {
         self.refresh_context_menu();
+
         // The timer has no focused child. Place the menu's top-left corner at
         // the client area's center, independently of pointer history. Query the
         // actual surface here: a layout's requested size can precede OS resizing.
@@ -214,6 +217,7 @@ impl MainWindow {
             MAIN_WINDOW_MENU_WIDTH,
             &self.popups,
         );
+
         self.hotkey_focus
             .context_menu_opened(opened, &mut self.suppress_focus_loss_from_context_menu);
         opened
@@ -227,6 +231,7 @@ impl MainWindow {
             self.config
                 .read(|config| Self::configured_language(config, &self.automatic_language)),
         );
+
         self.context_menu.set_entries(entries);
         self.context_menu_actions = actions;
     }

@@ -420,15 +420,19 @@ fn containers_traverse_tab_skip_unfocusable_children_and_forward_consumed_tab() 
         assert_eq!(controls[0].state.borrow().tabs, 1);
         // Released Tab and ordinary keys are forwarded rather than traversing.
         let released = key(NamedKey::Tab, ElementState::Released);
+
         assert_eq!(
             parent.handle_event(Event::KeyboardInput(&released)).message,
             Some(0)
         );
+
         let enter = key(NamedKey::Enter, ElementState::Pressed);
+
         assert_eq!(
             parent.handle_event(Event::KeyboardInput(&enter)).message,
             Some(0)
         );
+
         assert!(parent.handle_event(Event::Focused(false)).needs_redraw);
         assert!(focused(&controls).is_empty());
         assert!(!parent.handle_event(Event::Focused(false)).needs_redraw);
@@ -447,13 +451,16 @@ fn collection_routing_and_message_mapping_preserve_scroll_requests() {
             kill_buffer: &Default::default(),
             viewport: None,
         });
+
         assert_eq!(
             update.scroll_request,
             Some(ScrollRequest::To(ScrollTarget::DocumentEnd))
         );
+
         assert_eq!(update.message, Some(1));
         assert!(!update.needs_redraw);
         assert_eq!(controls[0].state.borrow().edits, 1);
+
         assert!(
             controls[1..]
                 .iter()
@@ -498,6 +505,7 @@ fn interpreted_edits_follow_focus_and_native_tab_direction_without_broadcasting(
             viewport: None,
         });
         assert_eq!(update.message, Some(3));
+
         assert_eq!(
             controls
                 .iter()
@@ -545,6 +553,7 @@ fn broadcast_keeps_first_message_and_collects_later_redraw_and_effects() {
         let update = parent.handle_event(Event::Ime(Ime::Commit("module.value".into())));
         assert_eq!(update.message, Some(0));
         assert!(update.needs_redraw);
+
         assert!(
             controls
                 .iter()
@@ -578,6 +587,7 @@ fn accessibility_paths_focus_and_actions_survive_container_routing() {
             .find(|(_, path)| **path == [prefix[0], selected])
             .expect("the fixture publishes every control path")
             .0;
+
         let mut request = ActionRequest {
             action: Action::Focus,
             target_tree: TreeId::ROOT,
@@ -590,20 +600,24 @@ fn accessibility_paths_focus_and_actions_survive_container_routing() {
                 .handle_accessibility_action(&[selected], &request)
                 .needs_redraw
         );
+
         assert_eq!(focused(&controls), [selected]);
         request.action = Action::Click;
+
         assert_eq!(
             parent
                 .handle_accessibility_action(&[selected], &request)
                 .message,
             Some(selected)
         );
+
         assert!(
             parent
                 .handle_accessibility_action(&[controls.len()], &request)
                 .message
                 .is_none()
         );
+
         assert_eq!(focused(&controls), [selected]);
     }
 }
@@ -616,6 +630,7 @@ fn stale_accessibility_focus_routes_preserve_focus_and_keyboard_input() {
         target_node: NodeId(0),
         data: None,
     };
+
     let enter = key(NamedKey::Enter, ElementState::Pressed);
 
     for kind in KINDS {
@@ -623,6 +638,7 @@ fn stale_accessibility_focus_routes_preserve_focus_and_keyboard_input() {
         let mut parent = container(kind, &controls);
         let selected = 2;
         controls[selected].state.borrow_mut().ime = true;
+
         assert!(
             parent
                 .handle_accessibility_action(&[selected], &request)
@@ -637,6 +653,7 @@ fn stale_accessibility_focus_routes_preserve_focus_and_keyboard_input() {
             assert!(update.message.is_none());
             assert_eq!(focused(&controls), [selected]);
             assert!(parent.ime_allowed());
+
             assert_eq!(
                 parent.handle_event(Event::KeyboardInput(&enter)).message,
                 Some(selected)
@@ -660,6 +677,7 @@ fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_orde
         let mut parent = container(kind, &controls);
         parent.layout(&fonts, Rect::from_wh(VIEWPORT, VIEWPORT))?;
         controls[2].clone().focus_first();
+
         assert_eq!(
             parent.frame_request(),
             FrameRequest {
@@ -667,11 +685,13 @@ fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_orde
                 deadline: Some(now + EARLY)
             }
         );
+
         assert!(parent.ime_allowed());
         let area = parent
             .ime_cursor_area()
             .expect("the focused fixture control enables IME");
         assert_eq!(area.hint, ImeHint::SENSITIVE_DATA);
+
         assert_eq!(
             area.position,
             Point::new(
@@ -679,6 +699,7 @@ fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_orde
                 controls[2].state.borrow().rect.top
             )
         );
+
         assert_eq!(parent.focused_rect(), Some(controls[2].state.borrow().rect));
         controls[3].state.borrow_mut().hovered = true;
         assert_eq!(parent.cursor_icon(), CursorIcon::Crosshair);
@@ -708,6 +729,7 @@ fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiR
                 .push(controls[2].clone())
                 .push(controls[3].clone()),
         );
+
     let tab = key(NamedKey::Tab, ElementState::Pressed);
 
     for next in [0, 1, 2, 3, 0] {
@@ -725,6 +747,7 @@ fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiR
         RenderState::default(),
     )?;
     let point = controls[2].state.borrow().rect.center();
+
     let state = RenderState {
         selection_active: true,
         caret_visible: false,
@@ -745,11 +768,13 @@ fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiR
         VIEWPORT,
         RenderState::default(),
     )?;
+
     assert!(
         controls
             .iter()
             .all(|control| !control.state.borrow().hovered)
     );
+
     Ok(())
 }
 
@@ -764,6 +789,7 @@ fn collapsible_sections_forward_visible_clips_and_capture_only_expanded_content(
     let body = Control::new(1);
     body.state.borrow_mut().capture = true;
     let expanded = CollapsibleHandle::new(true);
+
     let mut section = CollapsibleSection::with_style(
         "fixture.section",
         expanded.clone(),
@@ -776,6 +802,7 @@ fn collapsible_sections_forward_visible_clips_and_capture_only_expanded_content(
             content_padding: Insets::default(),
         },
     );
+
     let viewport = Rect::from_xywh(5.0, 10.0, 100.0, 80.0);
     section.set_viewport(viewport);
 
@@ -800,6 +827,7 @@ fn table_viewports_publish_each_child_clip_and_retain_child_capture() {
     let header = Control::new(0);
     let body = Control::new(1);
     body.state.borrow_mut().height = VIEWPORT * 2.0;
+
     let mut panel = TableViewport::new(
         appearance.panel_style(),
         VIEWPORT,
@@ -810,6 +838,7 @@ fn table_viewports_publish_each_child_clip_and_retain_child_capture() {
             border: appearance.border_color(),
         },
     );
+
     let fonts = FontContext::new(FontMgr::new());
     panel
         .layout(&fonts, Rect::from_wh(VIEWPORT, VIEWPORT))

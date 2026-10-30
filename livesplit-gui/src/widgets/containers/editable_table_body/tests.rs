@@ -104,6 +104,7 @@ fn interpreted_vertical_navigation_selects_the_row_and_preserves_the_column() {
             .message,
             Some(row)
         );
+
         assert_eq!(body.focused_cell(), Some((row, 0)));
     }
 }

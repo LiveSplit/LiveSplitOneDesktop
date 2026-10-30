@@ -25,12 +25,14 @@ fn pixels(menu: &mut MenuPopup, fonts: &FontContext, appearance: theme::Appearan
     let canvas = surface.canvas();
     menu.render(canvas, fonts, WIDTH as f32, height as f32, appearance)
         .unwrap();
+
     let info = ImageInfo::new(
         (WIDTH as i32, height as i32),
         ColorType::RGBA8888,
         AlphaType::Premul,
         None,
     );
+
     let mut rgba = vec![0; WIDTH * height * PIXEL_BYTES];
     assert!(canvas.read_pixels(&info, &mut rgba, WIDTH * PIXEL_BYTES, (0, 0)));
     rgba
@@ -128,6 +130,7 @@ fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() 
             // Independent former presentation: the full button cell, then an
             // icon laid into its inset bounds, with no separate text content.
             let style = appearance.button_style();
+
             for (index, (button, rect)) in buttons
                 .iter()
                 .zip(action_grid_button_rects(bounds, 2, &buttons))
@@ -136,6 +139,7 @@ fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() 
                 let hovered = button.enabled
                     && (highlight == Some(ControlHighlight::Pointer(index))
                         || highlight == Some(ControlHighlight::Keyboard(index)));
+
                 draw_button(
                     reference.canvas(),
                     &fonts,
@@ -152,6 +156,7 @@ fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() 
                             && highlight == Some(ControlHighlight::Keyboard(index)),
                     },
                 );
+
                 draw_icon_in_rect(
                     reference.canvas(),
                     &fonts,
@@ -167,6 +172,7 @@ fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() 
                 )
                 .unwrap();
             }
+
             assert!(
                 actual.peek_pixels().unwrap().bytes() == reference.peek_pixels().unwrap().bytes()
             );
@@ -176,6 +182,7 @@ fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() 
         pixels(&mut menu, &fonts, appearance);
         let cached = menu.grid_controls.as_ref().unwrap().rows[0].as_ptr();
         pixels(&mut menu, &fonts, appearance);
+
         assert_eq!(
             menu.grid_controls.as_ref().unwrap().rows[0].as_ptr(),
             cached
@@ -214,6 +221,7 @@ fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
             let rect = menu_toggle_rect(menu.item_rect(0, WIDTH as f32));
             menu.handle_keyboard_input(&key(NamedKey::Home));
             let initial = pixels(&mut menu, &fonts, appearance);
+
             assert_ne!(
                 initial, unfocused,
                 "entering the toggle row must show keyboard focus"

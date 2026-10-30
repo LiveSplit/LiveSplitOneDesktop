@@ -75,6 +75,7 @@ impl LiveSplitOne {
         completion: WorkflowCompletion,
     ) {
         let conflicts_with_reset = question.conflicts_with_reset();
+
         let (title, description) = match &question {
             WorkflowQuestion::UpdateTimes(_) => (
                 localization::Label::UpdateTimesQuestionTitle,
@@ -113,6 +114,7 @@ impl LiveSplitOne {
         })
         .collect();
         let dialog = WindowKey::new(self.next_dialog_key);
+
         self.open_question_dialog(
             MAIN_WINDOW_KEY,
             QuestionDialogConfig {
@@ -123,6 +125,7 @@ impl LiveSplitOne {
                 cancel_button: Some(2),
             },
         );
+
         if conflicts_with_reset && self.dialogs.contains_key(&dialog) {
             self.workflow_dialogs.insert(dialog);
         }
@@ -155,6 +158,7 @@ impl LiveSplitOne {
             Kind::Splits => MainWindowWorkflow::OpenSplits,
             Kind::Layout => MainWindowWorkflow::OpenLayout,
         };
+
         self.begin_workflow(
             workflow,
             WorkflowCompletion::OpenDocument(OpenRequest::new(document, remaining_files)),
@@ -247,6 +251,7 @@ impl LiveSplitOne {
                         &completion,
                         Err(event::Error::RunnerDecidedAgainstReset),
                     );
+
                     return;
                 }
                 WorkflowStep::Stop => return,

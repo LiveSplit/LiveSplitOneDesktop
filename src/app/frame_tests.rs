@@ -34,12 +34,14 @@ fn application() -> (LiveSplitOne, MainWindowCommandSink) {
     run.push_segment(Segment::new("first"));
     run.push_segment(Segment::new("last"));
     initial.timer = Timer::new(run).unwrap();
+
     let mut app = LiveSplitOne::new(
         initial,
         PreparationGate::new(),
         PopupCommandQueue::new().producer(),
         |_, _| Err(Error::AlreadyRegistered),
     );
+
     let warning = *app.dialogs.keys().next().unwrap();
     app.close_window(warning);
     let sink = app

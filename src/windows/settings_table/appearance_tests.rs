@@ -95,12 +95,14 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
     let mut other = LiveAppearance::new(Appearance::Dark);
     let mut button = HotkeyButtonWidget::new(handle.clone(), owner.reader(), Lang::English);
     let commands = PopupCommandQueue::new();
+
     let mut clear = HotkeyClearWidget::new(
         handle.clone(),
         owner.reader(),
         resolve(Label::ClearHotkey, Lang::English),
         &commands.producer(),
     );
+
     let mut independent = HotkeyButtonWidget::new(handle.clone(), other.reader(), Lang::English);
     let clear_rect = Rect::from_xywh(4.0, 4.0, 20.0, 20.0);
     let independent_pixels = paint(&mut independent, &fonts, BUTTON_RECT);
@@ -126,11 +128,14 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
             let actual =
                 <HotkeyButtonWidget as Widget<()>>::measure(&mut button, &fonts, WIDTH as f32)
                     .expect("hotkey measurement uses only supplied fonts");
+
             assert_eq!(
                 (actual.width, actual.height),
                 (expected.width, expected.height)
             );
+
             let pixels = paint(&mut button, &fonts, BUTTON_RECT);
+
             assert_eq!(
                 pixels,
                 reference_button(&fonts, &style, &hotkey.to_string())
@@ -171,6 +176,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
                     stroke_width: 2.5,
                     absolute_stroke_width: false,
                 });
+
             assert_eq!(
                 paint(&mut clear, &fonts, clear_rect),
                 paint(&mut reference, &fonts, clear_rect)
@@ -178,6 +184,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
         }
 
         let mut fresh = HotkeyButtonWidget::new(handle.clone(), owner.reader(), Lang::English);
+
         assert_eq!(
             paint(&mut fresh, &fonts, BUTTON_RECT),
             paint(&mut button, &fonts, BUTTON_RECT)
@@ -193,11 +200,13 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
         + BUTTON_RECT.center_x() as usize)
         * PIXEL_BYTES;
     assert_eq!(&recording[center..center + PIXEL_BYTES], &[255, 0, 0, 255]);
+
     assert!(
         paint(&mut clear, &fonts, clear_rect)
             .iter()
             .all(|&byte| byte == 0)
     );
+
     handle.set_value(Some(hotkey));
     // Native mouse dispatch requires a real Window. Exercise the shared selection
     // handle and focus-loss path without fabricating a platform window instead.
@@ -206,6 +215,7 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
     assert!(cleared.needs_redraw);
     assert_eq!(handle.value(), None);
     assert!(!handle.recording());
+
     assert_eq!(
         paint(&mut button, &fonts, BUTTON_RECT),
         reference_button(&fonts, &reference_style(Appearance::Light, false), "")
@@ -218,18 +228,21 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
     let handle = ImageSelectButtonHandle::new(ImageId::default());
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let mut other = LiveAppearance::new(Appearance::Dark);
+
     let mut button = ImageSelectButtonWidget::new(
         handle.clone(),
         Lang::German,
         owner.reader(),
         SettingsPanelMessages::new((), |_| ()),
     );
+
     let mut independent = ImageSelectButtonWidget::new(
         handle.clone(),
         Lang::German,
         other.reader(),
         SettingsPanelMessages::new((), |_| ()),
     );
+
     let label = resolve(Label::ChooseImage, Lang::German);
     let independent_pixels = paint(&mut independent, &fonts, BUTTON_RECT);
     let mut previous = None;
@@ -246,10 +259,12 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
         let actual =
             <ImageSelectButtonWidget<()> as Widget<()>>::measure(&mut button, &fonts, WIDTH as f32)
                 .expect("image-button measurement uses only supplied fonts");
+
         assert_eq!(
             (actual.width, actual.height),
             (expected.width, expected.height)
         );
+
         let pixels = paint(&mut button, &fonts, BUTTON_RECT);
         assert_eq!(pixels, reference_button(&fonts, &style, label));
 
@@ -261,12 +276,14 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
             paint(&mut independent, &fonts, BUTTON_RECT),
             independent_pixels
         );
+
         let mut fresh = ImageSelectButtonWidget::new(
             handle.clone(),
             Lang::German,
             owner.reader(),
             SettingsPanelMessages::new((), |_| ()),
         );
+
         assert_eq!(paint(&mut fresh, &fonts, BUTTON_RECT), pixels);
         assert!(handle.image_id().is_empty());
         assert!(handle.selected_image().is_none());
@@ -274,6 +291,7 @@ fn image_buttons_follow_owner_appearance_without_changing_language_or_image_stat
 
     drop(owner);
     other.set(Appearance::Light);
+
     assert_eq!(
         paint(&mut button, &fonts, BUTTON_RECT),
         reference_button(&fonts, &reference_style(Appearance::Light, true), label)
@@ -294,6 +312,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
         ),
         Field::new("fixture.cached".into(), "".into(), Value::Bool(true)),
     ];
+
     // Render each live route independently so forwarding the reader to only one
     // kind cannot satisfy the test. The ordinary toggle is a captured-style control.
     for field in fields {
@@ -301,6 +320,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
         let description = SettingsDescription::with_fields(vec![field]);
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let other = LiveAppearance::new(Appearance::Dark);
+
         let build = |appearance: &AppearanceHandle| {
             build_settings_panel(
                 &description,
@@ -333,10 +353,12 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
                 .panel
                 .measure(&fonts, WIDTH as f32)
                 .expect("the retained table measures");
+
             assert_eq!(
                 (current_measure.width, current_measure.height),
                 (measure.width, measure.height)
             );
+
             let pixels = paint(&mut panel.panel, &fonts, rect);
 
             if appearance == Appearance::Dark || !live {
@@ -347,6 +369,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
 
             let mut fresh = build(&owner.reader());
             assert_eq!(paint(&mut fresh.panel, &fonts, rect), pixels);
+
             assert_eq!(
                 paint(&mut independent.panel, &fonts, rect),
                 independent_pixels
@@ -371,6 +394,7 @@ fn settings_panel_assembly_delivers_live_readers_and_keeps_other_rows_captured()
         }
 
         drop(owner);
+
         assert_eq!(
             paint(&mut panel.panel, &fonts, rect),
             paint(

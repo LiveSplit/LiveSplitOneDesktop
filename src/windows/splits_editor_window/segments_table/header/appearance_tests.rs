@@ -118,12 +118,14 @@ fn reference(
 fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_targets() {
     let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::Japanese);
+
     let data = SegmentsTableData {
         comparison_names: COMPARISONS.map(str::to_owned).to_vec(),
         rows: Vec::new(),
     };
 
     let target = Rc::new(RefCell::new(Some("unchanged.target".to_owned())));
+
     let build = |reader| {
         segments_table_header(
             &data,
@@ -146,10 +148,12 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
     let measure = header
         .measure(&fonts, HEADER_WIDTH)
         .expect("the real header measures");
+
     assert_eq!(
         (measure.width, measure.height),
         (HEADER_WIDTH, HEADER_HEIGHT)
     );
+
     let independent_pixels = draw(&mut independent, &fonts);
     let start = Point::new(563.0, 16.0);
     assert_eq!(header.comparison_index_at_position(start), Some(0));
@@ -170,10 +174,12 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
         Appearance::Light,
     ] {
         owner.set(appearance);
+
         assert_eq!(
             draw(&mut header, &fonts),
             reference(&fonts, Appearance::Dark, appearance, language.get())
         );
+
         assert!(header.pointer_down);
         assert_eq!(header.pressed_comparison, Some(0));
         assert_eq!(header.drag_start_position, Some(start));
@@ -186,6 +192,7 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
         assert_eq!(draw(&mut independent, &fonts), independent_pixels);
         let mut rebuilt = build(owner.reader());
         layout(&mut rebuilt, &fonts, bounds);
+
         assert_eq!(
             draw(&mut rebuilt, &fonts),
             reference(&fonts, appearance, appearance, language.get())
@@ -197,11 +204,13 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
     other.set(Appearance::Dark);
     assert_eq!(draw(&mut header, &fonts), retained);
     let independent_pixels = draw(&mut independent, &fonts);
+
     assert_color(
         &independent_pixels,
         (1, 1),
         Appearance::Dark.dark_row_color(),
     );
+
     assert_eq!(
         independent_pixels,
         reference(&fonts, Appearance::Light, Appearance::Dark, language.get())

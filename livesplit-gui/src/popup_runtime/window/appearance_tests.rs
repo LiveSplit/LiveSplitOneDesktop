@@ -106,12 +106,14 @@ fn pixels(
             text_input_menu_labels: labels,
         },
     )?;
+
     let info = ImageInfo::new(
         (width, height),
         ColorType::RGBA8888,
         AlphaType::Premul,
         None,
     );
+
     let row_bytes = width as usize * 4;
     let mut pixels = vec![0; row_bytes * height as usize];
 
@@ -141,14 +143,17 @@ fn menu_and_submenu_paint_follow_their_owner_without_replacing_content() -> GuiR
         owner.set(Appearance::Light);
         let preview = pixels(&mut existing, &fonts, &reader, &labels)?;
         assert_ne!(before, preview);
+
         assert_eq!(
             preview,
             pixels(&mut menu(is_submenu), &fonts, &reader, &labels)?
         );
+
         assert_eq!(
             before,
             pixels(&mut existing, &fonts, &independent.reader(), &labels)?
         );
+
         assert_eq!(existing.kind.content().logical_size(), size);
         assert!(existing.source_matches(&source));
         let PopupKind::Menu(content) = &existing.kind else {
@@ -191,6 +196,7 @@ fn text_menu_paint_uses_live_labels_and_appearance_for_existing_and_future_menus
     let preview = pixels(&mut existing, &fonts, &reader, &labels)?;
     assert_ne!(theme_only, preview);
     assert_eq!(preview, pixels(&mut text_menu(), &fonts, &reader, &labels)?);
+
     assert_eq!(
         before,
         pixels(
@@ -200,6 +206,7 @@ fn text_menu_paint_uses_live_labels_and_appearance_for_existing_and_future_menus
             &test_context_menu_labels()
         )?
     );
+
     assert_eq!(existing.kind.content().logical_size(), size);
     labels.set((*original).clone());
     assert_eq!(theme_only, pixels(&mut existing, &fonts, &reader, &labels)?);
@@ -244,10 +251,12 @@ fn typed_dropdown_open_binds_the_consumers_live_reader_before_initial_layout() -
     let light = pixels(&mut existing, &fonts, &paint_only, &labels)?;
     let size = existing.kind.content().logical_size();
     let mut newly_opened = dropdown_open(PopupSourceId::new()).into_popup(&fonts, &reader);
+
     assert_eq!(
         light,
         pixels(&mut newly_opened, &fonts, &paint_only, &labels)?
     );
+
     owner.set(Appearance::Dark);
     let dark = pixels(&mut existing, &fonts, &paint_only, &labels)?;
     assert_ne!(light, dark);
@@ -262,10 +271,12 @@ fn typed_dropdown_open_binds_the_consumers_live_reader_before_initial_layout() -
         content.request().style.colors.popup_fill,
         Appearance::Dark.dropdown_style().colors.popup_fill
     );
+
     assert_eq!(
         content.request().selected,
         Some(content.request().items.len() - 1)
     );
+
     owner.set(Appearance::Light);
     assert_eq!(light, pixels(&mut existing, &fonts, &paint_only, &labels)?);
     Ok(())

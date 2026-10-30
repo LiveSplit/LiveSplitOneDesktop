@@ -49,9 +49,11 @@ pub fn assert_text_input_style(actual: &TextInputStyle, expected: &TextInputStyl
     assert_eq!(actual.colors.selected_text, expected.colors.selected_text);
     assert_eq!(actual.font_families, expected.font_families);
     assert!(actual.single_line_text_align == expected.single_line_text_align);
+
     assert_eq!(
         actual.reserve_trailing_text_space,
         expected.reserve_trailing_text_space
     );
+
     assert_eq!(actual.invalid, expected.invalid);
 }

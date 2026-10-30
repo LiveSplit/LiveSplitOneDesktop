@@ -107,6 +107,7 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
     // after intentional replacement; status-only refreshes must retain it unaided.
     assert!(actions.focus_first());
     let dark = snapshot(&editor, &fonts);
+
     assert_eq!(
         dark.iter()
             .map(|(label, _, _)| label.as_str())
@@ -116,6 +117,7 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
             resolve(Label::AutoSplitterWebsite, lang)
         ]
     );
+
     owner.set(Appearance::Light);
     editor.auto_splitter.catalog.status = Some(Label::AutoSplitterUsingCached);
     editor.auto_splitter_edit().refresh_catalog(lang);
@@ -124,6 +126,7 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
     editor.theme_changed();
     assert!(actions.focus_first());
     let light = snapshot(&editor, &fonts);
+
     assert_eq!(
         light
             .iter()
@@ -148,10 +151,12 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
     let disabled = snapshot(&editor, &fonts);
     assert_eq!(disabled.len(), 1);
     let expected = Appearance::Dark.button_disabled_fill_color();
+
     assert_eq!(
         disabled[0].2,
         [expected.r(), expected.g(), expected.b(), expected.a()]
     );
+
     assert!(matches!(
         editor.auto_splitter.catalog.actions_state,
         Some(CatalogActions {
@@ -166,10 +171,12 @@ fn catalog_actions_capture_owner_on_state_change_and_preserve_status_only_focus_
     let measure = actions
         .measure(&fonts, WIDTH as f32)
         .expect("empty catalog actions measure");
+
     assert_eq!(
         (measure.width, measure.height),
         (SPLITS_EDITOR_SIDE_BUTTON_WIDTH, 0.0)
     );
+
     editor.auto_splitter.catalog.local_override.set(false);
     editor.auto_splitter.catalog.entry = Some(entry());
     editor.auto_splitter_edit().refresh_catalog(lang);
@@ -236,6 +243,7 @@ fn content_tree(widget: &impl Widget<SplitsEditorAction>) -> AccessibilityTreeSt
         "fixture",
         Rect::from_wh(CONTENT_WIDTH as f32, CONTENT_HEIGHT as f32),
     );
+
     let mut nodes = Vec::new();
     widget.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
     builder.finish(nodes)
@@ -260,6 +268,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
         let other_pixels = draw_content(&mut other_panel, &fonts);
         let mut editor = window_with_appearance(owner.reader());
         let lang = editor.language.get();
+
         // Expected content sequences are fixture data, independent of the
         // production conditional ordering. Descriptions/diagnostics stay authored.
         for (matched, error, labels, retry) in [
@@ -293,6 +302,7 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                 assert_eq!(draw_content(&mut panel, &fonts), retained);
                 editor.auto_splitter_edit().refresh_catalog(lang);
                 layout_content(&mut panel, &fonts);
+
                 let mut reference = Column::new().spacing(12.0).push(
                     Toggle::new_with_style(
                         resolve(Label::UseLocalAutoSplitter, lang),
@@ -323,10 +333,12 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                 }
 
                 layout_content(&mut reference, &fonts);
+
                 assert_eq!(
                     draw_content(&mut panel, &fonts),
                     draw_content(&mut reference, &fonts)
                 );
+
                 let geometry = |tree: AccessibilityTreeState| {
                     tree.into_parts()
                         .0
@@ -342,13 +354,16 @@ fn catalog_content_captures_owner_text_toggle_and_retry_styles_at_refresh() {
                     geometry(content_tree(&panel)),
                     geometry(content_tree(&reference))
                 );
+
                 assert_eq!(draw_content(&mut other_panel, &fonts), other_pixels);
                 assert!(!editor.auto_splitter.catalog.local_override.get());
+
                 assert!(
                     editor.auto_splitter.catalog.lookup.is_none()
                         && editor.auto_splitter.catalog.install.is_none()
                         && editor.auto_splitter.catalog.website.is_none()
                 );
+
                 // Restore the first capture before exercising another preview.
                 owner.set(captured);
                 editor.auto_splitter_edit().refresh_catalog(lang);
@@ -420,6 +435,7 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
         let lang = editor.language.get();
         editor.auto_splitter_edit().refresh_catalog(lang)
     };
+
     // Unicode fallback can enlarge the input's intrinsic height. Seed the same
     // draft before either row is measured so both layouts see equivalent text.
     // Publication/status checks below draw without layout or pointer refresh.
@@ -465,6 +481,7 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
         layout_content(&mut reference, &fonts);
         assert!(reference.focus_first());
         reference_input.with_field_mut(|field| field.input.set_selection(2, 6));
+
         assert!(
             draw_content(&mut controls, &fonts) == draw_content(&mut reference, &fonts),
             "actual bounds: {:?}; reference bounds: {:?}",
@@ -483,6 +500,7 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
                 .filter_map(|(_, node)| node.bounds())
                 .collect::<Vec<_>>(),
         );
+
         // Replacing surrounding chrome must reuse the input controller. Do not
         // refocus it here: that would blur/validate the live draft first and
         // would hide a regression in retained focus or Unicode selection.
@@ -511,6 +529,7 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
                         .colors
                         .fill
                 );
+
                 assert!(field.input.undo());
                 assert_eq!(field.input.text(), "");
                 assert!(field.input.redo());
@@ -526,6 +545,7 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
         .iter()
         .find(|(_, node)| node.role() == Role::Button && node.label() == Some(action.label()))
         .expect("the local chooser retains its localized accessible button");
+
     let update = controls.handle_accessibility_action(
         &paths[id],
         &ActionRequest {
@@ -535,18 +555,21 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
             data: None,
         },
     );
+
     assert!(
         update.message.map(|action| action.command)
             == Some(SplitsEditorCommand::AutoSplitter(
                 AutoSplitterCommand::ChooseAutoSplitter
             ))
     );
+
     let retained = draw_content(&mut controls, &fonts);
     drop(owner);
     assert_eq!(draw_content(&mut controls, &fonts), retained);
     assert!(
         editor.auto_splitter.catalog.active && editor.auto_splitter.catalog.local_override.get()
     );
+
     assert!(
         editor.auto_splitter.catalog.lookup.is_none()
             && editor.auto_splitter.catalog.install.is_none()

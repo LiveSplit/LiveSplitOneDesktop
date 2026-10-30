@@ -49,6 +49,7 @@ mod tests {
         let acquisitions = Cell::new(0);
         let releases = Cell::new(0);
         let mut lease = Lease::default();
+
         let begin = || {
             acquisitions.set(acquisitions.get() + 1);
             Token(&releases)

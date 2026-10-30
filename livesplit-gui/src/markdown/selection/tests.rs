@@ -213,6 +213,7 @@ fn reverse_and_partial_unicode_ranges_preserve_only_selected_span_text() {
 fn a_selection_ending_at_a_list_start_does_not_copy_its_unselected_marker() {
     let document = Document::parse("before\n\n- item");
     let index = Index::new(&document);
+
     let fragment = index.fragment(
         &document,
         Selection {
@@ -236,6 +237,7 @@ fn selecting_through_document_end_includes_trailing_empty_structure() {
     ] {
         let document = Document::parse(source);
         let index = Index::new(&document);
+
         let fragment = index.fragment(
             &document,
             Selection {
@@ -253,6 +255,7 @@ fn selecting_through_document_end_includes_trailing_empty_structure() {
 fn selected_empty_list_items_between_text_blocks_keep_their_structure() {
     let document = Document::parse("before\n\n-\n\n- after");
     let index = Index::new(&document);
+
     let fragment = index.fragment(
         &document,
         Selection {

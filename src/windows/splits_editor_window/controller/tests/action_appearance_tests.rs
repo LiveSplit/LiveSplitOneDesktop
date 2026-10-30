@@ -117,6 +117,7 @@ fn assert_rail(
         // Fallback fonts may need more than the factory minimum. The separate
         // button below checks the measured height for the current font manager.
         assert!(bounds.height() >= f64::from(style.min_height));
+
         // These editors opened Dark: their outer body stays captured even when
         // the newly reconstructed buttons capture another palette.
         assert_button_paint(
@@ -128,6 +129,7 @@ fn assert_rail(
             fonts,
             ButtonReference::Stretched(style),
         );
+
         geometry.push(bounds);
 
         if matches!(
@@ -149,8 +151,10 @@ fn assert_rail(
                 data: None,
             },
         );
+
         assert!(update.message.map(|action| action.command) == enabled.then_some(command));
     }
+
     geometry
 }
 
@@ -165,10 +169,12 @@ fn action_rails_capture_owner_at_replacement_and_retain_cached_focus_geometry_an
     enable_actions(&editor, false);
     let geometry = assert_rail(&mut editor, &fonts, Appearance::Dark, false);
     enable_actions(&editor, true);
+
     assert_eq!(
         assert_rail(&mut editor, &fonts, Appearance::Dark, true),
         geometry
     );
+
     let mut rail = Slot::new(editor.shell.action_panel.clone());
     assert!(rail.focus_first());
     let captured = paint(&mut editor.shell.root, &fonts);
@@ -177,33 +183,41 @@ fn action_rails_capture_owner_at_replacement_and_retain_cached_focus_geometry_an
     owner.set(Appearance::Light);
     editor.sync_action_panel();
     assert!(rail.has_focus());
+
     assert_only_slot_paint_changed(
         &captured,
         &paint(&mut editor.shell.root, &fonts),
         &captured_table,
         &paint_slot(&editor.shell.editor_panel, &fonts),
     );
+
     editor.shell.active_tab = SplitsEditorTab::GameTime;
     editor.sync_action_panel();
     assert!(rail.has_focus());
     assert_eq!(tree(&rail).into_parts().0.focus, focused.0.focus);
+
     assert_only_slot_paint_changed(
         &captured,
         &paint(&mut editor.shell.root, &fonts),
         &captured_table,
         &paint_slot(&editor.shell.editor_panel, &fonts),
     );
+
     editor.theme_changed();
     enable_actions(&editor, false);
+
     assert_eq!(
         assert_rail(&mut editor, &fonts, Appearance::Light, false),
         geometry
     );
+
     enable_actions(&editor, true);
+
     assert_eq!(
         assert_rail(&mut editor, &fonts, Appearance::Light, true),
         geometry
     );
+
     assert!(paint(&mut independent.shell.root, &fonts) == independent_pixels);
     editor.shell.active_tab = SplitsEditorTab::Variables;
     editor.sync_action_panel();
@@ -212,17 +226,21 @@ fn action_rails_capture_owner_at_replacement_and_retain_cached_focus_geometry_an
     let retained_table = paint_slot(&editor.shell.editor_panel, &fonts);
     owner.set(Appearance::Dark);
     editor.sync_action_panel();
+
     assert_only_slot_paint_changed(
         &retained,
         &paint(&mut editor.shell.root, &fonts),
         &retained_table,
         &paint_slot(&editor.shell.editor_panel, &fonts),
     );
+
     editor.theme_changed();
+
     assert_eq!(
         assert_rail(&mut editor, &fonts, Appearance::Dark, true),
         variable_geometry
     );
+
     let restored = paint(&mut editor.shell.root, &fonts);
     drop(owner);
     editor.theme_changed();

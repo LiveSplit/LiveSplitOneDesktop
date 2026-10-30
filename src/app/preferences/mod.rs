@@ -64,6 +64,7 @@ impl AppUiState {
         let language_changed = get_locale_opt(self.selected_language) != get_locale_opt(lang);
         self.selected_language = lang;
         self.selected_theme = theme;
+
         // Keep every runtime reader on the same projection before publishing
         // appearance and invoking window refresh callbacks. Theme-only
         // changes need no new strings or immutable label allocation.

@@ -51,6 +51,7 @@ impl Cache {
             self.current = None;
             return;
         };
+
         if self.current.as_ref().is_some_and(|cached| {
             locale(cached.lang) == locale(lang)
                 && cached.permitted == permitted
@@ -60,6 +61,7 @@ impl Cache {
         }
 
         let state = main.menu_state();
+
         if !self
             .current
             .as_ref()
@@ -70,6 +72,7 @@ impl Cache {
                 .checked_add(1)
                 .expect("menu generations cannot exhaust u64 during one application lifetime");
         }
+
         self.revision = self
             .revision
             .checked_add(1)
@@ -93,13 +96,17 @@ impl Cache {
     /// missing slots and currently disabled commands are harmless no-ops.
     pub fn resolve(&self, selection: Selection) -> Option<Command> {
         let cached = self.current.as_ref()?;
+
         if selection.generation != self.generation {
             return None;
         }
+
         let command = *cached.commands.get(selection.index)?;
+
         if !admits(command, cached.permitted) {
             return None;
         }
+
         description(&cached.state, command, cached.lang)
             .filter(|description| description.enabled)?;
         Some(command)
@@ -113,6 +120,7 @@ impl LiveSplitOne {
         // Disable those while auxiliary content owns the interaction; global
         // Settings/About stay available. Auto-splitter admission is unchanged.
         let permitted = !self.has_auxiliary_windows();
+
         self.menu_bar.refresh(
             self.main_window.as_ref(),
             self.ui_state.effective_language(),
@@ -126,6 +134,7 @@ impl LiveSplitOne {
         let Some(command) = self.menu_bar.resolve(selection) else {
             return;
         };
+
         if let Some(main) = &mut self.main_window {
             let update = main.apply_menu_command(command);
             self.global_redraw_requested |= self.apply_update(update);

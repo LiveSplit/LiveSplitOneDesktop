@@ -29,12 +29,14 @@ fn observer(queue: &PendingMainWindowCommandQueue) -> (WakeHandle, mpsc::Receive
         let shared = weak
             .upgrade()
             .expect("the observed queue remains alive during fixture notifications");
+
         drop(
             shared
                 .commands
                 .try_lock()
                 .expect("publication releases the queue lock before notification"),
         );
+
         sender
             .send(comparisons(&PendingMainWindowCommandQueue(shared)))
             .expect("the fixture retains its notification receiver");
@@ -187,12 +189,14 @@ fn immediate_changes_wake_after_unlock_and_coalesce_until_consumed() {
     let (sender, phases) = mpsc::channel();
     queue.bind_wake(WakeHandle::from_callback(move || {
         let pending = pending.upgrade().unwrap();
+
         drop(
             pending
                 .commands
                 .try_lock()
                 .expect("release queue before wake"),
         );
+
         let timer = timer.try_write().expect("release timer before wake");
         sender.send(timer.current_phase()).unwrap();
     }));

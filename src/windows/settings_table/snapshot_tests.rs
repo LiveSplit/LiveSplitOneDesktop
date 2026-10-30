@@ -28,6 +28,7 @@ fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {
         .expect("the table measures on CPU");
     let dark = paint(&mut retained.panel, &fonts, rect);
     let light = paint(&mut independent.panel, &fonts, rect);
+
     let assert_chrome = |pixels: &[u8], appearance: Appearance| {
         // Both rows have identical control metrics. Sample the left cell padding,
         // away from labels/toggles, and the vertical border below the final row.
@@ -48,6 +49,7 @@ fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {
             (0, HEIGHT as usize / 2, appearance.border_color()),
         ] {
             let offset = (y * WIDTH as usize + x) * PIXEL_BYTES;
+
             assert_eq!(
                 &pixels[offset..offset + PIXEL_BYTES],
                 &[color.r(), color.g(), color.b(), color.a()]
@@ -66,10 +68,12 @@ fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {
             .panel
             .measure(&fonts, WIDTH as f32)
             .expect("the rebuilt table measures");
+
         assert_eq!(
             (current.width, current.height),
             (geometry.width, geometry.height)
         );
+
         let pixels = paint(&mut rebuilt.panel, &fonts, rect);
         assert_chrome(&pixels, appearance);
         let expected = if appearance == Appearance::Dark {
@@ -137,6 +141,7 @@ fn fields() -> Vec<Field> {
         .into_iter()
         .map(|value| Field::new("fixture.label".into(), "fixture.tooltip".into(), value))
         .collect();
+
     fields.push(
         Field::new(
             "fixture.comparison".into(),
@@ -145,6 +150,7 @@ fn fields() -> Vec<Field> {
         )
         .with_hint(FieldHint::Comparison),
     );
+
     fields.push(
         Field::new(
             "fixture.variable".into(),
@@ -153,6 +159,7 @@ fn fields() -> Vec<Field> {
         )
         .with_hint(FieldHint::CustomVariable),
     );
+
     fields
 }
 
@@ -186,6 +193,7 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
             field.value,
             Value::Hotkey(_) | Value::LayoutBackground(SettingsLayoutBackground::Image(_))
         );
+
         let description = SettingsDescription::with_fields(vec![field]);
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let mut other = LiveAppearance::new(Appearance::Light);
@@ -193,39 +201,49 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
         let mut independent = build(&description, &other.reader(), &fonts);
         let initial = paint(&mut retained.panel, &fonts, rect);
         let light = paint(&mut independent.panel, &fonts, rect);
+
         assert!(
             initial != light,
             "row {index} must use the supplied palette"
         );
+
         let geometry = retained
             .panel
             .measure(&fonts, WIDTH as f32)
             .expect("CPU rows measure");
         owner.set(Appearance::Light);
         let preview = paint(&mut retained.panel, &fonts, rect);
+
         assert_eq!(
             preview == initial,
             !live,
             "row {index} keeps its observation boundary"
         );
+
         let mut refreshed = build(&description, &owner.reader(), &fonts);
+
         assert!(
             paint(&mut refreshed.panel, &fonts, rect) == light,
             "row {index} captures the latest owner at rebuild"
         );
+
         let current = refreshed
             .panel
             .measure(&fonts, WIDTH as f32)
             .expect("rebuilt rows measure");
+
         assert_eq!(
             (current.width, current.height),
             (geometry.width, geometry.height)
         );
+
         owner.set(Appearance::Dark);
+
         assert!(
             paint(&mut retained.panel, &fonts, rect) == initial,
             "row {index} restores exact retained output"
         );
+
         // Cached controls do not change when the publisher changes or disappears;
         // live buttons still have the independent owner's last published value.
         assert!(paint(&mut refreshed.panel, &fonts, rect) != initial);
@@ -234,6 +252,7 @@ fn all_row_kinds_capture_owner_styles_and_rebuild_without_changing_values_or_geo
         for binding in &retained.bindings {
             assert_eq!(binding.index(), 0);
             assert!(!binding.has_invalid_input(&description));
+
             assert!(
                 binding.current_value(&description, None).is_none(),
                 "row {index} must not change its serialized value merely by being built"
@@ -261,6 +280,7 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
 
     for description in [&SettingsDescription::default(), &unavailable] {
         let mut owner = LiveAppearance::new(Appearance::Dark);
+
         let build = |owner: &AppearanceHandle| {
             build_settings_panel(
                 description,
@@ -301,6 +321,7 @@ fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
                 kind,
                 appearance,
             );
+
             handle.with_field_mut(|field| {
                 let style = field.data.style(&field.input);
                 let expected = appearance.text_input_style(FONT_SIZE_CONTROL);
@@ -311,6 +332,7 @@ fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
                 assert_eq!(style.text_font_size, FONT_SIZE_CONTROL);
                 // Expected logical-pixel padding and numeric end alignment.
                 assert_eq!((style.padding_x, style.padding_y), (10.0, 4.0));
+
                 assert!(
                     style.single_line_text_align
                         == if kind == TextSettingKind::String {
@@ -319,13 +341,16 @@ fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
                             TextInputSingleLineAlign::End
                         }
                 );
+
                 assert_eq!(field.data.placeholder(), "fixture.placeholder");
+
                 assert_eq!(
                     field
                         .data
                         .apply_spin(&mut field.input, TextInputSpinDirection::Increment),
                     increment.is_some()
                 );
+
                 assert_eq!(field.input.text(), increment.unwrap_or(text));
             });
         }

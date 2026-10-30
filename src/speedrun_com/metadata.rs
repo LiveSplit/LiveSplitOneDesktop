@@ -107,10 +107,12 @@ impl Drafts {
         info: Option<&GameInfo>,
     ) {
         let game_changed = editor.run().game_name() != game;
+
         let previous = (
             editor.run().game_name().to_owned(),
             editor.run().category_name().to_owned(),
         );
+
         let next = (game.to_owned(), category.to_owned());
 
         if previous == next {

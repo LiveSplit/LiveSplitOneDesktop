@@ -109,6 +109,7 @@ impl GradientBinding {
             }
             _ => return None,
         };
+
         (&next != current).then_some(next)
     }
 }

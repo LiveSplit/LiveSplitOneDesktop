@@ -29,6 +29,7 @@ pub(crate) fn adjacent_row(
     boundary: RowBoundary,
 ) -> Option<usize> {
     let last = count.checked_sub(1)?;
+
     let Some(index) = current.filter(|&index| index < count) else {
         return Some(match direction {
             RowDirection::Previous => last,
@@ -60,6 +61,7 @@ pub(crate) fn wrapping_matching_row<T>(
     eligible: impl Fn(&T) -> bool,
 ) -> Option<usize> {
     let mut cursor = Some(current);
+
     // Scan borrowed rows instead of allocating a separate list of eligible indices.
     for _ in rows {
         let index = adjacent_row(cursor, rows.len(), direction, RowBoundary::Wrap)?;
@@ -67,7 +69,9 @@ pub(crate) fn wrapping_matching_row<T>(
         if eligible(&rows[index]) {
             return Some(index);
         }
+
         cursor = Some(index);
     }
+
     None
 }

@@ -88,6 +88,7 @@ fn side_labels_wrap_within_the_shared_square_icon_width() {
                         lang.name(),
                         action.label()
                     );
+
                     wrapped += 1;
                 } else {
                     assert_eq!(measure.height, intrinsic.height);
@@ -135,6 +136,7 @@ fn fixture(
     let mut editor = window_with_appearance(&language, appearance);
     editor.shell.active_tab = tab;
     editor.rebuild_root();
+
     // Exercise every action's focus contract independently of the current run's
     // selection. No activation is sent to the domain controller in these tests.
     for handle in [
@@ -203,12 +205,14 @@ fn assert_alignment(update: &TreeUpdate, panel: Rect, lang: Lang) {
 
     for label in [Label::Game, Label::Category] {
         let field = labeled_bounds(update, Role::TextInput, label, lang);
+
         assert_eq!(
             field.x0,
             f64::from(panel.left),
             "{} metadata/tab edge",
             lang.name()
         );
+
         // The icon occupies the fixed metadata column immediately before this
         // gap. This checks the actual two-row geometry, not preferred widths.
         assert_eq!(
@@ -236,12 +240,14 @@ fn gap_has_scrollbar(
     // avoids rounded-edge antialiasing and does not pin color-rounding details.
     canvas.translate((-(panel.left - SPLITS_EDITOR_COLUMN_GAP * 0.5), 0.0));
     editor.shell.root.draw(canvas, fonts, false).unwrap();
+
     let info = ImageInfo::new(
         (1, size.1.ceil() as i32),
         ColorType::RGBA8888,
         AlphaType::Premul,
         None,
     );
+
     let mut pixels = vec![0; info.height() as usize * 4];
     assert!(canvas.read_pixels(&info, &mut pixels, 4, (0, 0)));
     let background = appearance.panel_background_color();
@@ -274,6 +280,7 @@ fn localized_rows_align_and_minimum_fits_every_fixed_action_without_scrolling() 
                     let panel = panel.get();
                     assert_alignment(&update, panel, lang);
                     let side = actions(&update, lang);
+
                     assert_eq!(
                         side.len(),
                         if tab == SplitsEditorTab::Variables {
@@ -282,8 +289,10 @@ fn localized_rows_align_and_minimum_fits_every_fixed_action_without_scrolling() 
                             9
                         }
                     );
+
                     let bottom = body_bottom(&update, lang);
                     let overflow = side.last().unwrap().1.y1 > bottom;
+
                     assert_eq!(
                         gap_has_scrollbar(&mut editor, &fonts, size, panel, bottom, appearance),
                         overflow
@@ -312,6 +321,7 @@ fn localized_rows_align_and_minimum_fits_every_fixed_action_without_scrolling() 
         "required localized client height: {} px ({})",
         required_height.0, required_height.1
     );
+
     assert!(required_height.0 <= f64::from(SPLITS_EDITOR_MIN_HEIGHT));
 }
 
@@ -361,6 +371,7 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                         ));
                     }
                 }
+
                 // Leave enough vertical space for one entire button in every
                 // locale, while forcing even the one-button Variables column
                 // to overflow its thirty-pixel top alignment padding.
@@ -375,12 +386,14 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                     .map(|(_, bounds)| bounds.height())
                     .fold(0.0_f64, f64::max);
                 let area_top = f64::from(panel.get().top) - ACTION_TOP_PADDING;
+
                 let size = (
                     SPLITS_EDITOR_MIN_WIDTH,
                     (f64::from(SPLITS_EDITOR_MIN_HEIGHT) - (body_bottom(&roomy, lang) - area_top)
                         + tallest
                         + ACTION_TOP_PADDING * 0.5) as f32,
                 );
+
                 let (initial, paths) = tree(&mut editor, &fonts, size).into_parts();
                 let side = actions(&initial, lang);
                 assert_alignment(&initial, panel.get(), lang);
@@ -404,6 +417,7 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                             data: None,
                         },
                     );
+
                     let (focused, _) = tree(&mut editor, &fonts, size).into_parts();
                     assert_alignment(&focused, panel.get(), lang);
                     let bounds = focused
@@ -414,6 +428,7 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                         .1
                         .bounds()
                         .unwrap();
+
                     assert!(
                         bounds.y0 >= area_top && bounds.y1 <= bottom,
                         "{} focused action {bounds:?} outside {area_top}..{bottom}",
@@ -494,6 +509,7 @@ fn menu_buttons_request_a_frame_after_accessible_activation_in_every_language() 
                 })
                 .unwrap()
                 .0;
+
             let update = editor.shell.root.handle_accessibility_action(
                 &paths[&id],
                 &ActionRequest {
@@ -503,6 +519,7 @@ fn menu_buttons_request_a_frame_after_accessible_activation_in_every_language() 
                     data: None,
                 },
             );
+
             assert!(update.message.is_none() && update.needs_redraw);
             let frame = editor.shell.root.frame_request();
             assert!(frame.deadline.is_some() && !frame.animation);

@@ -156,6 +156,7 @@ mod tests {
     fn changed_capabilities_reject_a_previously_enabled_selection() {
         let focus = Focus::default();
         let target = focus.token();
+
         let mut context = Context {
             target: target.clone(),
             availability: Availability {
@@ -163,6 +164,7 @@ mod tests {
                 ..Availability::default()
             },
         };
+
         assert!(context.admits(&target, Action::Copy));
         assert!(!context.admits(&target, Action::Cut));
         context.availability.can_copy = false;

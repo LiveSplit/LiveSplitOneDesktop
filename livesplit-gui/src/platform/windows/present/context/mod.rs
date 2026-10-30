@@ -93,6 +93,7 @@ impl ContextBackend for RenderContext {
     ) -> GuiResult<Presenter> {
         // Windows selects alpha handling from its native transparent-window contract.
         let _ = preserve_alpha;
+
         let mut presenter = Presenter {
             backend: None,
             window,

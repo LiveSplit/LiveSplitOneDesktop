@@ -54,6 +54,7 @@ fn clock_with_history(anchor: Instant, previous: Option<(Instant, bool)>) -> Win
     if let Some((at, caret)) = previous {
         timing.record_rendered_frame(at, caret);
     }
+
     timing
 }
 
@@ -98,20 +99,24 @@ fn successful_render_returns_move_only_value_by_identity() -> GuiResult<()> {
     let mut timing = WindowFrameClock::new(completed_at, CaretBlink::STEADY);
     let actual = finish(Ok(original), &pending, &mut timing, true, || {
         assert!(!pending.get());
+
         assert!(
             trace.borrow().is_empty(),
             "the drawn value must remain alive"
         );
+
         trace.borrow_mut().push(Effect::Clock);
         completed_at
     })?;
     assert!(ptr::eq(actual.as_ref(), identity));
     assert_eq!(trace.borrow().as_slice(), &[Effect::Clock]);
     drop(actual);
+
     assert_eq!(
         trace.borrow().as_slice(),
         &[Effect::Clock, Effect::DropValue]
     );
+
     Ok(())
 }
 
@@ -135,6 +140,7 @@ fn render_error_retains_acknowledgment_state_and_skips_clock() {
             assert!(ptr::eq(actual.as_ref(), identity));
             assert_eq!(pending.get(), initially_dirty);
             assert_eq!(timing.last_presented_at(), previous.map(|(time, _)| time));
+
             assert_eq!(
                 timing.last_rendered_caret_visible(),
                 previous.map(|(_, caret)| caret)
@@ -164,6 +170,7 @@ fn clock_unwind_clears_dirty_before_leaving_history_unchanged() {
     assert!(!pending.get());
     assert_eq!(timing.last_presented_at(), Some(previous_time));
     assert_eq!(timing.last_rendered_caret_visible(), Some(false));
+
     assert_eq!(
         trace.borrow().as_slice(),
         &[Effect::Clock, Effect::DropValue]
@@ -178,6 +185,7 @@ fn completion_reopens_coalescing_and_advances_software_deadline() -> GuiResult<(
     let mut timing = WindowFrameClock::new(anchor, CaretBlink::STEADY);
     let first_completion = anchor + COMPLETION_OFFSET;
     let second_completion = first_completion + COMPLETION_OFFSET;
+
     let post = || {
         assert!(pending.get());
         trace.borrow_mut().push(Effect::Post);
@@ -196,10 +204,12 @@ fn completion_reopens_coalescing_and_advances_software_deadline() -> GuiResult<(
             },
         )?);
         assert!(pending.get(), "admission must not acknowledge the frame");
+
         assert_eq!(
             timing.animation_deadline(true, || true, &pending, || false, completed_at),
             None,
         );
+
         finish(Ok(()), &pending, &mut timing, caret_visible, || {
             assert!(!pending.get());
             trace.borrow_mut().push(Effect::Clock);
@@ -208,6 +218,7 @@ fn completion_reopens_coalescing_and_advances_software_deadline() -> GuiResult<(
         assert!(!pending.get());
         assert_eq!(timing.last_presented_at(), Some(completed_at));
         assert_eq!(timing.last_rendered_caret_visible(), Some(caret_visible));
+
         assert_eq!(
             timing.animation_deadline(true, || true, &pending, || false, completed_at),
             Some(completed_at + EXPECTED_SOFTWARE_INTERVAL),
@@ -225,5 +236,6 @@ fn completion_reopens_coalescing_and_advances_software_deadline() -> GuiResult<(
             Effect::Clock,
         ],
     );
+
     Ok(())
 }

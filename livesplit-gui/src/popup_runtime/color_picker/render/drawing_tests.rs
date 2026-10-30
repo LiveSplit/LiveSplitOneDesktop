@@ -26,12 +26,14 @@ fn rasterize(draw: impl FnOnce(&Canvas)) -> io::Result<Vec<u8>> {
     let canvas = surface.canvas();
     canvas.clear(Color::TRANSPARENT);
     draw(canvas);
+
     let info = ImageInfo::new(
         (SIDE as i32, SIDE as i32),
         ColorType::RGBA8888,
         AlphaType::Premul,
         None,
     );
+
     let mut pixels = vec![0; ROW_BYTES * SIDE];
 
     if !canvas.read_pixels(&info, &mut pixels, ROW_BYTES, (0, 0)) {

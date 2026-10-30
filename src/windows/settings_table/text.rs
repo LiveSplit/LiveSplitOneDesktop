@@ -162,9 +162,11 @@ fn setting_text_input_style(kind: TextSettingKind, appearance: Appearance) -> Te
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 10.0;
     style.padding_y = 4.0;
+
     style.single_line_text_align = match kind {
         TextSettingKind::String => TextInputSingleLineAlign::Start,
         TextSettingKind::UInt | TextSettingKind::Int => TextInputSingleLineAlign::End,
     };
+
     style
 }

@@ -78,6 +78,7 @@ impl<Message> Widget<Message> for TextBlock {
         let mut node = Node::new(role);
         node.set_bounds(rect_to_accesskit(self.rect));
         node.set_label(self.text.as_str());
+
         if let Some(live) = self.live {
             node.set_live(live);
         }
@@ -141,6 +142,7 @@ pub fn measure_text_block(
             style.italic_hint,
             style.bold_hint,
         );
+
         Measure {
             width: paragraph.longest_line().ceil() + 1.0,
             height: paragraph.height(),
@@ -170,6 +172,7 @@ pub fn draw_text_block(
         style.bold_hint,
         style.align.to_skia(),
     );
+
     paragraph.paint(canvas, Point::new(rect.left, rect.top));
 }
 

@@ -227,6 +227,7 @@ impl DropdownPopup {
         let active_index = request
             .selected
             .or_else(|| (!request.items.is_empty()).then_some(0));
+
         let mut popup = Self {
             purpose: Purpose::Selection,
             pointer: popup::Pointer::default(),
@@ -248,6 +249,7 @@ impl DropdownPopup {
         if let Some(index) = popup.active_index {
             popup.scroll_to_item(index);
         }
+
         popup
     }
 
@@ -297,6 +299,7 @@ impl DropdownPopup {
 
             (item_top, item_height, metrics.viewport_height)
         };
+
         let item_bottom = item_top + item_height;
 
         if item_top < self.scroll_offset {
@@ -409,6 +412,7 @@ impl DropdownPopup {
             }
             popup::PointerAction::Accept => {
                 let was_dragging = self.scrollbar_drag_thumb_offset_y.take().is_some();
+
                 if was_dragging {
                     return PopupUpdate::redraw_popup();
                 }
@@ -503,6 +507,7 @@ impl DropdownPopup {
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+
         draw_popup_shadow(
             canvas,
             Rect::from_xywh(
@@ -533,6 +538,7 @@ impl DropdownPopup {
         let save_count = canvas.save();
         canvas.clip_rect(panel_rect, None, true);
         let content_width = self.content_width(width);
+
         let metrics = self.cache.paint_measurements.get(
             Some(fonts),
             cache::Key {
@@ -543,6 +549,7 @@ impl DropdownPopup {
             },
             || self.metrics_with_width_and_fonts(content_width, fonts),
         );
+
         let visible = metrics.visible_rows(self.scroll_offset, height);
         let text_width = (content_width - style.popup_item_padding_x * 2.0).max(1.0);
         self.cache
@@ -594,6 +601,7 @@ impl DropdownPopup {
                 let mut accent = Paint::default();
                 accent.set_anti_alias(true);
                 accent.set_color(style.colors.indicator);
+
                 canvas.draw_circle(
                     Point::new(
                         content_width - style.popup_item_padding_x,
@@ -691,6 +699,7 @@ impl DropdownPopup {
         let mut track = Paint::default();
         track.set_anti_alias(true);
         track.set_color(panel_style.scrollbar_track);
+
         canvas.draw_round_rect(
             scrollbar.track_rect,
             panel_style.scrollbar_radius,
@@ -701,6 +710,7 @@ impl DropdownPopup {
         let mut thumb = Paint::default();
         thumb.set_anti_alias(true);
         thumb.set_color(panel_style.scrollbar_thumb);
+
         canvas.draw_round_rect(
             scrollbar.thumb_rect,
             panel_style.scrollbar_radius,
@@ -718,6 +728,7 @@ impl DropdownPopup {
         let panel_style = self.appearance.get().panel_style();
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, metrics.viewport_height);
         let track_height = (panel_rect.height() - panel_style.scrollbar_margin * 2.0).max(1.0);
+
         let track_rect = Rect::from_xywh(
             panel_rect.right - panel_style.scrollbar_margin - panel_style.scrollbar_width,
             panel_rect.top + panel_style.scrollbar_margin,
@@ -770,6 +781,7 @@ impl DropdownPopup {
             scrollbar.track_rect.top,
             scrollbar.track_rect.bottom - scrollbar.thumb_rect.height(),
         );
+
         let thumb_travel = (scrollbar.track_rect.height() - scrollbar.thumb_rect.height()).max(0.0);
 
         if thumb_travel <= f32::EPSILON {
@@ -797,6 +809,7 @@ impl DropdownPopup {
             scrollbar.track_rect.top,
             scrollbar.track_rect.bottom - scrollbar.thumb_rect.height(),
         );
+
         let progress = (thumb_top - scrollbar.track_rect.top) / thumb_travel;
         Some(progress * self.max_scroll_offset())
     }
@@ -864,6 +877,7 @@ impl DropdownPopup {
 
         for item in &self.request.items {
             item_tops.push(cursor_y);
+
             let paragraph = build_paragraph(
                 fonts,
                 item,
@@ -872,6 +886,7 @@ impl DropdownPopup {
                 self.request.style.colors.text,
                 text_width,
             );
+
             // Wrapped dropdown text already paints using paragraph height. The
             // popup must therefore measure rows from that same paragraph height
             // as well, otherwise hit testing and clipping still assume the old

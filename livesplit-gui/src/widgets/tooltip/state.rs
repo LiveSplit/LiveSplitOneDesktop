@@ -75,6 +75,7 @@ impl State {
             window_surface_screen_position(window),
             window.scale_factor(),
         );
+
         Some(TooltipPopupRequest::new(
             self.text.clone(),
             self.style.clone(),
@@ -115,6 +116,7 @@ impl State {
 
             self.popup_visible = false;
         }
+
         changed
     }
 
@@ -160,6 +162,7 @@ impl State {
 
     pub(crate) fn handle_event(&mut self, event: Event<'_>) -> bool {
         let mut changed = false;
+
         match event {
             Event::Focused(false) | Event::WindowFocused(false) | Event::CursorLeft => {
                 self.hovered = false;
@@ -261,6 +264,7 @@ impl State {
         {
             return;
         }
+
         self.popup_size = geometry::measure(fonts, &self.text, &self.style);
         self.measurement = Some(Box::new((fonts.clone(), self.style.clone())));
     }
@@ -280,6 +284,7 @@ mod tests {
         theme::Appearance,
         widgets::{TooltipDelay, tooltip::state::*},
     };
+
     use skia_safe::FontMgr;
     use std::time::Duration;
 
@@ -296,16 +301,19 @@ mod tests {
 
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
+
         let mut old = State::new(
             "fixture.old",
             Appearance::Dark.tooltip_style(),
             &commands.producer(),
         );
+
         let mut current = State::new(
             "fixture.current",
             Appearance::Dark.tooltip_style(),
             &commands.producer(),
         );
+
         let rect = Rect::from_wh(TARGET_WIDTH, TARGET_HEIGHT);
         let point = rect.center();
         old.set_rect(rect);
@@ -349,6 +357,7 @@ mod tests {
                 Appearance::Dark.tooltip_style(),
                 &commands.producer(),
             );
+
             let rect = Rect::from_wh(TARGET_WIDTH, TARGET_HEIGHT);
             state.set_rect(rect);
             state.measure(&fonts);
@@ -403,6 +412,7 @@ mod tests {
                     assert_eq!(state.frame_request().deadline, Some(started + delay));
                     assert_eq!(state.hover_started_at, Some(started));
                     state.measure(&fonts);
+
                     assert_eq!(
                         state.measurement.as_deref().unwrap() as *const _,
                         measured,
@@ -414,10 +424,12 @@ mod tests {
                 other.measure(&fonts);
                 other.hovered = true;
                 other.start_hover(started);
+
                 assert_eq!(
                     other.frame_request().deadline,
                     Some(started + fixed.unwrap_or(Duration::from_millis(700)))
                 );
+
                 state.handle_event(Event::CursorLeft);
                 assert_eq!(state.frame_request(), FrameRequest::default());
                 other.popup_visible = true;
@@ -489,6 +501,7 @@ mod tests {
             state.handle_event(pointer.clone());
             state.start_hover(started);
             state.measure(&fonts);
+
             assert_eq!(
                 state.frame_request(),
                 FrameRequest::deadline(Some(started + delay))
@@ -502,10 +515,12 @@ mod tests {
             state.set_text("fixture.replacement");
             assert_eq!(state.frame_request(), FrameRequest::default());
             state.measure(&fonts);
+
             assert_eq!(
                 state.frame_request(),
                 FrameRequest::deadline(Some(started + delay))
             );
+
             state.handle_event(Event::CursorLeft);
             assert_eq!(state.frame_request(), FrameRequest::default());
 
@@ -523,11 +538,13 @@ mod tests {
         let commands = PopupCommandQueue::new();
         let fonts = FontContext::new(FontMgr::new());
         let other_fonts = FontContext::new(FontMgr::new());
+
         let mut state = State::new(
             "fixture",
             Appearance::Dark.tooltip_style(),
             &commands.producer(),
         );
+
         state.measure(&fonts);
         let initial = state.popup_size;
         state.measure(&fonts);
@@ -540,6 +557,7 @@ mod tests {
         state.measure(&fonts);
         assert!(state.popup_size.1 > before_style.1);
         state.measure(&other_fonts);
+
         assert!(
             state
                 .measurement

@@ -21,6 +21,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             observed.set(observed.get() + 1);
             detected
         });
+
         let mut window = SettingsWindow::new(
             HotkeyConfig::default(),
             SettingsWindowLanguageInputs {
@@ -34,25 +35,30 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             None,
             &PopupCommandQueue::new().producer(),
         );
+
         assert_eq!(observations.get(), 0);
         window.general_language.set_selected(Some(0));
         assert!(window.sync_language_preview());
         assert!(window.preview_language.is_none());
         assert_eq!(locale(window.effective_language()), locale(detected));
+
         assert_eq!(
             window.general_language.items(),
             localization::dropdown_items_for(detected)
         );
+
         assert_eq!(observations.get(), 1);
         let (tree, _) = window
             .accessibility_tree("fixture", &fonts, 520.0, 2000.0)
             .expect("settings lay out using CPU fonts")
             .into_parts();
+
         assert!(
             tree.nodes
                 .iter()
                 .any(|(_, node)| node.label() == Some(resolve(Label::GeneralHeading, detected)))
         );
+
         assert!(matches!(
             window
                 .handle_action(SettingsWindowAction::ConfirmClose(detected))
@@ -81,6 +87,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             Some(SettingsWindowCommand::Close)
         ));
         assert_eq!(get_locale_opt(window.preview_language), Some("en"));
+
         let reopened = SettingsWindow::new(
             HotkeyConfig::default(),
             SettingsWindowLanguageInputs {
@@ -94,6 +101,7 @@ fn automatic_settings_text_and_apply_cancel_keep_optional_selection_identity() {
             None,
             &PopupCommandQueue::new().producer(),
         );
+
         assert!(reopened.original_language.is_none());
         assert_eq!(locale(reopened.effective_language()), locale(detected));
         assert_eq!(observations.get(), 1);

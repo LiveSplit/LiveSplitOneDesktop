@@ -133,16 +133,19 @@ pub(crate) fn assert_gradient_pixels(
             expected[3] == 0,
             "transparent mask at {pixel}"
         );
+
         assert_eq!(
             actual[3] == 255,
             expected[3] == 255,
             "opaque mask at {pixel}"
         );
+
         let tolerance = if expected[3] == 0 {
             0
         } else {
             GRADIENT_ROUNDING_TOLERANCE
         };
+
         assert!(
             actual
                 .iter()

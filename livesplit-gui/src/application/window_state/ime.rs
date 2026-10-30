@@ -202,6 +202,7 @@ mod tests {
             ImeRequest::Disable => return,
             _ => panic!("unexpected request kind"),
         };
+
         assert!(data.surrounding_text.is_none());
     }
 
@@ -212,11 +213,13 @@ mod tests {
             panic!("disabled geometry is only retained")
         });
         let mut requests = Vec::new();
+
         let mut submit = |request| {
             assert_private(&request);
             requests.push(request);
             Ok(())
         };
+
         state.sync_allowed(true, ImeHint::SENSITIVE_DATA, &mut submit);
         state.sync_allowed(true, ImeHint::SENSITIVE_DATA, |_| {
             panic!("unchanged hints stay idle")
@@ -242,6 +245,7 @@ mod tests {
         let ImeRequest::Enable(enable) = &requests[0] else {
             unreachable!()
         };
+
         assert_eq!(
             enable.request_data().hint_and_purpose,
             Some((ImeHint::SENSITIVE_DATA, ImePurpose::Normal))
@@ -281,13 +285,16 @@ mod tests {
     fn native_session_mismatches_have_one_bounded_retry() {
         for already_enabled in [false, true] {
             let mut state = State::default();
+
             if !already_enabled {
                 state.sync_allowed(true, ImeHint::NONE, |_| Ok(()));
             }
+
             let mut requests = Vec::new();
             state.sync_allowed(true, ImeHint::SENSITIVE_DATA, |request| {
                 assert_private(&request);
                 requests.push(request);
+
                 if requests.len() == 1 {
                     Err(if already_enabled {
                         ImeRequestError::AlreadyEnabled

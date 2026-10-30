@@ -68,6 +68,7 @@ impl SegmentsEdit<'_> {
         for commit in commits {
             if commit.kind == SegmentCellKind::GroupName {
                 let name = (!commit.value.is_empty()).then_some(commit.value);
+
                 if let Err(error) = self.editor.rename_segment_group(commit.row_index, name) {
                     diagnostics::report(format_args!(
                         "Cannot commit segment group {} name: {error}",
@@ -101,6 +102,7 @@ impl SegmentsEdit<'_> {
             RunEditorRow::SegmentGroup(group) => Some(group),
             _ => None,
         });
+
         // Reuse name handles across selection changes so focus, drafts, and undo
         // survive. Empty explicit names display core's inherited name as a hint.
         for group in groups {
@@ -194,12 +196,14 @@ impl SegmentsEdit<'_> {
                 })
                 .collect(),
         );
+
         self.state.selected_segment.set_states(
             state
                 .segments()
                 .map(|segment| segment.selected.clone())
                 .collect(),
         );
+
         self.sync_action_buttons(&state.buttons);
     }
 
@@ -231,6 +235,7 @@ impl SegmentsEdit<'_> {
 
         if pending_commit.kind == SegmentCellKind::GroupName {
             let name = (!pending_commit.value.is_empty()).then_some(pending_commit.value);
+
             if let Err(error) = self
                 .editor
                 .rename_segment_group(pending_commit.row_index, name)
@@ -240,6 +245,7 @@ impl SegmentsEdit<'_> {
                     pending_commit.row_index
                 ));
             }
+
             let state = self.editor_state();
             self.sync_segment_inputs_from_editor(&state);
             return true;

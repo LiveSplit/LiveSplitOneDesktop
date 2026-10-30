@@ -98,22 +98,26 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
     app.apply_update(Update::with_message(MainWindowCommand::OpenWindow(
         AuxiliaryWindow::Settings,
     )));
+
     set_settings_value(
         &mut app,
         &fonts,
         initial_language.name(),
         Lang::German.name(),
     );
+
     set_settings_value(
         &mut app,
         &fonts,
         resolve(Label::ThemeDarkMode, Lang::German),
         resolve(Label::ThemeLightMode, Lang::German),
     );
+
     assert_eq!(
         get_locale_opt(app.ui_state.selected_language),
         get_locale_opt(Some(Lang::German))
     );
+
     assert_eq!(app.ui_state.selected_theme, ThemePreference::Light);
 
     app.apply_update(Update::with_message(
@@ -133,24 +137,30 @@ fn settings_cancel_restores_preferences_and_removes_owned_dialogs() {
     assert!(!app.has_window(dialog));
     assert!(app.window_owner.is_empty());
     assert!(app.owned_windows.is_empty());
+
     assert_eq!(
         get_locale_opt(app.ui_state.selected_language),
         saved_language
     );
+
     assert_eq!(app.ui_state.selected_theme, saved_theme);
+
     assert_eq!(
         get_locale_opt(app.config.read(Config::selected_language)),
         saved_language
     );
+
     assert_eq!(app.config.read(Config::selected_theme), saved_theme);
 
     // A later native close acknowledgement must not restore preferences again.
     app.preview_ui_preferences(Some(Lang::German), ThemePreference::Light);
     app.on_window_closed(SETTINGS_WINDOW_KEY);
+
     assert_eq!(
         get_locale_opt(app.ui_state.selected_language),
         get_locale_opt(Some(Lang::German))
     );
+
     assert_eq!(app.ui_state.selected_theme, ThemePreference::Light);
 }
 
@@ -161,10 +171,12 @@ fn layout_footer_routes_commit_and_discard_to_the_shared_session() {
     for apply in [false, true] {
         let mut app = application(Config::default());
         let language = app.ui_state.effective_language();
+
         app.shared_layout = SharedLayout::new(
             Layout::default_layout(language),
             app.config.read(Config::main_window_size),
         );
+
         let original_count = app.shared_layout.settings().components.len();
         let mut run = Run::new();
         run.push_segment(Segment::new("fixture.segment"));
@@ -183,6 +195,7 @@ fn layout_footer_routes_commit_and_discard_to_the_shared_session() {
             .try_with_editor_mut(|editor| editor.duplicate_component())
             .expect("constructing the layout window opens its shared editor");
         app.shared_layout.mark_editor_modified();
+
         assert_eq!(
             app.shared_layout.settings().components.len(),
             original_count + 1
@@ -194,12 +207,15 @@ fn layout_footer_routes_commit_and_discard_to_the_shared_session() {
             LAYOUT_EDITOR_WINDOW_KEY,
             if apply { Label::Ok } else { Label::Cancel },
         );
+
         assert!(!app.has_window(LAYOUT_EDITOR_WINDOW_KEY));
         assert!(app.shared_layout.try_with_editor_mut(|_| ()).is_none());
+
         assert_eq!(
             app.shared_layout.settings().components.len(),
             original_count + usize::from(apply),
         );
+
         assert_eq!(app.shared_layout.is_modified(), apply);
     }
 }

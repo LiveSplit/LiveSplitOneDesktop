@@ -232,6 +232,7 @@ impl ColorInputFields {
 
             field.data.invalid = false;
         }
+
         changed
     }
 

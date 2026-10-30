@@ -218,6 +218,7 @@ impl State {
             Command::SetTimingMethod(TimingMethod::GameTime) => Label::GameTime,
             Command::SetComparison(_) => return None,
         };
+
         let enabled = self.enabled(command);
 
         Some(Description {

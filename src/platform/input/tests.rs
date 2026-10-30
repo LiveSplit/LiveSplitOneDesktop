@@ -94,6 +94,7 @@ fn auxiliary_suspension_disables_registration_on_both_backends_and_restores_thei
                     .active,
                 !focused && !suspended,
             );
+
             assert_eq!(
                 portable_focus
                     .global_mode()
@@ -115,6 +116,7 @@ enum Query {
 fn windows_lookup_queries_activation_before_resolving() {
     for active in [false, true] {
         let queries = RefCell::new(Vec::new());
+
         let result = windows::focused_hotkey(
             || {
                 queries.borrow_mut().push(Query::Activation);
@@ -125,7 +127,9 @@ fn windows_lookup_queries_activation_before_resolving() {
                 Some(shortcut())
             },
         );
+
         assert_eq!(result, if active { None } else { Some(shortcut()) });
+
         assert_eq!(
             queries.into_inner(),
             if active {
@@ -179,14 +183,17 @@ fn selected_bindings_preserve_focus_and_menu_policy() {
             for previous in [false, true] {
                 let mut suppression = previous;
                 focus.context_menu_opened(opened, &mut suppression);
+
                 assert_eq!(
                     suppression,
                     previous || (cfg!(target_os = "windows") && opened && focused)
                 );
+
                 assert_eq!(
                     windows::should_ignore_focus_event(focused, previous),
                     !focused && previous
                 );
+
                 assert_eq!(
                     should_ignore_focus_event(focused, previous),
                     cfg!(target_os = "windows") && !focused && previous
@@ -203,7 +210,9 @@ fn selected_bindings_preserve_focus_and_menu_policy() {
             Vec::new()
         }
     );
+
     let queries = RefCell::new(Vec::new());
+
     let result = focused_hotkey(
         || {
             queries.borrow_mut().push(Query::Activation);
@@ -240,6 +249,7 @@ fn macos_missing_global_hooks_allow_local_keys_without_changing_focus_policy() {
         macos::focused_hotkey(|| false, || Some(shortcut())),
         Some(shortcut())
     );
+
     assert_eq!(
         macos::focused_hotkey(
             || true,

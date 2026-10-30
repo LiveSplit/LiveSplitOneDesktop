@@ -38,6 +38,7 @@ fn content_tree(content: &mut impl Widget<SplitsEditorAction>, fonts: &FontConte
 #[test]
 fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_history() {
     let fonts = FontContext::new(FontMgr::new());
+
     let inputs = MetadataInputHandles {
         game_name: metadata_text_input_handle(
             "field.game",
@@ -68,6 +69,7 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
             Appearance::Dark,
         ),
     };
+
     const DRAFT: &str = "  uncommitted.ゲーム <tag>  ";
     inputs.game_name.with_field_mut(|field| {
         field.input.select_all();
@@ -88,7 +90,9 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
                 Appearance::Dark,
                 &PopupCommandQueue::new().producer(),
             );
+
             let tree = content_tree(&mut content, &fonts);
+
             assert_eq!(
                 tree.nodes
                     .iter()
@@ -124,12 +128,14 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
             assert_eq!(icon_bounds.height(), SPLITS_EDITOR_COLUMN_WIDTH);
             assert!(content.advance_focus_within(false));
             let focused = content_tree(&mut content, &fonts);
+
             assert!(
                 focused
                     .nodes
                     .iter()
                     .any(|(id, node)| *id == focused.focus && node.label() == Some("field.game"))
             );
+
             assert_eq!(inputs.game_name.text(), DRAFT);
             assert_eq!(inputs.category_name.text(), "  authored.カテゴリー  ");
             assert_eq!(inputs.offset.text(), "0:00");
@@ -169,13 +175,16 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
             &LiveAppearance::new(Appearance::Dark).reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         let empty_tree = content_tree(&mut empty, &fonts);
+
         assert!(
             empty_tree
                 .nodes
                 .iter()
                 .any(|(_, node)| node.label() == Some(resolve(Label::NoVariables, lang)))
         );
+
         let mut content = build_variables_editor_content(
             &rows,
             None,
@@ -183,18 +192,22 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
             &LiveAppearance::new(Appearance::Dark).reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         let tree = content_tree(&mut content, &fonts);
+
         assert!(
             tree.nodes
                 .iter()
                 .any(|(_, node)| node.label() == Some(NAME))
         );
+
         assert!(
             !tree
                 .nodes
                 .iter()
                 .any(|(_, node)| node.label() == Some(resolve(Label::NoVariables, lang)))
         );
+
         assert_eq!(rows[0].name, NAME);
         rows[0].value.with_field_mut(|field| {
             assert_eq!(field.input.text(), DRAFT);

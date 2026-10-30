@@ -15,10 +15,12 @@ use crate::{
 impl LiveSplitOne {
     pub fn handle_message_dialog_command(&mut self, command: MessageDialogCommand) {
         let MessageDialogCommand { dialog, next } = command;
+
         let preserve_sum_of_best_cleaning = matches!(
             next.as_ref(),
             Some(DialogContinuation::RespondSumOfBestCleaning(_))
         );
+
         let saved_sum_of_best_cleaning = preserve_sum_of_best_cleaning
             .then(|| self.sum_of_best_cleaning.take())
             .flatten();

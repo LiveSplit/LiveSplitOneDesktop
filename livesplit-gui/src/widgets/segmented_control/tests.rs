@@ -71,19 +71,24 @@ fn assert_same(
         paint(actual, fonts) == paint(reference, fonts),
         "segmented-control paint matches the fluent replacement path"
     );
+
     assert_eq!(actual.handle.items(), reference.handle.items());
     assert_eq!(actual.handle.selected(), reference.handle.selected());
     assert_eq!(actual.rect, reference.rect);
     assert_eq!(actual.hovered_index, reference.hovered_index);
+
     assert_eq!(
         Widget::<()>::focused_rect(actual),
         Widget::<()>::focused_rect(reference)
     );
+
     assert_eq!(
         Widget::<()>::cursor_icon(actual),
         Widget::<()>::cursor_icon(reference)
     );
+
     assert_eq!(Widget::<()>::frame_request(actual), FrameRequest::default());
+
     assert_eq!(
         Widget::<()>::frame_request(reference),
         FrameRequest::default()
@@ -114,6 +119,7 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                     SegmentedControlHandle::new(items.iter().copied(), selected),
                     style(appearance, open_bottom),
                 );
+
                 let mut reference = SegmentedControl::new_with_style(
                     SegmentedControlHandle::new(items.iter().copied(), selected),
                     Appearance::Dark.segmented_control_style(),
@@ -123,10 +129,12 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                     .expect("the explicit segmented control measures");
                 let expected = Widget::<()>::measure(&mut reference, &fonts, WIDTH as f32)
                     .expect("the replacement segmented control measures");
+
                 assert_eq!(
                     (measure.width, measure.height),
                     (expected.width, expected.height)
                 );
+
                 assert_eq!(measure.height, MIN_HEIGHT);
 
                 for widget in [&mut actual, &mut reference] {
@@ -141,18 +149,22 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                 for widget in [&mut actual, &mut reference] {
                     assert!(Widget::<()>::focus_first(widget));
                     let selected = widget.handle.selected();
+
                     let update = Widget::<()>::handle_event(
                         widget,
                         Event::PointerPosition {
                             position: Point::new(bounds().center_x(), bounds().center_y()),
                         },
                     );
+
                     assert!(update.message.is_none());
+
                     assert_eq!(
                         widget.handle.selected(),
                         selected,
                         "pointer refresh does not select a tab"
                     );
+
                     assert_eq!(widget.hovered_index, (!items.is_empty()).then_some(1));
                     widget.handle.set_selected(0);
                 }
@@ -174,10 +186,12 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                         Widget::<()>::handle_event(&mut reference, Event::KeyboardInput(&key));
                     assert_eq!(actual_update.needs_redraw, expected_update.needs_redraw);
                     assert!(actual_update.message.is_none() && expected_update.message.is_none());
+
                     assert_eq!(
                         actual.handle.selected(),
                         if items.is_empty() { 0 } else { selected }
                     );
+
                     assert_same(&mut actual, &mut reference, &fonts);
                 }
 
@@ -199,6 +213,7 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
     for explicit in [false, true] {
         let handle = SegmentedControlHandle::new(ITEMS, 1);
         let retained = handle.clone();
+
         let mut widget = {
             // Construction must not observe the model. A caller may already own
             // access while assembling a widget; only later widget operations read it.
@@ -219,12 +234,14 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
         Widget::<()>::layout(&mut widget, &fonts, bounds())
             .expect("the segmented control lays out");
         Widget::<()>::focus_first(&mut widget);
+
         Widget::<()>::handle_event(
             &mut widget,
             Event::PointerPosition {
                 position: Point::new(bounds().center_x(), bounds().center_y()),
             },
         );
+
         let cursor = widget.cursor_position;
         widget = widget.with_style(style(Appearance::Light, false));
         assert!(Rc::ptr_eq(&handle.0, &widget.handle.0));
@@ -234,10 +251,12 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
         assert_eq!(widget.hovered_index, Some(1));
         assert!(widget.focused && widget.focus_visible);
         assert!(widget.style.draw_bottom_border);
+
         assert_eq!(
             widget.style.colors.fill_top,
             Appearance::Light.segmented_control_style().colors.fill_top
         );
+
         handle.set_items(["module.changed"]);
         assert_eq!(widget.handle.selected(), 0);
         assert_eq!(widget.handle.items(), ["module.changed"]);
@@ -247,6 +266,7 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
         assert_eq!(widget.hovered_index, Some(0));
         assert_eq!(widget.rect, bounds());
         assert_eq!(Widget::<()>::focused_rect(&widget), Some(bounds()));
+
         assert_eq!(
             Widget::<()>::frame_request(&widget),
             FrameRequest::default()

@@ -29,6 +29,7 @@ fn assert_metadata(actual: &RunMetadata, expected: &RunMetadata) {
             .map(|(name, value)| (name.to_owned(), value.to_owned()))
             .collect::<BTreeMap<_, _>>()
     };
+
     assert_eq!(variables(actual), variables(expected));
     let mut actual = actual.clone();
     let mut expected = expected.clone();
@@ -132,6 +133,7 @@ fn games_without_site_fields_never_reserve_a_variables_section_gap() {
         });
         window.apply_non_action_update(Update::none());
         let mut section = Slot::new(window.speedrun_presentation.variables.clone());
+
         assert_eq!(
             section
                 .measure(&fonts, SPLITS_EDITOR_MIN_WIDTH)

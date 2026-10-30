@@ -54,6 +54,7 @@ impl LiveSplitOne {
                     )
                 })
                 .expect("main window should provide the current run");
+
             self.splits_editor = Some(
                 SplitsEditorWindow::new(
                     run,
@@ -78,6 +79,7 @@ impl LiveSplitOne {
                 &mut self.main_window,
             ) {
                 main.suspend_auto_splitter_load();
+
                 editor.enable_background(
                     executor.clone(),
                     main.auto_splitter_command_sink(),
@@ -121,6 +123,7 @@ impl LiveSplitOne {
 
         if self.settings_window.is_none() {
             self.set_main_window_hotkeys_suspended(true);
+
             self.settings_window = Some(
                 SettingsWindow::new(
                     self.config.read(Config::hotkeys),
@@ -143,6 +146,7 @@ impl LiveSplitOne {
                 .with_the_run_settings(self.config.read(Config::the_run_settings))
                 .with_speedrun_com(self.config.read(Config::speedrun_com_enabled)),
             );
+
             self.sync_main_window_dialog_state();
         }
     }

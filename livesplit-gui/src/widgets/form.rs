@@ -355,6 +355,7 @@ mod tests {
                 delta,
                 rect: Rect::from_xywh(0.0, caret_y, 1.0, 10.0),
             };
+
             assert_eq!(
                 scroll_request_offset(request, 20.0, max, viewport, 20.0),
                 expected
@@ -367,6 +368,7 @@ mod tests {
             delta: 100.0,
             rect: Rect::from_xywh(0.0, 245.0, 1.0, 10.0),
         };
+
         assert_eq!(
             scroll_request_offset(request, 120.0, 300.0, viewport, 20.0),
             220.0

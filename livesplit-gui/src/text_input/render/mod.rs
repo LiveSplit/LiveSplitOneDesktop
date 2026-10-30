@@ -129,12 +129,14 @@ fn draw_chrome(canvas: &Canvas, style: &TextInputStyle, props: TextInputProps<'_
     let mut fill = Paint::default();
     fill.set_anti_alias(true);
     fill.set_color(style.colors.fill);
+
     canvas.draw_round_rect(
         props.outer_rect,
         style.border_radius,
         style.border_radius,
         &fill,
     );
+
     draw_round_rect_stroke(
         canvas,
         props.outer_rect,
@@ -194,6 +196,7 @@ fn draw_preedit(
     };
 
     let start = prepared.text.selection.start;
+
     draw_preedit_underline(
         canvas,
         prepared,
@@ -231,12 +234,14 @@ fn draw_preedit_underline(
         RectWidthStyle::Tight,
     ) {
         let rect = editing_rect(prepared, text_box.rect);
+
         let underline = Rect::from_xywh(
             rect.left,
             (rect.bottom - height).max(rect.top),
             rect.width().max(1.0),
             height,
         );
+
         canvas.draw_rect(underline, &paint);
     }
 }
@@ -246,6 +251,7 @@ fn draw_controls(canvas: &Canvas, style: &TextInputStyle, prepared: &PreparedTex
         let mut divider = Paint::default();
         divider.set_anti_alias(false);
         divider.set_color(style.colors.border);
+
         canvas.draw_rect(
             Rect::from_xywh(
                 buttons.decrement_rect.right.round(),
@@ -255,6 +261,7 @@ fn draw_controls(canvas: &Canvas, style: &TextInputStyle, prepared: &PreparedTex
             ),
             &divider,
         );
+
         canvas.draw_rect(
             Rect::from_xywh(
                 buttons.increment_rect.left.round(),
@@ -264,6 +271,7 @@ fn draw_controls(canvas: &Canvas, style: &TextInputStyle, prepared: &PreparedTex
             ),
             &divider,
         );
+
         draw_spin_symbol(
             canvas,
             buttons.decrement_rect,
@@ -274,6 +282,7 @@ fn draw_controls(canvas: &Canvas, style: &TextInputStyle, prepared: &PreparedTex
                 style.colors.placeholder
             },
         );
+
         draw_spin_symbol(
             canvas,
             buttons.increment_rect,
@@ -290,10 +299,12 @@ fn draw_controls(canvas: &Canvas, style: &TextInputStyle, prepared: &PreparedTex
         let mut divider = Paint::default();
         divider.set_anti_alias(false);
         divider.set_color(style.colors.border);
+
         canvas.draw_rect(
             Rect::from_xywh(rect.left.round(), rect.top, 1.0, rect.height()),
             &divider,
         );
+
         draw_suggestion_symbol(canvas, rect, style.colors.text);
     }
 }
@@ -317,6 +328,7 @@ fn draw_suggestion_symbol(canvas: &Canvas, rect: Rect, color: Color) {
         Point::new(center_x, center_y + half_height),
         &paint,
     );
+
     canvas.draw_line(
         Point::new(center_x, center_y + half_height),
         Point::new(center_x + half_width, center_y - half_height),
@@ -337,6 +349,7 @@ fn draw_spin_symbol(canvas: &Canvas, rect: Rect, symbol: SpinSymbol, color: Colo
     let mut paint = Paint::default();
     paint.set_anti_alias(false);
     paint.set_color(color);
+
     canvas.draw_rect(
         Rect::from_xywh(
             (center_x - arm_length).round(),

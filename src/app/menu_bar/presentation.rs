@@ -44,10 +44,12 @@ impl Builder<'_> {
     fn action(&mut self, command: Command, shortcut: Option<Shortcut>) -> Item {
         let metadata = description(self.state, command, self.lang)
             .expect("native menu commands are enumerated from the supplied snapshot");
+
         let selection = Selection {
             generation: self.generation,
             index: self.commands.len(),
         };
+
         self.commands.push(command);
         Item::Command {
             title: metadata.label.into(),
@@ -76,12 +78,15 @@ impl Builder<'_> {
     fn application(&mut self) -> Group {
         let mut about = self.action(Command::About, None);
         let mut settings = self.action(Command::Settings, primary(','));
+
         if let Item::Command { title, .. } = &mut about {
             *title = self.named(Label::MenuAbout);
         }
+
         if let Item::Command { title, .. } = &mut settings {
             *title = self.label(Label::MenuSettings);
         }
+
         Group {
             title: APPLICATION_NAME.into(),
             role: Role::Commands,
@@ -117,6 +122,7 @@ impl Builder<'_> {
                             }),
                             _ => None,
                         };
+
                         self.action(file.command(operation), shortcut)
                     })
                     .collect();
@@ -157,9 +163,11 @@ impl Builder<'_> {
         .map(|command| self.action(command, None))
         .collect();
         items.push(Item::Separator);
+
         for method in [TimingMethod::RealTime, TimingMethod::GameTime] {
             items.push(self.action(Command::SetTimingMethod(method), None));
         }
+
         let comparisons = (0..self.state.comparisons.len())
             .map(|index| self.action(Command::SetComparison(index), None))
             .collect();
@@ -188,6 +196,7 @@ impl Builder<'_> {
             }),
             action,
         };
+
         Group {
             title: self.label(Label::MenuEdit),
             role: Role::Commands,
@@ -242,6 +251,7 @@ pub fn build(
         generation,
         commands: Vec::new(),
     };
+
     let menus = vec![
         builder.application(),
         builder.files(),

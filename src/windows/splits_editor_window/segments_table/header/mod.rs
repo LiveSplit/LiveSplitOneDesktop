@@ -118,6 +118,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
                     && source_index != target_index
                 {
                     update.needs_redraw = true;
+
                     update.message = Some(
                         SplitsEditorCommand::Comparisons(ComparisonsCommand::MoveComparison(
                             source_index,
@@ -128,6 +129,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
                 } else {
                     update.needs_redraw |= pointer_down || drag_origin.is_some();
                 }
+
                 update
             }
 
@@ -442,6 +444,7 @@ impl Widget<SplitsEditorAction> for ComparisonHeaderCellWidget {
             self.popup_menu
                 .set_entries(build_comparison_header_menu_entries(self.language.get()));
             *self.popup_name.borrow_mut() = Some(self.comparison.clone());
+
             update.needs_redraw |= invocation.open(
                 &self.popup_menu,
                 self.popup_source_id.clone(),
@@ -567,18 +570,21 @@ mod tests {
             SegmentsTableData, header::segments_table_header,
         },
     };
+
     use livesplit_gui::{
         AccessibilityBuilder, FontContext, PopupCommandQueue, PopupSourceId,
         skia_safe::{FontMgr, Rect},
         theme::{Appearance, LiveAppearance},
         widgets::{PopupMenuHandle, Widget},
     };
+
     use std::{cell::RefCell, rc::Rc};
 
     #[test]
     fn headings_use_supplied_language_and_preserve_authored_comparison_order() {
         let fonts = FontContext::new(FontMgr::new());
         let comparisons = ["  authored.比較 <tag>  ", "second.comparison"];
+
         let data = SegmentsTableData {
             comparison_names: comparisons.map(str::to_owned).to_vec(),
             rows: Vec::new(),
@@ -598,6 +604,7 @@ mod tests {
                 LiveAppearance::new(Appearance::Dark).reader(),
                 &PopupCommandQueue::new().producer(),
             );
+
             // The width includes every fixed heading and both comparison cells;
             // layout is logical and uses CPU fonts, without a native viewport.
             let bounds = Rect::from_xywh(0.0, 0.0, 1200.0, 32.0);
@@ -622,10 +629,12 @@ mod tests {
                 Label::BestSegment,
             ]
             .map(|label| resolve(label, lang));
+
             assert_eq!(
                 actual,
                 expected.into_iter().chain(comparisons).collect::<Vec<_>>()
             );
+
             assert_eq!(header.comparison_count, comparisons.len());
             assert_eq!(target.borrow().as_deref(), Some("unchanged.target"));
             assert!(header.focus_first());

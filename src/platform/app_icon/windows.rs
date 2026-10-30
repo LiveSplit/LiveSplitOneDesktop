@@ -80,6 +80,7 @@ fn load_icon_rgba_from_resource(resource_id: u16, size: i32) -> Option<(Vec<u8>,
         };
 
         let mut pixels = ptr::null_mut();
+
         let dib = CreateDIBSection(
             screen_dc,
             (&raw mut info).cast::<BITMAPINFO>(),

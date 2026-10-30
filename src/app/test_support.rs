@@ -29,6 +29,7 @@ pub fn application(lang: Lang) -> LiveSplitOne {
         PopupCommandQueue::new().producer(),
         |_, _| Err(hotkey::Error::AlreadyRegistered),
     );
+
     let warning = *app.dialogs.keys().next().unwrap();
     app.close_window(warning);
     app.main_window

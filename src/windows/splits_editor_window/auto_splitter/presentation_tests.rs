@@ -48,11 +48,14 @@ fn filter_projection_uses_supplied_language_and_preserves_authored_and_technical
     for &lang in SUPPORTED_LANGUAGES {
         let (label, extensions) = auto_splitter_filter_extensions(&generated, lang)
             .expect("the supplied patterns contain usable extensions");
+
         assert_eq!(
             label,
             resolve(Label::FileTypePattern, lang).replace("{type}", "ABCXYZ, DEFXYZ")
         );
+
         assert_eq!(extensions, ["abcxyz", "defxyz"]);
+
         assert_eq!(
             auto_splitter_filter_extensions(&png, lang).expect("PNG has a known MIME type"),
             (
@@ -60,6 +63,7 @@ fn filter_projection_uses_supplied_language_and_preserves_authored_and_technical
                 vec!["png".to_owned()]
             )
         );
+
         assert_eq!(
             auto_splitter_filter_extensions(&image, lang)
                 .expect("image MIME filters have known extensions"),
@@ -68,6 +72,7 @@ fn filter_projection_uses_supplied_language_and_preserves_authored_and_technical
                 image_extensions.clone()
             )
         );
+
         assert_eq!(
             auto_splitter_filter_extensions(&json, lang)
                 .expect("JSON MIME filters have known extensions"),
@@ -115,11 +120,13 @@ fn file_input_construction_preserves_text_and_uses_the_supplied_placeholder_lang
             lang,
             Appearance::Dark,
         );
+
         input.with_field_mut(|field| {
             assert_eq!(
                 field.data.placeholder(),
                 resolve(Label::AutoSplitterDefaultPlaceholder, lang)
             );
+
             assert_eq!(field.input.text(), "  fixture.dat  ");
             field.input.select_all();
             field.input.insert_text("fixture.edited.dat");
@@ -138,16 +145,19 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
     let nested_heading = CollapsibleHandle::new(true);
     let choice = DropdownHandle::new(["module.選択A", "module.β"], None);
     let toggle = ToggleHandle::new(true);
+
     let file = auto_splitter_setting_text_input_handle(
         "fixture.dat".into(),
         Lang::English,
         Appearance::Dark,
     );
+
     let text = auto_splitter_compact_text_input_handle(
         "module.placeholder",
         "  module.value  ".into(),
         Appearance::Dark,
     );
+
     let mut settings = AutoSplitterSettingsEditor::new(Some("fixture.wasm".into()));
     settings.bindings = vec![
         AutoSplitterSettingBinding::Title {
@@ -216,6 +226,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             Appearance::Dark,
             &PopupCommandQueue::new().producer(),
         );
+
         panel
             .layout(&fonts, bounds)
             .expect("the panel lays out using embedded fonts");
@@ -228,6 +239,7 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
             .iter()
             .find(|(_, node)| node.role() == Role::ComboBox)
             .expect("the expanded nested section contains the choice control");
+
         assert_eq!(
             choice_node.1.placeholder(),
             Some(resolve(Label::SelectOption, lang))
@@ -257,15 +269,18 @@ fn nested_panel_language_preserves_module_content_and_existing_control_state() {
         assert!(settings.reset_enabled.get());
         assert!(settings.settings_map.is_unchanged(&original_map));
     }
+
     // A panel rebuild must keep the caller's disclosure state and shared input
     // model. Binding synchronization and runtime writes are separate workflows.
     nested_heading.set(false);
+
     let mut panel = build_auto_splitter_settings_panel_content(
         &settings,
         LiveLanguage::new(Lang::German).reader(),
         Appearance::Dark,
         &PopupCommandQueue::new().producer(),
     );
+
     panel
         .layout(&fonts, bounds)
         .expect("the panel lays out using embedded fonts");

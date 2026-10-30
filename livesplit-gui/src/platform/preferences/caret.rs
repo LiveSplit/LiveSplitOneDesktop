@@ -91,6 +91,7 @@ mod tests {
         }
 
         let largest = CaretBlink::from_millis(u32::MAX, u32::MAX).unwrap();
+
         assert_eq!(
             largest.sample(base, base),
             (true, Some(base + Duration::from_millis(u32::MAX as u64)))

@@ -64,6 +64,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             appearance,
             &PopupCommandQueue::new().producer(),
         );
+
         let mut reference = Column::new().push(TextBlock::new(
             AUTHORED,
             TextBlockStyle {
@@ -87,6 +88,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
                 appearance,
                 &PopupCommandQueue::new().producer(),
             );
+
             let mut reference = Padding::new(
                 Insets {
                     top: if level == 0 { 4.0 } else { 0.0 },
@@ -100,11 +102,13 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
                     },
                 )),
             );
+
             assert_eq!(paint(&mut actual, &fonts), paint(&mut reference, &fonts));
         }
 
         let section = auto_splitter_setting_section_style(appearance);
         let button = &section.button_style;
+
         assert_eq!(
             [
                 button.min_width,
@@ -116,6 +120,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             ],
             [0.0, 0.0, 0.0, 0.0, 0.0, 4.0]
         );
+
         assert_eq!(
             [
                 button.colors.fill_top,
@@ -126,6 +131,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             ],
             [Color::TRANSPARENT; 5]
         );
+
         assert_eq!(
             [
                 button.colors.hover_fill_top,
@@ -133,6 +139,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             ],
             [appearance.light_row_color(); 2]
         );
+
         assert_eq!(
             [
                 button.colors.pressed_fill_top,
@@ -140,11 +147,14 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             ],
             [appearance.hover_row_color(); 2]
         );
+
         let base = appearance.button_style();
+
         assert_eq!(
             [button.font_size, button.focused_border_width],
             [base.font_size, base.focused_border_width]
         );
+
         assert_eq!(
             [
                 button.colors.text,
@@ -157,8 +167,10 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
                 base.colors.focused_border
             ]
         );
+
         assert_eq!(button.font_families, base.font_families);
         assert_eq!(section.icon_style.color, appearance.text_color());
+
         assert_eq!(
             [
                 section.icon_style.size,
@@ -167,7 +179,9 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             ],
             [16.0, 2.5, 8.0]
         );
+
         assert!(section.icon_style.absolute_stroke_width);
+
         assert_eq!(
             [
                 section.content_padding.left,
@@ -177,6 +191,7 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
             ],
             [0.0, 8.0, 0.0, 4.0]
         );
+
         assert_eq!(
             auto_splitter_setting_collapsible_body_indent(appearance),
             24.0

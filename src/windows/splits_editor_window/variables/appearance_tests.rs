@@ -90,12 +90,14 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
     let mut other = LiveAppearance::new(Appearance::Light);
     const NAME: &str = "  authored.変数  ";
     let commands = PopupCommandQueue::new();
+
     let mut widget = variable_remove_button(
         NAME.into(),
         &language.reader(),
         owner.reader(),
         &commands.producer(),
     );
+
     let mut independent = variable_remove_button(
         NAME.into(),
         &language.reader(),
@@ -142,6 +144,7 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
                 assert_eq!(actual, reference(&fonts, appearance, hovered, focus));
                 assert_eq!(widget.has_focus(), focus);
                 assert_eq!(widget.focused_rect(), focus.then_some(BOUNDS));
+
                 assert_eq!(
                     widget.cursor_icon(),
                     if hovered {
@@ -150,14 +153,17 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
                         CursorIcon::Default
                     }
                 );
+
                 assert!(!widget.frame_request().animation);
                 assert_eq!(widget.frame_request().deadline.is_some(), hovered);
+
                 assert!(
                     widget.data().command
                         == SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(
                             NAME.into()
                         ))
                 );
+
                 assert_eq!(
                     pixels(|canvas| independent
                         .draw(canvas, &fonts, false)
@@ -171,12 +177,14 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
     owner.set(Appearance::Light);
     drop(owner);
     other.set(Appearance::Dark);
+
     assert_eq!(
         pixels(|canvas| widget
             .draw(canvas, &fonts, false)
             .expect("the retained icon draws")),
         reference(&fonts, Appearance::Light, true, true)
     );
+
     assert!(widget.handle_event(Event::Focused(false)).needs_redraw);
     assert!(!widget.has_focus());
     assert!(widget.handle_event(Event::CursorLeft).needs_redraw);
@@ -186,6 +194,7 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
 #[test]
 fn removal_has_a_localized_accessible_name_and_routes_the_authored_variable() {
     use crate::localization::SUPPORTED_LANGUAGES;
+
     use livesplit_gui::{
         AccessibilityBuilder,
         accesskit::{Action, ActionRequest, Role, TreeId},
@@ -194,15 +203,18 @@ fn removal_has_a_localized_accessible_name_and_routes_the_authored_variable() {
 
     let fonts = FontContext::new(FontMgr::new());
     let commands = PopupCommandQueue::new();
+
     for &lang in SUPPORTED_LANGUAGES {
         let language = LiveLanguage::new(lang);
         let appearance = LiveAppearance::new(Appearance::Dark);
+
         let mut button = variable_remove_button(
             "fixture.variable".into(),
             &language.reader(),
             appearance.reader(),
             &commands.producer(),
         );
+
         button.layout(&fonts, BOUNDS).unwrap();
         let mut builder = AccessibilityBuilder::new("fixture", BOUNDS);
         let mut children = Vec::new();
@@ -214,6 +226,7 @@ fn removal_has_a_localized_accessible_name_and_routes_the_authored_variable() {
             .find(|(_, node)| node.role() == Role::Button)
             .unwrap();
         assert_eq!(node.label(), Some(button.data().label()));
+
         let update = button.handle_accessibility_action(
             &[],
             &ActionRequest {
@@ -223,6 +236,7 @@ fn removal_has_a_localized_accessible_name_and_routes_the_authored_variable() {
                 data: None,
             },
         );
+
         assert!(
             matches!(update.message.unwrap().command, SplitsEditorCommand::Variables(VariablesCommand::RemoveCustomVariable(name)) if name == "fixture.variable")
         );

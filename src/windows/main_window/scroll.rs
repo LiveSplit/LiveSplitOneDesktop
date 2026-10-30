@@ -38,6 +38,7 @@ impl SplitScroll {
         let steps = match delta {
             MouseScrollDelta::LineDelta(_, y) => {
                 self.clear();
+
                 if *y > 0.0 && y.is_finite() {
                     1
                 } else if *y < 0.0 && y.is_finite() {
@@ -104,6 +105,7 @@ mod tests {
         assert_eq!(scroll.steps(&pixels(-20.0), TouchPhase::Moved), 0);
         assert_eq!(scroll.steps(&pixels(36.0), TouchPhase::Moved), 1);
         assert_eq!(scroll.steps(&pixels(0.0), TouchPhase::Moved), 0);
+
         assert_eq!(
             scroll.steps(&MouseScrollDelta::LineDelta(3.0, 0.0), TouchPhase::Moved),
             0
@@ -127,10 +129,12 @@ mod tests {
         scroll.steps(&pixels(40.0), TouchPhase::Moved);
         scroll.clear();
         assert_eq!(scroll.steps(&pixels(16.0), TouchPhase::Moved), 0);
+
         assert_eq!(
             scroll.steps(&MouseScrollDelta::LineDelta(0.0, -3.0), TouchPhase::Moved),
             -1
         );
+
         assert_eq!(scroll.steps(&pixels(40.0), TouchPhase::Moved), 0);
         assert_eq!(scroll.steps(&pixels(16.0), TouchPhase::Ended), 1);
         assert_eq!(scroll.steps(&pixels(55.0), TouchPhase::Moved), 0);
@@ -139,6 +143,7 @@ mod tests {
     #[test]
     fn non_finite_and_extreme_driver_values_cannot_create_unbounded_work() {
         let mut scroll = SplitScroll::default();
+
         for y in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             assert_eq!(scroll.steps(&pixels(y), TouchPhase::Moved), 0);
         }
@@ -147,10 +152,12 @@ mod tests {
             scroll.steps(&pixels(f64::MAX), TouchPhase::Moved),
             MAX_STEPS_PER_EVENT
         );
+
         assert_eq!(
             scroll.steps(&pixels(-f64::MAX), TouchPhase::Moved),
             -MAX_STEPS_PER_EVENT
         );
+
         assert_eq!(scroll.steps(&pixels(0.0), TouchPhase::Moved), 0);
     }
 }

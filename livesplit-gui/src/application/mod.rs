@@ -298,16 +298,20 @@ pub fn run_application<A: Application + 'static>(
     // Install after winit creates NSApplication, before entering its event loop.
     // Startup file deliveries can then wait in the instance-owned mailbox.
     let mut native_application = NativeApplication::new(wake.clone())?;
+
     if custom_menu {
         native_application.sync_menu(app.menu_bar());
     }
+
     app.on_background_ready(background.executor(wake.clone()));
     app.on_wake_ready(wake.clone());
+
     let context = RenderContext::new(
         event_loop.owned_display_handle(),
         app.hardware_acceleration(),
         wake.clone(),
     );
+
     let mut preferences = PreferencesMonitor::new(wake.clone());
     preferences.start(background.executor(wake.clone()));
 

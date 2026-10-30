@@ -124,11 +124,13 @@ impl MainWindow {
         ) -> hotkey::Result<HotkeySystem<MainWindowCommandSink>>,
     ) -> (Self, Option<hotkey::Error>) {
         let timer = Arc::new(RwLock::new(timer));
+
         let command_sink = MainWindowCommandSink::new(
             timer.clone(),
             pending_commands,
             MainWindowCommandBlocker::default(),
         );
+
         let hotkey_sink = command_sink.with_hotkey_blocker(hotkey_blocker.clone());
         // The main window already owns the live timer and the command sink that
         // routes timer mutations through the app's normal workflows. Keeping
@@ -177,6 +179,7 @@ impl MainWindow {
             automatic_language: languages.automatic,
             popups: popups.clone(),
         };
+
         (window, hotkey_error)
     }
 
@@ -238,6 +241,7 @@ mod tests {
         localization::{LiveLanguage, SUPPORTED_LANGUAGES, get_locale_opt, locale},
         windows::main_window::*,
     };
+
     use std::iter;
 
     #[test]
@@ -249,6 +253,7 @@ mod tests {
             observed.set(observed.get() + 1);
             Lang::German
         });
+
         let inputs = MainWindowLanguageInputs {
             live: LiveLanguage::new(Lang::Japanese).reader(),
             automatic: automatic.clone(),
@@ -258,6 +263,7 @@ mod tests {
             let config: Config =
                 serde_yaml::from_str(&format!("general:\n  lang: {}\n", locale(selected)))
                     .expect("the fixture contains a supported saved language");
+
             assert_eq!(
                 locale(MainWindow::configured_language(&config, &inputs.automatic)),
                 locale(selected)
@@ -274,6 +280,7 @@ mod tests {
                 )),
                 locale(Lang::German)
             );
+
             assert_eq!(locale(inputs.live.get()), locale(Lang::Japanese));
         }
 
@@ -300,6 +307,7 @@ mod tests {
             for &preview in SUPPORTED_LANGUAGES {
                 live.set(preview);
                 assert_eq!(locale(reader.get()), locale(preview));
+
                 assert_eq!(
                     locale(MainWindow::configured_language(
                         &config,
@@ -307,6 +315,7 @@ mod tests {
                     )),
                     locale(saved)
                 );
+
                 assert_eq!(
                     get_locale_opt(config.selected_language()),
                     get_locale_opt(selected)

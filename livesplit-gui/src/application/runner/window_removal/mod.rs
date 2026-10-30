@@ -22,6 +22,7 @@ pub(crate) fn finish<C, W>(
         // The block also preserves destruction if focus restoration unwinds.
         restore_focus(receiver, &window);
     }
+
     // Synchronize modal state even when the key was already missing.
     sync_modal(receiver);
 }

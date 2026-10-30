@@ -14,6 +14,7 @@ const LABELS: MarkdownLabels = MarkdownLabels {
 #[test]
 fn accessible_link_focus_releases_document_selection_and_keeps_link_order() {
     let fonts = FontContext::new(FontMgr::new());
+
     let mut widget = Markdown::new(
         Arc::new(Document::parse(
             "[one](https://example.org/1) [two](https://example.org/2) [three](https://example.org/3)",
@@ -25,6 +26,7 @@ fn accessible_link_focus_releases_document_selection_and_keeps_link_order() {
         crate::RichClipboard::default(),
         |url, _| url.to_owned(),
     );
+
     let bounds = Rect::from_wh(300.0, 100.0);
     widget.layout(&fonts, bounds).unwrap();
     let mut builder = AccessibilityBuilder::new("fixture", bounds);
@@ -41,6 +43,7 @@ fn accessible_link_focus_releases_document_selection_and_keeps_link_order() {
     widget.selection.select_all();
     let old_target = widget.editing().unwrap().target;
     let (id, _) = links[2];
+
     widget.handle_accessibility_action(
         &paths[id],
         &ActionRequest {

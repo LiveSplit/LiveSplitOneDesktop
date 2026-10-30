@@ -134,6 +134,7 @@ fn assert_buttons(
         // The file button keeps its fixed 96x32 cell, whereas reset is intrinsic.
         // Both use the existing dialog palette without changing their own layout.
         let bounds = node.bounds().expect("panel buttons expose bounds");
+
         let is_reset = matches!(
             command,
             SplitsEditorCommand::AutoSplitter(AutoSplitterCommand::ResetAutoSplitterSettings)
@@ -187,6 +188,7 @@ fn assert_buttons(
                 data: None,
             },
         );
+
         let expected = (!is_reset || enabled).then_some(command);
         assert!(update.message.map(|action| action.command) == expected);
     }
@@ -206,10 +208,12 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
         .auto_splitter_settings
         .settings_panel
         .clone();
+
     let mut root = Card::with_style(
         Slot::new(slot.clone()),
         splits_editor_body_style(Appearance::Dark),
     );
+
     let mut other_root = Card::with_style(
         Slot::new(
             independent
@@ -220,6 +224,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
         ),
         splits_editor_body_style(Appearance::Dark),
     );
+
     assert_buttons(
         &mut root,
         &fonts,
@@ -227,6 +232,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
         &language.reader(),
         true,
     );
+
     let independent_pixels = paint(&mut other_root, &fonts);
     let AutoSplitterSettingBinding::TextInput { handle: text, .. } =
         &editor.auto_splitter.auto_splitter_settings.bindings[4]
@@ -246,6 +252,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
         .settings_map
         .clone();
     let captured = paint_slot(&slot, &fonts);
+
     let geometry = |root: &Card<SplitsEditorAction>| {
         tree(root)
             .into_parts()
@@ -270,6 +277,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
         assert_buttons(&mut root, &fonts, appearance, &language.reader(), true);
         assert_eq!(geometry(&root), original_bounds);
         assert_eq!(paint(&mut other_root, &fonts), independent_pixels);
+
         assert!(
             editor
                 .auto_splitter
@@ -277,6 +285,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
                 .settings_map
                 .is_unchanged(&stored)
         );
+
         text.with_field_mut(|field| {
             assert_eq!(field.input.text(), "uncommitted draft");
             assert!(field.input.undo());
@@ -294,11 +303,13 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
         text.with_field_mut(|field| field.input.set_selection(2, 6));
         assert_eq!(paint_slot(&slot, &fonts), captured);
     }
+
     editor
         .auto_splitter
         .auto_splitter_settings
         .reset_enabled
         .set(false);
+
     assert_buttons(
         &mut root,
         &fonts,
@@ -306,6 +317,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
         &language.reader(),
         false,
     );
+
     assert!(
         editor
             .auto_splitter
@@ -318,6 +330,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
             })
             .all(|expanded| expanded)
     );
+
     let AutoSplitterSettingBinding::Bool { handle, .. } =
         &editor.auto_splitter.auto_splitter_settings.bindings[1]
     else {
@@ -341,6 +354,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
             node.role() == Role::TextInput && node.value() == Some("uncommitted draft")
         })
         .expect("the retained text model remains accessible");
+
     let update = root.handle_accessibility_action(
         &paths[id],
         &ActionRequest {
@@ -350,6 +364,7 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
             data: None,
         },
     );
+
     assert!(update.message.is_none());
     assert!(root.has_focus());
     text.with_field_mut(|field| field.input.set_selection(2, 6));
@@ -428,6 +443,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
                 assert_eq!(field.data.placeholder(), *placeholder);
                 assert_eq!(field.input.text(), *original);
             });
+
             let reference = TextInputHandle::new(
                 AutoSplitterSettingTextChrome {
                     placeholder: (*placeholder).to_owned(),
@@ -436,6 +452,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
                 (*original).to_owned(),
                 false,
             );
+
             // Keep the 32px adjacent-button height and a roomy fixed
             // input width. Both layouts are independent real text controllers.
             let build = |handle| {
@@ -468,6 +485,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
                 .iter()
                 .filter_map(|(_, node)| node.bounds())
                 .collect::<Vec<_>>();
+
             assert_eq!(
                 bounds,
                 tree(&expected)
@@ -478,6 +496,7 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
                     .filter_map(|(_, node)| node.bounds())
                     .collect::<Vec<_>>()
             );
+
             assert_eq!(actual.frame_request(), expected.frame_request());
             owner.set(if captured == Appearance::Dark {
                 Appearance::Light

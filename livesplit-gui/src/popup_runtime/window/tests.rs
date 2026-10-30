@@ -279,16 +279,19 @@ fn constructors_preserve_focus_participation_and_initial_owner_blur_suppression(
     for &fixture in FIXTURES {
         let mut popup = fixture.make();
         assert_eq!(popup.wants_focus(), fixture.wants_focus(), "{fixture:?}");
+
         assert_eq!(
             matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
             fixture.wants_focus(),
             "{fixture:?}"
         );
+
         assert_eq!(
             effects(popup.handle_owner_event(&WindowEvent::Focused(true))),
             NO_EFFECT,
             "{fixture:?}"
         );
+
         assert_eq!(
             matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
             fixture.wants_focus(),
@@ -316,6 +319,7 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
             LiveAppearance::new(Appearance::Dark).reader(),
         )
     };
+
     let mut popup = make();
     assert!(!popup.wants_focus());
     assert!(popup.accepts_owner_input());
@@ -354,11 +358,13 @@ fn opened_handle_policy_preserves_first_owner_blur_contract() {
         for (handle, clears_suppression) in opened_handles() {
             let mut popup = fixture.make();
             popup.apply_opened_focus_policy(handle);
+
             assert_eq!(
                 matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
                 fixture.wants_focus() && !clears_suppression,
                 "{fixture:?}, clears suppression: {clears_suppression}"
             );
+
             assert_eq!(
                 effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
                 if clears_suppression {
@@ -368,10 +374,12 @@ fn opened_handle_policy_preserves_first_owner_blur_contract() {
                 },
                 "first owner blur for {fixture:?}"
             );
+
             assert!(
                 !matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
                 "{fixture:?}"
             );
+
             assert_eq!(
                 effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
                 fixture.owner_blur(),
@@ -389,20 +397,25 @@ fn retained_or_failed_handle_policy_does_not_rearm_consumed_owner_blur_suppressi
             .filter(|(_, clears_suppression)| !clears_suppression)
         {
             let mut popup = fixture.make();
+
             assert_eq!(
                 effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
                 NO_EFFECT,
                 "initial owner blur for {fixture:?}"
             );
+
             assert!(
                 !matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
                 "{fixture:?}"
             );
+
             popup.apply_opened_focus_policy(handle);
+
             assert!(
                 !matches!(popup.focus, PopupFocus::AwaitingOwnerBlur(_)),
                 "{fixture:?}"
             );
+
             assert_eq!(
                 effects(popup.handle_owner_event(&WindowEvent::Focused(false))),
                 fixture.owner_blur(),
@@ -420,6 +433,7 @@ fn wayland_placement_uses_origin_anchor_and_logical_offset_without_activation() 
         assert_common_attributes(&attributes);
         assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
         assert!(!attributes.active, "{fixture:?}");
+
         assert_eq!(
             attributes.positioner,
             Some(WindowPositioner::new(
@@ -445,6 +459,7 @@ fn win32_placement_uses_logical_anchor_and_flip_slide_adjustments() {
         assert_common_attributes(&attributes);
         assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
         assert_eq!(attributes.active, fixture.wants_focus(), "{fixture:?}");
+
         assert_eq!(
             attributes.positioner,
             Some(WindowPositioner::new(
@@ -474,11 +489,13 @@ fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
             assert_common_attributes(&attributes);
             assert_eq!(attributes.window_type, WindowType::Window, "{fixture:?}");
             assert_eq!(attributes.active, fixture.wants_focus(), "{fixture:?}");
+
             assert_eq!(
                 attributes.position,
                 Some(Position::Physical(SCREEN_POSITION)),
                 "{fixture:?}"
             );
+
             assert!(attributes.positioner.is_none(), "{fixture:?}");
         }
     }
@@ -494,6 +511,7 @@ fn appkit_popups_use_parent_relative_positions_and_defer_activation_until_show()
         assert_common_attributes(&attributes);
         assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
         assert!(!attributes.active, "{fixture:?}");
+
         assert_eq!(
             attributes.positioner,
             Some(WindowPositioner::new(
@@ -518,11 +536,13 @@ fn appkit_popups_use_parent_relative_positions_and_defer_activation_until_show()
 fn local_focus_loss_requests_per_kind_closure_and_focus_gain_is_inert() {
     for &fixture in FIXTURES {
         let mut popup = fixture.make();
+
         assert_eq!(
             effects(popup.handle_focused(true)),
             NO_EFFECT,
             "{fixture:?}"
         );
+
         assert_eq!(
             effects(popup.handle_focused(false)),
             fixture.local_blur(),
@@ -594,6 +614,7 @@ fn keyboard_escape_ignores_releases_for_every_popup_kind() {
             let modifiers = popup.handle_modifiers_changed(ModifiersState::SHIFT);
             let keyboard =
                 popup.handle_keyboard_input(&key_event(Key::Named(NamedKey::Escape), state));
+
             assert_eq!(
                 [effects(modifiers), effects(keyboard)],
                 [NO_EFFECT, expected],

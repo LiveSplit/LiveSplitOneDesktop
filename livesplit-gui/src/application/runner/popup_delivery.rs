@@ -23,6 +23,7 @@ mod tests {
     #[test]
     fn owner_can_replace_its_content_after_release_in_the_same_call() {
         let mut popup_open = true;
+
         let changed = close_then_deliver(
             &mut popup_open,
             Some(PopupValue::Menu(7)),
@@ -32,10 +33,12 @@ mod tests {
                     !*open,
                     "modal-opening commands require the old popup released"
                 );
+
                 assert_eq!(result, PopupValue::Menu(7));
                 true
             },
         );
+
         assert!(changed);
     }
 

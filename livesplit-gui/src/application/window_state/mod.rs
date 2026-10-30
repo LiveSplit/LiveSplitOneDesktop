@@ -163,6 +163,7 @@ impl WindowState {
         if self.editing_observer.is_none() {
             self.editing_observer = application.observe_window(self.window.as_ref())?;
         }
+
         Ok(())
     }
 
@@ -245,12 +246,14 @@ impl WindowState {
             canvas.reset_matrix();
             canvas.clear(Color::TRANSPARENT);
             canvas.scale((scale, scale));
+
             let result = draw(
                 canvas,
                 width as f32 / scale,
                 height as f32 / scale,
                 caret_visible,
             );
+
             canvas.restore_to_count(saved);
             result
         });

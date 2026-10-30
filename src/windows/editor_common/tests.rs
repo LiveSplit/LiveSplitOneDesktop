@@ -34,6 +34,7 @@ pub fn focus_tabs<Message>(
         .expect("the CPU editor tree lays out");
     assert_eq!(tabs.selected(), 0);
     assert!(root.focus_first());
+
     // All keyboard fields are public in the locked winit revision. Probe the
     // actual forward focus order: only the tabs can change this shared selection.
     let right = KeyEvent {
@@ -116,6 +117,7 @@ pub fn assert_tab_paint<Message>(
         let y = (rect.top + FILL_INSET).floor() as i32;
         let observed = pixel(actual.canvas(), x, y);
         let expected = pixel(reference.canvas(), x, y);
+
         assert!(
             observed
                 .into_iter()
@@ -123,7 +125,9 @@ pub fn assert_tab_paint<Message>(
                 .all(|(a, b)| a.abs_diff(b) <= COLOR_ROUNDING_TOLERANCE),
             "segment {index} uses its captured appearance: {observed:?} vs {expected:?}"
         );
+
         samples.push(observed);
     }
+
     (rect, samples)
 }

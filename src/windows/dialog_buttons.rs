@@ -36,6 +36,7 @@ mod tests {
         platform::dialog::ButtonOrder,
         windows::dialog_buttons::*,
     };
+
     use livesplit_gui::{
         AccessibilityBuilder, FontContext,
         accesskit::{Action, ActionRequest, Role, TreeId},
@@ -69,6 +70,7 @@ mod tests {
                     (ButtonOrder::DefaultLast, [false, true]),
                 ] {
                     let enabled = ButtonEnabledHandle::new(true);
+
                     let mut row = confirmation_row_with_order(
                         Button::with_style(
                             Response {
@@ -87,6 +89,7 @@ mod tests {
                         ),
                         order,
                     );
+
                     row.layout(&fonts, bounds).unwrap();
                     let mut builder = AccessibilityBuilder::new("fixture.footer", bounds);
                     let mut nodes = Vec::new();
@@ -102,18 +105,21 @@ mod tests {
                     for ((id, node), confirms) in buttons.iter().zip(expected) {
                         let label = if confirms { Label::Ok } else { Label::Cancel };
                         assert_eq!(node.label(), Some(resolve(label, lang)));
+
                         let request = ActionRequest {
                             action: Action::Click,
                             target_tree: TreeId::ROOT,
                             target_node: *id,
                             data: None,
                         };
+
                         let response = row
                             .handle_accessibility_action(&paths[id], &request)
                             .message
                             .unwrap();
                         assert_eq!(response.confirms, confirms);
                         let button_bounds = node.bounds().unwrap();
+
                         assert!(
                             button_bounds.x0 >= 0.0
                                 && button_bounds.x1 <= f64::from(bounds.width())
@@ -121,6 +127,7 @@ mod tests {
 
                         if confirms {
                             enabled.set(false);
+
                             assert!(
                                 row.handle_accessibility_action(&paths[id], &request)
                                     .message

@@ -49,10 +49,12 @@ impl WorkerExit {
     pub(crate) fn assert_shutdown(self, shutdown: impl FnOnce()) {
         let start = Instant::now();
         shutdown();
+
         assert!(
             start.elapsed() < SHUTDOWN_TIMEOUT,
             "worker shutdown exceeded its responsiveness allowance"
         );
+
         // SAFETY: This value exclusively owns both duplicate handles, which
         // remain open throughout these zero-time kernel state observations.
         unsafe {
@@ -61,6 +63,7 @@ impl WorkerExit {
                 WAIT_OBJECT_0,
                 "worker thread must have terminated before Drop returns"
             );
+
             assert_eq!(
                 WaitForSingleObject(self.stop.as_raw_handle(), 0),
                 WAIT_OBJECT_0,

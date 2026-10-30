@@ -47,6 +47,7 @@ fn cells(editor: &SplitsEditorWindow) -> Vec<TextInputHandle<SegmentCellChrome>>
         ]);
         cells.extend(row.comparison_times.iter().cloned());
     }
+
     cells
 }
 
@@ -87,6 +88,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
     });
     let slot = Slot::new(editor.shell.editor_panel.clone());
     let before_tree = tree(&slot).into_parts().0;
+
     let bounds = |state: &TreeUpdate| {
         state
             .nodes
@@ -129,6 +131,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
         .expect("the table contains inputs")
         - 52.0
         + 10.0;
+
     let samples = |pixels: &[u8]| -> Vec<[u8; PIXEL_BYTES]> {
         rows.iter()
             .map(|&center| {
@@ -170,10 +173,12 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
         }
 
         assert_eq!(bounds(&tree(&slot).into_parts().0), bounds(&before_tree));
+
         assert_eq!(
             paint_slot(&independent.shell.editor_panel, &fonts),
             independent_pixels
         );
+
         name.with_field_mut(|field| {
             assert_eq!(field.input.text(), "retained draft");
             assert_eq!(field.input.selected_text().as_deref(), Some("retained"));
@@ -181,6 +186,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
             assert!(field.data.pending_value.borrow().is_none());
         });
     }
+
     // Publication remains paint-only even after publishers disappear. A normal
     // view refresh still uses the originating reader and retains the draft model.
     let retained = paint_slot(&editor.shell.editor_panel, &fonts);
@@ -189,15 +195,19 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
     assert_eq!(paint_slot(&editor.shell.editor_panel, &fonts), retained);
     editor.theme_changed();
     paint(&mut editor.shell.root, &fonts);
+
     assert_eq!(
         samples(&paint_slot(&editor.shell.editor_panel, &fonts)),
         samples(&retained)
     );
+
     assert_eq!(
         editor.segments.segment_rows[1].name.text(),
         "retained draft"
     );
+
     assert_eq!(editor.editor.run().segment(1).name(), "Subsplit A");
+
     assert_eq!(
         paint_slot(&independent.shell.editor_panel, &fonts),
         independent_pixels
@@ -250,6 +260,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
             .editor
             .add_comparison("fixture.comparison")
             .expect("the unique comparison can be added");
+
         // Distinct split, derived segment, best and comparison times ensure the
         // borrowed row snapshot cannot accidentally swap interchangeable strings.
         // These fixture times are seconds, with best times below segment times.
@@ -258,6 +269,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
             let mut segment = editor.editor.active_segment();
             segment.set_split_time(Some(TimeSpan::from_seconds(split)));
             segment.set_best_segment_time(Some(TimeSpan::from_seconds(best)));
+
             segment.set_comparison_time(
                 "fixture.comparison",
                 Some(TimeSpan::from_seconds(comparison)),
@@ -306,6 +318,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                     assert_eq!(field.data.stored_value.borrow().as_str(), text);
                     assert!(field.data.pending_value.borrow().is_none());
                     assert!(!field.data.invalid);
+
                     assert_eq!(
                         field.data.highlight_as_best_segment,
                         kind == SegmentCellKind::SegmentTime
@@ -420,6 +433,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                     assert!(expected.focus_first());
                     reference.with_field_mut(|field| field.input.set_selection(0, 2));
                     assert!(paint(&mut actual, &fonts) == paint(&mut expected, &fonts));
+
                     let bounds = |root: &Row<SplitsEditorAction>| {
                         tree(root)
                             .into_parts()
@@ -433,6 +447,7 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                     assert_eq!(bounds(&actual), bounds(&expected));
                     assert_eq!(actual.frame_request(), expected.frame_request());
                     assert!(actual.has_focus());
+
                     assert_eq!(
                         model.with_field_mut(|field| field.input.selected_text()),
                         Some("12".into())
@@ -480,6 +495,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
 
     for appearance in [Appearance::Light, Appearance::Dark, Appearance::Light] {
         owner.set(appearance);
+
         // Publishing paint data alone must leave the Unicode selection intact.
         // The existing view reconstruction creates controllers that clear text
         // selection; its separate lifecycle issue does not reset model history.
@@ -494,6 +510,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
         assert_eq!(editor.segments.segment_rows[0].name.text(), DRAFT);
         assert_eq!(editor.segments.group_names[0].text(), DRAFT);
         assert_eq!(editor.editor.run().segment(0).name(), "Start");
+
         assert_eq!(
             editor
                 .editor_state()
@@ -502,6 +519,7 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
                 .collect::<Vec<_>>(),
             selected
         );
+
         assert_eq!(
             group_name.with_field_mut(|field| field.data.placeholder.clone()),
             inherited
@@ -547,6 +565,7 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
     assert_eq!(retained.text(), "core.updated");
     assert_bases(&editor, Appearance::Dark);
     group(&mut editor);
+
     // Appending group models captures the current owner without replacing rows.
     assert_text_input_style(
         &editor.segments.group_names[0].with_field_mut(|field| field.data.style.clone()),
@@ -573,6 +592,7 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
         .sync_segment_inputs_from_editor(&state);
     assert_bases(&editor, Appearance::Light);
     assert_eq!(editor.segments.segment_rows.len(), 4);
+
     assert!(
         editor
             .segments
@@ -580,6 +600,7 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
             .iter()
             .all(|row| row.comparison_times.len() == state.comparison_names.len())
     );
+
     editor.segments.segment_rows[0]
         .name
         .with_field_mut(|field| {
@@ -610,6 +631,7 @@ fn segment_and_group_models_capture_owner_only_at_existing_creation_and_replacem
         &group_name.with_field_mut(|field| field.data.style.clone()),
         &reference_style(SegmentCellKind::GroupName, Appearance::Light),
     );
+
     drop(owner);
     other.set(Appearance::Dark);
     editor

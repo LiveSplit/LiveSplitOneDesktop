@@ -76,6 +76,7 @@ fn taking_owner_closes_descendants_before_unpublishing_or_releasing_it() {
     assert!(!dropped.get());
     drop(removed);
     assert!(dropped.get());
+
     assert!(
         take(&mut windows, &(), |_| panic!(
             "a missing owner has no descendants to close"
@@ -125,6 +126,7 @@ fn present_window_unlinks_and_restores_focus_before_drop_and_modal_sync() {
     let identity: *const RemovedValue<'_> = original.as_ref();
     let mut receiver = registered(original);
     let removed = receiver.remove(&(), |_| {});
+
     finish(
         &mut receiver,
         removed,
@@ -139,7 +141,9 @@ fn present_window_unlinks_and_restores_focus_before_drop_and_modal_sync() {
             trace.borrow_mut().push(Effect::Sync);
         },
     );
+
     assert!(dropped.get());
+
     assert_eq!(
         trace.borrow().as_slice(),
         &[
@@ -155,12 +159,14 @@ fn present_window_unlinks_and_restores_focus_before_drop_and_modal_sync() {
 fn missing_window_only_syncs_modal_state() {
     let trace = Trace::default();
     let mut receiver = ();
+
     finish(
         &mut receiver,
         None::<()>,
         |_, _| trace.borrow_mut().push(Effect::RestoreFocus),
         |_| trace.borrow_mut().push(Effect::Sync),
     );
+
     assert_eq!(trace.borrow().as_slice(), &[Effect::Sync]);
 }
 

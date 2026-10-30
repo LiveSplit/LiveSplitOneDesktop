@@ -519,6 +519,7 @@ mod tests {
             layout::{SPLITS_EDITOR_COLUMN_WIDTH, popup_side_button},
         },
     };
+
     use livesplit_gui::{
         AccessibilityBuilder, FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
         accesskit::{Action, ActionRequest, HasPopup, Role, TreeId},
@@ -579,6 +580,7 @@ mod tests {
                         appearance,
                         &commands.producer(),
                     );
+
                     let measure = button.measure(&fonts, SPLITS_EDITOR_COLUMN_WIDTH).unwrap();
                     let bounds = Rect::from_wh(measure.width, measure.height);
                     button.layout(&fonts, bounds).unwrap();
@@ -609,6 +611,7 @@ mod tests {
                             data: None,
                         },
                     );
+
                     assert!(update.message.is_none());
                     assert!(button.has_focus());
                     assert!(button.frame_request().deadline.is_some());

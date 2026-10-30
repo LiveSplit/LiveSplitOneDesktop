@@ -99,6 +99,7 @@ pub fn build_variables_editor_content(
     // The retained site slot supplies its own trailing gap only while populated.
     // An empty slot must not reserve spacing above the custom-variable controls.
     let mut content = Column::new();
+
     if let Some(metadata) = metadata_content {
         content = content.push(metadata);
     }
@@ -276,6 +277,7 @@ impl VariablesEditor {
                 return true;
             }
         }
+
         false
     }
 }

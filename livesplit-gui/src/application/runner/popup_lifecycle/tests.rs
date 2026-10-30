@@ -135,13 +135,16 @@ fn subtree_closes_descendants_before_ancestors() {
         pending(Child, &trace),
         pending(Sibling, &trace),
     ];
+
     remove_subtree(
         &mut popups,
         &mut |id| popup_focus::cancel(&mut updates, id),
         Root,
     );
+
     assert!(popups.iter().map(|popup| popup.id).eq([Unrelated]));
     assert!(updates.iter().map(|(id, _)| *id).eq([Unrelated]));
+
     assert_eq!(
         trace.borrow().as_slice(),
         &[
@@ -179,14 +182,17 @@ fn removing_leaf_prunes_pending_before_notifying_and_closing() {
         pending(Sibling, &trace),
     ];
     let kept_identity: *const Pending<'_> = updates[1].1.as_ref();
+
     remove_by_id(
         &mut popups,
         &mut |id| popup_focus::cancel(&mut updates, id),
         Child,
     );
+
     assert!(popups.iter().map(|popup| popup.id).eq([Root, Sibling]));
     assert!(updates.iter().map(|(id, _)| *id).eq([Root, Sibling]));
     assert!(ptr::eq(updates[0].1.as_ref(), kept_identity));
+
     assert_eq!(
         trace.borrow().as_slice(),
         &[
@@ -215,15 +221,18 @@ fn missing_popup_still_prunes_its_pending_updates() {
             pending(Missing, &trace),
             pending(Child, &trace),
         ];
+
         remove_subtree(
             &mut popups,
             &mut |id| popup_focus::cancel(&mut updates, id),
             Missing,
         );
+
         assert!(popups.iter().map(|popup| popup.id).eq([Root]));
 
         if with_descendant {
             assert!(updates.iter().map(|(id, _)| *id).eq([Root]));
+
             assert_eq!(
                 trace.borrow().as_slice(),
                 &[
@@ -236,6 +245,7 @@ fn missing_popup_still_prunes_its_pending_updates() {
             );
         } else {
             assert!(updates.iter().map(|(id, _)| *id).eq([Root, Child]));
+
             assert_eq!(
                 trace.borrow().as_slice(),
                 &[Pruned(Missing), Pruned(Missing)]
@@ -270,19 +280,23 @@ fn owner_close_removes_all_direct_subtrees_in_vector_order() {
         BeforeClose(Root),
         Dropped(Root),
     ];
+
     close_if_owner(
         &mut popups,
         &mut |id| popup_focus::cancel(&mut updates, id),
         Owner,
     );
+
     assert!(popups.iter().map(|popup| popup.id).eq([Owner, Unrelated]));
     assert!(updates.iter().map(|(id, _)| *id).eq([Owner, Unrelated]));
     assert_eq!(trace.borrow().as_slice(), &expected);
+
     close_if_owner(
         &mut popups,
         &mut |id| popup_focus::cancel(&mut updates, id),
         Owner,
     );
+
     assert!(popups.iter().map(|popup| popup.id).eq([Owner, Unrelated]));
     assert!(updates.iter().map(|(id, _)| *id).eq([Owner, Unrelated]));
     assert_eq!(trace.borrow().as_slice(), &expected);
@@ -293,11 +307,13 @@ fn unknown_owner_close_is_a_noop() {
     let trace = Trace::default();
     let mut popups = vec![popup(Root, Owner, &trace)];
     let mut updates = vec![pending(Missing, &trace), pending(Root, &trace)];
+
     close_if_owner(
         &mut popups,
         &mut |id| popup_focus::cancel(&mut updates, id),
         Missing,
     );
+
     assert!(popups.iter().map(|popup| popup.id).eq([Root]));
     assert!(updates.iter().map(|(id, _)| *id).eq([Missing, Root]));
     assert!(trace.borrow().is_empty());
@@ -383,13 +399,16 @@ fn hierarchy_closes_selected_subtree_before_earlier_siblings_and_ancestors() {
         pending(Child, &trace),
         pending(Sibling, &trace),
     ];
+
     remove_hierarchy(
         &mut popups,
         &mut |id| popup_focus::cancel(&mut updates, id),
         Child,
     );
+
     assert!(popups.iter().map(|popup| popup.id).eq([Unrelated]));
     assert!(updates.iter().map(|(id, _)| *id).eq([Unrelated]));
+
     assert_eq!(
         *trace.borrow(),
         [
@@ -442,11 +461,13 @@ fn hierarchy_preserves_missing_start_pruning_and_orphaned_owner_boundaries() {
             pending(Missing, &trace),
             pending(Child, &trace),
         ];
+
         remove_hierarchy(
             &mut popups,
             &mut |id| popup_focus::cancel(&mut updates, id),
             start,
         );
+
         assert!(popups.iter().map(|popup| popup.id).eq([Root]));
         assert!(updates.iter().map(|(id, _)| id).eq(kept_updates));
         assert_eq!(trace.borrow().as_slice(), expected, "{start:?}");
@@ -467,23 +488,27 @@ fn hierarchy_retains_external_owner_other_roots_and_their_pending_updates() {
         pending(SecondRoot, &trace),
         pending(Unrelated, &trace),
     ];
+
     remove_hierarchy(
         &mut popups,
         &mut |id| popup_focus::cancel(&mut updates, id),
         Root,
     );
+
     assert!(
         popups
             .iter()
             .map(|popup| popup.id)
             .eq([SecondRoot, Unrelated])
     );
+
     assert!(
         updates
             .iter()
             .map(|(id, _)| *id)
             .eq([Owner, SecondRoot, Unrelated])
     );
+
     assert_eq!(
         *trace.borrow(),
         [Pruned(Root), BeforeClose(Root), Dropped(Root)]
@@ -522,6 +547,7 @@ fn hierarchy_callback_unwind_releases_removed_child_without_ascending() {
         assert_eq!(payload.downcast_ref::<Hook>(), Some(&hook));
         assert!(popups.iter().map(|popup| popup.id).eq([Root, Sibling]));
         assert!(updates.iter().map(|(id, _)| *id).eq([Root, Sibling]));
+
         let expected: &[Effect] = match hook {
             Hook::ChildClosed => &[Pruned(Child), Notified(Root, Child), Dropped(Child)],
             Hook::BeforeClose => &[
@@ -568,10 +594,12 @@ fn bulk_release_obeys_parent_links_without_normal_close_callbacks() {
             .position(|effect| *effect == Dropped(Grandchild))
             < effects.iter().position(|effect| *effect == Dropped(Child))
     );
+
     assert!(
         effects.iter().position(|effect| *effect == Dropped(Child))
             < effects.iter().position(|effect| *effect == Dropped(Root))
     );
+
     drop(effects);
     release_all(&mut popups);
     assert_eq!(trace.borrow().len(), 4);

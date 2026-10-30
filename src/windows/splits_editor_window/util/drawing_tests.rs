@@ -76,6 +76,7 @@ fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
         } else {
             GRADIENT_COLOR_ROUNDING_TOLERANCE
         };
+
         assert!(
             actual
                 .iter()

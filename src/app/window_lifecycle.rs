@@ -221,6 +221,7 @@ impl LiveSplitOne {
         if self.layout_editor.is_none() {
             return;
         }
+
         // Use the same ownership cleanup as every other close path, including
         // any prompts owned by the editor; only its commit/discard choice differs.
         self.remove_window_tree(LAYOUT_EDITOR_WINDOW_KEY, apply);

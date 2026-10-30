@@ -25,6 +25,7 @@ impl LiveSplitOne {
         // resolved choice for the entire tree; live labels keep their separate
         // reader, and native theme continues to follow the window definition.
         let appearance = self.ui_state.appearance.get();
+
         self.open_dialog_window(
             owner,
             move |key, owner, title, description, kind| {
@@ -50,6 +51,7 @@ impl LiveSplitOne {
         let config_for_builder = config.clone();
         let language = self.ui_state.language.reader();
         let appearance = self.ui_state.appearance.get();
+
         self.open_dialog_window(
             owner,
             move |key, owner, _, _, _| {
@@ -81,6 +83,7 @@ impl LiveSplitOne {
         self.set_main_window_hotkeys_suspended(true);
         self.window_owner.insert(key, owner);
         self.owned_windows.entry(owner).or_default().push(key);
+
         self.dialogs.insert(
             key,
             Box::new(TextPromptDialogWindow::new(
@@ -92,6 +95,7 @@ impl LiveSplitOne {
                 &self.popups,
             )),
         );
+
         self.sync_main_window_dialog_state();
     }
 

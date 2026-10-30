@@ -23,6 +23,7 @@ pub(crate) fn align_secret_editing_rect(mut rect: Rect, secret_line_bounds: Opti
         rect.top = bounds.top;
         rect.bottom = bounds.bottom;
     }
+
     rect
 }
 
@@ -70,6 +71,7 @@ pub(crate) fn caret_rect_for_display(
 ) -> Rect {
     if display_index < display_text.len() {
         let next = next_grapheme_boundary(display_text, display_index);
+
         let rects = paragraph.get_rects_for_range(
             utf8_range_to_utf16(display_text, display_index..next),
             RectHeightStyle::Tight,

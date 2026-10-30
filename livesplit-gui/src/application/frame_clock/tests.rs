@@ -39,10 +39,12 @@ fn native_and_dirty_frames_keep_independent_content_and_caret_work() {
                 let pending = Cell::new(dirty);
                 let animation =
                     timing.animation_deadline(true, || renderable, &pending, || native, now);
+
                 assert_eq!(
                     animation,
                     (!native && !dirty && renderable).then_some(fallback)
                 );
+
                 assert_eq!(
                     pending.get(),
                     dirty,
@@ -63,6 +65,7 @@ fn native_and_dirty_frames_keep_independent_content_and_caret_work() {
                         animation,
                         caret,
                     );
+
                     assert_eq!(
                         deadline,
                         [content, animation, caret].into_iter().flatten().min()
@@ -81,16 +84,20 @@ fn native_and_dirty_frames_keep_independent_content_and_caret_work() {
 fn deadline_publication_selects_earliest_work_and_disarms_when_idle() {
     let now = Instant::now();
     let selected = Cell::new(None);
+
     let flow = publish_deadline(
         [now + STEP, now, now + STEP + STEP].into_iter(),
         |deadline| selected.set(deadline),
     );
+
     assert_eq!(selected.get(), Some(now));
     assert_eq!(flow, frame_control_flow(Some(now)));
+
     assert_eq!(
         publish_deadline(iter::empty(), |deadline| selected.set(deadline)),
         ControlFlow::Wait
     );
+
     assert_eq!(
         selected.get(),
         None,
@@ -103,10 +110,12 @@ fn caret_phase_reset_keeps_last_drawn_history_and_isolated_window_timing() {
     let base = Instant::now();
     let mut timing = WindowFrameClock::new(base, blink());
     let other = WindowFrameClock::new(base, blink());
+
     assert!(
         !timing.caret_changed_at(base),
         "no redraw is needed before a caret was drawn"
     );
+
     timing.record_rendered_frame(base, true);
 
     for (offset, visible, next) in [(200, true, 600), (700, false, 1100), (1200, true, 1700)] {
@@ -142,6 +151,7 @@ fn disabling_blink_repaints_a_hidden_caret_once_then_disarms_its_deadline() {
 
     timing.record_rendered_frame(hidden_at, true);
     assert!(!timing.caret_changed_at(hidden_at + STEP));
+
     assert_eq!(
         FrameClock::window_deadline(
             FrameRequest::default(),
@@ -153,11 +163,14 @@ fn disabling_blink_repaints_a_hidden_caret_once_then_disarms_its_deadline() {
     );
 
     timing.set_caret_blink(blink(), hidden_at + STEP);
+
     assert_eq!(
         timing.next_caret_toggle_at(hidden_at + STEP),
         Some(hidden_at + STEP + Duration::from_millis(600))
     );
+
     timing.set_caret_blink(blink(), hidden_at + STEP + Duration::from_millis(200));
+
     assert_eq!(
         timing.next_caret_toggle_at(hidden_at + STEP + Duration::from_millis(200)),
         Some(hidden_at + STEP + Duration::from_millis(600)),
@@ -171,7 +184,9 @@ fn idle_content_does_not_sample_the_animation_clock() {
         FrameClock::animation_time(false, || panic!("idle content has no animation time")),
         None
     );
+
     let admitted_at = Instant::now();
+
     assert_eq!(
         FrameClock::animation_time(true, || admitted_at),
         Some(admitted_at)

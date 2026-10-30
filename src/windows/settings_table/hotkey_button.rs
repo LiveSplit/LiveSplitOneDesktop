@@ -36,6 +36,7 @@ impl HotkeyButtonHandle {
             let mut state = self.0.borrow_mut();
             mem::replace(&mut state.resolver, resolver)
         };
+
         drop(previous);
     }
 
@@ -144,6 +145,7 @@ impl HotkeyButtonWidget {
             style.colors.hover_text = Self::RECORDING_COLOR;
             style.colors.pressed_text = Self::RECORDING_COLOR;
         }
+
         style
     }
 }
@@ -246,12 +248,14 @@ impl<Message> Widget<Message> for HotkeyButtonWidget {
         _caret_visible: bool,
     ) -> GuiResult<()> {
         let style = self.button_style();
+
         let button_state = ButtonVisualState {
             hovered: self.contains(self.cursor_position),
             pressed: false,
         };
 
         let label = self.button_label();
+
         draw_button(
             canvas,
             fonts,
@@ -332,11 +336,13 @@ impl HotkeyClearWidget {
 
     fn apply<Message>(&mut self, update: Update<ClearHotkey>) -> Update<Message> {
         let mut changed = update.needs_redraw;
+
         if update.message.is_some() {
             changed |= self.handle.set_value(None);
             changed |= self.handle.set_recording(false);
             changed |= self.button.handle_event(Event::Focused(false)).needs_redraw;
         }
+
         Update::redraw_if(changed)
     }
 }
@@ -370,6 +376,7 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
         if !self.visible() {
             return Update::none();
         }
+
         let update = self.button.handle_accessibility_action(path, request);
         self.apply(update)
     }
@@ -414,6 +421,7 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
         if self.visible() {
             self.button.draw(canvas, fonts, caret_visible)?;
         }
+
         Ok(())
     }
 
@@ -435,6 +443,7 @@ fn draw_recording_dot(canvas: &Canvas, rect: Rect, color: Color) {
     paint.set_anti_alias(true);
     paint.set_color(color);
     paint.set_style(paint::Style::Fill);
+
     canvas.draw_circle(
         (rect.center_x(), rect.center_y()),
         HotkeyButtonWidget::RECORDING_DOT_DIAMETER * 0.5,
@@ -455,7 +464,9 @@ mod tests {
         localization::{Label, SUPPORTED_LANGUAGES, resolve},
         windows::settings_table::hotkey_button::*,
     };
+
     use livesplit_core::SharedTimer;
+
     use livesplit_gui::{
         PopupCommandQueue,
         accesskit::{Action, Role, TreeId},
@@ -476,11 +487,14 @@ mod tests {
                 for resolver in [None, Some(resolver.clone())] {
                     let handle = HotkeyButtonHandle::new(Some(binding), resolver);
                     let button = HotkeyButtonWidget::new(handle.clone(), appearance.reader(), lang);
+
                     assert_eq!(
                         button.button_label(),
                         Binding::new(binding, lang).to_string()
                     );
+
                     assert_eq!(handle.value(), Some(binding));
+
                     assert_eq!(
                         handle.value().unwrap().to_string(),
                         "Ctrl + Shift + Numpad1"
@@ -488,10 +502,12 @@ mod tests {
 
                     handle.set_recording(true);
                     handle.set_value(Some(changed));
+
                     assert_eq!(
                         button.button_label(),
                         Binding::new(changed, lang).to_string()
                     );
+
                     assert!(handle.recording());
                     assert_eq!(handle.value(), Some(changed));
 
@@ -512,16 +528,19 @@ mod tests {
         let commands = PopupCommandQueue::new();
         let appearance = LiveAppearance::new(Appearance::Dark);
         let bounds = Rect::from_wh(20.0, 20.0);
+
         for &lang in SUPPORTED_LANGUAGES {
             let handle = HotkeyButtonHandle::new(Some("F1".parse().unwrap()), None);
             handle.set_recording(true);
             let label = resolve(Label::ClearHotkey, lang);
+
             let mut clear = HotkeyClearWidget::new(
                 handle.clone(),
                 appearance.reader(),
                 label,
                 &commands.producer(),
             );
+
             <HotkeyClearWidget as Widget<()>>::layout(&mut clear, &fonts, bounds).unwrap();
             let mut builder = AccessibilityBuilder::new("fixture", bounds);
             let mut children = Vec::new();
@@ -531,6 +550,7 @@ mod tests {
                 &mut Vec::new(),
                 &mut children,
             );
+
             let (tree, _) = builder.finish(children).into_parts();
             let (id, node) = tree
                 .nodes
@@ -540,6 +560,7 @@ mod tests {
             assert_eq!(node.label(), Some(label));
             assert!(node.supports_action(Action::Click));
             assert!(<HotkeyClearWidget as Widget<()>>::focus_first(&mut clear));
+
             let update: Update<()> = clear.handle_accessibility_action(
                 &[],
                 &ActionRequest {
@@ -549,14 +570,17 @@ mod tests {
                     data: None,
                 },
             );
+
             assert!(update.needs_redraw && update.message.is_none());
             assert!(handle.value().is_none() && !handle.recording());
             assert!(!<HotkeyClearWidget as Widget<()>>::has_focus(&clear));
             assert!(!<HotkeyClearWidget as Widget<()>>::focus_first(&mut clear));
+
             assert_eq!(
                 <HotkeyClearWidget as Widget<()>>::frame_request(&clear),
                 FrameRequest::default()
             );
+
             let mut builder = AccessibilityBuilder::new("fixture", bounds);
             let mut children = Vec::new();
             <HotkeyClearWidget as Widget<()>>::append_accessibility(
@@ -565,6 +589,7 @@ mod tests {
                 &mut Vec::new(),
                 &mut children,
             );
+
             assert!(children.is_empty());
         }
     }

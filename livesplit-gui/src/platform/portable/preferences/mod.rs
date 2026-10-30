@@ -75,6 +75,7 @@ mod tests {
     #[test]
     fn portable_click_limits_keep_their_existing_logical_radius_and_interval() {
         let zero = Point::new(0.0, 0.0);
+
         for scale in [1.0, 1.25, 1.5, 2.0] {
             let clicks = DEFAULT_CLICKS.logical(scale);
             assert!(clicks.is_repeat(Duration::from_millis(450), zero, Point::new(6.0, 0.0)));

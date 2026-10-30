@@ -51,6 +51,7 @@ pub fn auto_splitter_tab_panel_style(appearance: Appearance) -> CardStyle {
     style.shadow = Color::TRANSPARENT;
     style.border_radius = 0.0;
     style.border_width = 1.0;
+
     // The tab-local scroller now reserves and centers the scrollbar in its own
     // lane. Keeping an additional fixed right padding on the outer card makes
     // the scrollbar look offset toward the content because the whole lane then
@@ -121,6 +122,7 @@ pub fn splits_editor_tab_scroll_style(appearance: Appearance) -> PanelStyle {
     style.fill = appearance.panel_background_color();
     style.shadow = Color::TRANSPARENT;
     style.viewport_padding = 0.0;
+
     // Keep the top / bottom breathing room as part of the scrollable content
     // itself. That way tall content can scroll all the way to the panel border
     // like the segment table does, rather than getting clipped against outer

@@ -320,6 +320,7 @@ where
                     Update::redraw()
                 }
             }
+
             _ => Update::none(),
         }
     }
@@ -442,6 +443,7 @@ where
             false,
             false,
         );
+
         let label_gap = if self.label.is_empty() {
             0.0
         } else {
@@ -456,12 +458,14 @@ where
 
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
         let track_y = rect.top + ((rect.height() - self.style.track_height) * 0.5).max(0.0);
+
         let track_rect = Rect::from_xywh(
             rect.left,
             track_y,
             self.style.track_width,
             self.style.track_height,
         );
+
         let label_gap = if self.label.is_empty() {
             0.0
         } else {
@@ -474,6 +478,7 @@ where
             (rect.right - track_rect.right - label_gap).max(0.0),
             rect.height(),
         );
+
         self.layout = Some(ToggleLayout {
             rect,
             track_rect,
@@ -496,6 +501,7 @@ where
         };
 
         let progress = self.visual_progress_at(now);
+
         let fill_color = lerp_color(
             if self.hovered {
                 self.style.colors.track_hover
@@ -509,6 +515,7 @@ where
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(fill_color);
+
         canvas.draw_round_rect(
             layout.track_rect,
             layout.track_rect.height() * 0.5,
@@ -529,6 +536,7 @@ where
         } else {
             self.style.colors.border
         });
+
         draw_round_rect_stroke(
             canvas,
             layout.track_rect,
@@ -545,12 +553,14 @@ where
         let thumb_min_left = layout.track_rect.left + self.style.thumb_inset;
         let thumb_max_left = layout.track_rect.right - self.style.thumb_inset - thumb_diameter;
         let thumb_left = thumb_min_left + (thumb_max_left - thumb_min_left) * progress;
+
         let thumb_rect = Rect::from_xywh(
             thumb_left,
             layout.track_rect.top + self.style.thumb_inset,
             thumb_diameter,
             thumb_diameter,
         );
+
         let mut thumb = Paint::default();
         thumb.set_anti_alias(true);
         thumb.set_color(self.style.colors.thumb);
@@ -567,6 +577,7 @@ where
                 false,
                 false,
             );
+
             let text_y = layout.label_rect.top
                 + ((layout.label_rect.height() - paragraph.height()) * 0.5).max(0.0);
             paragraph.paint(canvas, Point::new(layout.label_rect.left, text_y));

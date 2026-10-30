@@ -117,14 +117,17 @@ impl SettingsWindow {
         let selected_language = language.selected;
         let selected_theme = theme.selected;
         let lang = language.automatic.resolve(selected_language);
+
         let general_language = DropdownHandle::new(
             localization::dropdown_items_for(lang),
             localization::dropdown_selected_index(selected_language),
         );
+
         let general_theme = DropdownHandle::new(
             theme_dropdown_items(lang),
             Some(theme_dropdown_selected_index(selected_theme)),
         );
+
         let general_always_on_top = ToggleHandle::new(always_on_top);
         let general_save_on_reset = ToggleHandle::new(save_on_reset);
         let general_hardware_acceleration = ToggleHandle::new(hardware_acceleration);
@@ -177,6 +180,7 @@ impl SettingsWindow {
     /// recording. Retain existing row handles instead of rebuilding their drafts.
     pub fn set_hotkey_display_resolver(&mut self, resolver: Option<HotkeyDisplayResolver>) {
         self.hotkey_display_resolver = resolver.clone();
+
         for binding in &self.setting_bindings {
             binding.set_hotkey_display_resolver(resolver.clone());
         }
@@ -231,6 +235,7 @@ impl SettingsWindow {
             .set_items(localization::dropdown_items_for(lang));
         let _ = self.general_theme.set_items(theme_dropdown_items(lang));
         let description = self.settings_description();
+
         let hotkeys_panel = build_settings_panel(
             &description,
             SettingsPanelMessages::new(
@@ -242,11 +247,13 @@ impl SettingsWindow {
             &SettingsUiContext::new(&self.popups),
             SettingsPanelAppearance::capture(&self.appearance),
         );
+
         self.setting_bindings = hotkeys_panel.bindings;
         self.set_hotkey_permission_help(self.hotkey_permission_help);
         let hotkeys_panel = Column::new()
             .push(hotkeys_panel.panel)
             .push(Slot::new(self.hotkey_permission_panel.clone()));
+
         let general_panel = build_general_panel(
             lang,
             GeneralPanelControls {
@@ -261,6 +268,7 @@ impl SettingsWindow {
             appearance,
             &self.popups,
         );
+
         self.settings_panel.set_child(build_settings_sections(
             lang,
             general_panel,
@@ -273,6 +281,7 @@ impl SettingsWindow {
 
     fn sync_language_preview(&mut self) -> bool {
         let selected = localization::dropdown_lang(self.general_language.selected_index());
+
         // Lang no longer implements equality; its stable name identifies the choice,
         // while None must remain distinct from an explicit system language.
         if self.preview_language.map(|lang| lang.name()) == selected.map(|lang| lang.name()) {
@@ -331,12 +340,14 @@ impl SettingsWindow {
         let language_changed = self.sync_language_preview();
         let preview_theme = self.sync_theme_preview();
         let changed = self.sync_settings_from_controls().unwrap_or(true);
+
         let preview_preferences = (language_changed || preview_theme.is_some()).then_some(
             SettingsWindowCommand::PreviewUiPreferences {
                 lang: self.preview_language,
                 theme: self.preview_theme,
             },
         );
+
         // An owned chooser error takes this event's message slot ahead of a
         // preference preview, preserving the existing error-first policy.
         // Resolve its title after language synchronization and retain its payload
@@ -426,6 +437,7 @@ impl SettingsWindow {
                         });
                     }
                 };
+
                 Update {
                     needs_redraw: changed,
                     message: Some(SettingsWindowCommand::ApplySettings {
@@ -549,6 +561,7 @@ impl WindowWidget for SettingsWindow {
                     .any(|binding| binding.record_hotkey_input(key_event, self.modifiers));
                 return Update::redraw_if(changed);
             }
+
             _ => {}
         }
 

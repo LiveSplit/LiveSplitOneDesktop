@@ -83,12 +83,14 @@ impl MainWindow {
             .read()
             .expect("timer lock should not be poisoned");
         let snapshot = timer.snapshot();
+
         self.shared_layout.update_state(
             &mut self.layout_state,
             &mut self.image_cache,
             &snapshot,
             lang,
         );
+
         let next_state = layout.state(&mut self.image_cache, &snapshot, lang);
 
         self.fonts

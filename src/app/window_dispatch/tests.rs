@@ -89,6 +89,7 @@ fn geometry_changes_retain_application_redraw_without_clearing_an_existing_reque
         };
 
         let next = LogicalSize::new(320.0, 240.0);
+
         let update = |content: &mut RoutedContent<'_>| {
             if scale_change {
                 content.scale_factor_changed(next, 2.0)

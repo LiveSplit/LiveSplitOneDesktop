@@ -124,12 +124,15 @@ fn bulk_clear_retains_allocations_and_repeat_is_noop() {
     clear(&mut windows, &mut index, || popups.clear());
     let drops = trace.borrow().len();
     assert_eq!(drops, KEYS.len() + KEYS.len() + POPUPS.len());
+
     assert_eq!(
         (windows.capacity(), index.capacity(), popups.capacity()),
         capacities,
     );
+
     clear(&mut windows, &mut index, || popups.clear());
     assert_eq!(trace.borrow().len(), drops);
+
     assert_eq!(
         (windows.capacity(), index.capacity(), popups.capacity()),
         capacities,
@@ -180,6 +183,7 @@ fn assert_bulk_unwind(phase: Phase) {
         Phase::Index => indexed.fault = Some(phase),
         Phase::Popups => popup.fault = Some(phase),
     }
+
     // Exactly one owned token in each group, with only one destructor allowed
     // to panic. Other containers remain caller-owned outside the caught unwind.
     let mut windows = HashMap::from([(Key::Owner, window)]);
@@ -199,11 +203,14 @@ fn assert_bulk_unwind(phase: Phase) {
             // Never inspect windows after its interrupted clear.
             assert_eq!(index.len(), 1);
             assert_eq!(index.keys().next().copied(), Some(Key::Owner));
+
             assert_eq!(
                 index.get(&Key::Owner).map(|value| value.effect),
                 Some(Effect::Index(Key::Owner)),
             );
+
             assert!(popups.is_empty());
+
             assert_eq!(
                 trace.borrow().as_slice(),
                 &[Effect::Popup(Popup::Root), Effect::Window(Key::Owner)]
@@ -213,6 +220,7 @@ fn assert_bulk_unwind(phase: Phase) {
             assert!(windows.is_empty());
             // Never inspect index after its interrupted clear.
             assert!(popups.is_empty());
+
             assert_eq!(
                 trace.borrow().as_slice(),
                 &[

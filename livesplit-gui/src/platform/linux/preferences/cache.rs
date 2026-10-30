@@ -124,10 +124,12 @@ mod tests {
             motion: Some(Motion::Reduced),
             contrast: None,
         });
+
         assert_eq!(
             received.try_recv().unwrap(),
             (Some(Motion::Reduced), Some(Contrast::Standard))
         );
+
         cache.publish(Observation {
             motion: None,
             contrast: Some(Contrast::Increased),
@@ -135,18 +137,22 @@ mod tests {
         assert!(received.try_recv().is_err());
         assert!(cache.take_changed());
         assert!(!cache.take_changed());
+
         assert_eq!(
             cache.visual(),
             (Some(Motion::Reduced), Some(Contrast::Increased))
         );
+
         cache.publish(Observation {
             motion: Some(Motion::Full),
             contrast: None,
         });
+
         assert_eq!(
             received.try_recv().unwrap(),
             (Some(Motion::Full), Some(Contrast::Increased))
         );
+
         cache.close();
         cache.publish(Observation {
             motion: Some(Motion::Reduced),

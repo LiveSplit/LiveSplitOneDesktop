@@ -102,6 +102,7 @@ impl MenuPopup {
         if let Err(error) = self.producer.request_popup_close(&source_id) {
             diagnostics::report(format_args!("Failed to request submenu close: {error}"));
         }
+
         true
     }
 
@@ -246,6 +247,7 @@ impl MenuPopup {
 
     fn tooltip_style(&self, target: MenuTooltipTarget) -> TooltipStyle {
         let style = self.appearance.get().tooltip_style();
+
         match target {
             MenuTooltipTarget::Entry(_) => style,
             MenuTooltipTarget::GridButton(_, _) => style.for_icon(),
@@ -280,6 +282,7 @@ impl MenuPopup {
 
         let style = self.tooltip_style(target);
         let size = geometry::measure(self.fonts.as_ref()?, tooltip, &style);
+
         let geometry = Geometry::below(
             target_rect,
             size,
@@ -287,6 +290,7 @@ impl MenuPopup {
             self.screen_position,
             self.scale_factor,
         );
+
         Some((
             PopupSourceId::new(),
             TooltipPopupRequest::new(
@@ -324,6 +328,7 @@ impl MenuPopup {
             if x + width > bounds.right {
                 x = parent_left - width + overlap;
             }
+
             y = y.clamp(bounds.top, (bounds.bottom - child_height).max(bounds.top));
         }
 

@@ -52,6 +52,7 @@ pub(crate) fn document_command_for_key(
             _ => {}
         }
     }
+
     input::command_for_key(event, modifiers)
 }
 

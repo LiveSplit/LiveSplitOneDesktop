@@ -37,10 +37,12 @@ fn assert_scheduler_shutdown(scheduler: FrameWakeScheduler) -> GuiResult<()> {
         .try_clone_to_owned()?;
     let start = Instant::now();
     drop(scheduler);
+
     assert!(
         start.elapsed() < SHUTDOWN_TIMEOUT,
         "scheduler shutdown stalled"
     );
+
     // SAFETY: The independent owned duplicate remains open throughout this
     // zero-time observation; it neither waits on behalf of Drop nor joins.
     assert_eq!(
@@ -48,10 +50,12 @@ fn assert_scheduler_shutdown(scheduler: FrameWakeScheduler) -> GuiResult<()> {
         WAIT_OBJECT_0,
         "the actual scheduler thread must terminate before Drop returns"
     );
+
     assert!(
         shared.upgrade().is_none(),
         "neither the scheduler nor its stopped worker may retain Shared"
     );
+
     Ok(())
 }
 
@@ -74,6 +78,7 @@ fn pending_deadline_is_cancelled_without_waking() -> GuiResult<()> {
     });
     let deadline = Instant::now() + FUTURE_DEADLINE;
     scheduler.schedule(Some(deadline));
+
     assert_eq!(
         scheduler
             .shared
@@ -83,6 +88,7 @@ fn pending_deadline_is_cancelled_without_waking() -> GuiResult<()> {
             .next_deadline,
         Some(deadline)
     );
+
     // The assertion's temporary guard ends before Drop. Published demand does
     // not prove the worker had entered its timed Condvar wait before shutdown.
     assert_scheduler_shutdown(scheduler)?;
@@ -98,6 +104,7 @@ fn active_wake_shutdown_clears_deadline_before_callback_release() -> GuiResult<(
     let scheduler = FrameWakeScheduler::start(move || {
         assert!(entered.send(()).is_ok(), "the test receiver remains alive");
         let result = released.recv_timeout(CALLBACK_WATCHDOG);
+
         assert!(
             completed.send(result).is_ok(),
             "the result receiver remains alive until shutdown is checked"
@@ -137,18 +144,21 @@ fn active_wake_shutdown_clears_deadline_before_callback_release() -> GuiResult<(
             if deadline.is_some() {
                 return Err(io::Error::other("shutdown retained the pending deadline"));
             }
+
             // Only release the callback after this observer no longer owns
             // Shared, so the post-Drop Weak check observes real final release.
             release.send(()).map_err(io::Error::other)
         });
         let registered = ready.recv_timeout(SHUTDOWN_TIMEOUT);
         let shutdown = assert_scheduler_shutdown(scheduler);
+
         // Join even if either ordinary result failed. Preserve a typed panic
         // instead of letting production's ignored worker join hide fixture errors.
         let observation = match observer.join() {
             Ok(result) => result,
             Err(payload) => panic::resume_unwind(payload),
         };
+
         registered?;
         shutdown?;
         observation?;

@@ -29,6 +29,7 @@ fn caret_width_survives_theme_previews_without_persisting_or_crossing_owners() {
         app.preview_ui_preferences(None, theme);
         app.sync_system_theme(Some(Theme::Light));
         assert_eq!(retained.get().text_input_style(18.0).caret_width, 8.0);
+
         assert_eq!(
             other
                 .ui_state
@@ -42,11 +43,13 @@ fn caret_width_survives_theme_previews_without_persisting_or_crossing_owners() {
 
     app.restore_ui_preferences_from_config();
     assert_eq!(retained.get().text_input_style(18.0).caret_width, 8.0);
+
     assert_eq!(
         app.config
             .read(|config| serde_yaml::to_string(config).unwrap()),
         saved
     );
+
     assert_eq!(
         serde_yaml::to_string(&app.shared_layout.settings()).unwrap(),
         layout
@@ -69,18 +72,21 @@ fn increased_contrast_keeps_explicit_theme_previews_and_saved_restoration() {
         assert_eq!(retained.get().panel_background_color(), expected);
         assert!(retained.get().toggle_style().animation_duration.is_zero());
         app.on_contrast_changed(Contrast::Standard);
+
         assert_eq!(
             retained.get(),
             selection
                 .resolve(Some(Theme::Light))
                 .with_motion(Motion::Reduced)
         );
+
         app.on_contrast_changed(Contrast::Increased);
     }
 
     app.restore_ui_preferences_from_config();
     assert_eq!(retained.get().panel_background_color(), Color::WHITE);
     app.on_contrast_changed(Contrast::Standard);
+
     assert_eq!(
         retained.get(),
         Appearance::Light.with_motion(Motion::Reduced)
@@ -94,6 +100,7 @@ fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() 
     let other = application(Config::default());
     let retained = app.ui_state.appearance.reader();
     let before = serde_yaml::to_string(&app.shared_layout.settings()).unwrap();
+
     let colors = ContrastColors {
         canvas: Color::BLACK,
         text: Color::WHITE,
@@ -104,11 +111,13 @@ fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() 
         disabled_text: Color::GRAY,
         link: Color::CYAN,
     };
+
     let contrast = Contrast::Forced(colors);
     app.on_contrast_changed(contrast);
     assert!(app.take_global_redraw_request());
     app.on_contrast_changed(contrast);
     assert!(!app.take_global_redraw_request());
+
     for theme in [
         ThemePreference::Dark,
         ThemePreference::Light,
@@ -124,10 +133,12 @@ fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() 
         assert_eq!(retained.get(), Appearance::Light);
         app.on_contrast_changed(contrast);
     }
+
     assert_eq!(
         app.config.read(Config::selected_theme),
         ThemePreference::Light
     );
+
     assert_eq!(
         serde_yaml::to_string(&app.shared_layout.settings()).unwrap(),
         before
@@ -171,19 +182,23 @@ fn appearance_readers_follow_previews_observations_and_saved_restoration() {
     ] {
         let initial: Config = serde_yaml::from_str(yaml)
             .expect("the in-memory fixture contains a valid persisted theme");
+
         let state = AppUiState::from_config(
             &initial,
             localization::AutomaticLanguage::new(|| Lang::English),
         );
+
         assert_eq!(state.appearance.reader().get(), expected);
     }
 
     let saved: Config = serde_yaml::from_str("general:\n  theme: dark\n")
         .expect("the in-memory fixture contains a persisted dark theme");
+
     let mut state = AppUiState::from_config(
         &saved,
         localization::AutomaticLanguage::new(|| Lang::English),
     );
+
     let retained = state.appearance.reader();
     assert_eq!(retained.get(), Appearance::Dark);
 
@@ -203,10 +218,12 @@ fn appearance_readers_follow_previews_observations_and_saved_restoration() {
             assert_eq!(state.selected_theme(), selection);
             assert_eq!(retained.get(), expected);
             assert_eq!(state.appearance.reader().get(), expected);
+
             assert_eq!(
                 localization::locale(state.language.reader().get()),
                 localization::locale(Lang::German)
             );
+
             state.restore_from_config(&saved);
             assert_eq!(state.selected_theme(), ThemePreference::Dark);
             assert_eq!(retained.get(), Appearance::Dark);
@@ -241,6 +258,7 @@ fn explicit_overrides_record_observations_without_redraw_or_cross_instance_publi
         assert_eq!(first_reader.get(), Appearance::Dark);
         assert_eq!(second_reader.get(), Appearance::Light);
     }
+
     first
         .ui_state
         .set_preferences(None, ThemePreference::Automatic);

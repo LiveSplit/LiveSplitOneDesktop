@@ -144,6 +144,7 @@ impl SelectableListHandle {
             state.drag_start_position = None;
             state.drag_origin = None;
         }
+
         true
     }
 
@@ -269,6 +270,7 @@ impl<Message> SelectableList<Message> {
             if next_item.indent_level <= parent_indent {
                 break;
             }
+
             last_descendant = index;
         }
 
@@ -448,6 +450,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
             // The enclosing focus acquisition already invalidates the list selection.
             let _ = self.handle.set_selected(Some(0));
         }
+
         changed
     }
 
@@ -497,6 +500,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
         let mut shadow = Paint::default();
         shadow.set_anti_alias(true);
         shadow.set_color(self.style.colors.shadow);
+
         canvas.draw_rect(
             Rect::from_xywh(
                 self.rect.left,
@@ -571,6 +575,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
                 item.is_placeholder,
                 false,
             );
+
             paragraph.paint(
                 canvas,
                 Point::new(
@@ -614,6 +619,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
         } else {
             self.style.colors.border
         });
+
         draw_rect_stroke(
             canvas,
             self.rect,
@@ -624,6 +630,7 @@ impl<Message> Widget<Message> for SelectableList<Message> {
             },
             &border,
         );
+
         Ok(())
     }
 
@@ -657,10 +664,12 @@ mod pointer_tests {
     #[test]
     fn layout_refresh_does_not_start_a_drag() {
         let handle = SelectableListHandle::new([SelectableListItem::new("Test")], Some(0));
+
         let mut list = SelectableList::<()>::new_with_style(
             handle.clone(),
             Appearance::Dark.selectable_list_style(),
         );
+
         list.layout(
             &FontContext::new(FontMgr::new()),
             Rect::from_xywh(0.0, 0.0, 200.0, 100.0),
@@ -672,14 +681,17 @@ mod pointer_tests {
         });
         assert!(update.message.is_none());
         let (down, _, _, drag_origin) = handle.drag_state();
+
         assert!(
             down,
             "a layout refresh must not release a held mouse button"
         );
+
         assert!(
             drag_origin.is_none(),
             "only physical motion can cross the drag threshold"
         );
+
         assert_eq!(list.hovered_index, Some(0));
     }
 }

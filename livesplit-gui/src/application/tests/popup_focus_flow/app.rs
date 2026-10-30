@@ -108,6 +108,7 @@ impl Application for TraceApp {
                     .with_surface_size(OWNER_SIZE),
             ));
         }
+
         windows
     }
 

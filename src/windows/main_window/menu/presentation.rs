@@ -69,6 +69,7 @@ pub fn build_main_window_menu_entries(
             )),
         }
     }
+
     (entries, actions)
 }
 
@@ -133,6 +134,7 @@ fn timer_button(button: TimerButton, actions: &mut PopupMenuActionMap<Command>) 
         TimerControl::SkipSplit => (&ARROW_DOWN_ICON, None),
         TimerControl::UndoAllPauses => (&UNDO_ALL_PAUSES_ICON, Some(UNDO_ALL_PAUSES_STROKE_WIDTH)),
     };
+
     PopupMenuButton {
         id: actions.insert(button.control.action()),
         icon,
@@ -157,20 +159,24 @@ fn append_comparison_entries(
         )
     });
     entries.push(PopupMenuEntry::header(resolve(Label::CompareAgainst, lang)));
+
     entries.push(
         PopupMenuEntry::submenu(state.current_comparison.clone(), comparisons)
             .with_icon(&SEARCH_ICON),
     );
+
     let real_time = describe(
         state,
         Command::SetTimingMethod(TimingMethod::RealTime),
         lang,
     );
+
     let game_time = describe(
         state,
         Command::SetTimingMethod(TimingMethod::GameTime),
         lang,
     );
+
     entries.push(PopupMenuEntry::toggle(
         actions.insert(real_time.command),
         real_time.label,
@@ -190,6 +196,7 @@ fn file_menu(
         FileTarget::Splits => (Label::Splits, &LIST_ICON),
         FileTarget::Layout => (Label::Layout, &LAYERS_ICON),
     };
+
     // Each operation contributes one row; the sole divider separates Edit from
     // the four file operations. The capacity covers exactly those entries.
     let mut entries = Vec::with_capacity(FileOperation::ORDER.len() + 1);

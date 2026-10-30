@@ -83,10 +83,12 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
             .set_selected(localization::dropdown_selected_index(Some(lang)));
         assert!(window.sync_language_preview());
         assert_eq!(get_locale_opt(window.preview_language), Some(locale(lang)));
+
         assert_eq!(
             window.general_language.items(),
             localization::dropdown_items_for(lang)
         );
+
         let title = resolve(Label::SettingsWindowTitle, lang);
         assert_eq!(window.definition(None).attributes.title, title);
         let (tree, _) = window
@@ -139,6 +141,7 @@ fn automatic_and_explicit_matching_language_keep_distinct_apply_and_cancel_state
         None,
         &PopupCommandQueue::new().producer(),
     );
+
     let resolved = window.effective_language();
     let original_choices = window.general_language.items();
     assert!(matches!(
@@ -208,6 +211,7 @@ fn interpreted_credential_edits_refresh_dependent_controls_without_another_event
         .iter()
         .find(|(_, node)| node.role() == Role::PasswordInput)
         .unwrap();
+
     WindowWidget::handle_accessibility_action(
         &mut window,
         &paths[id],
@@ -235,21 +239,25 @@ fn interpreted_credential_edits_refresh_dependent_controls_without_another_event
     }
 
     assert_eq!(window.the_run.key.text(), "");
+
     assert!(
         context
             .target
             .matches(&WindowPresentation::editing(&window).unwrap().target)
     );
+
     let (tree, _) = window
         .accessibility_tree("fixture", &fonts, 520.0, 2000.0)
         .unwrap()
         .into_parts();
     let label = localization::resolve(Label::TheRunGgLiveTracking, window.effective_language());
+
     assert!(
         tree.nodes
             .iter()
             .all(|(_, node)| node.label() != Some(label))
     );
+
     WindowWidget::handle_event(
         &mut window,
         Event::Edit {
@@ -259,11 +267,13 @@ fn interpreted_credential_edits_refresh_dependent_controls_without_another_event
             viewport: None,
         },
     );
+
     assert_eq!(window.the_run.key.text(), key);
     let (tree, _) = window
         .accessibility_tree("fixture", &fonts, 520.0, 2000.0)
         .unwrap()
         .into_parts();
+
     assert!(
         tree.nodes
             .iter()
@@ -295,11 +305,13 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
         .unwrap();
     assert_eq!(password.1.label(), Some("Upload Key"));
     assert_eq!(password.1.value(), Some("●".repeat(key.len()).as_str()));
+
     assert!(
         tree.nodes
             .iter()
             .any(|(_, node)| node.role() == Role::Button && node.label() == Some("Show text"))
     );
+
     assert!(tree.nodes.iter().all(|(_, node)| node.value() != Some(key)));
     let hotkeys_heading = tree
         .nodes
@@ -321,6 +333,7 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
     let link_bounds = link.bounds().unwrap();
     assert!((link_bounds.x0 - input_bounds.x1 - 6.0).abs() < 1.0);
     assert!(((link_bounds.y0 + link_bounds.y1) - (input_bounds.y0 + input_bounds.y1)).abs() < 1.0);
+
     // Exercise routing without actually opening the user's browser.
     let request = ActionRequest {
         action: accesskit::Action::Click,
@@ -357,18 +370,21 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
         .accessibility_tree("Settings", &FontContext::new(FontMgr::new()), 520.0, 2000.0)
         .unwrap()
         .into_parts();
+
     assert!(
         !tree
             .nodes
             .iter()
             .any(|(_, node)| node.label() == Some("Live Tracking"))
     );
+
     assert!(
         !tree
             .nodes
             .iter()
             .any(|(_, node)| node.label() == Some("Stats Uploading"))
     );
+
     assert!(matches!(
         window
             .handle_action(SettingsWindowAction::CancelClose(
@@ -420,6 +436,7 @@ fn restart_hint_tracks_startup_choice_across_reopening_and_rebuilding() {
             for selected in [saved, !startup, startup] {
                 window.general_hardware_acceleration.set(selected);
                 window.apply_control_updates(true, None);
+
                 // Rebuilding for a theme/language change must preserve the
                 // startup baseline. Test both the live and rebuilt tree.
                 for rebuild in [false, true] {
@@ -431,6 +448,7 @@ fn restart_hint_tracks_startup_choice_across_reopening_and_rebuilding() {
                         .accessibility_tree("Settings", &fonts, 520.0, 1000.0)
                         .unwrap()
                         .into_parts();
+
                     assert_eq!(
                         tree.nodes
                             .iter()
@@ -472,6 +490,7 @@ fn renderer_control_is_named_and_only_shown_on_supported_platforms() {
 fn image_error_precedes_preview_and_survives_language_rebuilding_without_replay() {
     for &lang in localization::SUPPORTED_LANGUAGES {
         let queue = PopupCommandQueue::new();
+
         let mut window = SettingsWindow::new(
             HotkeyConfig::default(),
             SettingsWindowLanguageInputs {
@@ -485,6 +504,7 @@ fn image_error_precedes_preview_and_survives_language_rebuilding_without_replay(
             None,
             &queue.producer(),
         );
+
         window
             .general_language
             .set_selected(localization::dropdown_selected_index(Some(lang)));
@@ -499,10 +519,12 @@ fn image_error_precedes_preview_and_survives_language_rebuilding_without_replay(
         assert!(matches!(update.message,
             Some(SettingsWindowCommand::OpenMessageDialog { title, description, kind: MessageDialogKind::Error })
             if title == resolve(Label::FailedToOpenImageTitle, lang) && description == "fixture.image: 診断"));
+
         assert_eq!(
             localization::get_locale_opt(window.preview_language),
             Some(localization::locale(lang))
         );
+
         assert_eq!(window.preview_theme, ThemePreference::Light);
         assert!(window.apply_control_updates(false, None).message.is_none());
         assert!(matches!(

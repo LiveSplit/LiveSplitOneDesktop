@@ -65,6 +65,7 @@ impl State {
 
     fn label(&self, action: Action) -> Option<&str> {
         let labels = self.labels?;
+
         match action {
             Action::Increment => Some(labels.increment),
             Action::Decrement => Some(labels.decrement),
@@ -81,6 +82,7 @@ impl State {
 impl<T: TextInputChrome> TextInput<T> {
     fn inline_action_rect(&self, action: Action) -> Option<(Rect, bool)> {
         let layout = self.layouts.first();
+
         match action {
             Action::Visibility => self
                 .secret_visibility
@@ -110,12 +112,14 @@ impl<T: TextInputChrome> TextInput<T> {
             return;
         };
         let next = target.map(|(action, _)| action);
+
         if state.target != next {
             state.help.handle_event(Event::CursorLeft);
             state.target = next;
         }
 
         let field = self.model.0.field.borrow();
+
         // Split the immutable reader from mutable help storage without copying
         // text each frame; the label comes from the field or fixed caller data.
         let label = match next {
@@ -128,10 +132,12 @@ impl<T: TextInputChrome> TextInput<T> {
             // belongs to accessibility, without an additional hover popup.
             Some(Action::Suggestions) | None => None,
         };
+
         state.help.set_text(label.unwrap_or(""));
         state
             .help
             .set_rect(target.map_or(Rect::new_empty(), |(_, rect)| rect));
+
         if let Some(fonts) = &state.fonts {
             state.help.measure(fonts);
         }
@@ -141,11 +147,13 @@ impl<T: TextInputChrome> TextInput<T> {
         if self.inline_actions.is_none() {
             return false;
         }
+
         self.refresh_inline_help(self.cursor_position);
         let state = self
             .inline_actions
             .as_mut()
             .expect("configured inline help remains present");
+
         match event {
             Event::Focused(false) | Event::WindowFocused(false) => state.cancel(),
             Event::MouseInput { .. }
@@ -166,7 +174,9 @@ impl<T: TextInputChrome> TextInput<T> {
             {
                 state.fonts = Some(fonts.clone());
             }
+
             self.refresh_inline_help(self.cursor_position);
+
             if let Some(state) = &mut self.inline_actions {
                 state.help.handle_event(Event::PointerPosition {
                     position: self.cursor_position,
@@ -184,6 +194,7 @@ impl<T: TextInputChrome> TextInput<T> {
         let Some(state) = &self.inline_actions else {
             return;
         };
+
         for action in [Action::Increment, Action::Decrement, Action::Suggestions] {
             let Some((rect, enabled)) = self.inline_action_rect(action) else {
                 continue;
@@ -191,18 +202,22 @@ impl<T: TextInputChrome> TextInput<T> {
             let Some(label) = state.label(action) else {
                 continue;
             };
+
             if !is_accessible_rect(rect) {
                 continue;
             }
+
             let mut node = Node::new(Role::Button);
             node.set_label(label);
             node.set_bounds(rect_to_accesskit(rect));
+
             if enabled {
                 node.add_action(AccessibleAction::Click);
                 node.add_action(AccessibleAction::Focus);
             } else {
                 node.set_disabled();
             }
+
             path.push(action as usize);
             let id = builder.push_node(path, node, Vec::new());
             path.pop();
@@ -221,12 +236,15 @@ impl<T: TextInputChrome> TextInput<T> {
             [index] if *index == Action::Suggestions as usize => Action::Suggestions,
             _ => return None,
         };
+
         let state = self.inline_actions.as_ref()?;
         state.label(action)?;
         let (_, enabled) = self.inline_action_rect(action)?;
+
         if !enabled {
             return Some(Update::none());
         }
+
         if !matches!(
             request.action,
             AccessibleAction::Click | AccessibleAction::Focus
@@ -240,6 +258,7 @@ impl<T: TextInputChrome> TextInput<T> {
                 .set_focused_field(slice::from_mut(field), Some(0));
             !was_focused
         });
+
         if request.action == AccessibleAction::Focus {
             return Some(Update::redraw_if(changed));
         }
@@ -259,9 +278,11 @@ impl<T: TextInputChrome> TextInput<T> {
             }
             Action::Visibility => false,
         };
+
         if let Some(state) = &mut self.inline_actions {
             state.help.handle_event(Event::CursorLeft);
         }
+
         Some(Update::redraw_if(changed || action_changed))
     }
 }
@@ -279,6 +300,7 @@ mod tests {
         theme::{Appearance, FONT_SIZE_CONTROL},
         widgets::{RenderState, TextInputHandle, Widget, text_input::actions::*},
     };
+
     use accesskit::TreeId;
     use skia_safe::{FontMgr, surfaces};
 
@@ -316,10 +338,12 @@ mod tests {
 
         fn apply_spin(&self, input: &mut Model, direction: TextInputSpinDirection) -> bool {
             let value: u64 = input.text().parse().unwrap();
+
             let value = match direction {
                 TextInputSpinDirection::Increment => value.checked_add(1),
                 TextInputSpinDirection::Decrement => value.checked_sub(1),
             };
+
             if let Some(value) = value {
                 input.set_selection(0, input.text().len());
                 input.replace_selection(&value.to_string());
@@ -388,7 +412,9 @@ mod tests {
             &mut Vec::new(),
             &mut nodes,
         );
+
         let (tree, _) = builder.finish(nodes).into_parts();
+
         for (label, enabled) in [(labels().increment, true), (labels().decrement, false)] {
             let (_, node) = tree
                 .nodes
@@ -397,6 +423,7 @@ mod tests {
                 .unwrap();
             assert_eq!(node.supports_action(AccessibleAction::Click), enabled);
         }
+
         assert!(!click(&mut input, 2).needs_redraw);
         assert_eq!(model.text(), "0");
         assert!(click(&mut input, 1).needs_redraw);
@@ -407,6 +434,7 @@ mod tests {
         assert!(!<TextInput<Chrome> as Widget<()>>::advance_focus_within(
             &mut input, false
         ));
+
         assert_eq!(
             <TextInput<Chrome> as Widget<()>>::frame_request(&input),
             FrameRequest::default()
@@ -423,14 +451,17 @@ mod tests {
         draw(&mut input, &fonts);
         assert!(click(&mut input, 3).needs_redraw);
         let frame = <TextInput<Chrome> as Widget<()>>::frame_request(&input);
+
         assert!(
             !frame.animation
                 && frame
                     .deadline
                     .is_some_and(|deadline| deadline <= Instant::now())
         );
+
         assert!(commands.drain().is_empty());
         let _: Update<()> = input.handle_event(Event::Focused(false));
+
         assert_eq!(
             <TextInput<Chrome> as Widget<()>>::frame_request(&input),
             FrameRequest::default()
@@ -455,10 +486,12 @@ mod tests {
         draw(&mut input, &fonts);
         let help = &input.inline_actions.as_ref().unwrap().help;
         assert!(help.text.is_empty() && !help.hovered && !help.popup_visible);
+
         assert_eq!(
             <TextInput<Chrome> as Widget<()>>::frame_request(&input),
             FrameRequest::default()
         );
+
         assert!(commands.drain().is_empty());
 
         let mut builder = AccessibilityBuilder::new("fixture", input.rect);
@@ -469,6 +502,7 @@ mod tests {
             &mut Vec::new(),
             &mut nodes,
         );
+
         let (tree, _) = builder.finish(nodes).into_parts();
         let (_, arrow) = tree
             .nodes
@@ -495,16 +529,19 @@ mod tests {
             .center();
         let before = Instant::now();
         let _: Update<()> = input.handle_event(Event::PointerPosition { position });
+
         assert_eq!(
             input.inline_actions.as_ref().unwrap().help.text,
             labels().increment
         );
+
         let deadline = <TextInput<Chrome> as Widget<()>>::frame_request(&input)
             .deadline
             .unwrap();
         assert!(deadline >= before && deadline <= Instant::now());
         let update: Update<()> = input.handle_event(Event::PointerPosition { position });
         assert!(!update.needs_redraw);
+
         assert_eq!(
             <TextInput<Chrome> as Widget<()>>::frame_request(&input).deadline,
             Some(deadline)
@@ -517,12 +554,15 @@ mod tests {
         draw(&mut input, &fonts);
         let position = input.secret_visibility.as_ref().unwrap().rect.center();
         let _: Update<()> = input.handle_event(Event::PointerPosition { position });
+
         assert_eq!(
             input.inline_actions.as_ref().unwrap().help.text,
             "fixture.show"
         );
+
         click(&mut input, 0);
         draw(&mut input, &fonts);
+
         assert_eq!(
             input.inline_actions.as_ref().unwrap().help.text,
             "fixture.hide"
@@ -588,6 +628,7 @@ mod tests {
             .unwrap();
             let help = &input.inline_actions.as_ref().unwrap().help;
             let pending = commands.drain();
+
             assert!(
                 help.popup_visible,
                 "an unchanged owner frame must retain its tooltip"

@@ -55,6 +55,7 @@ pub(crate) fn build_paragraph_aligned(
 
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
     let mut style = text_style.clone();
+
     // FontStyle encodes weight and slant together; setting them separately would
     // overwrite each other, so we must combine them in a single call.
     let font_style = match (italic_hint, bold_hint) {

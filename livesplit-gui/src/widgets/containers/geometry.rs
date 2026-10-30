@@ -14,6 +14,7 @@ pub(crate) fn clipped_rect(mut rect: Rect, viewport: Rect) -> Rect {
     if !rect.intersect(viewport) {
         rect = Rect::new_empty();
     }
+
     rect
 }
 

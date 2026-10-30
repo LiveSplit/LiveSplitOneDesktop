@@ -97,6 +97,7 @@ fn modifiers_from_winit(modifiers: ModifiersState) -> HotkeyModifiers {
     if modifiers.meta_key() {
         result.insert(HotkeyModifiers::META);
     }
+
     result
 }
 
@@ -316,6 +317,7 @@ pub fn access_help(error: Option<&Error>) -> Label {
 /// the dialog. Other backend errors retain their actionable technical details.
 pub fn failure_description(error: &Error, lang: Lang) -> String {
     let guidance = localization::resolve(access_help(Some(error)), lang);
+
     if matches!(error, Error::PermissionRequired(_)) {
         guidance.to_owned()
     } else {
@@ -329,6 +331,7 @@ mod permission_tests {
         hotkey::{access_help, permission_description},
         localization::{self, Label},
     };
+
     use livesplit_core::hotkey::{Error, Permission};
 
     #[test]
@@ -345,16 +348,20 @@ mod permission_tests {
                 ),
             ] {
                 let error = Error::PermissionRequired(permission);
+
                 assert_eq!(
                     localization::resolve(access_help(Some(&error)), lang),
                     localization::resolve(label, lang)
                 );
             }
+
             assert!(permission_description(&Error::AlreadyRegistered).is_none());
+
             assert_eq!(
                 localization::resolve(access_help(Some(&Error::AlreadyRegistered)), lang),
                 localization::resolve(Label::HotkeysUnavailableDescription, lang)
             );
+
             assert_eq!(
                 localization::resolve(access_help(None), lang),
                 localization::resolve(Label::HotkeyPermissionRetryHelp, lang)

@@ -119,6 +119,7 @@ impl LayoutEditorWindow {
         let component_list = SelectableListHandle::new(Vec::<SelectableListItem>::new(), None);
         let add_component_menu = action_buttons.add_menu.clone();
         let add_component_menu_source = action_buttons.add_source.clone();
+
         let settings_tab = SegmentedControlHandle::new(
             [
                 resolve(Label::Layout, language.get()),
@@ -126,9 +127,11 @@ impl LayoutEditorWindow {
             ],
             0,
         );
+
         // Root assembly needs a slot before rebuild_root populates it. Capture
         // the same owner for its empty border without changing editor open order.
         let settings_panel = SlotHandle::new(Table::with_style(appearance.get().table_style()));
+
         let root = layout_editor_root(
             action_buttons.clone(),
             component_list.clone(),

@@ -100,6 +100,7 @@ impl<Message, P> TableViewport<Message, P> {
                     .handle_header_event(Event::CursorLeft, false)
                     .needs_redraw;
             }
+
             update
         }
     }
@@ -168,6 +169,7 @@ impl<Message, P> TableViewport<Message, P> {
                         if update.message.is_none() {
                             update.message = body_update.message;
                         }
+
                         update
                     } else {
                         update

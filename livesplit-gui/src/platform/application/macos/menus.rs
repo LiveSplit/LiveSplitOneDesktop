@@ -49,6 +49,7 @@ define_class!(
         #[unsafe(method(performApplicationCommand:))]
         fn perform(&self, _item: &NSMenuItem) {
             let action = self.ivars();
+
             if action.enabled { action.producer.menu_command(action.command); }
         }
     }
@@ -131,6 +132,7 @@ impl Publication {
     fn new(app: &NSApplication, bar: &Definition, producer: &Producer) -> Self {
         let mtm = app.mtm();
         let tracking = Tracking::default();
+
         let observer = Observer::new(
             mtm,
             Observation {
@@ -138,6 +140,7 @@ impl Publication {
                 producer: producer.clone(),
             },
         );
+
         let mut publication = Self {
             revision: bar.revision,
             root: NSMenu::new(mtm),
@@ -155,6 +158,7 @@ impl Publication {
             item.setSubmenu(Some(&submenu));
             publication.root.addItem(&item);
         }
+
         publication
     }
 
@@ -167,6 +171,7 @@ impl Publication {
         let menu = NSMenu::initWithTitle(mtm.alloc(), &NSString::from_str(&model.title));
         menu.setDelegate(Some(ProtocolObject::from_ref(&*self.observer)));
         self.menus.push(menu.clone());
+
         if matches!(model.role, Role::Window) {
             self.windows = Some(menu.clone());
         }
@@ -178,9 +183,11 @@ impl Publication {
                 Item::Edit { title, action } => {
                     let (selector, shortcut) = editing::binding(*action);
                     let item = menu_item(mtm, title, Some(selector), "");
+
                     if let Some(shortcut) = shortcut {
                         set_shortcut(&item, shortcut);
                     }
+
                     item
                 }
                 Item::Services(title) => {
@@ -211,6 +218,7 @@ impl Publication {
                             enabled: *enabled,
                         },
                     );
+
                     let item = menu_item(mtm, title, Some(sel!(performApplicationCommand:)), "");
                     // SAFETY: Target implements this exact one-NSMenuItem action
                     // and stays retained until CommandItem clears the pointer.
@@ -223,9 +231,11 @@ impl Publication {
                     } else {
                         NSControlStateValueOff
                     });
+
                     if let Some(shortcut) = shortcut {
                         set_shortcut(&item, *shortcut);
                     }
+
                     self.targets.push(CommandItem {
                         item: item.clone(),
                         _target: target,
@@ -233,8 +243,10 @@ impl Publication {
                     item
                 }
             };
+
             menu.addItem(&native);
         }
+
         menu
     }
 }
@@ -283,10 +295,12 @@ impl Owner {
         {
             return;
         }
+
         let Some(model) = model else {
             self.shutdown();
             return;
         };
+
         if self
             .installed
             .as_ref()
@@ -310,6 +324,7 @@ impl Owner {
         let Some(installed) = self.installed.take() else {
             return;
         };
+
         if installed.tracking.active() {
             // Error/quit teardown may occur during native menu tracking. End
             // that interaction before detaching its hierarchy or Rust targets.
@@ -317,26 +332,33 @@ impl Owner {
                 menu.cancelTrackingWithoutAnimation();
             }
         }
+
         // Inspect ownership before changing any registration: AppKit may adjust
         // related menu registrations while replacing the main menu.
         let owns_main = owns(self.app.mainMenu().as_deref(), Some(&installed.root));
+
         let owns_services = owns(
             self.app.servicesMenu().as_deref(),
             installed.services.as_deref(),
         );
+
         let owns_windows = owns(
             self.app.windowsMenu().as_deref(),
             installed.windows.as_deref(),
         );
+
         if owns_main {
             self.app.setMainMenu(self.previous_main.as_deref());
         }
+
         if owns_services {
             self.app.setServicesMenu(self.previous_services.as_deref());
         }
+
         if owns_windows {
             self.app.setWindowsMenu(self.previous_windows.as_deref());
         }
+
         // Drop detaches all item targets and menu observers before releasing them.
     }
 }
@@ -374,9 +396,11 @@ fn menu_item(
 fn set_shortcut(item: &NSMenuItem, shortcut: Shortcut) {
     item.setKeyEquivalent(&NSString::from_str(&shortcut.key.to_string()));
     let mut modifiers = NSEventModifierFlags::Command;
+
     if shortcut.shifted {
         modifiers |= NSEventModifierFlags::Shift;
     }
+
     item.setKeyEquivalentModifierMask(modifiers);
 }
 
@@ -403,6 +427,7 @@ fn system_item(mtm: MainThreadMarker, title: &str, action: SystemAction) -> Reta
         SystemAction::Zoom => (sel!(performZoom:), "", NSEventModifierFlags::empty()),
         SystemAction::BringAllToFront => (sel!(arrangeInFront:), "", NSEventModifierFlags::empty()),
     };
+
     let item = menu_item(mtm, title, Some(selector), key);
     item.setKeyEquivalentModifierMask(modifiers);
     item

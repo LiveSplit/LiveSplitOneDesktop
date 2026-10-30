@@ -161,6 +161,7 @@ impl<Message> ScrollViewport<Message> {
             width: width.max(0.0),
             gap: gap.max(0.0),
         };
+
         self
     }
 
@@ -177,6 +178,7 @@ impl<Message> ScrollViewport<Message> {
                         {
                             gap
                         }
+
                         _ => 0.0,
                     }
             && position.y >= self.rect.top
@@ -226,12 +228,14 @@ impl<Message> ScrollViewport<Message> {
         scrollbar_visible: bool,
     ) -> ScrollViewportLayout {
         let right_inset = self.right_inset(scrollbar_visible);
+
         let content_rect = Rect::from_xywh(
             panel_rect.left + self.style.content_padding.left,
             panel_rect.top + self.style.content_padding.top,
             (panel_rect.width() - self.style.content_padding.left - right_inset).max(0.0),
             self.visible_content_height(panel_rect),
         );
+
         let scrollbar_track_rect = scrollbar_visible.then(|| {
             let (lane_left, lane_width) = match self.sizing {
                 ViewportSizing::Fill => {
@@ -319,6 +323,7 @@ impl<Message> ScrollViewport<Message> {
         if self.layout.is_some() {
             self.pending_scroll_to_focus = false;
         }
+
         changed
     }
 
@@ -397,6 +402,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                         update.needs_redraw |=
                             self.child.handle_event(Event::CursorLeft).needs_redraw;
                     }
+
                     update
                 }
             }
@@ -453,6 +459,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             {
                 self.handle_child_event(event, true)
             }
+
             Event::Edit {
                 command: EditCommand::NextField { .. },
                 ..
@@ -512,6 +519,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         if changed {
             self.request_scroll_to_focus();
         }
+
         changed || self.flush_pending_scroll_to_focus()
     }
 
@@ -521,6 +529,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         if changed {
             self.request_scroll_to_focus();
         }
+
         changed || self.flush_pending_scroll_to_focus()
     }
 
@@ -530,6 +539,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         if changed {
             self.request_scroll_to_focus();
         }
+
         changed || self.flush_pending_scroll_to_focus()
     }
 
@@ -597,6 +607,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             layout.content_rect().width(),
             child_measure.height,
         );
+
         self.child.layout(fonts, child_rect)?;
         self.scroll.did_layout();
         self.layout = Some(layout);
@@ -607,12 +618,14 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         if let Some(layout) = self.layout.as_ref() {
             let save_count = canvas.save();
             let panel_rect = layout.panel_rect();
+
             let clip_rect = Rect::from_xywh(
                 panel_rect.left - SCROLL_VIEWPORT_CLIP_BLEED,
                 panel_rect.top - SCROLL_VIEWPORT_CLIP_BLEED,
                 panel_rect.width() + SCROLL_VIEWPORT_CLIP_BLEED * 2.0,
                 panel_rect.height() + SCROLL_VIEWPORT_CLIP_BLEED * 2.0,
             );
+
             canvas.clip_rect(clip_rect, None, false);
             let result = self.child.draw(canvas, fonts, caret_visible);
             canvas.restore_to_count(save_count);
@@ -622,6 +635,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 let mut track = Paint::default();
                 track.set_anti_alias(true);
                 track.set_color(self.style.scrollbar_track);
+
                 canvas.draw_round_rect(
                     track_rect,
                     self.style.scrollbar_radius,
@@ -633,6 +647,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     let mut thumb = Paint::default();
                     thumb.set_anti_alias(true);
                     thumb.set_color(self.style.scrollbar_thumb);
+
                     canvas.draw_round_rect(
                         thumb_rect,
                         self.style.scrollbar_radius,

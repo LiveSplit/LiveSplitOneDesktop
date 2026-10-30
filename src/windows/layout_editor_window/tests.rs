@@ -56,15 +56,18 @@ fn tab_colors_capture_the_owner_and_retain_keyboard_selection_and_focus() {
     let mut editor = window_with_appearance(&language, &fonts, appearance.get());
     focus_tabs(&mut editor.root, &editor.settings_tab, &fonts);
     editor.apply_non_action_update(Update::none(), true);
+
     let captured = assert_tab_paint(
         &mut editor.root,
         &editor.settings_tab,
         &fonts,
         Appearance::Dark,
     );
+
     appearance.set(Appearance::Light);
     editor.theme_changed();
     assert_eq!(editor.settings_tab.selected(), 1);
+
     assert_eq!(
         assert_tab_paint(
             &mut editor.root,
@@ -74,20 +77,24 @@ fn tab_colors_capture_the_owner_and_retain_keyboard_selection_and_focus() {
         ),
         captured
     );
+
     let mut fresh = window_with_appearance(&language, &fonts, appearance.get());
     focus_tabs(&mut fresh.root, &fresh.settings_tab, &fonts);
     fresh.apply_non_action_update(Update::none(), true);
+
     let light = assert_tab_paint(
         &mut fresh.root,
         &fresh.settings_tab,
         &fonts,
         Appearance::Light,
     );
+
     assert_eq!(captured.0, light.0);
     assert_ne!(captured.1, light.1);
     appearance.set(Appearance::Dark);
     fresh.theme_changed();
     assert_eq!(fresh.settings_tab.selected(), 1);
+
     assert_eq!(
         assert_tab_paint(
             &mut fresh.root,
@@ -97,6 +104,7 @@ fn tab_colors_capture_the_owner_and_retain_keyboard_selection_and_focus() {
         ),
         light
     );
+
     assert_eq!(
         assert_tab_paint(
             &mut editor.root,
@@ -128,6 +136,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
         })
         .expect("the editor has a cancel button")
         .0;
+
     editor.handle_accessibility_action(
         &initial.1[&focused],
         &ActionRequest {
@@ -137,16 +146,19 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
             data: None,
         },
     );
+
     let independent_language = LiveLanguage::new(Lang::Japanese);
     let independent = window(&independent_language, &fonts);
 
     for &lang in SUPPORTED_LANGUAGES {
         language.set(lang);
         editor.theme_changed();
+
         assert_eq!(
             editor.definition(None).attributes.title,
             resolve(Label::LayoutEditorTitle, lang)
         );
+
         assert_eq!(
             editor.settings_tab.items(),
             [
@@ -154,6 +166,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
                 resolve(Label::Component, lang)
             ]
         );
+
         let state = editor.editor_state();
         let oracle = LayoutEditor::new(Layout::default_layout(Lang::English))
             .expect("the default layout is non-empty");
@@ -199,6 +212,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
                 })
                 .expect("the translated footer button retains its action")
                 .0;
+
             let update = editor.handle_accessibility_action(
                 &paths[&id],
                 &ActionRequest {
@@ -208,6 +222,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
                     data: None,
                 },
             );
+
             assert!(
                 matches!(update.message, Some(LayoutEditorWindowCommand::Close { apply: actual }) if actual == apply)
             );
@@ -221,6 +236,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
 
     language.set(Lang::English);
     editor.theme_changed();
+
     assert_eq!(
         editor.settings_tab.items(),
         [
@@ -311,6 +327,7 @@ fn add_menu_accessibility_schedules_the_shared_control_without_a_window() {
             })
             .unwrap()
             .0;
+
         let update = editor.root.handle_accessibility_action(
             &paths[&id],
             &ActionRequest {
@@ -320,6 +337,7 @@ fn add_menu_accessibility_schedules_the_shared_control_without_a_window() {
                 data: None,
             },
         );
+
         assert!(update.needs_redraw && update.message.is_none());
         assert!(editor.root.frame_request().deadline.is_some());
         editor.root.clear_focus();

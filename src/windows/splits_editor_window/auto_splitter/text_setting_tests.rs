@@ -23,6 +23,7 @@ fn empty_and_whitespace_text_overrides_survive_serialization() {
         stored.set_settings_map(map);
         let parsed = StoredAutoSplitterSettings::parse(&stored.to_xml_string()).unwrap();
         let saved = parsed.settings_map();
+
         assert_eq!(
             saved
                 .get("text")
@@ -30,6 +31,7 @@ fn empty_and_whitespace_text_overrides_survive_serialization() {
                 .map(AsRef::as_ref),
             Some(text)
         );
+
         assert!(
             explicit_auto_splitter_text_setting_change(
                 saved.get("text"),

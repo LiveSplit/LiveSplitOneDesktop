@@ -143,6 +143,7 @@ impl ColorPicker {
         let layout = self.layout.as_ref()?;
         let inner_position = window_surface_screen_position(window);
         let scale_factor = window.scale_factor();
+
         let logical_position = Point::new(
             layout.rect.center_x() - self.style.popup_width * 0.5,
             layout.rect.bottom + 5.0,
@@ -387,6 +388,7 @@ impl<Message> Widget<Message> for ColorPicker {
         outline.set_style(paint::Style::Stroke);
         outline.set_stroke_width(1.0);
         outline.set_color(self.style.colors.button_outline);
+
         draw_round_rect_stroke(
             canvas,
             Rect::from_xywh(
@@ -403,6 +405,7 @@ impl<Message> Widget<Message> for ColorPicker {
         let mut border = Paint::default();
         border.set_anti_alias(true);
         border.set_color(border_color);
+
         canvas.draw_round_rect(
             outer_rect,
             self.style.button_border_radius,
@@ -416,10 +419,12 @@ impl<Message> Widget<Message> for ColorPicker {
             (outer_rect.width() - self.style.button_border_width * 2.0).max(0.0),
             (outer_rect.height() - self.style.button_border_width * 2.0).max(0.0),
         );
+
         let inner_radius =
             (self.style.button_border_radius - self.style.button_border_width).max(0.0);
         let color = self.handle.get();
         let clip_save_count = canvas.save();
+
         canvas.clip_rrect(
             RRect::new_rect_xy(inner_rect, inner_radius, inner_radius),
             None,

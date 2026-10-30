@@ -63,6 +63,7 @@ fn fixed_scroll_viewport_excludes_the_external_gap_from_its_width() {
 
     for available in [SURFACE_SIDE as f32, SURFACE_SIDE as f32 * 2.0] {
         assert_eq!(filling.measure(&fonts, available).unwrap().width, available);
+
         assert_eq!(
             compact.measure(&fonts, available).unwrap().width,
             CHILD_WIDTH
@@ -183,16 +184,19 @@ fn flex_hits_borrow_geometry_and_changes_match_cold_layouts() -> GuiResult<()> {
             assert_eq!(hit, expected);
             assert_eq!(hit.as_ptr(), pointer, "a cache hit must lend its geometry");
         }
+
         probes[0].change(|input| input.size.height += CHILD_HEIGHT);
         probes[1].change(|input| input.flex.min_width = Some(CHILD_WIDTH * 2.0));
         let changed =
             compute_flex_child_rects(&mut cache, &mut children, &fonts, bounds(), kind)?.to_vec();
         assert_ne!(changed, expected);
         let mut cold = FlexLayoutCache::default();
+
         assert_eq!(
             changed,
             compute_flex_child_rects(&mut cold, &mut children, &fonts, bounds(), kind)?
         );
+
         // The same cache must notice a new origin/width and layout kind.
         let resized = Rect::from_xywh(11.0, 7.0, CHILD_WIDTH * 2.0, bounds().height());
 
@@ -200,6 +204,7 @@ fn flex_hits_borrow_geometry_and_changes_match_cold_layouts() -> GuiResult<()> {
             let actual =
                 compute_flex_child_rects(&mut cache, &mut children, &fonts, resized, changed_kind)?
                     .to_vec();
+
             assert_eq!(
                 actual,
                 compute_flex_child_rects(
@@ -235,12 +240,15 @@ fn table_hits_lend_both_geometry_slices_and_refresh_sizes_and_style() -> GuiResu
     for _ in 0..REPEATED_HITS {
         let (rows, cells) =
             compute_table_layout(&mut cache, &mut children, &fonts, bounds(), &style)?;
+
         assert_eq!(
             (rows, cells),
             (expected.0.as_slice(), expected.1.as_slice())
         );
+
         assert_eq!((rows.as_ptr(), cells.as_ptr()), pointers);
     }
+
     probes[0].change(|input| input.size.height += bounds().height());
     style.right_column_width = CHILD_WIDTH;
     style.left_cell_padding.top += HEIGHT_STEP;
@@ -278,17 +286,20 @@ fn measurement_errors_propagate_on_hits_and_misses_then_allow_retry() -> GuiResu
     for rect in [bounds(), resized] {
         assert!(compute_flex_child_rects(&mut flex, &mut children, &fonts, rect, kind).is_err());
         assert!(compute_table_layout(&mut table, &mut children, &fonts, rect, &style).is_err());
+
         assert_eq!(
             table.row_rects(),
             rows,
             "failed layout must keep the last painted rows"
         );
     }
+
     probes[1].change(|input| {
         input.fail = false;
         input.size.height += CHILD_HEIGHT;
     });
     let rects = compute_flex_child_rects(&mut flex, &mut children, &fonts, resized, kind)?.to_vec();
+
     assert_eq!(
         rects,
         compute_flex_child_rects(
@@ -299,6 +310,7 @@ fn measurement_errors_propagate_on_hits_and_misses_then_allow_retry() -> GuiResu
             kind
         )?
     );
+
     let (rows, cells) = compute_table_layout(&mut table, &mut children, &fonts, resized, &style)?;
     assert!(!rows.is_empty() && cells.len() == children.len());
     Ok(())
@@ -340,12 +352,14 @@ fn flex_cache_notices_each_placement_input_independently() -> GuiResult<()> {
     // Change one input per call: another change must not hide a missing key.
     let rects = compute_flex_child_rects(&mut cache, &mut children, &fonts, bounds(), spaced)?;
     assert_eq!(rects[1].top, second_top + SPACING);
+
     let moved = Rect::from_xywh(
         bounds().left + SPACING,
         bounds().top,
         bounds().width(),
         bounds().height(),
     );
+
     let rects = compute_flex_child_rects(&mut cache, &mut children, &fonts, moved, spaced)?;
     assert_eq!(rects[0].left, moved.left);
     probes[0].change(|input| input.flex.min_height = Some(CHILD_HEIGHT * 2.0));
@@ -356,10 +370,12 @@ fn flex_cache_notices_each_placement_input_independently() -> GuiResult<()> {
     let rects = compute_flex_child_rects(&mut cache, &mut children, &fonts, moved, spaced)?;
     assert_eq!(rects[0].height(), CHILD_HEIGHT * 3.0);
     children.pop();
+
     assert_eq!(
         compute_flex_child_rects(&mut cache, &mut children, &fonts, moved, spaced)?.len(),
         1
     );
+
     Ok(())
 }
 
@@ -379,12 +395,14 @@ fn table_cache_notices_each_style_bounds_and_content_change_independently() -> G
     style.right_column_width = CHILD_WIDTH;
     let (_, cells) = compute_table_layout(&mut cache, &mut children, &fonts, bounds(), &style)?;
     assert_eq!(cells[1].width(), CHILD_WIDTH);
+
     let moved = Rect::from_xywh(
         bounds().left,
         bounds().top + SPACING,
         bounds().width(),
         bounds().height(),
     );
+
     let (rows, _) = compute_table_layout(&mut cache, &mut children, &fonts, moved, &style)?;
     assert_eq!(rows[0].top, moved.top);
     let previous_height = rows[0].height();
@@ -428,12 +446,15 @@ fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResul
 
         for probe in &probes {
             let height = probe.input.get().size.height;
+
             assert_eq!(
                 probe.placed.get(),
                 Rect::from_xywh(bounds().left, y, bounds().width(), height)
             );
+
             y += height + SPACING;
         }
+
         y = bounds().top;
     }
 

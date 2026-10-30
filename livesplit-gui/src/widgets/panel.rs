@@ -81,6 +81,7 @@ impl ScrollablePanelLayout {
             scrollbar.track_rect.top,
             scrollbar.track_rect.bottom - scrollbar.thumb_rect.height(),
         );
+
         let progress = (thumb_top - scrollbar.track_rect.top) / thumb_travel;
         Some(progress * max_scroll_offset)
     }
@@ -112,6 +113,7 @@ pub fn compute_scrollable_panel_layout_in_rect(
         (rect.width() - style.viewport_padding * 2.0).max(0.0),
         (rect.height() - style.viewport_padding * 2.0).max(0.0),
     );
+
     let content_rect = Rect::from_xywh(
         panel_rect.left + style.content_padding.left,
         panel_rect.top + style.content_padding.top,
@@ -123,6 +125,7 @@ pub fn compute_scrollable_panel_layout_in_rect(
             .max(0.0),
         (panel_rect.height() - style.content_padding.top - style.content_padding.bottom).max(0.0),
     );
+
     let scrollbar = compute_scrollbar_layout(
         style,
         panel_rect,
@@ -145,6 +148,7 @@ pub fn draw_panel(canvas: &Canvas, style: &PanelStyle, layout: &ScrollablePanelL
     let mut shadow = Paint::default();
     shadow.set_anti_alias(true);
     shadow.set_color(style.shadow);
+
     canvas.draw_round_rect(
         Rect::from_xywh(
             layout.panel_rect.left + style.shadow_offset.x,
@@ -160,6 +164,7 @@ pub fn draw_panel(canvas: &Canvas, style: &PanelStyle, layout: &ScrollablePanelL
     let mut fill = Paint::default();
     fill.set_anti_alias(true);
     fill.set_color(style.fill);
+
     canvas.draw_round_rect(
         layout.panel_rect,
         style.border_radius,
@@ -171,6 +176,7 @@ pub fn draw_panel(canvas: &Canvas, style: &PanelStyle, layout: &ScrollablePanelL
         let mut track = Paint::default();
         track.set_anti_alias(true);
         track.set_color(style.scrollbar_track);
+
         canvas.draw_round_rect(
             scrollbar.track_rect,
             style.scrollbar_radius,
@@ -181,6 +187,7 @@ pub fn draw_panel(canvas: &Canvas, style: &PanelStyle, layout: &ScrollablePanelL
         let mut thumb = Paint::default();
         thumb.set_anti_alias(true);
         thumb.set_color(style.scrollbar_thumb);
+
         canvas.draw_round_rect(
             scrollbar.thumb_rect,
             style.scrollbar_radius,
@@ -202,6 +209,7 @@ fn compute_scrollbar_layout(
     }
 
     let track_height = (panel_rect.height() - style.scrollbar_margin * 2.0).max(1.0);
+
     let track_rect = Rect::from_xywh(
         panel_rect.right - style.scrollbar_margin - style.scrollbar_width,
         panel_rect.top + style.scrollbar_margin,

@@ -155,6 +155,7 @@ pub(crate) fn compute_flex_child_rects<'cache, Message>(
         }
 
         let available_width = rect.width().max(0.0);
+
         measured_sizes[index] = ChildMeasurement::new(
             available_width,
             children[index].measure(fonts, available_width)?,

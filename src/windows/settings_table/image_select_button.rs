@@ -196,6 +196,7 @@ impl<Message: Clone> Widget<Message> for ImageSelectButtonWidget<Message> {
                 focused: false,
             },
         );
+
         Ok(())
     }
 
@@ -232,12 +233,14 @@ mod tests {
     fn supplied_language_labels_follow_image_state_and_return_selection_actions() {
         for &lang in SUPPORTED_LANGUAGES {
             let handle = ImageSelectButtonHandle::new(ImageId::default());
+
             let mut widget = ImageSelectButtonWidget::new(
                 handle.clone(),
                 lang,
                 LiveAppearance::new(Appearance::Dark).reader(),
                 SettingsPanelMessages::new("fixture.apply".to_owned(), |error| error),
             );
+
             assert_eq!(widget.label(), resolve(Label::ChooseImage, lang));
             // The model identifies encoded bytes without decoding them. This
             // fixture only exercises selection transport, never image drawing.
@@ -247,10 +250,12 @@ mod tests {
             assert_eq!(selected.message.as_deref(), Some("fixture.apply"));
             assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
             assert_eq!(handle.image_id(), *image.id());
+
             assert_eq!(
                 handle.selected_image().as_ref().map(|image| *image.id()),
                 Some(*image.id())
             );
+
             assert_eq!(widget.label(), resolve(Label::ChangeImage, lang));
         }
     }
@@ -262,11 +267,13 @@ mod tests {
         let current = Value::LayoutBackground(SettingsLayoutBackground::Image(
             SettingsBackgroundImage::default(),
         ));
+
         let control = LayoutBackgroundBinding::new(
             SettingsLayoutBackground::Image(SettingsBackgroundImage::default()),
             Lang::Japanese,
             Appearance::Dark,
         );
+
         // Selection transport needs an identity, not image decoding or a chooser.
         let image = SettingsImage::new(b"fixture.background".to_vec().into(), SettingsImage::LARGE);
         control.image.set_selected_image(image.clone());
@@ -275,11 +282,13 @@ mod tests {
             field.input.insert_text("101");
         });
         let mut cache = ImageCache::new();
+
         assert!(
             control
                 .current_value(&Value::Bool(false), Some(&mut cache))
                 .is_none()
         );
+
         assert!(cache.lookup(image.id()).is_none());
         assert!(control.current_value(&current, Some(&mut cache)).is_none());
         assert!(cache.lookup(image.id()).is_some());
@@ -291,12 +300,14 @@ mod tests {
     fn image_errors_return_without_mutating_the_value_or_replaying_on_cancel() {
         for &lang in SUPPORTED_LANGUAGES {
             let handle = ImageSelectButtonHandle::new(ImageId::default());
+
             let mut widget = ImageSelectButtonWidget::new(
                 handle.clone(),
                 lang,
                 LiveAppearance::new(Appearance::Dark).reader(),
                 SettingsPanelMessages::new("fixture.apply".to_owned(), |error| error),
             );
+
             let failed = widget.apply_selection_result(Err("fixture.error: 診断".into()));
             assert!(failed.needs_redraw);
             assert_eq!(failed.message.as_deref(), Some("fixture.error: 診断"));

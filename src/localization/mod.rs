@@ -49,11 +49,13 @@ pub const SUPPORTED_LANGUAGES: &[Lang] = &[
 pub fn dropdown_items_for(lang: Lang) -> Vec<String> {
     let mut items = Vec::with_capacity(SUPPORTED_LANGUAGES.len() + 1);
     items.push(resolve(Label::Automatic, lang).to_owned());
+
     items.extend(
         SUPPORTED_LANGUAGES
             .iter()
             .map(|lang| lang.name().to_owned()),
     );
+
     items
 }
 
@@ -523,6 +525,7 @@ mod tests {
         // translations in sync with the labels used by the app's file choosers,
         // including language additions, without parsing Rust in the build tool.
         let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/macos");
+
         assert_eq!(
             fs::read_dir(&resources).unwrap().count(),
             SUPPORTED_LANGUAGES.len()
@@ -568,10 +571,12 @@ mod tests {
             for (index, &selected_language) in SUPPORTED_LANGUAGES.iter().enumerate() {
                 let selected_index = Some(index + 1);
                 assert_eq!(choices[index + 1], selected_language.name());
+
                 assert_eq!(
                     dropdown_selected_index(Some(selected_language)),
                     selected_index
                 );
+
                 assert_eq!(
                     get_locale_opt(dropdown_lang(selected_index)),
                     Some(locale(selected_language))
@@ -584,12 +589,14 @@ mod tests {
     fn file_filter_templates_preserve_the_format_placeholder_in_every_language() {
         for &lang in SUPPORTED_LANGUAGES {
             let template = resolve(Label::FileTypePattern, lang);
+
             assert_eq!(
                 template.matches("{type}").count(),
                 1,
                 "{}: {template}",
                 locale(lang)
             );
+
             assert!(!template.replace("{type}", "").contains(['{', '}']));
         }
     }
@@ -599,10 +606,12 @@ mod tests {
         let automatic = AutomaticLanguage::new(|| language_from_locale(Some("en")));
         assert_eq!(locale(automatic.resolve(None)), "en");
         assert_eq!(locale(automatic.resolve(None)), "en");
+
         assert_eq!(
             resolve(Label::CreateGroup, automatic.resolve(None)),
             "Create Group"
         );
+
         assert_eq!(
             TimeSpan::parse_opt_with_lang("12.5", automatic.resolve(None)).unwrap(),
             Some(TimeSpan::from_seconds(12.5))
@@ -615,10 +624,12 @@ mod tests {
             resolve(Label::CreateGroup, Lang::German),
             "Gruppe erstellen"
         );
+
         assert_eq!(
             TimeSpan::parse_opt_with_lang("12,5", Lang::German).unwrap(),
             Some(TimeSpan::from_seconds(12.5))
         );
+
         assert!(TimeSpan::parse_opt_with_lang("12.5", Lang::German).is_err());
     }
 }

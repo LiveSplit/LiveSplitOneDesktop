@@ -63,10 +63,12 @@ fn only_run_changing_questions_conflict_with_another_reset() {
         layout_modified: true,
         ..Default::default()
     };
+
     let exit = question(
         MainWindowWorkflow::Exit.begin(Some(false), layout_only_dirty),
         layout_only_dirty,
     );
+
     assert!(matches!(exit, WorkflowQuestion::SaveLayout(_)));
     assert!(exit.conflicts_with_reset());
 }
@@ -103,15 +105,18 @@ fn exit_saves_both_files_before_reset_and_retains_the_update_times_choice() {
 fn either_failed_or_cancelled_save_stops_before_reset_and_final_action() {
     let state = dirty();
     let splits = question(MainWindowWorkflow::Exit.begin(Some(false), state), state);
+
     let save_splits = save(
         splits.clone().answer(WorkflowAnswer::Yes),
         SaveTarget::Splits,
     );
+
     assert!(save_splits.complete(false).is_none());
     let next = save(splits.answer(WorkflowAnswer::No), SaveTarget::Splits)
         .complete(true)
         .unwrap();
     let layout = question(next, state);
+
     assert!(
         save(layout.answer(WorkflowAnswer::Yes), SaveTarget::Layout)
             .complete(false)
@@ -164,6 +169,7 @@ fn inspections_observe_changes_during_the_previous_question_or_save() {
     };
 
     let update = question(MainWindowWorkflow::Exit.begin(None, initial), initial);
+
     let after_question = MainWindowDialogState {
         splits_modified: true,
         ..Default::default()
@@ -171,6 +177,7 @@ fn inspections_observe_changes_during_the_previous_question_or_save() {
 
     let splits = question(update.answer(WorkflowAnswer::Yes), after_question);
     assert!(matches!(splits, WorkflowQuestion::SaveSplits(_)));
+
     let after_save = MainWindowDialogState {
         layout_modified: true,
         ..Default::default()
@@ -202,6 +209,7 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
             let WorkflowStep::Question(WorkflowQuestion::SaveSplits(prepared)) = step else {
                 panic!("replacing dirty splits must ask to save them");
             };
+
             step = inspect(
                 save(
                     WorkflowQuestion::SaveSplits(prepared).answer(WorkflowAnswer::No),
@@ -231,10 +239,12 @@ fn each_action_checks_only_the_files_it_replaces_and_resets_only_when_required()
             };
 
             assert!(!reset.update_times());
+
             assert_eq!(
                 reset.save_on_reset_applies(),
                 workflow == MainWindowWorkflow::Reset
             );
+
             step = reset.complete();
         }
 

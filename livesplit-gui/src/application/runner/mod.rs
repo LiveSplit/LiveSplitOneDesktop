@@ -198,6 +198,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.refresh_preferences(false);
+
         if let Err(error) = self.sync_windows(event_loop) {
             self.handle_error(event_loop, error);
             return;
@@ -314,8 +315,10 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.refresh_preferences(false);
+
         for pending in self.accessibility_events.drain() {
             let key = pending.key;
+
             // An editor can close and reopen with the same logical key while
             // a callback is queued. Never deliver the old window's action to
             // its replacement, whose node IDs may now describe other controls.
@@ -375,6 +378,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
                 }
             }
         }
+
         // Winit 0.31 coalesces proxy wakes instead of carrying typed user
         // events. Results are published before the wake, so drain ready work
         // here before syncing windows/redraws, including while input is idle.

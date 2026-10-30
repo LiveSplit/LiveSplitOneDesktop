@@ -652,6 +652,7 @@ impl Config {
 
     fn save_config(&self) {
         let path = config_path();
+
         if let Err(error) = self.write_config(&path) {
             // Preferences must not stop timing when storage is unavailable.
             // Keep the existing caller policy while making failed persistence
@@ -784,12 +785,14 @@ mod tests {
         localization::{Label, SUPPORTED_LANGUAGES, get_locale_opt, locale, resolve},
         shared_layout::SharedLayout,
     };
+
     use livesplit_core::{layout, run::saver::livesplit};
 
     #[test]
     fn speedrun_com_defaults_to_enabled_and_round_trips_an_explicit_choice() {
         let defaults: super::Config = serde_yaml::from_str("{}").unwrap();
         assert!(defaults.speedrun_com_enabled());
+
         for enabled in [false, true] {
             let serialized = format!("general:\n  speedrun-com-integration: {enabled}\n");
             let config: super::Config = serde_yaml::from_str(&serialized).unwrap();
@@ -811,6 +814,7 @@ mod tests {
         config.write_config(&path).unwrap();
         let (loaded, warning) = Config::load_from_path(&path);
         assert!(warning.is_none());
+
         assert_eq!(
             serde_yaml::to_string(&loaded).unwrap(),
             serde_yaml::to_string(&config).unwrap()
@@ -864,12 +868,14 @@ mod tests {
                 // The same final boundary serves automatic persistence and an
                 // explicit Settings apply; defaults cannot authorize either.
                 config.set_main_window_size(LogicalSize::new(600.0, 700.0));
+
                 assert!(
                     config
                         .write_config(&path)
                         .unwrap_err()
                         .is::<ConfigRecoveryRequired>()
                 );
+
                 let error = config
                     .apply_settings_to_path(
                         SettingsPreferences {
@@ -891,10 +897,12 @@ mod tests {
                 assert!(error.contains(&path.display().to_string()));
                 assert!(!error.contains("fixture.private-upload-key"));
                 assert_eq!(config.selected_theme(), ThemePreference::Light);
+
                 assert_eq!(
                     get_locale_opt(config.selected_language()),
                     Some(locale(lang))
                 );
+
                 assert_eq!(fs::read(&path).unwrap(), original);
             }
 
@@ -934,6 +942,7 @@ mod tests {
         assert!(warning.is_none());
         assert_eq!(restarted.selected_theme(), ThemePreference::Light);
         restarted.write_config(&path).unwrap();
+
         assert!(
             !fs::read_to_string(path)
                 .unwrap()
@@ -1023,11 +1032,13 @@ mod tests {
                     let shared = SharedLayout::new(recovered, config.main_window_size());
                     let original_count = shared.settings().components.len();
                     shared.open_editor();
+
                     assert!(
                         shared
                             .try_with_editor_mut(|editor| editor.duplicate_component())
                             .is_some()
                     );
+
                     shared.mark_editor_modified();
                     assert_eq!(shared.settings().components.len(), original_count + 1);
                     shared.close_editor_and_discard();
@@ -1171,10 +1182,12 @@ mod tests {
             let description = error.to_string();
             assert!(description.contains(&path.display().to_string()));
             assert!(!description.contains("fixture.private-upload-key"));
+
             assert_eq!(
                 get_locale_opt(config.selected_language()),
                 Some(locale(lang))
             );
+
             assert_eq!(config.selected_theme(), ThemePreference::Light);
             assert!(config.always_on_top() && config.save_on_reset());
             assert!(!config.hardware_acceleration());
@@ -1188,10 +1201,12 @@ mod tests {
                 .apply_settings_to_path(settings(lang), &path, lang)
                 .unwrap();
             let persisted: Config = serde_yaml::from_slice(&fs::read(&path).unwrap()).unwrap();
+
             assert_eq!(
                 get_locale_opt(persisted.selected_language()),
                 Some(locale(lang))
             );
+
             assert_eq!(persisted.selected_theme(), ThemePreference::Light);
             assert!(persisted.always_on_top() && persisted.save_on_reset());
             assert!(!persisted.hardware_acceleration());

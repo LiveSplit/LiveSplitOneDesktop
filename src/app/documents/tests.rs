@@ -78,12 +78,15 @@ fn invalid_documents_report_errors_before_confirmation_or_timer_mutation() {
 
             assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);
             assert_eq!(game(&app), previous_game);
+
             assert_eq!(
                 app.config
                     .read(|config| serde_yaml::to_string(config).unwrap()),
                 config
             );
+
             let dialog = question(&app);
+
             assert_eq!(
                 app.dialogs
                     .get_mut(&dialog)
@@ -124,10 +127,12 @@ fn auxiliary_windows_delay_deliveries_and_cancel_discards_only_its_batch() {
     respond(&mut app, &fonts, Label::No);
     app.on_lifecycle_work();
     assert_eq!(game(&app), "fixture.independent");
+
     assert_eq!(
         app.config.read(Config::current_splits_path),
         Some(independent)
     );
+
     assert!(app.dialogs.is_empty() && app.pending_documents.is_empty());
 }
 
@@ -152,6 +157,7 @@ fn file_snapshots_survive_confirmations_and_batches_advance_in_order() {
 
     app.on_lifecycle_work();
     let dialog = question(&app);
+
     assert_eq!(
         app.dialogs
             .get_mut(&dialog)
@@ -161,6 +167,7 @@ fn file_snapshots_survive_confirmations_and_batches_advance_in_order() {
             .title,
         resolve(Label::SaveLayoutQuestionTitle, Lang::Japanese)
     );
+
     fs::remove_file(&layout).unwrap();
     respond(&mut app, &fonts, Label::No);
     app.on_lifecycle_work();
@@ -174,12 +181,14 @@ fn file_snapshots_survive_confirmations_and_batches_advance_in_order() {
 fn reopen_targets_existing_timer_or_its_deepest_dialog_without_resurrection() {
     let mut app = application(Lang::English);
     assert_eq!(app.on_reopen(), Some(MAIN_WINDOW_KEY));
+
     app.open_message_dialog(
         MAIN_WINDOW_KEY,
         String::new(),
         String::new(),
         MessageDialogKind::Info,
     );
+
     let owner = question(&app);
     app.open_message_dialog(owner, String::new(), String::new(), MessageDialogKind::Info);
     let child = app.owned_windows[&owner][0];

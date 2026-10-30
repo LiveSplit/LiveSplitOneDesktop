@@ -41,6 +41,7 @@ fn open_settings(app: &mut LiveSplitOne) {
 #[test]
 fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_selection() {
     let fonts = FontContext::new(FontMgr::new());
+
     let saved_config = || {
         serde_yaml::from_str("general:\n  theme: dark\n")
             .expect("the in-memory fixture contains a persisted dark theme")
@@ -88,6 +89,7 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
             ..
         })
     ));
+
     let independent = paint(
         other
             .settings_window
@@ -115,6 +117,7 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
         .expect("Settings remains open");
     settings.theme_changed();
     assert_eq!(paint(settings, &fonts, Appearance::Light), light);
+
     assert_eq!(
         paint(
             other
@@ -139,6 +142,7 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
     // preference policy. Closing here drops only CPU content, not native windows.
     other.settings_window = None;
     open_settings(&mut other);
+
     paint(
         other.settings_window.as_mut().expect("Settings reopened"),
         &fonts,
@@ -184,16 +188,19 @@ fn layout_shell_keeps_its_construction_styles_and_focus_when_settings_refresh() 
     other
         .ui_state
         .set_preferences(Some(Lang::English), ThemePreference::Light);
+
     let mut editor = layout_editor(
         first.ui_state.language.reader(),
         first.ui_state.appearance.get(),
         &fonts,
     );
+
     let mut independent = layout_editor(
         other.ui_state.language.reader(),
         other.ui_state.appearance.get(),
         &fonts,
     );
+
     let (initial, paths) = editor
         .accessibility_tree("fixture", &fonts, WIDTH as f32, HEIGHT as f32)
         .expect("the layout editor tree lays out")
@@ -207,6 +214,7 @@ fn layout_shell_keeps_its_construction_styles_and_focus_when_settings_refresh() 
         })
         .expect("the editor contains its cancel button")
         .0;
+
     let request = |action| ActionRequest {
         action,
         target_tree: TreeId::ROOT,
@@ -234,11 +242,13 @@ fn layout_shell_keeps_its_construction_styles_and_focus_when_settings_refresh() 
             .message,
         Some(LayoutEditorWindowCommand::Close { apply: false })
     ));
+
     let mut fresh = layout_editor(
         first.ui_state.language.reader(),
         first.ui_state.appearance.get(),
         &fonts,
     );
+
     paint(&mut fresh, &fonts, Appearance::Light);
     first.ui_state.restore_from_config(&Config::default());
     fresh.theme_changed();
@@ -254,16 +264,19 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
     other
         .ui_state
         .set_preferences(Some(Lang::English), ThemePreference::Light);
+
     let mut editor = layout_editor_with_reader(
         app.ui_state.language.reader(),
         app.ui_state.appearance.reader(),
         &fonts,
     );
+
     let mut independent = layout_editor_with_reader(
         other.ui_state.language.reader(),
         other.ui_state.appearance.reader(),
         &fonts,
     );
+
     let (tree, paths) = editor
         .accessibility_tree("fixture", &fonts, WIDTH as f32, HEIGHT as f32)
         .expect("the editor tree lays out")
@@ -297,6 +310,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         })
         .expect("the retained footer contains Cancel")
         .0;
+
     let request = |action| ActionRequest {
         action,
         target_tree: TreeId::ROOT,
@@ -322,6 +336,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         if old != new {
             let x = (index % WIDTH as usize) as f64;
             let y = (index / WIDTH as usize) as f64;
+
             assert!(
                 icons
                     .iter()
@@ -330,6 +345,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
             );
         }
     }
+
     // Corners lie outside the centered vector. Even each button's own chrome
     // retains its snapshot while the decorative content follows the live reader.
     const CHROME_INSET: f64 = 2.0;
@@ -338,11 +354,13 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         let offset = (((rect.y0 + CHROME_INSET) as usize * WIDTH as usize)
             + (rect.x0 + CHROME_INSET) as usize)
             * PIXEL_BYTES;
+
         assert_eq!(
             &captured[offset..offset + PIXEL_BYTES],
             &preview[offset..offset + PIXEL_BYTES]
         );
     }
+
     // The retained shell routes through scroll content, its right column, the
     // tabbed panel and finally the settings slot. Only that slot is rebuilt.
     const SETTINGS_PATH: &[usize] = &[0, 1, 1, 1];
@@ -356,10 +374,12 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
                 .and_then(|_| node.bounds().map(|bounds| (*id, bounds)))
         })
         .collect();
+
     assert!(
         !settings_bounds.is_empty(),
         "the real tree exposes its settings children"
     );
+
     // The first row's dropdown fills its cell, so the union reaches the table's
     // inset edges. Include the cell padding for stripes/border, and clip
     // at the retained footer rather than letting offscreen rows mask its pixels.
@@ -391,6 +411,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
     settings_area.y1 = settings_area.y1.min(footer_top);
     editor.theme_changed();
     let refreshed = paint(&mut editor, &fonts, Appearance::Dark);
+
     assert!(
         refreshed != preview,
         "rebuilt settings capture the latest appearance"
@@ -406,6 +427,7 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
         if old != new {
             let x = (index % WIDTH as usize) as f64;
             let y = (index / WIDTH as usize) as f64;
+
             assert!(
                 x >= settings_area.x0
                     && x < settings_area.x1
@@ -446,10 +468,12 @@ fn layout_view_keeps_cached_controls_while_only_owner_icons_follow_live_appearan
     assert!(paint(&mut editor, &fonts, Appearance::Dark) != captured);
     editor.theme_changed();
     assert_eq!(paint(&mut editor, &fonts, Appearance::Dark), captured);
+
     assert_eq!(
         paint(&mut independent, &fonts, Appearance::Light),
         independent_pixels
     );
+
     drop(app);
     assert_eq!(paint(&mut editor, &fonts, Appearance::Dark), captured);
 }

@@ -115,6 +115,7 @@ impl SplitsEditorWindow {
                         self.config.read(Config::current_splits_path),
                         self.language.get(),
                     );
+
                     self.comparisons
                         .comparison_import_update(result, self.language.get())
                 }
@@ -315,6 +316,7 @@ impl SplitsEditorWindow {
             self.language.get(),
             clean_up,
         );
+
         self.rebuild_root();
     }
 
@@ -508,6 +510,7 @@ impl SplitsEditorWindow {
                     self.auto_splitter.auto_splitter_path_edit_deadline = None;
                     self.auto_splitter_edit()
                         .refresh_auto_splitter_settings_panel();
+
                     return Update::redraw_with(
                         SplitsEditorWindowCommand::ApplyAutoSplitterSelection {
                             auto_splitter_path: self
@@ -698,6 +701,7 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
             let lang = self.language.get();
             self.auto_splitter_edit().refresh_catalog(lang)
         };
+
         // The app invokes this hook for language changes as well. Rebuilding
         // widgets alone leaves strings cached in shared handles in the old
         // language. Refresh only their chrome, preserving edits and selection.
@@ -825,6 +829,7 @@ impl WindowWidget for SplitsEditorWindow {
             let auto_splitter_path_command = self
                 .auto_splitter_edit()
                 .auto_splitter_path_edit_command(now);
+
             return Update {
                 needs_redraw: update.needs_redraw
                     || self

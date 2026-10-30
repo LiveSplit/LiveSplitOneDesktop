@@ -170,6 +170,7 @@ pub fn layout_background_percentage(
             LayoutBackgroundPercentageField::Blur => 0.0,
         },
     };
+
     ((value * 100.0).round() as u64).to_string()
 }
 

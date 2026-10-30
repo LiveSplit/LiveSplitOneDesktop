@@ -23,14 +23,17 @@ fn file_filter_descriptions_use_the_requested_language() {
         auto_splitter_name_filter_description("*.abcxyz *.defxyz", Lang::German),
         "ABCXYZ, DEFXYZ-Dateien"
     );
+
     assert_eq!(
         auto_splitter_mime_description("audio", "*", Lang::German),
         "Audiodateien"
     );
+
     assert_eq!(
         auto_splitter_mime_description("image", "png", Lang::Japanese),
         "画像 (image/png)"
     );
+
     assert_eq!(
         auto_splitter_mime_description("application", "json", Lang::French),
         "Fichiers (application/json)"
@@ -63,6 +66,7 @@ fn untouched_toggle_default_stays_implicit() {
         )
         .is_none()
     );
+
     assert!(settings_map.is_empty());
 }
 
@@ -102,10 +106,12 @@ fn toggle_changed_away_and_back_persists_explicit_default() {
 #[test]
 fn reset_removes_all_explicit_values_including_explicit_defaults() {
     let mut settings_map = AutoSplitterSettingsMap::new();
+
     settings_map.insert(
         "start_automatically".into(),
         AutoSplitterSettingValue::Bool(false),
     );
+
     settings_map.insert(
         "route".into(),
         AutoSplitterSettingValue::String("standard".into()),

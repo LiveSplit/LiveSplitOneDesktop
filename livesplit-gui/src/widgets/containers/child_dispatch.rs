@@ -59,6 +59,7 @@ impl ChildEventRouter {
                     self.modifiers.contains(ModifiersState::SHIFT),
                 )
             }
+
             Event::Edit {
                 command: EditCommand::NextField { backwards },
                 ..
@@ -83,6 +84,7 @@ impl ChildEventRouter {
                         })
                     }))
                 };
+
                 let focus = if matches!(event, Event::WindowFocused(_)) {
                     // Broadcast activation so unfocused text fields also know
                     // whether to paint an active ring when later focused.
@@ -238,6 +240,7 @@ pub(crate) fn dispatch_mouse_input_to_children<Message>(
             .iter_mut()
             .map(|child| child.handle_event(event.clone())),
     );
+
     update.needs_redraw |= cleared_focus;
     update
 }
@@ -261,6 +264,7 @@ pub(crate) fn clear_focus_in_children<Message>(children: &mut [Box<dyn Widget<Me
             changed |= child.clear_focus();
         }
     }
+
     changed
 }
 
@@ -270,6 +274,7 @@ pub(crate) fn focus_first_in_children<Message>(children: &mut [Box<dyn Widget<Me
             return true;
         }
     }
+
     false
 }
 
@@ -279,6 +284,7 @@ pub(crate) fn focus_last_in_children<Message>(children: &mut [Box<dyn Widget<Mes
             return true;
         }
     }
+
     false
 }
 

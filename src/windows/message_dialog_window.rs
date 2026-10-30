@@ -129,6 +129,7 @@ impl MessageDialogWindow {
                     appearance.dialog_button_style(),
                 ))
             });
+
         let root = DialogScaffold::new(
             Column::new().push(
                 Flexible::new(message_dialog_body(
@@ -146,6 +147,7 @@ impl MessageDialogWindow {
             appearance.dialog_scroll_style(),
             appearance.dialog_footer_style(),
         );
+
         Self::with_content(
             key,
             owner,
@@ -295,7 +297,9 @@ mod tests {
             dialog_shell::DialogContent, message_dialog_window::*,
         },
     };
+
     use livesplit_core::Lang;
+
     use livesplit_gui::{
         FontContext,
         accesskit::{Action, ActionRequest, Role, TreeId},
@@ -385,6 +389,7 @@ mod tests {
                         .filter(|(_, node)| node.role() == Role::Button)
                         .collect();
                     assert_eq!(buttons.len(), LABELS.len());
+
                     assert_eq!(
                         buttons
                             .iter()
@@ -392,6 +397,7 @@ mod tests {
                             .collect::<Vec<_>>(),
                         expected.map(|index| LABELS[index].resolve(lang))
                     );
+
                     assert_eq!(
                         tree.focus,
                         buttons[expected.iter().position(|index| *index == initial).unwrap()].0
@@ -400,9 +406,11 @@ mod tests {
                     for (position, (id, node)) in buttons.iter().enumerate() {
                         let bounds = node.bounds().unwrap();
                         assert!(bounds.x0 >= 0.0 && bounds.x1 <= GEOMETRY.initial.width);
+
                         if position > 0 {
                             assert!(buttons[position - 1].1.bounds().unwrap().x1 < bounds.x0);
                         }
+
                         let command = dialog
                             .handle_accessibility_action(
                                 &paths[id],
@@ -422,6 +430,7 @@ mod tests {
                         response_index(dialog.content().default_command(key).unwrap()),
                         1
                     );
+
                     assert_eq!(
                         response_index(dialog.content().cancel_command(key).unwrap()),
                         2

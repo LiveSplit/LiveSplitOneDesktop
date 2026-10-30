@@ -46,6 +46,7 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
     for &lang in SUPPORTED_LANGUAGES {
         let path = PathBuf::from("fixture.config.yml");
         let mut commands = None;
+
         let mut app = LiveSplitOne::new(
             bootstrap(lang, Some(path.clone())),
             PreparationGate::new(),
@@ -55,6 +56,7 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
                 Err(Error::AlreadyRegistered)
             },
         );
+
         assert!(app.has_window(MAIN_WINDOW_KEY));
         assert_eq!(app.windows().len(), 3);
         assert_eq!(app.dialogs.len(), 2);
@@ -71,12 +73,14 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
             .accessibility_tree("fixture", &fonts, 500.0, 360.0)
             .unwrap()
             .into_parts();
+
         let description = format!(
             "{}\n\n{}\n\n{}",
             resolve(Label::LoadSettingsFailedDescription, lang),
             resolve(Label::SettingsRecoveryRequired, lang),
             path.display(),
         );
+
         assert!(
             tree.nodes
                 .iter()
@@ -101,6 +105,7 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
 
     for &lang in SUPPORTED_LANGUAGES {
         let mut commands = None;
+
         let mut app = LiveSplitOne::new(
             bootstrap(lang, None),
             PreparationGate::new(),
@@ -121,19 +126,23 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         assert_eq!(app.window_owner[&warning], MAIN_WINDOW_KEY);
         assert!(app.hotkey_blocker.is_blocked());
         let dialog = app.dialogs.get_mut(&warning).unwrap();
+
         assert_eq!(
             dialog.definition(None).attributes.title,
             resolve(Label::HotkeysUnavailableTitle, lang),
         );
+
         let (tree, _) = dialog
             .accessibility_tree("fixture", &fonts, 420.0, 240.0)
             .unwrap()
             .into_parts();
+
         let description = format!(
             "{}\n\n{}",
             resolve(Label::HotkeysUnavailableDescription, lang),
             Error::AlreadyRegistered,
         );
+
         assert!(
             tree.nodes
                 .iter()
@@ -146,16 +155,19 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         let main = app.main_window.as_mut().unwrap();
         main.set_focus_state(false);
         main.set_focus_state(true);
+
         let hotkey = Hotkey {
             key_code: KeyCode::Numpad1,
             modifiers: Modifiers::CONTROL | Modifiers::SHIFT,
         };
+
         assert_eq!(
             main.hotkey_display_resolver()
                 .resolve(hotkey, lang)
                 .to_string(),
             Binding::new(hotkey, lang).to_string(),
         );
+
         let commands = commands.unwrap();
         drop(commands.split_or_start());
         assert_eq!(commands.get_timer().current_phase(), TimerPhase::Running);
@@ -165,6 +177,7 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
 #[test]
 fn missing_permission_keeps_startup_running_with_fully_localized_guidance() {
     let fonts = FontContext::new(FontMgr::new());
+
     for &lang in SUPPORTED_LANGUAGES {
         for (permission, label) in [
             (
@@ -182,6 +195,7 @@ fn missing_permission_keeps_startup_running_with_fully_localized_guidance() {
                 PopupCommandQueue::new().producer(),
                 |_, _| Err(Error::PermissionRequired(permission)),
             );
+
             assert!(app.main_window.is_some());
             assert_eq!(app.dialogs.len(), 1);
             let (&key, dialog) = app.dialogs.iter_mut().next().unwrap();
@@ -189,11 +203,13 @@ fn missing_permission_keeps_startup_running_with_fully_localized_guidance() {
                 .accessibility_tree("fixture", &fonts, 520.0, 400.0)
                 .unwrap()
                 .into_parts();
+
             assert!(
                 tree.nodes
                     .iter()
                     .any(|(_, node)| node.label() == Some(resolve(label, lang)))
             );
+
             assert!(!tree.nodes.iter().any(|(_, node)| node.label()
                 == Some(Error::PermissionRequired(permission).to_string().as_str())));
             app.close_window(key);

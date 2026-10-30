@@ -272,6 +272,7 @@ mod tests {
             layout_editor_window::{menu::*, tests},
         },
     };
+
     use livesplit_core::layout::ComponentSettings;
     use livesplit_gui::{FontContext, PopupResult, PopupValue, skia_safe::FontMgr};
 
@@ -307,6 +308,7 @@ mod tests {
                         {
                             Some(entries)
                         }
+
                         _ => None,
                     })
                     .expect("the structure section exists");
@@ -350,14 +352,17 @@ mod tests {
                 editor.add_component_menu_source.clone(),
                 PopupValue::Menu(id),
             );
+
             assert!(WindowWidget::popup_result(&mut editor, &result).needs_redraw);
             let actual = editor.editor_state();
             assert_eq!(actual.components.len(), before.components.len() + 1);
             assert_eq!(actual.selected_component, before.selected_component + 1);
+
             assert_eq!(
                 editor.active_settings_tab.index(),
                 SettingsTab::Component.index()
             );
+
             let expected_component = component::Splits::new(lang);
             let expected = expected_component.settings();
             let settings = editor.shared_layout.settings();

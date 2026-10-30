@@ -128,6 +128,7 @@ impl<Message> Widget<Message> for Column<Message> {
             if index + 1 != child_count {
                 height += self.spacing;
             }
+
             max_width = max_width.max(measure.width);
         }
 

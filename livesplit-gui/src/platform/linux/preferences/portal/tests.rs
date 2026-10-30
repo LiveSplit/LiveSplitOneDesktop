@@ -58,11 +58,13 @@ fn private_bus_preferences_follow_changes_provider_replacement_and_drop() {
         theme::{Contrast, Motion},
         wake::WakeHandle,
     };
+
     use std::{collections::HashMap, env, sync::Mutex};
     use zbus::{Connection, zvariant::OwnedValue};
 
     const TEST_TIMEOUT: Duration = Duration::from_secs(5);
     const CLOSED_OBSERVATION: Duration = Duration::from_millis(100);
+
     assert_eq!(
         env::var("LSO_PRIVATE_DBUS_TEST").as_deref(),
         Ok("1"),
@@ -94,12 +96,14 @@ fn private_bus_preferences_follow_changes_provider_replacement_and_drop() {
     runtime.block_on(async {
         let control = Connection::session().await.unwrap();
         let bus = DBusProxy::new(&control).await.unwrap();
+
         assert!(
             !bus.name_has_owner(SERVICE.try_into().unwrap())
                 .await
                 .unwrap(),
             "a private bus has no real desktop portal"
         );
+
         let initial = Arc::new(Mutex::new((1, 1)));
         let provider = connection::Builder::session()
             .unwrap()
@@ -121,10 +125,12 @@ fn private_bus_preferences_follow_changes_provider_replacement_and_drop() {
             .await
             .unwrap()
             .unwrap();
+
         assert_eq!(
             changes.visual(),
             (Some(Motion::Reduced), Some(Contrast::Increased))
         );
+
         assert!(changes.take_changed());
 
         *initial.lock().unwrap() = (0, 0);
@@ -143,10 +149,12 @@ fn private_bus_preferences_follow_changes_provider_replacement_and_drop() {
             .await
             .unwrap()
             .unwrap();
+
         assert_eq!(
             changes.visual(),
             (Some(Motion::Full), Some(Contrast::Standard))
         );
+
         assert!(changes.take_changed());
 
         provider.release_name(SERVICE).await.unwrap();
@@ -163,14 +171,18 @@ fn private_bus_preferences_follow_changes_provider_replacement_and_drop() {
             .await
             .unwrap()
             .unwrap();
+
         assert_eq!(
             changes.visual(),
             (Some(Motion::Reduced), Some(Contrast::Increased))
         );
+
         assert!(changes.take_changed());
         let cache = changes.cache.clone();
         drop(changes);
+
         while received.try_recv().is_ok() {}
+
         replacement
             .emit_signal(
                 None::<&str>,
@@ -181,11 +193,13 @@ fn private_bus_preferences_follow_changes_provider_replacement_and_drop() {
             )
             .await
             .unwrap();
+
         assert!(
             tokio::time::timeout(CLOSED_OBSERVATION, received.recv())
                 .await
                 .is_err()
         );
+
         assert_eq!(cache.visual(), (None, None));
         assert!(!cache.take_changed());
     });

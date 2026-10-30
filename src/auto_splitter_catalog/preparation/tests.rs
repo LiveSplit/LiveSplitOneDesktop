@@ -128,6 +128,7 @@ fn independent_gates_do_not_share_a_process_global_limit() {
         let first_gate = PreparationGate::new();
         let (first, release) = blocked_job(first_gate.clone()).await;
         let independent = PreparationGate::new();
+
         assert_eq!(
             time::timeout(FIXTURE_TIMEOUT, independent.run(|| "independent"))
                 .await
@@ -135,6 +136,7 @@ fn independent_gates_do_not_share_a_process_global_limit() {
                 .unwrap(),
             "independent"
         );
+
         assert!(matches!(
             first_gate.0.try_acquire(),
             Err(TryAcquireError::NoPermits)
@@ -154,11 +156,13 @@ fn work_errors_and_panics_release_admission() {
             .run::<()>(|| panic!("fixture work panics"))
             .await
             .unwrap_err();
+
         assert!(
             error
                 .downcast_ref::<JoinError>()
                 .is_some_and(JoinError::is_panic)
         );
+
         assert_eq!(gate.run(|| "recovered").await.unwrap(), "recovered");
     });
 }

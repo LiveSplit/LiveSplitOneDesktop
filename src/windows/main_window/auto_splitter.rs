@@ -38,6 +38,7 @@ impl MainWindow {
                 "Cannot notify auto splitter unload before adoption: {error}"
             ));
         }
+
         self.auto_splitting_runtime = prepared.activate();
         self.auto_splitter_path = self.auto_splitting_runtime.loaded_path();
         self.auto_splitting_runtime.clone()
@@ -118,6 +119,7 @@ impl MainWindow {
                     .filter(|path| !path.is_empty())
                     .map(PathBuf::from)
             });
+
         // Closing an editor can cancel startup activation or finish a preview
         // for an edited game. The accepted run, not a global registry, determines
         // what to restore. Ordinary closes must not redownload an active module.
@@ -128,11 +130,13 @@ impl MainWindow {
 
     pub fn load_run_auto_splitter_state(&mut self) {
         self.auto_splitter_load = None;
+
         if let Err(error) = self.auto_splitting_runtime.unload() {
             diagnostics::report(format_args!(
                 "Cannot notify auto splitter unload before loading run: {error}"
             ));
         }
+
         self.auto_splitter_path = None;
         let Some(executor) = &self.background else {
             return;
@@ -268,6 +272,7 @@ mod tests {
                 let (title, description) =
                     load_error_dialog(catalog_error_text(&error, reader.get()), reader.get());
                 assert_eq!(title, resolve(Label::AutoSplitterFailedTitle, lang));
+
                 assert_eq!(
                     description,
                     format!(
@@ -276,6 +281,7 @@ mod tests {
                         resolve(label, lang)
                     )
                 );
+
                 assert_eq!(error.to_string(), diagnostic);
             }
         }
@@ -287,10 +293,12 @@ mod tests {
             language.set(lang);
             let (_, description) =
                 load_error_dialog(catalog_error_text(&error, reader.get()), reader.get());
+
             let prefix = format!(
                 "{}\n\n",
                 resolve(Label::LoadConfiguredAutoSplitterFailed, lang)
             );
+
             assert_eq!(description.strip_prefix(&prefix), Some(external));
             assert_eq!(load_error_dialog(external, reader.get()).1, description);
         }

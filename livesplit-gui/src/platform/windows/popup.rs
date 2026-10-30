@@ -60,6 +60,7 @@ pub(crate) fn apply_platform_popup_attributes(
     if let Some(native_owner) = native_owner {
         platform_attributes = platform_attributes.with_owner_window(native_owner.as_raw() as _);
     }
+
     platform_attributes = platform_attributes.with_undecorated_shadow(false);
     attributes.with_platform_attributes(Box::new(platform_attributes))
 }
@@ -95,6 +96,7 @@ pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32) {
         );
 
         let transitions_disabled: i32 = 1;
+
         // DWM animation preference is cosmetic; unavailable DWM must not block popups.
         let _ = DwmSetWindowAttribute(
             handle.as_raw() as _,

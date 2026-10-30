@@ -239,6 +239,7 @@ impl ColorPickerPopup {
 
     fn apply_text_input_state(&mut self) -> PopupUpdate {
         let color = self.current_color();
+
         let parsed = match self.inputs.edited_color(color) {
             ColorInputEdit::Unfocused => {
                 return PopupUpdate::from(self.sync_inputs_from_color(false));
@@ -246,6 +247,7 @@ impl ColorPickerPopup {
             ColorInputEdit::Invalid => None,
             ColorInputEdit::Color(color) => Some(color),
         };
+
         // Publish before synchronizing other drafts, just as for pointer edits.
         // The form owns validation but never publishes through a hidden handle.
         let redraw_owner = parsed.is_some_and(|color| self.set_color(color));
@@ -305,10 +307,12 @@ impl ColorPickerPopup {
         let hovered_swatch = self
             .geometry()
             .hit_swatch(width, height, self.cursor_position);
+
         let hovered_mode_button = rect_contains(
             self.geometry().mode_button_rect(width, height),
             self.cursor_position,
         );
+
         let changed = hovered_input != self.hovered_input
             || hovered_swatch != self.hovered_swatch
             || hovered_mode_button != self.hovered_mode_button;
@@ -375,6 +379,7 @@ impl ColorPickerPopup {
             ));
             return PopupUpdate::none();
         }
+
         // Preserve selection only when a child can actually take focus. Queue
         // publication invokes no callbacks, so this still precedes native focus.
         self.preserve_selection_on_next_blur = true;
@@ -516,6 +521,7 @@ impl ColorPickerPopup {
                 self.request.logical_width as f32,
                 self.popup_height() as f32,
             );
+
             let Some(mut request) =
                 self.context_menu_popup_request(state, Point::new(rect.left, rect.bottom))
             else {

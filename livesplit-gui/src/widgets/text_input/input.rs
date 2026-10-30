@@ -154,6 +154,7 @@ impl<T: TextInputChrome> TextInput<T> {
                             ..
                         }
                     );
+
                     let before = if page {
                         self.model
                             .with_field_mut(|field| self.layouts.first()?.caret_rect(&field.input))
@@ -176,6 +177,7 @@ impl<T: TextInputChrome> TextInput<T> {
                                 } else {
                                     0.0
                                 };
+
                             Some(ScrollRequest::ByAndReveal { delta, rect })
                         });
                     }

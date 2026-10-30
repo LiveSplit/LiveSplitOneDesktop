@@ -22,6 +22,7 @@ fn unchanged_metadata_choices_update_handles_without_replacing_widgets() {
     let info = info();
     let editor = editor();
     let mut fields = Fields::default();
+
     let sync = |fields: &mut Fields, category| {
         fields.sync(
             Some(&info),

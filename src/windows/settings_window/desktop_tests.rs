@@ -25,6 +25,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
             window::WindowId,
         },
     };
+
     use std::{cell::Cell, rc::Rc};
     struct Probe {
         complete: Rc<Cell<bool>>,
@@ -34,6 +35,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
             let native = event_loop
                 .create_window(WindowAttributes::default().with_visible(false))
                 .unwrap();
+
             let mut settings = SettingsWindow::new(
                 HotkeyConfig::default(),
                 SettingsWindowLanguageInputs {
@@ -50,6 +52,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
                 None,
                 &PopupCommandQueue::new().producer(),
             );
+
             let fonts = FontContext::new(FontMgr::new());
             let mut recorder = PictureRecorder::new();
             let canvas = recorder.begin_recording(Rect::from_xywh(0.0, 0.0, 520.0, 540.0), false);
@@ -66,6 +69,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
                     },
                 )
                 .unwrap();
+
             // Moving through an unchanged portion of the scroll panel must not
             // repaint every hotkey button. The initial entry may change hover.
             for i in 0..101 {
@@ -88,6 +92,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
                     .needs_redraw,
                 "actual scrolling must still request a frame"
             );
+
             self.complete.set(true);
             event_loop.exit();
         }

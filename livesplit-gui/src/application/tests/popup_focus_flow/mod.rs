@@ -92,6 +92,7 @@ impl Harness {
         let outcome = include_cleanup(outcome, self.runner.sync_popup(event_loop));
         self.runner.app.close_owner();
         self.runner.about_to_wait(event_loop);
+
         let outcome = include_cleanup(
             outcome,
             require(
@@ -101,6 +102,7 @@ impl Harness {
                 "normal fixture cleanup left runner windows, popups or pending closes",
             ),
         );
+
         // Any unrelated external window is released after runner cleanup. Weak
         // observations never keep removed popup windows or their parents alive.
         self.phase = Phase::Complete;
@@ -117,8 +119,10 @@ impl Harness {
                         .into(),
                 ),
             );
+
             return true;
         }
+
         false
     }
 
@@ -190,6 +194,7 @@ impl Harness {
                     self.finish(event_loop, Ok(()));
                     return Ok(());
                 }
+
                 None
             }
             Phase::Initial => {
@@ -211,6 +216,7 @@ impl Harness {
             | Phase::External { deadline, .. } => *deadline,
             Phase::Initial | Phase::Complete => return Ok(()),
         };
+
         // Runner selects its normal scheduling first; bounded polling is confined
         // to this ignored observation fixture and never changes production cadence.
         event_loop.set_control_flow(ControlFlow::WaitUntil(
@@ -252,6 +258,7 @@ impl ApplicationHandler for Harness {
         if matches!(self.phase, Phase::Complete) {
             return;
         }
+
         // Bulk teardown has separate, unresolved native-parent lifetime constraints.
         // An interrupted desktop fixture fails through its normal-close cleanup.
         self.finish(
@@ -344,11 +351,13 @@ impl ApplicationHandler for Harness {
 #[ignore = "requires a Windows desktop; run exactly this case alone in its process"]
 fn windows_popup_opening_focus_and_owner_input() -> GuiResult<()> {
     let event_loop = EventLoop::builder().with_any_thread(true).build()?;
+
     let context = RenderContext::new(
         event_loop.owned_display_handle(),
         false,
         WakeHandle::new(event_loop.create_proxy()),
     );
+
     let popup_commands = PopupCommandQueue::new();
     let runner = Runner::new(
         context,

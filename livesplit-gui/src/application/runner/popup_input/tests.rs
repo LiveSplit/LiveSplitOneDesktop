@@ -87,6 +87,7 @@ fn owner_focused_lists_preserve_shift_tab_and_modifier_release() {
         }
 
         owner.handle_event(Event::KeyboardInput(&key(NamedKey::Tab)));
+
         assert_eq!(
             owner
                 .handle_event(Event::KeyboardInput(&key(NamedKey::Enter)))
@@ -188,6 +189,7 @@ fn selection_queries_owner_before_focus_and_only_selected_identity() {
         entry(Other, OtherOwner, true),
         entry(Tooltip, Owner, false),
     ];
+
     let selected = topmost_focusable_descendant(
         &entries,
         Owner,
@@ -204,7 +206,9 @@ fn selection_queries_owner_before_focus_and_only_selected_identity() {
             p.focusable
         },
     );
+
     assert_eq!(selected, Some(Root));
+
     assert_eq!(
         *trace.borrow(),
         [
@@ -241,6 +245,7 @@ impl Drop for Payload<'_> {
 fn missing_forward_target_skips_callbacks_and_releases_owned_payload() {
     let trace = Trace::default();
     let payload = Payload(&trace);
+
     let handled = forward(
         &mut &trace,
         None::<Id>,
@@ -250,6 +255,7 @@ fn missing_forward_target_skips_callbacks_and_releases_owned_payload() {
         },
         |_, _, _| panic!("a missing forwarding target must not invoke completion"),
     );
+
     assert!(!handled);
     assert_eq!(*trace.borrow(), [PayloadDropped]);
 }
@@ -280,6 +286,7 @@ fn update(flags: Flags) -> PopupUpdate {
 #[test]
 fn selected_no_effect_input_is_consumed_with_apply_only_completion() {
     let trace = Trace::default();
+
     let handled = forward(
         &mut &trace,
         Some(Root),
@@ -289,7 +296,9 @@ fn selected_no_effect_input_is_consumed_with_apply_only_completion() {
         },
         |trace, id, update| trace.borrow_mut().push(Applied(id, flags(update))),
     );
+
     assert!(handled);
+
     assert_eq!(
         *trace.borrow(),
         [At(Handle, Root), Applied(Root, NO_EFFECT)]
@@ -378,6 +387,7 @@ fn completion_preserves_flags_and_only_popup_redraw_triggers_caret_lookup() {
 
     for &(input, expected) in cases {
         let trace = Trace::default();
+
         let mut context = Context {
             trace: &trace,
             present: true,
@@ -391,12 +401,14 @@ fn completion_preserves_flags_and_only_popup_redraw_triggers_caret_lookup() {
 #[test]
 fn apply_removal_precedes_fresh_caret_lookup_and_later_synchronization() {
     let trace = Trace::default();
+
     let mut context = Context {
         trace: &trace,
         present: true,
     };
 
     let closing_redraw = (true, false, true, false);
+
     finish_input_update(
         &mut context,
         Root,
@@ -409,6 +421,7 @@ fn apply_removal_precedes_fresh_caret_lookup_and_later_synchronization() {
         sync_ime,
         sync_cursor,
     );
+
     assert_eq!(
         *trace.borrow(),
         [
@@ -423,6 +436,7 @@ fn apply_removal_precedes_fresh_caret_lookup_and_later_synchronization() {
 #[test]
 fn selected_dispatch_composes_forwarding_with_ordered_input_completion() {
     let trace = Trace::default();
+
     let mut context = Context {
         trace: &trace,
         present: true,
@@ -441,6 +455,7 @@ fn selected_dispatch_composes_forwarding_with_ordered_input_completion() {
         },
         finish,
     ));
+
     assert_eq!(
         *trace.borrow(),
         [

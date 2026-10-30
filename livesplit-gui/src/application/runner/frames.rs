@@ -61,6 +61,7 @@ impl<A: Application> Runner<A> {
         if !window.begin_redraw()? {
             return Ok(());
         }
+
         // Sample animation time only after DXGI has admitted the frame. A fixed
         // timer (or an update before the wait) would cap refresh rate or increase
         // the age of the input/animation state that reaches the display.
@@ -149,6 +150,7 @@ impl<A: Application> Runner<A> {
 
         if let Some(size) = window.window.request_surface_size(requested_size.into()) {
             window.resize_render_targets(size.width, size.height)?;
+
             content_dispatch::resized(
                 &mut self.app,
                 key,
@@ -158,6 +160,7 @@ impl<A: Application> Runner<A> {
                 ),
                 window.scale_factor,
             );
+
             window.request_redraw();
         }
 

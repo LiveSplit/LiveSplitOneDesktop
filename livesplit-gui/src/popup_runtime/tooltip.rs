@@ -97,6 +97,7 @@ impl TooltipPopup {
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+
         draw_popup_shadow(
             canvas,
             Rect::from_xywh(
@@ -130,6 +131,7 @@ impl TooltipPopup {
             (width - style.padding_x * 2.0).max(1.0),
             (height - style.padding_y * 2.0).max(1.0),
         );
+
         let paragraph = build_paragraph(
             fonts,
             &self.request.text,
@@ -138,6 +140,7 @@ impl TooltipPopup {
             style.text,
             text_rect.width(),
         );
+
         paragraph.paint(canvas, Point::new(text_rect.left, text_rect.top));
         Ok(())
     }

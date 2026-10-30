@@ -54,6 +54,7 @@ fn observe(
 #[test]
 fn direct_root_stops_before_querying_the_ordinary_owner_as_a_popup() {
     let trace = Trace::default();
+
     assert_eq!(
         observe(&trace, Root, &[(Root, Owner)], &[Owner]),
         Some(HierarchyRoot {
@@ -61,6 +62,7 @@ fn direct_root_stops_before_querying_the_ordinary_owner_as_a_popup() {
             owner_id: Owner,
         })
     );
+
     assert_eq!(*trace.borrow(), [OwnerOf(Root), Registered(Owner)]);
 }
 
@@ -69,6 +71,7 @@ fn nested_chain_returns_root_popup_and_owner_in_live_query_order() {
     let trace = Trace::default();
     // Storage order differs from ancestry, so traversal must use owner links.
     let entries = [(Root, Owner), (Grandchild, Child), (Child, Root)];
+
     assert_eq!(
         observe(&trace, Grandchild, &entries, &[Owner]),
         Some(HierarchyRoot {
@@ -76,6 +79,7 @@ fn nested_chain_returns_root_popup_and_owner_in_live_query_order() {
             owner_id: Owner,
         })
     );
+
     assert_eq!(
         *trace.borrow(),
         [
@@ -97,6 +101,7 @@ fn missing_start_or_ancestor_returns_no_partial_root_and_skips_extra_queries() {
     assert_eq!(*trace.borrow(), [OwnerOf(Missing)]);
     trace.borrow_mut().clear();
     assert_eq!(observe(&trace, Child, &entries, &[Owner]), None);
+
     assert_eq!(
         *trace.borrow(),
         [OwnerOf(Child), Registered(Missing), OwnerOf(Missing)]
@@ -106,6 +111,7 @@ fn missing_start_or_ancestor_returns_no_partial_root_and_skips_extra_queries() {
 #[test]
 fn independent_queries_observe_changed_links_and_window_registration() {
     let trace = Trace::default();
+
     assert_eq!(
         observe(&trace, Root, &[(Root, Owner)], &[Owner]),
         Some(HierarchyRoot {
@@ -113,10 +119,12 @@ fn independent_queries_observe_changed_links_and_window_registration() {
             owner_id: Owner,
         })
     );
+
     // A changed owner that is not registered is an orphan, even though the
     // previous query reached an ordinary window. Registration can change later.
     let changed = [(Root, OtherOwner)];
     assert_eq!(observe(&trace, Root, &changed, &[Owner]), None);
+
     assert_eq!(
         observe(&trace, Root, &changed, &[OtherOwner]),
         Some(HierarchyRoot {
@@ -124,6 +132,7 @@ fn independent_queries_observe_changed_links_and_window_registration() {
             owner_id: OtherOwner,
         })
     );
+
     assert_eq!(
         *trace.borrow(),
         [

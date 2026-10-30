@@ -59,6 +59,7 @@ pub fn build_setting_row<Message: Clone + 'static>(
     appearance: &SettingsPanelAppearance<'_>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let apply_message = messages.apply.clone();
+
     let row = SettingRow {
         popups: context.popups,
         index,
@@ -71,6 +72,7 @@ pub fn build_setting_row<Message: Clone + 'static>(
     match &field.value {
         Value::Bool(current) => {
             let handle = ToggleHandle::new(*current);
+
             let value = centered_setting_value_cell(
                 Toggle::<Message>::new_with_style(
                     "",
@@ -79,6 +81,7 @@ pub fn build_setting_row<Message: Clone + 'static>(
                 )
                 .with_message(apply_message),
             );
+
             (
                 row.widgets(value),
                 Some(SettingBinding::Bool { index, handle }),

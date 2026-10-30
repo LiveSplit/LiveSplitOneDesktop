@@ -58,11 +58,13 @@ fn x11_argb_and_xrgb_native_pixels() {
                     .into();
                 let mut presenter =
                     Presenter::new(&self.context, window, false, preserve_alpha).unwrap();
+
                 assert_eq!(
                     presenter.surface.uses_alpha(),
                     native_alpha,
                     "the test requires both native RGB and ARGB visuals"
                 );
+
                 presenter.resize(64, 32).unwrap();
                 self.cases.push(Case {
                     presenter,
@@ -113,11 +115,13 @@ fn x11_argb_and_xrgb_native_pixels() {
             let pixels = case.presenter.surface.fetch().unwrap();
             let row = 2 * size.width as usize;
             let samples = [pixels[row + 2], pixels[row + 10], pixels[row + 18]];
+
             assert_eq!(
                 samples, case.expected,
                 "native alpha contract: {:?}",
                 case.presenter.pixel_alpha
             );
+
             case.done = true;
 
             if self.cases.iter().all(|case| case.done) {
@@ -128,6 +132,7 @@ fn x11_argb_and_xrgb_native_pixels() {
 
         fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
             let now = Instant::now();
+
             assert!(
                 now - self.started < Duration::from_secs(10),
                 "X11 window mapping timed out"
@@ -149,6 +154,7 @@ fn x11_argb_and_xrgb_native_pixels() {
         .build()
         .unwrap();
     let complete = Rc::new(Cell::new(false));
+
     let probe = Probe {
         context: Context::new(event_loop.owned_display_handle()).unwrap(),
         cases: Vec::new(),

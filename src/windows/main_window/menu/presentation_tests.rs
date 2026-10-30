@@ -26,6 +26,7 @@ fn id(actions: &PopupMenuActionMap<Command>, target: Command) -> usize {
         if *action == target {
             return id;
         }
+
         id += 1;
     }
 
@@ -58,6 +59,7 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
 
     for selected in iter::once(None).chain(SUPPORTED_LANGUAGES.iter().copied().map(Some)) {
         let saved = selected.unwrap_or(Lang::German);
+
         let config: Config = match selected {
             Some(lang) => serde_yaml::from_str(&format!(
                 "general:\n  lang: {}\n",
@@ -72,6 +74,7 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
         } else {
             Lang::German
         });
+
         assert_ne!(
             localization::locale(preview.reader().get()),
             localization::locale(saved)
@@ -96,6 +99,7 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
             ),
         ] {
             let comparisons = ["fixture.β".to_owned(), "fixture.中".to_owned()];
+
             let state = State {
                 current_phase: phase,
                 current_split_index: index,
@@ -111,6 +115,7 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
                 &state,
                 MainWindow::configured_language(&config, &automatic),
             );
+
             assert!(
                 matches!(action(&entries, &actions, Command::Settings), PopupMenuEntry::Action {label, ..} if label == resolve(Label::Settings, saved))
             );
@@ -140,6 +145,7 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
                         .collect::<Vec<_>>(),
                     expected_enabled
                 );
+
                 assert_eq!(
                     buttons
                         .iter()
@@ -155,6 +161,7 @@ fn saved_menu_language_preserves_timer_controls_comparisons_and_dirty_indicators
                     ]
                     .map(Some)
                 );
+
                 assert_eq!(
                     buttons[2].tooltip,
                     Some(resolve(
@@ -231,6 +238,7 @@ fn assert_icon(actual: &IconDefinition, expected: &IconDefinition) {
         format!("{:?}", actual.view_box),
         format!("{:?}", expected.view_box)
     );
+
     assert_eq!(
         format!("{:?}", actual.elements),
         format!("{:?}", expected.elements)
@@ -294,10 +302,12 @@ fn assert_file_menu(
         assert_eq!(*actual_id, id);
         assert_eq!(actual_label, resolve(label, lang));
         assert_eq!(*enabled, index != 0 || edit_enabled);
+
         assert_eq!(
             *tooltip,
             (!*enabled).then(|| resolve(Label::EditWhileRunningError, lang))
         );
+
         assert_icon(icon, expected_icon);
     }
 }
@@ -353,16 +363,20 @@ fn rendered_sections_preserve_order_icons_tooltips_and_empty_comparisons_in_ever
             assert_eq!(comparison, &state.current_comparison);
             assert!(comparisons.is_empty());
             assert_icon(search_icon, &SEARCH_ICON);
+
             assert_eq!(
                 actions.get(*left_id),
                 Some(&Command::SetTimingMethod(TimingMethod::RealTime))
             );
+
             assert_eq!(
                 actions.get(*right_id),
                 Some(&Command::SetTimingMethod(TimingMethod::GameTime))
             );
+
             assert_eq!(left_label, resolve(Label::RealTime, lang));
             assert_eq!(right_label, resolve(Label::GameTime, lang));
+
             assert_file_menu(
                 splits,
                 lang,
@@ -379,6 +393,7 @@ fn rendered_sections_preserve_order_icons_tooltips_and_empty_comparisons_in_ever
                 phase == TimerPhase::NotRunning,
                 &LIST_ICON,
             );
+
             assert_file_menu(
                 layout,
                 lang,

@@ -53,6 +53,7 @@ impl<A: Application> Runner<A> {
             if !self.native_application.termination_pending() {
                 event_loop.exit();
             }
+
             return Ok(());
         }
 
@@ -107,6 +108,7 @@ impl<A: Application> Runner<A> {
             });
             let native_transparent = definition.attributes.transparent || preserve_alpha;
             let activate = activates_on_show(definition.attributes.active, definition.modal);
+
             let window_attributes = apply_platform_window_attributes(
                 definition
                     .attributes
@@ -117,9 +119,11 @@ impl<A: Application> Runner<A> {
                 native_owner,
                 definition.show_in_taskbar,
             );
+
             let window: Rc<dyn Window> = event_loop
                 .create_window(self.context.window_attributes(window_attributes))?
                 .into();
+
             let accessibility = AccessibilityWindowState {
                 adapter: AccessKitAdapter::with_combined_handler(
                     window.window_handle()?.as_raw(),
@@ -152,6 +156,7 @@ impl<A: Application> Runner<A> {
             )?;
 
             state.observe_editing(&self.native_application)?;
+
             if NativeApplication::supports_menu_bar() && state.window.has_focus() {
                 self.focused_window = Some(state.id());
             }
@@ -172,12 +177,15 @@ impl<A: Application> Runner<A> {
                 ),
                 state.scale_factor,
             );
+
             let hint = content_dispatch::ime_cursor_area(&self.app, definition.key)
                 .map_or(ImeHint::NONE, |area| area.hint);
+
             state.sync_ime_allowed(
                 content_dispatch::ime_allowed(&self.app, definition.key),
                 hint,
             );
+
             state.sync_cursor_icon(content_dispatch::cursor_icon(&self.app, definition.key));
 
             if let Some(owner) = definition.owner.and_then(|owner| self.windows.get(&owner)) {
@@ -212,6 +220,7 @@ impl<A: Application> Runner<A> {
 
         if reopen && let Some(key) = self.app.on_reopen() {
             let key = self.deepest_modal_blocker(key).unwrap_or(key);
+
             if let Some(window) = self.windows.get(&key) {
                 self.native_application.activate(window.window.as_ref());
             }
@@ -236,6 +245,7 @@ impl<A: Application> Runner<A> {
         let removed = self.windows.remove(&key, |window| {
             self.popups.close_owned(window.id());
         });
+
         window_removal::finish(
             self,
             removed,
@@ -497,6 +507,7 @@ impl<A: Application> Runner<A> {
                     .windows
                     .get(&key)
                     .map_or(1.0, |window| window.scale_factor);
+
                 content_dispatch::resized(
                     &mut self.app,
                     key,
@@ -506,6 +517,7 @@ impl<A: Application> Runner<A> {
                     ),
                     scale_factor,
                 );
+
                 self.sync_cursor_icon_for(key);
                 self.request_window_redraw(key);
             }

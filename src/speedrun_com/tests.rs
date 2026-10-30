@@ -135,13 +135,16 @@ fn name_drafts_restore_site_fields_without_restoring_custom_edits() {
     }
 
     let actual = editor.run().metadata();
+
     assert_eq!(
         actual.speedrun_com_variables,
         expected.speedrun_com_variables
     );
+
     assert_eq!(actual.platform_name(), expected.platform_name());
     assert_eq!(actual.region_name(), expected.region_name());
     assert_eq!(actual.uses_emulator(), expected.uses_emulator());
+
     assert_eq!(
         actual.custom_variable("Authored").unwrap().value,
         "updated independently"
@@ -176,10 +179,12 @@ fn returning_to_a_category_preserves_new_global_metadata_choices() {
 
     let metadata = editor.run().metadata();
     assert_eq!(metadata.region_name(), "Updated region");
+
     assert_eq!(
         metadata.speedrun_com_variables.get("Global").unwrap(),
         "Easy"
     );
+
     assert_eq!(
         metadata
             .speedrun_com_variables

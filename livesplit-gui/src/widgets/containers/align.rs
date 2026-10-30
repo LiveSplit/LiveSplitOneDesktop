@@ -133,6 +133,7 @@ impl<Message> Widget<Message> for Align<Message> {
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
         let child_measure = self.child.measure(fonts, rect.width())?;
+
         let child_width = match self.horizontal {
             HorizontalAlign::Stretch => rect.width(),
             _ => child_measure.width.min(rect.width()),

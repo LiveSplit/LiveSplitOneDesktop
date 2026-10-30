@@ -107,6 +107,7 @@ fn assert_same(actual: &mut Toggle<u8>, reference: &mut Toggle<u8>, fonts: &Font
         paint(actual, fonts) == paint(reference, fonts),
         "switch paint matches the fluent replacement path"
     );
+
     assert_eq!(actual.frame_request(), reference.frame_request());
     assert_eq!(actual.focused_rect(), reference.focused_rect());
     assert_eq!(actual.cursor_icon(), reference.cursor_icon());
@@ -150,10 +151,12 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
             let reference_measure = reference
                 .measure(&fonts, WIDTH as f32 - INSET * 2.0)
                 .expect("the replacement switch measures");
+
             assert_eq!(
                 (actual_measure.width, actual_measure.height),
                 (reference_measure.width, reference_measure.height)
             );
+
             let bounds = Rect::from_xywh(INSET, INSET, actual_measure.width, actual_measure.height);
             actual
                 .layout(&fonts, bounds)
@@ -171,6 +174,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
             }
 
             assert_same(&mut actual, &mut reference, &fonts);
+
             let key = KeyEvent {
                 physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
                 logical_key: Key::Named(NamedKey::Enter),
@@ -188,6 +192,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
                 assert!(update.needs_redraw && widget.frame_request().animation);
                 assert_eq!(widget.handle.get(), !initial);
             }
+
             // Advance past both starts without sleeping or requiring a Window
             // for a frame event. Identical targets then have deterministic paint.
             let settled = Instant::now() + TRANSITION;
@@ -202,6 +207,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
                     .find(|(_, node)| node.role() == Role::Switch)
                     .map(|(id, _)| id)
                     .expect("the laid-out switch exposes its accessible node");
+
                 let update = widget.handle_accessibility_action(
                     &[],
                     &ActionRequest {
@@ -211,6 +217,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
                         data: None,
                     },
                 );
+
                 assert_eq!(update.message, Some(MESSAGE));
                 assert_eq!(widget.handle.get(), initial);
             }
@@ -275,21 +282,25 @@ fn fluent_style_replacement_preserves_existing_focus_gesture_and_animation_state
     let cursor = widget.cursor_position;
     widget = widget.with_style(custom_style(Appearance::Light));
     assert_eq!(widget.visual_progress, progress);
+
     assert_eq!(
         widget
             .animation
             .map(|a| (a.started_at, a.from_progress, a.to_progress)),
         animation
     );
+
     assert_eq!(widget.cursor_position, cursor);
     assert_eq!(widget.focused_rect(), Some(bounds));
     assert!(widget.focused && widget.focus_visible && widget.hovered && widget.pressed);
     assert!(widget.handle.get());
     assert_eq!(widget.message, Some(MESSAGE));
+
     assert_eq!(
         widget.accessibility_label.as_deref(),
         Some("module.accessible")
     );
+
     assert_eq!(
         widget.style.colors.track_off,
         Appearance::Light.toggle_style().colors.track_off

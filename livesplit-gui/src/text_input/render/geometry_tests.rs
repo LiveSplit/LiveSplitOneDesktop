@@ -53,11 +53,13 @@ fn rasterize(
         .expect("the bounded text-input fixture surface allocates");
     let canvas = surface.canvas();
     canvas.clear(Color::TRANSPARENT);
+
     canvas.clip_rect(
         Rect::from_wh(SURFACE_SIZE.0 as f32, SURFACE_SIZE.1 as f32),
         None,
         true,
     );
+
     let save_count = canvas.save_count();
     let clip_bounds = canvas.local_clip_bounds();
     let layout = draw_text_input(canvas, fonts, input, style, props);
@@ -93,6 +95,7 @@ fn preferred_caret_width_paints_at_the_receiving_canvases_scale() {
                 let canvas = surface.canvas();
                 canvas.clear(Color::TRANSPARENT);
                 canvas.scale((scale, scale));
+
                 let layout = draw_text_input(
                     canvas,
                     &fonts,
@@ -105,6 +108,7 @@ fn preferred_caret_width_paints_at_the_receiving_canvases_scale() {
                         ..props()
                     },
                 );
+
                 assert_eq!(layout.ime_cursor_area().unwrap().size.0, width as f32);
                 frames.push(surface.peek_pixels().unwrap().bytes().unwrap().to_vec());
             }
@@ -145,6 +149,7 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
         decrement_enabled: true,
     });
     let (idle, _) = rasterize(&fonts, &mut input, &style, spinner);
+
     let (focused, _) = rasterize(
         &fonts,
         &mut input,
@@ -155,12 +160,14 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
             ..spinner
         },
     );
+
     // With a 12px font and 4px vertical padding, each control section is 26px:
     // a 20px button plus the 6px gap. Text keeps its separate 8px side padding.
     assert_eq!(
         idle.text_bounds(),
         Rect::from_xywh(44.25, 24.25, 132.0, 32.0)
     );
+
     assert_eq!(focused.text_bounds(), idle.text_bounds());
 
     for (position, direction) in [
@@ -195,6 +202,7 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
     };
 
     let (idle, _) = rasterize(&fonts, &mut input, &style, suggestion);
+
     let (focused, _) = rasterize(
         &fonts,
         &mut input,
@@ -205,10 +213,12 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
             ..suggestion
         },
     );
+
     assert_eq!(
         idle.text_bounds(),
         Rect::from_xywh(18.25, 24.25, 134.0, 32.0)
     );
+
     assert_eq!(focused.text_bounds(), idle.text_bounds());
 
     for (position, expected) in [
@@ -228,6 +238,7 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
     let mut input = TextInput::new("12".to_owned(), false);
     let mut style = style();
     style.single_line_text_align = TextInputSingleLineAlign::End;
+
     let props = TextInputProps {
         selection: SelectionAppearance::new(true, true),
         focused: true,
@@ -251,6 +262,7 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
 #[test]
 fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mapping() {
     let fonts = FontContext::new(FontMgr::new());
+
     for caret_width in [1.0, 8.0] {
         let mut style = style();
         style.caret_width = caret_width;
@@ -268,6 +280,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
 
                 let text = input.text().to_owned();
                 let selection = input.selection_range();
+
                 let props = TextInputProps {
                     selection: SelectionAppearance::new(true, true),
                     focused: true,
@@ -277,6 +290,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
 
                 let (hidden, hidden_pixels) = rasterize(&fonts, &mut input, &style, props);
                 let scroll = input.horizontal_scroll();
+
                 let (shown, shown_pixels) = rasterize(
                     &fonts,
                     &mut input,
@@ -286,6 +300,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
                         ..props
                     },
                 );
+
                 let hidden_area = hidden
                     .ime_cursor_area()
                     .expect("the input has an IME anchor");
@@ -310,6 +325,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
                 } else {
                     assert!(scroll > 0.0)
                 };
+
                 // Active clauses suppress the caret; a collapsed preedit cursor is
                 // always painted. Ordinary insertion points alone follow the blink.
                 assert_eq!(hidden_pixels == shown_pixels, composition.is_some());
@@ -340,6 +356,7 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
         for label in ["", "fixture.項目"] {
             for text in ["", "value"] {
                 let mut input = TextInput::new(text.to_owned(), false);
+
                 let props = TextInputProps {
                     label,
                     placeholder: "fixture.β",
@@ -351,6 +368,7 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
                 };
 
                 let (without, without_pixels) = rasterize(&fonts, &mut input, &style, props);
+
                 let (preview, preview_pixels) = rasterize(
                     &fonts,
                     &mut input,
@@ -360,6 +378,7 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
                         ..props
                     },
                 );
+
                 assert_eq!(without.text_bounds(), preview.text_bounds());
                 let before = without.ime_cursor_area().expect("the field has an anchor");
                 let after = preview.ime_cursor_area().expect("the field has an anchor");
@@ -385,10 +404,12 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
 
                 for x in 10..(10 + width as i32) {
                     let point = Point::new(x as f32, without.text_bounds().top + 5.0);
+
                     assert_eq!(
                         without.hit_test(&input, point).text_index,
                         preview.hit_test(&input, point).text_index
                     );
+
                     assert_eq!(
                         without.suggestion_button_hit_test(point),
                         preview.suggestion_button_hit_test(point)

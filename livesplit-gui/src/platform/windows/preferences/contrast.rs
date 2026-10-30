@@ -26,6 +26,7 @@ pub(crate) fn read() -> Option<Contrast> {
         cbSize: size_of::<HIGHCONTRASTW>() as u32,
         ..Default::default()
     };
+
     // SAFETY: the size matches live writable HIGHCONTRASTW storage. This GET
     // action retains no pointer. The returned scheme pointer is neither read nor
     // retained: only the flags and the independently queried colors are needed.
@@ -94,6 +95,7 @@ mod tests {
             decode(0, || panic!("ordinary themes need no forced palette")),
             Contrast::Standard
         );
+
         assert_eq!(color(0), Color::BLACK);
         assert_eq!(color(0x00563412), Color::from_rgb(0x12, 0x34, 0x56));
     }

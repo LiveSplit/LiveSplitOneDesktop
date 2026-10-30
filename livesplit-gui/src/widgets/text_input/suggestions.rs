@@ -38,23 +38,29 @@ fn completion_prefix_end(value: &str, lower_prefix: &str) -> Option<usize> {
     }
 
     let lower = value.to_lowercase();
+
     if lower == lower_prefix {
         return Some(value.len());
     }
+
     if !lower.starts_with(lower_prefix) {
         return None;
     }
 
     let mut normalized_length = 0;
+
     for (index, character) in value.char_indices() {
         normalized_length += character.to_lowercase().map(char::len_utf8).sum::<usize>();
+
         if normalized_length == lower_prefix.len() {
             return Some(index + character.len_utf8());
         }
+
         if normalized_length > lower_prefix.len() {
             return None;
         }
     }
+
     None
 }
 
@@ -139,11 +145,13 @@ where
                 else {
                     continue;
                 };
+
                 if prefix_end == suggestion.value.len() {
                     return None;
                 }
 
                 let length = suggestion.value.chars().count();
+
                 if best.as_ref().is_none_or(|(current, _, current_length)| {
                     (length, suggestion.value.as_str()) < (*current_length, current.value.as_str())
                 }) {
@@ -215,6 +223,7 @@ where
             }
 
             let mut suggestions = field.data.suggestions(&field.input).unwrap_or_default();
+
             if field.data.suggestion_order() == SuggestionOrder::Alphabetical {
                 // Prepare lowercased keys once per explicit popup open. Retain
                 // equal-key order, every choice and its original label/tooltip;
@@ -233,9 +242,11 @@ where
             // every choice. Ranking and this index exist only for an explicit
             // popup open, outside drawing and unchanged input frames.
             let mut fuzzy = FuzzyList::new();
+
             for suggestion in &suggestions {
                 fuzzy.push(&suggestion.value);
             }
+
             let ordered = fuzzy.search_similar(current, suggestions.len());
             let ranks = ordered
                 .iter()
@@ -282,6 +293,7 @@ where
         else {
             return false;
         };
+
         if !matches!(
             movement,
             Movement::Right
@@ -293,6 +305,7 @@ where
         ) {
             return false;
         }
+
         // This also excludes selection, IME composition, secrets and multiline
         // fields. In particular an End from the middle first navigates through
         // entered text; only another End can accept the remaining preview.
@@ -305,6 +318,7 @@ where
                 Movement::WordRight => next_word_boundary(&suggestion.value, start),
                 _ => suggestion.value.len(),
             };
+
             let Some(accepted) = suggestion.value.get(..end).filter(|_| end > start) else {
                 return false;
             };
@@ -315,10 +329,12 @@ where
             field.input.replace_text(accepted);
             true
         });
+
         if changed {
             self.sync_dismissed_inline_suggestion();
             self.close_suggestion_menu();
         }
+
         changed
     }
 
@@ -379,6 +395,7 @@ where
                     false
                 }
             };
+
             self.suggestion_popup_visible = opened;
             return opened;
         }
@@ -420,6 +437,7 @@ where
                 &self.popups,
             )
         };
+
         self.suggestion_popup_visible = opened;
         opened
     }
@@ -440,6 +458,7 @@ where
 
             self.suggestion_popup_visible = false;
         }
+
         changed
     }
 }
@@ -449,6 +468,7 @@ mod tests {
     //! Fuzzy ranking and semantic navigation without windows or a clipboard.
 
     use super::*;
+
     use crate::{
         FontContext, PopupCommandQueue,
         text_input::{
@@ -458,6 +478,7 @@ mod tests {
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
         widgets::{Event, TextInputHandle, Widget},
     };
+
     use skia_safe::{FontMgr, Rect};
 
     struct Chrome {
@@ -499,6 +520,7 @@ mod tests {
     #[test]
     fn fuzzy_menus_rank_exact_matches_first_for_games_and_categories() {
         let (mut input, handle) = widget("sm", &["Super Mario", "sm", "Any%", "Nothing"]);
+
         assert_eq!(
             input
                 .filtered_suggestions()
@@ -507,12 +529,14 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["sm", "Super Mario", "Any%", "Nothing"]
         );
+
         Widget::<()>::focus_first(&mut input);
         assert!(input.inline_suggestion_preview().is_none());
         handle.with_field_mut(|field| field.input.set_text_and_reset_history("ay".into()));
         assert_eq!(input.filtered_suggestions()[0].value, "Any%");
         assert!(input.inline_suggestion_preview().is_none());
         handle.with_field_mut(|field| field.input.set_text_and_reset_history("Su".into()));
+
         assert_eq!(
             input.inline_suggestion_preview().as_deref(),
             Some("per Mario")
@@ -529,7 +553,9 @@ mod tests {
                 "The Legend of Zelda",
             ],
         );
+
         assert!(input.inline_suggestion_preview().is_none());
+
         let (input, _) = widget(
             "The Legend of Zel",
             &[
@@ -538,6 +564,7 @@ mod tests {
                 "The Legend of Zelda",
             ],
         );
+
         assert_eq!(input.inline_suggestion_preview().as_deref(), Some("da"));
     }
 
@@ -567,6 +594,7 @@ mod tests {
         let choices = input.filtered_suggestions();
         assert_eq!(choices.len(), CATEGORIES.len());
         assert_eq!(choices[0].value, "Any%");
+
         for category in CATEGORIES {
             assert!(choices.iter().any(|choice| choice.value == *category));
         }
@@ -615,6 +643,7 @@ mod tests {
             &PopupCommandQueue::new().producer(),
             controller_without_clipboard(),
         );
+
         let fonts = FontContext::new(FontMgr::new());
         Widget::<()>::layout(&mut input, &fonts, Rect::from_xywh(0.0, 0.0, 600.0, 48.0)).unwrap();
         Widget::<()>::focus_first(&mut input);
@@ -702,6 +731,7 @@ mod tests {
                 movement: Movement::Down,
                 extend: false,
             };
+
             assert!(!input.handle_suggestion_command(command), "{excluded:?}");
             assert!(input.pending_suggestions.is_none());
         }
@@ -715,6 +745,7 @@ mod tests {
         };
 
         let (mut input, handle) = widget("the", &["The Legend of Zelda"]);
+
         let down = KeyEvent {
             physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
             logical_key: Key::Named(NamedKey::ArrowDown),
@@ -725,6 +756,7 @@ mod tests {
             state: ElementState::Pressed,
             repeat: false,
         };
+
         let update = Widget::<()>::handle_event(&mut input, Event::KeyboardInput(&down));
         assert!(update.needs_redraw);
         assert!(input.pending_suggestions.is_some());
@@ -870,6 +902,7 @@ mod tests {
             handle.with_field_mut(|field| field.input.display_caret()),
             Some(3)
         );
+
         navigate(&mut input, Movement::Right, true);
         assert_eq!(handle.text(), "the");
         navigate(&mut input, Movement::LineEnd, false);

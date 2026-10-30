@@ -175,10 +175,12 @@ fn scroll(widget: &mut dyn Widget<()>, target: ScrollTarget) -> bool {
         kill_buffer: &Default::default(),
         viewport: None,
     });
+
     assert!(
         update.scroll_request.is_none(),
         "the nearest viewport consumes the request"
     );
+
     assert!(update.message.is_none());
     update.needs_redraw
 }
@@ -190,6 +192,7 @@ fn scroll_commands_page_by_visible_content_and_clamp_without_extra_redraws() {
 
     for kind in KINDS {
         let placed = Rc::new(Cell::new(Rect::new_empty()));
+
         let mut widget = viewport(
             kind,
             Editor {
@@ -198,6 +201,7 @@ fn scroll_commands_page_by_visible_content_and_clamp_without_extra_redraws() {
                 focused: true,
             },
         );
+
         widget.layout(&fonts, bounds).unwrap();
         let initial = placed.get();
         let visible_bottom = bounds.bottom
@@ -243,6 +247,7 @@ fn nested_viewports_stop_scroll_requests_even_at_boundaries_or_without_overflow(
             for height in [SHORT_HEIGHT, CONTENT_HEIGHT] {
                 let body = Rc::new(Cell::new(Rect::new_empty()));
                 let nested = Rc::new(Cell::new(Rect::new_empty()));
+
                 let mut widget = viewport(
                     outer,
                     Nested {
@@ -257,13 +262,16 @@ fn nested_viewports_stop_scroll_requests_even_at_boundaries_or_without_overflow(
                         placed: nested.clone(),
                     },
                 );
+
                 widget.layout(&fonts, bounds).unwrap();
                 let initial_outer = nested.get();
                 let initial_body = body.get();
+
                 assert_eq!(
                     scroll(&mut *widget, ScrollTarget::DocumentEnd),
                     height == CONTENT_HEIGHT
                 );
+
                 widget.layout(&fonts, bounds).unwrap();
                 assert_eq!(nested.get(), initial_outer, "{outer:?} / {inner:?}");
                 assert_eq!(body.get().top < initial_body.top, height == CONTENT_HEIGHT);
@@ -289,6 +297,7 @@ fn caret_page_reveal_stays_in_the_nearest_nested_viewport() {
             for height in [SHORT_HEIGHT, CONTENT_HEIGHT] {
                 let body = Rc::new(Cell::new(Rect::new_empty()));
                 let nested = Rc::new(Cell::new(Rect::new_empty()));
+
                 let mut widget = viewport(
                     outer,
                     Nested {
@@ -303,6 +312,7 @@ fn caret_page_reveal_stays_in_the_nearest_nested_viewport() {
                         placed: nested.clone(),
                     },
                 );
+
                 widget.layout(&fonts, bounds).unwrap();
                 let initial_outer = nested.get();
                 let initial_body = body.get();
@@ -328,6 +338,7 @@ fn caret_page_reveal_stays_in_the_nearest_nested_viewport() {
 #[test]
 fn nested_edit_clips_intersect_and_a_fully_clipped_field_stays_clipped() {
     let buffer = Default::default();
+
     let event = Event::Edit {
         command: EditCommand::Move {
             movement: Movement::PageDown,
@@ -337,16 +348,19 @@ fn nested_edit_clips_intersect_and_a_fully_clipped_field_stays_clipped() {
         kill_buffer: &buffer,
         viewport: None,
     };
+
     let event = event
         .with_edit_viewport(Rect::from_xywh(10.0, 20.0, WIDTH, HEIGHT))
         .with_edit_viewport(Rect::from_xywh(20.0, 10.0, WIDTH, HEIGHT));
     let Event::Edit { viewport, .. } = event.clone() else {
         panic!("the event stays an edit")
     };
+
     assert_eq!(
         viewport,
         Some(Rect::new(20.0, 20.0, 10.0 + WIDTH, 10.0 + HEIGHT))
     );
+
     let event = event
         .with_edit_viewport(Rect::from_xywh(0.0, HEIGHT * 2.0, WIDTH, HEIGHT))
         .with_edit_viewport(Rect::from_wh(WIDTH, HEIGHT));

@@ -42,12 +42,14 @@ fn tooltip_close_uses_its_supplied_queue_and_clears_visibility_after_consumer_dr
 
     let commands = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
+
     let mut tooltip = Tooltip::new_with_style(
         Spacer::new(0.0),
         "fixture.tooltip",
         Appearance::Dark.tooltip_style(),
         &commands.producer(),
     );
+
     // Emulate a visible request without creating a native popup or owner window.
     tooltip.state.popup_visible = true;
     let update = Widget::<()>::handle_event(&mut tooltip, Event::CursorLeft);
@@ -121,13 +123,16 @@ fn assert_same(actual: &mut Tooltip<u8>, reference: &mut Tooltip<u8>, fonts: &Fo
         paint(actual, fonts) == paint(reference, fonts),
         "tooltip child paint matches the fluent replacement path"
     );
+
     assert_eq!(actual.state.popup_size, reference.state.popup_size);
     assert_eq!(actual.state.rect, reference.state.rect);
     assert_eq!(actual.state.text, reference.state.text);
+
     assert_eq!(
         actual.state.style.background,
         reference.state.style.background
     );
+
     assert_eq!(actual.state.style.border, reference.state.style.border);
     assert_eq!(actual.state.style.text, reference.state.style.text);
     assert_eq!(actual.state.style.offset_y, reference.state.style.offset_y);
@@ -151,6 +156,7 @@ fn assert_same(actual: &mut Tooltip<u8>, reference: &mut Tooltip<u8>, fonts: &Fo
 #[test]
 fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadlines() {
     let fonts = FontContext::new(FontMgr::new());
+
     let key = KeyEvent {
         physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
         logical_key: Key::Named(NamedKey::Enter),
@@ -170,6 +176,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 style(appearance),
                 &popup_runtime::PopupCommandQueue::new().producer(),
             );
+
             let mut reference = Tooltip::new_with_style(
                 child(appearance),
                 text,
@@ -183,6 +190,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
             let expected = reference
                 .measure(&fonts, WIDTH as f32)
                 .expect("the replacement tooltip measures");
+
             assert_eq!(
                 (measure.width, measure.height),
                 (expected.width, expected.height)
@@ -192,11 +200,13 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 widget
                     .layout(&fonts, bounds())
                     .expect("the tooltip child lays out");
+
                 assert!(
                     !widget.state.hovered
                         && !widget.state.popup_visible
                         && widget.state.hover_started_at.is_none()
                 );
+
                 assert_eq!(widget.frame_request(), FrameRequest::default());
             }
 
@@ -207,18 +217,22 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                 let update = widget.handle_event(Event::PointerPosition {
                     position: Point::new(10.0, 10.0),
                 });
+
                 assert!(
                     update.message.is_none()
                         && widget.state.hovered
                         && widget.state.hover_started_at.is_some()
                 );
+
                 // Align clocks after real pointer forwarding without sleeping or
                 // manufacturing a frame event that requires a native window.
                 widget.state.start_hover(now);
+
                 assert_eq!(
                     widget.frame_request(),
                     FrameRequest::deadline((!text.is_empty()).then_some(now + HOVER_DELAY))
                 );
+
                 assert!(widget.focus_first());
                 let update = widget.handle_event(Event::KeyboardInput(&key));
                 assert_eq!(update.message, Some(MESSAGE));
@@ -234,6 +248,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                     .find(|(_, node)| node.role() == Role::Switch)
                     .map(|(id, _)| id)
                     .expect("the tooltip forwards the child's accessible switch");
+
                 let update = widget.handle_accessibility_action(
                     &[],
                     &ActionRequest {
@@ -243,13 +258,16 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
                         data: None,
                     },
                 );
+
                 assert_eq!(update.message, Some(MESSAGE));
                 widget.handle_event(Event::CursorLeft);
+
                 assert!(
                     !widget.state.hovered
                         && !widget.state.popup_visible
                         && widget.state.hover_started_at.is_none()
                 );
+
                 assert_eq!(widget.frame_request(), FrameRequest::default());
             }
 
@@ -290,6 +308,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
         deadline: Some(now + LATE_CHILD_DELAY),
     }));
     let drops = Rc::new(Cell::new(0));
+
     let mut widget = Tooltip::new_with_style(
         ObservedChild {
             frame: frame.clone(),
@@ -299,6 +318,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
         style(Appearance::Dark),
         &popup_runtime::PopupCommandQueue::new().producer(),
     );
+
     widget
         .measure(&fonts, WIDTH as f32)
         .expect("the tooltip measures");
@@ -321,6 +341,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
     assert_eq!(widget.state.text, "module.help");
     assert!(widget.state.hovered && !widget.state.popup_visible);
     assert_eq!(widget.state.hover_started_at, Some(now));
+
     assert_eq!(
         widget.frame_request(),
         FrameRequest {
@@ -328,12 +349,14 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
             deadline: Some(now + SHORT_DELAY)
         }
     );
+
     frame.set(FrameRequest {
         animation: true,
         deadline: Some(now + CHILD_DELAY),
     });
     assert_eq!(widget.frame_request(), frame.get());
     widget = widget.with_delay(Duration::ZERO);
+
     assert_eq!(
         widget.frame_request(),
         FrameRequest {
@@ -341,6 +364,7 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
             deadline: Some(now)
         }
     );
+
     widget.state.set_text("");
     assert_eq!(widget.frame_request(), frame.get());
     widget.measure(&fonts, WIDTH as f32).unwrap();
@@ -363,6 +387,7 @@ impl From<ObservedText> for String {
             0,
             "the child remains owned during caller conversion"
         );
+
         text.conversions.set(text.conversions.get() + 1);
         "module.help".to_owned()
     }
@@ -373,6 +398,7 @@ fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
     for appearance in [Appearance::Dark, Appearance::Light] {
         let drops = Rc::new(Cell::new(0));
         let conversions = Rc::new(Cell::new(0));
+
         let child = ObservedChild {
             frame: Rc::new(Cell::new(FrameRequest::default())),
             drops: drops.clone(),
@@ -389,15 +415,18 @@ fn constructor_converts_text_once_and_retains_the_child_until_wrapper_drop() {
             style(appearance),
             &popup_runtime::PopupCommandQueue::new().producer(),
         );
+
         assert_eq!(conversions.get(), 1);
         assert_eq!(drops.get(), 0);
         assert_eq!(widget.state.text, "module.help");
         assert!(widget.state.rect.is_empty() && widget.state.popup_size == (0.0, 0.0));
+
         assert!(
             !widget.state.hovered
                 && !widget.state.popup_visible
                 && widget.state.hover_started_at.is_none()
         );
+
         assert_eq!(widget.frame_request(), FrameRequest::default());
         drop(widget);
         assert_eq!(drops.get(), 1);

@@ -107,18 +107,22 @@ fn pure_grid_scans_handle_empty_disabled_ragged_and_degenerate_column_counts() {
         })
         .collect();
     use RowDirection::{Next, Previous};
+
     assert_eq!(
         grid_navigation::vertical_neighbor(&buttons, 3, 2, Next),
         Some(7)
     );
+
     assert_eq!(
         grid_navigation::vertical_neighbor(&buttons, 3, 7, Previous),
         Some(0)
     );
+
     assert_eq!(
         grid_navigation::horizontal_neighbor(&buttons, 3, 0, Next),
         Some(2)
     );
+
     assert_eq!(
         grid_navigation::horizontal_neighbor(&buttons, 3, 2, Next),
         None
@@ -129,14 +133,17 @@ fn pure_grid_scans_handle_empty_disabled_ragged_and_degenerate_column_counts() {
             grid_navigation::horizontal_neighbor(&[], 0, 0, direction),
             None
         );
+
         assert_eq!(
             grid_navigation::vertical_neighbor(&[], 0, 0, direction),
             None
         );
+
         assert_eq!(
             grid_navigation::vertical_neighbor(&buttons, 3, usize::MAX, direction),
             None
         );
+
         assert_eq!(
             grid_navigation::vertical_neighbor(&buttons, usize::MAX, 0, direction),
             None
@@ -147,10 +154,12 @@ fn pure_grid_scans_handle_empty_disabled_ragged_and_degenerate_column_counts() {
         grid_navigation::vertical_neighbor(&buttons, 0, 0, Next),
         Some(2)
     );
+
     assert_eq!(
         grid_navigation::horizontal_neighbor(&buttons, 0, 0, Next),
         None
     );
+
     assert_eq!(
         grid_navigation::horizontal_neighbor(&buttons, usize::MAX, 0, Next),
         Some(2)
@@ -162,10 +171,12 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
     let queue = PopupCommandQueue::new();
     let mut menu = grid_menu(&queue, &[true, false, true], 3);
     menu.handle_keyboard_input(&key(NamedKey::Home));
+
     assert_eq!(
         menu.handle_keyboard_input(&key(NamedKey::Escape)).close,
         PopupClose::Subtree
     );
+
     let PopupMenuEntry::ButtonGrid { columns, buttons } = &menu.request.entries[0] else {
         panic!("the fixture starts with a grid");
     };
@@ -175,13 +186,16 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
         *columns,
         buttons,
     );
+
     menu.handle_cursor_moved(rects[1].center());
     assert_eq!(menu.keyboard_grid_button(0), None);
+
     assert!(
         !menu
             .handle_keyboard_input(&key(NamedKey::Enter))
             .should_close()
     );
+
     menu.handle_cursor_moved(rects[2].center());
     let press = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
     assert!(press.result.is_none() && !press.should_close());

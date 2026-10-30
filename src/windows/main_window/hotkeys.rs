@@ -54,6 +54,7 @@ fn with_suspended_hotkeys<T>(
         previous: blocker.is_blocked(),
         registration,
     };
+
     blocker.set_blocked(true);
     (suspension.registration)(true);
 
@@ -252,6 +253,7 @@ impl MainWindow {
         }
 
         let config = self.config.read(Config::hotkeys);
+
         // There is no working hook to reconfigure, so this path can only fail
         // initialization, already diagnosed by the ordinary retry policy.
         if let Err(error) = self.apply_hotkey_config_with(config, initialize) {
@@ -276,11 +278,14 @@ mod tests {
             MainWindow, MainWindowLanguageInputs, hotkeys::with_suspended_hotkeys,
         },
     };
+
     use livesplit_core::{
         HotkeyConfig, Lang, Layout, Timer,
         hotkey::{Error, Hotkey, KeyCode, Permission},
     };
+
     use livesplit_gui::PopupCommandQueue;
+
     use std::{
         cell::Cell,
         panic::{AssertUnwindSafe, catch_unwind},
@@ -302,6 +307,7 @@ mod tests {
             &PopupCommandQueue::new().producer(),
             |_, _| Err(Error::AlreadyRegistered),
         );
+
         assert!(startup_error.is_some());
         main
     }
@@ -317,10 +323,12 @@ mod tests {
         // unrelated preferences even when no native hook can be constructed.
         for key_code in [KeyCode::Numpad1, KeyCode::Numpad2] {
             let hotkey = Hotkey::from(key_code);
+
             let config = HotkeyConfig {
                 split: Some(hotkey),
                 ..HotkeyConfig::default()
             };
+
             let result = main.apply_hotkey_config_with(config, |_, received| {
                 attempts += 1;
                 assert_eq!(received.split, Some(hotkey));
@@ -341,14 +349,17 @@ mod tests {
     fn explicit_permission_requests_preserve_suspension_and_saved_bindings() {
         let mut main = main_without_hooks(SharedConfig::default());
         main.set_hotkeys_suspended(true);
+
         main.request_hotkey_access_with(
             || Err(Error::PermissionRequired(Permission::InputMonitoring)),
             |_, _| panic!("denied permission must not create a native hook"),
         );
+
         assert!(main.hotkey_system.is_none());
         assert!(main.hotkey_blocker.is_blocked());
         let saved = main.config.read(Config::hotkeys);
         let attempts = Cell::new(0);
+
         main.request_hotkey_access_with(
             || Ok(()),
             |_, config| {
@@ -357,6 +368,7 @@ mod tests {
                 Err(Error::AlreadyRegistered)
             },
         );
+
         assert_eq!(attempts.get(), 1);
         assert!(main.hotkey_system.is_none());
         assert!(main.hotkey_blocker.is_blocked());

@@ -209,6 +209,7 @@ impl SplitsEditorWindow {
         } else {
             self.speedrun_presentation.rules =
                 Some(RulesContent::Empty(self.speedrun_com.status()));
+
             let label = match self.speedrun_com.status() {
                 Status::Disabled | Status::ChooseGame => Label::ChooseSpeedrunGame,
                 Status::UnknownGame => Label::SpeedrunGameNotFound,

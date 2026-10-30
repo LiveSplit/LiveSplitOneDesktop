@@ -74,18 +74,21 @@ mod tests {
                 .collect::<Vec<_>>(),
             [0, 1, 2]
         );
+
         assert_eq!(
             macos::BUTTON_ORDER
                 .indices(3, 0, Some(2))
                 .collect::<Vec<_>>(),
             [1, 2, 0]
         );
+
         assert_eq!(
             macos::BUTTON_ORDER
                 .indices(3, 1, Some(2))
                 .collect::<Vec<_>>(),
             [0, 2, 1]
         );
+
         assert_eq!(
             macos::BUTTON_ORDER.indices(2, 0, None).collect::<Vec<_>>(),
             [1, 0]
@@ -101,6 +104,7 @@ mod tests {
             conventional::BUTTON_ORDER.pair("confirm", "cancel"),
             ["confirm", "cancel"]
         );
+
         assert_eq!(
             macos::BUTTON_ORDER.pair("confirm", "cancel"),
             ["cancel", "confirm"]

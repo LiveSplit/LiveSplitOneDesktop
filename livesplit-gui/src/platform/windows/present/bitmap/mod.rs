@@ -66,6 +66,7 @@ impl WindowBitmap {
         };
 
         let mut pixels = ptr::null_mut();
+
         let bitmap = unsafe {
             CreateDIBSection(
                 screen_dc,
@@ -76,6 +77,7 @@ impl WindowBitmap {
                 0,
             )
         };
+
         unsafe {
             ReleaseDC(ptr::null_mut(), screen_dc);
         }
@@ -119,6 +121,7 @@ impl WindowBitmap {
             if target.is_null() {
                 return Err(win32_error("GetDC for opaque bitmap"));
             }
+
             // SRCCOPY uses RGB and ignores the source alpha byte. Skia can leave
             // that byte intact, avoiding softbuffer's full-frame clearing pass.
             let copied = BitBlt(
@@ -132,6 +135,7 @@ impl WindowBitmap {
                 0,
                 SRCCOPY,
             );
+
             // GDI may batch the read from our DIB. Finish it before Skia can
             // overwrite the allocation for the next frame. This is memory
             // synchronization, not a display/VSync wait.
@@ -196,6 +200,7 @@ pub(crate) fn present_layered_window(
     };
 
     let source = POINT { x: 0, y: 0 };
+
     let blend = BLENDFUNCTION {
         BlendOp: AC_SRC_OVER as u8,
         BlendFlags: 0,
@@ -236,6 +241,7 @@ pub(crate) fn present_layered_window(
             ULW_ALPHA,
         )
     };
+
     unsafe {
         ReleaseDC(ptr::null_mut(), screen_dc);
     }

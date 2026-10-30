@@ -302,6 +302,7 @@ pub trait Widget<Message = ()> {
         if self.has_focus() {
             self.clear_focus();
         }
+
         false
     }
 
@@ -357,10 +358,12 @@ pub trait Widget<Message = ()> {
                     position,
                 }),
         );
+
         debug_assert!(
             update.message.is_none(),
             "pointer refresh must not emit actions"
         );
+
         self.draw(canvas, fonts, state.caret_visible)
     }
 

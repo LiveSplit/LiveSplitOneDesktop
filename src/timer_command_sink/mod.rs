@@ -178,6 +178,7 @@ impl PendingMainWindowCommandQueue {
                 true
             }
         };
+
         // Publish the target before checking the queue: a racing push either
         // appears in this check or sees the installed handle itself. Both paths
         // release the command lock before invoking a possibly reentrant effect.
@@ -249,6 +250,7 @@ impl PendingMainWindowCommandQueue {
                 Vec::new()
             }
         };
+
         commands.into_iter().filter_map(QueuedCommand::into_ready)
     }
 }
@@ -326,6 +328,7 @@ impl MainWindowCommandSink {
             Err(event::Error::Busy)
         } else {
             let mut timer = self.timer.write().unwrap();
+
             // A hotkey callback may already be waiting for the timer when its
             // registrations are disabled. Recheck that producer's gate after
             // waiting; the auto-splitter sink has no hotkey suspension gate.
@@ -338,6 +341,7 @@ impl MainWindowCommandSink {
             if let Ok(event) = result {
                 self.the_run.handle_event(event, &timer);
             }
+
             result
         };
 
@@ -397,6 +401,7 @@ impl CommandSink for MainWindowCommandSink {
                 Some(self.command_blocker.clone()),
             );
         }
+
         completion
     }
 
@@ -532,26 +537,32 @@ mod tests {
         run.push_segment(Segment::new("Test"));
         let timer = Timer::new(run).unwrap().into_shared();
         let dialogs = MainWindowCommandBlocker::default();
+
         let sink = MainWindowCommandSink::new(
             timer.clone(),
             PendingMainWindowCommandQueue::default(),
             dialogs.clone(),
         );
+
         let (candidate, activation) = sink.deferred();
         dialogs.set_blocked(true);
         dialogs.set_blocked(false);
         drop(candidate.start());
+
         assert_eq!(
             timer.read().unwrap().current_phase(),
             TimerPhase::NotRunning
         );
+
         activation.set_blocked(false);
         dialogs.set_blocked(true);
         drop(candidate.start());
+
         assert_eq!(
             timer.read().unwrap().current_phase(),
             TimerPhase::NotRunning
         );
+
         dialogs.set_blocked(false);
         drop(candidate.start());
         assert_eq!(timer.read().unwrap().current_phase(), TimerPhase::Running);

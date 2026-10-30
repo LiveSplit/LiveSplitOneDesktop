@@ -38,6 +38,7 @@ impl LayoutSession {
     fn open(&mut self) {
         if let Self::Closed(layout) = self {
             let committed_layout = layout.clone();
+
             let editor = Box::new(
                 LayoutEditor::new(layout.clone())
                     .expect("shared layout should always create a non-empty editor"),
@@ -80,10 +81,12 @@ impl LayoutSession {
             Self::Closed(_) => Self::Closed(layout),
             Self::Open { .. } => {
                 let committed_layout = layout.clone();
+
                 let editor = Box::new(
                     LayoutEditor::new(layout)
                         .expect("shared layout should always create a non-empty editor"),
                 );
+
                 Self::Open {
                     committed_layout,
                     editor,
@@ -100,6 +103,7 @@ impl LayoutSession {
         if let Self::Closed(layout) = self {
             return f(layout);
         }
+
         // Core exposes the edited layout only through close(). Temporarily
         // round-trip ownership for save/scroll operations, preserving selection
         // and the original cancel snapshot. This never runs on frame updates.
@@ -122,6 +126,7 @@ impl LayoutSession {
             committed_layout,
             editor,
         };
+
         result
     }
 
@@ -307,6 +312,7 @@ mod tests {
             Layout::default_layout(Lang::English),
             LogicalSize::new(300.0, 500.0),
         );
+
         let original_count = shared.settings().components.len();
         shared.open_editor();
         shared.try_with_editor_mut(|editor| {
@@ -323,6 +329,7 @@ mod tests {
         assert_eq!(shared.settings().components.len(), original_count + 1);
         shared.scroll_down();
         shared.scroll_up();
+
         assert_eq!(
             shared
                 .try_with_editor_mut(|editor| editor
@@ -331,6 +338,7 @@ mod tests {
                 .unwrap(),
             selected
         );
+
         shared.close_editor_and_discard();
         assert_eq!(shared.settings().components.len(), original_count);
     }

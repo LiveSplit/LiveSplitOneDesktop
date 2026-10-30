@@ -30,6 +30,7 @@ pub fn build_font_row<Message: Clone + 'static>(
     );
 
     let mut details = Column::new().spacing(8.0);
+
     // Keep this child order and nesting so shared construction does not
     // add focus stops or change the label/control widths of individual options.
     for (label, handle) in [

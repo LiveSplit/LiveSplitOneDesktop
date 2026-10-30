@@ -244,6 +244,7 @@ impl AutoSplitterEdit<'_> {
             self.refresh_catalog(self.state.language.get());
             return true;
         }
+
         false
     }
 
@@ -349,12 +350,14 @@ impl AutoSplitterEdit<'_> {
 
     pub fn cancel_auto_splitter_download(&mut self) {
         self.state.catalog.cancel();
+
         self.apply_live_auto_splitter_selection(
             self.state
                 .auto_splitter_settings
                 .active_runtime_path
                 .clone(),
         );
+
         self.refresh_catalog(self.state.language.get());
     }
 
@@ -421,6 +424,7 @@ impl AutoSplitterEdit<'_> {
             {
                 Ok(entry) => {
                     self.state.catalog.entry = entry;
+
                     // Refine the cheap directory check once discovery finishes.
                     // An active module with a different canonical path is local,
                     // even if the user picked a file from our cache directory.
@@ -462,11 +466,13 @@ impl AutoSplitterEdit<'_> {
                         self.state.catalog.status = Some(Label::AutoSplitterUsingCached);
                         self.state.catalog.error = Some(warning);
                     }
+
                     prepared = Some(module);
                 }
                 Err(error) => {
                     self.state.catalog.status = Some(Label::LoadSelectedAutoSplitterFailed);
                     self.state.catalog.error = Some(error);
+
                     self.apply_live_auto_splitter_selection(
                         self.state
                             .auto_splitter_settings
@@ -480,6 +486,7 @@ impl AutoSplitterEdit<'_> {
         if changed {
             self.refresh_catalog(self.state.language.get());
         }
+
         (changed, prepared)
     }
 
@@ -516,10 +523,12 @@ impl AutoSplitterEdit<'_> {
             .active_runtime_path
             .is_some();
         let content_appearance = self.state.appearance.get();
+
         let style = TextBlockStyle {
             wrap: true,
             ..content_appearance.muted_text_style()
         };
+
         // Keep the source selector anchored above source-specific content, so
         // toggling local mode or completing a lookup never moves the control.
         let mut content = Column::new().spacing(12.0).push(Toggle::new_with_style(
@@ -528,6 +537,7 @@ impl AutoSplitterEdit<'_> {
             content_appearance.toggle_style(),
         ));
         let local = self.state.catalog.local_override.get();
+
         // Discovery describes the managed module for the game, not an arbitrary
         // local file. Keep it available when switching back, but do not present
         // its metadata or lookup status as information about the local module.
@@ -548,6 +558,7 @@ impl AutoSplitterEdit<'_> {
         }
 
         let installing = self.state.catalog.install.is_some();
+
         let actions = CatalogActions {
             // Cancellation occupies the activation slot while loading instead
             // of briefly adding another row and moving the sidebar controls.
@@ -575,6 +586,7 @@ impl AutoSplitterEdit<'_> {
                     .as_ref()
                     .is_some_and(|entry| entry.website.is_some()),
         };
+
         // Async discovery can change the available actions while another tab is
         // selected. A shared slot keeps the sidebar current without rebuilding
         // the editor shell. Reuse unchanged actions to preserve keyboard focus
@@ -599,6 +611,7 @@ impl AutoSplitterEdit<'_> {
                     appearance,
                 ));
             }
+
             // Even a local, inactive splitter has the same sidebar width as
             // the other tabs; an empty action list must not shift the content.
             if actions.primary.is_none() && !actions.website {
@@ -676,8 +689,10 @@ impl AutoSplitterEdit<'_> {
                             .shrink(0.0),
                         ),
                 );
+
                 self.state.catalog.local_controls_initialized = true;
             }
+
             // Retain the input widget itself across async status updates, not
             // only its text handle, so downloads cannot steal keyboard focus.
             content = content.push(Slot::new(self.state.catalog.local_controls.clone()));
@@ -719,6 +734,7 @@ mod tests {
             },
         )
     }
+
     use crate::{
         auto_splitter_catalog::{CatalogEntry, CatalogError, PreparationGate},
         config::SharedConfig,
@@ -731,6 +747,7 @@ mod tests {
             },
         },
     };
+
     use livesplit_core::{
         Lang, Run, Segment, StoredAutoSplitterSettings, Timer,
         auto_splitting::{
@@ -738,12 +755,14 @@ mod tests {
             settings::{Map as AutoSplitterSettingsMap, Value as AutoSplitterSettingValue},
         },
     };
+
     use livesplit_gui::{
         FontContext, PopupCommandQueue,
         skia_safe::{EncodedImageFormat, FontMgr, surfaces},
         theme::{Appearance, AppearanceHandle, LiveAppearance},
         widgets::Widget,
     };
+
     use std::{
         env, fs,
         path::{Path, PathBuf},
@@ -800,11 +819,13 @@ mod tests {
                 .accessibility_tree("editor", &fonts, 1000.0, 700.0)
                 .expect("the in-memory editor lays out using embedded fonts")
                 .into_parts();
+
             assert!(
                 tree.nodes
                     .iter()
                     .any(|(_, node)| node.label() == Some(expected))
             );
+
             assert!(tree.nodes.iter().any(|(_, node)| {
                 node.label() == Some(resolve(Label::AutoSplitterUsingCached, lang))
             }));
@@ -835,10 +856,12 @@ mod tests {
             website: Some("https://example.com".into()),
             url: "https://example.com/module.wasm".into(),
         });
+
         sync_text_input(
             &window.auto_splitter.auto_splitter_path,
             "local-override.wasm",
         );
+
         {
             let lang = window.language.get();
             window.auto_splitter_edit().refresh_catalog(lang)
@@ -846,6 +869,7 @@ mod tests {
 
         window.rebuild_root();
         let fonts = FontContext::new(FontMgr::new());
+
         let labels = |window: &mut SplitsEditorWindow| {
             let (tree, _) = window
                 .accessibility_tree("editor", &fonts, 1000.0, 700.0)
@@ -872,6 +896,7 @@ mod tests {
                 .iter()
                 .any(|text| text == window.resolve(Label::LocalAutoSplitterDescription))
         );
+
         let render = |window: &mut SplitsEditorWindow, suffix: &str| {
             if let Some(path) = env::var_os("LSO_TEST_CATALOG_RENDER_PATH") {
                 let mut surface = surfaces::raster_n32_premul((1000, 700)).unwrap();
@@ -896,15 +921,18 @@ mod tests {
         };
 
         let local = labels(&mut window);
+
         assert!(
             local
                 .iter()
                 .any(|text| text == window.resolve(Label::LocalAutoSplitterDescription))
         );
+
         assert_eq!(
             window.auto_splitter.auto_splitter_path.text(),
             "local-override.wasm"
         );
+
         render(&mut window, "local.png");
     }
 
@@ -928,6 +956,7 @@ mod tests {
         let restored = StoredAutoSplitterSettings::parse(&disabled.to_xml_string()).unwrap();
         assert!(restored.script_path().is_none());
         assert_eq!(restored.settings_map(), stored.settings_map());
+
         assert_eq!(
             window
                 .auto_splitter
@@ -939,6 +968,7 @@ mod tests {
                 .unwrap(),
             disabled
         );
+
         assert_eq!(
             window
                 .auto_splitter_edit()
@@ -946,6 +976,7 @@ mod tests {
                 .settings_map(),
             stored.settings_map()
         );
+
         assert!(
             window
                 .auto_splitter_edit()

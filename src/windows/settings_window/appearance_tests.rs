@@ -55,6 +55,7 @@ pub fn assert_table_palette(pixels: &[u8], appearance: Appearance) {
     const INSET: usize = 3;
     let offset = INSET * ROW_BYTES + INSET * PIXEL_BYTES;
     let color = appearance.light_row_color();
+
     assert_eq!(
         &pixels[offset..offset + PIXEL_BYTES],
         &[color.r(), color.g(), color.b(), color.a()]
@@ -92,6 +93,7 @@ pub fn assert_changed_only_within(before: &[u8], after: &[u8], bounds: Accesskit
         if old != new {
             let x = (index % WIDTH as usize) as f64;
             let y = (index / WIDTH as usize) as f64;
+
             assert!(
                 x >= bounds.x0 && x < bounds.x1 && y >= bounds.y0 && y < bounds.y1,
                 "cached table paint outside the key must remain at ({x}, {y})"
@@ -119,19 +121,23 @@ fn labels(widget: &impl Widget<SettingsWindowAction>) -> Vec<String> {
 fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint() {
     let fonts = FontContext::new(FontMgr::new());
     let lang = Lang::German;
+
     let language = DropdownHandle::new(
         localization::dropdown_items_for(lang),
         localization::dropdown_selected_index(Some(lang)),
     );
+
     let theme = DropdownHandle::new(
         theme_dropdown_items(lang),
         Some(theme_dropdown_selected_index(ThemePreference::Dark)),
     );
+
     let always_on_top = ToggleHandle::new(true);
     let save_on_reset = ToggleHandle::new(false);
     let hardware = ToggleHandle::new(true);
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let other = LiveAppearance::new(Appearance::Light);
+
     let build = |appearance| {
         build_general_panel(
             lang,
@@ -162,11 +168,14 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
         assert!(paint(&mut retained, &fonts).1 == dark);
         let mut refreshed = build(owner.get());
         let (current, pixels) = paint(&mut refreshed, &fonts);
+
         assert_eq!(
             (current.width, current.height),
             (geometry.width, geometry.height)
         );
+
         assert_table_palette(&pixels, appearance);
+
         assert!(
             &pixels
                 == if appearance == Appearance::Dark {
@@ -175,26 +184,32 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
                     &light
                 }
         );
+
         assert!(paint(&mut independent, &fonts).1 == light);
+
         assert_eq!(
             theme.selected_index(),
             Some(theme_dropdown_selected_index(ThemePreference::Dark))
         );
+
         assert_eq!(
             language.selected_index(),
             localization::dropdown_selected_index(Some(lang))
         );
+
         assert!(always_on_top.get());
         assert!(!save_on_reset.get());
     }
 
     drop(owner);
     assert!(paint(&mut retained, &fonts).1 == dark);
+
     // Checkbox changes start an animation. Keep that interaction separate from
     // exact appearance snapshots rather than sampling it at wall-clock offsets.
     for selected in [false, true] {
         hardware.set(selected);
         paint(&mut retained, &fonts);
+
         assert_eq!(
             labels(&retained)
                 .iter()
@@ -208,6 +223,7 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
 fn section_headings_capture_styles_without_changing_labels_or_geometry() {
     let fonts = FontContext::new(FontMgr::new());
     let lang = Lang::Japanese;
+
     let build = |appearance: Appearance| {
         build_settings_sections(
             lang,
@@ -227,6 +243,7 @@ fn section_headings_capture_styles_without_changing_labels_or_geometry() {
     let mut fresh = build(owner.get());
     let (current, light) = paint(&mut fresh, &fonts);
     assert!(dark != light);
+
     assert_eq!(
         (current.width, current.height),
         (geometry.width, geometry.height)

@@ -130,6 +130,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
     let owner = add_dialog(&mut app);
     app.open_question_dialog(owner, question());
     let existing = WindowKey::new(app.next_dialog_key - 1);
+
     let initial = tree(
         app.dialogs
             .get_mut(&existing)
@@ -137,7 +138,9 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
             .as_mut(),
         &fonts,
     );
+
     let focused = node(&initial.0, Role::Button, resolve(Label::No, Lang::English));
+
     assert!(
         action(
             app.dialogs
@@ -157,6 +160,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
             .set_preferences(Some(lang), ThemePreference::Dark);
         app.open_question_dialog(owner, question());
         let newly_opened = WindowKey::new(app.next_dialog_key - 1);
+
         let message = tree(
             app.dialogs
                 .get_mut(&owner)
@@ -164,6 +168,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
                 .as_mut(),
             &fonts,
         );
+
         assert_eq!(buttons(&message.0), [resolve(Label::Ok, lang)]);
 
         for key in [existing, newly_opened] {
@@ -171,6 +176,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
             let current = tree(dialog.as_mut(), &fonts);
             assert_eq!(buttons(&current.0), question_buttons(lang));
             assert_eq!(dialog.definition(None).attributes.title, "fixture.title");
+
             assert!(
                 current
                     .0
@@ -183,6 +189,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
                 assert_eq!(current.0.focus, focused);
                 assert_eq!(current.1, initial.1);
             }
+
             // Every translated row still routes its own index to the configured
             // continuation; accessibility clicks avoid activation timing/OS input.
             for (label, expected) in [Label::Yes, Label::No, Label::Cancel].into_iter().zip([
@@ -191,6 +198,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
                 SumOfBestCleaningDecision::Cancel,
             ]) {
                 let target = node(&current.0, Role::Button, resolve(label, lang));
+
                 assert!(
                     matches!(action(dialog.as_mut(), &current, target, Action::Click, None),
                     Some(WindowCommand::MessageDialog(MessageDialogCommand { dialog, next: Some(DialogContinuation::RespondSumOfBestCleaning(decision)) }))
@@ -209,6 +217,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
                     .as_mut(),
                 &fonts,
             );
+
             assert_eq!(buttons(&restored.0), question_buttons(Lang::English));
         }
     }
@@ -219,6 +228,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     let fonts = FontContext::new(FontMgr::new());
     let mut app = application(Config::default());
     let owner = add_dialog(&mut app);
+
     app.open_text_prompt_dialog(
         owner,
         TextPromptDialogConfig {
@@ -231,11 +241,14 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
             submit: TextPromptSubmit::AddVariable,
         },
     );
+
     let prompt = WindowKey::new(app.next_dialog_key - 1);
+
     let mut about = AboutWindow::new(
         app.ui_state.language.reader(),
         app.ui_state.appearance.get(),
     );
+
     about.handle_event(Event::Focused(true));
     let initial_about = tree(&mut about, &fonts);
     let mut other = application(Config::default());
@@ -243,6 +256,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         .ui_state
         .set_preferences(Some(Lang::Japanese), ThemePreference::Dark);
     let other_dialog = add_dialog(&mut other);
+
     let initial = tree(
         app.dialogs
             .get_mut(&prompt)
@@ -250,9 +264,11 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
             .as_mut(),
         &fonts,
     );
+
     let input = node(&initial.0, Role::TextInput, "fixture.input");
     let dialog = app.dialogs.get_mut(&prompt).expect("prompt remains open");
     dialog.dispatch_event(Event::Focused(true));
+
     assert!(
         action(
             dialog.as_mut(),
@@ -269,10 +285,12 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
             .set_preferences(Some(lang), ThemePreference::Light);
         let dialog = app.dialogs.get_mut(&prompt).expect("prompt remains open");
         let current = tree(dialog.as_mut(), &fonts);
+
         assert_eq!(
             buttons(&current.0),
             BUTTON_ORDER.pair("fixture.confirm", resolve(Label::Cancel, lang))
         );
+
         assert_eq!(current.0.focus, input);
         assert_eq!(current.1, initial.1);
         let input_node: &Node = &current
@@ -285,12 +303,15 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         assert_eq!(input_node.value(), Some("fixture.edited"));
         assert_eq!(dialog.definition(None).attributes.title, "fixture.prompt");
         let confirm = node(&current.0, Role::Button, "fixture.confirm");
+
         assert!(
             matches!(action(dialog.as_mut(), &current, confirm, Action::Click, None),
             Some(WindowCommand::TextPrompt(TextPromptCommand::Submit { dialog, submit: TextPromptSubmit::AddVariable, text }))
             if dialog == prompt && text == "fixture.edited")
         );
+
         let cancel = node(&current.0, Role::Button, resolve(Label::Cancel, lang));
+
         assert!(
             matches!(action(dialog.as_mut(), &current, cancel, Action::Click, None),
             Some(WindowCommand::TextPrompt(TextPromptCommand::Close(key))) if key == prompt)
@@ -300,6 +321,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         assert_eq!(about_tree.0.focus, initial_about.0.focus);
         assert_eq!(about_tree.1, initial_about.1);
         assert_eq!(buttons(&about_tree.0), [resolve(Label::Ok, lang)]);
+
         assert!(
             about_tree
                 .0
@@ -328,11 +350,13 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
                 resolve(Label::MainWindowTitle, lang)
             )
         );
+
         let close = node(&about_tree.0, Role::Button, resolve(Label::Ok, lang));
         assert!(matches!(
             action(&mut about, &about_tree, close, Action::Click, None),
             Some(WindowCommand::About(AboutWindowCommand::Close))
         ));
+
         let independent = tree(
             other
                 .dialogs
@@ -341,6 +365,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
                 .as_mut(),
             &fonts,
         );
+
         assert_eq!(
             buttons(&independent.0),
             [resolve(Label::Ok, Lang::Japanese)]
@@ -348,6 +373,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
     }
 
     app.ui_state.restore_from_config(&Config::default());
+
     let restored = tree(
         app.dialogs
             .get_mut(&prompt)
@@ -355,6 +381,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
             .as_mut(),
         &fonts,
     );
+
     assert_eq!(
         buttons(&restored.0),
         BUTTON_ORDER.pair("fixture.confirm", resolve(Label::Cancel, Lang::English))

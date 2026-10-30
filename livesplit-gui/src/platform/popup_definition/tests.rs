@@ -86,6 +86,7 @@ fn content_queries_follow_selected_backend_order() {
 
     for (parent, position_input, x11_parent) in parents() {
         let inputs = RefCell::new(Vec::new());
+
         let attributes = popup_definition_attributes(
             parent,
             || {
@@ -109,6 +110,7 @@ fn content_queries_follow_selected_backend_order() {
                 PopupRole::Combo
             },
         );
+
         let mut expected = vec![Input::Focus, Input::Size, position_input];
 
         if NATIVE_X11_ROLES && x11_parent {
@@ -124,6 +126,7 @@ fn content_queries_follow_selected_backend_order() {
 fn x11_role_query_is_lazy_for_non_x11_parents() {
     for (parent, _, x11_parent) in parents() {
         let queries = Cell::new(0);
+
         let role = x11_popup_role(
             || {
                 queries.set(queries.get() + 1);
@@ -131,6 +134,7 @@ fn x11_role_query_is_lazy_for_non_x11_parents() {
             },
             parent,
         );
+
         assert_eq!(role, x11_parent.then_some(PopupRole::Tooltip), "{parent:?}");
         assert_eq!(queries.get(), usize::from(x11_parent), "{parent:?}");
     }

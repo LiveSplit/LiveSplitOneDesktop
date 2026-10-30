@@ -61,6 +61,7 @@ where
         if !field.data.placeholder().is_empty() {
             node.set_placeholder(field.data.placeholder());
         }
+
         // Hidden passwords are also masked for assistive technology. Revealing
         // explicitly switches to a normal text input, just like the web field.
         node.set_value(field.input.presentation_text(field.input.text()).as_ref());
@@ -110,6 +111,7 @@ where
         if let Some(update) = self.apply_inline_action(path, request) {
             return update;
         }
+
         if path == [0] && self.secret_visibility.is_some() {
             return match request.action {
                 Action::Click => {
@@ -211,6 +213,7 @@ where
                     .focus_field_and_select_all(slice::from_mut(field), Some(0))
             });
         }
+
         !was_focused
     }
 
@@ -227,6 +230,7 @@ where
                     .focus_field_and_select_all(slice::from_mut(field), Some(0))
             });
         }
+
         !was_focused
     }
 
@@ -368,12 +372,14 @@ where
             // metrics can change without independently guessing the icon's Y.
             let bounds = layout.text_bounds();
             let inset = style.focused_border_width.max(style.border_width);
+
             let rect = Rect::new(
                 (self.rect.right - BUTTON_WIDTH).max(self.rect.left),
                 (bounds.top - style.padding_y + inset).max(self.rect.top),
                 self.rect.right - inset,
                 self.rect.bottom - inset,
             );
+
             toggle.draw(
                 canvas,
                 fonts,

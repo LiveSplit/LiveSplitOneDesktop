@@ -257,6 +257,7 @@ impl TextInputController {
                     click_settings,
                     Instant::now(),
                 );
+
                 true
             }
             ElementState::Released => {
@@ -333,6 +334,7 @@ impl TextInputController {
             TextInputContextMenuAction::Delete => EditCommand::DeleteSelection,
             TextInputContextMenuAction::SelectAll => EditCommand::SelectAll,
         };
+
         self.apply_edit_command(fields, &[], command)
     }
 
@@ -539,10 +541,12 @@ impl TextInputController {
         if !write_clipboard(text) {
             return false;
         }
+
         // A failed or blocked cut must never silently delete the selection.
         if cut {
             input.replace_selection("");
         }
+
         true
     }
 
@@ -617,6 +621,7 @@ impl TextInputController {
 
     fn select_text_line_at_hit<T>(&mut self, fields: &mut [TextInputField<T>], hit: &HitTest) {
         let input = &mut fields[hit.field_index].input;
+
         // Newlines are masked too. Triple-click must not recover their real
         // positions from the original value, even in a multiline secret field.
         if input.is_secret_masked() {

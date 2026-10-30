@@ -35,6 +35,7 @@ use winit::{
 fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
     let queue = PopupCommandQueue::new();
     let style = Appearance::Dark.color_picker_style();
+
     // Exact byte channels keep focus-time formatting out of dismissal checks.
     let picker = ColorPickerPopup::new(
         ColorPickerPopupRequest {
@@ -47,6 +48,7 @@ fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
         },
         queue.producer(),
     );
+
     (picker, queue)
 }
 
@@ -81,19 +83,23 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
         false,
         &Default::default(),
     );
+
     picker.handle_ime(Ime::Commit("00ff00".into()));
     let green = picker.current_color();
     assert_ne!(green, original);
+
     let update = PopupContent::handle_edit_command(
         &mut picker,
         EditCommand::Undo,
         false,
         &Default::default(),
     );
+
     assert_eq!(picker.current_color(), original);
     assert!(update.redraw_owner && update.result.is_some());
     PopupContent::handle_edit_command(&mut picker, EditCommand::Redo, false, &Default::default());
     assert_eq!(picker.current_color(), green);
+
     assert!(
         editor
             .target
@@ -101,15 +107,18 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
     );
 
     picker.handle_ime(Ime::Preedit("한".into(), Some((0, 3))));
+
     let update = PopupContent::handle_edit_command(
         &mut picker,
         EditCommand::Cancel,
         false,
         &Default::default(),
     );
+
     assert_eq!(update.close, PopupClose::None);
     assert!(picker.ime_allowed());
     assert_eq!(picker.current_color(), green);
+
     assert_eq!(
         PopupContent::handle_edit_command(
             &mut picker,
@@ -120,6 +129,7 @@ fn interpreted_edits_publish_valid_color_changes_and_cancel_preedit_first() {
         .close,
         PopupClose::Subtree
     );
+
     assert!(queue.drain().is_empty());
     drop(picker);
     assert!(!editor.target.is_live());
@@ -191,11 +201,13 @@ fn escape_closes_focused_color_fields_without_publishing_valid_or_invalid_drafts
 
         let color = picker.current_color();
         let update = picker.handle_keyboard_input(&key(NamedKey::Escape));
+
         assert_eq!(
             update.close,
             PopupClose::Subtree,
             "invalid draft: {invalid}"
         );
+
         assert_eq!(update.result, None);
         assert!(!update.redraw_owner && !update.redraw_popup);
         assert_eq!(picker.current_color(), color);
@@ -221,15 +233,19 @@ fn escape_cancels_color_field_preedit_before_dismissing_the_picker() {
     assert!(picker.ime_allowed(), "cancelling preedit keeps field focus");
 
     escape.state = ElementState::Released;
+
     assert_eq!(
         picker.handle_keyboard_input(&escape).close,
         PopupClose::None
     );
+
     escape.state = ElementState::Pressed;
+
     assert_eq!(
         picker.handle_keyboard_input(&escape).close,
         PopupClose::Subtree
     );
+
     assert_eq!(picker.current_color(), color);
     assert!(queue.drain().is_empty());
 }
@@ -247,6 +263,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
     let style = Appearance::Dark.color_picker_style();
     let width = style.popup_width;
     let original = ColorValue::new(0.0, 0.0, 1.0, 1.0);
+
     let mut picker = ColorPickerPopup::new(
         ColorPickerPopupRequest {
             color: original,
@@ -258,6 +275,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         },
         queue.producer(),
     );
+
     let height = picker.popup_height() as f32;
     let point = picker.geometry().input_rect(0, width, height).center();
     let mut surface = surfaces::raster_n32_premul((width.ceil() as i32, height.ceil() as i32))
@@ -271,11 +289,13 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         Appearance::Dark,
     )?;
     picker.handle_cursor_moved(point);
+
     picker.handle_mouse_input(
         ElementState::Pressed,
         MouseButton::Left,
         ClickSettings::SINGLE,
     );
+
     picker.handle_mouse_input(
         ElementState::Released,
         MouseButton::Left,
@@ -290,6 +310,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
             picker.context_menu_source_id.clone(),
             PopupValue::TextInput(action),
         );
+
         assert!(picker.handle_result(&result).redraw_popup);
     }
 
@@ -297,16 +318,20 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         picker.inputs.edited_color(original),
         ColorInputEdit::Invalid
     ));
+
     assert_eq!(
         picker.current_color(),
         original,
         "invalid text keeps the current color"
     );
+
     let update = picker.handle_ime(Ime::Commit("#FF0000".into()));
+
     assert_eq!(
         update.result,
         Some(PopupValue::Color(ColorValue::new(1.0, 0.0, 0.0, 1.0)))
     );
+
     Ok(())
 }
 
@@ -332,16 +357,20 @@ fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
             assert_eq!(input.colors.text, CAPTURED_TEXT);
             assert_eq!(input.colors.invalid_text, CAPTURED_INVALID);
             assert_eq!(input.colors.invalid_border, CAPTURED_INVALID);
+
             assert_eq!(
                 input.colors.focused_border,
                 captured.colors.input_focus_border
             );
+
             assert_eq!(input.colors.label, captured.colors.muted_text);
             assert_eq!(input.colors.selection, live.colors.selection);
+
             assert_eq!(
                 input.colors.unfocused_selection,
                 live.colors.unfocused_selection
             );
+
             assert_eq!(
                 input.colors.preedit_background,
                 live.colors.preedit_background
@@ -362,6 +391,7 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
 
     let queue = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
+
     let mut picker = ColorPickerPopup::new(
         ColorPickerPopupRequest {
             color: ColorValue::new(0.25, 0.5, 0.75, 1.0),
@@ -373,8 +403,10 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
         },
         queue.producer(),
     );
+
     let source = picker.context_menu_source_id.clone();
     let owner = WindowId::from_raw(49);
+
     let request = || TextInputContextMenuPopupRequest {
         initial_selection: PopupMenuInitialSelection::None,
         state: TextInputContextMenuState::default(),
@@ -397,12 +429,14 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
     picker.preserve_selection_on_next_blur = false;
     drop(queue);
     let update = picker.publish_context_menu(owner, request());
+
     assert!(
         !update.redraw_popup
             && !update.redraw_owner
             && !update.should_close()
             && update.close != PopupClose::Hierarchy
     );
+
     assert!(!picker.preserve_selection_on_next_blur);
     assert!(independent.drain().is_empty());
 }

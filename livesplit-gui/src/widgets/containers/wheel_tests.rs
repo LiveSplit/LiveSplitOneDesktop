@@ -79,13 +79,16 @@ impl Widget<()> for Area {
 
 fn area(kind: Kind) -> (Area, Rc<Cell<Rect>>) {
     let placed = Rc::new(Cell::new(Rect::new_empty()));
+
     let content = Content {
         placed: placed.clone(),
         height: CONTENT_HEIGHT,
     };
+
     let mut style = Appearance::Dark.panel_style();
     style.viewport_padding = 0.0;
     style.content_padding = Insets::default();
+
     let widget: Box<dyn Widget<()>> = match kind {
         Kind::Viewport => Box::new(ScrollViewport::new(style, content)),
         Kind::Panel => Box::new(ScrollPanel::new(style, content)),
@@ -103,6 +106,7 @@ fn area(kind: Kind) -> (Area, Rc<Cell<Rect>>) {
             },
         )),
     };
+
     (Area(widget), placed)
 }
 

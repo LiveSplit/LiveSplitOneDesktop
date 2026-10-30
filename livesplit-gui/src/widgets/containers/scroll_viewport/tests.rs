@@ -93,11 +93,14 @@ fn external_overflow_never_changes_width_and_chrome_hits_only_the_gap() {
         viewport.layout(&fonts, bounds()).unwrap();
         assert_eq!(placed.get().width(), WIDTH);
         let layout = viewport.layout.as_ref().unwrap();
+
         assert_eq!(
             layout.scrollbar_track_rect.is_some(),
             child_height > VIEW_HEIGHT
         );
+
         let center = Point::new(bounds().right + GAP * 0.5, bounds().center_y());
+
         assert_eq!(
             viewport.contains_cursor_position(center),
             child_height > VIEW_HEIGHT
@@ -121,10 +124,12 @@ fn default_viewport_still_reflows_into_its_own_scrollbar_lane() {
     assert_eq!(placed.get().width(), WIDTH);
     height.set(TALL);
     viewport.layout(&fonts, bounds()).unwrap();
+
     assert_eq!(
         placed.get().width(),
         WIDTH - viewport.style.scrollbar_width - viewport.style.scrollbar_gutter
     );
+
     let track = viewport
         .layout
         .as_ref()
@@ -132,6 +137,7 @@ fn default_viewport_still_reflows_into_its_own_scrollbar_lane() {
         .scrollbar_track_rect
         .unwrap();
     assert!(track.left >= bounds().left && track.right <= bounds().right);
+
     assert!(
         !viewport
             .contains_cursor_position(Point::new(bounds().right + GAP * 0.5, bounds().center_y()))
@@ -150,6 +156,7 @@ fn external_chrome_paints_in_the_gap_after_clipping_the_child() {
     let canvas = surface.canvas();
     canvas.clear(Color::TRANSPARENT);
     viewport.draw(canvas, &fonts, false).unwrap();
+
     let pixel = |x, y| {
         let mut rgba = [0; 4];
         assert!(canvas.read_pixels(

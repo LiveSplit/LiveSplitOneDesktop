@@ -89,6 +89,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
             row_handles.push(row.widget);
             cell_handles.push(row.cells);
         }
+
         Self {
             root,
             interaction,
@@ -129,6 +130,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
                 update.message = row_update.message;
             }
         }
+
         update
     }
 
@@ -153,6 +155,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> EditableTableBody<Messa
             if next_index >= self.cell_handles.len() {
                 return None;
             }
+
             next_index
         };
 
@@ -195,6 +198,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
                     } else {
                         hovered_row
                     };
+
                 let mut update = self.clear_pointer_state_except(target_row);
 
                 if let Some(row_index) = target_row {
@@ -210,9 +214,11 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
             }
             Event::CursorLeft => {
                 self.interaction.hovered_row_changed(None);
+
                 if !self.captures_pointer() {
                     self.pressed_row = None;
                 }
+
                 return self.clear_pointer_state_except(None);
             }
 
@@ -222,6 +228,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
                 ..
             } => {
                 let target_row = self.row_at_position(self.cursor_position);
+
                 let active_row = match state {
                     ElementState::Pressed => {
                         self.pressed_row = target_row;
@@ -325,6 +332,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         if changed {
             self.sync_row_focus();
         }
+
         changed
     }
 
@@ -334,6 +342,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         if changed {
             self.sync_row_focus();
         }
+
         changed
     }
 
@@ -348,6 +357,7 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
                 self.sync_row_focus();
             }
         }
+
         changed
     }
 

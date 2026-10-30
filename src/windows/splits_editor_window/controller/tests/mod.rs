@@ -84,6 +84,7 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
         .iter()
         .find(|(_, node)| node.value() == Some(GAME))
         .expect("the game input is exposed to accessibility");
+
     WindowWidget::handle_accessibility_action(
         &mut window,
         &paths[id],
@@ -113,6 +114,7 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
     let deleted = WindowPresentation::editing(&window).unwrap();
     assert!(deleted.target.matches(&menu.target));
     assert!(deleted.availability.can_undo);
+
     WindowWidget::handle_event(
         &mut window,
         Event::Edit {
@@ -122,8 +124,10 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
             viewport: None,
         },
     );
+
     assert_eq!(window.editor.run().game_name(), GAME);
     assert_eq!(window.editor.run().metadata(), &site_metadata);
+
     assert!(
         WindowPresentation::editing(&window)
             .unwrap()
@@ -189,10 +193,12 @@ fn icon_read_failure_returns_a_localized_dialog_without_mutating_or_replaying() 
 fn add_comparison_result_returns_its_prompt_without_another_owner_event() {
     for &lang in localization::SUPPORTED_LANGUAGES {
         let mut editor = window_with_language(&LiveLanguage::new(lang));
+
         let result = PopupResult::new(
             editor.comparisons.comparisons_menu_source.clone(),
             PopupValue::Menu(ComparisonsMenuAction::Add.id()),
         );
+
         let update = WindowWidget::popup_result(&mut editor, &result);
         let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message
         else {
@@ -221,10 +227,12 @@ fn comparison_import_returns_error_cancel_or_prompt_without_a_handoff_slot() {
             .comparison_import_update(Ok(None), editor.language.get());
         assert!(cancelled.needs_redraw && cancelled.message.is_none());
         let imported = editor.run().clone();
+
         let update = editor.comparisons.comparison_import_update(
             Ok(Some((imported, "fixture.name".into()))),
             editor.language.get(),
         );
+
         let Some(SplitsEditorWindowCommand::OpenTextPromptDialog { config }) = update.message
         else {
             panic!("a successful import returns its naming prompt in the same call");
@@ -240,36 +248,43 @@ fn comparison_import_returns_error_cancel_or_prompt_without_a_handoff_slot() {
 fn manual_auto_splitter_path_returns_one_command_at_its_deadline() {
     let mut editor = window();
     let path = PathBuf::from("fixture.first.wasm");
+
     sync_text_input(
         &editor.auto_splitter.auto_splitter_path,
         &path.to_string_lossy(),
     );
+
     assert!(
         editor
             .auto_splitter_edit()
             .sync_auto_splitter_selected_path()
     );
+
     let deadline = editor
         .auto_splitter
         .auto_splitter_path_edit_deadline
         .expect("a nonempty manual path has a debounce deadline");
     assert_eq!(editor.frame_request().deadline, Some(deadline));
+
     assert!(
         editor
             .auto_splitter_edit()
             .auto_splitter_path_edit_command(deadline - Duration::from_nanos(1))
             .is_none()
     );
+
     assert!(
         matches!(editor.auto_splitter_edit().auto_splitter_path_edit_command(deadline),
         Some(SplitsEditorWindowCommand::ApplyAutoSplitterSelection { auto_splitter_path: Some(actual) }) if actual == path)
     );
+
     assert!(
         editor
             .auto_splitter
             .auto_splitter_path_edit_deadline
             .is_none()
     );
+
     assert!(
         editor
             .auto_splitter_edit()
@@ -281,15 +296,18 @@ fn manual_auto_splitter_path_returns_one_command_at_its_deadline() {
 #[test]
 fn clearing_or_applying_a_path_cancels_its_old_deferred_command() {
     let mut editor = window();
+
     sync_text_input(
         &editor.auto_splitter.auto_splitter_path,
         "fixture.first.wasm",
     );
+
     assert!(
         editor
             .auto_splitter_edit()
             .sync_auto_splitter_selected_path()
     );
+
     let old_deadline = editor
         .auto_splitter
         .auto_splitter_path_edit_deadline
@@ -302,6 +320,7 @@ fn clearing_or_applying_a_path_cancels_its_old_deferred_command() {
             auto_splitter_path: None
         })
     ));
+
     assert!(
         editor
             .auto_splitter_edit()
@@ -313,28 +332,33 @@ fn clearing_or_applying_a_path_cancels_its_old_deferred_command() {
         &editor.auto_splitter.auto_splitter_path,
         "fixture.second.wasm",
     );
+
     assert!(
         editor
             .auto_splitter_edit()
             .sync_auto_splitter_selected_path()
     );
+
     let old_deadline = editor
         .auto_splitter
         .auto_splitter_path_edit_deadline
         .expect("the replacement manual path is debounced");
     editor.apply_live_auto_splitter_selection(Some(PathBuf::from("fixture.picked.wasm")));
+
     assert!(
         editor
             .auto_splitter
             .auto_splitter_path_edit_deadline
             .is_none()
     );
+
     assert!(
         editor
             .auto_splitter_edit()
             .auto_splitter_path_edit_command(old_deadline)
             .is_none()
     );
+
     assert_eq!(
         editor.auto_splitter_edit().selected_auto_splitter_path(),
         Some(PathBuf::from("fixture.picked.wasm"))
@@ -374,6 +398,7 @@ fn window_with_run_and_appearance_reader(
     appearance: AppearanceHandle,
 ) -> SplitsEditorWindow {
     let timer = Timer::new(run.clone()).unwrap().into_shared();
+
     let mut window = SplitsEditorWindow::new(
         run,
         None,
@@ -405,15 +430,18 @@ fn timing_tab_colors_capture_the_owner_without_replacing_focus_or_selection() {
     let mut editor = window_with_appearance(&language, appearance.get());
     focus_tabs(&mut editor.shell.root, &editor.shell.timing_tabs, &fonts);
     editor.apply_non_action_update(Update::none());
+
     let captured = assert_tab_paint(
         &mut editor.shell.root,
         &editor.shell.timing_tabs,
         &fonts,
         Appearance::Dark,
     );
+
     appearance.set(Appearance::Light);
     editor.theme_changed();
     assert_eq!(editor.shell.timing_tabs.selected(), 1);
+
     assert_eq!(
         assert_tab_paint(
             &mut editor.shell.root,
@@ -423,20 +451,24 @@ fn timing_tab_colors_capture_the_owner_without_replacing_focus_or_selection() {
         ),
         captured
     );
+
     let mut fresh = window_with_appearance(&language, appearance.get());
     focus_tabs(&mut fresh.shell.root, &fresh.shell.timing_tabs, &fonts);
     fresh.apply_non_action_update(Update::none());
+
     let light = assert_tab_paint(
         &mut fresh.shell.root,
         &fresh.shell.timing_tabs,
         &fonts,
         Appearance::Light,
     );
+
     assert_eq!(captured.0, light.0);
     assert_ne!(captured.1, light.1);
     appearance.set(Appearance::Dark);
     fresh.theme_changed();
     assert_eq!(fresh.shell.timing_tabs.selected(), 1);
+
     assert_eq!(
         assert_tab_paint(
             &mut fresh.shell.root,
@@ -446,6 +478,7 @@ fn timing_tab_colors_capture_the_owner_without_replacing_focus_or_selection() {
         ),
         light
     );
+
     assert_eq!(
         assert_tab_paint(
             &mut editor.shell.root,
@@ -513,16 +546,20 @@ fn language_changes_refresh_editor_chrome_without_losing_edits() {
     for &lang in SUPPORTED_LANGUAGES {
         language.set(lang);
         window.theme_changed();
+
         assert_eq!(
             window.shell.timing_tabs.items()[3],
             resolve(Label::AutoSplitter, lang)
         );
+
         assert_eq!(window.shell.timing_tabs.selected(), 3);
         assert_eq!(window.metadata.game_name.text(), "Uncommitted game");
+
         assert_eq!(
             window.auto_splitter.auto_splitter_path.text(),
             "my-module.wasm"
         );
+
         window
             .auto_splitter
             .auto_splitter_path
@@ -536,6 +573,7 @@ fn language_changes_refresh_editor_chrome_without_losing_edits() {
             .accessibility_tree("editor", &fonts, 1000.0, 700.0)
             .unwrap()
             .into_parts();
+
         assert!(
             tree.nodes
                 .iter()
@@ -576,10 +614,12 @@ fn group_creation_movement_removal_and_save_round_trip() {
     let mut xml = String::new();
     saver::livesplit::save_run(window.editor.run(), &mut xml).unwrap();
     let restored = parser::livesplit::parse(&xml).unwrap();
+
     assert_eq!(
         restored.segment_groups().groups()[0].name(),
         Some("Chapter")
     );
+
     window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::RemoveGroup));
     assert!(window.editor.run().segment_groups().groups().is_empty());
     assert_eq!(window.editor.run().len(), 4);
@@ -589,10 +629,12 @@ fn group_creation_movement_removal_and_save_round_trip() {
 fn group_name_can_return_to_inherited_name() {
     let mut window = grouped_window();
     assert_eq!(window.segments.group_names[0].text(), "");
+
     assert_eq!(
         window.segments.group_names[0].with_field_mut(|f| f.data.placeholder.clone()),
         "Subsplit B"
     );
+
     draft(&window.segments.group_names[0], "Custom");
     window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::SelectGroup(
         0,
@@ -601,10 +643,12 @@ fn group_name_can_return_to_inherited_name() {
     window.handle_action(SplitsEditorCommand::Segments(
         SegmentCommand::SelectSegment(3),
     ));
+
     assert_eq!(
         window.editor.run().segment_groups().groups()[0].name(),
         None
     );
+
     assert_eq!(window.editor.run().segment(0).name(), "Start");
 }
 
@@ -625,6 +669,7 @@ fn edits_commit_to_their_owner_before_segment_and_group_selection() {
         ));
         draft(&window.segments.segment_rows[1].split_time, "12.5");
         window.handle_action(action);
+
         assert_eq!(
             window
                 .editor
@@ -634,6 +679,7 @@ fn edits_commit_to_their_owner_before_segment_and_group_selection() {
                 .real_time,
             Some(TimeSpan::from_seconds(12.5))
         );
+
         assert_eq!(
             window
                 .editor
@@ -643,6 +689,7 @@ fn edits_commit_to_their_owner_before_segment_and_group_selection() {
                 .real_time,
             None
         );
+
         assert_eq!(
             window
                 .editor
@@ -665,6 +712,7 @@ fn clicking_same_cell_commits_without_a_blur() {
         });
     window.segments_edit().queue_segment_drafts();
     window.segments_edit().commit_segment_drafts();
+
     assert_eq!(
         window
             .editor
@@ -689,16 +737,19 @@ fn committing_a_preserved_focus_does_not_collapse_modifier_selection() {
     window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::ToggleGroup(
         0,
     )));
+
     assert!(
         window
             .editor_state()
             .segments()
             .all(|segment| segment.selected.is_selected_or_active())
     );
+
     window.handle_action(SplitsEditorCommand::Segments(SegmentCommand::ToggleGroup(
         0,
     )));
     let state = window.editor_state();
+
     assert_eq!(
         state
             .segments()
@@ -707,16 +758,19 @@ fn committing_a_preserved_focus_does_not_collapse_modifier_selection() {
             .collect::<Vec<_>>(),
         vec![0, 3]
     );
+
     assert_eq!(window.editor.run().segment(0).name(), "Edited Start");
 }
 
 #[test]
 fn clearing_group_icon_restores_inheritance_without_touching_segment_icon() {
     let mut window = grouped_window();
+
     let icon = RunImage::new(
         include_bytes!(concat!(env!("OUT_DIR"), "/app-icon.png")).as_slice().into(),
         RunImage::ICON,
     );
+
     window.editor.select_only(2);
     window.editor.active_segment().set_icon(icon.clone());
     window.editor.set_segment_group_icon(0, icon).unwrap();
@@ -749,6 +803,7 @@ fn grouped_editor_renders_header_rows_and_controls() {
         .draw(surface.canvas(), &fonts, false)
         .unwrap();
     assert_eq!(window.editor_state().rows.len(), 5);
+
     // Optional artifact for visual QA; ordinary test runs stay in memory.
     if let Some(path) = env::var_os("LSO_TEST_RENDER_PATH") {
         let png = surface
@@ -766,6 +821,7 @@ fn tabbing_into_a_group_header_commits_the_previous_cell_and_selects_the_group()
         SegmentCommand::SelectSegment(0),
     ));
     assert!(window.shell.editor_panel.focus_first());
+
     // The icon menu now precedes the name and three time fields. The next
     // target is the group icon/name, whose canonical index is unrelated to row 1.
     for _ in 0..4 {
@@ -779,11 +835,14 @@ fn tabbing_into_a_group_header_commits_the_previous_cell_and_selects_the_group()
         });
     assert!(window.shell.editor_panel.advance_focus_within(false));
     window.apply_non_action_update(Update::none());
+
     assert_eq!(
         window.editor.run().segment(0).best_segment_time().real_time,
         Some(TimeSpan::from_seconds(9.0))
     );
+
     let state = window.editor_state();
+
     assert_eq!(
         state
             .segments()
@@ -801,6 +860,7 @@ fn arrow_navigation_from_a_segment_icon_selects_the_next_semantic_row() {
         SegmentCommand::SelectSegment(0),
     ));
     assert!(window.shell.editor_panel.focus_first());
+
     // Focus starts on the icon, which must participate in the same retained
     // column identities as text fields instead of trapping vertical movement.
     let event = KeyEvent {
@@ -827,6 +887,7 @@ fn arrow_navigation_from_a_segment_icon_selects_the_next_semantic_row() {
     ));
     window.handle_action(action.command);
     let state = window.editor_state();
+
     assert_eq!(
         state
             .segments()

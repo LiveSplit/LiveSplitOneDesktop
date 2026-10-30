@@ -58,6 +58,7 @@ define_class!(
         #[unsafe(method(application:openURLs:))]
         fn open_urls(&self, _app: &NSApplication, urls: &NSArray<NSURL>) {
             let mut paths = Vec::with_capacity(urls.len());
+
             for url in urls {
                 if url.isFileURL() {
                     if let Some(path) = url.to_file_path() {
@@ -73,6 +74,7 @@ define_class!(
                     ));
                 }
             }
+
             self.ivars().open_files(paths);
         }
 
@@ -159,6 +161,7 @@ impl Session {
         // Winit requires sharedApplication to be accessed only after creating
         // its event loop. run_application establishes that ordering.
         let app = NSApplication::sharedApplication(mtm);
+
         if app.delegate().is_some() {
             return Err(io::Error::other("The native application already has a delegate").into());
         }
@@ -205,6 +208,7 @@ impl Session {
             let Some(queue) = queue.get(mtm).upgrade() else {
                 return;
             };
+
             if queue.finish_reply(allowed) {
                 NSApplication::sharedApplication(mtm).replyToApplicationShouldTerminate(allowed);
                 // A cancelled native wait with no windows must still let normal
@@ -231,6 +235,7 @@ impl Session {
         self.editing.borrow_mut().close();
         self.menus.shutdown();
         let this = ProtocolObject::<dyn NSApplicationDelegate>::from_ref(&*self.delegate);
+
         if self
             .app
             .delegate()

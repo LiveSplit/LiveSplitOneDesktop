@@ -95,6 +95,7 @@ pub(crate) fn prepare(
 ) -> PreparedTextInput {
     let layout = prepare_adornments(fonts, input, style, props);
     let (mut text, inline_preview) = shape_text(fonts, input, style, props, layout.bounds);
+
     let geometry = position_text(
         input,
         style,
@@ -103,6 +104,7 @@ pub(crate) fn prepare(
         layout.bounds,
         layout.visible_bounds,
     );
+
     let paint = prepare_text_paint(fonts, input, style, props, &text, &geometry, inline_preview);
     let caret = prepare_caret(input, style, props, &text, &geometry);
     PreparedTextInput {
@@ -124,10 +126,12 @@ fn prepare_adornments(
     props: TextInputProps<'_>,
 ) -> AdornmentLayout {
     let has_label = !props.label.trim().is_empty();
+
     let label_origin = Point::new(
         props.outer_rect.left + style.padding_x,
         props.outer_rect.top + style.padding_y,
     );
+
     let label = has_label.then(|| PositionedParagraph {
         paragraph: build_paragraph(
             fonts,
@@ -219,17 +223,20 @@ fn prepare_adornments(
             .max(1.0),
         props.outer_rect.bottom - text_top - style.padding_y,
     );
+
     let visible_bounds = Rect::from_xywh(
         bounds.left,
         bounds.top,
         (bounds.width() - overlay_trailing_width).max(1.0),
         bounds.height(),
     );
+
     let trailing_text = trailing_paragraph.map(|paragraph| {
         let origin = Point::new(
             props.outer_rect.right - text_right_inset - trailing_width,
             bounds.top + ((bounds.height() - paragraph.height()) * 0.5).max(0.0),
         );
+
         PositionedParagraph { paragraph, origin }
     });
     let button_top = bounds.top.round();
@@ -327,21 +334,25 @@ fn shape_text(
 
     if let Some(preedit) = input.preedit() {
         builder.push_style(&base_text_style);
+
         builder.add_text(
             input
                 .presentation_text(&input.text()[..selection.start])
                 .as_ref(),
         );
+
         builder.pop();
         builder.push_style(&preedit_style);
         builder.add_text(input.presentation_text(&preedit.text).as_ref());
         builder.pop();
         builder.push_style(&base_text_style);
+
         builder.add_text(
             input
                 .presentation_text(&input.text()[selection.end..])
                 .as_ref(),
         );
+
         builder.pop();
     } else if let Some(selected_color) = style
         .colors
@@ -353,26 +364,32 @@ fn shape_text(
         // paragraph or per-frame readback. Presentation hides secret text just
         // as it does for the ordinary and IME paths.
         builder.push_style(&base_text_style);
+
         builder.add_text(
             input
                 .presentation_text(&display_text[..selection.start])
                 .as_ref(),
         );
+
         builder.pop();
         let selected_style = make_text_style(style.text_font_size, selected_color, style);
         builder.push_style(&selected_style);
+
         builder.add_text(
             input
                 .presentation_text(&display_text[selection.clone()])
                 .as_ref(),
         );
+
         builder.pop();
         builder.push_style(&base_text_style);
+
         builder.add_text(
             input
                 .presentation_text(&display_text[selection.end..])
                 .as_ref(),
         );
+
         builder.pop();
     } else {
         builder.push_style(&base_text_style);
@@ -427,6 +444,7 @@ fn position_text(
             style.line_height(),
             style.caret_width,
         );
+
         input.set_horizontal_scroll(adjust_single_line_scroll(
             input.horizontal_scroll(),
             caret_rect,
@@ -440,6 +458,7 @@ fn position_text(
     }
 
     let align_single_line_text = !input.is_multiline() && paragraph_width <= bounds.width();
+
     let origin = Point::new(
         if align_single_line_text {
             aligned_single_line_text_x(
@@ -458,6 +477,7 @@ fn position_text(
             bounds.top
         },
     );
+
     // The password glyphs are optically centered independently of the font's
     // ascent/descent. Give their selection, caret and IME underline one shared
     // centered line box too, rather than shifting Skia's asymmetric text boxes
@@ -512,6 +532,7 @@ fn prepare_text_paint(
             true,
             style,
         );
+
         let width = sanitized_paragraph_width(placeholder.longest_line());
         let x = if !input.is_multiline() && width <= geometry.bounds.width() {
             aligned_single_line_text_x(
@@ -538,10 +559,12 @@ fn prepare_text_paint(
                 style.line_height(),
                 style.caret_width,
             );
+
             let origin = Point::new(
                 (geometry.origin.x + caret_rect.left).max(geometry.visible_bounds.left),
                 geometry.origin.y,
             );
+
             // The completion preview should look like a continuation of the
             // already typed text, so it is anchored to the current insertion
             // point instead of being rendered as a separate overlay widget.
@@ -569,6 +592,7 @@ fn prepare_caret(
             && !has_active_preedit_range
             && (input.preedit().and_then(|preedit| preedit.cursor).is_some()
                 || props.caret_visible);
+
         let caret_rect = caret_rect_for_range(
             &text.paragraph,
             &text.display_text,
@@ -578,6 +602,7 @@ fn prepare_caret(
             style.line_height(),
             style.caret_width,
         );
+
         let caret_rect = snap_caret_rect_horizontally(align_secret_editing_rect(
             offset_rect(caret_rect, geometry.origin.x, geometry.origin.y),
             geometry.secret_line_bounds,

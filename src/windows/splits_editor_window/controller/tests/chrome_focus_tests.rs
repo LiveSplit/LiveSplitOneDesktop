@@ -88,6 +88,7 @@ fn chrome_refresh_preserves_focused_metadata_segment_and_group_editing() {
                 })
                 .unwrap()
                 .0;
+
             editor.shell.root.handle_accessibility_action(
                 &paths[&id],
                 &ActionRequest {
@@ -97,6 +98,7 @@ fn chrome_refresh_preserves_focused_metadata_segment_and_group_editing() {
                     data: None,
                 },
             );
+
             with_input(&mut editor, target, |input| {
                 input.select_all();
                 input.insert_text("é中 draft");
@@ -121,6 +123,7 @@ fn chrome_refresh_preserves_focused_metadata_segment_and_group_editing() {
                 paint(&mut editor.shell.root, &fonts);
                 assert_eq!(tree(&editor.shell.root).into_parts().0.focus, id);
                 assert!(editor.ime_allowed());
+
                 let width = match target {
                     Field::Game => editor
                         .metadata
@@ -135,6 +138,7 @@ fn chrome_refresh_preserves_focused_metadata_segment_and_group_editing() {
                     Field::Group => editor.segments.group_names[0]
                         .with_field_mut(|field| field.data.style.caret_width),
                 };
+
                 assert_eq!(width, next.caret_width().logical_pixels());
                 with_input(&mut editor, target, |input| {
                     assert_eq!(input.text(), "é中 draft");

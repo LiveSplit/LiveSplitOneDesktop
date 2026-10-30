@@ -144,6 +144,7 @@ impl VisibleParagraphs {
                 // Reuse every other paragraph; steady paint still allocates none.
                 self.rows[position] = (index, color, build());
             }
+
             return &self.rows[position].2;
         }
 

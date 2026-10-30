@@ -22,10 +22,12 @@ fn automatic_previews_restore_through_the_originating_application_cache() {
         let saved: Config = serde_yaml::from_str("general:\n  lang: en\n")
             .expect("the fixture contains an explicit saved language");
         let mut state = AppUiState::from_config(&saved, automatic.clone());
+
         let mut independent = AppUiState::from_config(
             &Config::default(),
             AutomaticLanguage::new(|| Lang::Japanese),
         );
+
         let reader = state.language.reader();
         assert_eq!(observations.get(), 0);
 
@@ -39,15 +41,19 @@ fn automatic_previews_restore_through_the_originating_application_cache() {
         assert!(state.selected_language.is_none());
         assert_eq!(locale(reader.get()), locale(detected));
         assert_eq!(observations.get(), 1);
+
         assert_eq!(
             &*state.text_input_menu_labels.snapshot(),
             &text_input_context_menu_labels(detected)
         );
+
         state.set_preferences(Some(detected), ThemePreference::Light);
+
         assert_eq!(
             get_locale_opt(state.selected_language),
             Some(locale(detected))
         );
+
         state.set_preferences(None, ThemePreference::Dark);
         assert!(state.selected_language.is_none());
         assert_eq!(observations.get(), 1);
@@ -62,6 +68,7 @@ fn automatic_previews_restore_through_the_originating_application_cache() {
         assert_eq!(locale(reopened.effective_language()), locale(detected));
         assert_eq!(observations.get(), 1);
         independent.set_preferences(None, ThemePreference::Automatic);
+
         assert_eq!(
             locale(independent.effective_language()),
             locale(Lang::Japanese)

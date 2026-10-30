@@ -113,6 +113,7 @@ mod tests {
         platform::application::editing::{Publication, State, select},
         text_input::editing::{Action, Availability, Context, Focus},
     };
+
     use std::cell::RefCell;
     use winit::window::WindowId;
 
@@ -147,6 +148,7 @@ mod tests {
     fn closed_cache_cannot_be_revived_by_late_publication() {
         let focus = Focus::default();
         let source = WindowId::from_raw(1);
+
         let publication = Publication {
             source,
             target: source,
@@ -158,6 +160,7 @@ mod tests {
                 },
             },
         };
+
         let mut state = State::default();
         state.publish(Some(publication.clone()));
         assert!(state.allows(source, Action::Delete));
@@ -170,6 +173,7 @@ mod tests {
     fn revalidation_rejects_replaced_windows_and_changed_edit_availability() {
         let source = WindowId::from_raw(1);
         let focus = Focus::default();
+
         let mut publication = Publication {
             source,
             target: source,
@@ -181,6 +185,7 @@ mod tests {
                 },
             },
         };
+
         let mut state = State::default();
         state.publish(Some(publication.clone()));
         let request = state.request(source, Action::Undo).unwrap();
@@ -197,10 +202,12 @@ mod tests {
         let source = WindowId::from_raw(1);
         let first = Focus::default();
         let second = Focus::default();
+
         let availability = Availability {
             can_undo: true,
             ..Availability::default()
         };
+
         let before = Publication {
             source,
             target: source,
@@ -209,6 +216,7 @@ mod tests {
                 availability,
             },
         };
+
         let after = Publication {
             source,
             target: source,
@@ -217,6 +225,7 @@ mod tests {
                 availability,
             },
         };
+
         let state = RefCell::new(State::default());
         state.borrow_mut().publish(Some(before.clone()));
         let selected = select(&state, source, Action::Undo, || {

@@ -67,7 +67,9 @@ mod tests {
         platform::input::macos::interpretation::KeyInterpretation,
         text_input::{Deletion, EditCommand, TextInputField, controller_without_clipboard},
     };
+
     use std::ops::ControlFlow;
+
     use winit::{
         event::{ElementState, KeyEvent},
         keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
@@ -85,20 +87,25 @@ mod tests {
 
         native.record("selectAll:");
         native.record("deleteBackward:");
+
         assert_eq!(
             native.preview(&pressed),
             ControlFlow::Break(Some(EditCommand::SelectAll))
         );
+
         assert_eq!(
             native.preview(&key(ElementState::Released, false)),
             ControlFlow::Continue(())
         );
+
         assert!(native.begin_key(&pressed));
         assert_eq!(native.pop_command(), Some(EditCommand::SelectAll));
+
         assert_eq!(
             native.pop_command(),
             Some(EditCommand::Delete(Deletion::Backward))
         );
+
         assert_eq!(native.pop_command(), None);
     }
 
@@ -160,10 +167,12 @@ mod tests {
         assert!(!native.begin_key(&key(ElementState::Released, false)));
         assert!(native.begin_key(&pressed));
         assert_eq!(native.pop_command(), Some(EditCommand::SelectAll));
+
         assert_eq!(
             native.pop_command(),
             Some(EditCommand::Delete(Deletion::Backward))
         );
+
         assert_eq!(native.pop_command(), None);
     }
 }

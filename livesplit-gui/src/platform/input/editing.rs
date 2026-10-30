@@ -43,6 +43,7 @@ pub(crate) fn shortcut(
 
 pub(crate) fn named(key: NamedKey, modifiers: ModifiersState) -> Option<EditCommand> {
     let by_word = modifiers.control_key();
+
     let movement = match key {
         NamedKey::ArrowLeft => {
             if by_word {

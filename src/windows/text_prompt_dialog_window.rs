@@ -70,6 +70,7 @@ impl TextPromptDialogWindow {
             appearance.get(),
             popups,
         );
+
         Self::with_content(
             key,
             owner,
@@ -210,7 +211,9 @@ mod tests {
         localization::{LiveLanguage, SUPPORTED_LANGUAGES},
         windows::{FIRST_DIALOG_WINDOW_KEY_RAW, MAIN_WINDOW_KEY, text_prompt_dialog_window::*},
     };
+
     use livesplit_core::Lang;
+
     use livesplit_gui::{
         PopupCommandQueue,
         theme::{CaretWidth, LiveAppearance},
@@ -220,6 +223,7 @@ mod tests {
     fn live_cancel_updates_preserve_input_selection_and_undo_history() {
         let mut language = LiveLanguage::new(Lang::English);
         let mut appearance = LiveAppearance::new(Appearance::Dark);
+
         let prompt = TextPromptDialogWindow::new(
             WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW),
             MAIN_WINDOW_KEY,
@@ -236,6 +240,7 @@ mod tests {
             appearance.reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         prompt.content().input.with_field_mut(|field| {
             field.input.select_all();
             field.input.insert_text("edited");
@@ -252,10 +257,12 @@ mod tests {
             appearance.set(Appearance::Dark.with_caret_width(width));
             prompt.content().input.with_field_mut(|field| {
                 field.input.set_preedit("한".into(), Some((0, 0)));
+
                 assert_eq!(
                     field.data.style(&field.input).caret_width,
                     width.logical_pixels()
                 );
+
                 assert!(field.input.has_active_preedit());
                 assert_eq!(field.input.text(), "edited");
                 assert_eq!(field.input.anchor(), 1);

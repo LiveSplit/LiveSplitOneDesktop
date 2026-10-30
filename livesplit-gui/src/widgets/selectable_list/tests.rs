@@ -46,19 +46,23 @@ fn row_navigation_clamps_and_preserves_first_arrow_and_placeholder_selection() {
     }
 
     let home = key(NamedKey::Home);
+
     assert!(
         !widget
             .handle_event(Event::KeyboardInput(&home))
             .needs_redraw
     );
+
     assert_eq!(widget.handle.selected(), Some(5));
     widget.handle.set_items_and_selected([], None);
     let down = key(NamedKey::ArrowDown);
+
     assert!(
         !widget
             .handle_event(Event::KeyboardInput(&down))
             .needs_redraw
     );
+
     assert_eq!(widget.handle.selected(), None);
 }
 
@@ -148,6 +152,7 @@ fn assert_same(
         paint(actual, fonts) == paint(reference, fonts),
         "list paint matches the fluent replacement path"
     );
+
     assert!(actual.handle.items() == reference.handle.items());
     assert_eq!(actual.handle.selected(), reference.handle.selected());
     assert_eq!(actual.handle.drag_state(), reference.handle.drag_state());
@@ -191,6 +196,7 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
             let expected = reference
                 .measure(&fonts, WIDTH as f32)
                 .expect("the replacement list measures");
+
             assert_eq!(
                 (measure.width, measure.height),
                 (expected.width, expected.height)
@@ -210,11 +216,13 @@ fn explicit_style_matches_original_measurement_paint_hover_and_keyboard_selectio
                     position: row.center(),
                 });
                 assert!(update.message.is_none());
+
                 assert_eq!(
                     widget.handle.selected(),
                     selected,
                     "pointer refresh does not select a row"
                 );
+
                 assert_eq!(widget.hovered_index, (!empty).then_some(1));
                 assert_eq!(widget.handle.drag_state(), (false, None, None, None));
                 widget.handle.set_selected(Some(0));
@@ -316,6 +324,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
         handle.set_drag_origin(Some(1));
         let drag = handle.drag_state();
         let retained = handle.clone();
+
         let mut widget: SelectableList<usize> = {
             // Construction must not borrow or reset a model the caller currently
             // owns, including an interaction already shared with an older tree.
@@ -335,10 +344,12 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
         assert!(!widget.focused && !widget.focus_visible && widget.hovered_index.is_none());
         let calls = Rc::new(Cell::new(0));
         let drops = Rc::new(Cell::new(0));
+
         let capture = ReorderCapture {
             calls: calls.clone(),
             drops: drops.clone(),
         };
+
         widget = widget.with_reorder_message(move |target| capture.message(target));
         widget
             .layout(&fonts, bounds())
@@ -348,6 +359,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
             position: widget.row_rect(4).center(),
         });
         let cursor = widget.cursor_position;
+
         let callback = ptr::from_ref(
             widget
                 .on_drop
@@ -355,6 +367,7 @@ fn constructors_and_style_replacement_preserve_drag_model_and_reorder_callback_l
                 .expect("the fixture installed a callback")
                 .as_ref(),
         );
+
         widget = widget.with_style(style(Appearance::Light));
         assert!(ptr::eq(
             callback,

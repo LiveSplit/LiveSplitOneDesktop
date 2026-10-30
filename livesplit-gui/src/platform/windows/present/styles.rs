@@ -84,6 +84,7 @@ impl SoftwareWindowStyle {
         } else {
             0
         } | if transparent || recovery { LAYERED } else { 0 };
+
         let mut guard = Self {
             window,
             installed: false,
@@ -144,6 +145,7 @@ impl SoftwareWindowStyle {
         {
             return Err(io::Error::last_os_error().into());
         }
+
         // A GPU-created HWND cannot remove NOREDIRECTIONBITMAP. Give opaque
         // fallback windows system-managed layered redirection once; preserving
         // LAYERED afterwards also preserves this constant-alpha configuration.
@@ -209,6 +211,7 @@ unsafe extern "system" fn software_style_proc(
 
         return 0;
     }
+
     result
 }
 

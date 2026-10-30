@@ -308,6 +308,7 @@ mod tests {
     #[test]
     fn the_sorted_vocabulary_expands_every_emote() {
         assert!(EMOTES.windows(2).all(|pair| pair[0].0 < pair[1].0));
+
         let mut document = Document {
             blocks: vec![Block {
                 spans: EMOTES
@@ -320,6 +321,7 @@ mod tests {
                 ..Block::default()
             }],
         };
+
         expand(&mut document);
         let names: Vec<_> = document.blocks[0]
             .spans

@@ -74,6 +74,7 @@ mod tests {
             motion: Some(Motion::Full),
             contrast: Some(Contrast::Standard),
         };
+
         assert_eq!(decode(&Settings::new()), defaults);
         let mut settings = Settings::from([(
             NAMESPACE.into(),
@@ -82,6 +83,7 @@ mod tests {
                 (CONTRAST.into(), OwnedValue::from(1_u32)),
             ]),
         )]);
+
         assert_eq!(
             decode(&settings),
             Observation {
@@ -89,10 +91,12 @@ mod tests {
                 contrast: Some(Contrast::Increased)
             }
         );
+
         settings
             .get_mut(NAMESPACE)
             .unwrap()
             .insert(MOTION.into(), OwnedValue::from(true));
+
         assert_eq!(
             decode(&settings),
             Observation {
@@ -100,6 +104,7 @@ mod tests {
                 contrast: Some(Contrast::Increased)
             }
         );
+
         settings
             .get_mut(NAMESPACE)
             .unwrap()

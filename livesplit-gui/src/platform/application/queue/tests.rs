@@ -35,10 +35,12 @@ fn close_requests_keep_arrival_order_and_cannot_wake_a_closed_session() {
     let request = source.request();
     producer.close_window(request.clone());
     producer.reopen();
+
     assert_eq!(
         queue.take_requests(),
         [Request::Close(request.clone()), Request::Reopen],
     );
+
     assert_eq!(wakes.load(Ordering::Relaxed), 2);
 
     queue.close();
@@ -71,6 +73,7 @@ fn edit_delivery_retains_weak_identity_and_does_not_revive_a_closed_queue() {
         generation: 1,
         index: 0,
     });
+
     assert_eq!(
         queue.take_requests(),
         [
@@ -81,6 +84,7 @@ fn edit_delivery_retains_weak_identity_and_does_not_revive_a_closed_queue() {
             })
         ]
     );
+
     assert_eq!(wakes.load(Ordering::Relaxed), 2);
     queue.close();
     producer.edit(request);
@@ -100,10 +104,12 @@ fn requests_retain_owned_paths_and_arrival_order_without_idle_wakes() {
     producer.open_files(paths.clone());
     producer.reopen();
     assert!(producer.request_quit());
+
     assert_eq!(
         queue.take_requests(),
         [Request::OpenFiles(paths), Request::Reopen, Request::Quit]
     );
+
     assert_eq!(wakes.load(Ordering::Relaxed), 3);
 
     assert!(queue.take_requests().is_empty());
@@ -188,10 +194,12 @@ fn producers_do_not_keep_the_session_alive_or_wake_a_later_session() {
 fn menu_callbacks_preserve_item_identity_and_late_notifications_are_inert() {
     let (queue, wakes) = queue();
     let producer = Queue::producer(&queue);
+
     let command = menu_bar::Command {
         generation: 9,
         index: 3,
     };
+
     producer.menu_command(command);
     producer.wake();
     assert_eq!(queue.take_requests(), [Request::Menu(command)]);

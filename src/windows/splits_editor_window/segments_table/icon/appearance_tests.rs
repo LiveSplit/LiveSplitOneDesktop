@@ -57,6 +57,7 @@ fn icon_cells_keep_empty_explicit_and_inherited_geometry_alpha_and_targets_acros
             let bounds = Rect::from_wh(52.0, 30.0);
             layout(&mut cell, &fonts, bounds);
             let captured = draw(&mut cell, &fonts);
+
             assert_eq!(
                 pixel(&captured, 26, 15),
                 if !has_icon {

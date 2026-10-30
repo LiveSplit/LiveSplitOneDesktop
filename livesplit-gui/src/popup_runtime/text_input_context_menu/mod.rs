@@ -58,6 +58,7 @@ impl PopupContent for TextInputContextMenuPopup {
 
         let items = self.items();
         use crate::list_navigation::{RowDirection, wrapping_matching_row};
+
         let edge = |direction| match direction {
             RowDirection::Next => items.iter().position(|item| item.enabled),
             RowDirection::Previous => items.iter().rposition(|item| item.enabled),
@@ -131,6 +132,7 @@ impl TextInputContextMenuPopup {
             request.initial_selection,
             PopupMenuInitialSelection::FirstSelectable
         );
+
         let mut popup = Self {
             pointer: popup::Pointer::default(),
             request,
@@ -141,6 +143,7 @@ impl TextInputContextMenuPopup {
         if select_first {
             popup.hovered_index = popup.items().iter().position(|item| item.enabled);
         }
+
         popup
     }
 
@@ -194,6 +197,7 @@ impl TextInputContextMenuPopup {
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+
         draw_popup_shadow(
             canvas,
             Rect::from_xywh(
@@ -243,6 +247,7 @@ impl TextInputContextMenuPopup {
                 },
                 (width - 28.0).max(1.0),
             );
+
             let text_y = item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
             paragraph.paint(canvas, Point::new(14.0, text_y));
         }

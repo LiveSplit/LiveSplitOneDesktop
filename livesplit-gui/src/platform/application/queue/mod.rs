@@ -60,6 +60,7 @@ impl Queue {
     /// Transfer one arrival-ordered batch; empty or closed drains allocate nothing.
     pub fn take_requests(&self) -> Requests {
         let mut state = self.state.borrow_mut();
+
         match state.as_mut() {
             Some(open) if !open.requests.is_empty() => mem::take(&mut open.requests),
             _ => Requests::new(),
@@ -82,6 +83,7 @@ impl Queue {
         let Some(open) = state.as_mut() else {
             return false;
         };
+
         if !matches!(open.termination, Termination::Requested) {
             return false;
         }
@@ -97,6 +99,7 @@ impl Queue {
         let Some(open) = state.as_mut() else {
             return false;
         };
+
         if !matches!(open.termination, Termination::ReplyQueued(value) if value == allowed) {
             return false;
         }
@@ -125,11 +128,13 @@ impl Producer {
         let Some(queue) = self.0.upgrade() else {
             return false;
         };
+
         let should_wake = {
             let mut state = queue.state.borrow_mut();
             let Some(open) = state.as_mut() else {
                 return false;
             };
+
             if matches!(open.termination, Termination::Idle) {
                 open.termination = Termination::Requested;
                 open.requests.push_back(Request::Quit);
@@ -142,6 +147,7 @@ impl Producer {
         if should_wake {
             queue.wake();
         }
+
         true
     }
 
@@ -177,6 +183,7 @@ impl Producer {
     pub fn wake(&self) {
         if let Some(queue) = self.0.upgrade() {
             let open = queue.state.borrow().is_some();
+
             if open {
                 queue.wake();
             }

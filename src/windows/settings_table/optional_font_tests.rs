@@ -53,21 +53,26 @@ fn optional_strings_keep_empty_and_unicode_drafts_distinct_from_disabled() {
         control.enabled.set(true);
         let expected = Value::OptionalString(Some(text.into()));
         assert!(binding.current_value(&absent, None) == Some(expected.clone()));
+
         assert!(
             binding
                 .current_value(&description(expected.clone()), None)
                 .is_none()
         );
+
         assert!(!binding.has_invalid_input(&absent));
         control.enabled.set(false);
+
         assert!(
             binding.current_value(&description(expected), None)
                 == Some(Value::OptionalString(None))
         );
+
         assert_eq!(control.handle.text(), text);
     }
 
     control.enabled.set(true);
+
     assert!(
         binding
             .current_value(&description(Value::Bool(false)), None)
@@ -82,6 +87,7 @@ fn optional_unsigned_validation_ignores_hidden_drafts_and_preserves_numeric_boun
         Lang::German,
         Appearance::Dark,
     );
+
     let binding = &panel.bindings[0];
     let SettingBinding::OptionalText { control, .. } = binding else {
         panic!("the optional unsigned fixture has text controls");
@@ -104,11 +110,13 @@ fn optional_unsigned_validation_ignores_hidden_drafts_and_preserves_numeric_boun
         edit(&control.handle, text);
         assert!(!binding.has_invalid_input(&initial));
         assert!(binding.current_value(&initial, None) == Some(Value::OptionalUInt(Some(value))));
+
         assert!(
             binding
                 .current_value(&description(Value::OptionalUInt(Some(value))), None)
                 .is_none()
         );
+
         control.handle.with_field_mut(|field| {
             let direction = if value == 0 {
                 TextInputSpinDirection::Decrement
@@ -155,17 +163,20 @@ fn font_choices_retain_unavailable_families_and_drafts_across_override_toggles()
         control.enabled.set(false);
         assert!(binding.current_value(&initial, None) == Some(Value::Font(None)));
         control.enabled.set(true);
+
         assert!(
             binding
                 .current_value(&description(Value::Font(Some(expected.clone()))), None)
                 .is_none()
         );
+
         control.style.set_selected(None);
         assert!(binding.current_value(&initial, None).is_none());
         control.style.set_selected(Some(2));
         control.family.set_selected(None);
         expected.family.clear();
         assert!(binding.current_value(&initial, None) == Some(Value::Font(Some(expected))));
+
         assert!(
             binding
                 .current_value(&description(Value::Bool(false)), None)
@@ -236,6 +247,7 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                                 }
                             );
                         }
+
                         // An enabled empty unsigned draft is invalid and cannot
                         // be serialized as Some. Compare the same visible draft,
                         // not a None value that would construct a disabled row.
@@ -250,12 +262,14 @@ fn retained_optional_rows_keep_visible_control_order_and_geometry_in_every_langu
                             .panel
                             .measure(&fonts, width)
                             .expect("fresh rows measure");
+
                         assert_eq!(
                             (actual.width, actual.height),
                             (expected.width, expected.height),
                             "language {}, font {font}, visible {show}, width {width}",
                             localization::locale(lang),
                         );
+
                         assert!(retained.panel.focus_first());
 
                         for (index, (id, _)) in controls.iter().enumerate() {

@@ -47,6 +47,7 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
         })
         .expect("the persistent footer contains Cancel")
         .0;
+
     let request = |action| ActionRequest {
         action,
         target_tree: TreeId::ROOT,
@@ -59,20 +60,24 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
     for lang in SUPPORTED_LANGUAGES.iter().copied().chain([Lang::English]) {
         language.set(lang);
         editor.theme_changed();
+
         assert_eq!(
             editor.definition(None).attributes.title,
             resolve(Label::SplitsEditorTitle, lang)
         );
+
         assert_eq!(
             independent.definition(None).attributes.title,
             resolve(Label::SplitsEditorTitle, Lang::Japanese)
         );
+
         let (tree, paths) = editor
             .accessibility_tree("fixture", &fonts, 1000.0, 700.0)
             .expect("the refreshed editor lays out")
             .into_parts();
         assert_eq!(tree.focus, cancel);
         assert_eq!(paths[&cancel], initial.1[&cancel]);
+
         assert_eq!(
             tree.nodes
                 .iter()
@@ -107,6 +112,7 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
             ]
             .map(|label| resolve(label, lang))
         );
+
         // Dispatch through the real window boundary, without an application
         // router that would destroy the fixture after receiving CloseSplitsEditor.
         let update = editor.handle_accessibility_action(&paths[&cancel], &request(Action::Click));
@@ -165,6 +171,7 @@ fn reader_refresh_preserves_selected_rows_shared_drafts_and_undo_history() {
         assert_eq!(field.input.text(), GAME_DRAFT);
     });
     let reopened = window_with_language(&language);
+
     assert_eq!(
         reopened.definition(None).attributes.title,
         resolve(Label::SplitsEditorTitle, language.get())
@@ -186,6 +193,7 @@ fn validation_commits_and_core_state_use_the_originating_language_reader() {
                 .is_ok_and(|time| time.is_none_or(|time| time >= TimeSpan::zero()));
             draft(&editor.segments.segment_rows[0].split_time, text);
             editor.segments_edit().sync_segment_input_validation();
+
             // An unchanged empty field is valid even when no commit is needed.
             assert_eq!(
                 editor.segments.segment_rows[0]
@@ -197,6 +205,7 @@ fn validation_commits_and_core_state_use_the_originating_language_reader() {
             if valid {
                 editor.segments_edit().queue_segment_drafts();
                 editor.segments_edit().commit_segment_drafts();
+
                 assert_eq!(
                     editor
                         .editor
@@ -206,10 +215,12 @@ fn validation_commits_and_core_state_use_the_originating_language_reader() {
                         .real_time,
                     parsed.expect("valid inputs parsed successfully")
                 );
+
                 let oracle = RunEditor::new(editor.editor.run().clone())
                     .expect("the edited run remains valid");
                 let expected = oracle.state(&mut ImageCache::new(), lang);
                 let actual = editor.editor_state();
+
                 assert_eq!(
                     actual
                         .segments()

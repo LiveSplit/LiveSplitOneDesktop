@@ -193,6 +193,7 @@ fn key(
     key: NamedKey,
 ) -> GuiResult<()> {
     let mut input = keyboard(Key::Named(key));
+
     // The fixture delivers the platform's activating edge. The pure backend
     // tests independently cover both edges and repeats on every host.
     if cfg!(target_os = "windows")
@@ -399,10 +400,12 @@ fn replace_and_commit(
             PopupValue::Menu(id) => Some(id),
             _ => None,
         });
+
     eprintln!(
         "[popup-flow] replacement submenu action: expected {SECOND_ACTION}, observed {selected_action:?}; remaining popups: {}",
         runner.popups.len()
     );
+
     require(
         selected_action == Some(SECOND_ACTION),
         "owner keyboard input did not commit the replacement submenu action",

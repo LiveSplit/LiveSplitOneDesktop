@@ -97,6 +97,7 @@ mod tests {
         }
 
         assert_eq!(locale(language_from_locale(None)), locale(Lang::English));
+
         assert_eq!(
             locale(language_from_locale(Some("unknown-locale"))),
             locale(Lang::English)

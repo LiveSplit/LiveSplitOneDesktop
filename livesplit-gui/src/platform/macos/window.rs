@@ -68,6 +68,7 @@ mod tests {
     #[test]
     fn borderless_policy_preserves_caller_native_options() {
         let requested = WindowAttributesMacOS::default().with_has_shadow(false);
+
         let actual = apply_platform_window_attributes(
             WindowAttributes::default()
                 .with_decorations(false)
@@ -75,6 +76,7 @@ mod tests {
             None,
             true,
         );
+
         let native = (actual.platform.as_deref().unwrap() as &dyn Any)
             .downcast_ref::<WindowAttributesMacOS>()
             .unwrap();

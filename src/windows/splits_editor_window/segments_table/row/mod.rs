@@ -382,6 +382,7 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
             } else {
                 text.with_a(70)
             });
+
             canvas.draw_line(
                 (self.rect.left, self.rect.top),
                 (self.rect.right, self.rect.top),

@@ -124,6 +124,7 @@ impl FrameWaiter {
         if state.waiting {
             return Ok(false);
         }
+
         // The first frame (and an idle window's next frame) is often ready
         // already. Consume that signal without a thread wake or any UI blocking.
         match unsafe { WaitForSingleObject(self.shared.latency.0, 0) } {
@@ -142,12 +143,14 @@ impl Drop for FrameWaiter {
     fn drop(&mut self) {
         self.shared.state.lock().unwrap().stopping = true;
         self.shared.changed.notify_one();
+
         // SAFETY: Shared retains the stop handle through the worker join below.
         if let Err(error) = unsafe { SetEvent(self.shared.stop.0) } {
             diagnostics::report(format_args!(
                 "[rendering] Cannot signal frame-wait cancellation: {error}"
             ));
         }
+
         // Cancellation is part of the native wait set, so closing a minimized
         // window or falling back does not wait for another display refresh.
         if let Some(thread) = self.thread.take() {
@@ -163,6 +166,7 @@ mod tests {
         frame_wait::*,
         worker_tests::{SHUTDOWN_TIMEOUT, WorkerExit},
     };
+
     use std::{
         sync::{OnceLock, Weak, mpsc},
         time::{Duration, Instant},
@@ -187,6 +191,7 @@ mod tests {
                 .expect("wake delivery must release the waiter's mailbox mutex first");
             let published = (state.waiting, state.ready, state.failed, state.stopping);
             drop(state);
+
             assert!(
                 wake.send(published).is_ok(),
                 "the receiver remains alive until worker shutdown is observed"
@@ -200,10 +205,12 @@ mod tests {
         assert!(!waiter.try_acquire()?);
         // SAFETY: The waiter owns this live kernel event for the entire call.
         unsafe { SetEvent(latency)? };
+
         assert_eq!(
             wakes.recv_timeout(SHUTDOWN_TIMEOUT)?,
             (false, true, false, false)
         );
+
         assert!(waiter.try_acquire()?);
         drop(waiter);
         // The callback owns the only sender. Disconnection proves that joining
@@ -234,6 +241,7 @@ mod tests {
             assert!(Instant::now() < timeout);
             thread::sleep(Duration::from_millis(1));
         }
+
         // One native signal admits exactly one frame. Start another wait and
         // cancel it: closing a window must not wait for the 5-second watchdog.
         assert!(!waiter.try_acquire().unwrap());
@@ -251,6 +259,7 @@ mod tests {
 
     fn assert_waiter_shutdown(waiter: FrameWaiter) -> GuiResult<()> {
         let shared = Arc::downgrade(&waiter.shared);
+
         // SAFETY: The actual waiter owns its live stop event throughout capture;
         // its destructor cannot run until it is moved into the closure below.
         let exit = unsafe {
@@ -264,10 +273,12 @@ mod tests {
         };
 
         exit.assert_shutdown(|| drop(waiter));
+
         assert!(
             shared.upgrade().is_none(),
             "neither the owner nor its stopped worker may retain Shared"
         );
+
         Ok(())
     }
 

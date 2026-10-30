@@ -27,18 +27,22 @@ fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() 
         &queue.producer(),
     )
     .with_accessibility_label("module.field");
+
     let mut plain = Dropdown::new_with_style(
         model.clone(),
         "",
         Appearance::Dark.dropdown_style(),
         &queue.producer(),
     );
+
     let named_measure = Widget::<()>::measure(&mut named, &fonts, 300.0).unwrap();
     let plain_measure = Widget::<()>::measure(&mut plain, &fonts, 300.0).unwrap();
+
     assert_eq!(
         (named_measure.width, named_measure.height),
         (plain_measure.width, plain_measure.height)
     );
+
     Widget::<()>::layout(
         &mut named,
         &fonts,
@@ -57,6 +61,7 @@ fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() 
         .unwrap();
     assert_eq!(node.label(), Some("module.field"));
     assert_eq!(node.value(), Some("module.first"));
+
     for (requested, expected, changed) in [
         ("module.unlisted", "module.first", false),
         ("module.second", "module.second", true),
@@ -72,6 +77,7 @@ fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() 
                 data: Some(ActionData::Value(requested.into())),
             },
         );
+
         assert_eq!(update.needs_redraw, changed);
         assert_eq!(model.selected_text().as_deref(), Some(expected));
     }
@@ -80,12 +86,14 @@ fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() 
 #[test]
 fn native_activation_does_not_grant_focus_to_an_untouched_dropdown() {
     let queue = popup_runtime::PopupCommandQueue::new();
+
     let mut widget = Dropdown::new_with_style(
         DropdownHandle::new(["fixture"], None),
         "",
         Appearance::Dark.dropdown_style(),
         &queue.producer(),
     );
+
     for active in [false, true, false, true] {
         Widget::<()>::handle_event(&mut widget, Event::WindowFocused(active));
         assert!(!Widget::<()>::has_focus(&widget));
@@ -96,12 +104,14 @@ fn native_activation_does_not_grant_focus_to_an_untouched_dropdown() {
 fn keyboard_opening_preserves_the_value_and_native_popup_blur_keeps_logical_focus() {
     let queue = popup_runtime::PopupCommandQueue::new();
     let model = DropdownHandle::new(["fixture.first", "fixture.second"], Some(1));
+
     let mut dropdown = Dropdown::new_with_style(
         model.clone(),
         "",
         Appearance::Dark.dropdown_style(),
         &queue.producer(),
     );
+
     Widget::<()>::focus_first(&mut dropdown);
 
     let mut space = key(NamedKey::Enter);
@@ -130,6 +140,7 @@ fn keyboard_opening_preserves_the_value_and_native_popup_blur_keeps_logical_focu
 fn popup_result_updates_only_its_opener_without_follow_up_input() {
     let queue = popup_runtime::PopupCommandQueue::new();
     let model = DropdownHandle::new(["first", "second"], Some(0));
+
     let mut widget = Dropdown::new_with_style(
         model.clone(),
         "",
@@ -151,6 +162,7 @@ fn popup_result_updates_only_its_opener_without_follow_up_input() {
         widget.popup_source_id.clone(),
         PopupValue::Dropdown(usize::MAX),
     );
+
     Widget::<()>::handle_event(&mut widget, Event::PopupResult(&stale));
     assert_eq!(model.selected_index(), None);
 }
@@ -165,12 +177,14 @@ const ITEMS: [&str; 3] = ["module.first", "module.選択", "module.last"];
 #[test]
 fn row_navigation_wraps_from_selection_or_directional_edge_and_ignores_releases() {
     let queue = popup_runtime::PopupCommandQueue::new();
+
     let mut widget = Dropdown::new_with_style(
         DropdownHandle::new(ITEMS, None),
         "",
         Appearance::Dark.dropdown_style(),
         &queue.producer(),
     );
+
     Widget::<()>::focus_first(&mut widget);
 
     for (initial, named, expected) in [
@@ -221,12 +235,14 @@ fn accessibility_blur_routes_close_to_the_supplied_queue_and_survives_consumer_d
 
     let commands = PopupCommandQueue::new();
     let independent = PopupCommandQueue::new();
+
     let mut widget = Dropdown::new_with_style(
         DropdownHandle::new(ITEMS, Some(1)),
         "fixture.placeholder",
         Appearance::Dark.dropdown_style(),
         &commands.producer(),
     );
+
     // This identity is consumed only by the widget; no native accessibility
     // adapter or window is constructed for a source-specific close request.
     let blur = ActionRequest {
@@ -302,19 +318,24 @@ fn assert_same(actual: &mut Dropdown, reference: &mut Dropdown, fonts: &FontCont
         paint(actual, fonts) == paint(reference, fonts),
         "dropdown paint matches the fluent replacement path"
     );
+
     assert_eq!(
         actual.handle.selected_index(),
         reference.handle.selected_index()
     );
+
     assert_eq!(actual.placeholder, reference.placeholder);
+
     assert_eq!(
         Widget::<()>::focused_rect(actual),
         Widget::<()>::focused_rect(reference)
     );
+
     assert_eq!(
         Widget::<()>::cursor_icon(actual),
         Widget::<()>::cursor_icon(reference)
     );
+
     assert!(!Widget::<()>::frame_request(actual).animation);
     let actual_tree = tree(actual);
     let reference_tree = tree(reference);
@@ -356,6 +377,7 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                 custom_style(appearance),
                 &popup_runtime::PopupCommandQueue::new().producer(),
             );
+
             let mut reference = Dropdown::new_with_style(
                 DropdownHandle::new(items.iter().copied(), selected),
                 "module.placeholder",
@@ -368,10 +390,12 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
             let expected =
                 Widget::<()>::measure(&mut reference, &fonts, WIDTH as f32 - INSET * 2.0)
                     .expect("the replacement dropdown measures");
+
             assert_eq!(
                 (measure.width, measure.height),
                 (expected.width, expected.height)
             );
+
             let bounds = Rect::from_xywh(INSET, INSET, measure.width, measure.height);
 
             for widget in [&mut actual, &mut reference] {
@@ -387,6 +411,7 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                         position: Point::new(INSET + 1.0, INSET + 1.0),
                     },
                 );
+
                 assert!(update.needs_redraw && update.message.is_none());
                 assert!(Widget::<()>::focus_first(widget));
             }
@@ -416,6 +441,7 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                     .find(|(_, node)| node.role() == Role::ComboBox)
                     .map(|(id, _)| id)
                     .expect("the laid-out dropdown exposes its accessible node");
+
                 let update = Widget::<()>::handle_accessibility_action(
                     widget,
                     &[],
@@ -426,7 +452,9 @@ fn explicit_style_matches_original_paint_layout_selection_and_accessibility() {
                         data: Some(ActionData::Value(ITEMS[1].into())),
                     },
                 );
+
                 assert!(update.message.is_none());
+
                 assert_eq!(
                     widget.handle.selected_index(),
                     (!items.is_empty()).then_some(1)
@@ -461,12 +489,14 @@ fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
     for appearance in [Appearance::Dark, Appearance::Light] {
         let handle = DropdownHandle::new(ITEMS, Some(0));
         let placeholder = ChangingPlaceholder(handle.clone());
+
         let widget = Dropdown::new_with_style(
             handle,
             placeholder,
             custom_style(appearance),
             &popup_runtime::PopupCommandQueue::new().producer(),
         );
+
         assert_eq!(widget.handle.selected_index(), Some(1));
         assert_eq!(widget.placeholder, "module.placeholder");
         assert!(widget.layout.is_none());
@@ -478,22 +508,26 @@ fn constructor_allows_placeholder_conversion_to_update_the_shared_model() {
 fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
     let fonts = FontContext::new(FontMgr::new());
     let handle = DropdownHandle::new(ITEMS, Some(1));
+
     let mut widget = Dropdown::new_with_style(
         handle.clone(),
         "module.placeholder",
         custom_style(Appearance::Dark),
         &popup_runtime::PopupCommandQueue::new().producer(),
     );
+
     // A fixed logical rectangle makes retention independent of host font metrics.
     let bounds = Rect::from_xywh(INSET, INSET, 300.0, 42.0);
     Widget::<()>::layout(&mut widget, &fonts, bounds).expect("the dropdown lays out");
     Widget::<()>::focus_first(&mut widget);
+
     Widget::<()>::handle_event(
         &mut widget,
         Event::PointerPosition {
             position: Point::new(INSET + 1.0, INSET + 1.0),
         },
     );
+
     widget.pressed = true;
     let layout = widget.layout.expect("the mounted dropdown retains layout");
     let cursor = widget.cursor_position;
@@ -508,10 +542,12 @@ fn fluent_replacement_preserves_existing_layout_focus_gesture_and_model() {
     assert_eq!(Widget::<()>::focused_rect(&widget), Some(bounds));
     assert!(widget.focused && widget.focus_visible && widget.hovered && widget.pressed);
     assert_eq!(widget.placeholder, "module.replacement");
+
     assert_eq!(
         widget.style.colors.fill,
         Appearance::Light.dropdown_style().colors.fill
     );
+
     handle.set_selected(Some(2));
     assert_eq!(widget.handle.selected_index(), Some(2));
 }

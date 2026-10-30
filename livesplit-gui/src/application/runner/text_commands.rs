@@ -47,6 +47,7 @@ impl<A: Application> Runner<A> {
         // first walk its tree for IME admission: menu editing also works when an
         // input deliberately disables composition, and needs only one traversal.
         let target = self.input_target(source)?;
+
         let (target, editor) = match target {
             Target::Window(key) => (
                 self.windows.get(&key)?.id(),
@@ -61,6 +62,7 @@ impl<A: Application> Runner<A> {
                     .editing()?,
             ),
         };
+
         Some(editing::Publication {
             source,
             target,
@@ -74,6 +76,7 @@ impl<A: Application> Runner<A> {
         let Some(current) = self.focused_editing() else {
             return;
         };
+
         if !current.admits(&request) {
             return;
         }
@@ -91,6 +94,7 @@ impl<A: Application> Runner<A> {
                 .find(|popup| popup.id() == request.source)
                 .is_some_and(|popup| popup.window_state.window.has_focus())
         };
+
         if !source_has_focus {
             return;
         }
@@ -105,6 +109,7 @@ impl<A: Application> Runner<A> {
                     .any(|popup| popup.id() == request.target)
                     .then_some(Target::Popup(request.target))
             });
+
         if let Some(target) = target {
             self.dispatch_edit(request.target, target, request.action.command(), false);
         }

@@ -60,6 +60,7 @@ impl LiveSplitOne {
                             .to_owned(),
                         MessageDialogKind::Info,
                     );
+
                     return;
                 }
                 CleaningStep::Finished => return,

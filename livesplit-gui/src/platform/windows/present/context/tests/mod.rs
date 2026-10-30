@@ -22,6 +22,7 @@ mod native_teardown;
 #[ignore = "requires a Windows desktop and a D3D12 hardware adapter"]
 fn windows_presentation_lifecycle() {
     use skia_safe::{AlphaType, Color, ColorType, ImageInfo, Paint, Rect};
+
     use winit::{
         application::ApplicationHandler,
         dpi::PhysicalSize,
@@ -58,6 +59,7 @@ fn windows_presentation_lifecycle() {
         let hwnd = window_hwnd(window).unwrap();
         let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
         let ex_style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+
         assert_eq!(
             ex_style & WS_EX_LAYERED != 0,
             layered,
@@ -70,6 +72,7 @@ fn windows_presentation_lifecycle() {
                 0,
                 "window mutation restored a native caption before the next frame"
             );
+
             assert_ne!(style & WS_POPUP, 0);
         }
     }
@@ -98,6 +101,7 @@ fn windows_presentation_lifecycle() {
                     .create_presenter(window, transparent, false)
                     .unwrap();
                 presenter.resize(64, 48).unwrap();
+
                 assert!(
                     matches!(presenter.backend, Some(Backend::Gpu(_))),
                     "GPU setup must not silently fall back in this test"
@@ -120,12 +124,14 @@ fn windows_presentation_lifecycle() {
 
                 let error = presenter
                     .render_ready::<()>(|_| Err(io::Error::other("application draw error").into()));
+
                 assert!(
                     error
                         .unwrap_err()
                         .to_string()
                         .contains("application draw error")
                 );
+
                 assert!(matches!(presenter.backend, Some(Backend::Gpu(_))));
                 windows.push(presenter);
             }
@@ -166,6 +172,7 @@ fn windows_presentation_lifecycle() {
                 presenter.resize(64, 48).unwrap();
                 presenter.render_ready(draw_and_verify).unwrap();
             }
+
             // Drop all HWNDs/resources while the event loop and display are live.
             drop(windows);
 
@@ -176,10 +183,12 @@ fn windows_presentation_lifecycle() {
                 false,
                 WakeHandle::new(event_loop.create_proxy()),
             );
+
             assert!(
                 self.context.gpu.is_none(),
                 "software preference created a GPU device"
             );
+
             tests::assert_frame_pacing(&self.context, event_loop, false);
 
             for transparent in [false, true] {
@@ -223,18 +232,22 @@ fn windows_presentation_lifecycle() {
     }
 
     let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
+
     let context = RenderContext::new(
         event_loop.owned_display_handle(),
         true,
         WakeHandle::new(event_loop.create_proxy()),
     );
+
     assert!(
         context.gpu.is_some(),
         "this opt-in test requires a working hardware backend"
     );
+
     // The new event loop owns its handler. Share only the completion flag so
     // returning without exercising the lifecycle cannot silently pass the test.
     let complete = Rc::new(Cell::new(false));
+
     let smoke = Smoke {
         context,
         complete: complete.clone(),

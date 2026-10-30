@@ -210,6 +210,7 @@ impl ColorPickerInputs {
         for (index, field) in self.fields.fields_mut().iter_mut().enumerate() {
             let style =
                 color_picker_text_input_style(geometry.style, field.data.invalid(), appearance);
+
             let layout = draw_text_input(
                 canvas,
                 fonts,
@@ -229,6 +230,7 @@ impl ColorPickerInputs {
                     caret_visible,
                 },
             );
+
             self.layouts.push(layout);
         }
     }

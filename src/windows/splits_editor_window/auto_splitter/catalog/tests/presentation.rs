@@ -84,11 +84,13 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
         editor.auto_splitter.catalog.status = None;
         editor.auto_splitter.catalog.error = None;
         editor.auto_splitter_edit().refresh_catalog(lang);
+
         assert!(
             labels(&editor, &fonts)
                 .iter()
                 .any(|text| text == resolve(Label::NoCompatibleAutoSplitters, lang))
         );
+
         const DESCRIPTION: &str = "  authored.module description 診断 <tag>  ";
         editor.auto_splitter.catalog.entry = Some(CatalogEntry {
             canonical_game: "authored.game".into(),
@@ -99,11 +101,13 @@ fn catalog_content_uses_supplied_language_and_preserves_authored_diagnostics() {
         editor.auto_splitter_edit().refresh_catalog(lang);
         let text = labels(&editor, &fonts);
         assert!(text.iter().any(|label| label == DESCRIPTION));
+
         assert!(
             !text
                 .iter()
                 .any(|label| label == resolve(Label::NoCompatibleAutoSplitters, lang))
         );
+
         editor.auto_splitter.catalog.entry = None;
     }
 }
@@ -144,18 +148,22 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
                 Some(CatalogError::Diagnostic("module.diagnostic".into()));
             editor.auto_splitter_edit().refresh_catalog(lang);
             let text = labels(&editor, &fonts);
+
             assert!(
                 text.iter()
                     .any(|label| label == resolve(Label::LocalAutoSplitterDescription, lang))
             );
+
             assert_eq!(
                 text.iter().any(|label| label == resolve(status, lang)),
                 !hidden
             );
+
             assert_eq!(
                 text.iter().any(|label| label == "module.diagnostic"),
                 !hidden
             );
+
             assert!(editor.auto_splitter.catalog.local_controls_initialized);
             assert!(controls.has_focus());
             assert!(actions.has_focus());
@@ -173,6 +181,7 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
             ));
         }
     }
+
     editor
         .auto_splitter
         .auto_splitter_path

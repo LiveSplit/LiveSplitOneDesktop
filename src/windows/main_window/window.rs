@@ -92,6 +92,7 @@ impl livesplit_gui::WindowPresentation for MainWindow {
                 .timer
                 .read()
                 .expect("timer lock should not be poisoned");
+
             self.shared_layout.update_state(
                 &mut self.layout_state,
                 &mut self.image_cache,
@@ -108,6 +109,7 @@ impl livesplit_gui::WindowPresentation for MainWindow {
             &self.image_cache,
             [render_width, render_height],
         );
+
         self.layout_animates = output.animation;
         // Collection is required; its count is not used for rendering decisions.
         let _ = self.image_cache.collect();

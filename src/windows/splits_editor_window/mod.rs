@@ -150,6 +150,7 @@ impl SplitsEditorWindow {
         let comparisons_menu = PopupMenuHandle::new(build_comparisons_menu_entries(language.get()));
         let cleaning_menu = PopupMenuHandle::new(build_cleaning_menu_entries(language.get()));
         let comparison_header_menu = PopupMenuHandle::new(Vec::<PopupMenuEntry>::new());
+
         let timing_tabs = SegmentedControlHandle::new(
             [
                 resolve(Label::RealTime, language.get()),
@@ -159,13 +160,16 @@ impl SplitsEditorWindow {
             ],
             active_tab.index(false),
         );
+
         let hovered_segment_row = HoveredSegmentRowHandle::default();
+
         let selected_segment = SelectedSegmentHandle::new(
             initial_state
                 .segments()
                 .map(|segment| segment.selected.clone())
                 .collect(),
         );
+
         let segment_rows = initial_state
             .segments()
             .map(|segment| {
@@ -182,6 +186,7 @@ impl SplitsEditorWindow {
                 variable_row_input_handles_from_values(&name, &value, appearance.get())
             })
             .collect();
+
         let game_name = metadata_text_input_handle(
             resolve(Label::Game, language.get()),
             resolve(Label::GameName, language.get()),
@@ -189,6 +194,7 @@ impl SplitsEditorWindow {
             false,
             appearance.get(),
         );
+
         let category_name = metadata_text_input_handle(
             resolve(Label::Category, language.get()),
             resolve(Label::CategoryName, language.get()),
@@ -196,12 +202,14 @@ impl SplitsEditorWindow {
             false,
             appearance.get(),
         );
+
         // Every category stays visible. Query-dependent ranking would move the
         // whole menu whenever another category is selected, so keep it alphabetical.
         category_name.with_field_mut(|field| {
             field.data.suggestion_order = SuggestionOrder::Alphabetical;
         });
         set_metadata_input_suggestions(&category_name, default_category_suggestions());
+
         let offset = metadata_text_input_handle(
             resolve(Label::StartTimerAt, language.get()),
             "0:00",
@@ -209,6 +217,7 @@ impl SplitsEditorWindow {
             true,
             appearance.get(),
         );
+
         let attempts = metadata_text_input_handle(
             resolve(Label::Attempts, language.get()),
             "0",
@@ -216,7 +225,9 @@ impl SplitsEditorWindow {
             true,
             appearance.get(),
         );
+
         let initial_auto_splitter_path = auto_splitter_path.clone();
+
         let auto_splitter_path = auto_splitter_compact_text_input_handle(
             resolve(Label::AutoSplitterPathPlaceholder, language.get()),
             auto_splitter_path
@@ -225,7 +236,9 @@ impl SplitsEditorWindow {
                 .unwrap_or_default(),
             appearance.get(),
         );
+
         let catalog = catalog::AutoSplitterSelection::new(preparation);
+
         let root = splits_editor_root(
             action_panel.clone(),
             editor_panel.clone(),
@@ -236,11 +249,13 @@ impl SplitsEditorWindow {
             &language,
             appearance.get(),
         );
+
         let auto_splitter_settings = AutoSplitterSettingsEditor::new(initial_auto_splitter_path);
 
         let auto_splitter_language = language.clone();
         let auto_splitter_appearance = appearance.clone();
         let auto_splitter_popups = popups.clone();
+
         let mut window = Self {
             clipboard,
             popups,
@@ -551,6 +566,7 @@ impl SplitsEditorWindow {
             self.shell.timing_tabs.selected(),
             self.speedrun_com.enabled(),
         );
+
         let changed = self.shell.active_tab != next_tab;
         self.shell.active_tab = next_tab;
 
@@ -586,6 +602,7 @@ impl SplitsEditorWindow {
             }
 
             self.rebuild_root();
+
             return Update {
                 needs_redraw: true,
                 message: update.message,
@@ -598,6 +615,7 @@ impl SplitsEditorWindow {
             self.metadata.category_name.with_field_mut(|category| {
                 let changed = game.input.text() != metadata_state.game
                     || category.input.text() != metadata_state.category;
+
                 if changed && self.speedrun_com.enabled() {
                     self.site_metadata_drafts.prepare(
                         &mut self.editor,
@@ -606,9 +624,11 @@ impl SplitsEditorWindow {
                         self.speedrun_com.info(),
                     );
                 }
+
                 changed
             })
         });
+
         let metadata_changed = self.metadata.sync_editor_from_metadata_inputs(
             &mut self.editor,
             &metadata_state,
@@ -618,6 +638,7 @@ impl SplitsEditorWindow {
         if site_metadata_changed {
             self.refresh_speedrun_com();
         }
+
         let game = self.metadata.game_name.text();
         let catalog_changed = self.auto_splitter_edit().sync_catalog_controls(game);
         let auto_splitter_selection_changed =

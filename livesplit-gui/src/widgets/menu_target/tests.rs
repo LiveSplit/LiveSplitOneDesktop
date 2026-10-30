@@ -12,6 +12,7 @@ fn releasing_a_sibling_drag_over_a_menu_target_does_not_move_focus() {
     target.set_bounds(rect);
 
     target.pointer_input(ElementState::Pressed, MouseButton::Left, None);
+
     assert_eq!(
         target.pointer_input(
             ElementState::Released,
@@ -20,6 +21,7 @@ fn releasing_a_sibling_drag_over_a_menu_target_does_not_move_focus() {
         ),
         (false, None)
     );
+
     assert!(!target.has_focus());
 
     target.pointer_input(
@@ -27,11 +29,14 @@ fn releasing_a_sibling_drag_over_a_menu_target_does_not_move_focus() {
         MouseButton::Left,
         Some(rect.center()),
     );
+
     assert!(target.has_focus());
+
     assert_eq!(
         target.pointer_input(ElementState::Released, MouseButton::Left, None),
         (false, None)
     );
+
     assert!(target.has_focus());
 }
 
@@ -44,10 +49,12 @@ fn secondary_click_opens_once_without_changing_focus_on_release() {
 
     for state in [ElementState::Pressed, ElementState::Released] {
         let (_, position) = target.pointer_input(state, MouseButton::Right, Some(rect.center()));
+
         assert_eq!(
             position.is_some(),
             input::context_menu_mouse_requested(state, MouseButton::Right)
         );
+
         openings += usize::from(position.is_some());
         assert!(target.has_focus());
     }
@@ -76,6 +83,7 @@ fn custom_menu_target_keeps_bounds_and_exposes_named_focus_and_menu_actions() {
     assert_eq!(node.label(), Some("fixture.icon"));
     assert!(node.supports_action(Action::Focus) && node.supports_action(Action::ShowContextMenu));
     assert_eq!(paths.get(id).unwrap(), &[2]);
+
     let request = ActionRequest {
         action: Action::ShowContextMenu,
         target_node: *id,
@@ -86,6 +94,7 @@ fn custom_menu_target_keeps_bounds_and_exposes_named_focus_and_menu_actions() {
     assert!(target.handle_accessibility_action(&[], &request));
     assert!(target.pending_open.is_some());
     assert!(target.frame_request().deadline.is_some() && !target.frame_request().animation);
+
     // Layout hover refresh cannot consume an accessibility request or activate.
     assert!(
         target
@@ -95,6 +104,7 @@ fn custom_menu_target_keeps_bounds_and_exposes_named_focus_and_menu_actions() {
             .1
             .is_none()
     );
+
     assert!(target.pending_open.is_some());
     assert!(target.clear_focus());
     assert!(target.pending_open.is_none() && !target.has_focus());

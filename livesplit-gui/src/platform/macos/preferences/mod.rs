@@ -35,6 +35,7 @@ pub(crate) fn clicks() -> Option<ClickPreferences> {
 
 fn decode_clicks(seconds: f64) -> Option<ClickPreferences> {
     let interval = Duration::try_from_secs_f64(seconds).ok()?;
+
     // Reject zero as well as non-finite, negative and unrepresentable values.
     // Retain the preceding observation instead of disabling repeated clicks.
     if interval.is_zero() {
@@ -49,10 +50,12 @@ fn decode_clicks(seconds: f64) -> Option<ClickPreferences> {
 
 fn visual() -> (Option<Motion>, Option<Contrast>) {
     let workspace = NSWorkspace::sharedWorkspace();
+
     let (motion, contrast) = decode_visual(
         workspace.accessibilityDisplayShouldReduceMotion(),
         workspace.accessibilityDisplayShouldIncreaseContrast(),
     );
+
     (Some(motion), Some(contrast))
 }
 
@@ -119,14 +122,17 @@ mod tests {
             decode_visual(false, false),
             (Motion::Full, Contrast::Standard)
         );
+
         assert_eq!(
             decode_visual(true, false),
             (Motion::Reduced, Contrast::Standard)
         );
+
         assert_eq!(
             decode_visual(false, true),
             (Motion::Full, Contrast::Increased)
         );
+
         assert_eq!(
             decode_visual(true, true),
             (Motion::Reduced, Contrast::Increased)
@@ -140,6 +146,7 @@ mod tests {
         let (motion, contrast) = visual();
         assert!(motion.is_some());
         assert!(contrast.is_some());
+
         println!(
             "AppKit double-click={:?}, motion={motion:?}, contrast={contrast:?}",
             clicks.interval

@@ -41,13 +41,16 @@ fn menu_help_uses_centered_shared_geometry_and_scales_its_screen_offset() {
         *columns,
         buttons,
     )[0];
+
     assert!(
         (f64::from(request.logical_position.x) + request.logical_width * 0.5
             - f64::from(rect.center_x()))
         .abs()
             < 0.001
     );
+
     assert!(request.logical_position.x < 0.0);
+
     assert_eq!(
         request.screen_position,
         PhysicalPosition::new(
@@ -70,6 +73,7 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
         .tooltip_source_id
         .clone()
         .expect("Home opens the focused control's tooltip");
+
     assert!(
         matches!(&queue.drain()[..], [PopupCommand::Open { popup: PopupOpen::Prepared(tooltip) }]
         if tooltip.source_matches(&first))
@@ -81,12 +85,14 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
                 .handle_keyboard_input(&key(NamedKey::ArrowLeft))
                 .redraw_popup
         );
+
         assert!(
             popup
                 .tooltip_source_id
                 .as_ref()
                 .is_some_and(|source| source.matches(&first))
         );
+
         assert!(
             queue.drain().is_empty(),
             "unchanged focus must retain its tooltip window"
@@ -95,11 +101,13 @@ fn keyboard_grid_tooltips_follow_focus_and_do_not_reopen_at_a_clamped_edge() {
 
     popup.handle_keyboard_input(&key(NamedKey::ArrowRight));
     assert!(popup.open_tooltip_target == Some(MenuTooltipTarget::GridButton(0, 2)));
+
     assert!(
         matches!(&queue.drain()[..], [PopupCommand::Close { source_id }, PopupCommand::Open {
         popup: PopupOpen::Prepared(tooltip)
     }] if source_id.matches(&first) && !tooltip.source_matches(&first))
     );
+
     popup.handle_keyboard_input(&key(NamedKey::ArrowDown));
     assert!(matches!(&queue.drain()[..], [PopupCommand::Close { .. }]));
     assert!(popup.open_tooltip_target.is_none() && popup.tooltip_source_id.is_none());
@@ -130,16 +138,19 @@ fn menu(
 #[test]
 fn omitted_fonts_keep_tooltip_measurement_unavailable() {
     let queue = PopupCommandQueue::new();
+
     let _other_menu = menu(
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     let without_fonts = menu(
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     assert!(
         without_fonts
             .tooltip_request(MenuTooltipTarget::Entry(0), "fixture.tooltip")
@@ -150,11 +161,13 @@ fn omitted_fonts_keep_tooltip_measurement_unavailable() {
 #[test]
 fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() {
     let queue = PopupCommandQueue::new();
+
     let menu = menu(
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     let (first_source, short) = menu
         .tooltip_request(MenuTooltipTarget::Entry(0), "short")
         .expect("an existing menu row with supplied fonts can measure a tooltip");
@@ -169,16 +182,19 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
 
     for request in [short, wrapped] {
         let row = menu.item_rect(0, menu.request.logical_width as f32);
+
         assert!(
             (f64::from(request.logical_position.x) + request.logical_width * 0.5
                 - f64::from(row.center_x()))
             .abs()
                 < 0.001
         );
+
         assert_eq!(
             request.logical_position.y,
             row.bottom + request.style.offset_y
         );
+
         assert_eq!(
             request.screen_position,
             PhysicalPosition::new(
@@ -186,6 +202,7 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
                 menu.screen_position.y + request.logical_position.y.round() as i32,
             )
         );
+
         assert!(request.native_owner.is_none());
     }
 }
@@ -199,6 +216,7 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
     let (original_source, original) = popup
         .tooltip_request(MenuTooltipTarget::Entry(0), "fixture.tooltip")
         .expect("the supplied fonts measure the fixture tooltip");
+
     let geometry = (
         original.logical_position,
         original.screen_position,
@@ -213,10 +231,12 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
             .expect("the same row remains measurable after a preference preview");
         assert!(!source.matches(&original_source));
         assert_eq!(request.style.text, appearance.tooltip_style().text);
+
         assert_eq!(
             request.style.background,
             appearance.tooltip_style().background
         );
+
         assert_eq!(
             (
                 request.logical_position,
@@ -226,8 +246,10 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
             ),
             geometry
         );
+
         assert_eq!(request.text, original.text);
         assert_eq!(original.style.text, Appearance::Dark.tooltip_style().text);
+
         assert_eq!(
             original.style.background,
             Appearance::Dark.tooltip_style().background
@@ -235,11 +257,13 @@ fn tooltip_requests_snapshot_the_originating_appearance_at_construction() {
     }
 
     owner.set(Appearance::Light);
+
     let independent = menu(
         Some(fonts),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     let (_, request) = independent
         .tooltip_request(MenuTooltipTarget::Entry(0), "fixture.tooltip")
         .expect("the independent menu has its own explicit inputs");
@@ -273,10 +297,12 @@ fn submenu_requests_and_closes_keep_fifo_and_the_originating_queue() {
         .child_source_id
         .clone()
         .expect("the child was requested");
+
     assert!(
         !parent.open_submenu(0, PopupMenuInitialSelection::None),
         "an unchanged child is not requested twice"
     );
+
     assert!(parent.close_child_popup());
     assert!(!parent.close_child_popup());
     let snapshot = queue.drain();
@@ -321,11 +347,13 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
     const HELP_DELAY: Duration = Duration::from_millis(650);
     queue.set_tooltip_delay(HELP_DELAY);
     let independent = PopupCommandQueue::new();
+
     let mut popup = menu(
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     popup.request.entries[0] =
         PopupMenuEntry::action(7, "fixture.action").with_tooltip("fixture.tooltip");
     let owner = WindowId::from_raw(46);
@@ -338,11 +366,13 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
         .next_update_at()
         .expect("row help waits for its delay");
     assert_eq!(deadline, now + HELP_DELAY);
+
     assert!(
         !popup
             .handle_update(deadline - Duration::from_nanos(1))
             .redraw_popup
     );
+
     assert_eq!(popup.next_update_at(), Some(deadline));
     assert!(popup.handle_update(deadline).redraw_popup);
     assert!(popup.next_update_at().is_none());
@@ -350,10 +380,12 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
         .tooltip_source_id
         .clone()
         .expect("the tooltip was requested");
+
     assert!(
         !popup.sync_tooltip(),
         "the same tooltip is not requested twice"
     );
+
     assert!(popup.close_tooltip());
     assert!(!popup.close_tooltip());
     let snapshot = queue.drain();
@@ -370,11 +402,13 @@ fn menu_tooltip_open_and_close_use_the_same_explicit_queue() {
 fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
     let queue = PopupCommandQueue::new();
     queue.set_tooltip_delay(Duration::from_millis(650));
+
     let mut popup = menu(
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     popup.request.entries[0] =
         PopupMenuEntry::action(7, "fixture.action").with_tooltip("fixture.tooltip");
     popup.window_id = Some(WindowId::from_raw(47));
@@ -382,53 +416,64 @@ fn pending_menu_help_tracks_system_delay_without_restarting_hover() {
     let started = Instant::now();
     assert!(!popup.sync_tooltip_at(started));
     assert!(!popup.sync_tooltip_at(started + Duration::from_millis(50)));
+
     assert_eq!(
         popup.next_update_at(),
         Some(started + Duration::from_millis(650))
     );
 
     queue.set_tooltip_delay(Duration::from_millis(900));
+
     assert_eq!(
         popup.next_update_at(),
         Some(started + Duration::from_millis(900))
     );
+
     assert!(
         !popup
             .handle_update(started + Duration::from_millis(650))
             .redraw_popup
     );
+
     assert_eq!(
         popup.next_update_at(),
         Some(started + Duration::from_millis(900))
     );
 
     queue.set_tooltip_delay(Duration::from_millis(100));
+
     assert_eq!(
         popup.next_update_at(),
         Some(started + Duration::from_millis(100))
     );
+
     assert!(
         popup
             .handle_update(started + Duration::from_millis(650))
             .redraw_popup
     );
+
     assert_eq!(popup.next_update_at(), None);
+
     assert!(
         !popup
             .handle_update(started + Duration::from_millis(900))
             .redraw_popup
     );
+
     assert_eq!(queue.drain().len(), 1, "elapsed help opens exactly once");
 }
 
 #[test]
 fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
     let queue = PopupCommandQueue::new();
+
     let mut popup = menu(
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     popup.request.entries[0] = PopupMenuEntry::submenu(
         "fixture.parent",
         [PopupMenuEntry::action(9, "fixture.child")],
@@ -438,21 +483,25 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
     popup.hovered_index = Some(0);
     assert!(popup.open_submenu(0, PopupMenuInitialSelection::None));
     popup.sync_tooltip();
+
     assert!(
         popup
             .handle_update(popup.next_update_at().unwrap())
             .redraw_popup
     );
+
     drop(queue);
     assert!(popup.close_child_popup());
     assert!(popup.close_tooltip());
     assert!(!popup.open_submenu(0, PopupMenuInitialSelection::None));
     assert!(!popup.sync_tooltip());
+
     assert!(
         !popup
             .handle_update(popup.next_update_at().unwrap())
             .redraw_popup
     );
+
     assert!(popup.next_update_at().is_none());
     assert!(popup.child_source_id.is_none());
     assert!(popup.open_submenu_index.is_none());
@@ -463,11 +512,13 @@ fn expired_menu_producers_clear_children_and_do_not_record_failed_opens() {
 #[test]
 fn delayed_menu_help_restarts_for_new_targets_and_cancels_when_leaving() {
     let queue = PopupCommandQueue::new();
+
     let mut popup = menu(
         Some(FontContext::new(FontMgr::new())),
         LiveAppearance::new(Appearance::Dark).reader(),
         queue.producer(),
     );
+
     popup.window_id = Some(WindowId::from_raw(48));
     popup.request.entries = vec![
         PopupMenuEntry::action(1, "fixture.first").with_tooltip("fixture.help.first"),

@@ -108,6 +108,7 @@ impl<K: Copy + Eq + Hash, W: RegisteredWindow> WindowRegistry<K, W> {
         if let Some(window) = &removed {
             self.native_ids.remove(&window.native_id());
         }
+
         removed
     }
 

@@ -70,6 +70,7 @@ impl Controls {
         popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
         let key_present = Cell::new(!settings.upload_key.is_empty());
+
         let key = TextInputHandle::new(
             KeyChrome {
                 label: String::new(),
@@ -80,7 +81,9 @@ impl Controls {
             settings.upload_key,
             false,
         );
+
         key.with_field_mut(|field| field.input.set_secret(true));
+
         // Replacing the table must retain the actual input widget, not just
         // its value. Its controller owns focus/selection, so rebuilding it on
         // the first typed character would interrupt entry of the upload key.
@@ -88,6 +91,7 @@ impl Controls {
             TextInput::new(key.clone(), popups)
                 .with_secret_tooltip(appearance.get().tooltip_style()),
         );
+
         Self {
             key,
             live_tracking: ToggleHandle::new(settings.live_tracking),
@@ -159,6 +163,7 @@ impl Controls {
             .horizontal(HorizontalAlign::Stretch)
             .vertical(VerticalAlign::Center),
         );
+
         // Hidden cells still leave the table's padding, row fill and minimum
         // height behind. Omit the whole rows until a key exists instead.
         if !self.key_present.get() {
@@ -196,6 +201,7 @@ impl Controls {
                 .vertical(VerticalAlign::Center),
             );
         }
+
         table
     }
 }
@@ -251,16 +257,19 @@ mod tests {
         let fonts = FontContext::new(FontMgr::new());
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let mut other = LiveAppearance::new(Appearance::Light);
+
         let controls = Controls::new(
             TheRunSettings::default(),
             owner.reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         let independent = Controls::new(
             TheRunSettings::default(),
             other.reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         // panel() replaces the slot. Observe the actual initial child first;
         // even an empty table paints its captured border when given a viewport.
         let mut initial = Slot::new(controls.table.clone());
@@ -268,10 +277,12 @@ mod tests {
         let (geometry, dark) = paint(&mut initial, &fonts);
         let (other_geometry, light) = paint(&mut other_initial, &fonts);
         assert_eq!(geometry.height, 0.0);
+
         assert_eq!(
             (geometry.width, geometry.height),
             (other_geometry.width, other_geometry.height)
         );
+
         assert!(
             dark != light,
             "the empty border distinguishes both palettes"
@@ -286,11 +297,13 @@ mod tests {
         other.set(Appearance::Dark);
         assert!(paint(&mut initial, &fonts).1 == dark);
         assert!(paint(&mut other_initial, &fonts).1 == light);
+
         let fresh = Controls::new(
             TheRunSettings::default(),
             owner.reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         let mut fresh_slot = Slot::new(fresh.table.clone());
         assert!(paint(&mut fresh_slot, &fonts).1 == light);
         drop(owner);
@@ -310,16 +323,19 @@ mod tests {
         let lang = Lang::German;
         let mut owner = LiveAppearance::new(Appearance::Dark);
         let mut other = LiveAppearance::new(Appearance::Light);
+
         let controls = Controls::new(
             TheRunSettings::default(),
             owner.reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         let independent = Controls::new(
             TheRunSettings::default(),
             other.reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         let mut panel = controls.panel(lang);
         let mut other_panel = independent.panel(lang);
         let (empty, dark) = paint(&mut panel, &fonts);
@@ -338,6 +354,7 @@ mod tests {
         assert!(visible.height > empty.height);
         assert_table_palette(&captured, Appearance::Light);
         assert!(controls.key_widget.has_focus());
+
         let assert_selection = || {
             controls.key.with_field_mut(|field| {
                 assert_eq!(field.input.selected_text().as_deref(), Some("🔒"));
@@ -383,6 +400,7 @@ mod tests {
         // Compare the full factory contract, not only the visible fill:
         // secret selection, focused/invalid colors and every layout field matter.
         let expected = appearance.text_input_style(FONT_SIZE_CONTROL);
+
         let metrics = |style: &TextInputStyle| {
             [
                 style.label_font_size,
@@ -422,10 +440,12 @@ mod tests {
         assert_eq!(colors(actual), colors(&expected));
         assert_eq!(actual.font_families, expected.font_families);
         assert!(actual.single_line_text_align == expected.single_line_text_align);
+
         assert_eq!(
             actual.reserve_trailing_text_space,
             expected.reserve_trailing_text_space
         );
+
         assert_eq!(actual.invalid, expected.invalid);
     }
 
@@ -435,12 +455,14 @@ mod tests {
         use livesplit_gui::theme::LiveAppearance;
         let fonts = FontContext::new(FontMgr::new());
         let lang = Lang::Japanese;
+
         let build = |appearance| {
             let controls = Controls::new(
                 TheRunSettings::default(),
                 appearance,
                 &PopupCommandQueue::new().producer(),
             );
+
             // Use the real label initialization and actual retained controller;
             // this fixture paints only its key slot, without a native window.
             drop(controls.panel(lang));
@@ -473,10 +495,12 @@ mod tests {
                 owner.set(appearance);
                 controls.key.with_field_mut(|field| {
                     assert_key_style(&field.data.style(&field.input), appearance);
+
                     assert_eq!(
                         field.data.accessibility_label(),
                         resolve(Label::TheRunGgUploadKey, lang)
                     );
+
                     assert_eq!(
                         field.data.secret_visibility_label(visible),
                         Some(resolve(
@@ -488,16 +512,19 @@ mod tests {
                             lang
                         ))
                     );
+
                     assert!(field.input.is_secret());
                     assert_eq!(field.input.is_secret_visible(), visible);
                     assert_eq!(field.input.selected_text().as_deref(), Some("🔒"));
                     assert_eq!(field.input.anchor(), 2);
                 });
                 let (current, pixels) = paint(&mut widget, &fonts);
+
                 assert_eq!(
                     (current.width, current.height),
                     (geometry.width, geometry.height)
                 );
+
                 let (fresh, mut fresh_widget) = build(LiveAppearance::new(appearance).reader());
                 fresh
                     .key
@@ -530,6 +557,7 @@ mod tests {
             theme::LiveAppearance::new(Appearance::Dark).reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         let lang = Lang::English;
         let fonts = FontContext::new(FontMgr::new());
         let mut panel = controls.panel(lang);

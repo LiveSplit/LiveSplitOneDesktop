@@ -94,6 +94,7 @@ define_class!(
             // validation returns, independently of those outer Rust owners.
             let receiver: Retained<Self> = self.into();
             let item: Retained<NSMenuItem> = item.into();
+
             match item.action() {
                 Some(selector) if selector == sel!(performClose:) => receiver.ivars().close.is_live(),
                 selector => selector.and_then(action).is_some_and(|action| receiver.ivars().allows(action)),
@@ -108,6 +109,7 @@ define_class!(
             // save confirmation or editor discard, and winit owns native removal.
             let receiver: Retained<Self> = self.into();
             let actions = receiver.ivars();
+
             if actions.close.is_live() {
                 actions.producer.close_window(actions.close.clone());
             }
@@ -182,6 +184,7 @@ impl WindowObserver {
             .ok_or_else(|| io::Error::other("Cannot retain the AppKit input view"))?;
         configure_view(&view)?;
         let close_source = closing::Source::new(window.id());
+
         let responder = Responder::new(
             mtm,
             Actions {
@@ -195,6 +198,7 @@ impl WindowObserver {
                 text_types: NSArray::from_slice(&[unsafe { NSPasteboardTypeString }]),
             },
         );
+
         // SAFETY: The winit view's original chain is valid while its native
         // window lives. Retain the old link; this guard exclusively owns the
         // insertion and retains the new responder until restoring that link.
@@ -204,6 +208,7 @@ impl WindowObserver {
             view.setNextResponder(Some(&responder));
             previous
         };
+
         Ok(Self {
             _close_source: close_source,
             view,
@@ -239,6 +244,7 @@ pub fn binding(action: Action) -> (Sel, Option<Shortcut>) {
         Action::Delete => (sel!(delete:), None, false),
         Action::SelectAll => (sel!(selectAll:), Some('a'), false),
     };
+
     (selector, key.map(|key| Shortcut { key, shifted }))
 }
 
@@ -254,6 +260,7 @@ mod tests {
         platform::application::macos::editing::{action, binding},
         text_input::editing::Action,
     };
+
     use objc2::sel;
 
     #[test]
@@ -261,6 +268,7 @@ mod tests {
         for expected in Action::ALL {
             assert_eq!(action(binding(expected).0), Some(expected));
         }
+
         assert_eq!(action(sel!(unrelatedAction:)), None);
         let undo = binding(Action::Undo).1.unwrap();
         let redo = binding(Action::Redo).1.unwrap();

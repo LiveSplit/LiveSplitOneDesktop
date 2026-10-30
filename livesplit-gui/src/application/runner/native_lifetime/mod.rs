@@ -185,11 +185,13 @@ impl Harness {
         };
 
         eprintln!("[popup-lifetime] starting {mode:?}, GPU={}", self.gpu);
+
         let context = RenderContext::new(
             event_loop.owned_display_handle(),
             self.gpu,
             WakeHandle::new(event_loop.create_proxy()),
         );
+
         let (scheduler, retained_wake) =
             start_frame_wake_scheduler(WakeHandle::new(event_loop.create_proxy()));
         let mut runner = Runner::new(
@@ -227,6 +229,7 @@ impl Harness {
         root: WindowId,
     ) -> GuiResult<()> {
         let child = open_popup(&mut opening.runner, event_loop, root)?;
+
         let popup_window = |id| {
             opening
                 .runner
@@ -341,6 +344,7 @@ impl Harness {
             !event_loop.exiting(),
             "native fixture exited before observing destruction",
         )?;
+
         self.phase = Phase::Released {
             ids,
             destroyed: Vec::new(),

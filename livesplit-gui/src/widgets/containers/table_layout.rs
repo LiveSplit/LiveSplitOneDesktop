@@ -108,6 +108,7 @@ fn measure_table_layout_inputs<Message>(
         let right = children[row_index * 2 + 1].measure(fonts, right_width)?;
         child_measures.push(ChildMeasurement::new(left_width, left));
         child_measures.push(ChildMeasurement::new(right_width, right));
+
         row_heights.push(
             style.min_row_height.max(
                 (left.height + style.left_cell_padding.top + style.left_cell_padding.bottom).max(
@@ -150,6 +151,7 @@ pub(crate) fn measure_table_row_heights<Message>(
     for row_index in 0..(children.len() / 2) {
         let left = children[row_index * 2].measure(fonts, left_width)?;
         let right = children[row_index * 2 + 1].measure(fonts, right_width)?;
+
         row_heights.push(
             style.min_row_height.max(
                 (left.height + style.left_cell_padding.top + style.left_cell_padding.bottom).max(

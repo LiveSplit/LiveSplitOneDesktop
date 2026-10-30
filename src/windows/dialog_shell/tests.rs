@@ -79,6 +79,7 @@ fn focus_button<C: DialogContent>(dialog: &mut DialogWindow<C>, fonts: &FontCont
         .find(|(_, node)| node.role() == Role::Button && node.label() == Some(label))
         .expect("the production footer contains the localized button")
         .0;
+
     let update = dialog.handle_accessibility_action(
         &paths[&target],
         &ActionRequest {
@@ -88,6 +89,7 @@ fn focus_button<C: DialogContent>(dialog: &mut DialogWindow<C>, fonts: &FontCont
             data: None,
         },
     );
+
     assert!(update.message.is_none());
     assert!(dialog.root.footer_has_focus());
 }
@@ -157,6 +159,7 @@ fn question_preserves_default_focused_footer_cancel_and_opening_guard() {
             .message
             .is_none()
     );
+
     assert!(matches!(
         decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)),
         SumOfBestCleaningDecision::Skip
@@ -177,15 +180,18 @@ fn question_preserves_default_focused_footer_cancel_and_opening_guard() {
             SumOfBestCleaningDecision::Skip,
         )
     };
+
     assert!(decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)) == initial);
     press(&mut dialog, NamedKey::ArrowRight, base + ACTIVATABLE);
     assert!(decision(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE)) == after_right);
     let space = key(Key::Character(" ".into()));
+
     assert!(
         decision(
             dialog.handle_event_with_clock(Event::KeyboardInput(&space), || base + ACTIVATABLE)
         ) == focused_after_right
     );
+
     assert!(matches!(
         decision(press(&mut dialog, NamedKey::Escape, base + ACTIVATABLE)),
         SumOfBestCleaningDecision::Cancel
@@ -208,12 +214,14 @@ fn interpreted_default_and_cancel_use_the_same_dialog_guard_and_responses() {
             kill_buffer: &Default::default(),
             viewport: None,
         };
+
         assert!(
             dialog
                 .handle_event_with_clock(event.clone(), || base + GUARDED)
                 .message
                 .is_none()
         );
+
         assert!(decision(dialog.handle_event_with_clock(event, || base + ACTIVATABLE)) == expected);
     }
 }
@@ -225,6 +233,7 @@ fn designated_default_precedes_footer_activation_while_space_keeps_its_target() 
     let now = Instant::now() + ACTIVATABLE;
     focus_button(&mut dialog, &fonts, resolve(Label::Cancel, Lang::Japanese));
     let enter = key(Key::Named(NamedKey::Enter));
+
     let update = dialog.handle_event_with_policy(
         Event::KeyboardInput(&enter),
         || now,
@@ -233,6 +242,7 @@ fn designated_default_precedes_footer_activation_while_space_keeps_its_target() 
             DialogKeyAction::Default
         },
     );
+
     assert!(matches!(decision(update), SumOfBestCleaningDecision::Skip));
 
     let space = key(Key::Character(" ".into()));
@@ -249,18 +259,21 @@ fn native_character_cancel_obeys_the_same_opening_guard_as_escape() {
     dialog.activation = ActivationGate::Guarded { opened_at: base };
     dialog.handle_event_with_clock(Event::ModifiersChanged(ModifiersState::META), || base);
     let period = key(Key::Character(".".into()));
+
     // Backend classification is covered in GUI tests. Here it must reach the
     // real dialog's owned cancel command, including its activation guard.
     let cancel = |_: Key<&str>, modifiers, _: bool| {
         assert_eq!(modifiers, ModifiersState::META);
         DialogKeyAction::Cancel
     };
+
     assert!(
         dialog
             .handle_event_with_policy(Event::KeyboardInput(&period), || base + GUARDED, cancel)
             .message
             .is_none()
     );
+
     assert!(matches!(
         decision(dialog.handle_event_with_policy(
             Event::KeyboardInput(&period),
@@ -278,6 +291,7 @@ fn ignored_native_activation_does_not_fall_through_to_the_focused_button() {
     let now = Instant::now() + ACTIVATABLE;
     focus_button(&mut dialog, &fonts, resolve(Label::Cancel, Lang::Japanese));
     let enter = key(Key::Named(NamedKey::Enter));
+
     assert!(
         dialog
             .handle_event_with_policy(
@@ -288,6 +302,7 @@ fn ignored_native_activation_does_not_fall_through_to_the_focused_button() {
             .message
             .is_none()
     );
+
     let space = key(Key::Character(" ".into()));
     assert!(matches!(
         decision(dialog.handle_event_with_clock(Event::KeyboardInput(&space), || now)),
@@ -303,6 +318,7 @@ fn dialog_modifiers_clear_on_focus_loss_before_the_next_key() {
     assert_eq!(dialog.modifiers, ModifiersState::META);
     dialog.handle_event_with_clock(Event::Focused(false), || now);
     let enter = key(Key::Named(NamedKey::Enter));
+
     dialog.handle_event_with_policy(
         Event::KeyboardInput(&enter),
         || now,
@@ -343,6 +359,7 @@ fn accessibility_activation_does_not_inherit_the_keyboard_opening_guard() {
 #[test]
 fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
     let fonts = FontContext::new(FontMgr::new());
+
     let mut dialog = TextPromptDialogWindow::new(
         KEY,
         MAIN_WINDOW_KEY,
@@ -359,6 +376,7 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
         LiveAppearance::new(Appearance::Dark).reader(),
         &PopupCommandQueue::new().producer(),
     );
+
     let base = Instant::now();
     dialog.activation = ActivationGate::Guarded { opened_at: base };
     dialog.handle_event_with_clock(Event::Focused(true), || base);
@@ -381,15 +399,18 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
     let editor = dialog.editing().unwrap();
     assert!(editor.availability.can_select_all);
     assert!(!editor.availability.can_undo);
+
     assert!(
         press(&mut dialog, NamedKey::Enter, base + GUARDED)
             .message
             .is_none()
     );
+
     assert!(
         matches!(press(&mut dialog, NamedKey::Enter, base + ACTIVATABLE).message,
         Some(TextPromptCommand::Submit { dialog: KEY, submit: TextPromptSubmit::AddVariable, text }) if text == "  fixture.value  ")
     );
+
     assert!(matches!(
         press(&mut dialog, NamedKey::Escape, base + ACTIVATABLE).message,
         Some(TextPromptCommand::Close(KEY))
@@ -397,11 +418,13 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
 
     focus_button(&mut dialog, &fonts, resolve(Label::Cancel, Lang::German));
     let enter = key(Key::Named(NamedKey::Enter));
+
     let update = dialog.handle_event_with_policy(
         Event::KeyboardInput(&enter),
         || base + ACTIVATABLE,
         |_, _, _| DialogKeyAction::Default,
     );
+
     assert!(matches!(update.message,
         Some(TextPromptCommand::Submit { dialog: KEY, submit: TextPromptSubmit::AddVariable, text }) if text == "  fixture.value  "));
 }
@@ -425,10 +448,12 @@ fn about_focuses_ok_only_once_and_keeps_immediate_escape() {
     assert_eq!(initial.focus, ok);
     press(&mut dialog, NamedKey::Tab, now);
     let traversed = tree(&mut dialog, &fonts).0.focus;
+
     assert_ne!(
         traversed, ok,
         "the informational links remain reachable through Tab"
     );
+
     dialog.handle_event_with_clock(Event::Focused(true), || now);
     assert_eq!(tree(&mut dialog, &fonts).0.focus, traversed);
     assert!(matches!(

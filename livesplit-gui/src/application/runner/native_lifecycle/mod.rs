@@ -52,6 +52,7 @@ impl QuitFlow {
             QuitDecision::Allowed => Self::Terminating,
             QuitDecision::Cancelled => Self::Idle,
         };
+
         Some(decision)
     }
 
@@ -103,6 +104,7 @@ impl<A: Application> Runner<A> {
     /// Return an explicit reopen intent for activation after reconciliation.
     pub fn deliver_native_requests(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<bool> {
         let requests = self.native_application.take_requests();
+
         if self.native_quit.terminating() {
             return Ok(false);
         }
@@ -192,6 +194,7 @@ impl<A: Application> Runner<A> {
             Some(QuitDecision::Cancelled) => self.native_application.reply_to_termination(false),
             None => {}
         }
+
         self.native_quit.terminating()
     }
 }

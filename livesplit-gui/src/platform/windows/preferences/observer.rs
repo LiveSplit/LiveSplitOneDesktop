@@ -153,10 +153,12 @@ unsafe extern "system" fn observe_preferences(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     };
+
     use windows_sys::Win32::UI::WindowsAndMessaging::WM_MOUSEMOVE;
 
     #[test]
@@ -190,6 +192,7 @@ mod tests {
     #[ignore = "requires a Windows desktop; creates hidden native windows in its own process"]
     fn native_subscription_observes_sent_broadcasts_and_detaches() {
         use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
+
         use winit::{
             application::ApplicationHandler,
             event::WindowEvent,
@@ -232,10 +235,12 @@ mod tests {
                 assert!(!changes.take_changed());
                 assert_eq!(wakes.load(Ordering::Relaxed), 1);
                 drop(window);
+
                 assert!(
                     weak.upgrade().is_none(),
                     "the subscription must not retain its owner"
                 );
+
                 event_loop.exit();
             }
 

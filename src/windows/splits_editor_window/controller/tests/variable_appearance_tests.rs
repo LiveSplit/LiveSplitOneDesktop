@@ -113,10 +113,12 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
     assert_eq!(editor.variables.variable_rows.len(), 2);
     assert_models(&editor, Appearance::Light);
     assert_eq!(retained.text(), "core.updated");
+
     assert_eq!(
         independent.variables.variable_rows[0].value.text(),
         ORIGINAL
     );
+
     other.set(Appearance::Dark);
     independent.theme_changed();
     assert_models(&independent, Appearance::Light);
@@ -140,6 +142,7 @@ fn assert_frame(pixels: &[u8], appearance: Appearance) {
         (24, 6, appearance.dark_row_color()),
     ] {
         let offset = (y * WIDTH as usize + x) * PIXEL_BYTES;
+
         assert_eq!(
             &pixels[offset..offset + PIXEL_BYTES],
             &[color.r(), color.g(), color.b(), color.a()]
@@ -151,6 +154,7 @@ fn assert_frame(pixels: &[u8], appearance: Appearance) {
 fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geometry() {
     let fonts = FontContext::new(FontMgr::new());
     let language = LiveLanguage::new(Lang::Japanese);
+
     // Thirty rows exceed the fixture viewport and exercise the scrollbar lane.
     for (tab, row_count) in [
         (SplitsEditorTab::Variables, 0),
@@ -179,6 +183,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
         let dark = paint(&mut view, &fonts);
         assert_frame(&dark, Appearance::Dark);
         let initial = tree(&view).into_parts();
+
         let geometry = |tree: &TreeUpdate| {
             tree.nodes
                 .iter()
@@ -200,6 +205,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
             &other.reader(),
             &PopupCommandQueue::new().producer(),
         );
+
         let independent_pixels = paint(&mut independent, &fonts);
         assert_frame(&independent_pixels, Appearance::Light);
         owner.set(Appearance::Light);
@@ -219,6 +225,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
                 .filter(|(_, node)| node.role() == Role::TextInput)
                 .filter_map(|(_, node)| node.bounds())
                 .collect();
+
             // The row places its 24-pixel remove icon eight pixels
             // after the flexible input. Publication may change only those icons;
             // captured table, text and input paint must remain byte-identical.
@@ -232,6 +239,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
                 if before != after {
                     let x = (index % WIDTH as usize) as f64;
                     let y = (index / WIDTH as usize) as f64;
+
                     assert!(
                         inputs.iter().any(|bounds| x >= bounds.x1 + 8.0
                             && x < bounds.x1 + 32.0

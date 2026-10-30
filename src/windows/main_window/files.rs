@@ -112,6 +112,7 @@ impl MainWindow {
                         )
                     })
                 };
+
                 self.finish_splits_load(result)
             }
             Prepared::Layout(file) => {
@@ -123,6 +124,7 @@ impl MainWindow {
                     self.config
                         .update(|config| config.apply_layout_file(Some(&mut timer), file))
                 };
+
                 self.finish_layout_load(Ok(layout))
             }
         }
@@ -211,6 +213,7 @@ impl MainWindow {
         }
 
         self.sync_live_auto_splitter_settings_into_timer();
+
         let result = {
             let mut timer = self
                 .timer
@@ -245,6 +248,7 @@ impl MainWindow {
         };
 
         self.sync_live_auto_splitter_settings_into_timer();
+
         let result = {
             let mut timer = self
                 .timer
@@ -304,6 +308,7 @@ impl MainWindow {
         };
 
         let settings = self.shared_layout.settings();
+
         let result = {
             let mut timer = self
                 .timer

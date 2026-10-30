@@ -35,6 +35,7 @@ fn explicit_access_action_is_localized_accessible_and_preserves_drafts() {
         for appearance in [Appearance::Light, Appearance::Dark] {
             let owner = LiveAppearance::new(appearance);
             let queue = PopupCommandQueue::new();
+
             let mut window = SettingsWindow::new(
                 HotkeyConfig::default(),
                 SettingsWindowLanguageInputs {
@@ -87,11 +88,13 @@ fn explicit_access_action_is_localized_accessible_and_preserves_drafts() {
                     )
                     .unwrap()
                     .into_parts();
+
                 assert!(
                     tree.nodes
                         .iter()
                         .any(|(_, node)| node.label() == Some(resolve(help, lang)))
                 );
+
                 let (id, button) = tree
                     .nodes
                     .iter()
@@ -102,6 +105,7 @@ fn explicit_access_action_is_localized_accessible_and_preserves_drafts() {
                     .unwrap();
                 let bounds = button.bounds().unwrap();
                 assert!(bounds.x1 > bounds.x0 && bounds.y1 > bounds.y0);
+
                 let result = WindowWidget::handle_accessibility_action(
                     &mut window,
                     &paths[id],
@@ -112,6 +116,7 @@ fn explicit_access_action_is_localized_accessible_and_preserves_drafts() {
                         data: None,
                     },
                 );
+
                 assert!(matches!(
                     result.message,
                     Some(SettingsWindowCommand::RequestHotkeyAccess)

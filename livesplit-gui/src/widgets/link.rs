@@ -83,6 +83,7 @@ impl<T> Link<T> {
             self.focused = false;
             self.focus_visible = false;
         }
+
         self
     }
 
@@ -201,6 +202,7 @@ where
                 self.pressed = false;
                 Update::redraw_with(self.data.clone())
             }
+
             _ => Update::none(),
         }
     }
@@ -319,6 +321,7 @@ where
             false,
             false,
         );
+
         Ok(Measure {
             width: (text.width + self.style.padding_x * 2.0).max(self.style.min_width),
             height: (text.height + self.style.padding_y * 2.0).max(self.style.min_height),
@@ -371,6 +374,7 @@ where
             border.set_style(paint::Style::Stroke);
             border.set_stroke_width(self.style.focused_border_width);
             border.set_color(self.style.colors.focused_border);
+
             draw_round_rect_stroke(
                 canvas,
                 layout.rect(),
@@ -430,6 +434,7 @@ where
                 let underline_left = text_x.round();
                 let underline_top = underline_y.round();
                 let underline_width = (underline_end_x.round() - underline_left).max(1.0);
+
                 canvas.draw_rect(
                     Rect::from_xywh(underline_left, underline_top, underline_width, 1.0),
                     &underline,

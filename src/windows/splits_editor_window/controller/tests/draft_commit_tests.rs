@@ -31,6 +31,7 @@ fn accessibility_ok_commits_all_segment_drafts_without_pointer_or_blur_events() 
             .iter()
             .find(|(_, node)| node.role() == Role::TextInput && node.value() == Some(original))
             .expect("the segment input is exposed to accessibility");
+
         editor.handle_accessibility_action(
             &paths[id],
             &ActionRequest {
@@ -53,6 +54,7 @@ fn accessibility_ok_commits_all_segment_drafts_without_pointer_or_blur_events() 
             node.role() == Role::Button && node.label() == Some(resolve(Label::Ok, Lang::English))
         })
         .expect("the editor exposes its localized OK action");
+
     let update = editor.handle_accessibility_action(
         &paths[ok],
         &ActionRequest {
@@ -62,6 +64,7 @@ fn accessibility_ok_commits_all_segment_drafts_without_pointer_or_blur_events() 
             data: None,
         },
     );
+
     let Some(SplitsEditorWindowCommand::Apply { run, .. }) = update.message else {
         panic!("OK must publish the edited run");
     };

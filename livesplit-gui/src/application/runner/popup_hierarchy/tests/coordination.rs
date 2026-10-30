@@ -66,10 +66,12 @@ fn selection_activity_follows_focus_through_menus_but_not_into_another_window() 
     hierarchy.insert(entry(Child, Root, &released));
     hierarchy.insert(entry(Grandchild, Child, &released));
     let ordinary = |id| matches!(id, Owner | OtherOwner);
+
     for focused in [Owner, Root, Child, Grandchild] {
         assert!(hierarchy.selection_active(Owner, Some(focused), ordinary));
         assert!(!hierarchy.selection_active(OtherOwner, Some(focused), ordinary));
     }
+
     assert!(!hierarchy.selection_active(Owner, None, ordinary));
     assert!(!hierarchy.selection_active(Owner, Some(OtherOwner), ordinary));
     hierarchy.close(Root, PopupClose::Subtree);
@@ -112,12 +114,14 @@ fn a_rearmed_tooltip_cannot_replace_a_menu_or_its_submenu() {
     hierarchy.insert(entry(Grandchild, Root, &released));
     assert!(!hierarchy.prepare_open(Root, false, |entry| entry.focusable));
     assert!(!hierarchy.prepare_open(Owner, false, |entry| entry.focusable));
+
     assert!(
         hierarchy
             .iter()
             .map(|entry| entry.id)
             .eq([Root, Grandchild])
     );
+
     assert_eq!(*released.borrow(), [Child]);
 
     // Another interactive action still replaces the entire owned branch and
@@ -147,12 +151,14 @@ fn passive_replacement_remains_local_and_menu_child_help_still_opens() {
         .insert(entry(Grandchild, OtherOwner, &released))
         .focusable = false;
     assert!(!hierarchy.prepare_open(Owner, false, |entry| entry.focusable));
+
     assert!(
         hierarchy
             .iter()
             .map(|entry| entry.id)
             .eq([Root, Grandchild])
     );
+
     assert_eq!(*released.borrow(), [Child]);
 }
 
@@ -198,12 +204,14 @@ fn source_close_cancels_branch_decisions_without_closing_other_roots() {
     hierarchy.defer_focus(Child, PopupClose::Hierarchy);
     hierarchy.defer_focus(Grandchild, PopupClose::Subtree);
     hierarchy.close_matching(|entry| entry.id == Child);
+
     assert!(
         hierarchy
             .iter()
             .map(|entry| entry.id)
             .eq([Root, Grandchild])
     );
+
     assert_eq!(*released.borrow(), [Child]);
 
     // The removed child's stale hierarchy close must not ascend into Root. The
@@ -243,6 +251,7 @@ fn explicit_and_implicit_teardown_discard_pending_work_before_releasing_children
                 self.1.borrow().is_empty(),
                 "stale blur payload must release before entries"
             );
+
             self.0.set(true);
         }
     }

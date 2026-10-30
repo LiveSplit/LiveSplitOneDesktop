@@ -55,6 +55,7 @@ pub(crate) fn vertical_neighbor(
         };
 
         let start = row * columns;
+
         // Prefer the same column, then its nearest enabled neighbor. A disabled
         // column or ragged last row must not make the other controls unreachable;
         // fully disabled rows are skipped. Stable ties prefer the left cell.

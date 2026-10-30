@@ -53,6 +53,7 @@ pub(crate) fn previous_word_boundary(text: &str, index: usize) -> usize {
             if grapheme_category(text, previous) != Some(category) {
                 break;
             }
+
             cursor = previous;
         }
 
@@ -83,6 +84,7 @@ pub(crate) fn next_word_boundary(text: &str, index: usize) -> usize {
                 cursor = next;
                 break;
             }
+
             cursor = next;
         }
     }
@@ -101,6 +103,7 @@ pub(crate) fn next_word_boundary(text: &str, index: usize) -> usize {
         if next == cursor {
             break;
         }
+
         cursor = next;
     }
 
@@ -133,6 +136,7 @@ pub(crate) fn utf16_to_utf8(text: &str, utf16_index: usize) -> usize {
         if utf16_index == next_utf16_count {
             return utf8_index + ch.len_utf8();
         }
+
         utf16_count = next_utf16_count;
     }
 
@@ -162,6 +166,7 @@ pub(crate) fn clamp_to_char_boundary(text: &str, index: usize) -> usize {
     while clamped > 0 && !text.is_char_boundary(clamped) {
         clamped -= 1;
     }
+
     clamped
 }
 

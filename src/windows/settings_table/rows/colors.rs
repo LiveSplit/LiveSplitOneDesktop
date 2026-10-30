@@ -187,6 +187,7 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
     messages: SettingsPanelMessages<Message>,
 ) -> (SettingRowWidgets<Message>, Option<SettingBinding>) {
     let control = LayoutBackgroundBinding::new(value, lang, row.appearance);
+
     let top_row = gradient_variant_rows(row, lang, &control.colors, &BACKGROUND_VARIANTS).push(
         dropdown_trailing_variant(
             row,
@@ -196,6 +197,7 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
             ImageSelectButtonWidget::new(control.image.clone(), lang, appearance.clone(), messages),
         ),
     );
+
     let image_controls = Column::new()
         .spacing(IMAGE_OPTION_GAP)
         .push(font_option_row(
@@ -213,6 +215,7 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
             tr(Label::Blur, lang),
             row.text_input(control.blur.clone()),
         ));
+
     let widgets = Column::new().spacing(IMAGE_SECTION_GAP).push(top_row).push(
         DropdownSelectionVisibility::new(
             image_controls,
@@ -220,6 +223,7 @@ pub fn build_layout_background_row<Message: Clone + 'static>(
             IMAGE_VARIANT,
         ),
     );
+
     (
         row.widgets(setting_value_cell(widgets)),
         Some(SettingBinding::LayoutBackground {
@@ -251,6 +255,7 @@ pub fn build_color_row<Message: Clone + 'static>(
                 )
                 .with_message(apply_message),
             );
+
         control = control.push(ToggleVisibility::new(
             Flexible::new(row.color_picker(handle.clone(), row.label)).grow(1.0),
             enabled.clone(),

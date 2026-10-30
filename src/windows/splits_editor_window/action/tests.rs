@@ -185,12 +185,14 @@ fn menus_use_supplied_language_and_preserve_action_order_and_availability() {
                 ],
                 lang,
             );
+
             // An inherited segment icon retains its disabled removal action;
             // an absent game icon instead omits that action entirely.
             let game_actions = [
                 (0, Label::SetIcon, true, None),
                 (1, Label::RemoveIcon, true, None),
             ];
+
             assert_actions(
                 build_game_icon_menu_entries(has_icon, lang),
                 &game_actions[..if has_icon { 2 } else { 1 }],
@@ -228,6 +230,7 @@ fn menus_use_supplied_language_and_preserve_action_order_and_availability() {
             ],
             lang,
         );
+
         assert_actions(
             build_cleaning_menu_entries(lang),
             &[
@@ -283,6 +286,7 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
             ),
         ] {
             let submission_kind = mem::discriminant(&submit);
+
             let import_identity = match &submit {
                 TextPromptSubmit::Import { run } => Some(ptr::from_ref(run.as_ref())),
                 _ => None,
@@ -296,6 +300,7 @@ fn prompts_use_supplied_language_and_preserve_defaults_and_owned_submissions() {
                 DEFAULT_NAME.to_owned(),
                 lang,
             );
+
             assert_eq!(config.title, resolve(title, lang));
             assert_eq!(config.description, resolve(description, lang));
             assert_eq!(config.label, resolve(Label::ComparisonName, lang));
@@ -345,6 +350,7 @@ fn copy_names_use_supplied_suffix_and_preserve_authored_content() {
         ] {
             assert_eq!(next_copy_comparison_name(&source, lang), expected);
         }
+
         // A suffix from another language is caller content, not a signal to
         // rename or normalize an already authored comparison.
         let foreign_suffix = SUPPORTED_LANGUAGES
@@ -353,6 +359,7 @@ fn copy_names_use_supplied_suffix_and_preserve_authored_content() {
             .find(|other| *other != suffix)
             .expect("the translation tables contain distinct copy suffixes");
         let foreign_name = format!("{NAME}{foreign_suffix} 2");
+
         assert_eq!(
             next_copy_comparison_name(&foreign_name, lang),
             format!("{foreign_name}{suffix}")

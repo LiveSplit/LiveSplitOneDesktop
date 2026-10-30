@@ -52,16 +52,19 @@ fn owner_click_and_local_focus_do_not_consume_or_rearm_opening_handoff() {
         let mut focus = PopupFocus::active(policy);
         assert!(focus.wants_focus());
         focus.observe_opened(false);
+
         assert_eq!(
             effects(focus.handle_owner_input(OwnerInput::MousePress)),
             (false, false, click),
             "{policy:?}"
         );
+
         assert_eq!(
             effects(focus.after_content_focus(true, PopupUpdate::none())),
             (false, false, PopupClose::None),
             "{policy:?}"
         );
+
         // Local blur can produce its own close request, but it cannot stand in
         // for the owner's first blur or consume the opening handoff.
         assert_eq!(
@@ -69,17 +72,21 @@ fn owner_click_and_local_focus_do_not_consume_or_rearm_opening_handoff() {
             (false, false, local_blur),
             "{policy:?}"
         );
+
         assert_eq!(focus, PopupFocus::AwaitingOwnerBlur(policy));
+
         assert_eq!(
             effects(focus.handle_owner_input(OwnerInput::FocusLost)),
             (false, false, PopupClose::None),
             "{policy:?}"
         );
+
         assert_eq!(focus, PopupFocus::TrackingOwner(policy));
         focus.observe_opened(false);
         focus.observe_opened(true);
         focus.observe_opened(false);
         assert_eq!(focus, PopupFocus::TrackingOwner(policy));
+
         assert_eq!(
             effects(focus.handle_owner_input(OwnerInput::FocusLost)),
             (false, false, later_blur),

@@ -159,6 +159,7 @@ fn presentation_failure_recovers_then_posts_without_replaying_draw() -> GuiResul
         },
     )?;
     assert!(ptr::eq(result.as_ref(), value_identity));
+
     assert_trace(
         &trace,
         &[
@@ -169,6 +170,7 @@ fn presentation_failure_recovers_then_posts_without_replaying_draw() -> GuiResul
             Effect::DropError(Fault::Presentation),
         ],
     );
+
     drop(result);
     assert_eq!(trace.borrow().last(), Some(&Effect::DropValue));
     Ok(())
@@ -192,6 +194,7 @@ fn recovery_failure_preserves_error_and_drops_native_error_before_drawn_value() 
         |_| trace.borrow_mut().push(Effect::Post),
     ));
     assert!(ptr::eq(actual.as_ref(), identity));
+
     assert_trace(
         &trace,
         &[
@@ -202,11 +205,14 @@ fn recovery_failure_preserves_error_and_drops_native_error_before_drawn_value() 
             Effect::DropValue,
         ],
     );
+
     drop(actual);
+
     assert_eq!(
         trace.borrow().last(),
         Some(&Effect::DropError(Fault::Recovery))
     );
+
     Ok(())
 }
 
@@ -235,6 +241,7 @@ fn readiness_failure_recovers_before_continuing_in_software() -> GuiResult<()> {
     let native_error = failure(&trace, Fault::Readiness);
     let identity: *const dyn Error = native_error.as_ref();
     let mut receiver = ();
+
     assert_eq!(
         recover_readiness(&mut receiver, Err(native_error), |_, error| {
             assert!(ptr::eq(error, identity));
@@ -243,10 +250,12 @@ fn readiness_failure_recovers_before_continuing_in_software() -> GuiResult<()> {
         })?,
         None
     );
+
     assert_trace(
         &trace,
         &[Effect::Recover, Effect::DropError(Fault::Readiness)],
     );
+
     Ok(())
 }
 
@@ -266,11 +275,14 @@ fn readiness_recovery_failure_propagates_identity() {
         },
     ));
     assert!(ptr::eq(actual.as_ref(), identity));
+
     assert_trace(
         &trace,
         &[Effect::Recover, Effect::DropError(Fault::Readiness)],
     );
+
     drop(actual);
+
     assert_eq!(
         trace.borrow().last(),
         Some(&Effect::DropError(Fault::Recovery))
@@ -318,6 +330,7 @@ fn resize_recovery_failure_propagates_identity() {
     assert!(ptr::eq(actual.as_ref(), identity));
     assert_trace(&trace, &[Effect::Recover, Effect::DropError(Fault::Resize)]);
     drop(actual);
+
     assert_eq!(
         trace.borrow().last(),
         Some(&Effect::DropError(Fault::Recovery))

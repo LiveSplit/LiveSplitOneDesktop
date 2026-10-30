@@ -37,11 +37,13 @@ fn pointer_opened_suggestions_start_at_the_nearest_boundary_on_first_navigation(
     ] {
         let mut request = request("fixture.row");
         request.selected = None;
+
         let mut popup = DropdownPopup::suggestions(
             request,
             None,
             LiveAppearance::new(Appearance::Dark).reader(),
         );
+
         assert!(popup.active_index.is_none());
 
         let update = popup.handle_keyboard_input(&key(Key::Named(direction)));
@@ -59,17 +61,22 @@ fn interpreted_list_navigation_stays_in_the_popup_while_editing_and_tab_return()
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     let up = EditCommand::Move {
         movement: Movement::Up,
         extend: false,
     };
+
     assert!(popup.return_edit_to_owner(up, false).is_none());
+
     assert!(
         !popup
             .handle_edit_command(up, false, &Default::default())
             .should_close()
     );
+
     assert_eq!(popup.active_index, Some(ITEM_COUNT - 2));
+
     assert!(
         popup
             .return_edit_to_owner(EditCommand::Copy, false)
@@ -77,6 +84,7 @@ fn interpreted_list_navigation_stays_in_the_popup_while_editing_and_tab_return()
             .result
             .is_none()
     );
+
     assert_eq!(
         popup
             .return_edit_to_owner(EditCommand::NextField { backwards: false }, false)
@@ -90,6 +98,7 @@ fn interpreted_list_navigation_stays_in_the_popup_while_editing_and_tab_return()
             .handle_edit_command(EditCommand::InsertNewline, true, &Default::default())
             .should_close()
     );
+
     assert_eq!(
         popup
             .handle_edit_command(EditCommand::InsertNewline, false, &Default::default())
@@ -103,11 +112,13 @@ fn suggestion_keyboard_browsing_commits_only_on_enter_and_escape_preserves_the_v
     for accept in [false, true] {
         let mut request = request("fixture.row");
         request.selected = Some(0);
+
         let mut popup = DropdownPopup::suggestions(
             request,
             None,
             LiveAppearance::new(Appearance::Dark).reader(),
         );
+
         let down = popup.handle_keyboard_input(&key(Key::Named(NamedKey::ArrowDown)));
 
         assert_eq!(popup.active_index, Some(1));
@@ -153,8 +164,10 @@ fn editable_suggestions_return_typing_and_tab_to_their_owner_but_select_only_lis
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     let space = key(Key::Character(" ".into()));
     assert!(selection.return_key_to_owner(&space).is_none());
+
     assert_eq!(
         selection.handle_keyboard_input(&space).result,
         Some(PopupValue::Dropdown(ITEM_COUNT - 1))
@@ -172,11 +185,13 @@ fn changing_the_highlight_recolors_only_affected_visible_paragraphs() -> GuiResu
     let fonts = FontContext::new(FontMgr::new());
     let mut input = request("fixture.row");
     input.style.colors.popup_selected_text = Color::YELLOW;
+
     let mut popup = DropdownPopup::new(
         input,
         Some(fonts.clone()),
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     let before = pixels(&mut popup, &fonts)?;
     let measured = popup.measured_rows.get();
     let painted = popup.painted_rows.get();
@@ -212,11 +227,13 @@ fn font_list_hot_path_profile() -> GuiResult<()> {
         input.logical_width = f64::from(PROFILE_WIDTH);
         input.selected = Some(count - 1);
         let start = Instant::now();
+
         let mut popup = DropdownPopup::new(
             input,
             Some(fonts.clone()),
             LiveAppearance::new(Appearance::Dark).reader(),
         );
+
         let open = start.elapsed();
         let before = popup.measured_rows.get();
         let start = Instant::now();
@@ -237,6 +254,7 @@ fn font_list_hot_path_profile() -> GuiResult<()> {
         let before = popup.measured_rows.get();
         let start = Instant::now();
         popup.render(surface.canvas(), &fonts, PROFILE_WIDTH, height as f32)?;
+
         eprintln!(
             "rows={count} open={open:?} hover={hover:?} hover_measured_rows={measured} paint={paint:?} paint_measured_rows={paint_measured} warm_paint={:?} warm_measured_rows={} retained_paragraphs={}",
             start.elapsed(),
@@ -255,6 +273,7 @@ fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     let original = popup.request.selected;
 
     for (initial, direction, expected) in [
@@ -308,18 +327,22 @@ fn omitted_fonts_preserve_fixed_rows_and_initial_selection_visibility() {
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     let metrics = popup.metrics();
     let viewport = ROW_HEIGHT * DropdownPopup::MAX_VISIBLE_ITEMS as f32;
     assert_eq!(metrics.item_heights, vec![ROW_HEIGHT; ITEM_COUNT]);
     assert_eq!(popup.popup_height(), viewport as f64);
+
     assert_eq!(
         popup.scroll_offset,
         ROW_HEIGHT * ITEM_COUNT as f32 - viewport
     );
+
     assert_eq!(
         popup.hit_test(WIDTH, Point::new(1.0, viewport - 1.0)),
         Some(ITEM_COUNT - 1)
     );
+
     drop(metrics);
     assert!(popup.move_active(RowDirection::Previous));
     assert_eq!(popup.commit_active_selection(), Some(ITEM_COUNT - 2));
@@ -328,38 +351,47 @@ fn omitted_fonts_preserve_fixed_rows_and_initial_selection_visibility() {
 #[test]
 fn supplied_fonts_align_wrapped_rows_initial_scroll_hit_testing_and_paint() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
+
     let mut popup = DropdownPopup::new(
         request("wrapped row words wrapped row words wrapped row words"),
         Some(fonts.clone()),
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     let metrics = popup.metrics();
+
     assert!(
         metrics
             .item_heights
             .iter()
             .all(|&height| height > ROW_HEIGHT)
     );
+
     assert_eq!(
         metrics.viewport_height,
         ROW_HEIGHT * DropdownPopup::MAX_VISIBLE_ITEMS as f32
     );
+
     assert_eq!(
         popup.scroll_offset,
         metrics.total_height - metrics.viewport_height
     );
+
     let width = popup.content_width(WIDTH);
     assert!(width < WIDTH);
     let last_row = popup.item_rect_with_metrics(ITEM_COUNT - 1, width, &metrics);
     assert!(last_row.top >= 0.0 && last_row.bottom <= metrics.viewport_height);
+
     assert_eq!(
         popup.hit_test(WIDTH, Point::new(1.0, last_row.center_y())),
         Some(ITEM_COUNT - 1)
     );
+
     assert_eq!(
         popup.hit_test(WIDTH, Point::new(1.0, metrics.viewport_height + 1.0)),
         None
     );
+
     let height = metrics.viewport_height;
     let max_scroll = metrics.total_height - height;
     drop(metrics);
@@ -376,12 +408,14 @@ fn pixels(popup: &mut DropdownPopup, fonts: &FontContext) -> GuiResult<Vec<u8>> 
     let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height))
         .ok_or_else(|| io::Error::other("dropdown paint fixture allocation failed"))?;
     popup.render(surface.canvas(), fonts, WIDTH, height as f32)?;
+
     let info = ImageInfo::new(
         (WIDTH as i32, height),
         ColorType::RGBA8888,
         AlphaType::Premul,
         None,
     );
+
     let row_bytes = WIDTH as usize * 4;
     let mut pixels = vec![0; row_bytes * height as usize];
 
@@ -418,18 +452,22 @@ fn live_scrollbar_appearance_preserves_captured_rows_selection_and_dragging() ->
     assert_eq!((current.track_rect, current.thumb_rect), geometry);
     assert_eq!(popup.scroll_offset, scroll_offset);
     assert_eq!(popup.request.style.colors.fill, captured_colors.fill);
+
     assert_eq!(
         popup.request.style.colors.popup_selected_fill,
         captured_colors.popup_selected_fill
     );
+
     assert_eq!(popup.request.selected, Some(ITEM_COUNT - 1));
     let mut opened = DropdownPopup::new(request("fixture.row"), Some(fonts.clone()), reader);
     assert_eq!(preview, pixels(&mut opened, &fonts)?);
+
     let mut independent = DropdownPopup::new(
         request("fixture.row"),
         Some(fonts.clone()),
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     assert_eq!(before, pixels(&mut independent, &fonts)?);
     owner.set(Appearance::Dark);
     assert_eq!(before, pixels(&mut popup, &fonts)?);
@@ -481,10 +519,12 @@ fn unchanged_input_and_paint_do_not_reshape_the_catalog_or_visible_labels() -> G
             popup.handle_cursor_moved(Point::new(12.0, row as f32));
             popup.cursor_icon();
             popup.popup_height();
+
             popup.handle_mouse_wheel(
                 &MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 0.0)),
                 TouchPhase::Moved,
             );
+
             pixels(&mut popup, &fonts)?;
         }
     }
@@ -498,11 +538,13 @@ fn unchanged_input_and_paint_do_not_reshape_the_catalog_or_visible_labels() -> G
 #[test]
 fn scrolling_only_retains_visible_paragraphs_and_keeps_navigation_and_commit() -> GuiResult<()> {
     let fonts = FontContext::new(FontMgr::new());
+
     let mut popup = DropdownPopup::new(
         catalog_request(),
         Some(fonts.clone()),
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     pixels(&mut popup, &fonts)?;
     let measured = popup.measured_rows.get();
     let selected = popup.request.selected;
@@ -518,10 +560,12 @@ fn scrolling_only_retains_visible_paragraphs_and_keeps_navigation_and_commit() -
         let metrics = popup.metrics();
         let row = popup.item_rect_with_metrics(index, popup.content_width(WIDTH), &metrics);
         assert!(row.top >= 0.0 && row.bottom <= metrics.viewport_height);
+
         assert_eq!(
             popup.hit_test(WIDTH, Point::new(1.0, row.center_y())),
             Some(index)
         );
+
         assert_eq!(popup.request.selected, selected);
     }
 
@@ -537,18 +581,22 @@ fn suggestion_lists_reuse_scrolling_and_return_the_captured_action_index() -> Gu
     let mut input = catalog_request();
     input.selected = None;
     let last = input.items.len() - 1;
+
     let mut popup = DropdownPopup::suggestions(
         input,
         Some(fonts.clone()),
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     assert!(popup.active_index.is_none());
     assert!(popup.scrollbar_layout(WIDTH).is_some());
+
     assert!(
         popup
             .handle_mouse_wheel(&MouseScrollDelta::LineDelta(0.0, -3.0), TouchPhase::Moved)
             .redraw_popup
     );
+
     assert!(popup.scroll_offset > 0.0);
     popup.active_index = Some(last);
     popup.scroll_to_item(last);
@@ -569,11 +617,13 @@ fn paint_size_and_font_changes_invalidate_only_their_cache_and_keep_input_geomet
 {
     let fonts = FontContext::new(FontMgr::new());
     let other_fonts = FontContext::new(fonts.manager().clone());
+
     let mut popup = DropdownPopup::new(
         request("wrapped words repeated across a long row"),
         Some(fonts.clone()),
         LiveAppearance::new(Appearance::Dark).reader(),
     );
+
     let original = pixels(&mut popup, &fonts)?;
     let height = popup.popup_height() as f32;
     let scroll = popup.scroll_offset;
@@ -614,11 +664,13 @@ fn visible_row_range_matches_clipping_for_empty_short_and_wrapped_catalogs() {
         let mut input = request("wrapped words repeated across a long row");
         input.items.truncate(count);
         input.selected = count.checked_sub(1);
+
         let popup = DropdownPopup::new(
             input,
             Some(fonts.clone()),
             LiveAppearance::new(Appearance::Dark).reader(),
         );
+
         let metrics = popup.metrics();
         let max = (metrics.total_height - metrics.viewport_height).max(0.0);
 
@@ -633,6 +685,7 @@ fn visible_row_range_matches_clipping_for_empty_short_and_wrapped_catalogs() {
                         .then_some(index)
                 })
                 .collect();
+
             assert_eq!(
                 metrics
                     .visible_rows(offset, metrics.viewport_height)

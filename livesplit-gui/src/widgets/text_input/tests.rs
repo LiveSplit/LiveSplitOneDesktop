@@ -29,11 +29,13 @@ struct SuggestionChrome;
 fn scroll_intentions_preserve_selection_and_history_and_respect_composition() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "original".into(), false);
+
     let mut input = TextInput::with_controller(
         model.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     let kill_buffer = KillBuffer::default();
     let targets = [
         ScrollTarget::DocumentStart,
@@ -71,10 +73,12 @@ fn scroll_intentions_preserve_selection_and_history_and_respect_composition() {
                         viewport: None,
                     },
                 );
+
                 assert_eq!(
                     update.scroll_request,
                     (focused && !composing).then_some(ScrollRequest::To(target))
                 );
+
                 assert!(!update.needs_redraw);
                 assert!(update.message.is_none());
                 model.with_field_mut(|field| {
@@ -99,24 +103,30 @@ fn scroll_intentions_preserve_selection_and_history_and_respect_composition() {
 fn interpreted_kill_and_yank_share_the_session_without_exporting_secret_text() {
     let queue = PopupCommandQueue::new();
     let kill_buffer = KillBuffer::default();
+
     let edit = |command| Event::Edit {
         command,
         repeat: false,
         kill_buffer: &kill_buffer,
         viewport: None,
     };
+
     let source = TextInputHandle::new(Chrome, "é中 shared".into(), false);
+
     let mut input = TextInput::with_controller(
         source.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     assert!(Widget::<()>::focus_first(&mut input));
     Widget::<()>::handle_event(&mut input, edit(EditCommand::SelectAll));
+
     assert!(
         Widget::<()>::handle_event(&mut input, edit(EditCommand::Kill(Boundary::ParagraphEnd)))
             .needs_redraw
     );
+
     assert_eq!(source.text(), "");
     Widget::<()>::handle_event(&mut input, edit(EditCommand::Undo));
     assert_eq!(source.text(), "é中 shared");
@@ -130,26 +140,32 @@ fn interpreted_kill_and_yank_share_the_session_without_exporting_secret_text() {
         field.input.set_secret(true);
         field.input.set_secret_visible(true);
     });
+
     let mut password = TextInput::with_controller(
         secret.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     assert!(Widget::<()>::focus_first(&mut password));
     Widget::<()>::handle_event(&mut password, edit(EditCommand::SelectAll));
+
     Widget::<()>::handle_event(
         &mut password,
         edit(EditCommand::Kill(Boundary::ParagraphEnd)),
     );
+
     assert_eq!(secret.text(), "");
     drop(password);
 
     let destination = TextInputHandle::new(Chrome, String::new(), false);
+
     let mut input = TextInput::with_controller(
         destination.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     assert!(Widget::<()>::focus_first(&mut input));
     assert!(Widget::<()>::handle_event(&mut input, edit(EditCommand::Yank)).needs_redraw);
     assert_eq!(destination.text(), "é中 shared");
@@ -174,6 +190,7 @@ fn edit_context_expires_on_eye_button_focus_and_does_not_retain_a_dropped_view()
     let field = Widget::<()>::editing(&input).unwrap();
     assert!(Widget::<()>::advance_focus_within(&mut input, false));
     assert!(Widget::<()>::editing(&input).is_none());
+
     let update = Widget::<()>::handle_event(
         &mut input,
         Event::Edit {
@@ -183,6 +200,7 @@ fn edit_context_expires_on_eye_button_focus_and_does_not_retain_a_dropped_view()
             viewport: None,
         },
     );
+
     assert!(update.scroll_request.is_none());
     assert!(!field.target.is_live());
     assert!(Widget::<()>::advance_focus_within(&mut input, true));
@@ -196,12 +214,15 @@ fn edit_context_expires_on_eye_button_focus_and_does_not_retain_a_dropped_view()
 fn interpreted_edits_keep_undo_preedit_and_unfocused_fields_local() {
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "original".into(), false);
+
     let mut input = TextInput::with_controller(
         model.clone(),
         &queue.producer(),
         controller_without_clipboard(),
     );
+
     let kill_buffer = KillBuffer::default();
+
     let edit = |command| Event::Edit {
         command,
         repeat: false,
@@ -247,6 +268,7 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
     let replacement = TextInput::retained(model.clone(), &queue.producer());
     assert!(Rc::ptr_eq(&first.view, &replacement.view));
     let source = first.view.borrow().context_menu_source_id.clone();
+
     assert!(
         replacement
             .view
@@ -254,6 +276,7 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
             .context_menu_source_id
             .matches(&source)
     );
+
     drop(first);
     assert!(Widget::<()>::has_focus(&replacement));
     assert!(Widget::<()>::ime_allowed(&replacement));
@@ -265,11 +288,14 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
         assert_eq!(field.input.text(), "original");
     });
     drop(replacement);
+
     assert!(
         weak.upgrade().is_none(),
         "the model owns no strong view reference"
     );
+
     let next = TextInput::retained(model.clone(), &queue.producer());
+
     assert!(
         !Widget::<()>::has_focus(&next),
         "an unmounted input initializes normally"
@@ -310,10 +336,12 @@ fn suggestion_result_applies_in_the_owner_callback_without_a_frame() {
     widget.suggestion_popup_visible = true;
     widget.suggestion_actions.insert("first".into());
     widget.suggestion_actions.insert("fifth".into());
+
     let result = PopupResult::new(
         widget.suggestion_menu_source_id.clone(),
         PopupValue::Menu(1),
     );
+
     let update = Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result));
     assert!(update.needs_redraw);
     assert_eq!(model.text(), "fifth");
@@ -332,20 +360,25 @@ fn context_result_edits_retained_unicode_selection_before_any_paint() {
     let original = model.text();
     render(&mut widget);
     render(&mut widget);
+
     assert_eq!(
         model.text(),
         original,
         "painting cannot deliver a pending edit"
     );
+
     let unrelated = PopupResult::new(
         PopupSourceId::new(),
         PopupValue::TextInput(TextInputContextMenuAction::Delete),
     );
+
     assert!(!Widget::<()>::handle_event(&mut widget, Event::PopupResult(&unrelated)).needs_redraw);
+
     let result = PopupResult::new(
         widget.context_menu_source_id.clone(),
         PopupValue::TextInput(TextInputContextMenuAction::Delete),
     );
+
     assert!(Widget::<()>::handle_event(&mut widget, Event::PopupResult(&result)).needs_redraw);
     assert_eq!(model.text(), "é中");
     render(&mut widget);
@@ -414,6 +447,7 @@ fn revealing_preserves_unicode_selection_undo_and_accessibility() {
     let toggle = widget.secret_visibility.as_ref().unwrap();
     assert!(toggle.button.visual_state().hovered);
     assert!(widget.layouts[0].text_bounds().right <= toggle.rect.left);
+
     assert_eq!(
         <TextInput<Chrome> as Widget>::cursor_icon(&widget),
         CursorIcon::Pointer
@@ -428,6 +462,7 @@ fn revealing_preserves_unicode_selection_undo_and_accessibility() {
             &mut vec![],
             &mut nodes,
         );
+
         builder.finish(nodes).into_parts().0
     };
 
@@ -438,17 +473,20 @@ fn revealing_preserves_unicode_selection_undo_and_accessibility() {
         .find(|(_, node)| node.role() == Role::PasswordInput)
         .unwrap();
     assert_eq!(input.1.value(), Some("●●●●"));
+
     assert!(
         tree.nodes
             .iter()
             .any(|(_, node)| node.role() == Role::Button && node.label() == Some("Show text"))
     );
+
     let request = ActionRequest {
         action: Action::Click,
         target_tree: TreeId::ROOT,
         target_node: NodeId(0),
         data: None,
     };
+
     <TextInput<Chrome> as Widget>::handle_accessibility_action(&mut widget, &[0], &request);
     let revealed = render(&mut widget);
     assert_ne!(hidden, revealed);
@@ -459,16 +497,19 @@ fn revealing_preserves_unicode_selection_undo_and_accessibility() {
         assert_eq!(field.input.text(), "é🔑中");
     });
     let tree = accessibility(&widget);
+
     assert!(
         tree.nodes
             .iter()
             .any(|(_, node)| node.role() == Role::TextInput && node.value() == Some("é🔑中"))
     );
+
     assert!(
         tree.nodes
             .iter()
             .any(|(_, node)| node.role() == Role::Button && node.label() == Some("Hide text"))
     );
+
     <TextInput<Chrome> as Widget>::handle_accessibility_action(&mut widget, &[0], &request);
     model.with_field_mut(|field| {
         assert!(!field.input.is_secret_visible());
@@ -493,6 +534,7 @@ fn masked_accessibility_hides_segmentation_and_selects_mask_positions() {
             &mut vec![],
             &mut nodes,
         );
+
         let tree = builder.finish(nodes).into_parts().0;
         let input = tree
             .nodes
@@ -506,6 +548,7 @@ fn masked_accessibility_hides_segmentation_and_selects_mask_positions() {
     }
 
     model.with_field_mut(|field| field.input.set_text_and_reset_history("aé中z".to_owned()));
+
     let request = ActionRequest {
         action: Action::SetTextSelection,
         target_tree: TreeId::ROOT,
@@ -521,6 +564,7 @@ fn masked_accessibility_hides_segmentation_and_selects_mask_positions() {
             },
         })),
     };
+
     <TextInput<Chrome> as Widget>::handle_accessibility_action(&mut widget, &[], &request);
     model.with_field_mut(|field| {
         assert_eq!(field.input.selected_text().as_deref(), Some("é中"));
@@ -544,6 +588,7 @@ fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
         &mut widget,
         false
     ));
+
     assert!(
         widget
             .secret_visibility
@@ -552,6 +597,7 @@ fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
             .button
             .has_focus()
     );
+
     assert!(!<TextInput<Chrome> as Widget>::ime_allowed(&widget));
     assert!(<TextInput<Chrome> as Widget>::advance_focus_within(
         &mut widget,
@@ -569,6 +615,7 @@ fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
     ));
     assert!(!<TextInput<Chrome> as Widget>::has_focus(&widget));
     assert!(<TextInput<Chrome> as Widget>::focus_last(&mut widget));
+
     assert!(
         widget
             .secret_visibility
@@ -589,7 +636,9 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
         theme::{Appearance, AppearanceHandle, LiveAppearance},
         widgets::Event,
     };
+
     use std::{cell::Cell, rc::Rc};
+
     use winit::{
         event::{ElementState, KeyEvent},
         keyboard::{Key, KeyLocation, NativeKeyCode, PhysicalKey},
@@ -625,6 +674,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
     let fonts = FontContext::new(FontMgr::new());
     let mut owner = LiveAppearance::new(Appearance::Dark);
     let calls = Rc::new(Cell::new(0));
+
     let model = TextInputHandle::new(
         ExplicitChrome {
             appearance: owner.reader(),
@@ -633,6 +683,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
         String::new(),
         false,
     );
+
     model.with_field_mut(|field| field.input.set_secret(true));
     let mut widget = TextInput::new(model.clone(), &PopupCommandQueue::new().producer());
     // Match the existing secret-input viewport. Layout creates the interaction
@@ -640,12 +691,14 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
     let rect = Rect::from_wh(320.0, 40.0);
     Widget::<()>::layout(&mut widget, &fonts, rect).expect("the secret field lays out");
     assert_eq!(calls.get(), 0);
+
     let retained = ptr::from_ref(
         widget
             .secret_visibility
             .as_deref()
             .expect("the secret field has its eye control"),
     );
+
     Widget::<()>::focus_first(&mut widget);
     model.with_field_mut(|field| {
         field.input.replace_selection("é🔒中");
@@ -656,6 +709,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
     owner.set(Appearance::Light);
     Widget::<()>::layout(&mut widget, &fonts, rect).expect("the retained field lays out");
     assert_eq!(calls.get(), 0);
+
     assert_eq!(
         retained,
         ptr::from_ref(
@@ -665,6 +719,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
                 .expect("layout retains the eye control")
         )
     );
+
     assert!(
         widget
             .secret_visibility
@@ -673,6 +728,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
             .button
             .has_focus()
     );
+
     let mut surface =
         surfaces::raster_n32_premul((320, 40)).expect("the bounded CPU surface allocates");
     Widget::<()>::draw(&mut widget, surface.canvas(), &fonts, false)
@@ -680,6 +736,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
     // Painting may sample style as composition evolves. Input and accessibility
     // below must still avoid unnecessary style work outside painting.
     let style_observations = calls.get();
+
     assert!(
         style_observations > 0,
         "painting must observe the owner's current input style"
@@ -738,7 +795,9 @@ fn secret_toggle_pointer_clicks() {
         ClickSettings,
         widgets::{Column, Event},
     };
+
     use std::{cell::Cell, rc::Rc};
+
     use winit::{
         application::ApplicationHandler,
         event::{ElementState, MouseButton, WindowEvent},
@@ -771,6 +830,7 @@ fn secret_toggle_pointer_clicks() {
             .unwrap();
             root.focus_first();
             model.with_field_mut(|field| field.input.set_selection(2, 6));
+
             let click = |root: &mut Column<()>, state, position| {
                 root.handle_event(Event::MouseInput {
                     click_settings: ClickSettings::SINGLE,
@@ -817,11 +877,13 @@ fn secret_toggle_pointer_clicks() {
             }
 
             click(&mut root, ElementState::Pressed, pointer);
+
             click(
                 &mut root,
                 ElementState::Released,
                 Some(Point::new(200.0, 20.0)),
             );
+
             model.with_field_mut(|field| assert!(!field.input.is_secret_visible()));
             self.0.set(true);
             event_loop.exit();

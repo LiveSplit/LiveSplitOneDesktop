@@ -157,6 +157,7 @@ impl CatalogService {
                 .await;
                 task::spawn_blocking(move || -> Result<Arc<Catalog>, Error> {
                     let path = data_directory()?.join("catalog.xml");
+
                     let fresh = match downloaded {
                         Ok(Ok(source)) => Catalog::parse(source),
                         Ok(Err(error)) => Err(error.into()),
@@ -291,10 +292,12 @@ pub async fn download_and_prepare(
         Downloader::new()?.download_file(&entry.url).await
     })
     .await;
+
     let bytes = match download {
         Ok(result) => result.map_err(|error| CatalogError::Diagnostic(error.to_string())),
         Err(error) => Err(CatalogError::Diagnostic(error.to_string())),
     };
+
     preparation
         .run(move || {
             let path = managed_path(&data_directory()?, &entry.canonical_game);
@@ -523,6 +526,7 @@ mod tests {
             let entry = catalog.for_game(name).unwrap().unwrap();
             assert_eq!(entry.url, "https://example.com/new.wasm");
             assert_eq!(entry.description, "Runtime description");
+
             assert_eq!(
                 entry.website.as_deref(),
                 Some("https://example.com/runtime")
@@ -531,6 +535,7 @@ mod tests {
 
         assert!(catalog.for_game("ASL only").unwrap().is_none());
         assert!(catalog.for_game("Unknown").unwrap().is_none());
+
         assert!(
             catalog
                 .for_game("native runtime")
@@ -614,10 +619,12 @@ mod tests {
         let mut stored = StoredAutoSplitterSettings::new();
         stored.set_script_path(Some(path.to_string_lossy().into_owned()));
         let mut settings = auto_splitting::settings::Map::new();
+
         settings.insert(
             "custom".into(),
             auto_splitting::settings::Value::Bool(false),
         );
+
         stored.set_settings_map(settings);
         timer
             .write()
@@ -630,6 +637,7 @@ mod tests {
         let prepared = update_and_prepare(&path, Ok(updated.clone()), sink.clone()).unwrap();
         assert!(prepared.warning.is_none());
         assert_eq!(prepared.runtime.loaded_path(), Some(path.clone()));
+
         assert_eq!(
             prepared
                 .runtime
@@ -640,6 +648,7 @@ mod tests {
                 .to_bool(),
             Some(false)
         );
+
         drop(prepared);
         assert_eq!(fs::read(&path).unwrap(), updated);
 
@@ -678,10 +687,12 @@ mod tests {
             .unwrap();
         assert_eq!(prepared.runtime.loaded_path(), Some(path.clone()));
         thread::sleep(Duration::from_millis(50));
+
         assert_eq!(
             timer.read().unwrap().current_phase(),
             TimerPhase::NotRunning
         );
+
         let active = prepared.activate();
         let deadline = Instant::now() + Duration::from_secs(5);
 
@@ -690,6 +701,7 @@ mod tests {
                 Instant::now() < deadline,
                 "adopted module did not start the timer"
             );
+
             thread::sleep(Duration::from_millis(5));
         }
 
@@ -703,10 +715,12 @@ mod tests {
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let catalog = CatalogService::default();
         let mut settings = StoredAutoSplitterSettings::new();
+
         settings.settings_map_mut().insert(
             "custom".into(),
             auto_splitting::settings::Value::Bool(false),
         );
+
         let disabled = runtime
             .block_on(prepare_configured(
                 "Test".into(),
@@ -717,6 +731,7 @@ mod tests {
             ))
             .unwrap();
         assert!(disabled.is_none());
+
         assert!(
             catalog.0.get().is_none(),
             "disabled module must not wait on the network"
@@ -744,6 +759,7 @@ mod tests {
             ))
             .unwrap()
             .unwrap();
+
         assert_eq!(
             prepared
                 .runtime
@@ -754,11 +770,14 @@ mod tests {
                 .to_bool(),
             Some(false)
         );
+
         assert_eq!(prepared.runtime.loaded_path(), Some(path.clone()));
+
         assert!(
             catalog.0.get().is_none(),
             "local override must not consult the catalog"
         );
+
         assert_eq!(fs::read(path).unwrap(), WASM);
     }
 

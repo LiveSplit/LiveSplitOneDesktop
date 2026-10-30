@@ -208,6 +208,7 @@ impl TextInputChrome for SegmentCellChrome {
                 appearance.best_segment_color()
             };
         }
+
         style
     }
 

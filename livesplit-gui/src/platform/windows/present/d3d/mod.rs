@@ -120,6 +120,7 @@ impl Device {
         let (adapter, device) =
             selected.ok_or_else(|| io::Error::other("no D3D12 hardware adapter"))?;
         let queue = unsafe { device.CreateCommandQueue(&Default::default())? };
+
         let backend = BackendContext {
             adapter,
             device,
@@ -127,6 +128,7 @@ impl Device {
             memory_allocator: None,
             protected_context: Protected::No,
         };
+
         // SAFETY: the COM references in backend are retained for the whole Skia
         // context lifetime; all context access remains on this event-loop thread.
         let context = unsafe { gpu::direct_contexts::make_d3d(&backend, None) }
@@ -163,6 +165,7 @@ impl Device {
             if self.fence.GetCompletedValue() < self.fence_value {
                 self.fence
                     .SetEventOnCompletion(self.fence_value, self.fence_event.0)?;
+
                 // A removed/hung adapter must not freeze the UI forever. Errors
                 // are surfaced to the owner, which replaces this presenter.
                 if WaitForSingleObject(self.fence_event.0, 5000) != WAIT_OBJECT_0 {
@@ -217,6 +220,7 @@ impl Presenter {
             windows::present::window_hwnd(window.as_ref())
                 .ok_or_else(|| io::Error::other("window has no HWND"))?,
         );
+
         let size = window.surface_size();
         // DXGI cannot create zero-sized composition buffers. A minimized window
         // uses a placeholder until its first nonzero resize; it is never drawn.
@@ -268,6 +272,7 @@ impl Presenter {
         }
 
         drop(shared);
+
         let mut presenter = Self {
             frame_waiter: Some(frame_waiter),
             frame_acquired: false,
@@ -290,6 +295,7 @@ impl Presenter {
 
         for index in 0..BUFFER_COUNT {
             let resource = unsafe { self.swap_chain.GetBuffer(index)? };
+
             let target = gpu::backend_render_targets::make_d3d(
                 (self.size.0 as i32, self.size.1 as i32),
                 &TextureResourceInfo {
@@ -303,6 +309,7 @@ impl Presenter {
                     protected: Protected::No,
                 },
             );
+
             // D3D texture coordinates originate at the top left. A bottom-left
             // origin here silently flips content and breaks correspondence with
             // winit's pointer coordinates. Skia's analytic AA handles our 2D UI
@@ -370,6 +377,7 @@ impl Presenter {
             self.frame_acquired,
             "every GPU frame must wait for DXGI admission"
         );
+
         let index = unsafe { self.swap_chain.GetCurrentBackBufferIndex() } as usize;
         draw(self.surfaces[index].0.canvas())
     }
@@ -391,6 +399,7 @@ impl Presenter {
             // buffer wrapping and resizing use the same UI thread.
             let index = unsafe { swap_chain.GetCurrentBackBufferIndex() } as usize;
             let mut device = device.borrow_mut();
+
             // Explicitly request PRESENT state. Merely flushing draw commands is not
             // a guarantee of the D3D resource-state transition required by DXGI.
             device.context.flush_surface_with_access(

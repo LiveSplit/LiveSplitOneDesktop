@@ -158,6 +158,7 @@ pub(crate) fn edit_shortcut(key: Key<&str>, modifiers: ModifiersState) -> Option
         b"o" | b"O" => return Some(EditCommand::InsertLineBreak),
         _ => return None,
     };
+
     Some(EditCommand::Move {
         movement,
         extend: modifiers.shift_key(),
@@ -170,6 +171,7 @@ pub(crate) fn edit_shortcut(key: Key<&str>, modifiers: ModifiersState) -> Option
 pub(crate) fn named_edit_command(key: NamedKey, modifiers: ModifiersState) -> Option<EditCommand> {
     let primary = modifiers & !ModifiersState::SHIFT;
     const PLAIN: ModifiersState = ModifiersState::empty();
+
     let movement = match (key, primary) {
         (NamedKey::ArrowLeft, ModifiersState::META) => Movement::LineStart,
         (NamedKey::ArrowRight, ModifiersState::META) => Movement::LineEnd,
@@ -207,6 +209,7 @@ pub(crate) fn named_edit_command(key: NamedKey, modifiers: ModifiersState) -> Op
         (NamedKey::PageDown, PLAIN) => return Some(EditCommand::Scroll(ScrollTarget::PageDown)),
         _ => return None,
     };
+
     Some(EditCommand::Move {
         movement,
         extend: modifiers.shift_key(),
@@ -223,6 +226,7 @@ pub(crate) fn standard_edit_command(selector: &str) -> Option<EditCommand> {
     } else {
         (selector.strip_suffix(':')?, false)
     };
+
     let movement = match name {
         "moveLeft" | "moveBackward" => Some(Movement::Left),
         "moveRight" | "moveForward" => Some(Movement::Right),
@@ -242,9 +246,11 @@ pub(crate) fn standard_edit_command(selector: &str) -> Option<EditCommand> {
         "moveParagraphForward" => Some(Movement::ParagraphForward),
         _ => None,
     };
+
     if let Some(movement) = movement {
         return Some(EditCommand::Move { movement, extend });
     }
+
     if extend {
         return None;
     }
@@ -297,6 +303,7 @@ mod tests {
             TextInputController, TextInputField, controller_without_clipboard, test_layout,
         },
     };
+
     use std::slice;
     use winit::keyboard::{Key, ModifiersState, NamedKey};
 
@@ -365,6 +372,7 @@ mod tests {
             ModifiersState::ALT | ModifiersState::SHIFT,
         ] {
             assert!(text_input_allowed(modifiers));
+
             for shortcut in [
                 ModifiersState::CONTROL,
                 ModifiersState::META,
@@ -411,6 +419,7 @@ mod tests {
             named_edit_command(NamedKey::ArrowLeft, ModifiersState::CONTROL),
             None
         );
+
         assert_eq!(
             named_edit_command(
                 NamedKey::ArrowLeft,
@@ -472,6 +481,7 @@ mod tests {
         let mut field = TextInputField::new((), "é🔒中".into(), false);
         field.input.set_selection(2, 6);
         let mut control = controller_without_clipboard();
+
         for (key, name, target) in [
             (
                 NamedKey::Home,
@@ -494,6 +504,7 @@ mod tests {
                 named_edit_command(key, ModifiersState::empty()),
                 Some(EditCommand::Scroll(target))
             );
+
             assert!(!selector(&mut control, &mut field, name));
             assert_eq!(field.input.selected_text().as_deref(), Some("🔒"));
             assert_eq!(field.input.display_caret(), Some(6));
@@ -520,6 +531,7 @@ mod tests {
         assert!(selector(&mut to, &mut destination, "yank:"));
         assert_eq!(destination.input.text(), "é中");
         assert!(destination.input.undo());
+
         assert_eq!(
             destination.input.selected_text().as_deref(),
             Some("replace me")

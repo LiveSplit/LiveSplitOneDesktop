@@ -34,6 +34,7 @@ fn selection_distinguishes_owned_menus_inactive_windows_and_logical_blur() {
         style.focused_border_width = style.border_width;
         style.colors.focused_border = style.colors.border;
         style.colors.selected_text = Some(Color::WHITE);
+
         let props = TextInputProps {
             label: "",
             placeholder: "",
@@ -47,7 +48,9 @@ fn selection_distinguishes_owned_menus_inactive_windows_and_logical_blur() {
             focused: true,
             caret_visible: false,
         };
+
         let active = selection_pixels(&mut input, &style, props);
+
         let menu = selection_pixels(
             &mut input,
             &style,
@@ -56,10 +59,12 @@ fn selection_distinguishes_owned_menus_inactive_windows_and_logical_blur() {
                 ..props
             },
         );
+
         assert_eq!(
             active, menu,
             "owned menu must retain the full selection color"
         );
+
         let inactive = selection_pixels(
             &mut input,
             &style,
@@ -69,10 +74,12 @@ fn selection_distinguishes_owned_menus_inactive_windows_and_logical_blur() {
                 ..props
             },
         );
+
         assert_ne!(
             active, inactive,
             "real window deactivation keeps the inactive color"
         );
+
         let hidden = selection_pixels(
             &mut input,
             &style,
@@ -82,9 +89,11 @@ fn selection_distinguishes_owned_menus_inactive_windows_and_logical_blur() {
                 ..props
             },
         );
+
         assert_ne!(active, hidden);
         assert_ne!(inactive, hidden);
         input.set_selection(0, 0);
+
         assert_eq!(
             hidden,
             selection_pixels(
@@ -103,6 +112,7 @@ fn selection_distinguishes_owned_menus_inactive_windows_and_logical_blur() {
 #[test]
 fn selected_glyphs_use_the_matching_foreground_in_plain_and_secret_fields() {
     let fonts = FontContext::new(FontMgr::new());
+
     for secret in [false, true] {
         for focused in [false, true] {
             let mut input = TextInput::new("Alpha 한국어".into(), false);
@@ -112,6 +122,7 @@ fn selected_glyphs_use_the_matching_foreground_in_plain_and_secret_fields() {
             style.colors.fill = Color::BLACK;
             style.colors.text = Color::WHITE;
             style.colors.selection = Color::WHITE;
+
             let props = TextInputProps {
                 label: "",
                 placeholder: "",
@@ -125,24 +136,30 @@ fn selected_glyphs_use_the_matching_foreground_in_plain_and_secret_fields() {
                 focused,
                 caret_visible: false,
             };
+
             let mut pixels = Vec::new();
             let mut areas = Vec::new();
+
             for selected_text in [None, Some(Color::BLACK)] {
                 style.colors.selected_text = selected_text;
                 let mut surface = surfaces::raster_n32_premul((300, 50)).unwrap();
                 surface.canvas().clear(Color::BLACK);
                 let layout = draw_text_input(surface.canvas(), &fonts, &mut input, &style, props);
+
                 areas.push(
                     layout
                         .ime_cursor_area()
                         .map(|area| (area.position, area.size)),
                 );
+
                 let map = surface.peek_pixels().unwrap();
                 pixels.push(map.bytes().unwrap().to_vec());
             }
+
             // Both images have identical geometry and a white selection. Only
             // the selected foreground differs, so black glyphs must be visible.
             assert_eq!(areas[0], areas[1]);
+
             let black = |bytes: &[u8]| {
                 bytes
                     .as_chunks::<4>()
@@ -151,6 +168,7 @@ fn selected_glyphs_use_the_matching_foreground_in_plain_and_secret_fields() {
                     .filter(|p| p[..3] == [0, 0, 0])
                     .count()
             };
+
             assert!(
                 black(&pixels[1]) > black(&pixels[0]),
                 "secret={secret}, focused={focused}"
@@ -178,6 +196,7 @@ fn secret_selection_and_caret_are_centered_like_the_circles() {
         style.colors.focused_border = Color::TRANSPARENT;
         style.colors.selection = Color::RED;
         style.colors.text = Color::WHITE;
+
         let layout = draw_text_input(
             surface.canvas(),
             &FontContext::new(FontMgr::new()),
@@ -197,6 +216,7 @@ fn secret_selection_and_caret_are_centered_like_the_circles() {
                 caret_visible: true,
             },
         );
+
         let pixels = surface.peek_pixels().unwrap();
         let rows: Vec<_> = pixels
             .bytes()
@@ -212,11 +232,13 @@ fn secret_selection_and_caret_are_centered_like_the_circles() {
             })
             .collect();
         let selection_center = (rows[0] + rows[rows.len() - 1] + 1) as f32 * 0.5;
+
         eprintln!(
             "secret selection: height={height}, scale={scale}, rows={:?}..{:?}, center={selection_center}",
             rows.first(),
             rows.last()
         );
+
         assert!((selection_center - height as f32 * scale * 0.5).abs() <= 1.0);
         // The IME anchor uses the exact same geometry as the painted caret,
         // even while selection suppresses the caret's visible pixels.
@@ -244,6 +266,7 @@ fn secret_circles_are_vertically_centered_in_the_textbox() {
         style.colors.fill = Color::TRANSPARENT;
         style.colors.border = Color::TRANSPARENT;
         style.colors.text = Color::WHITE;
+
         draw_text_input(
             surface.canvas(),
             &FontContext::new(FontMgr::new()),
@@ -263,6 +286,7 @@ fn secret_circles_are_vertically_centered_in_the_textbox() {
                 caret_visible: false,
             },
         );
+
         let pixels = surface.peek_pixels().unwrap();
         let bytes = pixels.bytes().unwrap();
         let rows: Vec<_> = bytes
@@ -277,11 +301,13 @@ fn secret_circles_are_vertically_centered_in_the_textbox() {
             })
             .collect();
         let painted_center = (rows[0] + rows[rows.len() - 1] + 1) as f32 * 0.5;
+
         eprintln!(
             "secret mask: textbox height={height}, scale={scale}, painted rows={:?}..{:?}, center={painted_center}",
             rows.first(),
             rows.last()
         );
+
         assert!((painted_center - height as f32 * scale * 0.5).abs() <= 1.0);
     }
 }
@@ -292,6 +318,7 @@ fn secret_inputs_render_identically_without_breaking_unicode_hit_testing_or_undo
         let mut surface = surfaces::raster_n32_premul((300, 50)).unwrap();
         let mut input = TextInput::new(text.to_owned(), false);
         input.set_secret(true);
+
         let layout = draw_text_input(
             surface.canvas(),
             &FontContext::new(FontMgr::new()),
@@ -311,6 +338,7 @@ fn secret_inputs_render_identically_without_breaking_unicode_hit_testing_or_undo
                 caret_visible: false,
             },
         );
+
         let pixels = surface.peek_pixels().unwrap().bytes().unwrap().to_vec();
         (pixels, input, layout)
     }

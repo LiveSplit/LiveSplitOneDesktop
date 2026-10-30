@@ -26,11 +26,13 @@ fn run_with_candidates() -> Run {
         run.segment_mut(0)
             .segment_history_mut()
             .insert(attempt, Time::new());
+
         run.segment_mut(1).segment_history_mut().insert(
             attempt,
             Time::new().with_real_time(Some(TimeSpan::from_seconds(duration))),
         );
     }
+
     run
 }
 
@@ -62,15 +64,18 @@ fn apply(step: CleaningStep, run: &mut Run, lang: Lang) -> CleaningStep {
 fn replay_retains_skipped_entries_after_applying_later_cleanup() {
     let mut run = run_with_candidates();
     let first = prompt(CleaningStep::start(&run), Lang::English);
+
     let second = prompt(
         first.respond(SumOfBestCleaningDecision::Skip),
         Lang::English,
     );
+
     let next = apply(
         second.respond(SumOfBestCleaningDecision::Apply),
         &mut run,
         Lang::English,
     );
+
     assert!(matches!(
         replay(next, Lang::English),
         CleaningStep::Finished
@@ -89,11 +94,13 @@ fn replay_applies_prior_removals_before_selecting_the_next_owned_token() {
     let next = apply(next, &mut run, Lang::German);
     assert!(run.segment(1).segment_history().get(1).is_none());
     let second = prompt(next, Lang::German);
+
     let next = apply(
         second.respond(SumOfBestCleaningDecision::Apply),
         &mut run,
         Lang::German,
     );
+
     assert!(run.segment(1).segment_history().get(2).is_none());
     assert!(matches!(replay(next, Lang::German), CleaningStep::Finished));
 }
@@ -110,6 +117,7 @@ fn cancelling_keeps_earlier_accepted_edits_and_never_applies_the_current_candida
                 &mut run,
                 Lang::Japanese,
             );
+
             current = prompt(next, Lang::Japanese);
         }
 
@@ -117,10 +125,12 @@ fn cancelling_keeps_earlier_accepted_edits_and_never_applies_the_current_candida
             current.respond(SumOfBestCleaningDecision::Cancel),
             CleaningStep::Finished
         ));
+
         assert_eq!(
             run.segment(1).segment_history().get(1).is_none(),
             accept_first
         );
+
         assert!(run.segment(1).segment_history().get(2).is_some());
     }
 }
@@ -161,11 +171,13 @@ fn repeating_a_question_uses_current_language_without_advancing_or_comparing_tex
         .expect("the independent core traversal finds its first candidate")
         .to_string();
     assert_eq!(repeated.description(), expected);
+
     apply(
         repeated.respond(SumOfBestCleaningDecision::Apply),
         &mut run,
         Lang::Japanese,
     );
+
     assert!(run.segment(1).segment_history().get(1).is_none());
     assert!(run.segment(1).segment_history().get(2).is_some());
 }

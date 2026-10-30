@@ -206,6 +206,7 @@ impl<Message> Widget<Message> for SegmentedControl {
                 }
 
                 let selected = self.handle.selected();
+
                 let changed = match event.logical_key.as_ref() {
                     Key::Named(NamedKey::ArrowLeft) => {
                         self.handle.set_selected(selected.saturating_sub(1))
@@ -300,6 +301,7 @@ impl<Message> Widget<Message> for SegmentedControl {
             self.style.border_radius,
             self.style.bottom_border_radius,
         );
+
         let save_count = canvas.save();
         canvas.clip_rrect(clip_rrect, None, true);
 
@@ -329,6 +331,7 @@ impl<Message> Widget<Message> for SegmentedControl {
                 divider.set_anti_alias(true);
                 divider.set_stroke_width(self.style.border_width);
                 divider.set_color(self.style.colors.border);
+
                 canvas.draw_line(
                     (segment_rect.left, segment_rect.top + 1.0),
                     (segment_rect.left, segment_rect.bottom - 1.0),
@@ -350,6 +353,7 @@ impl<Message> Widget<Message> for SegmentedControl {
                 false,
                 false,
             );
+
             paragraph.paint(
                 canvas,
                 Point::new(
@@ -416,11 +420,13 @@ fn draw_vertical_gradient_rounded(
     bottom: Color,
 ) {
     let save_count = canvas.save();
+
     canvas.clip_rrect(
         segmented_control_rrect(rect, top_radius, bottom_radius),
         None,
         true,
     );
+
     draw_vertical_gradient_rect(canvas, rect, top, bottom);
     canvas.restore_to_count(save_count);
 }
@@ -453,6 +459,7 @@ fn draw_segmented_control_stroke(
         }
 
         let inset = stroke_width * 0.5;
+
         canvas.draw_rrect(
             segmented_control_rrect(
                 inset_rect(rect, inset),
@@ -469,6 +476,7 @@ fn draw_segmented_control_stroke(
     }
 
     let save_count = canvas.save();
+
     canvas.clip_rect(
         Rect::from_xywh(
             rect.left,
@@ -479,6 +487,7 @@ fn draw_segmented_control_stroke(
         None,
         true,
     );
+
     draw(canvas);
     canvas.restore_to_count(save_count);
 }

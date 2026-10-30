@@ -21,10 +21,12 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
 
             for index in 0..mode.input_count() {
                 let rect = geometry.input_rect(index, width, height);
+
                 assert_eq!(
                     geometry.hit_input(width, height, rect.center()),
                     Some(index)
                 );
+
                 assert!(rect.right <= geometry.mode_button_rect(width, height).left);
             }
 
@@ -69,6 +71,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
             }
 
             let alpha = geometry.alpha_rect(width, height);
+
             assert_eq!(
                 geometry
                     .color_at_point(
@@ -81,6 +84,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
                     .a,
                 0.0
             );
+
             assert_eq!(
                 geometry
                     .color_at_point(
@@ -103,6 +107,7 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
 
             let gradient = geometry.gradient_rect(width, height);
             let point = Point::new(gradient.right, gradient.top);
+
             assert_eq!(
                 geometry.color_at_point(
                     width,
@@ -115,8 +120,10 @@ fn field_and_swatch_hits_match_rectangles_and_slider_endpoints_stay_clamped() {
             );
         }
     }
+
     // A track narrower than the knob diameter has no movable span.
     let narrow = Rect::from_xywh(10.0, 20.0, 10.0, 5.0);
+
     assert_eq!(
         slider_x_to_value(narrow, slider_value_to_x(narrow, 0.75)),
         0.0

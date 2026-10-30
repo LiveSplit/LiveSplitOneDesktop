@@ -45,6 +45,7 @@ impl AutoSplitterEdit<'_> {
                 .add_filter(self.resolve(Label::AllFiles), &["*"]),
             self.selected_auto_splitter_path().as_deref(),
         );
+
         let Some(path) = dialog.pick_file() else {
             return false;
         };
@@ -70,6 +71,7 @@ impl AutoSplitterEdit<'_> {
                 .is_some()
         {
             let mut settings = StoredAutoSplitterSettings::new();
+
             settings.set_script_path(
                 self.state
                     .auto_splitter_settings
@@ -77,6 +79,7 @@ impl AutoSplitterEdit<'_> {
                     .as_ref()
                     .map(|path| path.to_string_lossy().into_owned()),
             );
+
             settings.set_settings_map(self.state.auto_splitter_settings.settings_map.clone());
             self.state.catalog.inactive_settings = Some(settings);
         }
@@ -133,6 +136,7 @@ impl AutoSplitterEdit<'_> {
                 || !self.state.auto_splitter_settings.settings_map.is_empty()
                 || !self.state.auto_splitter_settings.bindings.is_empty();
             self.state.auto_splitter_settings.clear();
+
             return AutoSplitterSettingsSyncResult {
                 structure_changed,
                 values_changed: structure_changed,
@@ -148,6 +152,7 @@ impl AutoSplitterEdit<'_> {
                 || !self.state.auto_splitter_settings.settings_map.is_empty()
                 || !self.state.auto_splitter_settings.bindings.is_empty();
             self.state.auto_splitter_settings.clear();
+
             return AutoSplitterSettingsSyncResult {
                 structure_changed,
                 values_changed: structure_changed,
@@ -158,6 +163,7 @@ impl AutoSplitterEdit<'_> {
             &self.state.auto_splitter_settings.settings_widgets,
             &settings_widgets,
         );
+
         let map_changed = !self
             .state
             .auto_splitter_settings
@@ -255,6 +261,7 @@ impl AutoSplitterEdit<'_> {
         if runtime_sync.structure_changed {
             self.refresh_auto_splitter_settings_panel();
         }
+
         // Publish UI-owned selection changes independently of command-sink
         // blocking, including modules that never expose a settings widget.
         self.sync_stored_auto_splitter_settings_to_run();
@@ -367,6 +374,7 @@ impl AutoSplitterEdit<'_> {
         }
 
         let mut stored_settings = StoredAutoSplitterSettings::new();
+
         stored_settings.set_script_path(
             self.selected_auto_splitter_path()
                 .map(|path| path.to_string_lossy().into_owned()),
@@ -398,6 +406,7 @@ impl AutoSplitterEdit<'_> {
             .timer
             .write()
             .expect("timer lock should not be poisoned");
+
         // A preview for an edited game must not overwrite the original game's
         // saved settings. Ok copies this editor snapshot into the replacement
         // run; Cancel restores the original game's configured module.

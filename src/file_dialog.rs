@@ -87,6 +87,7 @@ mod tests {
 
         let bytes = b"fixture.image.bytes";
         fs::write(&selected, bytes).unwrap();
+
         assert_eq!(
             read_selected_image(Some(selected)).unwrap().as_deref(),
             Some(bytes.as_slice())

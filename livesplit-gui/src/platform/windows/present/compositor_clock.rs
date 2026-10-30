@@ -141,6 +141,7 @@ impl CompositorClock {
                     if state.stopping || result == WAIT_OBJECT_0 {
                         break;
                     }
+
                     // With one supplied handle, index one denotes the clock;
                     // index zero denotes cancellation. Errors/display sleep can
                     // return immediately, so never retry them in a tight loop.
@@ -204,6 +205,7 @@ impl CompositorClock {
             state.requested = true;
             self.shared.changed.notify_one();
         }
+
         false
     }
 }
@@ -212,6 +214,7 @@ impl Drop for CompositorClock {
     fn drop(&mut self) {
         self.shared.state.lock().unwrap().stopping = true;
         self.shared.changed.notify_one();
+
         // SAFETY: Shared retains the stop handle until after the worker joins.
         if unsafe { SetEvent(self.shared.stop.0) } == 0 {
             diagnostics::report(format_args!(
@@ -233,11 +236,13 @@ pub(crate) mod tests {
         compositor_clock::*,
         worker_tests::{NATIVE_WAIT_WATCHDOG_MS, SHUTDOWN_TIMEOUT, WorkerExit},
     };
+
     use std::sync::{
         OnceLock, Weak,
         atomic::{AtomicUsize, Ordering},
         mpsc,
     };
+
     use windows_sys::Win32::{
         Foundation::WAIT_TIMEOUT,
         System::Threading::{WaitForMultipleObjects, WaitForSingleObject},
@@ -269,13 +274,16 @@ pub(crate) mod tests {
                 .state
                 .try_lock()
                 .expect("wake delivery must release the clock mutex first");
+
             let published = (
                 state.generation,
                 state.requested,
                 state.retry_at.is_some(),
                 state.stopping,
             );
+
             drop(state);
+
             assert!(
                 wake.send(published).is_ok(),
                 "the receiver remains alive until clock shutdown is observed"
@@ -307,6 +315,7 @@ pub(crate) mod tests {
         assert!(observed.set(Arc::downgrade(&clock.shared)).is_ok());
         let mut ticket = None;
         assert!(!clock.frame_ready(&mut ticket));
+
         // SAFETY: signal retains this live kernel event throughout the call.
         if unsafe { SetEvent(signal.0) } == 0 {
             return Err(io::Error::last_os_error().into());
@@ -316,6 +325,7 @@ pub(crate) mod tests {
             wakes.recv_timeout(SHUTDOWN_TIMEOUT)?,
             (1, false, false, false)
         );
+
         assert!(clock.frame_ready(&mut ticket));
         drop(clock);
         // No external sender exists: real worker teardown releases the injected
@@ -392,6 +402,7 @@ pub(crate) mod tests {
 
     fn assert_clock_shutdown(clock: CompositorClock) -> GuiResult<()> {
         let shared = Arc::downgrade(&clock.shared);
+
         // SAFETY: The clock owns its live stop event throughout capture; its
         // destructor runs only after both independent duplicates are returned.
         let exit = unsafe {
@@ -405,10 +416,12 @@ pub(crate) mod tests {
         };
 
         exit.assert_shutdown(|| drop(clock));
+
         assert!(
             shared.upgrade().is_none(),
             "neither the owner nor its stopped worker may retain Shared"
         );
+
         Ok(())
     }
 
@@ -435,10 +448,12 @@ pub(crate) mod tests {
             // SAFETY: start supplies its owned, live stop event and retains it
             // until this callback returns and the actual worker is joined.
             let result = unsafe { WaitForSingleObject(stop, NATIVE_WAIT_WATCHDOG_MS) };
+
             assert!(
                 completed.send(result).is_ok(),
                 "the result receiver remains alive until shutdown is checked"
             );
+
             result
         })?;
         let mut ticket = None;
@@ -456,17 +471,21 @@ pub(crate) mod tests {
         let clock = CompositorClock::new(wake)?.ok_or_else(|| {
             io::Error::other("native teardown test requires the Windows compositor-clock export")
         })?;
+
         assert!(
             clock._library.is_some(),
             "a native compositor clock owns its loaded export library"
         );
+
         let mut ticket = None;
         assert!(!clock.frame_ready(&mut ticket));
         until(|| clock.frame_ready(&mut ticket));
+
         assert!(
             clock.available(),
             "native clock must tick without timer fallback"
         );
+
         // Reuse actual Drop/thread/stop/Weak observations after a real export
         // tick. Independent renderer/import references can keep dcomp.dll loaded;
         // neither this test nor its source-order audit proves physical unmapping.

@@ -64,6 +64,7 @@ fn every_rule_summary_uses_a_complete_localized_template() {
 
             if let Some(label) = label {
                 assert_eq!(summaries.len(), 1);
+
                 assert_eq!(
                     text(&Document {
                         blocks: vec![(*summaries[0]).clone()],

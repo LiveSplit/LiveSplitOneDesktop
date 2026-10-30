@@ -197,6 +197,7 @@ impl Dropdown {
         let inner_position = window_surface_screen_position(window);
         let scale_factor = window.scale_factor();
         let logical_position = Point::new(layout.rect.left, layout.rect.bottom);
+
         let screen_position = PhysicalPosition::new(
             inner_position.x + (logical_position.x as f64 * scale_factor).round() as i32,
             inner_position.y + (logical_position.y as f64 * scale_factor).round() as i32,
@@ -388,9 +389,11 @@ impl<Message> Widget<Message> for Dropdown {
         }
 
         let mut node = Node::new(Role::ComboBox);
+
         if let Some(label) = &self.accessibility_label {
             node.set_label(label);
         }
+
         node.set_bounds(rect_to_accesskit(layout.rect));
         node.set_has_popup(HasPopup::Listbox);
         node.set_expanded(false);
@@ -491,6 +494,7 @@ impl<Message> Widget<Message> for Dropdown {
             .handle
             .selected_text()
             .unwrap_or_else(|| self.placeholder.clone());
+
         let text = measure_text(
             fonts,
             &display_text,
@@ -500,6 +504,7 @@ impl<Message> Widget<Message> for Dropdown {
             false,
             false,
         );
+
         let width = (text.width
             + self.style.padding_x * 2.0
             + self.style.indicator_gap
@@ -519,19 +524,23 @@ impl<Message> Widget<Message> for Dropdown {
         let indicator_left =
             (rect.right - self.style.padding_x - self.style.indicator_size).max(rect.left);
         let indicator_top = rect.top + ((rect.height() - self.style.indicator_size) * 0.5).max(0.0);
+
         let indicator_rect = Rect::from_xywh(
             indicator_left,
             indicator_top,
             self.style.indicator_size,
             self.style.indicator_size,
         );
+
         let text_right = (indicator_rect.left - self.style.indicator_gap).max(rect.left);
+
         let text_rect = Rect::from_xywh(
             rect.left + self.style.padding_x,
             rect.top,
             (text_right - rect.left - self.style.padding_x).max(0.0),
             rect.height(),
         );
+
         self.layout = Some(DropdownLayout {
             rect,
             text_rect,
@@ -568,6 +577,7 @@ impl<Message> Widget<Message> for Dropdown {
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(fill_color);
+
         canvas.draw_round_rect(
             layout.rect,
             self.style.border_radius,
@@ -588,6 +598,7 @@ impl<Message> Widget<Message> for Dropdown {
         } else {
             self.style.colors.border
         });
+
         draw_round_rect_stroke(
             canvas,
             layout.rect,
@@ -608,6 +619,7 @@ impl<Message> Widget<Message> for Dropdown {
 
         let save_count = canvas.save();
         canvas.clip_rect(layout.text_rect, None, true);
+
         let paragraph = build_paragraph(
             fonts,
             &display_text,
@@ -618,6 +630,7 @@ impl<Message> Widget<Message> for Dropdown {
             false,
             false,
         );
+
         let text_y = layout.text_rect.top
             + ((layout.text_rect.height() - paragraph.height()) * 0.5).max(0.0);
         paragraph.paint(canvas, Point::new(layout.text_rect.left, text_y));
@@ -633,11 +646,13 @@ impl<Message> Widget<Message> for Dropdown {
         indicator.set_stroke_width(self.style.indicator_stroke_width);
         indicator.set_stroke_cap(paint::Cap::Round);
         indicator.set_color(self.style.colors.indicator);
+
         canvas.draw_line(
             (center_x - half_width, center_y - half_height),
             (center_x, center_y + half_height),
             &indicator,
         );
+
         canvas.draw_line(
             (center_x, center_y + half_height),
             (center_x + half_width, center_y - half_height),

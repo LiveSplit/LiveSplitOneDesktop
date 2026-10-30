@@ -67,6 +67,7 @@ fn reset_completion_releases_its_lock_before_waking_the_waiter() {
         observed.try_recv().unwrap(),
         Some(Poll::Ready(Ok(event::Event::Reset)))
     );
+
     assert!(observed.try_recv().is_err());
 }
 
@@ -78,6 +79,7 @@ fn reset_completion_notifies_the_latest_waiter() {
     completion.complete(Err(event::Error::Busy));
 
     assert!(previous.try_recv().is_err());
+
     assert_eq!(
         current.try_recv().unwrap(),
         Some(Poll::Ready(Err(event::Error::Busy)))
@@ -90,6 +92,7 @@ fn reset_completion_keeps_the_first_result_before_and_after_polling() {
     let mut retained = completion.clone();
     completion.complete(Ok(event::Event::Reset));
     retained.complete(Err(event::Error::Busy));
+
     assert_eq!(
         poll(&mut completion, Waker::noop()),
         Poll::Ready(Ok(event::Event::Reset))
@@ -98,6 +101,7 @@ fn reset_completion_keeps_the_first_result_before_and_after_polling() {
     // A dialog response and owner teardown can both retain a completion. Once
     // delivered, a later completion must not resurrect or replace its outcome.
     retained.complete(Err(event::Error::Unsupported));
+
     assert_eq!(
         poll(&mut retained, Waker::noop()),
         Poll::Ready(Ok(event::Event::Reset))

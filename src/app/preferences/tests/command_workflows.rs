@@ -50,6 +50,7 @@ fn question(
     next: DialogContinuation,
 ) -> WindowKey {
     let owner = add_dialog(app);
+
     app.open_question_dialog(
         owner,
         QuestionDialogConfig {
@@ -60,6 +61,7 @@ fn question(
             cancel_button: Some(0),
         },
     );
+
     WindowKey::new(app.next_dialog_key - 1)
 }
 
@@ -68,11 +70,13 @@ fn cancelling_a_workflow_dismisses_its_question_and_completes_the_reset_request(
     let fonts = FontContext::new(FontMgr::new());
     let mut app = application(Config::default());
     let mut completion = ResetRequestCompletion::default();
+
     let dialog = question(
         &mut app,
         DialogButtonLabel::Cancel,
         workflow(WorkflowStep::CancelReset, completion.clone()),
     );
+
     assert!(completion_result(&mut completion).is_pending());
     activate(&mut app, &fonts, dialog, Label::Cancel);
     assert!(!app.has_window(dialog));
@@ -105,6 +109,7 @@ fn failed_splits_and_layout_saves_stop_before_reset_or_redraw_publication() {
             workflow_question.answer(WorkflowAnswer::Yes),
             completion.clone(),
         );
+
         let dialog = question(&mut app, DialogButtonLabel::Yes, continuation);
         activate(&mut app, &fonts, dialog, Label::Yes);
         assert!(!app.has_window(dialog));
@@ -142,6 +147,7 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
                 completion.clone(),
             ),
         );
+
         activate(&mut app, &fonts, dialog, Label::No);
         assert!(!app.has_window(dialog));
         assert!(app.global_redraw_requested);
@@ -180,6 +186,7 @@ fn set_prompt_value(app: &mut LiveSplitOne, fonts: &FontContext, key: WindowKey,
         .find(|(_, node)| node.role() == Role::TextInput)
         .expect("the prompt has one text input")
         .0;
+
     livesplit_gui::dispatch_accessibility_action(
         app,
         key,
@@ -224,10 +231,12 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
         },
     ));
     let prompt = WindowKey::new(app.next_dialog_key - 1);
+
     assert_eq!(
         app.window_owner.get(&prompt),
         Some(&SPLITS_EDITOR_WINDOW_KEY)
     );
+
     activate(&mut app, &fonts, prompt, Label::Add);
     let error = WindowKey::new(app.next_dialog_key - 1);
     assert_ne!(error, prompt);
@@ -244,6 +253,7 @@ fn prompt_validation_retains_its_owner_and_success_commits_the_edited_value() {
     assert!(app.dialogs.is_empty());
     assert!(app.window_owner.is_empty());
     assert!(app.owned_windows.is_empty());
+
     assert!(
         app.splits_editor
             .as_ref()

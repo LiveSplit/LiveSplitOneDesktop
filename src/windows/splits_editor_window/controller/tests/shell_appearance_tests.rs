@@ -107,11 +107,13 @@ pub fn assert_only_slot_paint_changed(
     {
         if old != new {
             let offset = index * PIXEL_BYTES;
+
             assert_eq!(
                 old,
                 &slot_before[offset..offset + PIXEL_BYTES],
                 "old changed pixel belongs to the slot"
             );
+
             assert_eq!(
                 new,
                 &slot_after[offset..offset + PIXEL_BYTES],
@@ -189,6 +191,7 @@ pub fn assert_button_paint(
     // the background visible through rounded corners instead of ignoring them.
     let expected = rasterize(|canvas| {
         canvas.clear(appearance.panel_background_color());
+
         let (style, stretched) = match reference {
             ButtonReference::Measured(style) => (style, false),
             ButtonReference::Stretched(style) => (style, true),
@@ -247,6 +250,7 @@ pub fn assert_button_paint(
             .map(|(actual, expected)| actual.abs_diff(*expected))
             .max()
             .unwrap_or(0);
+
         assert!(
             max_delta <= 2,
             "button paint differs by {max_delta} at row {y}"
@@ -261,6 +265,7 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
 
     for appearance in [Appearance::Dark, Appearance::Light] {
         let confirm_enabled = ButtonEnabledHandle::new(true);
+
         let mut root = splits_editor_root(
             SlotHandle::new(Column::new()),
             SlotHandle::new(Column::new()),
@@ -271,6 +276,7 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
             &language.reader(),
             appearance,
         );
+
         let mut geometry = None;
 
         for enabled in [true, false, true] {
@@ -309,12 +315,15 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
 
             let update = root
                 .handle_accessibility_action(&paths[&confirm], &request(Action::Click, confirm));
+
             assert!(
                 update.message.map(|action| action.command)
                     == enabled.then_some(SplitsEditorCommand::ConfirmClose)
             );
+
             let update =
                 root.handle_accessibility_action(&paths[&cancel], &request(Action::Click, cancel));
+
             assert!(
                 update.message.map(|action| action.command)
                     == Some(SplitsEditorCommand::CancelClose)
@@ -351,10 +360,12 @@ fn editor_retains_shell_paint_footer_focus_and_draft_history_across_preference_r
     let (current, current_paths) = tree(&editor.shell.root).into_parts();
     assert_eq!(current.focus, cancel);
     assert_eq!(current_paths[&cancel], paths[&cancel]);
+
     assert_eq!(
         button(&current, Label::Cancel, language.get()).1,
         cancel_bounds
     );
+
     editor.metadata.game_name.with_field_mut(|field| {
         assert_eq!(field.input.text(), DRAFT);
         assert!(field.input.undo());

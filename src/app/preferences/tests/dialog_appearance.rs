@@ -134,6 +134,7 @@ pub fn paint(
         let offset = y * ROW_BYTES + 4;
         assert_eq!(&pixels[offset..offset + 4], &expected);
     }
+
     pixels
 }
 
@@ -165,10 +166,12 @@ fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_
         // Production refresh calls this hook. These dialogs deliberately keep
         // their construction styles, including prompt input state and cached art.
         window(&mut first, old).theme_changed();
+
         assert_eq!(
             paint(window(&mut first, old), &fonts, Appearance::Dark),
             captured
         );
+
         let fresh = open(&mut first, dialog);
 
         if fresh != old {
@@ -177,6 +180,7 @@ fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_
 
         first.ui_state.restore_from_config(&Config::default());
         window(&mut first, old).theme_changed();
+
         assert_eq!(
             paint(window(&mut first, old), &fonts, Appearance::Dark),
             captured
@@ -193,9 +197,11 @@ fn dialogs_capture_their_applications_appearance_and_keep_existing_trees_across_
             paint(window(&mut other, independent), &fonts, Appearance::Light),
             light
         );
+
         // A newly opened About window is still a singleton; using another
         // application above covers its light construction without closing effects.
         drop(first);
+
         assert_eq!(
             paint(window(&mut other, independent), &fonts, Appearance::Light),
             light

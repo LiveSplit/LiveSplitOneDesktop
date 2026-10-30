@@ -56,6 +56,7 @@ impl OptionalTextBinding {
             OptionalTextKind::String => TextSettingKind::String,
             OptionalTextKind::UInt => TextSettingKind::UInt,
         };
+
         Self {
             kind,
             enabled: ToggleHandle::new(enabled),

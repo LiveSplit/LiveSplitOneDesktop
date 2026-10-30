@@ -35,18 +35,22 @@ fn adjacent_rows_preserve_edge_entry_wrap_clamp_and_full_width_indices() {
             assert_eq!(adjacent_row(Some(0), 1, direction, boundary), Some(0));
         }
     }
+
     // This virtual range allocates no rows and exceeds the signed-index domain.
     // Branching before arithmetic keeps endpoint operations from overflowing.
     let last = usize::MAX - 1;
     assert_eq!(adjacent_row(Some(last), usize::MAX, Next, Wrap), Some(0));
+
     assert_eq!(
         adjacent_row(Some(last), usize::MAX, Next, Clamp),
         Some(last)
     );
+
     assert_eq!(
         adjacent_row(Some(0), usize::MAX, Previous, Wrap),
         Some(last)
     );
+
     assert_eq!(
         adjacent_row(Some(last - 1), usize::MAX, Next, Wrap),
         Some(last)
@@ -69,6 +73,7 @@ fn matching_rows_skip_gaps_wrap_and_retain_a_sole_eligible_row() {
             wrapping_matching_row(&rows, current, RowDirection::Next, |&row| row),
             Some(next)
         );
+
         assert_eq!(
             wrapping_matching_row(&rows, current, RowDirection::Previous, |&row| row),
             Some(previous)
@@ -80,10 +85,12 @@ fn matching_rows_skip_gaps_wrap_and_retain_a_sole_eligible_row() {
             wrapping_matching_row(&[] as &[bool], 0, direction, |&row| row),
             None
         );
+
         assert_eq!(
             wrapping_matching_row(&[false, false], 0, direction, |&row| row),
             None
         );
+
         assert_eq!(
             wrapping_matching_row(&[false, true, false], 1, direction, |&row| row),
             Some(1)
