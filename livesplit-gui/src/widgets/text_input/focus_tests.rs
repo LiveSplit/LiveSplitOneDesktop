@@ -19,8 +19,11 @@ use crate::{
         },
     },
 };
-use accesskit::{Action, ActionRequest, Role, TreeId};
+use accesskit::{
+    Action, ActionData, ActionRequest, NodeId, Role, TextPosition, TextSelection, TreeId,
+};
 use skia_safe::{FontMgr, Rect, surfaces};
+use std::{cell::Cell, rc::Rc};
 use winit::{
     event::{ElementState, Ime, KeyEvent},
     keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
@@ -484,4 +487,120 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
     assert!(!update.needs_redraw);
     assert_eq!(section.focused_rect(), header_rect);
     assert!(section.editing().is_none());
+}
+
+#[test]
+fn actions_on_a_focused_editor_do_not_blur_unfocused_siblings() {
+    const UPDATED: &str = "fixture.updated";
+    enum Boundary {
+        Collection,
+        TableHeader,
+        TableBody,
+    }
+    struct BlurChrome(Rc<Cell<usize>>);
+    impl TextInputChrome for BlurChrome {
+        fn label(&self) -> &str {
+            "fixture.other"
+        }
+        fn placeholder(&self) -> &str {
+            ""
+        }
+        fn style(&self, input: &Model) -> TextInputStyle {
+            Chrome.style(input)
+        }
+        fn on_blur(&mut self, _: &mut Model) -> bool {
+            self.0.set(self.0.get() + 1);
+            false
+        }
+    }
+
+    for boundary in [
+        Boundary::Collection,
+        Boundary::TableHeader,
+        Boundary::TableBody,
+    ] {
+        let queue = PopupCommandQueue::new();
+        let blurs = Rc::new(Cell::new(0));
+        let model = TextInputHandle::new(Chrome, String::new(), false);
+        let other = TextInputHandle::new(BlurChrome(blurs.clone()), "other".into(), false);
+        let target = TextInput::with_controller(
+            model.clone(),
+            &queue.producer(),
+            controller_without_clipboard(),
+        );
+        let sibling = TextInput::with_controller(
+            other.clone(),
+            &queue.producer(),
+            controller_without_clipboard(),
+        );
+        let colors = || TableViewportColors {
+            fill: skia_safe::Color::TRANSPARENT,
+            border: skia_safe::Color::TRANSPARENT,
+        };
+        // No layout is needed: these are model actions on the declared leaf
+        // paths, independent of paint geometry or native accessibility IDs.
+        let path: &[usize] = if matches!(boundary, Boundary::TableBody) {
+            &[1]
+        } else {
+            &[0]
+        };
+        let mut root: Box<dyn Widget<()>> = match boundary {
+            Boundary::Collection => Box::new(Column::new().push(target).push(sibling)),
+            Boundary::TableHeader => Box::new(TableViewport::new(
+                Appearance::Dark.panel_style(),
+                0.0,
+                target,
+                sibling,
+                colors,
+            )),
+            Boundary::TableBody => Box::new(TableViewport::new(
+                Appearance::Dark.panel_style(),
+                0.0,
+                sibling,
+                target,
+                colors,
+            )),
+        };
+        assert!(if matches!(boundary, Boundary::TableBody) {
+            root.focus_last()
+        } else {
+            root.focus_first()
+        });
+        let target = root.editing().unwrap().target;
+        let position = TextPosition {
+            node: NodeId(0),
+            character_index: UPDATED.len(),
+        };
+        let actions = [
+            (Action::Focus, None),
+            (Action::SetValue, Some(ActionData::Value(UPDATED.into()))),
+            (
+                Action::SetTextSelection,
+                Some(ActionData::SetTextSelection(TextSelection {
+                    anchor: position,
+                    focus: position,
+                })),
+            ),
+        ];
+
+        for (action, data) in actions {
+            root.handle_accessibility_action(
+                path,
+                &ActionRequest {
+                    action,
+                    target_tree: TreeId::ROOT,
+                    target_node: NodeId(0),
+                    data,
+                },
+            );
+            assert_eq!(
+                blurs.get(),
+                0,
+                "an unrelated field must not receive on_blur"
+            );
+            assert!(target.matches(&root.editing().unwrap().target));
+            assert_eq!(other.text(), "other");
+        }
+        assert_eq!(model.text(), UPDATED);
+    }
 }

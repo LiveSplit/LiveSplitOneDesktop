@@ -210,7 +210,9 @@ pub(crate) fn route_accessibility_action<Message>(
     // scan runs only for accessibility actions and allocates no frame storage.
     if children[index].has_focus() {
         for (child_index, child) in children.iter_mut().enumerate() {
-            if child_index != index {
+            // clear_focus also runs blur hooks and cancels hover help. Only
+            // siblings actually losing focus should receive that transition.
+            if child_index != index && child.has_focus() {
                 update.needs_redraw |= child.clear_focus();
             }
         }

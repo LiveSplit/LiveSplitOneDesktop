@@ -326,7 +326,11 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         // lease cannot survive and intercept keyboard or IME input. A button
         // that remains unfocused must leave the current editing target intact.
         if target.has_focus() {
-            update.needs_redraw |= sibling.clear_focus();
+            // An already unfocused region can still own hover help or blur
+            // hooks; an unrelated accessibility edit is not a focus loss.
+            if sibling.has_focus() {
+                update.needs_redraw |= sibling.clear_focus();
+            }
             self.request_scroll_to_focus();
             update.needs_redraw |= self.flush_pending_scroll_to_focus();
         }

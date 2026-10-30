@@ -50,6 +50,8 @@ struct State {
     edit_focus: editing::Focus,
     focused: bool,
     focusable: bool,
+    focus_on_click: bool,
+    redraw_on_focus: bool,
     accept_tab: bool,
     tabs: usize,
     commits: usize,
@@ -78,6 +80,8 @@ impl Control {
                 edit_focus: editing::Focus::default(),
                 focused: false,
                 focusable: true,
+                focus_on_click: false,
+                redraw_on_focus: true,
                 accept_tab: false,
                 tabs: 0,
                 commits: 0,
@@ -261,18 +265,25 @@ impl Widget<usize> for Control {
         path: &[usize],
         request: &ActionRequest,
     ) -> Update<usize> {
-        assert!(
-            path.is_empty(),
-            "the fixture leaf consumes its entire route"
-        );
-
+        // A removed inner control can leave a stale suffix at this leaf.
+        // Decline it like the real text input rather than acquiring focus.
+        if !path.is_empty() {
+            return Update::none();
+        }
+        let mut state = self.state.borrow_mut();
         match request.action {
-            Action::Focus => {
-                let changed = !self.has_focus();
-                self.state.borrow_mut().focused = true;
-                Update::redraw_if(changed)
+            Action::Focus if state.focusable => {
+                let changed = !state.focused;
+                state.focused = true;
+                Update::redraw_if(changed && state.redraw_on_focus)
             }
-            Action::Click => Update::with_message(self.id),
+            Action::Click => {
+                let changed = state.focus_on_click && state.focusable && !state.focused;
+                state.focused |= changed;
+                let mut update = Update::with_message(self.id);
+                update.needs_redraw = changed && state.redraw_on_focus;
+                update
+            }
             _ => Update::none(),
         }
     }
@@ -884,4 +895,73 @@ fn table_viewports_publish_each_child_clip_and_retain_child_capture() {
     panel.set_viewport(Rect::new_empty());
     assert!(header.state.borrow().viewport.is_empty());
     assert!(body.state.borrow().viewport.is_empty());
+}
+
+#[test]
+fn accessible_click_focus_acquisition_preserves_sibling_only_redraw() {
+    for kind in KINDS {
+        let controls = array::from_fn(Control::new);
+        controls[0].state.borrow_mut().ime = true;
+        controls[1].state.borrow_mut().ime = true;
+        controls[1].state.borrow_mut().focus_on_click = true;
+        // Model a leaf whose action has no visual update of its own. The old
+        // sibling's focus ring still has to be repainted when its lease ends.
+        controls[1].state.borrow_mut().redraw_on_focus = false;
+        let mut parent = container(kind, &controls);
+        assert!(parent.focus_first());
+        let previous = parent.editing().unwrap().target;
+        let request = ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(0),
+            data: None,
+        };
+        let update = parent.handle_accessibility_action(&[1], &request);
+        assert!(update.needs_redraw);
+        assert_eq!(update.message, Some(1));
+        assert_eq!(focused(&controls), [1]);
+        assert!(!previous.is_live());
+        assert!(!previous.matches(&parent.editing().unwrap().target));
+        assert!(
+            !parent
+                .handle_accessibility_action(&[1], &request)
+                .needs_redraw
+        );
+    }
+}
+
+#[test]
+fn declined_and_stale_inner_focus_actions_preserve_the_previous_editor() {
+    for kind in KINDS {
+        let controls = array::from_fn(Control::new);
+        controls[0].state.borrow_mut().ime = true;
+        let mut parent = container(kind, &controls);
+        assert!(parent.focus_first());
+        let previous = parent.editing().unwrap().target;
+        let request = ActionRequest {
+            action: Action::Focus,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(0),
+            data: None,
+        };
+        controls[1].state.borrow_mut().focusable = false;
+        assert!(
+            !parent
+                .handle_accessibility_action(&[1], &request)
+                .needs_redraw
+        );
+        controls[1].state.borrow_mut().focusable = true;
+        assert!(
+            !parent
+                .handle_accessibility_action(&[1, 0], &request)
+                .needs_redraw
+        );
+        assert_eq!(focused(&controls), [0]);
+        assert!(previous.matches(&parent.editing().unwrap().target));
+        let enter = key(NamedKey::Enter, ElementState::Pressed);
+        assert_eq!(
+            parent.handle_event(Event::KeyboardInput(&enter)).message,
+            Some(0)
+        );
+    }
 }
