@@ -360,10 +360,15 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
             // An accessible descendant can take focus without traversing past
             // the disclosure row. Relinquish the row only after the content
             // accepts focus, so Space/Enter reach that editor and a declined or
-            // stale inner request leaves the current heading focused. Avoid
-            // resetting an unfocused row's hover state on later content edits.
+            // stale inner request leaves the current heading focused.
             if self.focused && self.content.has_focus() {
-                update.needs_redraw |= self.clear_button_focus_state();
+                // Keyboard focus moves independently of the pointer. Keep the
+                // row's geometric hover, but cancel any in-flight press so its
+                // eventual release cannot collapse the newly focused editor.
+                self.focused = false;
+                self.focus_visible = false;
+                self.pressed = false;
+                update.needs_redraw = true;
             }
 
             return update;
@@ -609,4 +614,120 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
 fn is_activation_key(key: Key<&str>) -> bool {
     // Winit reports Space as a character, including for keyboard activation.
     matches!(key, Key::Named(NamedKey::Enter) | Key::Character(" "))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Windowless disclosure hover, focus transfer and pending-press cancellation.
+    //! The fixture owns focus state only; editor input and native windows belong
+    //! to the text-input integration tests and platform backends respectively.
+
+    use crate::{
+        FontContext,
+        theme::Appearance,
+        widgets::{
+            CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,
+            Insets, Update, Widget,
+        },
+    };
+    use accesskit::{Action, ActionRequest, NodeId, TreeId};
+    use skia_safe::{FontMgr, Rect};
+    use winit::cursor::CursorIcon;
+
+    #[derive(Default)]
+    struct FocusProbe {
+        focused: bool,
+    }
+
+    impl Widget<()> for FocusProbe {
+        fn handle_event(&mut self, _: Event<'_>) -> Update<()> {
+            Update::none()
+        }
+
+        fn handle_accessibility_action(
+            &mut self,
+            path: &[usize],
+            request: &ActionRequest,
+        ) -> Update<()> {
+            if path.is_empty() && request.action == Action::Focus {
+                self.focused = true;
+            }
+
+            // Focus transfer itself has no repaint in this fixture. The row's
+            // own focus/pressed chrome must still invalidate its previous state.
+            Update::none()
+        }
+
+        fn has_focus(&self) -> bool {
+            self.focused
+        }
+
+        fn clear_focus(&mut self) -> bool {
+            let changed = self.focused;
+            self.focused = false;
+            changed
+        }
+    }
+
+    #[test]
+    fn accessible_content_focus_preserves_hover_and_cancels_disclosure_press() {
+        // Logical points: the complete disclosure row and body fit on the surface.
+        const SIZE: (f32, f32) = (400.0, 220.0);
+
+        for pending_press in [false, true] {
+            let expanded = CollapsibleHandle::new(true);
+            let mut section = CollapsibleSection::with_style(
+                "fixture.section",
+                expanded.clone(),
+                FocusProbe::default(),
+                FocusProbe::default(),
+                CollapsibleSectionStyle {
+                    button_style: Appearance::Dark.button_style(),
+                    icon_style: IconStyle::default(),
+                    header_spacing: 0.0,
+                    content_padding: Insets::default(),
+                },
+            );
+
+            section
+                .layout(
+                    &FontContext::new(FontMgr::new()),
+                    Rect::from_wh(SIZE.0, SIZE.1),
+                )
+                .unwrap();
+
+            assert!(section.focus_first());
+
+            let position = section.header_rect.center();
+            section.handle_event(Event::PointerPosition { position });
+            assert_eq!(section.cursor_icon(), CursorIcon::Pointer);
+
+            // Seed a press already in progress. Its cancellation is a local
+            // state transition and does not require a native MouseInput window.
+            section.pressed = pending_press;
+            let update = section.handle_accessibility_action(
+                &[1],
+                &ActionRequest {
+                    action: Action::Focus,
+                    target_tree: TreeId::ROOT,
+                    target_node: NodeId(0),
+                    data: None,
+                },
+            );
+
+            assert!(update.needs_redraw);
+            assert!(section.content.has_focus());
+            assert!(!section.focused && !section.focus_visible);
+            assert!(
+                !section.pressed,
+                "a later release must not activate the old row"
+            );
+            assert!(expanded.get());
+
+            // No pointer refresh occurs after the focus request. The same
+            // geometric hover must keep both highlighting and the hand cursor.
+            assert!(section.hovered);
+            assert_eq!(section.cursor_icon(), CursorIcon::Pointer);
+        }
+    }
 }

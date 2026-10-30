@@ -488,7 +488,7 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
 
     // A stale inner path is declined by the actual text field. Reconciliation
     // must observe the result instead of evicting the heading before dispatch.
-    section.focus_first();
+    assert!(section.focus_first());
     assert!(!target.is_live());
     let update = section.handle_accessibility_action(&[1, usize::MAX], &request);
     assert!(!update.needs_redraw);
