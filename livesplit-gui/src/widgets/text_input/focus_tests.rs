@@ -12,7 +12,8 @@ use crate::{
     },
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
-        Column, Event, Row, TableViewport, TableViewportColors, TextInputActionLabels, Widget,
+        CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Column, Event, IconStyle,
+        Insets, Row, TableViewport, TableViewportColors, TextBlock, TextInputActionLabels, Widget,
         text_input::{
             TextInput, TextInputChrome, TextInputHandle, secret_visibility::SecretVisibilityToggle,
         },
@@ -22,7 +23,7 @@ use accesskit::{Action, ActionRequest, Role, TreeId};
 use skia_safe::{FontMgr, Rect, surfaces};
 use winit::{
     event::{ElementState, Ime, KeyEvent},
-    keyboard::{Key, KeyCode, KeyLocation, ModifiersState, PhysicalKey},
+    keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
 };
 
 struct Chrome;
@@ -395,4 +396,92 @@ fn accessible_suggestion_action_transfers_keyboard_and_ime_focus_through_contain
         assert_eq!(first.text(), "first");
         assert_eq!(second.text(), "secondx한");
     }
+}
+
+#[test]
+fn accessible_section_content_focus_stops_header_keyboard_activation() {
+    // Logical points: the disclosure row and its one text field remain visible.
+    const SIZE: (f32, f32) = (400.0, 220.0);
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, String::new(), false);
+    let expanded = CollapsibleHandle::new(true);
+    let mut section: CollapsibleSection<()> = CollapsibleSection::with_style(
+        "fixture.section",
+        expanded.clone(),
+        TextBlock::new("fixture.header", Appearance::Dark.body_text_style()),
+        TextInput::with_controller(
+            model.clone(),
+            &queue.producer(),
+            controller_without_clipboard(),
+        ),
+        CollapsibleSectionStyle {
+            button_style: Appearance::Dark.button_style(),
+            icon_style: IconStyle::default(),
+            header_spacing: 0.0,
+            content_padding: Insets::default(),
+        },
+    );
+    let bounds = Rect::from_wh(SIZE.0, SIZE.1);
+    section
+        .layout(&FontContext::new(FontMgr::new()), bounds)
+        .unwrap();
+    assert!(section.focus_first());
+    let header_rect = section.focused_rect();
+    assert!(section.editing().is_none());
+
+    let mut builder = AccessibilityBuilder::new("fixture.window", bounds);
+    let mut nodes = Vec::new();
+    section.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+    let (tree, paths) = builder.finish(nodes).into_parts();
+    let input_id = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::TextInput)
+        .unwrap()
+        .0;
+    let request = ActionRequest {
+        action: Action::Focus,
+        target_tree: TreeId::ROOT,
+        target_node: input_id,
+        data: None,
+    };
+    let update = section.handle_accessibility_action(&paths[&input_id], &request);
+    assert!(update.needs_redraw);
+    let target = section.editing().unwrap().target;
+
+    let space = KeyEvent {
+        physical_key: PhysicalKey::Code(KeyCode::Space),
+        logical_key: Key::Character(" ".into()),
+        text: Some(" ".into()),
+        text_with_all_modifiers: Some(" ".into()),
+        key_without_modifiers: Key::Character(" ".into()),
+        ..letter()
+    };
+    section.handle_event(Event::KeyboardInput(&space));
+    assert!(expanded.get(), "Space belongs to the content editor");
+    assert_eq!(model.text(), " ");
+    assert_ne!(section.focused_rect(), header_rect);
+
+    let enter = KeyEvent {
+        physical_key: PhysicalKey::Code(KeyCode::Enter),
+        logical_key: Key::Named(NamedKey::Enter),
+        text: Some("\r".into()),
+        text_with_all_modifiers: Some("\r".into()),
+        key_without_modifiers: Key::Named(NamedKey::Enter),
+        ..letter()
+    };
+    section.handle_event(Event::KeyboardInput(&enter));
+    assert!(expanded.get(), "Enter must not reactivate the old heading");
+    section.handle_event(Event::Ime(Ime::Commit("한".into())));
+    assert_eq!(model.text(), " 한");
+    assert!(target.matches(&section.editing().unwrap().target));
+
+    // A stale inner path is declined by the actual text field. Reconciliation
+    // must observe the result instead of evicting the heading before dispatch.
+    section.focus_first();
+    assert!(!target.is_live());
+    let update = section.handle_accessibility_action(&[1, usize::MAX], &request);
+    assert!(!update.needs_redraw);
+    assert_eq!(section.focused_rect(), header_rect);
+    assert!(section.editing().is_none());
 }

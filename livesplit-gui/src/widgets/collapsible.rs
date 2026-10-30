@@ -355,7 +355,18 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         };
 
         if index == 1 && self.is_expanded() {
-            return self.content.handle_accessibility_action(rest, request);
+            let mut update = self.content.handle_accessibility_action(rest, request);
+
+            // An accessible descendant can take focus without traversing past
+            // the disclosure row. Relinquish the row only after the content
+            // accepts focus, so Space/Enter reach that editor and a declined or
+            // stale inner request leaves the current heading focused. Avoid
+            // resetting an unfocused row's hover state on later content edits.
+            if self.focused && self.content.has_focus() {
+                update.needs_redraw |= self.clear_button_focus_state();
+            }
+
+            return update;
         }
 
         Update::none()
