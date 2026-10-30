@@ -12,15 +12,21 @@
 use crate::{
     ClickSettings, FontContext, GuiResult, PopupValue,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
+    platform::{
+        input::popup,
+        popup::{PopupHandle, popup_owner},
+    },
     popup_runtime::{
         PopupUpdate,
-        content::{PopupContent, PopupPaintInputs},
+        content::{KeyboardReturn, PopupContent, PopupPaintInputs},
         drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
         dropdown::cache::RowMetrics,
         geometry::rect_contains,
     },
+    text_input::{EditCommand, KillBuffer},
     theme::AppearanceHandle,
     widgets::DropdownPopupRequest,
+    window_surface_screen_position,
 };
 use skia_safe::{Canvas, Color, Paint, Point, Rect};
 #[cfg(test)]
@@ -28,9 +34,9 @@ use std::cell::Cell;
 use std::cell::Ref;
 use winit::{
     cursor::CursorIcon,
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalPosition},
     event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
-    keyboard::{Key, NamedKey},
+    window::Window,
 };
 
 mod cache;
@@ -38,7 +44,76 @@ mod cache;
 #[cfg(test)]
 mod tests;
 
+/// Plain text suggestions use the same bounded, scrollable list as a dropdown.
+/// Capture ownership/geometry at the caller; resolve popup colors at preparation.
+pub(crate) struct SuggestionRequest {
+    pub items: Vec<String>,
+    pub selected: Option<usize>,
+    pub logical_position: Point,
+    pub screen_position: PhysicalPosition<i32>,
+    pub logical_width: f64,
+    pub native_owner: Option<PopupHandle>,
+}
+
+impl SuggestionRequest {
+    pub(crate) fn capture(
+        window: &dyn Window,
+        items: Vec<String>,
+        selected: Option<usize>,
+        anchor: Rect,
+    ) -> Self {
+        let origin = window_surface_screen_position(window);
+        let scale = window.scale_factor();
+        Self {
+            items,
+            selected,
+            logical_position: Point::new(anchor.left, anchor.bottom),
+            screen_position: PhysicalPosition::new(
+                origin.x + (anchor.left as f64 * scale).round() as i32,
+                origin.y + (anchor.bottom as f64 * scale).round() as i32,
+            ),
+            logical_width: anchor.width() as f64,
+            native_owner: popup_owner(window),
+        }
+    }
+
+    pub(crate) fn into_dropdown(self, appearance: &AppearanceHandle) -> DropdownPopupRequest {
+        DropdownPopupRequest {
+            items: self.items,
+            selected: self.selected,
+            logical_position: self.logical_position,
+            screen_position: self.screen_position,
+            logical_width: self.logical_width,
+            native_owner: self.native_owner,
+            style: appearance.get().dropdown_style(),
+        }
+    }
+}
+
+enum Purpose {
+    Selection,
+    Suggestions,
+}
+
+impl Purpose {
+    fn input_kind(&self) -> popup::Kind {
+        match self {
+            Self::Selection => popup::Kind::Selection,
+            Self::Suggestions => popup::Kind::Suggestions,
+        }
+    }
+
+    fn result(&self, index: usize) -> PopupValue {
+        match self {
+            Self::Selection => PopupValue::Dropdown(index),
+            Self::Suggestions => PopupValue::Menu(index),
+        }
+    }
+}
+
 pub(crate) struct DropdownPopup {
+    purpose: Purpose,
+    pointer: popup::Pointer,
     // Observe expensive shaping in performance regressions without timing limits
     // or adding instrumentation to the production input/paint paths.
     #[cfg(test)]
@@ -92,6 +167,31 @@ impl PopupContent for DropdownPopup {
         Self::handle_keyboard_input(self, event)
     }
 
+    fn return_key_to_owner(&self, event: &KeyEvent) -> Option<KeyboardReturn> {
+        self.keyboard_return(popup::key_action(self.purpose.input_kind(), event))
+    }
+
+    fn return_edit_to_owner(&self, command: EditCommand, repeat: bool) -> Option<KeyboardReturn> {
+        self.keyboard_return(popup::edit_action(
+            self.purpose.input_kind(),
+            command,
+            repeat,
+        ))
+    }
+
+    fn handle_edit_command(
+        &mut self,
+        command: EditCommand,
+        repeat: bool,
+        _: &KillBuffer,
+    ) -> PopupUpdate {
+        self.handle_key_action(popup::edit_action(
+            self.purpose.input_kind(),
+            command,
+            repeat,
+        ))
+    }
+
     fn render(
         &mut self,
         canvas: &Canvas,
@@ -128,6 +228,8 @@ impl DropdownPopup {
             .selected
             .or_else(|| (!request.items.is_empty()).then_some(0));
         let mut popup = Self {
+            purpose: Purpose::Selection,
+            pointer: popup::Pointer::default(),
             #[cfg(test)]
             measured_rows: Cell::new(0),
             #[cfg(test)]
@@ -146,6 +248,20 @@ impl DropdownPopup {
         if let Some(index) = popup.active_index {
             popup.scroll_to_item(index);
         }
+        popup
+    }
+
+    pub(crate) fn suggestions(
+        request: DropdownPopupRequest,
+        fonts: Option<FontContext>,
+        appearance: AppearanceHandle,
+    ) -> Self {
+        let selected = request.selected;
+        let mut popup = Self::new(request, fonts, appearance);
+        popup.active_index = selected;
+        // Indices refer to the opener's captured suggestion-action snapshot,
+        // rather than to a mutable DropdownHandle owned by another control.
+        popup.purpose = Purpose::Suggestions;
         popup
     }
 
@@ -258,15 +374,16 @@ impl DropdownPopup {
         state: ElementState,
         button: MouseButton,
     ) -> PopupUpdate {
-        if button != MouseButton::Left {
-            return PopupUpdate::none();
-        }
+        let gesture = self
+            .pointer
+            .action(self.purpose.input_kind(), state, button);
 
-        match state {
-            ElementState::Pressed => {
+        match gesture {
+            popup::PointerAction::Track => {
                 let width = self.request.logical_width as f32;
 
                 if let Some(thumb_offset_y) = self.scrollbar_thumb_drag_offset(width) {
+                    self.pointer.cancel();
                     self.scrollbar_drag_thumb_offset_y = Some(thumb_offset_y);
                     self.hovered_index = None;
                     return PopupUpdate::redraw_popup();
@@ -275,6 +392,7 @@ impl DropdownPopup {
                 if let Some(next_scroll_offset) =
                     self.scroll_offset_for_track_click(width, self.cursor_position.y)
                 {
+                    self.pointer.cancel();
                     let changed = (next_scroll_offset - self.scroll_offset).abs() > f32::EPSILON;
                     self.scroll_offset = next_scroll_offset;
                     self.hovered_index = None;
@@ -282,16 +400,44 @@ impl DropdownPopup {
                 }
 
                 if let Some(index) = self.hit_test(width, self.cursor_position) {
+                    let changed = self.active_index != Some(index);
                     self.active_index = Some(index);
-                    PopupUpdate::close_with_owner_redraw().with_result(PopupValue::Dropdown(index))
+                    PopupUpdate::from(changed)
                 } else {
                     PopupUpdate::none()
                 }
             }
-            ElementState::Released => {
+            popup::PointerAction::Accept => {
                 let was_dragging = self.scrollbar_drag_thumb_offset_y.take().is_some();
+                if was_dragging {
+                    return PopupUpdate::redraw_popup();
+                }
+
+                self.hit_test(self.request.logical_width as f32, self.cursor_position)
+                    .map_or_else(PopupUpdate::none, |index| {
+                        PopupUpdate::close_with_owner_redraw()
+                            .with_result(self.purpose.result(index))
+                    })
+            }
+            popup::PointerAction::Cancel => PopupUpdate::close(),
+            popup::PointerAction::None => {
+                let was_dragging = state == ElementState::Released
+                    && button == MouseButton::Left
+                    && self.scrollbar_drag_thumb_offset_y.take().is_some();
                 PopupUpdate::from(was_dragging)
             }
+        }
+    }
+
+    fn keyboard_return(&self, action: popup::KeyAction) -> Option<KeyboardReturn> {
+        match action {
+            popup::KeyAction::Edit => Some(KeyboardReturn { result: None }),
+            popup::KeyAction::AcceptAndEdit => Some(KeyboardReturn {
+                result: self
+                    .commit_active_selection()
+                    .map(|index| self.purpose.result(index)),
+            }),
+            _ => None,
         }
     }
 
@@ -300,15 +446,17 @@ impl DropdownPopup {
             return PopupUpdate::none();
         }
 
-        match event.logical_key.as_ref() {
-            Key::Named(NamedKey::Escape) => PopupUpdate::close(),
-            Key::Named(NamedKey::ArrowDown) => {
-                PopupUpdate::from(self.move_active(RowDirection::Next))
-            }
-            Key::Named(NamedKey::ArrowUp) => {
+        self.handle_key_action(popup::key_action(self.purpose.input_kind(), event))
+    }
+
+    fn handle_key_action(&mut self, action: popup::KeyAction) -> PopupUpdate {
+        match action {
+            popup::KeyAction::Cancel => PopupUpdate::close(),
+            popup::KeyAction::Next => PopupUpdate::from(self.move_active(RowDirection::Next)),
+            popup::KeyAction::Previous => {
                 PopupUpdate::from(self.move_active(RowDirection::Previous))
             }
-            Key::Named(NamedKey::Home) => {
+            popup::KeyAction::First => {
                 let changed = self.active_index != Some(0) || self.hovered_index.is_some();
                 self.active_index = (!self.request.items.is_empty()).then_some(0);
 
@@ -319,7 +467,7 @@ impl DropdownPopup {
                 self.hovered_index = None;
                 PopupUpdate::from(changed)
             }
-            Key::Named(NamedKey::End) => {
+            popup::KeyAction::Last => {
                 let last = self.request.items.len().checked_sub(1);
                 let changed = last.is_some_and(|index| {
                     self.active_index != Some(index) || self.hovered_index.is_some()
@@ -333,9 +481,9 @@ impl DropdownPopup {
                 self.hovered_index = None;
                 PopupUpdate::from(changed)
             }
-            Key::Named(NamedKey::Enter) => {
+            popup::KeyAction::Accept => {
                 if let Some(index) = self.commit_active_selection() {
-                    PopupUpdate::close_with_owner_redraw().with_result(PopupValue::Dropdown(index))
+                    PopupUpdate::close_with_owner_redraw().with_result(self.purpose.result(index))
                 } else {
                     PopupUpdate::close()
                 }
@@ -504,10 +652,11 @@ impl DropdownPopup {
     }
 
     fn move_active(&mut self, direction: RowDirection) -> bool {
-        // Popup navigation steps from row zero if no active row is retained.
-        // Selection publication stays deferred until Enter or pointer activation.
+        // No active row means Down starts at the first row and Up at the last,
+        // including a pointer-opened suggestion list that has not been hovered.
+        // Selection publication stays deferred until acceptance.
         let Some(next) = adjacent_row(
-            Some(self.active_index.unwrap_or(0)),
+            self.active_index,
             self.request.items.len(),
             direction,
             RowBoundary::Wrap,

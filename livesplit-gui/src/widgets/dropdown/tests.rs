@@ -12,8 +12,70 @@ use accesskit::TreeId;
 use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
 use winit::{
     event::KeyEvent,
-    keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
 };
+
+#[test]
+fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() {
+    let fonts = FontContext::new(FontMgr::new());
+    let queue = popup_runtime::PopupCommandQueue::new();
+    let model = DropdownHandle::new(["", "module.first", "module.second"], Some(1));
+    let mut named = Dropdown::new_with_style(
+        model.clone(),
+        "",
+        Appearance::Dark.dropdown_style(),
+        &queue.producer(),
+    )
+    .with_accessibility_label("module.field");
+    let mut plain = Dropdown::new_with_style(
+        model.clone(),
+        "",
+        Appearance::Dark.dropdown_style(),
+        &queue.producer(),
+    );
+    let named_measure = Widget::<()>::measure(&mut named, &fonts, 300.0).unwrap();
+    let plain_measure = Widget::<()>::measure(&mut plain, &fonts, 300.0).unwrap();
+    assert_eq!(
+        (named_measure.width, named_measure.height),
+        (plain_measure.width, plain_measure.height)
+    );
+    Widget::<()>::layout(
+        &mut named,
+        &fonts,
+        Rect::from_wh(300.0, named_measure.height),
+    )
+    .unwrap();
+    let mut builder =
+        AccessibilityBuilder::new("fixture", Rect::from_wh(300.0, named_measure.height));
+    let mut nodes = Vec::new();
+    Widget::<()>::append_accessibility(&named, &mut builder, &mut Vec::new(), &mut nodes);
+    let (tree, _) = builder.finish(nodes).into_parts();
+    let (node_id, node) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::ComboBox)
+        .unwrap();
+    assert_eq!(node.label(), Some("module.field"));
+    assert_eq!(node.value(), Some("module.first"));
+    for (requested, expected, changed) in [
+        ("module.unlisted", "module.first", false),
+        ("module.second", "module.second", true),
+        ("", "", true),
+    ] {
+        let update = Widget::<()>::handle_accessibility_action(
+            &mut named,
+            &[],
+            &ActionRequest {
+                action: Action::SetValue,
+                target_tree: TreeId::ROOT,
+                target_node: *node_id,
+                data: Some(ActionData::Value(requested.into())),
+            },
+        );
+        assert_eq!(update.needs_redraw, changed);
+        assert_eq!(model.selected_text().as_deref(), Some(expected));
+    }
+}
 
 #[test]
 fn native_activation_does_not_grant_focus_to_an_untouched_dropdown() {
@@ -28,6 +90,40 @@ fn native_activation_does_not_grant_focus_to_an_untouched_dropdown() {
         Widget::<()>::handle_event(&mut widget, Event::WindowFocused(active));
         assert!(!Widget::<()>::has_focus(&widget));
     }
+}
+
+#[test]
+fn keyboard_opening_preserves_the_value_and_native_popup_blur_keeps_logical_focus() {
+    let queue = popup_runtime::PopupCommandQueue::new();
+    let model = DropdownHandle::new(["fixture.first", "fixture.second"], Some(1));
+    let mut dropdown = Dropdown::new_with_style(
+        model.clone(),
+        "",
+        Appearance::Dark.dropdown_style(),
+        &queue.producer(),
+    );
+    Widget::<()>::focus_first(&mut dropdown);
+
+    let mut space = key(NamedKey::Enter);
+    space.logical_key = Key::Character(" ".into());
+    space.key_without_modifiers = space.logical_key.clone();
+
+    for event in [key(NamedKey::Enter), space] {
+        assert!(
+            Widget::<()>::handle_event(&mut dropdown, Event::KeyboardInput(&event)).needs_redraw
+        );
+        assert!(Widget::<()>::frame_request(&dropdown).deadline.is_some());
+        assert_eq!(model.selected_index(), Some(1));
+
+        Widget::<()>::handle_event(&mut dropdown, Event::WindowFocused(false));
+        assert!(Widget::<()>::has_focus(&dropdown));
+        assert!(Widget::<()>::frame_request(&dropdown).deadline.is_none());
+        Widget::<()>::handle_event(&mut dropdown, Event::WindowFocused(true));
+        assert!(Widget::<()>::has_focus(&dropdown));
+    }
+
+    Widget::<()>::clear_focus(&mut dropdown);
+    assert!(!Widget::<()>::has_focus(&dropdown));
 }
 
 #[test]

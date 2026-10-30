@@ -20,7 +20,7 @@ use crate::{
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
         color_picker::ColorPickerPopup,
-        content::{PopupContent, PopupPaintInputs},
+        content::{KeyboardReturn, PopupContent, PopupPaintInputs},
         dropdown::DropdownPopup,
         focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
         menu::MenuPopup,
@@ -79,6 +79,22 @@ impl PopupWindow {
             kind: PopupKind::Dropdown(DropdownPopup::new(request, fonts, appearance)),
             native_handle: None,
             focus: PopupFocus::active(PopupFocusPolicy::ContentManaged),
+        }
+    }
+
+    pub(crate) fn suggestions(
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: DropdownPopupRequest,
+        fonts: Option<FontContext>,
+        appearance: AppearanceHandle,
+    ) -> Self {
+        Self {
+            source_id,
+            owner_window_id,
+            kind: PopupKind::Dropdown(DropdownPopup::suggestions(request, fonts, appearance)),
+            native_handle: None,
+            focus: PopupFocus::OwnerKeyboard,
         }
     }
 
@@ -243,6 +259,10 @@ impl PopupWindow {
     }
 
     pub(crate) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
+        if self.retains_owner_focus() {
+            return PopupUpdate::none();
+        }
+
         let update = self.kind.content_mut().handle_focused(focused);
         self.focus.after_content_focus(focused, update)
     }
@@ -290,6 +310,18 @@ impl PopupWindow {
         self.kind.content_mut().handle_keyboard_input(event)
     }
 
+    pub(crate) fn return_key_to_owner(&self, event: &KeyEvent) -> Option<KeyboardReturn> {
+        self.kind.content().return_key_to_owner(event)
+    }
+
+    pub(crate) fn return_edit_to_owner(
+        &self,
+        command: EditCommand,
+        repeat: bool,
+    ) -> Option<KeyboardReturn> {
+        self.kind.content().return_edit_to_owner(command, repeat)
+    }
+
     pub(crate) fn handle_ime(&mut self, event: Ime) -> PopupUpdate {
         self.kind.content_mut().handle_ime(event)
     }
@@ -307,6 +339,9 @@ impl PopupWindow {
 
     pub(crate) fn handle_owner_event(&mut self, event: &WindowEvent) -> PopupUpdate {
         let input = match event {
+            WindowEvent::Ime(Ime::Preedit(text, _) | Ime::Commit(text)) if !text.is_empty() => {
+                OwnerInput::TextComposition
+            }
             WindowEvent::Focused(false) => OwnerInput::FocusLost,
             WindowEvent::PointerButton {
                 state: ElementState::Pressed,
@@ -339,6 +374,14 @@ impl PopupWindow {
 
     pub(crate) fn wants_focus(&self) -> bool {
         self.focus.wants_focus()
+    }
+
+    pub(crate) fn accepts_owner_input(&self) -> bool {
+        self.focus.accepts_owner_input()
+    }
+
+    pub(crate) fn retains_owner_focus(&self) -> bool {
+        self.focus.retains_owner_focus()
     }
 
     pub(crate) fn ime_allowed(&self) -> bool {

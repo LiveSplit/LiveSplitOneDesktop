@@ -27,6 +27,7 @@ pub(crate) enum PopupFocusPolicy {
 pub(crate) enum OwnerInput {
     FocusLost,
     MousePress,
+    TextComposition,
 }
 
 /// Showing a focusable popup can blur its owner once as part of the initial
@@ -38,6 +39,9 @@ pub(crate) enum OwnerInput {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PopupFocus {
     Passive,
+    /// An editable combo keeps its native IME client and keyboard focus in the
+    /// owner. It still participates in modal list routing and owner dismissal.
+    OwnerKeyboard,
     AwaitingOwnerBlur(PopupFocusPolicy),
     TrackingOwner(PopupFocusPolicy),
 }
@@ -48,7 +52,15 @@ impl PopupFocus {
     }
 
     pub(crate) fn wants_focus(self) -> bool {
+        matches!(self, Self::AwaitingOwnerBlur(_) | Self::TrackingOwner(_))
+    }
+
+    pub(crate) fn accepts_owner_input(self) -> bool {
         !matches!(self, Self::Passive)
+    }
+
+    pub(crate) fn retains_owner_focus(self) -> bool {
+        matches!(self, Self::OwnerKeyboard)
     }
 
     /// A backend can bypass the opening handoff. Other/failed observations must
@@ -63,6 +75,7 @@ impl PopupFocus {
     pub(crate) fn handle_owner_input(&mut self, input: OwnerInput) -> PopupUpdate {
         let policy = match *self {
             Self::Passive => return PopupUpdate::none(),
+            Self::OwnerKeyboard => return PopupUpdate::close_hierarchy(),
             Self::AwaitingOwnerBlur(policy) if matches!(input, OwnerInput::FocusLost) => {
                 *self = Self::TrackingOwner(policy);
                 return PopupUpdate::none();
@@ -71,6 +84,7 @@ impl PopupFocus {
         };
 
         match (policy, input) {
+            (_, OwnerInput::TextComposition) => PopupUpdate::none(),
             // A top-level menu losing its real owner is equivalent to the whole menu
             // hierarchy losing the app's focus. Submenus intentionally ignore owner
             // blur here because their "owner" is just another popup in the same chain.

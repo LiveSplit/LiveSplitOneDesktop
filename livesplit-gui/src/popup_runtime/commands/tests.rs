@@ -48,6 +48,44 @@ fn timing_publication_is_instance_owned_and_does_not_retain_pending_work() {
 }
 
 #[test]
+fn suggestion_requests_keep_all_rows_and_prepare_for_the_same_owner() {
+    let commands = PopupCommandQueue::new();
+    let source = PopupSourceId::new();
+    let owner = WindowId::from_raw(43);
+    commands
+        .producer()
+        .request_suggestions_open(
+            source.clone(),
+            owner,
+            SuggestionRequest {
+                items: (0..40).map(|index| format!("category {index}")).collect(),
+                selected: None,
+                logical_position: Point::new(4.0, 5.0),
+                screen_position: PhysicalPosition::new(40, 50),
+                logical_width: 180.0,
+                native_owner: None,
+            },
+        )
+        .unwrap();
+    let [PopupCommand::Open { popup }] = <[_; 1]>::try_from(commands.drain())
+        .unwrap_or_else(|_| panic!("one suggestion request is queued"))
+    else {
+        panic!("the suggestion request opens a list")
+    };
+    let PopupOpen::Suggestions { request, .. } = &popup else {
+        panic!("suggestions retain their typed request")
+    };
+    assert_eq!(request.items.len(), 40);
+    let fonts = FontContext::new(FontMgr::new());
+    let popup = popup.into_popup(&fonts, &LiveAppearance::new(Appearance::Dark).reader());
+    assert!(popup.source_matches(&source));
+    assert_eq!(popup.owner_window_id(), owner);
+    assert!(!popup.wants_focus());
+    assert!(popup.accepts_owner_input());
+    assert!(popup.retains_owner_focus());
+}
+
+#[test]
 fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
     let queue = PopupCommandQueue::new();
     let producer = queue.producer();

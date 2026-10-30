@@ -298,6 +298,57 @@ fn constructors_preserve_focus_participation_and_initial_owner_blur_suppression(
 }
 
 #[test]
+fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
+    let make = || {
+        PopupWindow::suggestions(
+            PopupSourceId::new(),
+            WindowId::from_raw(1),
+            DropdownPopupRequest {
+                style: Appearance::Dark.dropdown_style(),
+                items: vec!["fixture.choice".into()],
+                selected: None,
+                logical_position: Point::new(LOGICAL_X as f32, LOGICAL_Y as f32),
+                screen_position: SCREEN_POSITION,
+                logical_width: LOGICAL_WIDTH,
+                native_owner: None,
+            },
+            None,
+            LiveAppearance::new(Appearance::Dark).reader(),
+        )
+    };
+    let mut popup = make();
+    assert!(!popup.wants_focus());
+    assert!(popup.accepts_owner_input());
+    assert!(popup.retains_owner_focus());
+    assert!(!popup.definition_attributes(None).active);
+
+    // No composition has started yet. Empty preedit is also delivered when an
+    // input method clears its marked range, so it must not dismiss the list.
+    for event in [
+        Ime::Enabled,
+        Ime::Preedit(String::new(), None),
+        Ime::Disabled,
+    ] {
+        assert_eq!(
+            effects(popup.handle_owner_event(&WindowEvent::Ime(event))),
+            NO_EFFECT
+        );
+    }
+
+    for focused in [true, false] {
+        assert_eq!(effects(popup.handle_focused(focused)), NO_EFFECT);
+    }
+
+    for event in [
+        WindowEvent::Ime(Ime::Preedit("入力".into(), Some((0, "入力".len())))),
+        WindowEvent::Ime(Ime::Commit("入力".into())),
+        WindowEvent::Focused(false),
+    ] {
+        assert_eq!(effects(make().handle_owner_event(&event)), CLOSE_HIERARCHY);
+    }
+}
+
+#[test]
 fn opened_handle_policy_preserves_first_owner_blur_contract() {
     for &fixture in FIXTURES {
         for (handle, clears_suppression) in opened_handles() {

@@ -8,6 +8,7 @@
 
 use crate::{
     ClickSettings, FontContext, GuiResult, PopupValue,
+    platform::input::popup,
     popup_runtime::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -23,10 +24,10 @@ use winit::{
     cursor::CursorIcon,
     dpi::LogicalSize,
     event::{ElementState, KeyEvent, MouseButton},
-    keyboard::{Key, NamedKey},
 };
 
 pub(crate) struct TextInputContextMenuPopup {
+    pointer: popup::Pointer,
     pub(crate) request: TextInputContextMenuPopupRequest,
     hovered_index: Option<usize>,
     cursor_position: Point,
@@ -62,9 +63,9 @@ impl PopupContent for TextInputContextMenuPopup {
             RowDirection::Previous => items.iter().rposition(|item| item.enabled),
         };
 
-        let next = match event.logical_key.as_ref() {
-            Key::Named(NamedKey::Escape) => return PopupUpdate::close(),
-            Key::Named(NamedKey::Enter) => {
+        let next = match popup::key_action(popup::Kind::Menu, event) {
+            popup::KeyAction::Cancel => return PopupUpdate::close(),
+            popup::KeyAction::Accept => {
                 if let Some(item) = self
                     .hovered_index
                     .and_then(|index| items.get(index))
@@ -76,10 +77,10 @@ impl PopupContent for TextInputContextMenuPopup {
 
                 return PopupUpdate::none();
             }
-            Key::Named(NamedKey::Home) => edge(RowDirection::Next),
-            Key::Named(NamedKey::End) => edge(RowDirection::Previous),
-            Key::Named(NamedKey::ArrowDown | NamedKey::ArrowUp) => {
-                let direction = if event.logical_key == Key::Named(NamedKey::ArrowDown) {
+            popup::KeyAction::First => edge(RowDirection::Next),
+            popup::KeyAction::Last => edge(RowDirection::Previous),
+            action @ (popup::KeyAction::Next | popup::KeyAction::Previous) => {
+                let direction = if action == popup::KeyAction::Next {
                     RowDirection::Next
                 } else {
                     RowDirection::Previous
@@ -131,6 +132,7 @@ impl TextInputContextMenuPopup {
             PopupMenuInitialSelection::FirstSelectable
         );
         let mut popup = Self {
+            pointer: popup::Pointer::default(),
             request,
             hovered_index: None,
             cursor_position: Point::new(0.0, 0.0),
@@ -159,12 +161,11 @@ impl TextInputContextMenuPopup {
         state: ElementState,
         button: MouseButton,
     ) -> PopupUpdate {
-        if state != ElementState::Pressed {
-            return PopupUpdate::none();
-        }
-
-        if button != MouseButton::Left {
-            return PopupUpdate::close();
+        match self.pointer.action(popup::Kind::Menu, state, button) {
+            popup::PointerAction::None => return PopupUpdate::none(),
+            popup::PointerAction::Cancel => return PopupUpdate::close(),
+            popup::PointerAction::Track => return self.handle_cursor_moved(self.cursor_position),
+            popup::PointerAction::Accept => {}
         }
 
         let Some(index) = self.hit_test(self.cursor_position) else {
@@ -175,7 +176,7 @@ impl TextInputContextMenuPopup {
         let item = &items[index];
 
         if !item.enabled {
-            return PopupUpdate::close();
+            return PopupUpdate::none();
         }
 
         PopupUpdate::close_with_owner_redraw().with_result(PopupValue::TextInput(item.action))

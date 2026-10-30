@@ -110,7 +110,7 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    fn key_interpretation(&mut self, id: WindowId) -> Option<&mut KeyInterpretation> {
+    pub(crate) fn key_interpretation(&mut self, id: WindowId) -> Option<&mut KeyInterpretation> {
         if let Some(key) = self.windows.key_for_native(id) {
             return self
                 .windows
@@ -166,14 +166,16 @@ impl<A: Application> Runner<A> {
                 .popups
                 .iter()
                 .find(|popup| popup.id() == *id)
-                .is_some_and(|popup| popup.popup.ime_allowed()),
+                .is_some_and(|popup| {
+                    popup.popup.ime_allowed() || popup.popup.retains_owner_focus()
+                }),
         })
     }
 
     // Identity/modality selection is shared by native key interpretation and
     // Edit-menu snapshots; their separate content queries own text admission.
     fn input_target(&self, source: WindowId) -> Option<Target> {
-        let target = self.topmost_focusable_popup_descendant(source).or_else(|| {
+        let target = self.topmost_input_popup_descendant(source).or_else(|| {
             self.popups
                 .iter()
                 .any(|popup| popup.id() == source)

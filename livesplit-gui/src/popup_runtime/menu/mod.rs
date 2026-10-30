@@ -17,6 +17,7 @@ mod tests;
 use crate::{
     ClickSettings, FontContext, PopupValue,
     list_navigation::{RowDirection, wrapping_matching_row},
+    platform::input::popup,
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -34,11 +35,11 @@ use winit::{
     cursor::CursorIcon,
     dpi::{LogicalSize, PhysicalPosition},
     event::{ElementState, KeyEvent, MouseButton},
-    keyboard::{Key, NamedKey},
     window::{Window, WindowId},
 };
 
 pub(crate) struct MenuPopup {
+    pointer: popup::Pointer,
     pub(crate) request: PopupMenuPopupRequest,
     hovered_index: Option<usize>,
     keyboard_selection: Option<KeyboardSelection>,
@@ -184,6 +185,7 @@ impl MenuPopup {
             PopupMenuInitialSelection::FirstSelectable
         );
         let mut menu = Self {
+            pointer: popup::Pointer::default(),
             screen_position: request.screen_position,
             request,
             hovered_index: None,
@@ -269,15 +271,17 @@ impl MenuPopup {
         state: ElementState,
         button: MouseButton,
     ) -> PopupUpdate {
-        if state != ElementState::Pressed {
-            return PopupUpdate::none();
+        match self.pointer.action(popup::Kind::Menu, state, button) {
+            popup::PointerAction::None => return PopupUpdate::none(),
+            popup::PointerAction::Cancel => return PopupUpdate::close(),
+            popup::PointerAction::Track => {
+                self.close_tooltip();
+                return self.handle_cursor_moved(self.cursor_position);
+            }
+            popup::PointerAction::Accept => {}
         }
 
         self.close_tooltip();
-
-        if button != MouseButton::Left {
-            return PopupUpdate::close();
-        }
 
         let Some(index) = self.hit_test(self.cursor_position) else {
             return PopupUpdate::close();
@@ -311,28 +315,28 @@ impl MenuPopup {
             return PopupUpdate::none();
         }
 
-        match event.logical_key.as_ref() {
-            Key::Named(NamedKey::Escape) => PopupUpdate::close(),
-            Key::Named(NamedKey::ArrowDown) => {
+        match popup::key_action(popup::Kind::Menu, event) {
+            popup::KeyAction::Cancel => PopupUpdate::close(),
+            popup::KeyAction::Next => {
                 let changed = self.move_active(RowDirection::Next);
                 let submenu_changed = self.close_child_popup();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
-            Key::Named(NamedKey::ArrowUp) => {
+            popup::KeyAction::Previous => {
                 let changed = self.move_active(RowDirection::Previous);
                 let submenu_changed = self.close_child_popup();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
-            Key::Named(NamedKey::Home) => {
+            popup::KeyAction::First => {
                 let changed =
                     self.select_keyboard_entry(first_selectable_index(&self.request.entries));
                 let submenu_changed = self.close_child_popup();
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
-            Key::Named(NamedKey::End) => {
+            popup::KeyAction::Last => {
                 let changed = self.select_keyboard_edge(
                     last_selectable_index(&self.request.entries),
                     RowDirection::Previous,
@@ -341,9 +345,9 @@ impl MenuPopup {
                 let tooltip_changed = self.sync_tooltip();
                 PopupUpdate::from(changed || submenu_changed || tooltip_changed)
             }
-            Key::Named(NamedKey::ArrowRight) => self.navigate_horizontal(MenuToggleSide::Right),
-            Key::Named(NamedKey::ArrowLeft) => self.navigate_horizontal(MenuToggleSide::Left),
-            Key::Named(NamedKey::Enter) => {
+            popup::KeyAction::Right => self.navigate_horizontal(MenuToggleSide::Right),
+            popup::KeyAction::Left => self.navigate_horizontal(MenuToggleSide::Left),
+            popup::KeyAction::Accept => {
                 let Some(index) = self.selected_entry() else {
                     return PopupUpdate::close();
                 };

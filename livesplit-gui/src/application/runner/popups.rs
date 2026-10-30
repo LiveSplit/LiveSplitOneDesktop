@@ -16,8 +16,9 @@ use crate::{
     diagnostics,
     platform::application::Session as NativeApplication,
     popup_runtime::{PopupClose, PopupCommand},
+    widgets::Event,
 };
-use std::{rc::Rc, time::Instant};
+use std::{mem, ops::ControlFlow, rc::Rc, time::Instant};
 use winit::{
     event::{ButtonSource, Ime, KeyEvent, WindowEvent},
     event_loop::ActiveEventLoop,
@@ -49,6 +50,74 @@ impl ClosingPopup for PopupState {
 }
 
 impl<A: Application> Runner<A> {
+    /// Suggestion lists explicitly release editing keys. Close and publish any
+    /// accepted row before routing the original event through ordinary owner
+    /// dispatch. Other popups retain their existing modal keyboard ownership.
+    pub(crate) fn return_popup_key_to_owner(
+        &mut self,
+        source: WindowId,
+        event: &KeyEvent,
+    ) -> Option<WindowId> {
+        let target = self.topmost_input_popup_descendant(source).or_else(|| {
+            self.popups
+                .iter()
+                .any(|popup| popup.id() == source)
+                .then_some(source)
+        })?;
+        let native_intent = self
+            .key_interpretation(source)
+            .map_or(ControlFlow::Continue(()), |input| input.preview(event));
+        let popup = self.popups.iter_mut().find(|popup| popup.id() == target)?;
+        let handoff = if popup.popup.retains_owner_focus() {
+            match native_intent {
+                ControlFlow::Continue(()) => popup.popup.return_key_to_owner(event),
+                ControlFlow::Break(None) => None,
+                ControlFlow::Break(Some(command)) => {
+                    popup.popup.return_edit_to_owner(command, event.repeat)
+                }
+            }
+        } else {
+            popup.popup.return_key_to_owner(event)
+        }?;
+        let owner = popup.popup.owner_window_id();
+
+        // AppKit may have interpreted this press before the companion key event.
+        // Move that per-window command buffer with the key, preserving native
+        // remappings and avoiding a second raw-key interpretation. Owner-forwarded
+        // keys already have their buffer on the owner and must leave it there.
+        let native_input = (source == target).then(|| {
+            (
+                mem::take(&mut popup.window_state.key_interpretation),
+                popup.window_state.modifiers,
+            )
+        });
+        let mut update = PopupUpdate::close_with_owner_redraw();
+        update.result = handoff.result;
+        self.apply_popup_update(target, update);
+
+        if let Some((interpretation, modifiers)) = native_input {
+            if let Some(key) = self.windows.key_for_native(owner) {
+                if let Some(window) = self.windows.get_mut(&key) {
+                    window.key_interpretation = interpretation;
+                    window.modifiers = modifiers;
+                }
+
+                content_dispatch::dispatch_window_event(
+                    &mut self.app,
+                    key,
+                    Event::ModifiersChanged(modifiers),
+                );
+            } else if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == owner) {
+                popup.window_state.key_interpretation = interpretation;
+                popup.window_state.modifiers = modifiers;
+                let update = popup.popup.handle_modifiers_changed(modifiers);
+                self.apply_popup_update(owner, update);
+            }
+        }
+
+        Some(owner)
+    }
+
     pub(crate) fn sync_popup(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<()> {
         for command in self.popup_commands.drain() {
             match command {
@@ -56,8 +125,8 @@ impl<A: Application> Runner<A> {
                     let mut popup = popup.into_popup(&self.fonts, &self.appearance);
                     if !self.popups.prepare_open(
                         popup.owner_window_id(),
-                        popup.wants_focus(),
-                        |entry| entry.popup.wants_focus(),
+                        popup.accepts_owner_input(),
+                        |entry| entry.popup.accepts_owner_input(),
                     ) {
                         continue;
                     }
@@ -192,6 +261,16 @@ impl<A: Application> Runner<A> {
             .sync_cursor_icon(popup.popup.cursor_icon());
     }
 
+    /// Keyboard modality is independent of native focus: editable suggestions
+    /// route list keys while their owner's view retains its input-method client.
+    pub(crate) fn topmost_input_popup_descendant(
+        &self,
+        owner_window_id: WindowId,
+    ) -> Option<WindowId> {
+        self.popups
+            .input_target(owner_window_id, |popup| popup.popup.accepts_owner_input())
+    }
+
     pub(crate) fn topmost_focusable_popup_descendant(
         &self,
         owner_window_id: WindowId,
@@ -205,10 +284,16 @@ impl<A: Application> Runner<A> {
         owner_window_id: WindowId,
         modifiers: ModifiersState,
     ) -> bool {
-        let target = self.topmost_focusable_popup_descendant(owner_window_id);
-        popup_input::forward(
+        let target = self.topmost_input_popup_descendant(owner_window_id);
+        popup_input::forward_modifiers(
             self,
             target,
+            |this, id| {
+                this.popups
+                    .iter()
+                    .find(|popup| popup.id() == id)
+                    .is_some_and(|popup| popup.popup.retains_owner_focus())
+            },
             move |this, popup_window_id| this.popup_modifiers_changed(popup_window_id, modifiers),
             Self::apply_popup_update,
         )
@@ -236,7 +321,7 @@ impl<A: Application> Runner<A> {
         owner_window_id: WindowId,
         event: &KeyEvent,
     ) -> bool {
-        let target = self.topmost_focusable_popup_descendant(owner_window_id);
+        let target = self.topmost_input_popup_descendant(owner_window_id);
         popup_input::forward(
             self,
             target,

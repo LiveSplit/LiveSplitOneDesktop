@@ -11,7 +11,7 @@ use crate::{
     AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_round_rect_stroke,
-    platform::input,
+    platform::input::{self, popup},
     widgets::{self, ButtonStyle, Event, PopupMenuHandle, containers::geometry},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
@@ -19,7 +19,6 @@ use skia_safe::{Canvas, Paint, Point, Rect, paint};
 use std::time::Instant;
 use winit::{
     event::{ElementState, MouseButton},
-    keyboard::{Key, NamedKey},
     window::Window,
 };
 
@@ -34,6 +33,7 @@ pub struct MenuTarget {
     style: ButtonStyle,
     focused: bool,
     focus_visible: bool,
+    window_active: bool,
     primary_opens: bool,
     pending_open: Option<Instant>,
 }
@@ -78,6 +78,7 @@ impl MenuTarget {
             style,
             focused: false,
             focus_visible: false,
+            window_active: true,
             primary_opens: false,
             pending_open: None,
         }
@@ -123,7 +124,15 @@ impl MenuTarget {
         let mut activation = None;
 
         match event {
-            Event::Focused(false) | Event::WindowFocused(false) => changed = self.clear_focus(),
+            Event::Focused(false) => changed = self.clear_focus(),
+            Event::WindowFocused(active) => {
+                changed = self.focused && self.window_active != *active;
+                self.window_active = *active;
+
+                if !active {
+                    self.pending_open = None;
+                }
+            }
             Event::MouseInput {
                 state,
                 button,
@@ -152,19 +161,12 @@ impl MenuTarget {
                 changed = true;
             }
 
-            Event::KeyboardInput(event)
-                if self.focused
-                    && event.state == ElementState::Pressed
-                    && !event.repeat
-                    && matches!(
-                        event.logical_key.as_ref(),
-                        Key::Named(NamedKey::Enter) | Key::Character(" ")
-                    ) =>
-            {
+            Event::KeyboardInput(event) if self.focused && popup::opens_from_button(event) => {
                 self.pending_open = Some(Instant::now());
                 self.focus();
                 changed = true;
             }
+
             Event::Frame { window, .. } if self.pending_open.is_some() => {
                 self.pending_open = None;
                 activation = Some(MenuInvocation {
@@ -204,6 +206,7 @@ impl MenuTarget {
                     && state == ElementState::Pressed));
 
         if opens {
+            // A pointer invocation supersedes any queued keyboard request.
             self.pending_open = None;
         }
 
@@ -275,7 +278,7 @@ impl MenuTarget {
     /// Overlay the supplied button focus treatment without changing content size,
     /// padding, opacity or its unfocused paint.
     pub fn draw_focus(&self, canvas: &Canvas) {
-        if !self.focus_visible {
+        if !self.focus_visible || !self.window_active {
             return;
         }
 

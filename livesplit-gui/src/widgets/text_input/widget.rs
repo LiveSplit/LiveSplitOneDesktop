@@ -279,6 +279,7 @@ where
         self.inline_actions
             .as_ref()
             .map_or(FrameRequest::default(), |actions| actions.frame_request())
+            .merge(FrameRequest::deadline(self.pending_suggestions))
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {

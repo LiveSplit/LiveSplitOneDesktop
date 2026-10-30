@@ -55,7 +55,8 @@ dispatch2 = { version = "0.3.1", default-features = false, features = ["std", "o
 # The retained native block owns only a thread-safe invalidation handle.
 block2 = "0.6.2"
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSCell", "NSView", "NSWindow", "NSPasteboard", "NSWorkspace", "NSAccessibility"] }
+# NSPanel keeps owner-focused completion lists from becoming key on a mouse press.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSCell", "NSView", "NSWindow", "NSPanel", "NSPasteboard", "NSWorkspace", "NSAccessibility"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString", "NSURL", "NSNotification", "NSOperation", "NSProcessInfo", "block2"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

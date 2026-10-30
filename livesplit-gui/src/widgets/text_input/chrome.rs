@@ -9,6 +9,17 @@ use crate::text_input::{
     TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, TextInputSuggestion,
 };
 
+/// Popup ordering supplied by the caller. This does not change prefix completion
+/// or remove choices; a small categorical list can stay stable as text changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SuggestionOrder {
+    /// Rank related choices against the entered text.
+    #[default]
+    Similarity,
+    /// Case-insensitive alphabetical order, independent of the entered text.
+    Alphabetical,
+}
+
 pub trait TextInputChrome {
     fn label(&self) -> &str;
 
@@ -42,6 +53,11 @@ pub trait TextInputChrome {
         None
     }
 
+    /// Popup ordering only; inline prefix completion keeps its existing policy.
+    fn suggestion_order(&self) -> SuggestionOrder {
+        SuggestionOrder::Similarity
+    }
+
     fn apply_suggestion(&mut self, input: &mut TextInput, suggestion: &str) -> bool {
         if input.text() == suggestion {
             return false;
@@ -50,8 +66,7 @@ pub trait TextInputChrome {
         // Accepting a suggestion should behave like an ordinary edit so the
         // user can still undo back to the text they had typed before the
         // completion was applied.
-        input.set_selection(0, input.text().len());
-        input.replace_selection(suggestion);
+        input.replace_text(suggestion);
         true
     }
 }

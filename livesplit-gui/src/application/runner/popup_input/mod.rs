@@ -62,6 +62,25 @@ pub(crate) fn forward<C, I: Copy>(
     true
 }
 
+/// Owner-focused lists observe modifiers without consuming the owner's copy.
+/// The editor and its container still need Shift/Ctrl state for the key that
+/// eventually dismisses the list, including backward Tab and selection changes.
+pub(crate) fn forward_modifiers<C, I: Copy>(
+    context: &mut C,
+    target: Option<I>,
+    retains_owner_focus: impl FnOnce(&C, I) -> bool,
+    handle: impl FnOnce(&mut C, I) -> PopupUpdate,
+    finish: impl FnOnce(&mut C, I, PopupUpdate),
+) -> bool {
+    let Some(target) = target else {
+        return false;
+    };
+
+    let shared = retains_owner_focus(context, target);
+    forward(context, Some(target), handle, finish);
+    !shared
+}
+
 /// Apply input effects before refreshing caret, IME and cursor state in that order.
 ///
 /// Applying can close the popup, so the caret callback must freshly query target

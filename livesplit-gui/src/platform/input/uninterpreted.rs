@@ -4,6 +4,7 @@
 //! backends. It neither registers native callbacks nor changes raw-key ownership.
 
 use crate::text_input::EditCommand;
+use std::ops::ControlFlow;
 use winit::{
     application::macos::ApplicationHandlerExtMacOS,
     event::{ElementState, KeyEvent, MouseButton},
@@ -35,6 +36,10 @@ pub(crate) struct KeyInterpretation {
 }
 
 impl KeyInterpretation {
+    pub(crate) fn preview(&self, _event: &KeyEvent) -> ControlFlow<Option<EditCommand>> {
+        ControlFlow::Continue(())
+    }
+
     pub(crate) fn record(&mut self, _selector: &str) {}
 
     pub(crate) fn begin_key(&mut self, _event: &KeyEvent) -> bool {

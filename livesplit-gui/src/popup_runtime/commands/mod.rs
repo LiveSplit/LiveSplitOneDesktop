@@ -18,7 +18,7 @@
 use crate::{
     FontContext,
     platform::preferences::DEFAULT_TOOLTIP_DELAY,
-    popup_runtime::{PopupSourceId, PopupWindow},
+    popup_runtime::{PopupSourceId, PopupWindow, SuggestionRequest},
     theme::AppearanceHandle,
     widgets::{ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest},
 };
@@ -154,6 +154,23 @@ impl PopupCommandProducer {
         })
     }
 
+    /// Share dropdown scrolling/selection without imposing a list-size cap on
+    /// small caller-owned catalogues such as a game's complete category list.
+    pub(crate) fn request_suggestions_open(
+        &self,
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: SuggestionRequest,
+    ) -> Result<(), PopupQueueClosed> {
+        self.publish(PopupCommand::Open {
+            popup: PopupOpen::Suggestions {
+                source_id,
+                owner_window_id,
+                request: Box::new(request),
+            },
+        })
+    }
+
     /// Capture menu data and this producer so deferred construction and descendant
     /// requests cannot acquire another queue from ambient UI-thread state.
     pub(crate) fn request_menu_open(
@@ -229,6 +246,11 @@ pub(crate) enum PopupOpen {
         owner_window_id: WindowId,
         request: Box<DropdownPopupRequest>,
     },
+    Suggestions {
+        source_id: PopupSourceId,
+        owner_window_id: WindowId,
+        request: Box<SuggestionRequest>,
+    },
     Menu {
         source_id: PopupSourceId,
         owner_window_id: WindowId,
@@ -255,6 +277,17 @@ impl PopupOpen {
                 source_id,
                 owner_window_id,
                 *request,
+                Some(fonts.clone()),
+                appearance.clone(),
+            ),
+            Self::Suggestions {
+                source_id,
+                owner_window_id,
+                request,
+            } => PopupWindow::suggestions(
+                source_id,
+                owner_window_id,
+                request.into_dropdown(appearance),
                 Some(fonts.clone()),
                 appearance.clone(),
             ),

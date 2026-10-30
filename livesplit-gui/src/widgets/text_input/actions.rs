@@ -42,7 +42,6 @@ pub(crate) struct State {
     help: TooltipState,
     target: Option<Action>,
     fonts: Option<FontContext>,
-    pending_suggestions: Option<Instant>,
 }
 
 impl State {
@@ -56,12 +55,10 @@ impl State {
             help: TooltipState::new("", style.for_icon(), popups),
             target: None,
             fonts: None,
-            pending_suggestions: None,
         }
     }
 
     pub(crate) fn cancel(&mut self) -> bool {
-        self.pending_suggestions = None;
         self.target = None;
         self.help.handle_event(Event::Focused(false))
     }
@@ -77,9 +74,7 @@ impl State {
     }
 
     pub(crate) fn frame_request(&self) -> FrameRequest {
-        self.help
-            .frame_request()
-            .merge(FrameRequest::deadline(self.pending_suggestions))
+        self.help.frame_request()
     }
 }
 
@@ -104,18 +99,13 @@ impl<T: TextInputChrome> TextInput<T> {
     }
 
     fn refresh_inline_help(&mut self, position: Point) {
-        let target = [
-            Action::Visibility,
-            Action::Increment,
-            Action::Decrement,
-            Action::Suggestions,
-        ]
-        .into_iter()
-        .find_map(|action| {
-            self.inline_action_rect(action)
-                .filter(|(rect, _)| rect.contains(position))
-                .map(|(rect, _)| (action, rect))
-        });
+        let target = [Action::Visibility, Action::Increment, Action::Decrement]
+            .into_iter()
+            .find_map(|action| {
+                self.inline_action_rect(action)
+                    .filter(|(rect, _)| rect.contains(position))
+                    .map(|(rect, _)| (action, rect))
+            });
         let Some(state) = &mut self.inline_actions else {
             return;
         };
@@ -134,8 +124,9 @@ impl<T: TextInputChrome> TextInput<T> {
                 .secret_visibility_label(field.input.is_secret_visible()),
             Some(Action::Increment) => state.labels.map(|labels| labels.increment),
             Some(Action::Decrement) => state.labels.map(|labels| labels.decrement),
-            Some(Action::Suggestions) => state.labels.map(|labels| labels.suggestions),
-            None => None,
+            // A dropdown arrow is a standard affordance. Its localized name
+            // belongs to accessibility, without an additional hover popup.
+            Some(Action::Suggestions) | None => None,
         };
         state.help.set_text(label.unwrap_or(""));
         state
@@ -182,21 +173,6 @@ impl<T: TextInputChrome> TextInput<T> {
                 });
             }
         }
-    }
-
-    pub(crate) fn open_pending_suggestions(&mut self, event: &Event<'_>) -> bool {
-        let Event::Frame { window, .. } = event else {
-            return false;
-        };
-        if self
-            .inline_actions
-            .as_mut()
-            .and_then(|state| state.pending_suggestions.take())
-            .is_none()
-        {
-            return false;
-        }
-        self.open_suggestion_menu_with_selection(*window, true)
     }
 
     pub(crate) fn append_inline_actions(
@@ -278,10 +254,7 @@ impl<T: TextInputChrome> TextInput<T> {
                 field.data.apply_spin(&mut field.input, direction)
             }),
             Action::Suggestions => {
-                self.inline_actions
-                    .as_mut()
-                    .expect("inline action labels remain configured")
-                    .pending_suggestions = Some(Instant::now());
+                self.pending_suggestions.get_or_insert_with(Instant::now);
                 true
             }
             Action::Visibility => false,
@@ -465,6 +438,49 @@ mod tests {
     }
 
     #[test]
+    fn suggestion_arrow_keeps_its_accessible_name_without_hover_help() {
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let model = TextInputHandle::new(Chrome { numeric: false }, String::new(), false);
+        let mut input = TextInput::new(model, &commands.producer())
+            .with_action_tooltips(labels(), Appearance::Dark.tooltip_style());
+        draw(&mut input, &fonts);
+        let position = input
+            .inline_action_rect(Action::Suggestions)
+            .unwrap()
+            .0
+            .center();
+        let _: Update<()> = input.handle_event(Event::PointerPosition { position });
+        // Pointer refresh after a redraw must not rearm a hover popup either.
+        draw(&mut input, &fonts);
+        let help = &input.inline_actions.as_ref().unwrap().help;
+        assert!(help.text.is_empty() && !help.hovered && !help.popup_visible);
+        assert_eq!(
+            <TextInput<Chrome> as Widget<()>>::frame_request(&input),
+            FrameRequest::default()
+        );
+        assert!(commands.drain().is_empty());
+
+        let mut builder = AccessibilityBuilder::new("fixture", input.rect);
+        let mut nodes = Vec::new();
+        <TextInput<Chrome> as Widget<()>>::append_accessibility(
+            &input,
+            &mut builder,
+            &mut Vec::new(),
+            &mut nodes,
+        );
+        let (tree, _) = builder.finish(nodes).into_parts();
+        let (_, arrow) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(labels().suggestions))
+            .unwrap();
+        assert!(arrow.supports_action(AccessibleAction::Click));
+        assert!(click(&mut input, Action::Suggestions as usize).needs_redraw);
+        assert!(input.pending_suggestions.is_some());
+    }
+
+    #[test]
     fn inline_help_uses_real_arrow_bounds_and_live_secret_action_text() {
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
@@ -572,7 +588,6 @@ mod tests {
             .unwrap();
             let help = &input.inline_actions.as_ref().unwrap().help;
             let pending = commands.drain();
-
             assert!(
                 help.popup_visible,
                 "an unchanged owner frame must retain its tooltip"

@@ -27,6 +27,13 @@ pub(crate) struct PopupPaintInputs<'a> {
     pub(crate) text_input_menu_labels: &'a TextInputContextMenuLabelsHandle,
 }
 
+/// Explicitly leave an editable suggestion list and return the current key to
+/// its owner. An optional selection is delivered before normal editing resumes.
+#[derive(Clone, Copy)]
+pub(crate) struct KeyboardReturn {
+    pub result: Option<crate::PopupValue>,
+}
+
 /// Local content behavior, independent of native window and hierarchy policy.
 ///
 /// Unhandled optional input has no effect. In particular, the default focus
@@ -74,6 +81,19 @@ pub(crate) trait PopupContent {
 
     fn handle_keyboard_input(&mut self, _event: &KeyEvent) -> PopupUpdate {
         PopupUpdate::none()
+    }
+
+    /// Menus consume their own keys, even if unhandled. Editable suggestion
+    /// lists explicitly hand typing back; the runner must close first, preserve
+    /// native interpretation, and dispatch once to the originating owner.
+    fn return_key_to_owner(&self, _event: &KeyEvent) -> Option<KeyboardReturn> {
+        None
+    }
+
+    /// Owner-focused lists classify native editing intentions before the runner
+    /// claims their raw companion key. The queue itself stays with its window.
+    fn return_edit_to_owner(&self, _command: EditCommand, _repeat: bool) -> Option<KeyboardReturn> {
+        None
     }
 
     /// Interpreted editing stays with this popup, even if it has no editor. An

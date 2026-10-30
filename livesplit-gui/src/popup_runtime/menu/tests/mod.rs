@@ -14,7 +14,7 @@ use crate::{
     theme::{Appearance, LiveAppearance},
     widgets::PopupMenuInitialSelection,
 };
-use winit::keyboard::{KeyLocation, NativeKeyCode, PhysicalKey};
+use winit::keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
 
 mod grid;
 
@@ -251,7 +251,7 @@ fn toggle_arrows_only_move_focus_enter_commits_and_escape_discards() {
 }
 
 #[test]
-fn leaving_a_toggle_discards_its_draft_and_pointer_clicks_still_commit_immediately() {
+fn leaving_a_toggle_discards_its_draft_and_pointer_clicks_commit_on_release() {
     let queue = PopupCommandQueue::new();
     let mut menu = toggle_menu(&queue, false);
     menu.request
@@ -265,14 +265,16 @@ fn leaving_a_toggle_discards_its_draft_and_pointer_clicks_still_commit_immediate
     menu.handle_keyboard_input(&key(NamedKey::ArrowUp));
     assert_eq!(menu.keyboard_toggle_side(0), Some(MenuToggleSide::Left));
     // Pointer movement takes over focus and clicking the right half applies it
-    // immediately, regardless of the discarded keyboard draft.
+    // on release, regardless of the discarded keyboard draft.
     let rect = menu_toggle_rect(menu.item_rect(0, menu.request.logical_width as f32));
     menu.handle_cursor_moved(Point::new(
         rect.right - rect.width() * 0.25,
         rect.center_y(),
     ));
     assert_eq!(menu.keyboard_toggle_side(0), None);
-    let click = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
+    let press = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
+    assert!(press.result.is_none() && !press.should_close());
+    let click = menu.handle_mouse_input(ElementState::Released, MouseButton::Left);
     assert_eq!(click.close, PopupClose::Hierarchy);
     assert!(click.redraw_owner);
     assert_eq!(click.result, Some(PopupValue::Menu(20)));

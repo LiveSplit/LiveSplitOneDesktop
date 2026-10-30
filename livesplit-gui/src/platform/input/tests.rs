@@ -529,15 +529,25 @@ fn caret_page_distance_matches_native_overlap_without_affecting_control_backends
 
 #[test]
 fn secondary_click_opening_matches_each_platform_transition() {
-    assert_eq!(windows::CONTEXT_MENU_MOUSE_STATE, ElementState::Released);
-    assert_eq!(linux::CONTEXT_MENU_MOUSE_STATE, ElementState::Pressed);
-    assert_eq!(macos::CONTEXT_MENU_MOUSE_STATE, ElementState::Pressed);
+    assert_eq!(
+        windows::POPUP_POLICY.context_menu_mouse_state,
+        ElementState::Released
+    );
+    assert_eq!(
+        linux::POPUP_POLICY.context_menu_mouse_state,
+        ElementState::Pressed
+    );
+    assert_eq!(
+        macos::POPUP_POLICY.context_menu_mouse_state,
+        ElementState::Pressed
+    );
 
     for state in [ElementState::Pressed, ElementState::Released] {
         for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
             assert_eq!(
                 input::context_menu_mouse_requested(state, button),
-                button == MouseButton::Right && state == input::CONTEXT_MENU_MOUSE_STATE
+                button == MouseButton::Right
+                    && state == input::POPUP_POLICY.context_menu_mouse_state
             );
         }
     }

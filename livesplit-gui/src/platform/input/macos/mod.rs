@@ -6,7 +6,7 @@
 //! the event bridge owns arbitration so one press is never executed twice.
 
 use crate::{
-    platform::input::DialogKeyAction,
+    platform::input::{DialogKeyAction, popup::Policy},
     text_input::{Boundary, Deletion, EditCommand, Movement, ScrollTarget},
 };
 
@@ -57,10 +57,16 @@ pub(crate) fn context_menu_shortcut(key: Key<&str>, modifiers: ModifiersState) -
     matches!(key, Key::Named(NamedKey::ContextMenu)) && modifiers.is_empty()
 }
 
-// AppKit opens secondary-click menus on press, including translated Control-click.
-// NSView presents its context menu from rightMouseDown:
-// https://developer.apple.com/documentation/appkit/nsview
-pub(crate) const CONTEXT_MENU_MOUSE_STATE: ElementState = ElementState::Pressed;
+// macOS menus accept Space as well as Return. Editable suggestions keep Space
+// for text regardless of this menu convention.
+// https://chromium.googlesource.com/chromium/src/+/refs/heads/main/ui/views/controls/menu/menu_controller.cc
+pub(crate) const POPUP_POLICY: Policy = Policy {
+    space_accepts_menus: true,
+    alt_f10_cancels_menus: false,
+    // NSView presents its context menu from rightMouseDown:.
+    // https://developer.apple.com/documentation/appkit/nsview
+    context_menu_mouse_state: ElementState::Pressed,
+};
 
 pub(crate) fn context_menu_requested(event: &KeyEvent, modifiers: ModifiersState) -> bool {
     event.state == ElementState::Pressed

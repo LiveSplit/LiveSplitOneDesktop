@@ -227,6 +227,13 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             return;
         };
 
+        let window_id = if let WindowEvent::KeyboardInput { event, .. } = &event {
+            self.return_popup_key_to_owner(window_id, event)
+                .unwrap_or(window_id)
+        } else {
+            window_id
+        };
+
         if let WindowEvent::Focused(focused) = &event {
             if *focused {
                 self.focused_window = Some(window_id);

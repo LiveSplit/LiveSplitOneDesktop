@@ -183,7 +183,9 @@ fn pointer_takeover_replaces_grid_focus_and_escape_does_not_activate() {
             .should_close()
     );
     menu.handle_cursor_moved(rects[2].center());
-    let update = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
+    let press = menu.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
+    assert!(press.result.is_none() && !press.should_close());
+    let update = menu.handle_mouse_input(ElementState::Released, MouseButton::Left);
     assert_eq!(update.close, PopupClose::Hierarchy);
     assert_eq!(update.result, Some(PopupValue::Menu(2)));
     assert!(queue.drain().is_empty());

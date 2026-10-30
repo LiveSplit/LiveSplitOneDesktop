@@ -6,12 +6,15 @@
 
 pub use crate::style_model::{DropdownColors, DropdownStyle};
 use crate::{
-    AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue,
+    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer, PopupValue,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::draw_round_rect_stroke,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
-    platform::popup::{PopupHandle, popup_owner},
+    platform::{
+        input::popup,
+        popup::{PopupHandle, popup_owner},
+    },
     popup_runtime::PopupSourceId,
     widgets::{
         Event, Measure, Update, Widget,
@@ -21,12 +24,11 @@ use crate::{
 };
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
 use skia_safe::{Canvas, Paint, Point, Rect, paint};
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, time::Instant};
 use winit::{
     cursor::CursorIcon,
     dpi::PhysicalPosition,
     event::{ElementState, MouseButton},
-    keyboard::{Key, NamedKey},
     window::Window,
 };
 
@@ -127,6 +129,7 @@ pub struct Dropdown {
     handle: DropdownHandle,
     style: DropdownStyle,
     placeholder: String,
+    accessibility_label: Option<String>,
     popup_source_id: PopupSourceId,
     layout: Option<DropdownLayout>,
     cursor_position: Point,
@@ -134,6 +137,8 @@ pub struct Dropdown {
     pressed: bool,
     focused: bool,
     focus_visible: bool,
+    window_active: bool,
+    pending_open: Option<Instant>,
     // Only the originating consumer owns pending requests; this handle is weak.
     popups: PopupCommandProducer,
 }
@@ -156,6 +161,7 @@ impl Dropdown {
             handle,
             style,
             placeholder: placeholder.into(),
+            accessibility_label: None,
             popup_source_id: PopupSourceId::new(),
             layout: None,
             cursor_position: Point::new(0.0, 0.0),
@@ -163,6 +169,8 @@ impl Dropdown {
             pressed: false,
             focused: false,
             focus_visible: false,
+            window_active: true,
+            pending_open: None,
             popups: popups.clone(),
         }
     }
@@ -174,6 +182,13 @@ impl Dropdown {
 
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();
+        self
+    }
+
+    /// Name a control whose visible label is drawn by its surrounding table.
+    /// The name does not add an internal caption or change control geometry.
+    pub fn with_accessibility_label(mut self, label: impl Into<String>) -> Self {
+        self.accessibility_label = Some(label.into());
         self
     }
 
@@ -196,6 +211,23 @@ impl Dropdown {
             logical_width: layout.rect.width() as f64,
             native_owner: popup_owner(window),
         })
+    }
+
+    fn open_popup(&self, window: &dyn Window) -> bool {
+        let Some(request) = self.popup_request(window) else {
+            return false;
+        };
+
+        match self
+            .popups
+            .request_dropdown_open(self.popup_source_id.clone(), window.id(), request)
+        {
+            Ok(()) => true,
+            Err(error) => {
+                diagnostics::report(format_args!("Failed to request dropdown: {error}"));
+                false
+            }
+        }
     }
 
     fn move_selection(&self, direction: RowDirection) -> bool {
@@ -229,14 +261,23 @@ impl<Message> Widget<Message> for Dropdown {
 
                 Update::redraw_if(changed)
             }
-            // Activation must not grant keyboard focus to an untouched control.
-            Event::WindowFocused(true) => Update::none(),
-            Event::Focused(focused) | Event::WindowFocused(focused) => {
+            Event::WindowFocused(active) => {
+                if !active {
+                    self.pending_open = None;
+                    self.pressed = false;
+                }
+
+                let changed = self.focused && self.window_active != active;
+                self.window_active = active;
+                Update::redraw_if(changed)
+            }
+            Event::Focused(focused) => {
                 let changed = self.focused != focused || (!focused && self.focus_visible);
                 self.focused = focused;
 
                 if !focused {
                     self.focus_visible = false;
+                    self.pending_open = None;
                 }
 
                 self.pressed = false;
@@ -293,39 +334,30 @@ impl<Message> Widget<Message> for Dropdown {
                             return Update::redraw_if(changed);
                         }
 
-                        let Some(request) = self.popup_request(window) else {
-                            return Update::redraw_if(changed);
-                        };
-
-                        if let Err(error) = self.popups.request_dropdown_open(
-                            self.popup_source_id.clone(),
-                            window.id(),
-                            request,
-                        ) {
-                            diagnostics::report(format_args!(
-                                "Failed to request dropdown: {error}"
-                            ));
-                            return Update::redraw_if(changed);
-                        }
-
-                        Update::redraw()
+                        Update::redraw_if(self.open_popup(window) || changed)
                     }
                 }
             }
 
             Event::KeyboardInput(event) if self.focused && event.state == ElementState::Pressed => {
-                match event.logical_key.as_ref() {
-                    Key::Named(NamedKey::ArrowDown) => {
+                if popup::opens_from_button(event) && !self.handle.0.borrow().items.is_empty() {
+                    self.pending_open.get_or_insert_with(Instant::now);
+                    self.focus_visible = true;
+                    return Update::redraw();
+                }
+
+                match popup::key_action(popup::Kind::Selection, event) {
+                    popup::KeyAction::Next => {
                         Update::redraw_if(self.move_selection(RowDirection::Next))
                     }
-                    Key::Named(NamedKey::ArrowUp) => {
+                    popup::KeyAction::Previous => {
                         Update::redraw_if(self.move_selection(RowDirection::Previous))
                     }
-                    Key::Named(NamedKey::Home) => {
+                    popup::KeyAction::First => {
                         let changed = self.handle.set_selected(Some(0));
                         Update::redraw_if(changed)
                     }
-                    Key::Named(NamedKey::End) => {
+                    popup::KeyAction::Last => {
                         let last = self.handle.0.borrow().items.len().checked_sub(1);
                         let changed =
                             last.is_some_and(|index| self.handle.set_selected(Some(index)));
@@ -333,6 +365,9 @@ impl<Message> Widget<Message> for Dropdown {
                     }
                     _ => Update::none(),
                 }
+            }
+            Event::Frame { window, .. } if self.pending_open.take().is_some() => {
+                Update::redraw_if(self.open_popup(window))
             }
             _ => Update::none(),
         }
@@ -353,6 +388,9 @@ impl<Message> Widget<Message> for Dropdown {
         }
 
         let mut node = Node::new(Role::ComboBox);
+        if let Some(label) = &self.accessibility_label {
+            node.set_label(label);
+        }
         node.set_bounds(rect_to_accesskit(layout.rect));
         node.set_has_popup(HasPopup::Listbox);
         node.set_expanded(false);
@@ -397,6 +435,8 @@ impl<Message> Widget<Message> for Dropdown {
                 self.focus_visible = false;
                 self.pressed = false;
 
+                self.pending_open = None;
+
                 if let Err(error) = self.popups.request_popup_close(&self.popup_source_id) {
                     diagnostics::report(format_args!("Failed to request dropdown close: {error}"));
                 }
@@ -409,7 +449,9 @@ impl<Message> Widget<Message> for Dropdown {
                     .items()
                     .iter()
                     .position(|item| item == value.as_ref());
-                Update::redraw_if(self.handle.set_selected(selected))
+                // A select-only control must not turn an unlisted value into
+                // a cleared selection. Empty values can be explicit list items.
+                Update::redraw_if(selected.is_some() && self.handle.set_selected(selected))
             }
             _ => Update::none(),
         }
@@ -424,8 +466,7 @@ impl<Message> Widget<Message> for Dropdown {
         self.focused = false;
         self.focus_visible = false;
         self.pressed = false;
-        // Containers also clear widget focus on native window blur. As above,
-        // popup lifetime belongs to the popup manager, not this focus flag.
+        self.pending_open = None;
         changed
     }
 
@@ -470,6 +511,10 @@ impl<Message> Widget<Message> for Dropdown {
         Ok(Measure { width, height })
     }
 
+    fn frame_request(&self) -> FrameRequest {
+        FrameRequest::deadline(self.pending_open)
+    }
+
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
         let indicator_left =
             (rect.right - self.style.padding_x - self.style.indicator_size).max(rect.left);
@@ -511,9 +556,10 @@ impl<Message> Widget<Message> for Dropdown {
             return Ok(());
         };
 
+        let focus_visible = self.focus_visible && self.window_active;
         let fill_color = if self.pressed && self.hovered {
             self.style.colors.pressed_fill
-        } else if self.hovered || self.focus_visible {
+        } else if self.hovered || focus_visible {
             self.style.colors.hover_fill
         } else {
             self.style.colors.fill
@@ -532,12 +578,12 @@ impl<Message> Widget<Message> for Dropdown {
         let mut border = Paint::default();
         border.set_anti_alias(true);
         border.set_style(paint::Style::Stroke);
-        border.set_stroke_width(if self.focus_visible {
+        border.set_stroke_width(if focus_visible {
             self.style.focused_border_width
         } else {
             self.style.border_width
         });
-        border.set_color(if self.focus_visible {
+        border.set_color(if focus_visible {
             self.style.colors.focused_border
         } else {
             self.style.colors.border
@@ -546,7 +592,7 @@ impl<Message> Widget<Message> for Dropdown {
             canvas,
             layout.rect,
             self.style.border_radius,
-            if self.focus_visible {
+            if focus_visible {
                 self.style.focused_border_width
             } else {
                 self.style.border_width

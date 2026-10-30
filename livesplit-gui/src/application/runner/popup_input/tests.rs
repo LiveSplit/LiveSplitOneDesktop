@@ -6,13 +6,22 @@
 //! expose callback interruption and ownership without globals or native resources.
 //! Every trace borrow ends before another callback or an injected unwind.
 
-use crate::{application::runner::popup_input::*, popup_runtime::PopupClose};
+use crate::{
+    application::runner::popup_input::*,
+    popup_runtime::PopupClose,
+    theme::Appearance,
+    widgets::{Button, ButtonData, Event, Row, Widget},
+};
 use Effect::{Applied, At, Identity, Lookup, OwnerOf, PayloadDropped, WantsFocus};
 use Hook::{Apply, Caret, Cursor, Handle, Ime};
 use Id::{Child, Deepest, Latest, Other, OtherOwner, Owner, Root, Tooltip, TooltipChild};
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
+};
+use winit::{
+    event::{ElementState, KeyEvent},
+    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,6 +35,85 @@ enum Id {
     Deepest,
     Other,
     OtherOwner,
+}
+
+impl ButtonData for Id {
+    fn label(&self) -> &str {
+        "fixture.control"
+    }
+}
+
+fn key(named: NamedKey) -> KeyEvent {
+    KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        logical_key: Key::Named(named),
+        text: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+        key_without_modifiers: Key::Named(named),
+    }
+}
+
+#[test]
+fn owner_focused_lists_preserve_shift_tab_and_modifier_release() {
+    let style = Appearance::Dark.button_style();
+    let mut owner = Row::new()
+        .push(Button::with_style(Root, style.clone()))
+        .push(Button::with_style(Owner, style.clone()))
+        .push(Button::with_style(Child, style));
+
+    for (modifiers, expected) in [
+        (ModifiersState::SHIFT, Root),
+        (ModifiersState::empty(), Child),
+    ] {
+        owner.clear_focus();
+        assert!(owner.focus_first());
+        assert!(owner.advance_focus_within(false));
+
+        let consumed = forward_modifiers(
+            &mut owner,
+            Some(Root),
+            |_, _| true,
+            |_, _| PopupUpdate::none(),
+            |_, _, _| {},
+        );
+
+        // Mirror the runner's owner fallback after forwarding to a list. Use
+        // the actual container router, since it retains Tab's Shift state.
+        if !consumed {
+            owner.handle_event(Event::ModifiersChanged(modifiers));
+        }
+
+        owner.handle_event(Event::KeyboardInput(&key(NamedKey::Tab)));
+        assert_eq!(
+            owner
+                .handle_event(Event::KeyboardInput(&key(NamedKey::Enter)))
+                .message,
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn focus_taking_popup_modifiers_remain_exclusive_and_finish_before_return() {
+    let mut delivered = false;
+    assert!(forward_modifiers(
+        &mut delivered,
+        Some(Root),
+        |_, _| false,
+        |_, _| PopupUpdate::none(),
+        |delivered, _, _| *delivered = true,
+    ));
+    assert!(delivered);
+    assert!(!forward_modifiers(
+        &mut delivered,
+        None::<Id>,
+        |_, _| panic!("no selected popup"),
+        |_, _| panic!("no selected popup"),
+        |_, _, _| panic!("no selected popup"),
+    ));
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

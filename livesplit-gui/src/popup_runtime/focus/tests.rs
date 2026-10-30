@@ -11,6 +11,23 @@ fn effects(update: PopupUpdate) -> (bool, bool, PopupClose) {
 }
 
 #[test]
+fn owner_keyboard_popups_are_interactive_without_a_native_focus_handoff() {
+    for event in [
+        OwnerInput::FocusLost,
+        OwnerInput::MousePress,
+        OwnerInput::TextComposition,
+    ] {
+        let mut focus = PopupFocus::OwnerKeyboard;
+        focus.observe_opened(false);
+        focus.observe_opened(true);
+
+        assert!(!focus.wants_focus());
+        assert!(focus.accepts_owner_input() && focus.retains_owner_focus());
+        assert_eq!(focus.handle_owner_input(event).close, PopupClose::Hierarchy);
+    }
+}
+
+#[test]
 fn owner_click_and_local_focus_do_not_consume_or_rearm_opening_handoff() {
     for (policy, click, later_blur, local_blur) in [
         (

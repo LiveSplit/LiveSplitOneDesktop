@@ -2,14 +2,19 @@
 //! Callers provide window modifiers. X11 and Wayland use the same toolkit key
 //! bindings; focus, grabs and native placement remain with their popup backends.
 
-use crate::platform::input::control;
+use crate::platform::input::{control, popup::Policy};
 use winit::{
     event::{ElementState, KeyEvent},
     keyboard::ModifiersState,
 };
 
-// GTK and Chrome on both X11 and Wayland open secondary-click menus on press.
-pub(crate) const CONTEXT_MENU_MOUSE_STATE: ElementState = ElementState::Pressed;
+// X11 and Wayland share Chrome's menu-key policy. Protocol-specific grabs and
+// focus restoration remain in the native popup backend.
+pub(crate) const POPUP_POLICY: Policy = Policy {
+    space_accepts_menus: false,
+    alt_f10_cancels_menus: false,
+    context_menu_mouse_state: ElementState::Pressed,
+};
 
 pub(crate) fn context_menu_requested(event: &KeyEvent, modifiers: ModifiersState) -> bool {
     // GTK binds Menu and Shift+F10 as key-press actions (no release modifier).

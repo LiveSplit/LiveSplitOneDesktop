@@ -6,7 +6,7 @@
 //! Each native window owns this state, so teardown also discards queued commands.
 
 use crate::{platform::input::macos::standard_edit_command, text_input::EditCommand};
-use std::collections::VecDeque;
+use std::{collections::VecDeque, ops::ControlFlow};
 use winit::event::{ElementState, KeyEvent};
 
 #[derive(Default)]
@@ -18,6 +18,17 @@ pub(crate) struct KeyInterpretation {
 }
 
 impl KeyInterpretation {
+    /// Popup ownership follows the first native intention, without draining the
+    /// selector sequence that ordinary interpreted dispatch will execute later.
+    /// Break(None) claims an unknown/noop binding; Continue leaves the raw key.
+    pub(crate) fn preview(&self, event: &KeyEvent) -> ControlFlow<Option<EditCommand>> {
+        if event.state != ElementState::Pressed || !self.pending {
+            return ControlFlow::Continue(());
+        }
+
+        ControlFlow::Break(self.commands.front().copied())
+    }
+
     /// Unknown selectors (including noop:) still own the press. Falling back to
     /// the raw key would undo a user's native remapping. No field text is stored.
     pub(crate) fn record(&mut self, selector: &str) {
@@ -56,10 +67,40 @@ mod tests {
         platform::input::macos::interpretation::KeyInterpretation,
         text_input::{Deletion, EditCommand, TextInputField, controller_without_clipboard},
     };
+    use std::ops::ControlFlow;
     use winit::{
         event::{ElementState, KeyEvent},
         keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
     };
+
+    #[test]
+    fn preview_preserves_native_noops_and_ordered_commands_until_the_press() {
+        let mut native = KeyInterpretation::default();
+        let pressed = key(ElementState::Pressed, false);
+        assert_eq!(native.preview(&pressed), ControlFlow::Continue(()));
+
+        native.record("noop:");
+        assert_eq!(native.preview(&pressed), ControlFlow::Break(None));
+        assert!(native.begin_key(&pressed));
+
+        native.record("selectAll:");
+        native.record("deleteBackward:");
+        assert_eq!(
+            native.preview(&pressed),
+            ControlFlow::Break(Some(EditCommand::SelectAll))
+        );
+        assert_eq!(
+            native.preview(&key(ElementState::Released, false)),
+            ControlFlow::Continue(())
+        );
+        assert!(native.begin_key(&pressed));
+        assert_eq!(native.pop_command(), Some(EditCommand::SelectAll));
+        assert_eq!(
+            native.pop_command(),
+            Some(EditCommand::Delete(Deletion::Backward))
+        );
+        assert_eq!(native.pop_command(), None);
+    }
 
     fn key(state: ElementState, repeat: bool) -> KeyEvent {
         KeyEvent {

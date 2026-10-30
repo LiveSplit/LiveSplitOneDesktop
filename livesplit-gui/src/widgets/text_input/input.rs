@@ -17,7 +17,6 @@ use skia_safe::{Point, Rect};
 use std::{ops::ControlFlow, slice};
 use winit::{
     event::{ElementState, KeyEvent, MouseButton},
-    keyboard::{Key, NamedKey},
     window::Window,
 };
 
@@ -48,7 +47,7 @@ impl<T: TextInputChrome> TextInput<T> {
                 let changed = if focused {
                     false
                 } else {
-                    self.close_suggestion_menu() || self.clear_focus_state()
+                    self.clear_focus_state()
                 };
 
                 Update::redraw_if(changed)
@@ -59,17 +58,22 @@ impl<T: TextInputChrome> TextInput<T> {
                 Update::redraw_if(changed)
             }
             Event::WindowFocused(focused) => {
+                if !focused {
+                    self.pending_suggestions = None;
+                }
+
                 let was_active = self.window_active;
                 self.window_active = focused;
                 self.controller.cancel_pointer_gesture();
                 self.preserve_selection_on_next_blur = false;
 
-                // A native text-service panel can become key while this field
-                // remains its insertion client. Keep selection, preedit and the
-                // editing lease; explicit Focused(false) still blurs the field.
+                // A suggestion menu or native text-service panel can become
+                // key while this field remains its insertion client. The popup
+                // hierarchy owns dismissal when focus leaves the whole group;
+                // closing here would dismiss a menu as soon as it activates.
+                // Explicit logical blur still ends the field and its popup.
                 let has_focus = self.controller.focused_field().is_some();
-                let popup_changed = !focused && has_focus && self.close_suggestion_menu();
-                Update::redraw_if(popup_changed || (has_focus && was_active != focused))
+                Update::redraw_if(has_focus && was_active != focused)
             }
             Event::ModifiersChanged(modifiers) => {
                 self.controller.handle_modifiers_changed(modifiers);
@@ -295,22 +299,26 @@ impl<T: TextInputChrome> TextInput<T> {
         &mut self,
         event: &KeyEvent,
     ) -> ControlFlow<Update<Message>, bool> {
-        if event.state == ElementState::Pressed
-            && matches!(event.logical_key.as_ref(), Key::Named(NamedKey::Escape))
-            && !event.repeat
-            && self.dismiss_current_inline_suggestion()
-        {
-            return ControlFlow::Break(Update::redraw());
-        }
-
-        if event.state == ElementState::Pressed
-            && matches!(event.logical_key.as_ref(), Key::Named(NamedKey::Tab))
-        {
-            if !event.repeat && self.autocomplete_current_input() {
+        if let Some(command) = self.controller.edit_command_for_key(event) {
+            if self.handle_suggestion_command(command) || self.accept_suggestion_navigation(command)
+            {
                 return ControlFlow::Break(Update::redraw());
             }
 
-            return ControlFlow::Break(Update::none());
+            if command == EditCommand::Cancel
+                && !event.repeat
+                && self.dismiss_current_inline_suggestion()
+            {
+                return ControlFlow::Break(Update::redraw());
+            }
+
+            if let EditCommand::NextField { backwards } = command {
+                if !backwards && !event.repeat && self.autocomplete_current_input() {
+                    return ControlFlow::Break(Update::redraw());
+                }
+
+                return ControlFlow::Break(Update::none());
+            }
         }
 
         let changed = self.model.with_field_mut(|field| {
@@ -330,12 +338,22 @@ impl<T: TextInputChrome> TextInput<T> {
         repeat: bool,
         viewport: Option<Rect>,
     ) -> bool {
+        if self.handle_suggestion_command(command) {
+            return true;
+        }
+
         if command == EditCommand::Cancel && !repeat && self.dismiss_current_inline_suggestion() {
             return true;
         }
 
         if matches!(command, EditCommand::NextField { .. }) {
-            return !repeat && self.autocomplete_current_input();
+            return matches!(command, EditCommand::NextField { backwards: false })
+                && !repeat
+                && self.autocomplete_current_input();
+        }
+
+        if self.accept_suggestion_navigation(command) {
+            return true;
         }
 
         let changed = self.model.with_field_mut(|field| {

@@ -336,6 +336,12 @@ impl TextInputController {
         self.apply_edit_command(fields, &[], command)
     }
 
+    /// Interpret a pressed key using the same backend policy as normal editing.
+    /// Widgets can augment a recognized intent without guessing platform keys.
+    pub(crate) fn edit_command_for_key(&self, event: &KeyEvent) -> Option<EditCommand> {
+        platform::input::command_for_key(event, self.modifiers)
+    }
+
     pub fn handle_keyboard_input<T>(
         &mut self,
         fields: &mut [TextInputField<T>],

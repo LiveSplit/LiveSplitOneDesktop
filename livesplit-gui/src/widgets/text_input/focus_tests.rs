@@ -5,6 +5,7 @@
 
 use crate::{
     PopupCommandQueue, PopupResult, PopupValue,
+    popup_runtime::PopupCommand,
     text_input::{
         TextInput as Model, TextInputContextMenuAction, TextInputStyle,
         controller_without_clipboard,
@@ -146,6 +147,62 @@ fn context_menu_handoff_preserves_selection_and_explicit_blur_still_ends_focus()
     assert!(!target.is_live());
     assert!(!Widget::<()>::has_focus(&input));
     model.with_field_mut(|field| assert!(!field.input.has_selection()));
+}
+
+#[test]
+fn suggestion_menu_activation_keeps_the_menu_and_its_insertion_target() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "typed".into(), false);
+    let mut input = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+    assert!(Widget::<()>::focus_first(&mut input));
+    let target = Widget::<()>::editing(&input).unwrap().target;
+    // Publication has already succeeded. Native activation arrives later and
+    // must not publish a close for the menu that is taking the owner's focus.
+    input.suggestion_popup_visible = true;
+    let action = input.suggestion_actions.insert("chosen".into());
+    Widget::<()>::handle_event(&mut input, Event::WindowFocused(false));
+    assert!(target.is_live());
+    let commands = queue.drain();
+    let closes_menu = commands.iter().any(|command| {
+        matches!(command,
+        PopupCommand::Close { source_id } if source_id.matches(&input.suggestion_menu_source_id))
+    });
+    assert!(
+        !closes_menu,
+        "native activation queued a close for the open suggestion menu"
+    );
+    assert!(input.suggestion_popup_visible);
+
+    let result = PopupResult::new(
+        input.suggestion_menu_source_id.clone(),
+        PopupValue::Menu(action),
+    );
+    Widget::<()>::handle_event(&mut input, Event::PopupResult(&result));
+    assert_eq!(model.text(), "chosen");
+    assert!(target.is_live());
+    assert!(!input.suggestion_popup_visible);
+}
+
+#[test]
+fn explicit_suggestion_field_blur_closes_the_menu_and_ends_editing() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "typed".into(), false);
+    let mut input =
+        TextInput::with_controller(model, &queue.producer(), controller_without_clipboard());
+    assert!(Widget::<()>::focus_first(&mut input));
+    let target = Widget::<()>::editing(&input).unwrap().target;
+    input.suggestion_popup_visible = true;
+    Widget::<()>::handle_event(&mut input, Event::Focused(false));
+    assert!(!input.suggestion_popup_visible);
+    assert!(
+        !target.is_live(),
+        "closing a suggestion menu must not skip logical field blur"
+    );
+    assert!(!Widget::<()>::has_focus(&input));
 }
 
 #[test]

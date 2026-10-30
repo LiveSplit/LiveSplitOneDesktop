@@ -1,14 +1,18 @@
 //! AppKit child-panel parenting and closure with the shared software presenter.
 //!
 //! Popups stay attached to their native owner without making editors child
-//! windows. Creation selects a non-activating panel; showing an interactive popup
-//! explicitly makes it key so native IME and editing target its own view. Callers
+//! windows. Creation selects a non-activating panel; editing popups explicitly
+//! become key, while completion lists retain the owner's native IME client. Callers
 //! retain the entire native ancestry on the UI thread until child presentation
 //! resources and windows are released.
 
-use crate::platform::{portable::popup, win32::WindowHandle as PopupHandle};
+use crate::{
+    diagnostics,
+    platform::{portable::popup, win32::WindowHandle as PopupHandle},
+};
+use objc2_app_kit::{NSPanel, NSView};
 use winit::{
-    raw_window_handle::RawWindowHandle,
+    raw_window_handle::{HasWindowHandle, RawWindowHandle},
     window::{Window, WindowAttributes},
 };
 
@@ -34,6 +38,29 @@ pub(crate) fn apply_platform_popup_attributes(
 }
 
 pub(crate) fn show_popup_window(window: &dyn Window, handle: Option<PopupHandle>, focusable: bool) {
+    // Non-activating panels can still become key on a mouse press. A completion
+    // list must keep the owner's IME client even while its scrollbar is used.
+    // Ordinary text/editing popups retain their existing key-window behavior.
+    match window.window_handle() {
+        Ok(raw) => {
+            if let RawWindowHandle::AppKit(raw) = raw.as_raw() {
+                // SAFETY: Presentation runs on the UI thread with this borrowed
+                // window alive. Its NSView and attached NSPanel remain owned by
+                // winit throughout this call; no Objective-C reference escapes.
+                let view = unsafe { raw.ns_view.cast::<NSView>().as_ref() };
+
+                if let Some(native) = view.window()
+                    && let Some(panel) = native.downcast_ref::<NSPanel>()
+                {
+                    panel.setBecomesKeyOnlyIfNeeded(!focusable);
+                }
+            }
+        }
+        Err(error) => diagnostics::report(format_args!(
+            "Cannot configure popup keyboard activation: {error}"
+        )),
+    }
+
     popup::show_popup_window(window, handle, focusable);
 
     if focusable {

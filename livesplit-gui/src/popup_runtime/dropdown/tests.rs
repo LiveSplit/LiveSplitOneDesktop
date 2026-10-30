@@ -10,7 +10,156 @@ use crate::{
 };
 use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 use std::io;
-use winit::dpi::PhysicalPosition;
+use winit::{
+    dpi::PhysicalPosition,
+    event::{ElementState, KeyEvent},
+    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+};
+
+fn key(logical_key: Key) -> KeyEvent {
+    KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        key_without_modifiers: logical_key.clone(),
+        logical_key,
+        text: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+    }
+}
+
+#[test]
+fn pointer_opened_suggestions_start_at_the_nearest_boundary_on_first_navigation() {
+    for (direction, expected) in [
+        (NamedKey::ArrowDown, 0),
+        (NamedKey::ArrowUp, ITEM_COUNT - 1),
+    ] {
+        let mut request = request("fixture.row");
+        request.selected = None;
+        let mut popup = DropdownPopup::suggestions(
+            request,
+            None,
+            LiveAppearance::new(Appearance::Dark).reader(),
+        );
+        assert!(popup.active_index.is_none());
+
+        let update = popup.handle_keyboard_input(&key(Key::Named(direction)));
+        assert_eq!(popup.active_index, Some(expected));
+        assert!(update.result.is_none() && !update.should_close());
+    }
+}
+
+#[test]
+fn interpreted_list_navigation_stays_in_the_popup_while_editing_and_tab_return() {
+    use crate::text_input::Movement;
+
+    let mut popup = DropdownPopup::suggestions(
+        request("fixture.row"),
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    let up = EditCommand::Move {
+        movement: Movement::Up,
+        extend: false,
+    };
+    assert!(popup.return_edit_to_owner(up, false).is_none());
+    assert!(
+        !popup
+            .handle_edit_command(up, false, &Default::default())
+            .should_close()
+    );
+    assert_eq!(popup.active_index, Some(ITEM_COUNT - 2));
+    assert!(
+        popup
+            .return_edit_to_owner(EditCommand::Copy, false)
+            .unwrap()
+            .result
+            .is_none()
+    );
+    assert_eq!(
+        popup
+            .return_edit_to_owner(EditCommand::NextField { backwards: false }, false)
+            .unwrap()
+            .result,
+        Some(PopupValue::Menu(ITEM_COUNT - 2))
+    );
+
+    assert!(
+        !popup
+            .handle_edit_command(EditCommand::InsertNewline, true, &Default::default())
+            .should_close()
+    );
+    assert_eq!(
+        popup
+            .handle_edit_command(EditCommand::InsertNewline, false, &Default::default())
+            .result,
+        Some(PopupValue::Menu(ITEM_COUNT - 2))
+    );
+}
+
+#[test]
+fn suggestion_keyboard_browsing_commits_only_on_enter_and_escape_preserves_the_value() {
+    for accept in [false, true] {
+        let mut request = request("fixture.row");
+        request.selected = Some(0);
+        let mut popup = DropdownPopup::suggestions(
+            request,
+            None,
+            LiveAppearance::new(Appearance::Dark).reader(),
+        );
+        let down = popup.handle_keyboard_input(&key(Key::Named(NamedKey::ArrowDown)));
+
+        assert_eq!(popup.active_index, Some(1));
+        assert_eq!(popup.request.selected, Some(0));
+        assert!(down.result.is_none() && !down.should_close());
+
+        let event = key(Key::Named(if accept {
+            NamedKey::Enter
+        } else {
+            NamedKey::Escape
+        }));
+        let update = popup.handle_keyboard_input(&event);
+        assert!(update.should_close());
+        assert_eq!(update.result, accept.then_some(PopupValue::Menu(1)));
+    }
+}
+
+#[test]
+fn editable_suggestions_return_typing_and_tab_to_their_owner_but_select_only_lists_do_not() {
+    let popup = DropdownPopup::suggestions(
+        request("fixture.row"),
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+
+    for logical_key in [
+        Key::Character(" ".into()),
+        Key::Character("é".into()),
+        Key::Named(NamedKey::Backspace),
+        Key::Named(NamedKey::ArrowLeft),
+    ] {
+        let handoff = popup.return_key_to_owner(&key(logical_key)).unwrap();
+        assert!(handoff.result.is_none());
+    }
+
+    let handoff = popup
+        .return_key_to_owner(&key(Key::Named(NamedKey::Tab)))
+        .unwrap();
+    assert_eq!(handoff.result, Some(PopupValue::Menu(ITEM_COUNT - 1)));
+
+    let mut selection = DropdownPopup::new(
+        request("fixture.row"),
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    let space = key(Key::Character(" ".into()));
+    assert!(selection.return_key_to_owner(&space).is_none());
+    assert_eq!(
+        selection.handle_keyboard_input(&space).result,
+        Some(PopupValue::Dropdown(ITEM_COUNT - 1))
+    );
+}
 
 // More than one viewport of rows exercises initial selection visibility. A narrow
 // popup and repeated words force wrapping with the embedded text font.
@@ -111,7 +260,7 @@ fn row_navigation_wraps_scrolls_and_commits_without_changing_the_model_early() {
     for (initial, direction, expected) in [
         (Some(ITEM_COUNT - 1), RowDirection::Next, 0),
         (Some(0), RowDirection::Previous, ITEM_COUNT - 1),
-        (None, RowDirection::Next, 1),
+        (None, RowDirection::Next, 0),
         (None, RowDirection::Previous, ITEM_COUNT - 1),
     ] {
         popup.active_index = initial;
@@ -379,6 +528,39 @@ fn scrolling_only_retains_visible_paragraphs_and_keeps_navigation_and_commit() -
     assert_eq!(popup.measured_rows.get(), measured);
     assert!(popup.move_active(RowDirection::Previous));
     assert_eq!(popup.commit_active_selection(), selected.map(|row| row - 1));
+    Ok(())
+}
+
+#[test]
+fn suggestion_lists_reuse_scrolling_and_return_the_captured_action_index() -> GuiResult<()> {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut input = catalog_request();
+    input.selected = None;
+    let last = input.items.len() - 1;
+    let mut popup = DropdownPopup::suggestions(
+        input,
+        Some(fonts.clone()),
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    assert!(popup.active_index.is_none());
+    assert!(popup.scrollbar_layout(WIDTH).is_some());
+    assert!(
+        popup
+            .handle_mouse_wheel(&MouseScrollDelta::LineDelta(0.0, -3.0), TouchPhase::Moved)
+            .redraw_popup
+    );
+    assert!(popup.scroll_offset > 0.0);
+    popup.active_index = Some(last);
+    popup.scroll_to_item(last);
+    pixels(&mut popup, &fonts)?;
+    let row = popup.item_rect_with_metrics(last, popup.content_width(WIDTH), &popup.metrics());
+    assert!(row.top >= 0.0 && row.bottom <= popup.metrics().viewport_height);
+    popup.handle_cursor_moved(Point::new(1.0, row.center_y()));
+    let press = popup.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
+    assert!(press.result.is_none() && !press.should_close());
+    let update = popup.handle_mouse_input(ElementState::Released, MouseButton::Left);
+    assert!(matches!(update.result, Some(PopupValue::Menu(index)) if index == last));
+    assert!(update.redraw_owner && update.close != crate::popup_runtime::PopupClose::None);
     Ok(())
 }
 
