@@ -34,6 +34,26 @@ const SURFACE_SIDE: i32 = 256;
 const RGBA_BYTES: usize = 4;
 
 #[test]
+fn stretch_rows_measure_natural_height_before_stretching_children() {
+    let fonts = FontContext::new(FontMgr::new());
+    let short = Probe::new(0);
+    let tall = Probe::new(1);
+    let mut row = Row::new()
+        .vertical_align(VerticalAlign::Stretch)
+        .push(short.clone())
+        .push(tall.clone());
+    let measure = row.measure(&fonts, bounds().width()).unwrap();
+
+    assert_eq!(measure.height, CHILD_HEIGHT + HEIGHT_STEP);
+
+    row.layout(&fonts, Rect::from_wh(bounds().width(), measure.height))
+        .unwrap();
+
+    assert_eq!(short.placed.get().height(), measure.height);
+    assert_eq!(tall.placed.get().height(), measure.height);
+}
+
+#[test]
 fn fixed_scroll_viewport_excludes_the_external_gap_from_its_width() {
     let fonts = FontContext::new(FontMgr::new());
     let style = Appearance::Dark.panel_style();

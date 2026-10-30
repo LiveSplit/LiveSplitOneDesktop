@@ -124,7 +124,14 @@ impl<Message> Widget<Message> for Row<Message> {
             Rect::from_xywh(0.0, 0.0, available_width, 10_000.0),
             FlexKind::Row {
                 spacing: self.spacing,
-                vertical_align: self.vertical_align,
+                // Measurement asks for natural height. Stretching against the
+                // probe's finite height would turn every row into a 10,000px
+                // row; only layout may stretch children to the assigned height.
+                vertical_align: if matches!(self.vertical_align, VerticalAlign::Stretch) {
+                    VerticalAlign::Start
+                } else {
+                    self.vertical_align
+                },
             },
         )?;
 
