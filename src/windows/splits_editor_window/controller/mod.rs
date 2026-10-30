@@ -370,6 +370,7 @@ impl SplitsEditorWindow {
             SplitsEditorCommand::AutoSplitter(command) => self.handle_autosplitter_command(command),
             SplitsEditorCommand::Comparisons(command) => self.handle_comparisons_command(command),
             SplitsEditorCommand::Variables(command) => self.handle_variables_command(command),
+            SplitsEditorCommand::SpeedrunCom(command) => self.handle_speedrun_command(command),
             SplitsEditorCommand::ConfirmClose => {
                 if !self.auto_splitter.catalog.confirm_enabled.get() {
                     return Update::none();
@@ -690,6 +691,7 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
 
     fn theme_changed(&mut self) {
         self.refresh_input_caret_width();
+        self.refresh_speedrun_com();
         self.auto_splitter.catalog.local_controls_initialized = false;
         self.auto_splitter.catalog.actions_state = None;
         {
@@ -699,12 +701,7 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
         // The app invokes this hook for language changes as well. Rebuilding
         // widgets alone leaves strings cached in shared handles in the old
         // language. Refresh only their chrome, preserving edits and selection.
-        self.shell.timing_tabs.set_items([
-            self.resolve(Label::RealTime),
-            self.resolve(Label::GameTime),
-            self.resolve(Label::Variables),
-            self.resolve(Label::AutoSplitter),
-        ]);
+        self.sync_speedrun_tabs();
 
         for (handle, label, placeholder) in [
             (&self.metadata.game_name, Label::Game, Some(Label::GameName)),

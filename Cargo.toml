@@ -24,9 +24,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+url = { workspace = true }
 arboard = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "hdr", "ico", "jpeg", "png", "pnm", "tga", "tiff", "webp"] }
-livesplit-core = { workspace = true, features = ["auto-splitting", "networking", "therun-gg"] }
+livesplit-core = { workspace = true, features = ["auto-splitting", "networking", "therun-gg", "speedrun-com"] }
 livesplit-gui = { path = "livesplit-gui" }
 directories = "6.0.0"
 mime_guess = "2.0.5"

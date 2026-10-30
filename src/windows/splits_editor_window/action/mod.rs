@@ -10,6 +10,7 @@ use crate::{
         auto_splitter::AutoSplitterCommand,
         comparisons::ComparisonsCommand,
         segments::{EditorRowTarget, SegmentCommand},
+        speedrun_com::Command as SpeedrunComCommand,
         variables::VariablesCommand,
     },
 };
@@ -22,6 +23,7 @@ pub enum SplitsEditorCommand {
     AutoSplitter(AutoSplitterCommand),
     Comparisons(ComparisonsCommand),
     Variables(VariablesCommand),
+    SpeedrunCom(SpeedrunComCommand),
     ConfirmClose,
     CancelClose,
 }
@@ -52,6 +54,7 @@ impl ButtonData for SplitsEditorAction {
             SplitsEditorCommand::AutoSplitter(command) => command.label(lang),
             SplitsEditorCommand::Comparisons(command) => command.label(lang),
             SplitsEditorCommand::Variables(command) => command.label(lang),
+            SplitsEditorCommand::SpeedrunCom(command) => command.label(lang),
             SplitsEditorCommand::ConfirmClose => resolve(Label::Ok, lang),
             SplitsEditorCommand::CancelClose => resolve(Label::Cancel, lang),
         }
@@ -64,6 +67,7 @@ pub enum SplitsEditorTab {
     GameTime,
     Variables,
     AutoSplitter,
+    Rules,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -71,24 +75,53 @@ pub enum SplitsEditorSidePanelKind {
     Segments,
     Variables,
     AutoSplitter,
+    Rules,
 }
 
 impl SplitsEditorTab {
-    pub const fn index(self) -> usize {
-        match self {
-            Self::RealTime => 0,
-            Self::GameTime => 1,
-            Self::Variables => 2,
-            Self::AutoSplitter => 3,
+    /// Keep presentation order and index translation together. Rules remain
+    /// beside Variables while downloads run; disabling integration removes only
+    /// Rules, so Auto Splitter's control index changes without changing identity.
+    pub const fn visible(speedrun_com_enabled: bool) -> &'static [Self] {
+        if speedrun_com_enabled {
+            &[
+                Self::RealTime,
+                Self::GameTime,
+                Self::Variables,
+                Self::Rules,
+                Self::AutoSplitter,
+            ]
+        } else {
+            &[
+                Self::RealTime,
+                Self::GameTime,
+                Self::Variables,
+                Self::AutoSplitter,
+            ]
         }
     }
 
-    pub const fn from_index(index: usize) -> Self {
-        match index {
-            1 => Self::GameTime,
-            2 => Self::Variables,
-            3 => Self::AutoSplitter,
-            _ => Self::RealTime,
+    pub fn index(self, speedrun_com_enabled: bool) -> usize {
+        Self::visible(speedrun_com_enabled)
+            .iter()
+            .position(|tab| *tab == self)
+            .unwrap_or(0)
+    }
+
+    pub fn from_index(index: usize, speedrun_com_enabled: bool) -> Self {
+        Self::visible(speedrun_com_enabled)
+            .get(index)
+            .copied()
+            .unwrap_or(Self::RealTime)
+    }
+
+    pub const fn label(self) -> Label {
+        match self {
+            Self::RealTime => Label::RealTime,
+            Self::GameTime => Label::GameTime,
+            Self::Variables => Label::Variables,
+            Self::Rules => Label::Rules,
+            Self::AutoSplitter => Label::AutoSplitter,
         }
     }
 
@@ -105,6 +138,7 @@ impl SplitsEditorTab {
             Self::GameTime => Some(TimingMethod::GameTime),
             Self::Variables => None,
             Self::AutoSplitter => None,
+            Self::Rules => None,
         }
     }
 
@@ -115,6 +149,7 @@ impl SplitsEditorTab {
             Self::RealTime | Self::GameTime => SplitsEditorSidePanelKind::Segments,
             Self::Variables => SplitsEditorSidePanelKind::Variables,
             Self::AutoSplitter => SplitsEditorSidePanelKind::AutoSplitter,
+            Self::Rules => SplitsEditorSidePanelKind::Rules,
         }
     }
 }

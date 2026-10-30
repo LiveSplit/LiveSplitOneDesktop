@@ -5,6 +5,38 @@ use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Rules => "Regels",
+        Label::RulesTimedWithoutLoads => "Runs van deze game worden getimed zonder laadtijden.",
+        Label::RulesTimedWithGameTime => "Runs van deze game worden getimed met Game Time.",
+        Label::RulesRequireVideo => "Runs van deze game vereisen videobewijs.",
+        Label::RulesTimedWithoutLoadsVideo => {
+            "Runs van deze game worden getimed zonder laadtijden en vereisen videobewijs."
+        }
+        Label::RulesTimedWithGameTimeVideo => {
+            "Runs van deze game worden getimed met Game Time en vereisen videobewijs."
+        }
+        Label::LoadingSpeedrunCatalogue => "Spellen van Speedrun.com laden…",
+        Label::LoadingSpeedrunGame => "Spelgegevens van Speedrun.com laden…",
+        Label::SpeedrunComLoadError => "Gegevens van Speedrun.com konden niet worden geladen.",
+        Label::RetrySpeedrunCom => "Opnieuw proberen",
+        Label::ChooseSpeedrunGame => "Kies een spel om de regels te bekijken.",
+        Label::SpeedrunGameNotFound => "Dit spel is niet gevonden op Speedrun.com.",
+        Label::NoSpeedrunRules => "Er zijn geen regels beschikbaar voor deze categorie.",
+        Label::LoadingRuleImages => "Afbeeldingen bij de regels laden…",
+        Label::RuleImagesError => "Sommige afbeeldingen bij de regels konden niet worden geladen.",
+        Label::OpenRulesLinkError => "De link kon niet worden geopend.",
+        Label::SpeedrunComIntegration => "Speedrun.com-integratie",
+        Label::Region => "Regio",
+        Label::RegionDescription => "De regio van de game die wordt gespeeld.",
+        Label::Platform => "Platform",
+        Label::PlatformDescription => "Het platform waarop de game wordt gespeeld.",
+        Label::UsesEmulator => "Emulator gebruikt",
+        Label::UsesEmulatorDescription => "Of er een emulator wordt gebruikt om te spelen.",
+        Label::SpeedrunComVariableTooltip => "Een speedrun.com‑variabele specifiek voor de game.",
+        Label::SpeedrunComIntegrationDescription => {
+            "Vraagt gamenamen, categorieën, variabelen, platforms, regio’s en regels op van speedrun.com."
+        }
+
         Label::MenuFile => "Archief",
         Label::MenuCloseWindow => "Sluit venster",
         Label::MenuEdit => "Wijzig",

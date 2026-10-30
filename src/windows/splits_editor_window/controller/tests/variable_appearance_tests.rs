@@ -195,6 +195,7 @@ fn both_editor_tab_frames_capture_owner_on_rebuild_without_changing_content_geom
 
         let mut independent = build_variables_editor_content(
             &[],
+            None,
             language.reader(),
             &other.reader(),
             &PopupCommandQueue::new().producer(),

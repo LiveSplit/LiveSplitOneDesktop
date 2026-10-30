@@ -70,6 +70,7 @@ pub struct SettingsPreferences {
     pub always_on_top: bool,
     pub save_on_reset: bool,
     pub hardware_acceleration: bool,
+    pub speedrun_com: bool,
     pub the_run: TheRunSettings,
 }
 
@@ -205,6 +206,8 @@ struct General {
     save_on_reset: bool,
     #[serde(default)]
     the_run_gg_integration: TheRunSettings,
+    #[serde(default)]
+    speedrun_com_integration: Option<bool>,
     window_size: Option<WindowSize>,
 }
 
@@ -299,6 +302,11 @@ impl Config {
         self.general.save_on_reset
     }
 
+    /// Missing preferences match the web default. This getter makes no requests.
+    pub fn speedrun_com_enabled(&self) -> bool {
+        self.general.speedrun_com_integration.unwrap_or(true)
+    }
+
     pub fn the_run_settings(&self) -> TheRunSettings {
         self.general.the_run_gg_integration.clone()
     }
@@ -351,6 +359,7 @@ impl Config {
         self.general.always_on_top = settings.always_on_top;
         self.general.save_on_reset = settings.save_on_reset;
         self.general.hardware_acceleration = Some(settings.hardware_acceleration);
+        self.general.speedrun_com_integration = Some(settings.speedrun_com);
         self.set_the_run_settings(settings.the_run);
         self.write_config(path).map_err(|error| {
             if error.is::<ConfigRecoveryRequired>() {
@@ -778,6 +787,20 @@ mod tests {
     use livesplit_core::{layout, run::saver::livesplit};
 
     #[test]
+    fn speedrun_com_defaults_to_enabled_and_round_trips_an_explicit_choice() {
+        let defaults: super::Config = serde_yaml::from_str("{}").unwrap();
+        assert!(defaults.speedrun_com_enabled());
+        for enabled in [false, true] {
+            let serialized = format!("general:\n  speedrun-com-integration: {enabled}\n");
+            let config: super::Config = serde_yaml::from_str(&serialized).unwrap();
+            assert_eq!(config.speedrun_com_enabled(), enabled);
+            let round_trip: super::Config =
+                serde_yaml::from_str(&serde_yaml::to_string(&config).unwrap()).unwrap();
+            assert_eq!(round_trip.speedrun_com_enabled(), enabled);
+        }
+    }
+
+    #[test]
     fn first_launch_uses_writable_defaults_without_creating_a_file_on_load() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("config.yml");
@@ -856,6 +879,7 @@ mod tests {
                             always_on_top: false,
                             save_on_reset: false,
                             hardware_acceleration: false,
+                            speedrun_com: false,
                             the_run: TheRunSettings::default(),
                         },
                         &path,
@@ -1124,6 +1148,7 @@ mod tests {
                 always_on_top: true,
                 save_on_reset: true,
                 hardware_acceleration: false,
+                speedrun_com: false,
                 the_run: TheRunSettings {
                     upload_key: "fixture.private-upload-key".into(),
                     live_tracking: false,
@@ -1153,6 +1178,7 @@ mod tests {
             assert_eq!(config.selected_theme(), ThemePreference::Light);
             assert!(config.always_on_top() && config.save_on_reset());
             assert!(!config.hardware_acceleration());
+            assert!(!config.speedrun_com_enabled());
             assert!(config.hotkeys().split.is_none());
             assert!(config.the_run_settings() == settings(lang).the_run);
 
@@ -1169,6 +1195,7 @@ mod tests {
             assert_eq!(persisted.selected_theme(), ThemePreference::Light);
             assert!(persisted.always_on_top() && persisted.save_on_reset());
             assert!(!persisted.hardware_acceleration());
+            assert!(!persisted.speedrun_com_enabled());
             assert!(persisted.hotkeys().split.is_none());
             assert!(persisted.the_run_settings() == settings(lang).the_run);
             fs::remove_file(&path).unwrap();

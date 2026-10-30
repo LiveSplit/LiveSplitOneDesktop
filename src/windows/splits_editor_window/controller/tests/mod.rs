@@ -28,7 +28,7 @@ use livesplit_core::{
     settings::Image as RunImage,
 };
 use livesplit_gui::{
-    FontContext, PopupCommandQueue, PopupResult, PopupValue, WindowPresentation,
+    FontContext, PopupCommandQueue, PopupResult, PopupValue, RichClipboard, WindowPresentation,
     accesskit::{Action, ActionRequest, TreeId},
     skia_safe::{EncodedImageFormat, FontMgr, Rect, surfaces},
     text_input::EditCommand,
@@ -51,6 +51,7 @@ mod language_tests;
 mod metadata_appearance_tests;
 mod segment_appearance_tests;
 mod shell_appearance_tests;
+mod speedrun_com_tests;
 mod variable_appearance_tests;
 
 #[track_caller]
@@ -67,6 +68,13 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
         .game_name
         .with_field_mut(|field| field.input.set_text_and_reset_history(GAME.into()));
     window.apply_non_action_update(Update::none());
+    window.configure_speedrun_com(true);
+    window.editor.set_platform_name("fixture-platform");
+    window.editor.set_region_name("fixture-region");
+    window
+        .editor
+        .set_speedrun_com_variable("fixture-variable", "fixture-value");
+    let site_metadata = window.editor.run().metadata().clone();
     let (tree, paths) = window
         .accessibility_tree("fixture", &FontContext::new(FontMgr::new()), 800.0, 700.0)
         .expect("the real editor lays out without a native window")
@@ -115,6 +123,7 @@ fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
         },
     );
     assert_eq!(window.editor.run().game_name(), GAME);
+    assert_eq!(window.editor.run().metadata(), &site_metadata);
     assert!(
         WindowPresentation::editing(&window)
             .unwrap()
@@ -365,7 +374,7 @@ fn window_with_run_and_appearance_reader(
     appearance: AppearanceHandle,
 ) -> SplitsEditorWindow {
     let timer = Timer::new(run.clone()).unwrap().into_shared();
-    SplitsEditorWindow::new(
+    let mut window = SplitsEditorWindow::new(
         run,
         None,
         Arc::new(auto_splitting::Runtime::new()),
@@ -373,11 +382,17 @@ fn window_with_run_and_appearance_reader(
         SharedConfig::default(),
         PreparationGate::new(),
         SplitsEditorWindowUiInputs {
+            clipboard: RichClipboard::default(),
             popups: PopupCommandQueue::new().producer(),
             language: language.reader(),
             appearance,
         },
-    )
+    );
+
+    // These fixtures isolate ordinary editor chrome without background services.
+    // Speedrun.com-specific regressions enable the integration explicitly.
+    window.configure_speedrun_com(false);
+    window
 }
 
 #[test]
@@ -464,7 +479,7 @@ fn language_changes_refresh_editor_chrome_without_losing_edits() {
     window
         .shell
         .timing_tabs
-        .set_selected(SplitsEditorTab::AutoSplitter.index());
+        .set_selected(SplitsEditorTab::AutoSplitter.index(window.speedrun_com.enabled()));
     window.metadata.game_name.with_field_mut(|field| {
         field
             .input

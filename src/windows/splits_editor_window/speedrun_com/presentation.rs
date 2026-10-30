@@ -1,0 +1,259 @@
+//! Rules-tab visibility, localized footer status and explicit retry/link actions.
+//! Metadata jobs and document/image state stay in their respective services;
+//! this boundary only projects them into the editor's retained slots.
+
+use crate::{
+    localization::{Label, resolve},
+    speedrun_com::Status,
+    window_commands::{MessageDialogKind, SplitsEditorWindowCommand},
+    windows::splits_editor_window::{
+        SplitsEditorWindow,
+        action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
+        layout::build_scrollable_splits_editor_tab,
+        speedrun_com::Command,
+    },
+};
+use livesplit_gui::{
+    accesskit::Live,
+    markdown::Document,
+    widgets::{
+        Card, Column, Flexible, Insets, Link, Markdown, MarkdownLabels, Padding, Row, SlotHandle,
+        TextBlock, Update, VerticalAlign,
+    },
+};
+use std::sync::Arc;
+
+// Logical pixels separating site fields from the custom-variable controls.
+const VARIABLE_SECTION_GAP: f32 = 12.0;
+
+enum RulesContent {
+    Document(Arc<Document>),
+    Empty(Status),
+}
+
+/// Retain the variables' insertion point and the identity of the mounted rules.
+/// Search completions change suggestions/status independently of these views.
+pub struct Presentation {
+    pub variables: SlotHandle<SplitsEditorAction>,
+    rules: Option<RulesContent>,
+}
+
+impl Default for Presentation {
+    fn default() -> Self {
+        Self {
+            variables: SlotHandle::new(Column::new()),
+            rules: None,
+        }
+    }
+}
+
+impl Presentation {
+    fn rules_changed(&self, document: &Arc<Document>, status: Status) -> bool {
+        match &self.rules {
+            Some(RulesContent::Document(current)) => !Arc::ptr_eq(current, document),
+            Some(RulesContent::Empty(current)) => !document.blocks.is_empty() || *current != status,
+            None => true,
+        }
+    }
+}
+
+impl SplitsEditorWindow {
+    /// Update only service-owned children. Keeping the tab's viewport mounted
+    /// preserves scroll, selection and unrelated drafts when search jobs finish.
+    pub fn refresh_speedrun_content(&mut self) {
+        self.sync_speedrun_presentation();
+
+        if self.shell.active_tab == SplitsEditorTab::Rules
+            && self
+                .speedrun_presentation
+                .rules_changed(&self.speedrun_rules.document, self.speedrun_com.status())
+        {
+            let content = self.rules_content();
+            self.shell.editor_panel.set_child(content);
+        }
+    }
+
+    /// Replace only the site section after its row structure or chrome changes.
+    /// The outer Variables viewport and custom-variable controls stay mounted.
+    pub fn sync_speedrun_variables(&mut self) {
+        let mut variables = Column::new();
+
+        if !self.speedrun_fields.is_empty() {
+            variables = variables.push(Padding::new(
+                Insets {
+                    bottom: VARIABLE_SECTION_GAP,
+                    ..Insets::default()
+                },
+                self.speedrun_fields.content(
+                    self.language.get(),
+                    self.appearance.get(),
+                    &self.popups,
+                ),
+            ));
+        }
+
+        self.speedrun_presentation.variables.set_child(variables);
+    }
+
+    pub fn sync_speedrun_tabs(&mut self) {
+        let labels = SplitsEditorTab::visible(self.speedrun_com.enabled())
+            .iter()
+            .map(|tab| self.resolve(tab.label()))
+            .collect::<Vec<_>>();
+
+        if !self.speedrun_com.enabled() && self.shell.active_tab == SplitsEditorTab::Rules {
+            self.shell.active_tab =
+                SplitsEditorTab::from_timing_method(self.editor.selected_timing_method());
+        }
+
+        // The download state never changes tab identity. Only consent or a
+        // language change alters this list, preserving active-tab keyboard focus.
+        if self
+            .shell
+            .timing_tabs
+            .items()
+            .iter()
+            .map(String::as_str)
+            .ne(labels.iter().copied())
+        {
+            self.shell.timing_tabs.set_items(labels);
+        }
+    }
+
+    pub fn sync_speedrun_presentation(&mut self) {
+        self.sync_speedrun_tabs();
+
+        self.speedrun_rules.sync(
+            self.speedrun_com.info(),
+            self.editor.run().category_name(),
+            self.editor.run().metadata(),
+            self.language.get(),
+            &self.speedrun_com,
+            self.shell.active_tab == SplitsEditorTab::Rules,
+        );
+
+        let (label, retry) = match self.speedrun_com.status() {
+            Status::LoadingCatalogue => (Some(Label::LoadingSpeedrunCatalogue), false),
+            Status::LoadingGame => (Some(Label::LoadingSpeedrunGame), false),
+            Status::CatalogueFailed | Status::GameFailed => {
+                (Some(Label::SpeedrunComLoadError), true)
+            }
+            Status::Ready if self.speedrun_rules.failed_images() => {
+                (Some(Label::RuleImagesError), true)
+            }
+            Status::Ready if self.speedrun_rules.loading_images() => {
+                (Some(Label::LoadingRuleImages), false)
+            }
+            Status::Disabled | Status::Ready | Status::UnknownGame | Status::ChooseGame => {
+                (None, false)
+            }
+        };
+
+        let mut content = Column::new();
+
+        if let Some(label) = label {
+            let appearance = self.appearance.get();
+            let mut row = Row::new()
+                .spacing(8.0)
+                .vertical_align(VerticalAlign::Center)
+                .push(
+                    Flexible::new(
+                        TextBlock::new(self.resolve(label), appearance.body_text_style())
+                            .with_live_region(Live::Polite),
+                    )
+                    .grow(1.0)
+                    .shrink(1.0)
+                    .min_width(0.0),
+                );
+
+            if retry {
+                row = row.push(Link::with_style(
+                    SplitsEditorCommand::SpeedrunCom(Command::Retry).with_language(&self.language),
+                    appearance.link_style(),
+                ));
+            }
+
+            content = content.push(row);
+        }
+
+        self.shell.network_status.set_child(content);
+    }
+
+    pub fn rules_content(&mut self) -> Card<SplitsEditorAction> {
+        let appearance = self.appearance.get();
+        let mut content = Column::new();
+
+        if !self.speedrun_rules.document.blocks.is_empty() {
+            self.speedrun_presentation.rules =
+                Some(RulesContent::Document(self.speedrun_rules.document.clone()));
+            let language = self.language.clone();
+            content = content.push(Markdown::new(
+                self.speedrun_rules.document.clone(),
+                self.speedrun_rules.image_handle.clone(),
+                appearance.markdown_style(),
+                &self.popups,
+                MarkdownLabels {
+                    document: resolve(Label::Rules, self.language.get()),
+                    copy: resolve(Label::Copy, self.language.get()),
+                    select_all: resolve(Label::SelectAll, self.language.get()),
+                },
+                self.clipboard.clone(),
+                move |url, label| {
+                    SplitsEditorCommand::SpeedrunCom(Command::OpenLink {
+                        url: url.into(),
+                        label: label.into(),
+                    })
+                    .with_language(&language)
+                },
+            ));
+        } else {
+            self.speedrun_presentation.rules =
+                Some(RulesContent::Empty(self.speedrun_com.status()));
+            let label = match self.speedrun_com.status() {
+                Status::Disabled | Status::ChooseGame => Label::ChooseSpeedrunGame,
+                Status::UnknownGame => Label::SpeedrunGameNotFound,
+                Status::LoadingCatalogue => Label::LoadingSpeedrunCatalogue,
+                Status::LoadingGame => Label::LoadingSpeedrunGame,
+                Status::CatalogueFailed | Status::GameFailed => Label::SpeedrunComLoadError,
+                Status::Ready => Label::NoSpeedrunRules,
+            };
+
+            content = content.push(TextBlock::new(
+                resolve(label, self.language.get()),
+                appearance.body_text_style(),
+            ));
+        }
+
+        build_scrollable_splits_editor_tab(content, appearance)
+    }
+
+    pub fn rules_link_error(&self) -> Update<SplitsEditorWindowCommand> {
+        Update::redraw_with(SplitsEditorWindowCommand::OpenMessageDialog {
+            title: self.resolve(Label::Rules).into(),
+            description: self.resolve(Label::OpenRulesLinkError).into(),
+            kind: MessageDialogKind::Error,
+        })
+    }
+
+    pub fn handle_speedrun_command(
+        &mut self,
+        command: Command,
+    ) -> Update<SplitsEditorWindowCommand> {
+        match command {
+            Command::Retry => {
+                self.speedrun_com.retry(self.editor.run().game_name());
+                self.speedrun_rules.retry_images();
+                self.refresh_speedrun_com();
+                self.refresh_speedrun_content();
+                Update::redraw()
+            }
+            Command::OpenLink { url, .. } => {
+                if self.speedrun_rules.open_link(url) {
+                    Update::none()
+                } else {
+                    self.rules_link_error()
+                }
+            }
+        }
+    }
+}

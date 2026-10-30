@@ -109,6 +109,34 @@ pub const fn locale(lang: Lang) -> &'static str {
 // fails the build until every language provides a translation.
 #[derive(Clone, Copy)]
 pub enum Label {
+    SpeedrunComIntegration,
+    Region,
+    RegionDescription,
+    Platform,
+    PlatformDescription,
+    UsesEmulator,
+    UsesEmulatorDescription,
+    SpeedrunComVariableTooltip,
+    SpeedrunComIntegrationDescription,
+    SpeedrunComLoadError,
+    Rules,
+    // Complete sentence templates: each language owns conjunction, punctuation
+    // and clause order for the entire combination, never translated fragments.
+    RulesTimedWithoutLoads,
+    RulesTimedWithGameTime,
+    RulesRequireVideo,
+    RulesTimedWithoutLoadsVideo,
+    RulesTimedWithGameTimeVideo,
+    LoadingSpeedrunCatalogue,
+    LoadingSpeedrunGame,
+    RetrySpeedrunCom,
+    ChooseSpeedrunGame,
+    SpeedrunGameNotFound,
+    NoSpeedrunRules,
+    LoadingRuleImages,
+    RuleImagesError,
+    OpenRulesLinkError,
+
     MenuFile,
     MenuCloseWindow,
     MenuEdit,

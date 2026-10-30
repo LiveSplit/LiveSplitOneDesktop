@@ -5,6 +5,30 @@
 
 mod automatic_language;
 mod permission;
+
+#[test]
+fn speedrun_com_choice_is_local_until_confirmation() {
+    let mut window = window(true).with_speedrun_com(false);
+    assert!(!window.general_speedrun_com.get());
+    window.general_speedrun_com.set(true);
+    let lang = window.effective_language();
+    assert!(matches!(
+        window
+            .handle_action(SettingsWindowAction::ConfirmClose(lang))
+            .message,
+        Some(SettingsWindowCommand::ApplySettings {
+            speedrun_com: true,
+            ..
+        })
+    ));
+    assert!(matches!(
+        window
+            .handle_action(SettingsWindowAction::CancelClose(lang))
+            .message,
+        Some(SettingsWindowCommand::Close)
+    ));
+}
+
 use crate::{
     localization::{self, Label},
     the_run::TheRunSettings,

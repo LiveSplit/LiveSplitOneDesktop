@@ -12,7 +12,7 @@ use crate::{
         text::{build_paragraph, build_paragraph_aligned, measure_text},
     },
 };
-use accesskit::{Node, NodeId, Role};
+use accesskit::{Live, Node, NodeId, Role};
 use skia_safe::{Canvas, Color, Point, Rect, textlayout::TextAlign};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -29,6 +29,7 @@ pub struct TextBlock {
     text: String,
     style: TextBlockStyle,
     rect: Rect,
+    live: Option<Live>,
 }
 
 impl TextBlock {
@@ -37,7 +38,15 @@ impl TextBlock {
             text: text.into(),
             style,
             rect: Rect::new_empty(),
+            live: None,
         }
+    }
+
+    /// Announce a changing status without moving keyboard focus. Callers choose
+    /// the live-region priority and still supply all visible/localized text.
+    pub fn with_live_region(mut self, live: Live) -> Self {
+        self.live = Some(live);
+        self
     }
 }
 
@@ -69,6 +78,9 @@ impl<Message> Widget<Message> for TextBlock {
         let mut node = Node::new(role);
         node.set_bounds(rect_to_accesskit(self.rect));
         node.set_label(self.text.as_str());
+        if let Some(live) = self.live {
+            node.set_live(live);
+        }
 
         if let Some(level) = level {
             node.set_level(level);

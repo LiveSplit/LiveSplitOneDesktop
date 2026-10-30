@@ -5,6 +5,38 @@ use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Rules => "Правила",
+        Label::RulesTimedWithoutLoads => "Забеги этой игры измеряются без времени загрузок.",
+        Label::RulesTimedWithGameTime => "Забеги этой игры измеряются по игровому времени.",
+        Label::RulesRequireVideo => "Забеги этой игры требуют видео‑доказательство.",
+        Label::RulesTimedWithoutLoadsVideo => {
+            "Забеги этой игры измеряются без времени загрузок и требуют видео‑доказательство."
+        }
+        Label::RulesTimedWithGameTimeVideo => {
+            "Забеги этой игры измеряются по игровому времени и требуют видео‑доказательство."
+        }
+        Label::LoadingSpeedrunCatalogue => "Загрузка игр с Speedrun.com…",
+        Label::LoadingSpeedrunGame => "Загрузка сведений об игре с Speedrun.com…",
+        Label::SpeedrunComLoadError => "Не удалось загрузить данные с Speedrun.com.",
+        Label::RetrySpeedrunCom => "Повторить",
+        Label::ChooseSpeedrunGame => "Выберите игру, чтобы просмотреть её правила.",
+        Label::SpeedrunGameNotFound => "Эта игра не найдена на Speedrun.com.",
+        Label::NoSpeedrunRules => "Для этой категории нет доступных правил.",
+        Label::LoadingRuleImages => "Загрузка изображений в правилах…",
+        Label::RuleImagesError => "Не удалось загрузить некоторые изображения в правилах.",
+        Label::OpenRulesLinkError => "Не удалось открыть ссылку.",
+        Label::SpeedrunComIntegration => "Интеграция Speedrun.com",
+        Label::Region => "Регион",
+        Label::RegionDescription => "Регион игры, в которую играют.",
+        Label::Platform => "Платформа",
+        Label::PlatformDescription => "Платформа, на которой играют.",
+        Label::UsesEmulator => "Используется эмулятор",
+        Label::UsesEmulatorDescription => "Используется ли эмулятор для игры.",
+        Label::SpeedrunComVariableTooltip => "Переменная speedrun.com, специфичная для игры.",
+        Label::SpeedrunComIntegrationDescription => {
+            "Загружает названия игр, категории, переменные, платформы, регионы и правила со speedrun.com."
+        }
+
         Label::MenuFile => "Файл",
         Label::MenuCloseWindow => "Закрыть окно",
         Label::MenuEdit => "Правка",

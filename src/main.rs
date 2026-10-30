@@ -17,6 +17,7 @@ mod platform;
 mod run_workflow;
 mod shared_layout;
 mod skia_renderer;
+mod speedrun_com;
 mod the_run;
 mod timer_command_sink;
 mod window_commands;

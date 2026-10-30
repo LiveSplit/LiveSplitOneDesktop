@@ -85,6 +85,7 @@ pub struct SettingsWindow {
     general_theme: DropdownHandle,
     general_always_on_top: ToggleHandle,
     general_save_on_reset: ToggleHandle,
+    general_speedrun_com: ToggleHandle,
     general_hardware_acceleration: ToggleHandle,
     the_run: the_run::Controls,
     startup_hardware_acceleration: bool,
@@ -145,6 +146,7 @@ impl SettingsWindow {
             general_theme,
             general_always_on_top,
             general_save_on_reset,
+            general_speedrun_com: ToggleHandle::new(true),
             general_hardware_acceleration,
             the_run: the_run::Controls::new(
                 TheRunSettings::default(),
@@ -198,6 +200,12 @@ impl SettingsWindow {
         self
     }
 
+    pub fn with_speedrun_com(mut self, enabled: bool) -> Self {
+        self.general_speedrun_com.set(enabled);
+        self.rebuild_root();
+        self
+    }
+
     pub fn with_the_run_settings(mut self, settings: TheRunSettings) -> Self {
         self.the_run = the_run::Controls::new(settings, self.appearance.clone(), &self.popups);
         self.rebuild_root();
@@ -246,6 +254,7 @@ impl SettingsWindow {
                 theme: self.general_theme.clone(),
                 always_on_top: self.general_always_on_top.clone(),
                 save_on_reset: self.general_save_on_reset.clone(),
+                speedrun_com: self.general_speedrun_com.clone(),
                 hardware_acceleration: self.general_hardware_acceleration.clone(),
                 startup_hardware_acceleration: self.startup_hardware_acceleration,
             },
@@ -429,6 +438,7 @@ impl SettingsWindow {
                         // settings. The runner samples this only at startup;
                         // previewing a toggle must not replace live windows.
                         hardware_acceleration: self.general_hardware_acceleration.get(),
+                        speedrun_com: self.general_speedrun_com.get(),
                         the_run: self.the_run.settings(),
                     }),
                     scroll_request: None,

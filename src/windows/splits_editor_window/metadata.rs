@@ -31,8 +31,8 @@ use livesplit_gui::{
     theme::Appearance,
     widgets::{
         Align, Card, Column, Event, FlexProperties, Flexible, HorizontalAlign, Image, ImageStyle,
-        Measure, MenuTarget, PopupMenuEntry, PopupMenuHandle, Row, Spacer, Table, TextBlock,
-        TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign, Widget,
+        Measure, MenuTarget, PopupMenuEntry, PopupMenuHandle, Row, Spacer, SuggestionOrder, Table,
+        TextBlock, TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign, Widget,
     },
     winit::cursor::CursorIcon,
 };
@@ -46,9 +46,14 @@ pub struct MetadataFieldChrome {
     pub invalid: bool,
     pub stored_value: Rc<RefCell<String>>,
     pub suggestions: Rc<RefCell<Vec<String>>>,
+    pub suggestion_order: SuggestionOrder,
 }
 
 impl TextInputChrome for MetadataFieldChrome {
+    fn suggestion_order(&self) -> SuggestionOrder {
+        self.suggestion_order
+    }
+
     fn label(&self) -> &str {
         self.label
     }
@@ -397,6 +402,7 @@ pub fn metadata_text_input_handle_with_style(
             invalid: false,
             stored_value: Rc::new(RefCell::new(text.clone())),
             suggestions: Rc::new(RefCell::new(Vec::new())),
+            suggestion_order: SuggestionOrder::Similarity,
         },
         text,
         false,

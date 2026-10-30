@@ -5,6 +5,34 @@ use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Rules => "規則",
+        Label::RulesTimedWithoutLoads => "此遊戲的跑圖計時不含載入時間。",
+        Label::RulesTimedWithGameTime => "此遊戲的跑圖以遊戲時間計時。",
+        Label::RulesRequireVideo => "此遊戲的跑圖需要影片證明。",
+        Label::RulesTimedWithoutLoadsVideo => "此遊戲的跑圖計時不含載入時間，並且需要影片證明。",
+        Label::RulesTimedWithGameTimeVideo => "此遊戲的跑圖以遊戲時間計時，並且需要影片證明。",
+        Label::LoadingSpeedrunCatalogue => "正在載入 Speedrun.com 遊戲…",
+        Label::LoadingSpeedrunGame => "正在載入 Speedrun.com 遊戲詳情…",
+        Label::SpeedrunComLoadError => "無法載入 Speedrun.com 資料。",
+        Label::RetrySpeedrunCom => "重試",
+        Label::ChooseSpeedrunGame => "選擇遊戲以檢視規則。",
+        Label::SpeedrunGameNotFound => "在 Speedrun.com 上找不到此遊戲。",
+        Label::NoSpeedrunRules => "此分類暫無規則。",
+        Label::LoadingRuleImages => "正在載入規則圖片…",
+        Label::RuleImagesError => "部分規則圖片無法載入。",
+        Label::OpenRulesLinkError => "無法開啟連結。",
+        Label::SpeedrunComIntegration => "Speedrun.com 整合",
+        Label::Region => "地區",
+        Label::RegionDescription => "正在遊玩的遊戲所屬地區。",
+        Label::Platform => "平台",
+        Label::PlatformDescription => "正在遊玩的遊戲所使用的平台。",
+        Label::UsesEmulator => "使用模擬器",
+        Label::UsesEmulatorDescription => "是否使用模擬器遊玩遊戲。",
+        Label::SpeedrunComVariableTooltip => "Speedrun.com 上此遊戲專用的變數。",
+        Label::SpeedrunComIntegrationDescription => {
+            "從 speedrun.com 查詢遊戲名稱、類別、變數、平台、地區和規則。"
+        }
+
         Label::MenuFile => "檔案",
         Label::MenuCloseWindow => "關閉視窗",
         Label::MenuEdit => "編輯",

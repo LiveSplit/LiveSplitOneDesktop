@@ -75,6 +75,11 @@ impl Application for LiveSplitOne {
     }
 
     fn on_background_work(&mut self) {
+        if let Some(editor) = &mut self.splits_editor {
+            let update = editor.take_speedrun_com_result();
+            self.global_redraw_requested |= self.apply_update(update);
+        }
+
         if let Some(main) = &mut self.main_window {
             let update = main.on_background_work();
             self.global_redraw_requested |= self.apply_update(update);

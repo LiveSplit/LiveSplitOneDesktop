@@ -712,6 +712,7 @@ mod tests {
             SharedConfig::default(),
             PreparationGate::new(),
             SplitsEditorWindowUiInputs {
+                clipboard: Default::default(),
                 popups: PopupCommandQueue::new().producer(),
                 language: LiveLanguage::new(Lang::English).reader(),
                 appearance,
@@ -785,7 +786,7 @@ mod tests {
             window
                 .shell
                 .timing_tabs
-                .set_selected(SplitsEditorTab::AutoSplitter.index());
+                .set_selected(SplitsEditorTab::AutoSplitter.index(window.speedrun_com.enabled()));
             window.auto_splitter.catalog.lookup_done = true;
             window.auto_splitter.catalog.status = Some(Label::AutoSplitterUsingCached);
             window.auto_splitter.catalog.error = Some(error);
@@ -826,7 +827,7 @@ mod tests {
         window
             .shell
             .timing_tabs
-            .set_selected(SplitsEditorTab::AutoSplitter.index());
+            .set_selected(SplitsEditorTab::AutoSplitter.index(window.speedrun_com.enabled()));
         window.auto_splitter.catalog.lookup_done = true;
         window.auto_splitter.catalog.entry = Some(CatalogEntry {
             canonical_game: "Example Game".into(),

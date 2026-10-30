@@ -46,10 +46,11 @@ use livesplit_core::{
     settings::ImageCache,
 };
 use livesplit_gui::{
-    PopupSourceId,
+    PopupSourceId, RichClipboard,
     theme::AppearanceHandle,
     widgets::{
-        Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, SlotHandle, Update,
+        Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, Slot, SlotHandle,
+        SuggestionOrder, Update,
     },
     winit::keyboard::ModifiersState,
 };
@@ -71,6 +72,7 @@ mod metadata;
 mod presentation_tests;
 mod segments;
 mod segments_table;
+mod speedrun_com;
 mod style;
 mod util;
 mod variables;
@@ -81,12 +83,14 @@ mod variables;
 /// at their existing view reconstruction points.
 /// Neither input grants preference mutation or retains the application itself.
 pub struct SplitsEditorWindowUiInputs {
+    pub clipboard: RichClipboard,
     pub language: LanguageHandle,
     pub appearance: AppearanceHandle,
     pub popups: livesplit_gui::PopupCommandProducer,
 }
 
 pub struct SplitsEditorWindow {
+    clipboard: RichClipboard,
     popups: livesplit_gui::PopupCommandProducer,
     auto_splitter: AutoSplitterEditor,
     language: LanguageHandle,
@@ -96,6 +100,11 @@ pub struct SplitsEditorWindow {
     segments: SegmentsEditor,
     variables: VariablesEditor,
     metadata: MetadataEditor,
+    speedrun_com: crate::speedrun_com::Integration,
+    site_metadata_drafts: crate::speedrun_com::metadata::Drafts,
+    speedrun_fields: speedrun_com::Fields,
+    speedrun_presentation: speedrun_com::Presentation,
+    speedrun_rules: speedrun_com::rules::View,
     comparisons: ComparisonsEditor,
     config: SharedConfig,
     // Read-only derived paint state; declared last so it drops last.
@@ -119,6 +128,7 @@ impl SplitsEditorWindow {
         ui: SplitsEditorWindowUiInputs,
     ) -> Self {
         let SplitsEditorWindowUiInputs {
+            clipboard,
             language,
             appearance,
             popups,
@@ -131,6 +141,7 @@ impl SplitsEditorWindow {
         let action_panel = SlotHandle::new(Column::new());
         let editor_panel = SlotHandle::new(Column::new());
         let metadata_panel = SlotHandle::new(Column::new());
+        let network_status = SlotHandle::new(Column::new());
         let game_icon_menu = PopupMenuHandle::new(build_game_icon_menu_entries(
             decode_cached_icon(&image_cache, &initial_state.icon).is_some(),
             language.get(),
@@ -146,7 +157,7 @@ impl SplitsEditorWindow {
                 resolve(Label::Variables, language.get()),
                 resolve(Label::AutoSplitter, language.get()),
             ],
-            active_tab.index(),
+            active_tab.index(false),
         );
         let hovered_segment_row = HoveredSegmentRowHandle::default();
         let selected_segment = SelectedSegmentHandle::new(
@@ -185,6 +196,11 @@ impl SplitsEditorWindow {
             false,
             appearance.get(),
         );
+        // Every category stays visible. Query-dependent ranking would move the
+        // whole menu whenever another category is selected, so keep it alphabetical.
+        category_name.with_field_mut(|field| {
+            field.data.suggestion_order = SuggestionOrder::Alphabetical;
+        });
         set_metadata_input_suggestions(&category_name, default_category_suggestions());
         let offset = metadata_text_input_handle(
             resolve(Label::StartTimerAt, language.get()),
@@ -215,6 +231,7 @@ impl SplitsEditorWindow {
             editor_panel.clone(),
             metadata_panel.clone(),
             timing_tabs.clone(),
+            network_status.clone(),
             catalog.confirm_enabled.clone(),
             &language,
             appearance.get(),
@@ -225,12 +242,18 @@ impl SplitsEditorWindow {
         let auto_splitter_appearance = appearance.clone();
         let auto_splitter_popups = popups.clone();
         let mut window = Self {
+            clipboard,
             popups,
             language,
             editor,
             image_cache,
             config,
             appearance,
+            speedrun_com: crate::speedrun_com::Integration::default(),
+            site_metadata_drafts: crate::speedrun_com::metadata::Drafts::default(),
+            speedrun_fields: speedrun_com::Fields::default(),
+            speedrun_presentation: speedrun_com::Presentation::default(),
+            speedrun_rules: speedrun_com::rules::View::default(),
             metadata: MetadataEditor {
                 game_icon_menu,
                 game_icon_menu_source: PopupSourceId::new(),
@@ -279,6 +302,7 @@ impl SplitsEditorWindow {
                 action_panel,
                 editor_panel,
                 metadata_panel,
+                network_status,
                 timing_tabs,
             },
         };
@@ -290,6 +314,10 @@ impl SplitsEditorWindow {
         window
             .auto_splitter_edit()
             .refresh_auto_splitter_settings_panel();
+        let enabled = window.config.read(|config| config.speedrun_com_enabled());
+        window
+            .speedrun_com
+            .configure(enabled, window.editor.run().game_name());
         window.rebuild_root();
         window
     }
@@ -316,6 +344,13 @@ impl SplitsEditorWindow {
         service: CatalogService,
     ) {
         let game = self.metadata.game_name.text();
+        let enabled = self.config.read(|config| config.speedrun_com_enabled());
+        self.speedrun_com
+            .enable_background(executor.clone(), enabled, &game);
+        self.speedrun_rules.enable_background(executor.clone());
+        self.refresh_speedrun_com();
+        let state = self.editor_state();
+        self.rebuild_content(&state);
         self.auto_splitter_edit()
             .enable_background(executor, sink, service, game);
     }
@@ -359,12 +394,14 @@ impl SplitsEditorWindow {
     // separate from syncing editor values, which can overwrite a field's draft
     // text before the user commits it.
     fn rebuild_content(&mut self, state: &RunEditorState) {
+        self.sync_speedrun_presentation();
+        self.sync_speedrun_variables();
         let game_icon = decode_cached_icon(&self.image_cache, &state.icon);
         // The caller rebuilds the root, so this selection flag adds no invalidation.
         let _ = self
             .shell
             .timing_tabs
-            .set_selected(self.shell.active_tab.index());
+            .set_selected(self.shell.active_tab.index(self.speedrun_com.enabled()));
         self.sync_action_panel();
 
         match self.shell.active_tab {
@@ -396,14 +433,12 @@ impl SplitsEditorWindow {
                 ));
             }
             SplitsEditorTab::Variables => {
-                // The native port currently only has the core-backed permanent
-                // custom variables available. The speedrun.com-specific fields
-                // from the web Variables tab still depend on integration code
-                // that doesn't exist here yet.
+                let network_content = Some(Slot::new(self.speedrun_presentation.variables.clone()));
                 self.shell
                     .editor_panel
                     .set_child(build_variables_editor_content(
                         &self.variables.variable_rows,
+                        network_content,
                         self.language.clone(),
                         &self.appearance,
                         &self.popups,
@@ -420,6 +455,10 @@ impl SplitsEditorWindow {
                         &self.auto_splitter.catalog,
                         self.appearance.get(),
                     ));
+            }
+            SplitsEditorTab::Rules => {
+                let content = self.rules_content();
+                self.shell.editor_panel.set_child(content);
             }
         }
 
@@ -508,7 +547,10 @@ impl SplitsEditorWindow {
     }
 
     fn sync_active_tab_from_tabs(&mut self) -> bool {
-        let next_tab = SplitsEditorTab::from_index(self.shell.timing_tabs.selected());
+        let next_tab = SplitsEditorTab::from_index(
+            self.shell.timing_tabs.selected(),
+            self.speedrun_com.enabled(),
+        );
         let changed = self.shell.active_tab != next_tab;
         self.shell.active_tab = next_tab;
 
@@ -552,12 +594,30 @@ impl SplitsEditorWindow {
         }
 
         let metadata_state = self.editor_state();
+        let site_metadata_changed = self.metadata.game_name.with_field_mut(|game| {
+            self.metadata.category_name.with_field_mut(|category| {
+                let changed = game.input.text() != metadata_state.game
+                    || category.input.text() != metadata_state.category;
+                if changed && self.speedrun_com.enabled() {
+                    self.site_metadata_drafts.prepare(
+                        &mut self.editor,
+                        game.input.text(),
+                        category.input.text(),
+                        self.speedrun_com.info(),
+                    );
+                }
+                changed
+            })
+        });
         let metadata_changed = self.metadata.sync_editor_from_metadata_inputs(
             &mut self.editor,
             &metadata_state,
             self.language.get(),
         );
 
+        if site_metadata_changed {
+            self.refresh_speedrun_com();
+        }
         let game = self.metadata.game_name.text();
         let catalog_changed = self.auto_splitter_edit().sync_catalog_controls(game);
         let auto_splitter_selection_changed =
@@ -605,11 +665,18 @@ impl SplitsEditorWindow {
                         false,
                         false,
                         self.variables
-                            .sync_editor_from_variable_inputs(&mut self.editor, &state),
+                            .sync_editor_from_variable_inputs(&mut self.editor, &state)
+                            | self.speedrun_fields.apply(&mut self.editor),
                     )
                 }
-                SplitsEditorTab::AutoSplitter => (false, false, false, false),
+                SplitsEditorTab::AutoSplitter | SplitsEditorTab::Rules => {
+                    (false, false, false, false)
+                }
             };
+
+        if site_metadata_changed {
+            self.refresh_speedrun_content();
+        }
 
         if selection_changed || segment_changed {
             let state = self.editor_state();

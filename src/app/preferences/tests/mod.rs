@@ -15,7 +15,7 @@ use crate::{
     },
 };
 use livesplit_core::Layout;
-use livesplit_gui::{Application, PopupCommandQueue, WindowKey, skia_safe};
+use livesplit_gui::{Application, PopupCommandQueue, RichClipboard, WindowKey, skia_safe};
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -41,6 +41,7 @@ fn application(config: Config) -> LiveSplitOne {
     LiveSplitOne {
         menu_bar: Default::default(),
         background: None,
+        speedrun_com: crate::speedrun_com::Service::default(),
         config: shared_config,
         ui_state,
         shared_layout,
@@ -563,6 +564,7 @@ fn open_editor(app: &mut LiveSplitOne, run: livesplit_core::Run) {
         app.config.clone(),
         PreparationGate::new(),
         SplitsEditorWindowUiInputs {
+            clipboard: RichClipboard::default(),
             popups: PopupCommandQueue::new().producer(),
             language: app.ui_state.language.reader(),
             appearance: app.ui_state.appearance.reader(),

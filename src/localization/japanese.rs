@@ -5,6 +5,38 @@ use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Rules => "ルール",
+        Label::RulesTimedWithoutLoads => "このゲームのランはロード時間を除いて計測されます。",
+        Label::RulesTimedWithGameTime => "このゲームのランはゲーム時間で計測されます。",
+        Label::RulesRequireVideo => "このゲームのランには証明動画が必要です。",
+        Label::RulesTimedWithoutLoadsVideo => {
+            "このゲームのランはロード時間を除いて計測され、証明動画が必要です。"
+        }
+        Label::RulesTimedWithGameTimeVideo => {
+            "このゲームのランはゲーム時間で計測され、証明動画が必要です。"
+        }
+        Label::LoadingSpeedrunCatalogue => "Speedrun.com のゲームを読み込み中…",
+        Label::LoadingSpeedrunGame => "Speedrun.com のゲーム情報を読み込み中…",
+        Label::SpeedrunComLoadError => "Speedrun.com のデータを読み込めませんでした。",
+        Label::RetrySpeedrunCom => "再試行",
+        Label::ChooseSpeedrunGame => "ルールを表示するゲームを選択してください。",
+        Label::SpeedrunGameNotFound => "このゲームは Speedrun.com で見つかりませんでした。",
+        Label::NoSpeedrunRules => "このカテゴリーのルールはありません。",
+        Label::LoadingRuleImages => "ルールの画像を読み込み中…",
+        Label::RuleImagesError => "ルールの一部の画像を読み込めませんでした。",
+        Label::OpenRulesLinkError => "リンクを開けませんでした。",
+        Label::SpeedrunComIntegration => "Speedrun.com 連携",
+        Label::Region => "地域",
+        Label::RegionDescription => "プレイしているゲームの地域。",
+        Label::Platform => "プラットフォーム",
+        Label::PlatformDescription => "ゲームをプレイするプラットフォーム。",
+        Label::UsesEmulator => "エミュレーター使用",
+        Label::UsesEmulatorDescription => "エミュレーターを使用しているかどうか。",
+        Label::SpeedrunComVariableTooltip => "speedrun.com のゲーム固有の変数。",
+        Label::SpeedrunComIntegrationDescription => {
+            "speedrun.com からゲーム名、カテゴリー、変数、プラットフォーム、地域、ルールを取得します。"
+        }
+
         Label::MenuFile => "ファイル",
         Label::MenuCloseWindow => "ウインドウを閉じる",
         Label::MenuEdit => "編集",

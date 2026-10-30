@@ -5,6 +5,38 @@ use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Rules => "Rules",
+        Label::RulesTimedWithoutLoads => "Runs of this game are timed without the loading times.",
+        Label::RulesTimedWithGameTime => "Runs of this game are timed with Game Time.",
+        Label::RulesRequireVideo => "Runs of this game require video proof.",
+        Label::RulesTimedWithoutLoadsVideo => {
+            "Runs of this game are timed without the loading times and require video proof."
+        }
+        Label::RulesTimedWithGameTimeVideo => {
+            "Runs of this game are timed with Game Time and require video proof."
+        }
+        Label::LoadingSpeedrunCatalogue => "Loading Speedrun.com games…",
+        Label::LoadingSpeedrunGame => "Loading Speedrun.com game details…",
+        Label::SpeedrunComLoadError => "Could not load Speedrun.com data.",
+        Label::RetrySpeedrunCom => "Retry",
+        Label::ChooseSpeedrunGame => "Choose a game to view its rules.",
+        Label::SpeedrunGameNotFound => "This game was not found on Speedrun.com.",
+        Label::NoSpeedrunRules => "No rules are available for this category.",
+        Label::LoadingRuleImages => "Loading rule images…",
+        Label::RuleImagesError => "Some rule images could not be loaded.",
+        Label::OpenRulesLinkError => "Could not open the link.",
+        Label::SpeedrunComIntegration => "Speedrun.com Integration",
+        Label::Region => "Region",
+        Label::RegionDescription => "The region of the game that is being played.",
+        Label::Platform => "Platform",
+        Label::PlatformDescription => "The platform that the game is being played on.",
+        Label::UsesEmulator => "Uses Emulator",
+        Label::UsesEmulatorDescription => "Whether an emulator is being used to play the game.",
+        Label::SpeedrunComVariableTooltip => "A variable on speedrun.com specific to the game.",
+        Label::SpeedrunComIntegrationDescription => {
+            "Queries game names, categories, variables, platforms, regions, and rules from speedrun.com."
+        }
+
         Label::MenuFile => "File",
         Label::MenuCloseWindow => "Close Window",
         Label::MenuEdit => "Edit",

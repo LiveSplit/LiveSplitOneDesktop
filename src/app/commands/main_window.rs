@@ -54,19 +54,23 @@ impl LiveSplitOne {
                     )
                 })
                 .expect("main window should provide the current run");
-            self.splits_editor = Some(SplitsEditorWindow::new(
-                run,
-                auto_splitter_path,
-                auto_splitting_runtime,
-                timer,
-                self.config.clone(),
-                preparation,
-                SplitsEditorWindowUiInputs {
-                    language: self.ui_state.language.reader(),
-                    appearance: self.ui_state.appearance.reader(),
-                    popups: self.popups.clone(),
-                },
-            ));
+            self.splits_editor = Some(
+                SplitsEditorWindow::new(
+                    run,
+                    auto_splitter_path,
+                    auto_splitting_runtime,
+                    timer,
+                    self.config.clone(),
+                    preparation,
+                    SplitsEditorWindowUiInputs {
+                        language: self.ui_state.language.reader(),
+                        appearance: self.ui_state.appearance.reader(),
+                        popups: self.popups.clone(),
+                        clipboard: self.ui_state.rich_clipboard.clone(),
+                    },
+                )
+                .with_speedrun_com_service(self.speedrun_com.clone()),
+            );
 
             if let (Some(editor), Some(executor), Some(main)) = (
                 &mut self.splits_editor,
@@ -136,7 +140,8 @@ impl LiveSplitOne {
                 )
                 .with_hotkey_permission_help(permission_help)
                 .with_startup_hardware_acceleration(self.ui_state.startup_hardware_acceleration)
-                .with_the_run_settings(self.config.read(Config::the_run_settings)),
+                .with_the_run_settings(self.config.read(Config::the_run_settings))
+                .with_speedrun_com(self.config.read(Config::speedrun_com_enabled)),
             );
             self.sync_main_window_dialog_state();
         }

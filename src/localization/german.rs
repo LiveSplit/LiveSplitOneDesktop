@@ -5,6 +5,38 @@ use crate::localization::Label;
 
 pub fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Rules => "Regeln",
+        Label::RulesTimedWithoutLoads => "Runs dieses Spiels werden ohne Ladezeiten getimt.",
+        Label::RulesTimedWithGameTime => "Runs dieses Spiels werden mit Spielzeit getimt.",
+        Label::RulesRequireVideo => "Runs dieses Spiels erfordern einen Videobeweis.",
+        Label::RulesTimedWithoutLoadsVideo => {
+            "Runs dieses Spiels werden ohne Ladezeiten getimt und erfordern einen Videobeweis."
+        }
+        Label::RulesTimedWithGameTimeVideo => {
+            "Runs dieses Spiels werden mit Spielzeit getimt und erfordern einen Videobeweis."
+        }
+        Label::LoadingSpeedrunCatalogue => "Spiele von Speedrun.com werden geladen…",
+        Label::LoadingSpeedrunGame => "Spieldetails von Speedrun.com werden geladen…",
+        Label::SpeedrunComLoadError => "Daten von Speedrun.com konnten nicht geladen werden.",
+        Label::RetrySpeedrunCom => "Erneut versuchen",
+        Label::ChooseSpeedrunGame => "Wähle ein Spiel aus, um seine Regeln anzuzeigen.",
+        Label::SpeedrunGameNotFound => "Dieses Spiel wurde auf Speedrun.com nicht gefunden.",
+        Label::NoSpeedrunRules => "Für diese Kategorie sind keine Regeln verfügbar.",
+        Label::LoadingRuleImages => "Bilder der Regeln werden geladen…",
+        Label::RuleImagesError => "Einige Bilder der Regeln konnten nicht geladen werden.",
+        Label::OpenRulesLinkError => "Der Link konnte nicht geöffnet werden.",
+        Label::SpeedrunComIntegration => "Speedrun.com‑Integration",
+        Label::Region => "Region",
+        Label::RegionDescription => "Die Region des gespielten Spiels.",
+        Label::Platform => "Plattform",
+        Label::PlatformDescription => "Die Plattform, auf der das Spiel gespielt wird.",
+        Label::UsesEmulator => "Emulator verwenden",
+        Label::UsesEmulatorDescription => "Ob ein Emulator zum Spielen verwendet wird.",
+        Label::SpeedrunComVariableTooltip => "Eine speedrun.com‑Variable, die zum Spiel gehört.",
+        Label::SpeedrunComIntegrationDescription => {
+            "Ruft Spielnamen, Kategorien, Variablen, Plattformen, Regionen und Regeln von speedrun.com ab."
+        }
+
         Label::MenuFile => "Ablage",
         Label::MenuCloseWindow => "Fenster schließen",
         Label::MenuEdit => "Bearbeiten",

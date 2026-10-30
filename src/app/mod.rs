@@ -22,7 +22,8 @@ use crate::{
 };
 use livesplit_core::{HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
 use livesplit_gui::{
-    GuiResult, PendingQuit, PopupCommandQueue, WindowKey, diagnostics, run_application,
+    GuiResult, PendingQuit, PopupCommandQueue, RichClipboard, WindowKey, diagnostics,
+    run_application,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion},
     winit::window::Theme,
@@ -75,6 +76,8 @@ pub fn run() -> GuiResult<()> {
 // been persisted. Native window definitions read this state directly; language
 // and paint appearance are published before the window refresh callbacks.
 struct AppUiState {
+    // Keep clipboard ownership alive across editor replacement on X11/Wayland.
+    rich_clipboard: RichClipboard,
     selected_language: Option<Lang>,
     // Derived live view; only this preference owner can publish. Window readers
     // never write preferences or keep the application alive through a cycle.
@@ -108,6 +111,7 @@ struct AppBootstrap {
 struct LiveSplitOne {
     menu_bar: menu_bar::Cache,
     background: Option<livesplit_gui::BackgroundExecutor>,
+    speedrun_com: crate::speedrun_com::Service,
     config: SharedConfig,
     ui_state: AppUiState,
     shared_layout: SharedLayout,
@@ -171,6 +175,7 @@ impl LiveSplitOne {
 
         let mut app = Self {
             background: None,
+            speedrun_com: crate::speedrun_com::Service::default(),
             menu_bar: menu_bar::Cache::default(),
             config: bootstrap.config.clone(),
             ui_state: bootstrap.ui_state,

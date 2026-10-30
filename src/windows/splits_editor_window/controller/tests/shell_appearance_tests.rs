@@ -266,6 +266,7 @@ fn shell_uses_captured_body_footer_and_button_styles_without_changing_geometry_o
             SlotHandle::new(Column::new()),
             SlotHandle::new(Column::new()),
             SegmentedControlHandle::new([resolve(Label::RealTime, language.get())], 0),
+            SlotHandle::new(Column::new()),
             confirm_enabled.clone(),
             &language.reader(),
             appearance,

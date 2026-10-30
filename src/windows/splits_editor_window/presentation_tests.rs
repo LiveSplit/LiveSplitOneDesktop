@@ -164,6 +164,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
     for &lang in SUPPORTED_LANGUAGES {
         let mut empty = build_variables_editor_content(
             &[],
+            None,
             LiveLanguage::new(lang).reader(),
             &LiveAppearance::new(Appearance::Dark).reader(),
             &PopupCommandQueue::new().producer(),
@@ -177,6 +178,7 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
         );
         let mut content = build_variables_editor_content(
             &rows,
+            None,
             LiveLanguage::new(lang).reader(),
             &LiveAppearance::new(Appearance::Dark).reader(),
             &PopupCommandQueue::new().producer(),

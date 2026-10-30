@@ -140,6 +140,7 @@ fn general_panel_captures_owner_styles_and_retains_selections_and_restart_hint()
                 theme: theme.clone(),
                 always_on_top: always_on_top.clone(),
                 save_on_reset: save_on_reset.clone(),
+                speedrun_com: ToggleHandle::new(true),
                 hardware_acceleration: hardware.clone(),
                 startup_hardware_acceleration: true,
             },

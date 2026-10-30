@@ -44,6 +44,7 @@ impl LiveSplitOne {
                 always_on_top,
                 save_on_reset,
                 hardware_acceleration,
+                speedrun_com,
                 the_run,
             } => {
                 let result = self
@@ -63,6 +64,7 @@ impl LiveSplitOne {
                                     always_on_top,
                                     save_on_reset,
                                     hardware_acceleration,
+                                    speedrun_com,
                                     the_run,
                                 },
                                 resolved_lang,
@@ -73,6 +75,9 @@ impl LiveSplitOne {
                             main_window.apply_the_run_settings();
                         }
 
+                        if let Some(editor) = &mut self.splits_editor {
+                            editor.configure_speedrun_com(speedrun_com);
+                        }
                         self.apply_ui_preferences(lang, theme);
                         self.finish_settings_save(saved.map_err(|error| error.to_string()));
                     }

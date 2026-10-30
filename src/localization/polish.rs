@@ -5,6 +5,38 @@ use crate::localization::Label;
 
 pub const fn resolve(label: Label) -> &'static str {
     match label {
+        Label::Rules => "Zasady",
+        Label::RulesTimedWithoutLoads => "Biegi tej gry są mierzone bez czasów ładowania.",
+        Label::RulesTimedWithGameTime => "Biegi tej gry są mierzone z Czasem gry.",
+        Label::RulesRequireVideo => "Biegi tej gry wymagają wideo jako dowodu.",
+        Label::RulesTimedWithoutLoadsVideo => {
+            "Biegi tej gry są mierzone bez czasów ładowania i wymagają wideo jako dowodu."
+        }
+        Label::RulesTimedWithGameTimeVideo => {
+            "Biegi tej gry są mierzone z Czasem gry i wymagają wideo jako dowodu."
+        }
+        Label::LoadingSpeedrunCatalogue => "Wczytywanie gier ze Speedrun.com…",
+        Label::LoadingSpeedrunGame => "Wczytywanie szczegółów gry ze Speedrun.com…",
+        Label::SpeedrunComLoadError => "Nie udało się wczytać danych ze Speedrun.com.",
+        Label::RetrySpeedrunCom => "Spróbuj ponownie",
+        Label::ChooseSpeedrunGame => "Wybierz grę, aby zobaczyć jej zasady.",
+        Label::SpeedrunGameNotFound => "Nie znaleziono tej gry na Speedrun.com.",
+        Label::NoSpeedrunRules => "Brak zasad dla tej kategorii.",
+        Label::LoadingRuleImages => "Wczytywanie obrazów w zasadach…",
+        Label::RuleImagesError => "Nie udało się wczytać niektórych obrazów w zasadach.",
+        Label::OpenRulesLinkError => "Nie udało się otworzyć odnośnika.",
+        Label::SpeedrunComIntegration => "Integracja ze speedrun.com",
+        Label::Region => "Region",
+        Label::RegionDescription => "Region gry, która jest rozgrywana.",
+        Label::Platform => "Platforma",
+        Label::PlatformDescription => "Platforma, na której grana jest gra.",
+        Label::UsesEmulator => "Używa emulatora",
+        Label::UsesEmulatorDescription => "Czy do grania używany jest emulator.",
+        Label::SpeedrunComVariableTooltip => "Zmienna speedrun.com specyficzna dla gry.",
+        Label::SpeedrunComIntegrationDescription => {
+            "Pobiera nazwy gier, kategorie, zmienne, platformy, regiony i zasady ze speedrun.com."
+        }
+
         Label::MenuFile => "Plik",
         Label::MenuCloseWindow => "Zamknij okno",
         Label::MenuEdit => "Edycja",

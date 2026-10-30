@@ -29,7 +29,7 @@ use livesplit_gui::{
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        ActionButton, Align, Card, Column, Flexible, Insets, Padding, Row, Table, TextBlock,
+        ActionButton, Align, Card, Column, Flexible, Insets, Padding, Row, Slot, Table, TextBlock,
         TextBlockStyle, TextInput, TextInputChrome, TextInputHandle, Tooltip, VerticalAlign,
     },
 };
@@ -87,6 +87,7 @@ fn variable_remove_button(
 
 pub fn build_variables_editor_content(
     variable_rows: &[VariableRowInputHandles],
+    metadata_content: Option<Slot<SplitsEditorAction>>,
     language: LanguageHandle,
     appearance: &AppearanceHandle,
     popups: &livesplit_gui::PopupCommandProducer,
@@ -95,7 +96,12 @@ pub fn build_variables_editor_content(
     // The view is a snapshot; only its remove controls keep the live reader.
     // Shared value-input handles deliberately keep the chrome they were created with.
     let captured = appearance.get();
-    let mut content = Column::new().spacing(12.0);
+    // The retained site slot supplies its own trailing gap only while populated.
+    // An empty slot must not reserve spacing above the custom-variable controls.
+    let mut content = Column::new();
+    if let Some(metadata) = metadata_content {
+        content = content.push(metadata);
+    }
 
     if variable_rows.is_empty() {
         content = content.push(build_no_variables_placeholder(lang, captured));

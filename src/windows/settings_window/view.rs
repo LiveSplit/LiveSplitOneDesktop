@@ -98,6 +98,7 @@ pub struct GeneralPanelControls {
     pub theme: DropdownHandle,
     pub always_on_top: ToggleHandle,
     pub save_on_reset: ToggleHandle,
+    pub speedrun_com: ToggleHandle,
     pub hardware_acceleration: ToggleHandle,
     pub startup_hardware_acceleration: bool,
 }
@@ -113,6 +114,7 @@ pub fn build_general_panel(
         theme,
         always_on_top,
         save_on_reset,
+        speedrun_com,
         hardware_acceleration,
         startup_hardware_acceleration,
     } = controls;
@@ -179,6 +181,25 @@ pub fn build_general_panel(
             .horizontal(HorizontalAlign::Center)
             .vertical(VerticalAlign::Center),
         );
+
+    let panel = panel.push_row(
+        general_label_cell(
+            resolve(Label::SpeedrunComIntegration, lang),
+            resolve(Label::SpeedrunComIntegrationDescription, lang),
+            appearance,
+            popups,
+        ),
+        Align::new(
+            Toggle::<SettingsWindowAction>::new_with_style(
+                "",
+                speedrun_com,
+                appearance.toggle_style(),
+            )
+            .with_accessibility_label(resolve(Label::SpeedrunComIntegration, lang)),
+        )
+        .horizontal(HorizontalAlign::Center)
+        .vertical(VerticalAlign::Center),
+    );
 
     if capabilities::offers_hardware_acceleration_setting() {
         panel.push_row(
