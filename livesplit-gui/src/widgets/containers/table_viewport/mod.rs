@@ -8,7 +8,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
-    accesskit::{self, ActionRequest, NodeId},
+    accesskit::{ActionRequest, NodeId},
     drawing::draw_rect_stroke,
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
     widgets::{
@@ -314,25 +314,19 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             return Update::none();
         };
 
-        let mut update = match group {
-            0 => {
-                if request.action == accesskit::Action::Focus {
-                    self.body.clear_focus();
-                }
-
-                self.header.handle_accessibility_action(rest, request)
-            }
-            1 => {
-                if request.action == accesskit::Action::Focus {
-                    self.header.clear_focus();
-                }
-
-                self.body.handle_accessibility_action(rest, request)
-            }
+        let (target, sibling) = match group {
+            0 => (&mut self.header, &mut self.body),
+            1 => (&mut self.body, &mut self.header),
             _ => return Update::none(),
         };
+        let mut update = target.handle_accessibility_action(rest, request);
 
-        if request.action == accesskit::Action::Focus {
+        // Inline editor actions can acquire focus through Click rather than
+        // Focus. Reconcile the two regions after dispatch so the old editor's
+        // lease cannot survive and intercept keyboard or IME input. A button
+        // that remains unfocused must leave the current editing target intact.
+        if target.has_focus() {
+            update.needs_redraw |= sibling.clear_focus();
             self.request_scroll_to_focus();
             update.needs_redraw |= self.flush_pending_scroll_to_focus();
         }

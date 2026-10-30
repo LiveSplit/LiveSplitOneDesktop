@@ -67,6 +67,19 @@ fn header_and_body_traverse_as_distinct_focus_groups_with_unique_accessible_path
             data: None,
         };
 
+        if index == 1 {
+            // Activating an ordinary unfocused button does not acquire focus;
+            // the already focused header must remain the keyboard target.
+            panel.handle_accessibility_action(
+                paths.get(id).unwrap(),
+                &ActionRequest {
+                    action: Action::Click,
+                    ..request.clone()
+                },
+            );
+            assert!(panel.header.has_focus() && !panel.body.has_focus());
+        }
+
         panel.handle_accessibility_action(paths.get(id).unwrap(), &request);
         assert_eq!(panel.header.has_focus(), index == 0);
         assert_eq!(panel.body.has_focus(), index == 1);

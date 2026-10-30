@@ -12,7 +12,7 @@ use crate::{
     },
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
-        Column, Event, Row, TextInputActionLabels, Widget,
+        Column, Event, Row, TableViewport, TableViewportColors, TextInputActionLabels, Widget,
         text_input::{
             TextInput, TextInputChrome, TextInputHandle, secret_visibility::SecretVisibilityToggle,
         },
@@ -291,67 +291,108 @@ fn accessible_suggestion_action_transfers_keyboard_and_ime_focus_through_contain
         }
     }
 
-    let queue = PopupCommandQueue::new();
-    let first = TextInputHandle::new(Chrome, "first".into(), false);
-    let second = TextInputHandle::new(Suggestions, "second".into(), false);
-    first.with_field_mut(|field| field.input.set_caret(field.input.text().len(), false));
-    second.with_field_mut(|field| field.input.set_caret(field.input.text().len(), false));
-    let initial = TextInput::with_controller(
-        first.clone(),
-        &queue.producer(),
-        controller_without_clipboard(),
-    );
-    let target = TextInput::with_controller(
-        second.clone(),
-        &queue.producer(),
-        controller_without_clipboard(),
-    )
-    .with_action_tooltips(
-        TextInputActionLabels {
-            increment: "fixture.increment",
-            decrement: "fixture.decrement",
-            suggestions: ACTION_LABEL,
-        },
-        Appearance::Dark.tooltip_style(),
-    );
-    let mut root: Column<()> = Column::new()
-        .push(Row::new().push(initial))
-        .push(Row::new().push(target));
-    assert!(root.focus_first());
-    let previous_target = root.editing().unwrap().target;
+    // Table headers and bodies have their own routing boundary. Both must
+    // reconcile a subcontrol's resulting focus just like nested collections.
+    enum Container {
+        Nested,
+        TableHeader,
+        TableBody,
+    }
 
-    // Use the published action route from actual field geometry, rather than
-    // assuming that activating a subcontrol is an explicit Focus request.
-    let fonts = FontContext::new(FontMgr::new());
-    let bounds = Rect::from_wh(SURFACE_SIZE.0 as f32, SURFACE_SIZE.1 as f32);
-    let mut surface = surfaces::raster_n32_premul(SURFACE_SIZE).unwrap();
-    root.layout(&fonts, bounds).unwrap();
-    root.draw(surface.canvas(), &fonts, false).unwrap();
-    let mut builder = AccessibilityBuilder::new("fixture.window", bounds);
-    let mut nodes = Vec::new();
-    root.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
-    let (tree, paths) = builder.finish(nodes).into_parts();
-    let action_id = tree
-        .nodes
-        .iter()
-        .find(|(_, node)| node.role() == Role::Button && node.label() == Some(ACTION_LABEL))
-        .unwrap()
-        .0;
-    let update = root.handle_accessibility_action(
-        &paths[&action_id],
-        &ActionRequest {
-            action: Action::Click,
-            target_tree: TreeId::ROOT,
-            target_node: action_id,
-            data: None,
-        },
-    );
-    assert!(update.needs_redraw);
-    assert!(!previous_target.is_live());
-    assert!(!previous_target.matches(&root.editing().unwrap().target));
+    for container in [
+        Container::Nested,
+        Container::TableHeader,
+        Container::TableBody,
+    ] {
+        let queue = PopupCommandQueue::new();
+        let first = TextInputHandle::new(Chrome, "first".into(), false);
+        let second = TextInputHandle::new(Suggestions, "second".into(), false);
+        first.with_field_mut(|field| field.input.set_caret(field.input.text().len(), false));
+        second.with_field_mut(|field| field.input.set_caret(field.input.text().len(), false));
+        let initial = TextInput::with_controller(
+            first.clone(),
+            &queue.producer(),
+            controller_without_clipboard(),
+        );
+        let target = TextInput::with_controller(
+            second.clone(),
+            &queue.producer(),
+            controller_without_clipboard(),
+        )
+        .with_action_tooltips(
+            TextInputActionLabels {
+                increment: "fixture.increment",
+                decrement: "fixture.decrement",
+                suggestions: ACTION_LABEL,
+            },
+            Appearance::Dark.tooltip_style(),
+        );
+        let colors = || TableViewportColors {
+            fill: skia_safe::Color::TRANSPARENT,
+            border: skia_safe::Color::TRANSPARENT,
+        };
+        let mut root: Box<dyn Widget<()>> = match container {
+            Container::Nested => Box::new(
+                Column::new()
+                    .push(Row::new().push(initial))
+                    .push(Row::new().push(target)),
+            ),
+            Container::TableHeader => Box::new(TableViewport::new(
+                Appearance::Dark.panel_style(),
+                SURFACE_SIZE.0 as f32,
+                target,
+                initial,
+                colors,
+            )),
+            Container::TableBody => Box::new(TableViewport::new(
+                Appearance::Dark.panel_style(),
+                SURFACE_SIZE.0 as f32,
+                initial,
+                target,
+                colors,
+            )),
+        };
+        // Begin in the other editor even when the target is the fixed table header.
+        assert!(if matches!(container, Container::TableHeader) {
+            root.focus_last()
+        } else {
+            root.focus_first()
+        });
+        let previous_target = root.editing().unwrap().target;
 
-    root.handle_event(Event::KeyboardInput(&letter()));
-    root.handle_event(Event::Ime(Ime::Commit("한".into())));
-    assert_eq!(first.text(), "first");
-    assert_eq!(second.text(), "secondx한");
+        // Use the published action route from actual field geometry, rather than
+        // assuming that activating a subcontrol is an explicit Focus request.
+        let fonts = FontContext::new(FontMgr::new());
+        let bounds = Rect::from_wh(SURFACE_SIZE.0 as f32, SURFACE_SIZE.1 as f32);
+        let mut surface = surfaces::raster_n32_premul(SURFACE_SIZE).unwrap();
+        root.layout(&fonts, bounds).unwrap();
+        root.draw(surface.canvas(), &fonts, false).unwrap();
+        let mut builder = AccessibilityBuilder::new("fixture.window", bounds);
+        let mut nodes = Vec::new();
+        root.append_accessibility(&mut builder, &mut Vec::new(), &mut nodes);
+        let (tree, paths) = builder.finish(nodes).into_parts();
+        let action_id = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Button && node.label() == Some(ACTION_LABEL))
+            .unwrap()
+            .0;
+        let update = root.handle_accessibility_action(
+            &paths[&action_id],
+            &ActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: action_id,
+                data: None,
+            },
+        );
+        assert!(update.needs_redraw);
+        assert!(!previous_target.is_live());
+        assert!(!previous_target.matches(&root.editing().unwrap().target));
+
+        root.handle_event(Event::KeyboardInput(&letter()));
+        root.handle_event(Event::Ime(Ime::Commit("한".into())));
+        assert_eq!(first.text(), "first");
+        assert_eq!(second.text(), "secondx한");
+    }
 }
