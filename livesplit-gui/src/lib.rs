@@ -48,6 +48,8 @@ pub use skia_safe;
 pub use text_layout::FontContext;
 pub use winit;
 
-pub use platform::input::{DialogKeyAction, command_modifier_active, dialog_key_action};
+pub use platform::input::{
+    DialogKeyAction, command_modifier_active, context_menu_mouse_requested, dialog_key_action,
+};
 
 pub(crate) use platform::window::window_surface_screen_position;

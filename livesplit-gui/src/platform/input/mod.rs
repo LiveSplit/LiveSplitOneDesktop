@@ -4,7 +4,7 @@
 //! Backends retain per-window native interpretation state; widgets and the runner
 //! own editing and focus. No process-wide input state or native window is retained.
 
-use winit::event::WindowEvent;
+use winit::event::{ElementState, MouseButton, WindowEvent};
 
 /// Admit native events before popup handoff, shortcuts or text interpretation.
 /// Other window events retain their ordering and payload unchanged.
@@ -28,6 +28,19 @@ pub(crate) fn for_dispatch(event: WindowEvent) -> Option<WindowEvent> {
 
     Some(event)
 }
+
+/// The backend's secondary-click transition for opening a context menu. Logical
+/// secondary buttons include macOS Control-click, translated by its backend.
+pub fn context_menu_mouse_requested(state: ElementState, button: MouseButton) -> bool {
+    button == MouseButton::Right && state == CONTEXT_MENU_MOUSE_STATE
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+use linux::CONTEXT_MENU_MOUSE_STATE;
+#[cfg(target_os = "macos")]
+use macos::CONTEXT_MENU_MOUSE_STATE;
+#[cfg(target_os = "windows")]
+use windows::CONTEXT_MENU_MOUSE_STATE;
 
 #[cfg(any(not(target_os = "macos"), test))]
 mod control;

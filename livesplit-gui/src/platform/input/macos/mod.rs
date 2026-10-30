@@ -57,6 +57,11 @@ pub(crate) fn context_menu_shortcut(key: Key<&str>, modifiers: ModifiersState) -
     matches!(key, Key::Named(NamedKey::ContextMenu)) && modifiers.is_empty()
 }
 
+// AppKit opens secondary-click menus on press, including translated Control-click.
+// NSView presents its context menu from rightMouseDown:
+// https://developer.apple.com/documentation/appkit/nsview
+pub(crate) const CONTEXT_MENU_MOUSE_STATE: ElementState = ElementState::Pressed;
+
 pub(crate) fn context_menu_requested(event: &KeyEvent, modifiers: ModifiersState) -> bool {
     event.state == ElementState::Pressed
         && !event.repeat

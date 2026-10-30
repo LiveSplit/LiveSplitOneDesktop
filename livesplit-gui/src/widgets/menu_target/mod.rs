@@ -11,6 +11,7 @@ use crate::{
     AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_round_rect_stroke,
+    platform::input,
     widgets::{self, ButtonStyle, Event, PopupMenuHandle, containers::geometry},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
@@ -124,26 +125,19 @@ impl MenuTarget {
         match event {
             Event::Focused(false) | Event::WindowFocused(false) => changed = self.clear_focus(),
             Event::MouseInput {
-                state: ElementState::Pressed,
+                state,
                 button,
                 position,
                 window,
                 ..
             } if matches!(button, MouseButton::Left | MouseButton::Right) => {
-                let hit =
-                    position.is_some_and(|point| geometry::rect_contains(self.rect, point, 0.0));
-                changed = self.focused != hit || self.focus_visible;
-                self.focused = hit;
-                self.focus_visible = false;
-                self.pending_open = None;
-
-                if hit && (*button == MouseButton::Right || self.primary_opens) {
-                    activation = position.map(|position| MenuInvocation {
-                        window: *window,
-                        position,
-                        keyboard: false,
-                    });
-                }
+                let (redraw, opening_position) = self.pointer_input(*state, *button, *position);
+                changed = redraw;
+                activation = opening_position.map(|position| MenuInvocation {
+                    window: *window,
+                    position,
+                    keyboard: false,
+                });
             }
             Event::ContextMenu { window } if self.focused => {
                 // A direct request supersedes an Enter/accessibility request
@@ -182,6 +176,38 @@ impl MenuTarget {
             _ => {}
         }
         (changed, activation)
+    }
+
+    /// Resolve pointer focus separately from the backend's menu-opening edge.
+    /// A release can finish a drag begun in a sibling field; changing focus here
+    /// would leave both controls focused and steal that field's next keystroke.
+    fn pointer_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+        position: Option<Point>,
+    ) -> (bool, Option<Point>) {
+        let hit = position.is_some_and(|point| geometry::rect_contains(self.rect, point, 0.0));
+        let mut changed = false;
+
+        if state == ElementState::Pressed {
+            changed = self.focused != hit || self.focus_visible;
+            self.focused = hit;
+            self.focus_visible = false;
+            self.pending_open = None;
+        }
+
+        let opens = hit
+            && (input::context_menu_mouse_requested(state, button)
+                || (self.primary_opens
+                    && button == MouseButton::Left
+                    && state == ElementState::Pressed));
+
+        if opens {
+            self.pending_open = None;
+        }
+
+        (changed, position.filter(|_| opens))
     }
 
     pub fn append_accessibility(

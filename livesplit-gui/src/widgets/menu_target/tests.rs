@@ -6,6 +6,56 @@ use accesskit::TreeId;
 use skia_safe::{Color, surfaces};
 
 #[test]
+fn releasing_a_sibling_drag_over_a_menu_target_does_not_move_focus() {
+    let mut target = MenuTarget::new("fixture.icon", Appearance::Dark.button_style());
+    let rect = Rect::from_xywh(4.0, 6.0, 160.0, 160.0);
+    target.set_bounds(rect);
+
+    target.pointer_input(ElementState::Pressed, MouseButton::Left, None);
+    assert_eq!(
+        target.pointer_input(
+            ElementState::Released,
+            MouseButton::Left,
+            Some(rect.center())
+        ),
+        (false, None)
+    );
+    assert!(!target.has_focus());
+
+    target.pointer_input(
+        ElementState::Pressed,
+        MouseButton::Left,
+        Some(rect.center()),
+    );
+    assert!(target.has_focus());
+    assert_eq!(
+        target.pointer_input(ElementState::Released, MouseButton::Left, None),
+        (false, None)
+    );
+    assert!(target.has_focus());
+}
+
+#[test]
+fn secondary_click_opens_once_without_changing_focus_on_release() {
+    let mut target = MenuTarget::new("fixture.icon", Appearance::Dark.button_style());
+    let rect = Rect::from_xywh(4.0, 6.0, 160.0, 160.0);
+    target.set_bounds(rect);
+    let mut openings = 0;
+
+    for state in [ElementState::Pressed, ElementState::Released] {
+        let (_, position) = target.pointer_input(state, MouseButton::Right, Some(rect.center()));
+        assert_eq!(
+            position.is_some(),
+            input::context_menu_mouse_requested(state, MouseButton::Right)
+        );
+        openings += usize::from(position.is_some());
+        assert!(target.has_focus());
+    }
+
+    assert_eq!(openings, 1);
+}
+
+#[test]
 fn custom_menu_target_keeps_bounds_and_exposes_named_focus_and_menu_actions() {
     let rect = Rect::from_xywh(4.0, 6.0, 160.0, 160.0);
     let mut target = MenuTarget::new("fixture.icon", Appearance::Dark.button_style());

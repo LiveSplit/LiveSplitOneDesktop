@@ -6,6 +6,7 @@
 
 use crate::{
     ClickSettings, PopupValue,
+    platform::input,
     text_input::{EditCommand, Movement},
     widgets::{
         Event, ScrollRequest, Update,
@@ -205,7 +206,7 @@ impl<T: TextInputChrome> TextInput<T> {
             self.controller.set_pointer_position(position);
         }
 
-        if button == MouseButton::Right && state == ElementState::Pressed {
+        if input::context_menu_mouse_requested(state, button) {
             if !self
                 .layouts
                 .iter()

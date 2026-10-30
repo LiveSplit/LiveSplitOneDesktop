@@ -18,7 +18,7 @@ use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
     WindowDefinition,
     accesskit::ActionRequest,
-    diagnostics,
+    context_menu_mouse_requested, diagnostics,
     skia_safe::{Canvas, Rect},
     widgets::{Event, RenderState, Update},
     winit::{
@@ -231,12 +231,14 @@ impl WindowWidget for MainWindow {
             }
 
             Event::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Right,
+                state,
+                button,
                 window,
                 position,
                 ..
-            } => Update::redraw_if(self.open_context_menu(window, position)),
+            } if context_menu_mouse_requested(state, button) => {
+                Update::redraw_if(self.open_context_menu(window, position))
+            }
             Event::MouseWheel { delta, phase } => {
                 let steps = self.split_scroll.steps(delta, phase);
 

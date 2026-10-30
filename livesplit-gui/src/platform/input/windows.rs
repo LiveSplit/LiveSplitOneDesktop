@@ -1,4 +1,4 @@
-//! Windows context-menu key transitions, independent of widgets and native focus.
+//! Windows context-menu transitions, independent of widgets and native focus.
 //! Callers supply current window modifiers; owner selection and popup placement
 //! belong to the runner and focused content. No OS query or state is retained.
 
@@ -7,6 +7,11 @@ use winit::{
     event::{ElementState, KeyEvent},
     keyboard::{Key, ModifiersState, NamedKey},
 };
+
+// Windows opens secondary-click menus after button release, as native controls do.
+// DefWindowProc generates WM_CONTEXTMENU from WM_RBUTTONUP:
+// https://learn.microsoft.com/windows/win32/menurc/wm-contextmenu
+pub(crate) const CONTEXT_MENU_MOUSE_STATE: ElementState = ElementState::Released;
 
 pub(crate) fn context_menu_requested(event: &KeyEvent, modifiers: ModifiersState) -> bool {
     // DefWindowProc generates the Menu-key request after press/release, whereas

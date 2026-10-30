@@ -12,7 +12,7 @@ use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, PopupValue,
     color_model::{ColorValue, PREDEFINED_COLORS},
     diagnostics,
-    platform::popup::PopupHandle,
+    platform::{input, popup::PopupHandle},
     popup_runtime::{
         PopupClose, PopupCommandProducer, PopupSourceId, PopupUpdate, PopupWindow,
         content::{PopupContent, PopupPaintInputs},
@@ -390,7 +390,7 @@ impl ColorPickerPopup {
         let width = self.request.logical_width as f32;
         let height = self.popup_height() as f32;
 
-        if button == MouseButton::Right && state == ElementState::Pressed {
+        if input::context_menu_mouse_requested(state, button) {
             let menu_state = self.inputs.prepare_context_menu(self.cursor_position);
             let Some(menu_state) = menu_state else {
                 return PopupUpdate::none();
