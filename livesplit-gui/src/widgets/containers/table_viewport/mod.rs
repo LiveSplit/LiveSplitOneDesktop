@@ -8,7 +8,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
-    accesskit::{ActionRequest, NodeId},
+    accesskit::{Action, ActionRequest, NodeId},
     drawing::draw_rect_stroke,
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
     widgets::{
@@ -314,11 +314,18 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             return Update::none();
         };
 
+        // Region focus alone cannot tell whether this action moved focus. A
+        // model edit or stale route must not reveal an old focused cell that
+        // the user has deliberately scrolled away from. Copy only geometry;
+        // these action-time queries create no editing lease or frame storage.
+        let previous_focus = self.focused_rect();
         let (target, sibling) = match group {
             0 => (&mut self.header, &mut self.body),
             1 => (&mut self.body, &mut self.header),
             _ => return Update::none(),
         };
+
+        let target_had_focus = target.has_focus();
         let mut update = target.handle_accessibility_action(rest, request);
 
         // Inline editor actions can acquire focus through Click rather than
@@ -331,8 +338,14 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             if sibling.has_focus() {
                 update.needs_redraw |= sibling.clear_focus();
             }
-            self.request_scroll_to_focus();
-            update.needs_redraw |= self.flush_pending_scroll_to_focus();
+
+            if request.action == Action::Focus
+                || !target_had_focus
+                || target.focused_rect() != previous_focus
+            {
+                self.request_scroll_to_focus();
+                update.needs_redraw |= self.flush_pending_scroll_to_focus();
+            }
         }
 
         update

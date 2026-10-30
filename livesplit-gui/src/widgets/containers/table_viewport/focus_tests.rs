@@ -1,5 +1,6 @@
 //! Windowless header/body focus traversal and accessibility identity.
-//! Real buttons supply focus behavior; native menu opening is tested separately.
+//! Real buttons supply header focus. Deterministic body cells isolate scroll
+//! policy; real editor action/IME behavior is covered by the text-input tests.
 
 use crate::{
     theme::Appearance,
@@ -7,6 +8,10 @@ use crate::{
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 use skia_safe::FontMgr;
+use winit::{
+    dpi::PhysicalPosition,
+    event::{MouseScrollDelta, TouchPhase},
+};
 
 #[derive(Clone)]
 struct Target(&'static str);
@@ -84,4 +89,185 @@ fn header_and_body_traverse_as_distinct_focus_groups_with_unique_accessible_path
         assert_eq!(panel.header.has_focus(), index == 0);
         assert_eq!(panel.body.has_focus(), index == 1);
     }
+}
+
+// Logical points: three tall cells overflow the viewport. At this wheel offset
+// the old cell is hidden and its next sibling is only partly visible.
+const CELL_HEIGHT: f32 = 80.0;
+const CELL_COUNT: usize = 3;
+const SCROLLED_VIEWPORT_SIZE: (f32, f32) = (320.0, 160.0);
+const WHEEL_DISTANCE: f64 = CELL_HEIGHT as f64 * 1.5;
+
+struct Cells {
+    focused: Option<usize>,
+    rect: Rect,
+}
+
+impl Widget<Target> for Cells {
+    fn handle_event(&mut self, _: Event<'_>) -> Update<Target> {
+        Update::none()
+    }
+
+    fn measure(&mut self, _: &FontContext, width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
+            width,
+            height: CELL_HEIGHT * CELL_COUNT as f32,
+        })
+    }
+
+    fn layout(&mut self, _: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.rect = rect;
+        Ok(())
+    }
+
+    fn has_focus(&self) -> bool {
+        self.focused.is_some()
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.focused.take().is_some()
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.focused.map(|index| {
+            Rect::from_xywh(
+                self.rect.left,
+                self.rect.top + index as f32 * CELL_HEIGHT,
+                self.rect.width(),
+                CELL_HEIGHT,
+            )
+        })
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<Target> {
+        let [index] = path else { return Update::none() };
+        if *index >= CELL_COUNT {
+            return Update::none();
+        }
+        match request.action {
+            Action::Focus | Action::Click => {
+                let changed = self.focused != Some(*index);
+                self.focused = Some(*index);
+                Update::redraw_if(changed)
+            }
+            // The message represents an accepted model edit, which leaves the
+            // focused cell unchanged. Parsing its payload is not scroll policy.
+            Action::SetValue | Action::SetTextSelection => Update {
+                needs_redraw: true,
+                message: Some(Target("fixture.updated")),
+                scroll_request: None,
+            },
+            _ => Update::none(),
+        }
+    }
+}
+
+#[track_caller]
+fn scrolled_cells() -> TableViewport<Target, impl Fn() -> TableViewportColors> {
+    let appearance = Appearance::Dark;
+    let mut panel = TableViewport::new(
+        appearance.panel_style(),
+        SCROLLED_VIEWPORT_SIZE.0,
+        Button::with_style(Target("fixture.header"), appearance.button_style()),
+        Cells {
+            focused: Some(0),
+            rect: Rect::new_empty(),
+        },
+        || TableViewportColors {
+            fill: Color::TRANSPARENT,
+            border: Color::TRANSPARENT,
+        },
+    );
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(SCROLLED_VIEWPORT_SIZE.0, SCROLLED_VIEWPORT_SIZE.1);
+    panel.layout(&fonts, bounds).unwrap();
+    panel.handle_event(Event::PointerPosition {
+        position: panel.content_rect.center(),
+    });
+    let delta = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -WHEEL_DISTANCE));
+    panel.handle_event(Event::MouseWheel {
+        delta: &delta,
+        phase: TouchPhase::Moved,
+    });
+    panel.layout(&fonts, bounds).unwrap();
+    assert!(panel.scroll_offset_y > CELL_HEIGHT);
+    assert!(panel.body.focused_rect().unwrap().bottom < panel.content_rect.top);
+    panel
+}
+
+#[test]
+fn non_focusing_accessibility_actions_and_stale_paths_preserve_table_scroll() {
+    let cases: [(Action, &[usize]); 3] = [
+        (Action::SetValue, &[1, 1]),
+        (Action::SetTextSelection, &[1, 1]),
+        (Action::Click, &[1, CELL_COUNT]),
+    ];
+    for (action, path) in cases {
+        let mut panel = scrolled_cells();
+        let previous_offset = panel.scroll_offset_y;
+        let previous_focus = panel.body.focused_rect();
+        let update = panel.handle_accessibility_action(
+            path,
+            &ActionRequest {
+                action,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(0),
+                data: None,
+            },
+        );
+        assert_eq!(update.message.is_some(), action != Action::Click);
+        assert_eq!(panel.scroll_offset_y, previous_offset);
+        assert_eq!(panel.body.focused_rect(), previous_focus);
+    }
+}
+
+#[test]
+fn accessibility_focus_changes_within_the_body_reveal_the_new_cell() {
+    for action in [Action::Click, Action::Focus] {
+        let mut panel = scrolled_cells();
+        let previous_offset = panel.scroll_offset_y;
+        let previous_focus = panel.body.focused_rect();
+        let update = panel.handle_accessibility_action(
+            &[1, 1],
+            &ActionRequest {
+                action,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(0),
+                data: None,
+            },
+        );
+        assert!(update.needs_redraw);
+        assert!(panel.scroll_offset_y < previous_offset);
+        assert_ne!(panel.body.focused_rect(), previous_focus);
+        panel
+            .layout(
+                &FontContext::new(FontMgr::new()),
+                Rect::from_wh(SCROLLED_VIEWPORT_SIZE.0, SCROLLED_VIEWPORT_SIZE.1),
+            )
+            .unwrap();
+        let focused = panel.body.focused_rect().unwrap();
+        assert!(focused.top >= panel.content_rect.top);
+        assert!(focused.bottom <= panel.content_rect.bottom);
+    }
+
+    // Explicitly focusing the already-focused cell still asks to reveal it.
+    let mut panel = scrolled_cells();
+    assert!(
+        panel
+            .handle_accessibility_action(
+                &[1, 0],
+                &ActionRequest {
+                    action: Action::Focus,
+                    target_tree: TreeId::ROOT,
+                    target_node: NodeId(0),
+                    data: None,
+                }
+            )
+            .needs_redraw
+    );
+    assert_eq!(panel.scroll_offset_y, 0.0);
 }
