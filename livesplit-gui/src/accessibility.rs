@@ -1,4 +1,10 @@
-use accesskit::{Node, NodeId, Rect as AccessKitRect, Role, TreeId, TreeInfo, TreeUpdate};
+//! Logical widget accessibility trees and their native publication geometry.
+//!
+//! Widgets supply logical bounds and stable action paths; native adapters own
+//! screen coordinates and actions. Publish through the window's current scale
+//! exactly once, after layout, rather than changing individual widget geometry.
+
+use accesskit::{Affine, Node, NodeId, Rect as AccessKitRect, Role, TreeId, TreeInfo, TreeUpdate};
 use skia_safe::Rect;
 use std::collections::HashMap;
 
@@ -14,6 +20,30 @@ pub struct AccessibilityTreeState {
 impl AccessibilityTreeState {
     pub fn into_parts(self) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>) {
         (self.tree_update, self.node_paths)
+    }
+
+    /// Convert one freshly built logical tree to AccessKit's physical pixels.
+    /// The caller supplies the native window's current positive, finite scale.
+    pub(crate) fn into_physical_parts(
+        mut self,
+        scale_factor: f64,
+    ) -> (TreeUpdate, HashMap<NodeId, Vec<usize>>) {
+        if scale_factor != 1.0 {
+            // AccessKit applies ancestor transforms to bounds, text geometry and
+            // hit testing. Without this conversion Retina targets occupy half
+            // their painted extent. One root transform also preserves nested
+            // transforms and action identities instead of rewriting every node.
+            // Its single boxed value belongs to an already-required native tree
+            // publication; inactive accessibility adds no layout/paint allocation.
+            let (_, root) = self
+                .tree_update
+                .nodes
+                .first_mut()
+                .expect("AccessibilityBuilder always inserts the window root first");
+            root.set_transform(Affine::scale(scale_factor));
+        }
+
+        self.into_parts()
     }
 }
 
@@ -117,4 +147,52 @@ pub fn rect_to_accesskit(rect: Rect) -> AccessKitRect {
 
 pub fn is_accessible_rect(rect: Rect) -> bool {
     rect.width() > 0.0 && rect.height() > 0.0
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::accessibility::{AccessibilityBuilder, ROOT_NODE_ID, rect_to_accesskit};
+    use accesskit::{Affine, Node, Role};
+    use skia_safe::Rect;
+
+    #[test]
+    fn native_publication_scales_geometry_without_changing_focus_or_action_paths() {
+        // Include fractional desktop scaling and Retina, as the coordinate
+        // contract is shared by every native adapter rather than an OS policy.
+        for scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
+            let window_bounds = Rect::from_xywh(0.0, 0.0, 520.0, 540.0);
+            let control_bounds = rect_to_accesskit(Rect::from_xywh(260.0, 102.0, 220.0, 30.0));
+            let local_transform = Affine::translate((4.0, 6.0));
+            let mut builder = AccessibilityBuilder::new("fixture.window", window_bounds);
+            let mut control = Node::new(Role::ComboBox);
+            control.set_bounds(control_bounds);
+            control.set_transform(local_transform);
+            let target = builder.push_node(&[2, 1], control, Vec::new());
+            builder.set_focus(target);
+            let logical = builder.finish(vec![target]);
+            let (logical_tree, logical_paths) = logical.clone().into_parts();
+            let (native_tree, native_paths) = logical.into_physical_parts(scale);
+
+            assert_eq!(native_tree.nodes[0].0, ROOT_NODE_ID);
+            assert_eq!(native_tree.focus, target);
+            assert_eq!(native_paths, logical_paths);
+            assert_eq!(native_tree.nodes[1..], logical_tree.nodes[1..]);
+
+            let root_transform = native_tree.nodes[0]
+                .1
+                .transform()
+                .copied()
+                .unwrap_or(Affine::IDENTITY);
+            assert_eq!(root_transform, Affine::scale(scale));
+            assert_eq!(
+                (root_transform * local_transform).transform_rect_bbox(control_bounds),
+                Affine::scale(scale)
+                    .transform_rect_bbox(local_transform.transform_rect_bbox(control_bounds))
+            );
+
+            if scale == 1.0 {
+                assert!(native_tree.nodes[0].1.transform().is_none());
+            }
+        }
+    }
 }

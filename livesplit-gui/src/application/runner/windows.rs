@@ -363,7 +363,7 @@ impl<A: Application> Runner<A> {
             return;
         };
 
-        let (tree_update, node_paths) = tree_state.into_parts();
+        let (tree_update, node_paths) = tree_state.into_physical_parts(window.scale_factor);
         accessibility.node_paths = node_paths;
         accessibility.adapter.update_if_active(|| tree_update);
     }
