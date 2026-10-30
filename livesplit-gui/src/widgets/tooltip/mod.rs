@@ -150,7 +150,7 @@ impl<Message> Widget<Message> for Tooltip<Message> {
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
-        self.state.rect = rect;
+        self.state.set_rect(rect);
         self.child.layout(fonts, rect)
     }
 

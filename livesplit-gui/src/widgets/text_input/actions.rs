@@ -138,7 +138,9 @@ impl<T: TextInputChrome> TextInput<T> {
             None => None,
         };
         state.help.set_text(label.unwrap_or(""));
-        state.help.rect = target.map_or(Rect::new_empty(), |(_, rect)| rect);
+        state
+            .help
+            .set_rect(target.map_or(Rect::new_empty(), |(_, rect)| rect));
         if let Some(fonts) = &state.fonts {
             state.help.measure(fonts);
         }
@@ -302,7 +304,7 @@ mod tests {
             TextInput as Model, TextInputSpinButtons, TextInputStyle, TextInputSuggestion,
         },
         theme::{Appearance, FONT_SIZE_CONTROL},
-        widgets::{TextInputHandle, Widget, text_input::actions::*},
+        widgets::{RenderState, TextInputHandle, Widget, text_input::actions::*},
     };
     use accesskit::TreeId;
     use skia_safe::{FontMgr, surfaces};
@@ -364,6 +366,7 @@ mod tests {
         }
     }
 
+    #[track_caller]
     fn draw(input: &mut TextInput<Chrome>, fonts: &FontContext) {
         let mut surface = surfaces::raster_n32_premul((340, 100)).unwrap();
         <TextInput<Chrome> as Widget<()>>::layout(
@@ -383,6 +386,7 @@ mod tests {
         }
     }
 
+    #[track_caller]
     fn click(input: &mut TextInput<Chrome>, path: usize) -> Update<()> {
         input.handle_accessibility_action(
             &[path],
@@ -507,5 +511,84 @@ mod tests {
             input.inline_actions.as_ref().unwrap().help.text,
             "fixture.hide"
         );
+    }
+
+    #[test]
+    fn stationary_eye_tooltip_survives_repeated_owner_frames() {
+        // A tall field with an internal label distinguishes provisional button
+        // bounds from the final bounds aligned to its shaped editing row.
+        const SIZE: (i32, i32) = (340, 100);
+        let (width, height) = (SIZE.0 as f32, SIZE.1 as f32);
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let model = TextInputHandle::new(Chrome { numeric: false }, "fixture.secret".into(), false);
+        model.with_field_mut(|field| field.input.set_secret(true));
+        let mut input = TextInput::new(model, &commands.producer())
+            .with_secret_tooltip(Appearance::Dark.tooltip_style());
+        let mut surface = surfaces::raster_n32_premul(SIZE).unwrap();
+        <TextInput<Chrome> as Widget<()>>::render(
+            &mut input,
+            surface.canvas(),
+            &fonts,
+            width,
+            height,
+            RenderState::default(),
+        )
+        .unwrap();
+        let position = input.secret_visibility.as_ref().unwrap().rect.center();
+
+        let state = RenderState {
+            pointer_position: Some(position),
+            ..RenderState::default()
+        };
+
+        <TextInput<Chrome> as Widget<()>>::render(
+            &mut input,
+            surface.canvas(),
+            &fonts,
+            width,
+            height,
+            state,
+        )
+        .unwrap();
+        let help = &mut input.inline_actions.as_mut().unwrap().help;
+        assert!(help.hovered);
+        assert!(!help.text.is_empty());
+        let rect = help.rect;
+        let hover_started_at = help.hover_started_at;
+        // Emulate a successfully published popup without opening a native window.
+        // Owner repainting must not withdraw it before its own first frame paints.
+        help.popup_visible = true;
+
+        for _ in 0..3 {
+            <TextInput<Chrome> as Widget<()>>::render(
+                &mut input,
+                surface.canvas(),
+                &fonts,
+                width,
+                height,
+                state,
+            )
+            .unwrap();
+            let help = &input.inline_actions.as_ref().unwrap().help;
+            let pending = commands.drain();
+
+            assert!(
+                help.popup_visible,
+                "an unchanged owner frame must retain its tooltip"
+            );
+
+            assert!(pending.is_empty(), "repainting must not close the tooltip");
+            assert_eq!(help.rect, rect);
+            assert_eq!(help.hover_started_at, hover_started_at);
+        }
+
+        // A genuine geometry change must still retire the old popup even if the
+        // stationary cursor remains inside the button at its new position.
+        let moved = Rect::from_xywh(0.0, 1.0, width, height);
+        <TextInput<Chrome> as Widget<()>>::layout(&mut input, &fonts, moved).unwrap();
+        let _: Update<()> = input.handle_event(Event::PointerPosition { position });
+        assert!(!input.inline_actions.as_ref().unwrap().help.popup_visible);
+        assert_eq!(commands.drain().len(), 1);
     }
 }

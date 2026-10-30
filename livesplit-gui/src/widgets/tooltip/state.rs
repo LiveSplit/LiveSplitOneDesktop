@@ -133,6 +133,13 @@ impl State {
         true
     }
 
+    pub(crate) fn set_rect(&mut self, rect: Rect) {
+        if self.rect != rect {
+            self.handle_event(Event::CursorLeft);
+            self.rect = rect;
+        }
+    }
+
     pub(crate) fn start_hover(&mut self, now: Instant) {
         self.hover_started_at = Some(now);
     }
@@ -271,6 +278,85 @@ mod tests {
     // Logical-pixel bounds provide an interior pointer target without native layout.
     const TARGET_WIDTH: f32 = 40.0;
     const TARGET_HEIGHT: f32 = 20.0;
+
+    #[test]
+    fn scrolling_retargets_passive_hover_without_requiring_mouse_motion() {
+        use winit::event::{MouseScrollDelta, TouchPhase};
+
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let mut old = State::new(
+            "fixture.old",
+            Appearance::Dark.tooltip_style(),
+            &commands.producer(),
+        );
+        let mut current = State::new(
+            "fixture.current",
+            Appearance::Dark.tooltip_style(),
+            &commands.producer(),
+        );
+        let rect = Rect::from_wh(TARGET_WIDTH, TARGET_HEIGHT);
+        let point = rect.center();
+        old.set_rect(rect);
+        old.measure(&fonts);
+        old.handle_event(Event::PointerPosition { position: point });
+        old.popup_visible = true;
+        let delta = MouseScrollDelta::LineDelta(0.0, -1.0);
+        old.handle_event(Event::MouseWheel {
+            delta: &delta,
+            phase: TouchPhase::Moved,
+        });
+
+        // Wheel input alone may hit a scroll limit. Only moved geometry should
+        // retire this target; otherwise no redraw may occur to rearm its timer.
+        assert!(old.popup_visible);
+
+        old.set_rect(rect.with_offset((0.0, -TARGET_HEIGHT * 2.0)));
+        assert!(!old.popup_visible);
+        assert!(old.frame_request().deadline.is_none());
+
+        current.set_rect(rect);
+        current.measure(&fonts);
+        old.handle_event(Event::PointerPosition { position: point });
+        current.handle_event(Event::PointerPosition { position: point });
+
+        assert!(old.frame_request().deadline.is_none());
+        assert!(current.frame_request().deadline.is_some());
+    }
+
+    #[test]
+    fn wheel_without_geometry_change_preserves_pending_and_visible_help() {
+        use winit::event::{MouseScrollDelta, TouchPhase};
+
+        let fonts = FontContext::new(FontMgr::new());
+        let commands = PopupCommandQueue::new();
+        let delta = MouseScrollDelta::LineDelta(0.0, -1.0);
+
+        for visible in [false, true] {
+            let mut state = State::new(
+                "fixture.help",
+                Appearance::Dark.tooltip_style(),
+                &commands.producer(),
+            );
+            let rect = Rect::from_wh(TARGET_WIDTH, TARGET_HEIGHT);
+            state.set_rect(rect);
+            state.measure(&fonts);
+            state.handle_event(Event::PointerPosition {
+                position: rect.center(),
+            });
+            state.popup_visible = visible;
+            let deadline = state.frame_request().deadline;
+
+            assert!(!state.handle_event(Event::MouseWheel {
+                delta: &delta,
+                phase: TouchPhase::Moved,
+            }));
+            assert!(state.hovered);
+            assert_eq!(state.popup_visible, visible);
+            assert_eq!(state.frame_request().deadline, deadline);
+            assert!(commands.drain().is_empty());
+        }
+    }
 
     #[test]
     fn system_delay_changes_reuse_hover_and_measurement_but_keep_explicit_overrides() {

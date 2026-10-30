@@ -282,6 +282,7 @@ where
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        let bounds_changed = self.rect != rect;
         self.rect = rect;
         let has_visibility_button = self.model.with_field_mut(|field| {
             field.input.is_secret()
@@ -301,13 +302,19 @@ where
         if let Some(toggle) = self.secret_visibility.as_mut() {
             // Accessibility and tab navigation must see the button before the
             // first paint. Drawing refines its bounds to the actual text row
-            // when the field also contains an internal label.
-            toggle.rect = Rect::new(
-                (rect.right - BUTTON_WIDTH).max(rect.left),
-                rect.top,
-                rect.right,
-                rect.bottom,
-            );
+            // when the field also contains an internal label. Retain those final
+            // bounds on unchanged layouts: substituting provisional bounds on
+            // every frame makes passive pointer refresh close a visible tooltip
+            // before its popup can paint, then drawing restores the same target.
+            if bounds_changed || toggle.rect.is_empty() {
+                toggle.rect = Rect::new(
+                    (rect.right - BUTTON_WIDTH).max(rect.left),
+                    rect.top,
+                    rect.right,
+                    rect.bottom,
+                );
+            }
+
             toggle.button.layout(fonts, toggle.rect)?;
         }
 

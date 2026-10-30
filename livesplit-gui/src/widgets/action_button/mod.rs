@@ -296,7 +296,7 @@ impl<T: ButtonData + Clone> Widget<T> for ActionButton<T> {
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.sync_style();
-        self.tooltip.rect = rect;
+        self.tooltip.set_rect(rect);
         self.button.layout(fonts, rect)
     }
 
