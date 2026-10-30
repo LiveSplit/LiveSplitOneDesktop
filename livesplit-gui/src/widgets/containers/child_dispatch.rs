@@ -12,7 +12,7 @@ use crate::{
     text_input::EditCommand,
     widgets::{Event, Update, Widget, merge_updates},
 };
-use accesskit::{Action, ActionRequest, NodeId};
+use accesskit::{ActionRequest, NodeId};
 use skia_safe::Rect;
 use winit::{
     cursor::CursorIcon,
@@ -200,16 +200,23 @@ pub(crate) fn route_accessibility_action<Message>(
         return Update::none();
     }
 
-    if request.action == Action::Focus {
+    let mut update = children[index].handle_accessibility_action(rest, request);
+
+    // Activating an accessible subcontrol can focus its editor without sending
+    // Action::Focus (for example a suggestion arrow or numeric spinner). Observe
+    // the child's resulting focus instead of guessing from the action kind, so
+    // keyboard and IME routing cannot keep an earlier sibling as their target.
+    // Actions that leave the child unfocused preserve the existing editor. This
+    // scan runs only for accessibility actions and allocates no frame storage.
+    if children[index].has_focus() {
         for (child_index, child) in children.iter_mut().enumerate() {
             if child_index != index {
-                // The target supplies the routed update; sibling clearing has no separate action.
-                let _ = child.clear_focus();
+                update.needs_redraw |= child.clear_focus();
             }
         }
     }
 
-    children[index].handle_accessibility_action(rest, request)
+    update
 }
 
 pub(crate) fn dispatch_keyboard_to_focused_child<Message>(

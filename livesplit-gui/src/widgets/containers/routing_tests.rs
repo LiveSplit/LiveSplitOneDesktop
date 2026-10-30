@@ -623,6 +623,27 @@ fn accessibility_paths_focus_and_actions_survive_container_routing() {
 }
 
 #[test]
+fn accessibility_activation_without_focus_preserves_the_current_editor() {
+    for kind in KINDS {
+        let controls = array::from_fn(Control::new);
+        let mut parent = container(kind, &controls);
+        assert!(parent.focus_first());
+        let request = ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: NodeId(0),
+            data: None,
+        };
+
+        // A button action need not claim keyboard focus. Preserve that choice
+        // instead of treating every accessible activation as a focus request.
+        let update = parent.handle_accessibility_action(&[1], &request);
+        assert_eq!(update.message, Some(1));
+        assert_eq!(focused(&controls), [0]);
+    }
+}
+
+#[test]
 fn stale_accessibility_focus_routes_preserve_focus_and_keyboard_input() {
     let request = ActionRequest {
         action: Action::Focus,
