@@ -145,9 +145,11 @@ impl Widget<Target> for Cells {
         request: &ActionRequest,
     ) -> Update<Target> {
         let [index] = path else { return Update::none() };
+
         if *index >= CELL_COUNT {
             return Update::none();
         }
+
         match request.action {
             Action::Focus | Action::Click => {
                 let changed = self.focused != Some(*index);
@@ -182,20 +184,26 @@ fn scrolled_cells() -> TableViewport<Target, impl Fn() -> TableViewportColors> {
             border: Color::TRANSPARENT,
         },
     );
+
     let fonts = FontContext::new(FontMgr::new());
     let bounds = Rect::from_wh(SCROLLED_VIEWPORT_SIZE.0, SCROLLED_VIEWPORT_SIZE.1);
     panel.layout(&fonts, bounds).unwrap();
+
     panel.handle_event(Event::PointerPosition {
         position: panel.content_rect.center(),
     });
+
     let delta = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -WHEEL_DISTANCE));
     panel.handle_event(Event::MouseWheel {
         delta: &delta,
         phase: TouchPhase::Moved,
     });
+
     panel.layout(&fonts, bounds).unwrap();
+
     assert!(panel.scroll_offset_y > CELL_HEIGHT);
     assert!(panel.body.focused_rect().unwrap().bottom < panel.content_rect.top);
+
     panel
 }
 
@@ -206,10 +214,12 @@ fn non_focusing_accessibility_actions_and_stale_paths_preserve_table_scroll() {
         (Action::SetTextSelection, &[1, 1]),
         (Action::Click, &[1, CELL_COUNT]),
     ];
+
     for (action, path) in cases {
         let mut panel = scrolled_cells();
         let previous_offset = panel.scroll_offset_y;
         let previous_focus = panel.body.focused_rect();
+
         let update = panel.handle_accessibility_action(
             path,
             &ActionRequest {
@@ -219,6 +229,7 @@ fn non_focusing_accessibility_actions_and_stale_paths_preserve_table_scroll() {
                 data: None,
             },
         );
+
         assert_eq!(update.message.is_some(), action != Action::Click);
         assert_eq!(panel.scroll_offset_y, previous_offset);
         assert_eq!(panel.body.focused_rect(), previous_focus);
@@ -231,6 +242,7 @@ fn accessibility_focus_changes_within_the_body_reveal_the_new_cell() {
         let mut panel = scrolled_cells();
         let previous_offset = panel.scroll_offset_y;
         let previous_focus = panel.body.focused_rect();
+
         let update = panel.handle_accessibility_action(
             &[1, 1],
             &ActionRequest {
@@ -240,15 +252,18 @@ fn accessibility_focus_changes_within_the_body_reveal_the_new_cell() {
                 data: None,
             },
         );
+
         assert!(update.needs_redraw);
         assert!(panel.scroll_offset_y < previous_offset);
         assert_ne!(panel.body.focused_rect(), previous_focus);
+
         panel
             .layout(
                 &FontContext::new(FontMgr::new()),
                 Rect::from_wh(SCROLLED_VIEWPORT_SIZE.0, SCROLLED_VIEWPORT_SIZE.1),
             )
             .unwrap();
+
         let focused = panel.body.focused_rect().unwrap();
         assert!(focused.top >= panel.content_rect.top);
         assert!(focused.bottom <= panel.content_rect.bottom);

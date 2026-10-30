@@ -405,6 +405,7 @@ fn accessible_suggestion_action_transfers_keyboard_and_ime_focus_through_contain
 fn accessible_section_content_focus_stops_header_keyboard_activation() {
     // Logical points: the disclosure row and its one text field remain visible.
     const SIZE: (f32, f32) = (400.0, 220.0);
+
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, String::new(), false);
     let expanded = CollapsibleHandle::new(true);
@@ -424,10 +425,12 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
             content_padding: Insets::default(),
         },
     );
+
     let bounds = Rect::from_wh(SIZE.0, SIZE.1);
     section
         .layout(&FontContext::new(FontMgr::new()), bounds)
         .unwrap();
+
     assert!(section.focus_first());
     let header_rect = section.focused_rect();
     assert!(section.editing().is_none());
@@ -442,12 +445,14 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
         .find(|(_, node)| node.role() == Role::TextInput)
         .unwrap()
         .0;
+
     let request = ActionRequest {
         action: Action::Focus,
         target_tree: TreeId::ROOT,
         target_node: input_id,
         data: None,
     };
+
     let update = section.handle_accessibility_action(&paths[&input_id], &request);
     assert!(update.needs_redraw);
     let target = section.editing().unwrap().target;
@@ -460,6 +465,7 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
         key_without_modifiers: Key::Character(" ".into()),
         ..letter()
     };
+
     section.handle_event(Event::KeyboardInput(&space));
     assert!(expanded.get(), "Space belongs to the content editor");
     assert_eq!(model.text(), " ");
@@ -473,6 +479,7 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
         key_without_modifiers: Key::Named(NamedKey::Enter),
         ..letter()
     };
+
     section.handle_event(Event::KeyboardInput(&enter));
     assert!(expanded.get(), "Enter must not reactivate the old heading");
     section.handle_event(Event::Ime(Ime::Commit("한".into())));
@@ -492,22 +499,28 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
 #[test]
 fn actions_on_a_focused_editor_do_not_blur_unfocused_siblings() {
     const UPDATED: &str = "fixture.updated";
+
     enum Boundary {
         Collection,
         TableHeader,
         TableBody,
     }
+
     struct BlurChrome(Rc<Cell<usize>>);
+
     impl TextInputChrome for BlurChrome {
         fn label(&self) -> &str {
             "fixture.other"
         }
+
         fn placeholder(&self) -> &str {
             ""
         }
+
         fn style(&self, input: &Model) -> TextInputStyle {
             Chrome.style(input)
         }
+
         fn on_blur(&mut self, _: &mut Model) -> bool {
             self.0.set(self.0.get() + 1);
             false
@@ -528,15 +541,18 @@ fn actions_on_a_focused_editor_do_not_blur_unfocused_siblings() {
             &queue.producer(),
             controller_without_clipboard(),
         );
+
         let sibling = TextInput::with_controller(
             other.clone(),
             &queue.producer(),
             controller_without_clipboard(),
         );
+
         let colors = || TableViewportColors {
             fill: skia_safe::Color::TRANSPARENT,
             border: skia_safe::Color::TRANSPARENT,
         };
+
         // No layout is needed: these are model actions on the declared leaf
         // paths, independent of paint geometry or native accessibility IDs.
         let path: &[usize] = if matches!(boundary, Boundary::TableBody) {
@@ -544,6 +560,7 @@ fn actions_on_a_focused_editor_do_not_blur_unfocused_siblings() {
         } else {
             &[0]
         };
+
         let mut root: Box<dyn Widget<()>> = match boundary {
             Boundary::Collection => Box::new(Column::new().push(target).push(sibling)),
             Boundary::TableHeader => Box::new(TableViewport::new(
@@ -561,16 +578,19 @@ fn actions_on_a_focused_editor_do_not_blur_unfocused_siblings() {
                 colors,
             )),
         };
+
         assert!(if matches!(boundary, Boundary::TableBody) {
             root.focus_last()
         } else {
             root.focus_first()
         });
+
         let target = root.editing().unwrap().target;
         let position = TextPosition {
             node: NodeId(0),
             character_index: UPDATED.len(),
         };
+
         let actions = [
             (Action::Focus, None),
             (Action::SetValue, Some(ActionData::Value(UPDATED.into()))),
@@ -593,6 +613,7 @@ fn actions_on_a_focused_editor_do_not_blur_unfocused_siblings() {
                     data,
                 },
             );
+
             assert_eq!(
                 blurs.get(),
                 0,
@@ -601,6 +622,7 @@ fn actions_on_a_focused_editor_do_not_blur_unfocused_siblings() {
             assert!(target.matches(&root.editing().unwrap().target));
             assert_eq!(other.text(), "other");
         }
+
         assert_eq!(model.text(), UPDATED);
     }
 }

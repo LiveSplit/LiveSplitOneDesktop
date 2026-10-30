@@ -270,7 +270,9 @@ impl Widget<usize> for Control {
         if !path.is_empty() {
             return Update::none();
         }
+
         let mut state = self.state.borrow_mut();
+
         match request.action {
             Action::Focus if state.focusable => {
                 let changed = !state.focused;
@@ -916,12 +918,14 @@ fn accessible_click_focus_acquisition_preserves_sibling_only_redraw() {
             target_node: NodeId(0),
             data: None,
         };
+
         let update = parent.handle_accessibility_action(&[1], &request);
         assert!(update.needs_redraw);
         assert_eq!(update.message, Some(1));
         assert_eq!(focused(&controls), [1]);
         assert!(!previous.is_live());
         assert!(!previous.matches(&parent.editing().unwrap().target));
+
         assert!(
             !parent
                 .handle_accessibility_action(&[1], &request)
@@ -944,20 +948,24 @@ fn declined_and_stale_inner_focus_actions_preserve_the_previous_editor() {
             target_node: NodeId(0),
             data: None,
         };
+
         controls[1].state.borrow_mut().focusable = false;
         assert!(
             !parent
                 .handle_accessibility_action(&[1], &request)
                 .needs_redraw
         );
+
         controls[1].state.borrow_mut().focusable = true;
         assert!(
             !parent
                 .handle_accessibility_action(&[1, 0], &request)
                 .needs_redraw
         );
+
         assert_eq!(focused(&controls), [0]);
         assert!(previous.matches(&parent.editing().unwrap().target));
+
         let enter = key(NamedKey::Enter, ElementState::Pressed);
         assert_eq!(
             parent.handle_event(Event::KeyboardInput(&enter)).message,
