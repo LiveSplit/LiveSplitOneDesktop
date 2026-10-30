@@ -113,6 +113,14 @@ impl<Message> Widget<Message> for DialogScaffold<Message> {
         self.root.handle_accessibility_action(path, request)
     }
 
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.root.set_viewport(viewport);
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.root.captures_pointer()
+    }
+
     fn has_focus(&self) -> bool {
         self.root.has_focus()
     }

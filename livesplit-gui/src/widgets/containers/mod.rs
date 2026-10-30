@@ -14,7 +14,7 @@
 
 mod align;
 mod card;
-mod child_dispatch;
+pub(crate) mod child_dispatch;
 mod child_measurement;
 mod column;
 mod editable_table_body;

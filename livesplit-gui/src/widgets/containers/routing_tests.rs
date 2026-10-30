@@ -7,10 +7,13 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    PopupCommandQueue, RichClipboard,
+    markdown::Document,
     text_input::{EditCommand, ScrollTarget, editing},
     theme::Appearance,
     widgets::{
-        Event, Measure, RenderState, ScrollRequest, Update, Widget, WrapLayoutStyle,
+        Event, Markdown, MarkdownImageHandle, MarkdownLabels, Measure, RenderState, ScrollRequest,
+        Slot, SlotHandle, Update, Widget, WrapLayoutStyle,
         containers::{Column, Row, Table, Wrap},
     },
 };
@@ -21,6 +24,7 @@ use std::{
     cell::RefCell,
     io,
     rc::Rc,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use winit::{
@@ -54,6 +58,8 @@ struct State {
     hovered: bool,
     rect: Rect,
     height: f32,
+    viewport: Rect,
+    capture: bool,
     request: FrameRequest,
     ime: bool,
 }
@@ -80,6 +86,8 @@ impl Control {
                 hovered: false,
                 rect: Rect::new_empty(),
                 height: CONTROL_HEIGHT,
+                viewport: Rect::new_empty(),
+                capture: false,
                 request: FrameRequest::default(),
                 ime: false,
             })),
@@ -137,6 +145,14 @@ impl Widget<usize> for Control {
             }
             _ => Update::none(),
         }
+    }
+
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.state.borrow_mut().viewport = viewport;
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.state.borrow().capture
     }
 
     fn has_focus(&self) -> bool {
@@ -317,6 +333,60 @@ fn focused(controls: &[Control]) -> Vec<usize> {
         .filter(|control| control.has_focus())
         .map(|control| control.id)
         .collect()
+}
+
+#[test]
+fn markdown_focus_reversal_keeps_one_focused_branch() {
+    let before = Control::new(0);
+    let after = Control::new(1);
+    let document = SlotHandle::new(Markdown::new(
+        Arc::new(Document::parse(
+            "Read [the rules](https://example.org/rules).",
+        )),
+        MarkdownImageHandle::default(),
+        Appearance::Dark.markdown_style(),
+        &PopupCommandQueue::new().producer(),
+        MarkdownLabels {
+            document: "fixture.rules",
+            copy: "fixture.copy",
+            select_all: "fixture.select_all",
+        },
+        RichClipboard::default(),
+        |_, _| 2,
+    ));
+    let mut root = Column::new()
+        .push(before.clone())
+        .push(Slot::new(document.clone()))
+        .push(after.clone());
+
+    assert!(root.focus_first());
+
+    // Enter the rules, reverse out, and enter again before crossing the footer.
+    // Stale document focus previously skipped its link and left several branches
+    // focused after the next reversal.
+    for (backwards, expected) in [
+        (false, [false, true, false]),
+        (true, [true, false, false]),
+        (false, [false, true, false]),
+        (false, [false, false, true]),
+        (true, [false, true, false]),
+        (true, [true, false, false]),
+        (true, [false, false, true]),
+        (false, [true, false, false]),
+    ] {
+        root.handle_event(Event::Edit {
+            command: EditCommand::NextField { backwards },
+            repeat: false,
+            kill_buffer: &Default::default(),
+            viewport: None,
+        });
+
+        assert_eq!(
+            [before.has_focus(), document.has_focus(), after.has_focus()],
+            expected,
+            "backwards={backwards}"
+        );
+    }
 }
 
 #[test]
@@ -656,6 +726,7 @@ fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiR
     )?;
     let point = controls[2].state.borrow().rect.center();
     let state = RenderState {
+        selection_active: true,
         caret_visible: false,
         pointer_position: Some(point),
     };
@@ -680,4 +751,87 @@ fn nested_traversal_and_stationary_pointer_refresh_follow_final_layout() -> GuiR
             .all(|control| !control.state.borrow().hovered)
     );
     Ok(())
+}
+
+#[test]
+fn collapsible_sections_forward_visible_clips_and_capture_only_expanded_content() {
+    use crate::widgets::{
+        CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, IconStyle, Insets,
+    };
+
+    let appearance = Appearance::Dark;
+    let header = Control::new(0);
+    let body = Control::new(1);
+    body.state.borrow_mut().capture = true;
+    let expanded = CollapsibleHandle::new(true);
+    let mut section = CollapsibleSection::with_style(
+        "fixture.section",
+        expanded.clone(),
+        header.clone(),
+        body.clone(),
+        CollapsibleSectionStyle {
+            button_style: appearance.button_style(),
+            icon_style: IconStyle::default(),
+            header_spacing: ROW_GAP,
+            content_padding: Insets::default(),
+        },
+    );
+    let viewport = Rect::from_xywh(5.0, 10.0, 100.0, 80.0);
+    section.set_viewport(viewport);
+
+    assert_eq!(header.state.borrow().viewport, viewport);
+    assert_eq!(body.state.borrow().viewport, viewport);
+    assert!(section.captures_pointer());
+
+    expanded.set(false);
+    section.set_viewport(viewport);
+
+    assert!(body.state.borrow().viewport.is_empty());
+    assert!(!section.captures_pointer());
+    header.state.borrow_mut().capture = true;
+    assert!(section.captures_pointer());
+}
+
+#[test]
+fn table_viewports_publish_each_child_clip_and_retain_child_capture() {
+    use crate::widgets::{TableViewport, TableViewportColors};
+
+    let appearance = Appearance::Dark;
+    let header = Control::new(0);
+    let body = Control::new(1);
+    body.state.borrow_mut().height = VIEWPORT * 2.0;
+    let mut panel = TableViewport::new(
+        appearance.panel_style(),
+        VIEWPORT,
+        header.clone(),
+        body.clone(),
+        || TableViewportColors {
+            fill: appearance.panel_background_color(),
+            border: appearance.border_color(),
+        },
+    );
+    let fonts = FontContext::new(FontMgr::new());
+    panel
+        .layout(&fonts, Rect::from_wh(VIEWPORT, VIEWPORT))
+        .unwrap();
+    let outer_clip = Rect::from_xywh(5.0, 5.0, VIEWPORT / 2.0, VIEWPORT / 2.0);
+    panel.set_viewport(outer_clip);
+    let header_clip = header.state.borrow().viewport;
+    let body_clip = body.state.borrow().viewport;
+
+    assert!(!header_clip.is_empty() && !body_clip.is_empty());
+    assert!(outer_clip.contains(header_clip));
+    assert!(outer_clip.contains(body_clip));
+    assert!(body_clip.top >= header.state.borrow().rect.bottom);
+    assert!(!panel.captures_pointer());
+
+    for captured in [&header, &body] {
+        captured.state.borrow_mut().capture = true;
+        assert!(panel.captures_pointer());
+        captured.state.borrow_mut().capture = false;
+    }
+
+    panel.set_viewport(Rect::new_empty());
+    assert!(header.state.borrow().viewport.is_empty());
+    assert!(body.state.borrow().viewport.is_empty());
 }

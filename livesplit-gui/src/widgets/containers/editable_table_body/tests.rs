@@ -167,3 +167,49 @@ fn empty_tables_are_inert_and_empty_cell_rows_are_rejected() {
     assert_eq!(body.move_focus_vertical(false), None);
     assert_eq!(body.frame_request(), FrameRequest::default());
 }
+
+#[test]
+fn captured_rows_keep_their_press_across_passive_cursor_leave_and_receive_clips() {
+    struct CaptureCell {
+        capture: Rc<Cell<bool>>,
+        viewport: Rc<Cell<Rect>>,
+    }
+
+    impl Widget<usize> for CaptureCell {
+        fn handle_event(&mut self, _: Event<'_>) -> Update<usize> {
+            Update::none()
+        }
+
+        fn set_viewport(&mut self, viewport: Rect) {
+            self.viewport.set(viewport);
+        }
+
+        fn captures_pointer(&self) -> bool {
+            self.capture.get()
+        }
+    }
+
+    let capture = Rc::new(Cell::new(true));
+    let viewport = Rc::new(Cell::new(Rect::new_empty()));
+    let cell = SlotHandle::new(CaptureCell {
+        capture: capture.clone(),
+        viewport: viewport.clone(),
+    });
+    let row = EditableTableRow::new(cell.clone(), vec![cell]).unwrap();
+    let mut body = EditableTableBody::new(ROW_HEIGHT, [row], Interaction::default());
+    // The press establishes this row before its child starts capture. No native
+    // window is needed to exercise the subsequent passive refresh/leave path.
+    body.pressed_row = Some(0);
+    let clip = Rect::from_wh(100.0, ROW_HEIGHT);
+    body.set_viewport(clip);
+    body.handle_event(Event::CursorLeft);
+
+    assert_eq!(viewport.get(), clip);
+    assert!(body.captures_pointer());
+    assert_eq!(body.pressed_row, Some(0));
+
+    capture.set(false);
+    body.handle_event(Event::CursorLeft);
+    assert!(!body.captures_pointer());
+    assert_eq!(body.pressed_row, None);
+}

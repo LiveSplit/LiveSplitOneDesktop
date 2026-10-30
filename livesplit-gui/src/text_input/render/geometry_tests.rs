@@ -6,7 +6,8 @@
 
 use crate::{
     text_input::{
-        TextInputSingleLineAlign, TextInputSpinButtons, TextInputSpinDirection, render::*,
+        SelectionAppearance, TextInputSingleLineAlign, TextInputSpinButtons,
+        TextInputSpinDirection, render::*,
     },
     theme::{Appearance, CaretWidth},
 };
@@ -35,6 +36,7 @@ fn props() -> TextInputProps<'static> {
         suggestion_button: false,
         trailing_button_width: 0.0,
         outer_rect: Rect::from_xywh(OUTER.0, OUTER.1, OUTER.2, OUTER.3),
+        selection: SelectionAppearance::new(false, true),
         focused: false,
         caret_visible: false,
     }
@@ -97,6 +99,7 @@ fn preferred_caret_width_paints_at_the_receiving_canvases_scale() {
                     &mut input,
                     &style,
                     TextInputProps {
+                        selection: SelectionAppearance::new(true, true),
                         focused: true,
                         caret_visible: visible,
                         ..props()
@@ -147,6 +150,7 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
         &mut input,
         &style,
         TextInputProps {
+            selection: SelectionAppearance::new(true, true),
             focused: true,
             ..spinner
         },
@@ -196,6 +200,7 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
         &mut input,
         &style,
         TextInputProps {
+            selection: SelectionAppearance::new(true, true),
             focused: true,
             ..suggestion
         },
@@ -224,6 +229,7 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
     let mut style = style();
     style.single_line_text_align = TextInputSingleLineAlign::End;
     let props = TextInputProps {
+        selection: SelectionAppearance::new(true, true),
         focused: true,
         trailing_text: "ms",
         ..props()
@@ -263,6 +269,7 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
                 let text = input.text().to_owned();
                 let selection = input.selection_range();
                 let props = TextInputProps {
+                    selection: SelectionAppearance::new(true, true),
                     focused: true,
                     outer_rect: Rect::from_xywh(10.0, 10.0, 100.0, 120.0),
                     ..props()
@@ -336,6 +343,7 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
                 let props = TextInputProps {
                     label,
                     placeholder: "fixture.β",
+                    selection: SelectionAppearance::new(true, true),
                     focused: true,
                     suggestion_button: true,
                     outer_rect: Rect::from_xywh(10.0, 10.0, width, 100.0),

@@ -1,0 +1,347 @@
+//! Hermetic document selection and injected clipboard effects.
+
+use crate::{
+    PopupCommandQueue, RichClipboard,
+    clipboard::RichText,
+    markdown::{
+        Document,
+        selection::{Position, Selection},
+    },
+    text_input::EditCommand,
+    widgets::{
+        Column, Widget,
+        markdown::selection::{Labels, State},
+    },
+};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+#[track_caller]
+fn laid_out(source: &str) -> State {
+    use crate::skia_safe::{FontMgr, Rect};
+
+    use crate::{
+        FontContext,
+        theme::Appearance,
+        widgets::{MarkdownImageHandle, markdown::paragraph::ParagraphView},
+    };
+
+    let document = Arc::new(Document::parse(source));
+    let queue = PopupCommandQueue::new();
+
+    let mut state = State::new(
+        document.clone(),
+        Labels {
+            document: "fixture.doc",
+            copy: "fixture.copy",
+            select_all: "fixture.all",
+        },
+        &queue.producer(),
+        RichClipboard::default(),
+    );
+
+    let fonts = FontContext::new(FontMgr::new());
+    let mut y = 0.0;
+
+    for block in 0..document.blocks.len() {
+        let mut paragraph = ParagraphView::new(
+            document.clone(),
+            block,
+            MarkdownImageHandle::default(),
+            Appearance::Dark.markdown_style(),
+            &queue.producer(),
+            &mut |_, _| (),
+        )
+        .with_selection(state.block(block));
+        let height = paragraph.measure(&fonts, 300.0).unwrap().height;
+        paragraph
+            .layout(&fonts, Rect::from_xywh(0.0, y, 300.0, height))
+            .unwrap();
+        y += height + 10.0;
+    }
+
+    state.rect = Rect::from_wh(300.0, y);
+    state.set_viewport(Rect::from_wh(300.0, y));
+    state
+}
+
+#[test]
+fn pointer_drag_crosses_blocks_and_cannot_activate_a_pending_link() {
+    use crate::{ClickSettings, widgets::Event};
+    use std::time::Instant;
+
+    let mut state = laid_out("first [link label](https://example.org/)\n\nsecond paragraph");
+    let start = state
+        .caret(Position {
+            block: 0,
+            offset: 6,
+        })
+        .unwrap()
+        .center();
+    let end = state
+        .caret(Position {
+            block: 1,
+            offset: 6,
+        })
+        .unwrap()
+        .center();
+    let mut content = Column::<()>::new();
+    assert!(state.press_at(&mut content, start, ClickSettings::SINGLE, Instant::now()));
+    assert!(matches!(state.drag, Some(super::Drag::Click { .. })));
+    state.drag_to(&mut content, end).unwrap();
+    assert!(matches!(state.drag, Some(super::Drag::Selection { .. })));
+    let fragment = state
+        .index
+        .fragment(&state.document, state.view.selection.get());
+    assert_eq!(fragment.plain, "link label\n\nsecond");
+    assert!(state.captures_pointer());
+    let selection = state.view.selection.get();
+    state.handle(&mut content, Event::PointerPosition { position: start });
+
+    assert_eq!(
+        state.view.selection.get(),
+        selection,
+        "passive hit refresh cannot drag a selection"
+    );
+
+    state.drag = None;
+    assert!(!state.frame_request().animation);
+    assert!(!state.captures_pointer());
+}
+
+#[test]
+fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
+    use crate::ClickSettings;
+    use std::time::{Duration, Instant};
+
+    let mut state = laid_out("first bold word");
+    let point = state
+        .caret(Position {
+            block: 0,
+            offset: 7,
+        })
+        .unwrap()
+        .center();
+    let settings = ClickSettings::within_radius(Duration::from_millis(500), 4.0).unwrap();
+    let now = Instant::now();
+    let mut content = Column::<()>::new();
+    state.press_at(&mut content, point, settings, now);
+
+    state.press_at(
+        &mut content,
+        point,
+        settings,
+        now + Duration::from_millis(100),
+    );
+
+    assert_eq!(
+        state
+            .index
+            .fragment(&state.document, state.view.selection.get())
+            .plain,
+        "bold"
+    );
+
+    state.press_at(
+        &mut content,
+        point,
+        settings,
+        now + Duration::from_millis(200),
+    );
+
+    assert_eq!(
+        state
+            .index
+            .fragment(&state.document, state.view.selection.get())
+            .plain,
+        "first bold word"
+    );
+}
+
+#[test]
+fn selection_autoscroll_runs_only_outside_the_viewport_until_the_document_end() {
+    use crate::{
+        ClickSettings,
+        skia_safe::{Point, Rect},
+        widgets::Event,
+    };
+
+    use std::time::Instant;
+
+    let mut state = laid_out("first paragraph\n\nsecond paragraph\n\nlast paragraph");
+    let start = state.caret(Position::default()).unwrap().center();
+    let first = state.layouts[0].borrow().rect;
+    state.set_viewport(first);
+    let mut content = Column::<()>::new();
+    state.press_at(&mut content, start, ClickSettings::SINGLE, Instant::now());
+
+    assert!(
+        !state.frame_request().animation,
+        "a click is not an autoscroll gesture"
+    );
+
+    let inside = Point::new(first.right - 1.0, first.center_y());
+    state.drag_to(&mut content, inside).unwrap();
+    assert!(!state.frame_request().animation);
+    assert!(state.drag_frame::<()>().is_none());
+
+    let outside = Point::new(first.center_x(), first.bottom + 5.0);
+    state.drag_to(&mut content, outside).unwrap();
+    assert!(state.pointer.is_some());
+    assert!(state.frame_request().animation);
+    assert!(state.drag_frame::<()>().unwrap().scroll_request.is_some());
+    state.handle(&mut content, Event::CursorLeft);
+    assert!(state.frame_request().animation);
+    assert!(state.drag_frame::<()>().unwrap().scroll_request.is_some());
+
+    state.set_viewport(Rect::new_empty());
+    assert!(!state.frame_request().animation);
+    assert!(state.drag_frame::<()>().is_none());
+    state.set_viewport(first);
+    assert!(state.frame_request().animation);
+
+    // Layout changes during a scroll, while the physical pointer stays put.
+    // Once the last block is under it, no further animation should be scheduled.
+    state.layouts.last().unwrap().borrow_mut().rect = Rect::from_wh(300.0, first.bottom);
+    let end = state.index.end();
+    state.select(Position::default(), end);
+    assert!(!state.frame_request().animation);
+    state.clear_focus();
+    assert!(!state.captures_pointer());
+    assert!(!state.frame_request().animation);
+}
+
+struct Sink(Rc<RefCell<Vec<(String, String)>>>);
+
+impl RichText for Sink {
+    fn write(&mut self, plain: &str, html: &str) -> bool {
+        self.0.borrow_mut().push((plain.into(), html.into()));
+        true
+    }
+}
+
+#[test]
+fn native_context_menu_handoff_preserves_copy_but_logical_blur_discards_the_range() {
+    use crate::{PopupResult, PopupSourceId, PopupValue, widgets::Event};
+
+    let mut state = laid_out("selected **formatted** text");
+    let copies = Rc::new(RefCell::new(Vec::new()));
+    state.clipboard = RichClipboard::with_writer(Sink(copies.clone()));
+    let mut content = Column::<()>::new();
+    state.select_all();
+    let selected = state.view.selection.get();
+    let target = state.editing(false).unwrap().target;
+
+    // Publication has succeeded. Native popup activation must not invalidate
+    // selection or the editing target before the result comes back to its owner.
+    state.menu_opened = true;
+    state.handle(&mut content, Event::WindowFocused(false));
+    assert_eq!(state.view.selection.get(), selected);
+    assert!(state.view.focused.get());
+    assert!(target.is_live());
+    let unrelated = PopupResult::new(PopupSourceId::new(), PopupValue::Menu(0));
+    state.handle(&mut content, Event::PopupResult(&unrelated));
+    assert!(copies.borrow().is_empty());
+    let result = PopupResult::new(state.menu.clone(), PopupValue::Menu(0));
+    state.handle(&mut content, Event::PopupResult(&result));
+    assert_eq!(copies.borrow()[0].0, "selected formatted text");
+    assert!(copies.borrow()[0].1.contains("<strong>formatted</strong>"));
+    state.handle(&mut content, Event::WindowFocused(true));
+    assert_eq!(state.view.selection.get(), selected);
+
+    let update = state.handle(&mut content, Event::Focused(false));
+    assert!(update.needs_redraw);
+    assert!(state.view.selection.get().is_empty());
+    assert!(!target.is_live());
+    assert!(state.editing(false).is_none());
+    state.focus();
+    assert!(!state.editing(false).unwrap().availability.can_copy);
+    state.copy();
+    assert_eq!(copies.borrow().len(), 1);
+}
+
+#[test]
+fn shift_click_retains_its_origin_across_ancestor_pointer_focus_reconciliation() {
+    use crate::ClickSettings;
+    use std::time::Instant;
+    use winit::keyboard::ModifiersState;
+
+    let mut state = laid_out("first second third");
+
+    let anchor = Position {
+        block: 0,
+        offset: 6,
+    };
+
+    state.focus();
+
+    state.select(
+        anchor,
+        Position {
+            block: 0,
+            offset: 12,
+        },
+    );
+
+    state.clear_focus();
+    assert!(state.view.selection.get().is_empty());
+    state.modifiers = ModifiersState::SHIFT;
+    let point = state.caret(state.index.end()).unwrap().center();
+    let mut content = Column::<()>::new();
+    state.press_at(&mut content, point, ClickSettings::SINGLE, Instant::now());
+    assert_eq!(state.view.selection.get().anchor, anchor);
+    assert_eq!(state.view.selection.get().focus, state.index.end());
+}
+
+#[test]
+fn read_only_commands_offer_rich_copy_but_cannot_change_the_document() {
+    let document = Arc::new(Document::parse("# Heading\n\n**bold** and normal"));
+    let popups = PopupCommandQueue::new();
+
+    let mut state = State::new(
+        document.clone(),
+        Labels {
+            document: "fixture.document",
+            copy: "fixture.copy",
+            select_all: "fixture.all",
+        },
+        &popups.producer(),
+        RichClipboard::default(),
+    );
+
+    let copies = Rc::new(RefCell::new(Vec::new()));
+    state.clipboard = RichClipboard::with_writer(Sink(copies.clone()));
+    let mut content = Column::<()>::new();
+    state.command(&mut content, EditCommand::SelectAll);
+
+    for command in [
+        EditCommand::Cut,
+        EditCommand::Paste,
+        EditCommand::DeleteSelection,
+        EditCommand::Undo,
+        EditCommand::Redo,
+        EditCommand::InsertNewline,
+    ] {
+        state.command(&mut content, command);
+    }
+
+    state.command(&mut content, EditCommand::Copy);
+    assert_eq!(copies.borrow().len(), 1);
+    assert_eq!(copies.borrow()[0].0, "Heading\n\nbold and normal");
+    assert!(copies.borrow()[0].1.contains("<strong>bold</strong>"));
+    assert_eq!(state.index.body(1), "bold and normal");
+    let context = state.editing(false).unwrap();
+    assert!(context.availability.can_copy && context.availability.can_select_all);
+
+    assert!(
+        !context.availability.can_cut
+            && !context.availability.can_paste
+            && !context.availability.can_delete
+    );
+
+    state.view.selection.set(Selection {
+        anchor: Position::default(),
+        focus: Position::default(),
+    });
+    state.command(&mut content, EditCommand::Copy);
+    assert_eq!(copies.borrow().len(), 1);
+}

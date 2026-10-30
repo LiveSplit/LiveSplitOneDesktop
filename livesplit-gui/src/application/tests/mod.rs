@@ -615,6 +615,7 @@ fn replaced_widgets_accept_stationary_clicks() {
             let mut surface = surfaces::raster_n32_premul((300, 120)).unwrap();
             let pointer = Some(Point::new(80.0, 25.0));
             let frame = RenderState {
+                selection_active: true,
                 caret_visible: false,
                 pointer_position: pointer,
             };

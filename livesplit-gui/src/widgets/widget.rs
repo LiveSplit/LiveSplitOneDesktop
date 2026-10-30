@@ -30,6 +30,9 @@ pub enum Event<'a> {
     /// text focus: AppKit text services can insert while their panel is key.
     /// Containers preserve this distinction when forwarding to their children.
     WindowFocused(bool),
+    /// Visual activity of the owner and its native popup hierarchy. This does
+    /// not change logical control focus or input-method ownership.
+    SelectionActive(bool),
     ModifiersChanged(ModifiersState),
     CursorMoved {
         position: Point,
@@ -104,10 +107,22 @@ impl Event<'_> {
 
 /// Input state sampled by the window runner for this frame. Pointer coordinates
 /// are logical window coordinates, and None means the cursor has left the window.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub struct RenderState {
+    /// True when this owner or one of its owned popups has native focus.
+    pub selection_active: bool,
     pub caret_visible: bool,
     pub pointer_position: Option<Point>,
+}
+
+impl Default for RenderState {
+    fn default() -> Self {
+        Self {
+            selection_active: true,
+            caret_visible: false,
+            pointer_position: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -233,6 +248,18 @@ pub(crate) fn merge_updates<Message>(
 }
 
 pub trait Widget<Message = ()> {
+    /// Publish the final visible window-space clip after layout. This carries
+    /// geometry only: it must not dispatch actions or change document content.
+    /// Scroll containers intersect their viewport before forwarding to children.
+    fn set_viewport(&mut self, _viewport: Rect) {}
+
+    /// An ongoing pointer gesture must keep receiving movement outside a parent
+    /// viewport's clip. Wrappers forward this query; passive hover refresh stays
+    /// clipped and never advances the gesture.
+    fn captures_pointer(&self) -> bool {
+        false
+    }
+
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message>;
 
     fn flex_properties(&self) -> FlexProperties {
@@ -311,7 +338,14 @@ pub trait Widget<Message = ()> {
         height: f32,
         state: RenderState,
     ) -> GuiResult<()> {
+        // Publish visual activity explicitly, including to controls mounted while
+        // the window was inactive. This allocation-free pass must not perform
+        // editing, clipboard work or native focus changes.
+        let activation = self.handle_event(Event::SelectionActive(state.selection_active));
+        debug_assert!(activation.message.is_none() && activation.scroll_request.is_none());
         self.layout(fonts, Rect::from_xywh(0.0, 0.0, width, height))?;
+        self.set_viewport(Rect::from_xywh(0.0, 0.0, width, height));
+
         // Replaced widgets and geometry changes cannot depend on a future OS
         // mouse move. Re-hit-test the final layout before drawing this frame.
         // A dedicated event avoids restarting drags or changing text selections

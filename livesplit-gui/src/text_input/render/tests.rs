@@ -5,10 +5,100 @@
 //! participate in selection, hit-testing and IME assertions.
 
 use crate::{
-    text_input::render::*,
+    text_input::{SelectionAppearance, render::*},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
 };
 use skia_safe::{FontMgr, surfaces};
+
+#[track_caller]
+fn selection_pixels(
+    input: &mut TextInput,
+    style: &TextInputStyle,
+    props: TextInputProps<'_>,
+) -> Vec<u8> {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut surface = surfaces::raster_n32_premul((300, 50)).unwrap();
+    surface.canvas().clear(Color::TRANSPARENT);
+    draw_text_input(surface.canvas(), &fonts, input, style, props);
+    surface.peek_pixels().unwrap().bytes().unwrap().to_vec()
+}
+
+#[test]
+fn selection_distinguishes_owned_menus_inactive_windows_and_logical_blur() {
+    for secret in [false, true] {
+        let mut input = TextInput::new("Alpha beta".into(), false);
+        input.set_secret(secret);
+        input.set_selection(0, 5);
+        let mut style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+        // Isolate text selection from the independent native activation border.
+        style.focused_border_width = style.border_width;
+        style.colors.focused_border = style.colors.border;
+        style.colors.selected_text = Some(Color::WHITE);
+        let props = TextInputProps {
+            label: "",
+            placeholder: "",
+            inline_preview: None,
+            trailing_text: "",
+            spin_buttons: None,
+            suggestion_button: false,
+            trailing_button_width: 0.0,
+            outer_rect: Rect::from_wh(300.0, 50.0),
+            selection: SelectionAppearance::new(true, true),
+            focused: true,
+            caret_visible: false,
+        };
+        let active = selection_pixels(&mut input, &style, props);
+        let menu = selection_pixels(
+            &mut input,
+            &style,
+            TextInputProps {
+                focused: false,
+                ..props
+            },
+        );
+        assert_eq!(
+            active, menu,
+            "owned menu must retain the full selection color"
+        );
+        let inactive = selection_pixels(
+            &mut input,
+            &style,
+            TextInputProps {
+                selection: SelectionAppearance::Inactive,
+                focused: false,
+                ..props
+            },
+        );
+        assert_ne!(
+            active, inactive,
+            "real window deactivation keeps the inactive color"
+        );
+        let hidden = selection_pixels(
+            &mut input,
+            &style,
+            TextInputProps {
+                selection: SelectionAppearance::new(false, true),
+                focused: false,
+                ..props
+            },
+        );
+        assert_ne!(active, hidden);
+        assert_ne!(inactive, hidden);
+        input.set_selection(0, 0);
+        assert_eq!(
+            hidden,
+            selection_pixels(
+                &mut input,
+                &style,
+                TextInputProps {
+                    selection: SelectionAppearance::new(false, true),
+                    focused: false,
+                    ..props
+                }
+            )
+        );
+    }
+}
 
 #[test]
 fn selected_glyphs_use_the_matching_foreground_in_plain_and_secret_fields() {
@@ -22,7 +112,6 @@ fn selected_glyphs_use_the_matching_foreground_in_plain_and_secret_fields() {
             style.colors.fill = Color::BLACK;
             style.colors.text = Color::WHITE;
             style.colors.selection = Color::WHITE;
-            style.colors.unfocused_selection = Color::WHITE;
             let props = TextInputProps {
                 label: "",
                 placeholder: "",
@@ -32,6 +121,7 @@ fn selected_glyphs_use_the_matching_foreground_in_plain_and_secret_fields() {
                 suggestion_button: false,
                 trailing_button_width: 0.0,
                 outer_rect: Rect::from_wh(300.0, 50.0),
+                selection: SelectionAppearance::new(true, true),
                 focused,
                 caret_visible: false,
             };
@@ -102,6 +192,7 @@ fn secret_selection_and_caret_are_centered_like_the_circles() {
                 suggestion_button: false,
                 trailing_button_width: 0.0,
                 outer_rect: Rect::from_xywh(0.0, 0.0, 300.0, height as f32),
+                selection: SelectionAppearance::new(true, true),
                 focused: true,
                 caret_visible: true,
             },
@@ -167,6 +258,7 @@ fn secret_circles_are_vertically_centered_in_the_textbox() {
                 suggestion_button: false,
                 trailing_button_width: 0.0,
                 outer_rect: Rect::from_xywh(0.0, 0.0, 300.0, height as f32),
+                selection: SelectionAppearance::new(false, true),
                 focused: false,
                 caret_visible: false,
             },
@@ -214,6 +306,7 @@ fn secret_inputs_render_identically_without_breaking_unicode_hit_testing_or_undo
                 suggestion_button: false,
                 trailing_button_width: 0.0,
                 outer_rect: Rect::from_xywh(0.0, 0.0, 300.0, 50.0),
+                selection: SelectionAppearance::new(false, true),
                 focused: false,
                 caret_visible: false,
             },

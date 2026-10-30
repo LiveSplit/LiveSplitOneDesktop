@@ -10,7 +10,7 @@ use crate::{
     FontContext,
     drawing::draw_round_rect_stroke,
     text_input::{
-        TextInput, TextInputLayout, TextInputProps, TextInputStyle,
+        SelectionAppearance, TextInput, TextInputLayout, TextInputProps, TextInputStyle,
         geometry::{align_secret_editing_rect, offset_rect},
         layout::TextInputContentLayout,
         text::utf8_range_to_utf16,
@@ -56,7 +56,7 @@ pub fn draw_text_input(
         canvas.clip_rect(rect, None, true);
         save_count
     });
-    draw_selection(canvas, input, style, &prepared, props.focused);
+    draw_selection(canvas, input, style, &prepared, props.selection);
 
     match &prepared.paint {
         TextPaint::Text { inline_preview } => {
@@ -156,18 +156,21 @@ fn draw_selection(
     input: &TextInput,
     style: &TextInputStyle,
     prepared: &PreparedTextInput,
-    focused: bool,
+    selection: SelectionAppearance,
 ) {
-    if !input.has_selection() || input.preedit().is_some() {
+    if selection == SelectionAppearance::Hidden
+        || !input.has_selection()
+        || input.preedit().is_some()
+    {
         return;
     }
 
     let mut paint = Paint::default();
     paint.set_anti_alias(true);
-    paint.set_color(if focused {
-        style.colors.selection
-    } else {
-        style.colors.unfocused_selection
+    paint.set_color(match selection {
+        SelectionAppearance::Active => style.colors.selection,
+        SelectionAppearance::Inactive => style.colors.unfocused_selection,
+        SelectionAppearance::Hidden => return,
     });
     let range = utf8_range_to_utf16(&prepared.text.display_text, prepared.text.selection.clone());
 

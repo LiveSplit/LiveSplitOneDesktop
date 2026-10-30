@@ -78,6 +78,12 @@ impl<A: Application> Runner<A> {
             );
         }
 
+        let selection_active = self.windows.get(&key).is_some_and(|window| {
+            self.popups
+                .selection_active(window.id(), self.focused_window, |id| {
+                    self.windows.key_for_native(id).is_some()
+                })
+        });
         let app = &mut self.app;
         let fonts = self.fonts.clone();
         let Some(window) = self.windows.get_mut(&key) else {
@@ -95,6 +101,7 @@ impl<A: Application> Runner<A> {
                 width,
                 height,
                 RenderState {
+                    selection_active,
                     caret_visible: active && caret_visible,
                     pointer_position,
                 },

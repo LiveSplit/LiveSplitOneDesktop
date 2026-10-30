@@ -353,6 +353,14 @@ impl<Message> Widget<Message> for FixedSize<Message> {
         self.child.handle_accessibility_action(path, request)
     }
 
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.child.set_viewport(viewport);
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.child.captures_pointer()
+    }
+
     fn has_focus(&self) -> bool {
         self.child.has_focus()
     }
@@ -490,8 +498,38 @@ mod tests {
         accesskit::{Action, ActionRequest, HasPopup, Role, TreeId},
         skia_safe::{FontMgr, Rect},
         theme::Appearance,
-        widgets::{ButtonData, Event, PopupMenuEntry, PopupMenuHandle, Widget},
+        widgets::{ButtonData, Event, PopupMenuEntry, PopupMenuHandle, Update, Widget},
     };
+
+    #[test]
+    fn fixed_size_preserves_child_clip_and_pointer_capture() {
+        use crate::windows::splits_editor_window::layout::FixedSize;
+        use std::{cell::Cell, rc::Rc};
+
+        struct Probe(Rc<Cell<Rect>>);
+
+        impl Widget for Probe {
+            fn handle_event(&mut self, _: Event<'_>) -> Update<()> {
+                Update::none()
+            }
+
+            fn set_viewport(&mut self, viewport: Rect) {
+                self.0.set(viewport);
+            }
+
+            fn captures_pointer(&self) -> bool {
+                true
+            }
+        }
+
+        let observed = Rc::new(Cell::new(Rect::new_empty()));
+        let mut wrapper = FixedSize::new(Probe(observed.clone()), 100.0, 80.0);
+        let clip = Rect::from_xywh(5.0, 10.0, 50.0, 40.0);
+        wrapper.set_viewport(clip);
+
+        assert_eq!(observed.get(), clip);
+        assert!(wrapper.captures_pointer());
+    }
 
     #[test]
     fn labelled_menu_buttons_have_no_hover_help_but_keep_names_and_activation() {

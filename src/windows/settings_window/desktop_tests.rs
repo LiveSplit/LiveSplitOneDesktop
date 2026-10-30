@@ -60,6 +60,7 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
                     520.0,
                     540.0,
                     RenderState {
+                        selection_active: true,
                         caret_visible: true,
                         pointer_position: None,
                     },

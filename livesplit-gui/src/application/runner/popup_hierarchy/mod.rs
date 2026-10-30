@@ -159,6 +159,22 @@ impl<P: ClosingPopup, U> PopupHierarchy<P, U> {
         )
     }
 
+    /// A retained selection stays active while focus moves into an owned menu.
+    /// Popup existence or hover alone cannot make an inactive application active.
+    pub(crate) fn selection_active(
+        &self,
+        owner: P::Id,
+        focused: Option<P::Id>,
+        is_ordinary_window: impl FnMut(P::Id) -> bool,
+    ) -> bool {
+        focused.is_some_and(|focused| {
+            focused == owner
+                || self
+                    .root(focused, is_ordinary_window)
+                    .is_some_and(|root| root.owner_id == owner)
+        })
+    }
+
     pub(crate) fn input_target(
         &self,
         owner: P::Id,

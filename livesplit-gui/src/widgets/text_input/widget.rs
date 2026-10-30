@@ -10,7 +10,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    text_input::{TextInputProps, draw_text_input, measure_text_input_height},
+    text_input::{SelectionAppearance, TextInputProps, draw_text_input, measure_text_input_height},
     widgets::{
         Event, Measure, Update, Widget,
         text_input::{
@@ -350,6 +350,10 @@ where
                         0.0
                     },
                     outer_rect: self.rect,
+                    selection: SelectionAppearance::new(
+                        self.controller.focused_field().is_some(),
+                        self.selection_active,
+                    ),
                     focused: self.window_active && self.controller.focused_field().is_some(),
                     caret_visible,
                 },

@@ -84,6 +84,14 @@ impl<Message> Widget<Message> for Table<Message> {
         child_dispatch::route_accessibility_action(&mut self.children, path, request)
     }
 
+    fn set_viewport(&mut self, viewport: Rect) {
+        child_dispatch::set_viewport_in_children(&mut self.children, viewport);
+    }
+
+    fn captures_pointer(&self) -> bool {
+        child_dispatch::captures_pointer_in_children(&self.children)
+    }
+
     fn has_focus(&self) -> bool {
         child_dispatch::has_focus_in_children(&self.children)
     }

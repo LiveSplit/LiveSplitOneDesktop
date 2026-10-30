@@ -542,3 +542,83 @@ fn secondary_click_opening_matches_each_platform_transition() {
         }
     }
 }
+
+#[test]
+fn document_bindings_extend_windows_linux_navigation_without_changing_text_fields() {
+    use crate::text_input::ScrollTarget;
+
+    use winit::{
+        event::KeyEvent,
+        keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+    };
+
+    let mut event = KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        logical_key: Key::Named(NamedKey::Home),
+        key_without_modifiers: Key::Named(NamedKey::Home),
+        text: None,
+        text_with_all_modifiers: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+    };
+
+    for (key, movement) in [
+        (NamedKey::Home, Movement::DocumentStart),
+        (NamedKey::End, Movement::DocumentEnd),
+    ] {
+        event.logical_key = Key::Named(key);
+
+        for extend in [false, true] {
+            let modifiers = ModifiersState::CONTROL
+                | if extend {
+                    ModifiersState::SHIFT
+                } else {
+                    ModifiersState::empty()
+                };
+
+            assert_eq!(
+                control::document_command_for_key(&event, modifiers),
+                Some(EditCommand::Move { movement, extend })
+            );
+
+            assert_ne!(
+                editing::named(key, modifiers),
+                Some(EditCommand::Move { movement, extend })
+            );
+        }
+    }
+
+    for (key, movement, scroll) in [
+        (NamedKey::PageUp, Movement::PageUp, ScrollTarget::PageUp),
+        (
+            NamedKey::PageDown,
+            Movement::PageDown,
+            ScrollTarget::PageDown,
+        ),
+    ] {
+        event.logical_key = Key::Named(key);
+
+        assert_eq!(
+            control::document_command_for_key(&event, ModifiersState::empty()),
+            Some(EditCommand::Scroll(scroll))
+        );
+
+        assert_eq!(
+            control::document_command_for_key(&event, ModifiersState::SHIFT),
+            Some(EditCommand::Move {
+                movement,
+                extend: true
+            })
+        );
+
+        event.state = ElementState::Released;
+
+        assert_eq!(
+            control::document_command_for_key(&event, ModifiersState::SHIFT),
+            None
+        );
+
+        event.state = ElementState::Pressed;
+    }
+}

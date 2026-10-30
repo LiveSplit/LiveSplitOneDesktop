@@ -4,6 +4,11 @@ exclude = ["vendor/winit"]
 resolver = "3"
 
 [workspace.dependencies]
+arboard = "3.6.1"
+# Parse CommonMark rather than maintaining a partial Markdown grammar in widgets.
+pulldown-cmark = { version = "0.13.4", default-features = false }
+# Resolve document links and relative assets using standard URL semantics.
+url = "2.5.8"
 # Keep the app and GUI on one Core revision so font and rendering APIs cannot
 # drift between dependencies. Normally this follows upstream master, with the
 # lockfile updated through a separate reviewed cargo update -p livesplit-core.
@@ -19,7 +24,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-arboard = "3.6.1"
+arboard = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "hdr", "ico", "jpeg", "png", "pnm", "tga", "tiff", "webp"] }
 livesplit-core = { workspace = true, features = ["auto-splitting", "networking", "therun-gg"] }
 livesplit-gui = { path = "livesplit-gui" }

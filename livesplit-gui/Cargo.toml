@@ -4,9 +4,13 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+# Match the web renderer's bare-URL recognition, including punctuation and IRIs.
+linkify = "0.11.0"
+pulldown-cmark = { workspace = true }
+url = { workspace = true }
 accesskit = "0.25.1"
 accesskit_xplat = "0.2.0"
-arboard = "3.6.1"
+arboard = { workspace = true }
 bytemuck = "1.25.2"
 livesplit-core = { workspace = true }
 skia-safe = { version = "0.153.3", features = ["textlayout"] }
@@ -36,6 +40,8 @@ winit = { git = "https://github.com/CryZe/winit", rev = "40dcbe50426c579c152ba04
 softbuffer = { git = "https://github.com/CryZe/softbuffer", rev = "189136fc4063958a803c74d03925c5f6bcf03e88" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Publish HTML and plain text directly on native Wayland as well as X11.
+arboard = { workspace = true, features = ["wayland-data-control"] }
 # Reuse the existing D-Bus/stream crates rather than adding a toolkit dependency.
 # The Tokio backend shares the application's executor instead of a bus thread.
 zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }

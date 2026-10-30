@@ -106,6 +106,7 @@ pub struct TextInput<T> {
     // Native activation controls focus painting; logical field focus can survive
     // deactivation while an AppKit text-service panel delivers an insertion.
     window_active: bool,
+    selection_active: bool,
     // Ordinary inputs do not need to carry two compiled icons and button state.
     secret_visibility: Option<Box<SecretVisibilityToggle>>,
     // Context/suggestion menus share this weak originating producer.
@@ -172,6 +173,7 @@ where
             dismissed_inline_suggestion: None,
             preserve_selection_on_next_blur: false,
             window_active: true,
+            selection_active: true,
             secret_visibility: None,
             popups: popups.clone(),
             inline_actions: None,

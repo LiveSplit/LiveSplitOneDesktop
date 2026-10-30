@@ -51,6 +51,14 @@ impl<Message> SlotHandle<Message> {
         }
     }
 
+    pub fn captures_pointer(&self) -> bool {
+        self.with_child(|child| child.captures_pointer())
+    }
+
+    pub fn set_viewport(&self, viewport: Rect) {
+        self.with_child(|child| child.set_viewport(viewport));
+    }
+
     pub fn has_focus(&self) -> bool {
         self.with_child(|child| child.has_focus())
     }
@@ -123,6 +131,14 @@ impl<Message> Widget<Message> for Slot<Message> {
     ) -> Update<Message> {
         self.handle
             .with_child(|child| child.handle_accessibility_action(path, request))
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.handle.with_child(|child| child.captures_pointer())
+    }
+
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.handle.set_viewport(viewport);
     }
 
     fn has_focus(&self) -> bool {

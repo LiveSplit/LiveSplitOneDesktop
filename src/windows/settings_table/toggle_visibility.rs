@@ -79,6 +79,19 @@ impl<Message> Widget<Message> for ToggleVisibility<Message> {
         }
     }
 
+    fn set_viewport(&mut self, viewport: Rect) {
+        let visible = if self.is_visible() {
+            viewport
+        } else {
+            Rect::new_empty()
+        };
+        self.child.set_viewport(visible);
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.is_visible() && self.child.captures_pointer()
+    }
+
     fn has_focus(&self) -> bool {
         self.is_visible() && self.child.has_focus()
     }

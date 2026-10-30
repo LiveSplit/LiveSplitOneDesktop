@@ -8,6 +8,15 @@
 use crate::widgets::{Insets, Measure};
 use skia_safe::{Point, Rect};
 
+/// Intersect final visible clips, representing disjoint/empty views explicitly.
+/// This is geometry only and does not allocate or query child widgets.
+pub(crate) fn clipped_rect(mut rect: Rect, viewport: Rect) -> Rect {
+    if !rect.intersect(viewport) {
+        rect = Rect::new_empty();
+    }
+    rect
+}
+
 pub(crate) fn rect_contains(rect: Rect, point: Point, hit_slop: f32) -> bool {
     point.x >= rect.left - hit_slop
         && point.x <= rect.right + hit_slop

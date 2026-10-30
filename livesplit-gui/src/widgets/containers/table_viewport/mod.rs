@@ -13,7 +13,7 @@ use crate::{
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
-        containers::{table_viewport::input::WheelTarget, wheel_gesture::WheelGesture},
+        containers::{geometry, table_viewport::input::WheelTarget, wheel_gesture::WheelGesture},
         form::scroll_request_offset,
     },
     winit::{
@@ -333,6 +333,20 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             update.needs_redraw |= self.flush_pending_scroll_to_focus();
         }
         update
+    }
+
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.header
+            .set_viewport(geometry::clipped_rect(self.header_rect, viewport));
+        self.body
+            .set_viewport(geometry::clipped_rect(self.content_rect, viewport));
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.thumb_drag_offset_x.is_some()
+            || self.thumb_drag_offset_y.is_some()
+            || self.header.captures_pointer()
+            || self.body.captures_pointer()
     }
 
     fn has_focus(&self) -> bool {

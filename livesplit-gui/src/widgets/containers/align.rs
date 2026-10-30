@@ -90,6 +90,14 @@ impl<Message> Widget<Message> for Align<Message> {
         self.child.handle_accessibility_action(path, request)
     }
 
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.child.set_viewport(viewport);
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.child.captures_pointer()
+    }
+
     fn has_focus(&self) -> bool {
         self.child.has_focus()
     }

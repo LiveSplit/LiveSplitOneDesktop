@@ -233,6 +233,13 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             } else if self.focused_window == Some(window_id) {
                 self.focused_window = None;
             }
+
+            // An owned popup may gain/lose focus without a matching event for
+            // its owner. Repaint retained selections after any native handoff;
+            // these infrequent transitions never request continuous idle frames.
+            for window in self.windows.values() {
+                window.request_redraw();
+            }
         }
 
         if let WindowEvent::KeyboardInput { event, .. } = &event {

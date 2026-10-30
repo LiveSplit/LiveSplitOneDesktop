@@ -33,6 +33,8 @@ mod color_controller_tests;
 mod optional_font_tests;
 #[cfg(test)]
 mod snapshot_tests;
+#[cfg(test)]
+mod widget_contract_tests;
 
 use crate::{
     hotkey::{HotkeyDisplayResolver, hotkey_from_key_event},

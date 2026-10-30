@@ -67,7 +67,11 @@ impl<Message, P> TableViewport<Message, P> {
             return Update::redraw_if(changed || bounds_changed);
         }
 
-        if cursor_in_viewport {
+        let physical_move = matches!(event, Event::CursorMoved { .. });
+        let body_capture = physical_move && self.body.captures_pointer();
+        let header_capture = physical_move && self.header.captures_pointer();
+
+        if body_capture || (cursor_in_viewport && !header_capture) {
             let mut update = self.handle_body_event(event, false);
 
             if cursor_in_header {
@@ -78,7 +82,7 @@ impl<Message, P> TableViewport<Message, P> {
 
             update.needs_redraw |= bounds_changed;
             update
-        } else if cursor_in_header {
+        } else if cursor_in_header || header_capture {
             let mut update = self.handle_header_event(event, false);
             update.needs_redraw |= self
                 .handle_body_event(Event::CursorLeft, false)
@@ -155,7 +159,9 @@ impl<Message, P> TableViewport<Message, P> {
                 } else {
                     let mut update = self.handle_header_event(event.clone(), true);
 
-                    if self.cursor_in_viewport {
+                    // A captured document must receive its final release even
+                    // outside the clip, or it would keep dragging indefinitely.
+                    if self.cursor_in_viewport || self.body.captures_pointer() {
                         let body_update = self.handle_body_event(event, true);
                         update.needs_redraw |= body_update.needs_redraw;
 

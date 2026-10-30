@@ -359,6 +359,20 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
         Update::none()
     }
 
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.header.set_viewport(viewport);
+        let visible = if self.is_expanded() {
+            viewport
+        } else {
+            Rect::new_empty()
+        };
+        self.content.set_viewport(visible);
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.header.captures_pointer() || (self.is_expanded() && self.content.captures_pointer())
+    }
+
     fn has_focus(&self) -> bool {
         self.focused || self.content.has_focus()
     }

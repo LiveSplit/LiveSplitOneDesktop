@@ -16,6 +16,7 @@ mod icon;
 mod image;
 mod layout;
 mod link;
+mod markdown;
 mod menu_target;
 mod panel;
 mod popup_menu;
@@ -63,6 +64,7 @@ pub use layout::{
     StackItem, WrapLayoutStyle, layout_stack, layout_wrap, measure_stack, measure_wrap,
 };
 pub use link::{Link, LinkColors, LinkStyle};
+pub use markdown::{Markdown, MarkdownImageHandle, MarkdownImages, MarkdownLabels, MarkdownStyle};
 pub use menu_target::{MenuInvocation, MenuTarget};
 pub use panel::{
     Insets, PanelStyle, ScrollablePanelLayout, compute_scrollable_panel_layout,

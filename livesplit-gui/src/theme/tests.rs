@@ -324,3 +324,28 @@ fn explicit_style_snapshots_keep_geometry_and_supplied_font_sizes() {
 
     assert_eq!(retained.colors.text, rgb(32, 39, 51));
 }
+
+#[test]
+fn markdown_typography_and_links_share_application_theme_constants() {
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let markdown = appearance.markdown_style();
+        let heading = appearance.heading_text_style(FONT_SIZE_HEADING);
+        assert_eq!(markdown.heading_sizes[0], heading.font_size);
+
+        assert!(
+            markdown
+                .heading_sizes
+                .windows(2)
+                .all(|pair| pair[0] > pair[1])
+        );
+
+        assert_eq!(
+            markdown.link.colors.text,
+            appearance.link_style().colors.text
+        );
+
+        assert_eq!(markdown.link.colors.text, markdown.link.colors.hover_text);
+        assert_eq!(markdown.list_indent, 24.0);
+        assert_eq!(markdown.marker_gap, 6.0);
+    }
+}

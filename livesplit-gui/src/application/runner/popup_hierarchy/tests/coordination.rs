@@ -58,6 +58,24 @@ fn entry(id: Id, owner: Id, released: &RefCell<Vec<Id>>) -> Entry<'_> {
     }
 }
 
+#[test]
+fn selection_activity_follows_focus_through_menus_but_not_into_another_window() {
+    let released = RefCell::default();
+    let mut hierarchy: PopupHierarchy<_, PopupClose> = PopupHierarchy::new();
+    hierarchy.insert(entry(Root, Owner, &released));
+    hierarchy.insert(entry(Child, Root, &released));
+    hierarchy.insert(entry(Grandchild, Child, &released));
+    let ordinary = |id| matches!(id, Owner | OtherOwner);
+    for focused in [Owner, Root, Child, Grandchild] {
+        assert!(hierarchy.selection_active(Owner, Some(focused), ordinary));
+        assert!(!hierarchy.selection_active(OtherOwner, Some(focused), ordinary));
+    }
+    assert!(!hierarchy.selection_active(Owner, None, ordinary));
+    assert!(!hierarchy.selection_active(Owner, Some(OtherOwner), ordinary));
+    hierarchy.close(Root, PopupClose::Subtree);
+    assert!(!hierarchy.selection_active(Owner, Some(Child), ordinary));
+}
+
 fn settle(hierarchy: &mut PopupHierarchy<Entry<'_>, PopupClose>, owner_focused: bool) {
     hierarchy.take_pending_focus().resolve(
         hierarchy,

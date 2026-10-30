@@ -1,0 +1,237 @@
+//! Cached native Markdown paragraphs, images and keyboard-accessible links.
+//!
+//! Documents and decoded image snapshots are immutable. The caller supplies all
+//! typography and link actions; parsing, network IO and native launching never
+//! happen during layout or painting. Paragraph caches are valid only for their
+//! width and explicit FontContext resource identity.
+
+mod hints;
+mod link_area;
+mod paragraph;
+mod resources;
+mod selection;
+mod shape;
+#[cfg(test)]
+mod tests;
+
+use crate::{
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
+    PopupCommandProducer, RichClipboard,
+    markdown::{Document, Kind},
+    widgets::{
+        Column, Event, Flexible, Measure, Row, Update, VerticalAlign, Widget,
+        markdown::paragraph::ParagraphView,
+    },
+};
+pub use crate::{
+    style_model::MarkdownStyle,
+    widgets::markdown::{resources::MarkdownImageHandle, selection::Labels as MarkdownLabels},
+};
+use accesskit::{Action, ActionRequest, NodeId};
+use skia_safe::{Canvas, Image, Rect};
+use std::{collections::HashMap, sync::Arc};
+use winit::cursor::CursorIcon;
+
+/// An immutable snapshot of successfully decoded images, keyed by resolved URL.
+/// Missing images retain their authored alternative text. Publish replacements
+/// through MarkdownImageHandle to keep the viewer mounted; snapshots are never
+/// mutated while the viewer is drawing.
+pub type MarkdownImages = HashMap<String, Image>;
+
+/// A native, read-only selectable document with rich Copy and platform navigation.
+/// Link messages use ordinary widget routing; its image input never performs IO
+/// or schedules frames on the caller's behalf.
+pub struct Markdown<T> {
+    content: Column<T>,
+    selection: selection::State,
+}
+
+impl<T: Clone + 'static> Markdown<T> {
+    /// Link actions are captured once at construction. The target has already
+    /// been resolved/validated by Document::resolve_urls; labels remain authored.
+    pub fn new(
+        document: Arc<Document>,
+        images: MarkdownImageHandle,
+        style: MarkdownStyle,
+        popups: &PopupCommandProducer,
+        labels: MarkdownLabels,
+        clipboard: RichClipboard,
+        mut link_action: impl FnMut(&str, &str) -> T,
+    ) -> Self {
+        let selection = selection::State::new(document.clone(), labels, popups, clipboard);
+        let mut content = Column::new().spacing(style.block_spacing);
+        let mut index = 0;
+
+        while index < document.blocks.len() {
+            if let Kind::TableCell { row, .. } = document.blocks[index].kind {
+                let mut cells = Row::new().vertical_align(VerticalAlign::Stretch);
+
+                while index < document.blocks.len()
+                    && matches!(document.blocks[index].kind, Kind::TableCell { row: current, .. } if current == row)
+                {
+                    cells = cells.push(
+                        Flexible::new(
+                            ParagraphView::new(
+                                document.clone(),
+                                index,
+                                images.clone(),
+                                style.clone(),
+                                popups,
+                                &mut link_action,
+                            )
+                            .with_selection(selection.block(index)),
+                        )
+                        .grow(1.0)
+                        .shrink(1.0)
+                        .min_width(0.0),
+                    );
+
+                    index += 1;
+                }
+
+                content = content.push(cells);
+            } else {
+                content = content.push(
+                    ParagraphView::new(
+                        document.clone(),
+                        index,
+                        images.clone(),
+                        style.clone(),
+                        popups,
+                        &mut link_action,
+                    )
+                    .with_selection(selection.block(index)),
+                );
+
+                index += 1;
+            }
+        }
+
+        Self { content, selection }
+    }
+}
+
+impl<T> Widget<T> for Markdown<T> {
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.selection.set_viewport(viewport);
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.selection.captures_pointer()
+    }
+
+    fn frame_request(&self) -> FrameRequest {
+        self.content
+            .frame_request()
+            .merge(self.selection.frame_request())
+    }
+
+    fn handle_event(&mut self, event: Event<'_>) -> Update<T> {
+        self.selection.handle(&mut self.content, event)
+    }
+
+    fn append_accessibility(
+        &self,
+        builder: &mut AccessibilityBuilder,
+        path: &mut Vec<usize>,
+        nodes: &mut Vec<NodeId>,
+    ) {
+        let mut children = Vec::new();
+        path.push(0);
+        self.content
+            .append_accessibility(builder, path, &mut children);
+        path.pop();
+        path.push(1);
+        nodes.push(self.selection.append_document(builder, path, children));
+        path.pop();
+    }
+
+    fn handle_accessibility_action(
+        &mut self,
+        path: &[usize],
+        request: &ActionRequest,
+    ) -> Update<T> {
+        match path.split_first() {
+            Some((0, rest)) => {
+                // Assistive technology must hand off the same exclusive editing
+                // ownership as pointer and Tab focus, including its live lease.
+                let cleared = request.action == Action::Focus && self.selection.clear_focus();
+                let mut update = self.content.handle_accessibility_action(rest, request);
+                update.needs_redraw |= cleared;
+                update
+            }
+            Some((1, [])) => self
+                .selection
+                .accessibility_action(&mut self.content, request),
+            _ => Update::none(),
+        }
+    }
+
+    fn has_focus(&self) -> bool {
+        self.selection.view.focused.get() || self.content.has_focus()
+    }
+
+    fn clear_focus(&mut self) -> bool {
+        self.selection.clear_focus() | self.content.clear_focus()
+    }
+
+    fn focus_first(&mut self) -> bool {
+        self.clear_focus();
+        self.content.focus_first()
+    }
+
+    fn focus_last(&mut self) -> bool {
+        self.clear_focus();
+        self.content.focus_last()
+    }
+
+    fn advance_focus_within(&mut self, backwards: bool) -> bool {
+        if self.selection.view.focused.get() {
+            // Text selection owns an editing target for Copy, but is not a Tab
+            // stop. Release it before entering a link or leaving this subtree,
+            // so a parent cannot focus another control while it remains active.
+            self.selection.clear_focus();
+
+            if backwards {
+                self.content.focus_last()
+            } else {
+                self.content.focus_first()
+            }
+        } else {
+            self.content.advance_focus_within(backwards)
+        }
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        self.selection
+            .focused_rect()
+            .or_else(|| self.content.focused_rect())
+    }
+
+    fn cursor_icon(&self) -> CursorIcon {
+        let cursor = self.content.cursor_icon();
+
+        if cursor == CursorIcon::Default {
+            self.selection.cursor()
+        } else {
+            cursor
+        }
+    }
+
+    fn measure(&mut self, fonts: &FontContext, width: f32) -> GuiResult<Measure> {
+        self.content.measure(fonts, width)
+    }
+
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.selection.rect = rect;
+        self.content.layout(fonts, rect)
+    }
+
+    fn editing(&self) -> Option<EditingContext> {
+        self.selection.editing(self.content.has_focus())
+    }
+
+    fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret: bool) -> GuiResult<()> {
+        self.content.draw(canvas, fonts, caret)
+    }
+}

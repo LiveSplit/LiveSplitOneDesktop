@@ -26,10 +26,16 @@ pub use controller::{
     TextInputController,
 };
 pub use field::{
-    TextInput, TextInputColors, TextInputField, TextInputProps, TextInputSingleLineAlign,
-    TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, TextInputSuggestion,
+    SelectionAppearance, TextInput, TextInputColors, TextInputField, TextInputProps,
+    TextInputSingleLineAlign, TextInputSpinButtons, TextInputSpinDirection, TextInputStyle,
+    TextInputSuggestion,
 };
+pub(crate) use geometry::caret_rect_for_display;
 pub use layout::{TextInputHit, TextInputLayout};
 pub use paragraph::measure_text_input_height;
 pub use render::draw_text_input;
 pub use text::normalize_paste_text;
+pub(crate) use text::{
+    next_grapheme_boundary, next_word_boundary, previous_grapheme_boundary, previous_word_boundary,
+    utf8_to_utf16, utf16_to_utf8,
+};

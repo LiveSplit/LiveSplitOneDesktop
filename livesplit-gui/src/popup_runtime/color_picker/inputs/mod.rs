@@ -14,7 +14,7 @@ use crate::{
         input_model::{ColorInputFields, ColorPickerMode},
     },
     text_input::{
-        EditCommand, KillBuffer, TextInputColors, TextInputContextMenuAction,
+        EditCommand, KillBuffer, SelectionAppearance, TextInputColors, TextInputContextMenuAction,
         TextInputContextMenuState, TextInputController, TextInputLayout, TextInputProps,
         TextInputSingleLineAlign, TextInputStyle, draw_text_input,
     },
@@ -224,6 +224,7 @@ impl ColorPickerInputs {
                     suggestion_button: false,
                     trailing_button_width: 0.0,
                     outer_rect: geometry.input_rect(index, size.width, size.height),
+                    selection: SelectionAppearance::new(focused == Some(index), true),
                     focused: focused == Some(index),
                     caret_visible,
                 },

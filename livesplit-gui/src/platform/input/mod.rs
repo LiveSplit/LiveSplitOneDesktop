@@ -4,7 +4,11 @@
 //! Backends retain per-window native interpretation state; widgets and the runner
 //! own editing and focus. No process-wide input state or native window is retained.
 
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use crate::text_input::EditCommand;
+use winit::{
+    event::{ElementState, KeyEvent, MouseButton, WindowEvent},
+    keyboard::{Key, ModifiersState},
+};
 
 /// Admit native events before popup handoff, shortcuts or text interpretation.
 /// Other window events retain their ordering and payload unchanged.
@@ -42,8 +46,27 @@ use macos::CONTEXT_MENU_MOUSE_STATE;
 #[cfg(target_os = "windows")]
 use windows::CONTEXT_MENU_MOUSE_STATE;
 
+/// Translate a pressed key through the selected backend's existing editing
+/// policy. Read-only content and editable fields share OS word/selection keys.
+pub(crate) fn command_for_key(event: &KeyEvent, modifiers: ModifiersState) -> Option<EditCommand> {
+    if event.state != ElementState::Pressed {
+        return None;
+    }
+
+    edit_shortcut(event.logical_key.as_ref(), modifiers).or_else(|| {
+        match event.logical_key.as_ref() {
+            Key::Named(named) => named_edit_command(named, modifiers),
+            _ => None,
+        }
+    })
+}
+
 #[cfg(any(not(target_os = "macos"), test))]
 mod control;
+#[cfg(target_os = "macos")]
+pub(crate) use command_for_key as document_command_for_key;
+#[cfg(not(target_os = "macos"))]
+pub(crate) use control::document_command_for_key;
 mod dialog;
 #[cfg(any(not(target_os = "macos"), test))]
 mod editing;

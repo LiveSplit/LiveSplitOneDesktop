@@ -14,7 +14,10 @@ use crate::{
     text_input::EditCommand,
     widgets::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
-        containers::{geometry::rect_contains, wheel_gesture::WheelGesture},
+        containers::{
+            geometry::{self, rect_contains},
+            wheel_gesture::WheelGesture,
+        },
         form::ScrollLayout,
     },
 };
@@ -381,7 +384,9 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
                 if self.scroll.is_dragging() {
                     Update::redraw_if(scroll_changed)
-                } else if cursor_in_bounds {
+                } else if cursor_in_bounds
+                    || (matches!(event, Event::CursorMoved { .. }) && self.child.captures_pointer())
+                {
                     let mut update = self.handle_child_event(event, false);
                     update.needs_redraw |= scroll_changed || bounds_changed;
                     update
@@ -478,6 +483,19 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
         update
+    }
+
+    fn set_viewport(&mut self, viewport: Rect) {
+        let visible = self
+            .layout
+            .as_ref()
+            .map_or(viewport, |layout| layout.content_rect());
+        self.child
+            .set_viewport(geometry::clipped_rect(visible, viewport));
+    }
+
+    fn captures_pointer(&self) -> bool {
+        self.child.captures_pointer()
     }
 
     fn has_focus(&self) -> bool {

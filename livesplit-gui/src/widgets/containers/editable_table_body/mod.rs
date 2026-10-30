@@ -185,8 +185,16 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         match &event {
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.cursor_position = *position;
-                let target_row = self.row_at_position(*position);
-                self.interaction.hovered_row_changed(target_row);
+                let hovered_row = self.row_at_position(*position);
+                self.interaction.hovered_row_changed(hovered_row);
+                // Physical dragging stays with its originating row; passive
+                // position refresh still follows the actual hover target.
+                let target_row =
+                    if matches!(event, Event::CursorMoved { .. }) && self.captures_pointer() {
+                        self.pressed_row
+                    } else {
+                        hovered_row
+                    };
                 let mut update = self.clear_pointer_state_except(target_row);
 
                 if let Some(row_index) = target_row {
@@ -202,7 +210,9 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
             }
             Event::CursorLeft => {
                 self.interaction.hovered_row_changed(None);
-                self.pressed_row = None;
+                if !self.captures_pointer() {
+                    self.pressed_row = None;
+                }
                 return self.clear_pointer_state_except(None);
             }
 
@@ -288,6 +298,17 @@ impl<Message: 'static, I: TableBodyInteraction<Message>> Widget<Message>
         request: &ActionRequest,
     ) -> Update<Message> {
         self.root.handle_accessibility_action(path, request)
+    }
+
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.root.set_viewport(viewport);
+    }
+
+    fn captures_pointer(&self) -> bool {
+        // Only the row that received the press can own this gesture. Avoid an
+        // O(row count) search on every pointer move through a large split list.
+        self.pressed_row
+            .is_some_and(|row| self.row_handles[row].captures_pointer())
     }
 
     fn has_focus(&self) -> bool {

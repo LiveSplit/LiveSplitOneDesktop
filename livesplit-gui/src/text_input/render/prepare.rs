@@ -9,7 +9,7 @@
 use crate::{
     FontContext, ImeCursorArea,
     text_input::{
-        TextInput, TextInputProps, TextInputStyle,
+        SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
         geometry::{
             LABEL_TO_TEXT_GAP, align_secret_editing_rect, aligned_single_line_text_x,
             caret_rect_for_display, caret_rect_for_range, offset_rect, sanitized_paragraph_width,
@@ -343,8 +343,10 @@ fn shape_text(
                 .as_ref(),
         );
         builder.pop();
-    } else if let Some(selected_color) =
-        style.colors.selected_text.filter(|_| input.has_selection())
+    } else if let Some(selected_color) = style
+        .colors
+        .selected_text
+        .filter(|_| props.selection != SelectionAppearance::Hidden && input.has_selection())
     {
         // Shape the selection as another run in the same paragraph. This keeps
         // glyph metrics, hit testing and bidi order identical and adds no second

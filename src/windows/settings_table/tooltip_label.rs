@@ -53,6 +53,20 @@ impl<Message> Widget<Message> for TooltipLabel<Message> {
         }
     }
 
+    fn set_viewport(&mut self, viewport: Rect) {
+        match self {
+            Self::Plain(widget) => widget.set_viewport(viewport),
+            Self::WithTooltip(widget) => widget.set_viewport(viewport),
+        }
+    }
+
+    fn captures_pointer(&self) -> bool {
+        match self {
+            Self::Plain(widget) => widget.captures_pointer(),
+            Self::WithTooltip(widget) => widget.captures_pointer(),
+        }
+    }
+
     fn has_focus(&self) -> bool {
         match self {
             Self::Plain(widget) => widget.has_focus(),

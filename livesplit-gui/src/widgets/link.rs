@@ -53,6 +53,12 @@ pub struct Link<T> {
 }
 
 impl<T> Link<T> {
+    /// Read the interaction state for a caller that paints rich link content.
+    /// Hover decoration can use this without duplicating pointer/focus policy.
+    pub fn is_hovered(&self) -> bool {
+        self.enabled && self.hovered
+    }
+
     pub fn with_style(data: T, style: LinkStyle) -> Self {
         Self {
             data,

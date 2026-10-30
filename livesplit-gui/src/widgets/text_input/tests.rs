@@ -392,6 +392,7 @@ fn render(widget: &mut TextInput<Chrome>) -> Vec<u8> {
         320.0,
         40.0,
         RenderState {
+            selection_active: true,
             caret_visible: true,
             pointer_position: Some(Point::new(305.0, 20.0)),
         },
@@ -762,6 +763,7 @@ fn secret_toggle_pointer_clicks() {
                 320.0,
                 40.0,
                 RenderState {
+                    selection_active: true,
                     caret_visible: true,
                     pointer_position: pointer,
                 },
@@ -787,6 +789,7 @@ fn secret_toggle_pointer_clicks() {
                     320.0,
                     40.0,
                     RenderState {
+                        selection_active: true,
                         caret_visible: true,
                         pointer_position: pointer,
                     },
@@ -799,6 +802,7 @@ fn secret_toggle_pointer_clicks() {
                     320.0,
                     40.0,
                     RenderState {
+                        selection_active: true,
                         caret_visible: true,
                         pointer_position: pointer,
                     },

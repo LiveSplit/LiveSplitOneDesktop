@@ -110,6 +110,19 @@ pub(crate) fn has_focus_in_children<Message>(children: &[Box<dyn Widget<Message>
     children.iter().any(|child| child.has_focus())
 }
 
+pub(crate) fn captures_pointer_in_children<Message>(children: &[Box<dyn Widget<Message>>]) -> bool {
+    children.iter().any(|child| child.captures_pointer())
+}
+
+pub(crate) fn set_viewport_in_children<Message>(
+    children: &mut [Box<dyn Widget<Message>>],
+    viewport: Rect,
+) {
+    for child in children {
+        child.set_viewport(viewport);
+    }
+}
+
 pub(crate) fn frame_request_in_children<Message>(
     children: &[Box<dyn Widget<Message>>],
 ) -> FrameRequest {

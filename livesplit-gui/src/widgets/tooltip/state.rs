@@ -133,6 +133,14 @@ impl State {
         true
     }
 
+    /// Retire a disappearing inline target, including its old hit rectangle.
+    /// Passive pointer refresh after scrolling can then arm the actual new target.
+    pub(crate) fn clear_target(&mut self) -> bool {
+        let changed = self.handle_event(Event::CursorLeft) | self.set_text("");
+        self.rect = Rect::new_empty();
+        changed
+    }
+
     pub(crate) fn set_rect(&mut self, rect: Rect) {
         if self.rect != rect {
             self.handle_event(Event::CursorLeft);
@@ -216,7 +224,10 @@ impl State {
                     changed |= self.close_tooltip();
                 }
             }
-            Event::Focused(true) | Event::WindowFocused(true) | Event::PopupResult(_) => {}
+            Event::Focused(true)
+            | Event::WindowFocused(true)
+            | Event::SelectionActive(_)
+            | Event::PopupResult(_) => {}
         }
 
         changed

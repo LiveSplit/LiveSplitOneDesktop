@@ -53,6 +53,11 @@ impl<T: TextInputChrome> TextInput<T> {
 
                 Update::redraw_if(changed)
             }
+            Event::SelectionActive(active) => {
+                let changed = self.selection_active != active;
+                self.selection_active = active;
+                Update::redraw_if(changed)
+            }
             Event::WindowFocused(focused) => {
                 let was_active = self.window_active;
                 self.window_active = focused;

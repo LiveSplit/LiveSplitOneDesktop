@@ -816,6 +816,7 @@ mod tests {
         let enabled = ButtonEnabledHandle::new(true);
         let frame = RenderState {
             pointer_position: Some(Point::new(80.0, 20.0)),
+            selection_active: true,
             caret_visible: false,
         };
 

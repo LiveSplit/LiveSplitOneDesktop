@@ -4,10 +4,56 @@
 //! other modifiers do not change whether the primary command modifier is active.
 
 use crate::{
-    platform::input::{DialogKeyAction, editing},
-    text_input::EditCommand,
+    platform::input::{self, DialogKeyAction, editing},
+    text_input::{EditCommand, Movement, ScrollTarget},
 };
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::{
+    event::{ElementState, KeyEvent},
+    keyboard::{Key, ModifiersState, NamedKey},
+};
+
+/// Document navigation extends field bindings without changing editable fields'
+/// established Home/End and page policy on Windows/Linux.
+pub(crate) fn document_command_for_key(
+    event: &KeyEvent,
+    modifiers: ModifiersState,
+) -> Option<EditCommand> {
+    if event.state == ElementState::Pressed {
+        match event.logical_key.as_ref() {
+            Key::Named(NamedKey::Home | NamedKey::End) if modifiers.control_key() => {
+                return Some(EditCommand::Move {
+                    movement: if event.logical_key == Key::Named(NamedKey::Home) {
+                        Movement::DocumentStart
+                    } else {
+                        Movement::DocumentEnd
+                    },
+                    extend: modifiers.shift_key(),
+                });
+            }
+            Key::Named(NamedKey::PageUp | NamedKey::PageDown) => {
+                let backwards = event.logical_key == Key::Named(NamedKey::PageUp);
+                return Some(if modifiers.shift_key() {
+                    EditCommand::Move {
+                        movement: if backwards {
+                            Movement::PageUp
+                        } else {
+                            Movement::PageDown
+                        },
+                        extend: true,
+                    }
+                } else {
+                    EditCommand::Scroll(if backwards {
+                        ScrollTarget::PageUp
+                    } else {
+                        ScrollTarget::PageDown
+                    })
+                });
+            }
+            _ => {}
+        }
+    }
+    input::command_for_key(event, modifiers)
+}
 
 /// The ordinary page extent for callers explicitly requesting caret movement.
 /// Existing Windows/Linux keymaps do not translate keys into this command.

@@ -25,10 +25,10 @@ mod motion;
 
 use crate::style_model::{
     ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
-    DropdownStyle, Insets, LinkColors, LinkStyle, PanelStyle, SegmentedControlColors,
-    SegmentedControlStyle, SelectableListColors, SelectableListStyle, TableStyle, TextBlockAlign,
-    TextBlockStyle, TextInputColors, TextInputSingleLineAlign, TextInputStyle, ToggleColors,
-    ToggleStyle, TooltipDelay, TooltipStyle,
+    DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, PanelStyle,
+    SegmentedControlColors, SegmentedControlStyle, SelectableListColors, SelectableListStyle,
+    TableStyle, TextBlockAlign, TextBlockStyle, TextInputColors, TextInputSingleLineAlign,
+    TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay, TooltipStyle,
 };
 pub use caret::CaretWidth;
 pub use contrast::{Contrast, ContrastColors};
@@ -49,7 +49,7 @@ pub const FONT_SIZE_BODY: f32 = 14.0;
 pub const FONT_SIZE_CONTROL: f32 = 15.0;
 pub const FONT_SIZE_MENU: f32 = 16.0;
 pub const FONT_SIZE_TEXT_BOX: f32 = 18.0;
-/// Logical-pixel size for section headings within a window.
+/// Section headings and Markdown H1 share this logical-pixel size.
 pub const FONT_SIZE_HEADING: f32 = 22.0;
 pub const FONT_SIZE_WINDOW_TITLE: f32 = 24.0;
 
@@ -70,6 +70,11 @@ const TABLE_CELL_INNER_PADDING: f32 = 4.0;
 const TABLE_CELL_VERTICAL_PADDING: f32 = 4.0;
 const TABLE_MIN_ROW_HEIGHT: f32 = 30.0;
 const TABLE_RIGHT_COLUMN_WIDTH: f32 = 300.0;
+
+// Logical pixels: keep list bodies close to surrounding paragraphs while
+// reserving a gutter for bullets and ordinary two-digit numbered markers.
+const MARKDOWN_LIST_INDENT: f32 = 24.0;
+const MARKDOWN_LIST_MARKER_GAP: f32 = 6.0;
 
 /// A resolved control-style snapshot, independent of native-window theme policy.
 ///
@@ -646,6 +651,30 @@ impl Appearance {
                 disabled_text: self.button_disabled_text_color(),
                 focused_border: self.focus_border_color(),
             },
+        }
+    }
+
+    /// Markdown keeps ordinary body/link colors, including high-contrast policy.
+    pub fn markdown_style(self) -> MarkdownStyle {
+        MarkdownStyle {
+            body: self.body_text_style(),
+            link: self.link_style(),
+            tooltip: self.tooltip_style(),
+            selection: self.palette().text_selection,
+            unfocused_selection: self.palette().unfocused_selection,
+            // H1 matches settings sections. Lower levels scale from the same
+            // constant, so changing body typography cannot inflate headings.
+            heading_sizes: [1.0, 0.9, 0.8, 0.75, 0.7, 0.65].map(|scale| FONT_SIZE_HEADING * scale),
+            code_background: self.input_fill_color(),
+            border: self.border_color(),
+            code_families: &["Cascadia Mono", "Menlo", "DejaVu Sans Mono", "monospace"],
+            // Logical pixels: paragraph separation, nesting and a bounded image
+            // viewport keep long community-authored rules readable when narrow.
+            block_spacing: 10.0,
+            indent: 16.0,
+            list_indent: MARKDOWN_LIST_INDENT,
+            marker_gap: MARKDOWN_LIST_MARKER_GAP,
+            image_max_height: 360.0,
         }
     }
 
