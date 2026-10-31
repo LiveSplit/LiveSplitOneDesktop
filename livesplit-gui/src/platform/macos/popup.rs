@@ -12,6 +12,7 @@ use crate::{
 };
 use objc2_app_kit::{NSPanel, NSView};
 use winit::{
+    platform::macos::WindowExtMacOS,
     raw_window_handle::{HasWindowHandle, RawWindowHandle},
     window::{Window, WindowAttributes},
 };
@@ -52,6 +53,11 @@ pub(crate) fn show_popup_window(window: &dyn Window, handle: Option<PopupHandle>
                 if let Some(native) = view.window()
                     && let Some(panel) = native.downcast_ref::<NSPanel>()
                 {
+                    // AppKit checks the actual hit view, which is WinitView,
+                    // rather than the plain contentView wrapping it. A passive
+                    // list opts out at that view while editable panels retain
+                    // their keyboard requirement and explicit focus capability.
+                    window.set_needs_panel_to_become_key(focusable);
                     panel.setBecomesKeyOnlyIfNeeded(!focusable);
                 }
             }
