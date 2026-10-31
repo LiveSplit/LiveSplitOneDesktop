@@ -7,7 +7,7 @@ pub use crate::style_model::{ButtonColors, ButtonStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect},
+    drawing::{draw_control_outline, draw_vertical_gradient_rect},
     widgets::{
         Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
         button::content::Content,
@@ -15,7 +15,7 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint, textlayout::TextAlign};
+use skia_safe::{Canvas, Color, Point, RRect, Rect, textlayout::TextAlign};
 use std::{cell::RefCell, rc::Rc};
 use winit::{
     cursor::CursorIcon,
@@ -218,12 +218,10 @@ impl<T> Button<T> {
     }
 
     fn content_state(&self) -> ButtonVisualState {
-        // Decorative icon hover follows the pointer. Keyboard focus has its
-        // own button outline and must not impersonate a pointer over the icon.
-        ButtonVisualState {
-            hovered: self.hovered,
-            pressed: self.pressed && self.hovered,
-        }
+        // Decorative content shares the chrome's visible highlight. Hit testing
+        // and tooltips still read the actual pointer state; only painting treats
+        // keyboard focus like hover so action glyphs remain visibly highlighted.
+        self.visual_state()
     }
 
     pub(crate) fn is_enabled(&self) -> bool {
@@ -630,9 +628,15 @@ where
     }
 
     fn focused_rect(&self) -> Option<Rect> {
-        self.layout
-            .filter(|_| self.focused)
-            .map(|layout| layout.rect())
+        self.layout.filter(|_| self.focused).map(|layout| {
+            if self.focus_visible {
+                layout
+                    .rect()
+                    .with_outset((self.style.focus_outset, self.style.focus_outset))
+            } else {
+                layout.rect()
+            }
+        })
     }
 
     fn cursor_icon(&self) -> CursorIcon {
@@ -727,30 +731,26 @@ fn draw_button_background(
         fill_bottom,
     );
 
-    let mut border = Paint::default();
-    border.set_anti_alias(true);
-    border.set_style(paint::Style::Stroke);
-    border.set_stroke_width(if props.focused {
-        style.focused_border_width
-    } else {
-        style.border_width
-    });
-    border.set_color(if props.focused {
-        style.colors.focused_border
-    } else {
-        style.colors.border
-    });
-
-    draw_round_rect_stroke(
+    draw_control_outline(
         canvas,
-        props.rect,
+        if props.focused {
+            props
+                .rect
+                .with_outset((style.focus_outset, style.focus_outset))
+        } else {
+            props.rect
+        },
         style.border_radius,
         if props.focused {
             style.focused_border_width
         } else {
             style.border_width
         },
-        &border,
+        if props.focused {
+            style.colors.focused_border
+        } else {
+            style.colors.border
+        },
     );
 
     ButtonLayout { rect: props.rect }

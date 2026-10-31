@@ -8,11 +8,11 @@ use crate::windows::dialog_buttons::confirmation_row;
 use livesplit_gui::{
     PopupCommandProducer,
     skia_safe::Color,
-    theme::{Appearance, AppearanceHandle},
+    theme::{Appearance, AppearanceHandle, COMPACT_ICON_PADDING, COMPACT_ICON_STROKE_WIDTH},
     widgets::{
         ActionButton, Align, Button, ButtonColors, ButtonData, ButtonStyle, Card, Column, Flexible,
-        HorizontalAlign, IconDefinition, IconElement, IconStyle, ScrollPanel, SegmentedControl,
-        SegmentedControlHandle, SegmentedControlStyle, Widget, dialog_footer,
+        HorizontalAlign, IconDefinition, IconElement, IconFit, IconStyle, LinkStyle, ScrollPanel,
+        SegmentedControl, SegmentedControlHandle, SegmentedControlStyle, Widget, dialog_footer,
     },
 };
 
@@ -26,14 +26,14 @@ pub const TRASH_ICON: IconDefinition = IconDefinition::new(&[
 ]);
 
 /// Compact inline removal with transparent paint and a visible keyboard outline.
-/// The row keeps its original logical-pixel size and stroke scaling; only the
-/// control's interaction/help/accessibility is shared. Press activation preserves
+/// The target and glyph keep their requested logical-pixel size. Its host leaves
+/// the shared icon-action gutter clear for an outline that does not affect layout.
+/// Press activation preserves
 /// existing removal timing, including rows that are destroyed by their action.
 pub fn compact_remove_button<Message: ButtonData + Clone + 'static>(
     action: Message,
     appearance: AppearanceHandle,
     size: f32,
-    absolute_stroke_width: bool,
     popups: &PopupCommandProducer,
 ) -> ActionButton<Message> {
     let captured = appearance.get();
@@ -47,29 +47,53 @@ pub fn compact_remove_button<Message: ButtonData + Clone + 'static>(
     .with_style_reader(move || compact_remove_style(paint.get(), size))
     .with_icon(&TRASH_ICON, move |state, _| {
         let appearance = appearance.get();
-        IconStyle {
+        compact_action_icon_style(
             size,
-            color: if state.hovered {
+            if state.hovered {
                 appearance.text_color()
             } else {
                 appearance.muted_text_color()
             },
-            // Keep the existing compact trash stroke in logical pixels.
-            stroke_width: 2.5,
-            absolute_stroke_width,
-        }
+        )
     })
     .expect("the compact remove icon has valid static vector geometry")
 }
 
+/// Compact navigation and removal actions share a logical-pixel stroke, so
+/// changing a glyph's view-box scale does not silently change its line weight.
+pub fn compact_action_icon_style(size: f32, color: Color) -> IconStyle {
+    IconStyle {
+        size,
+        color,
+        // Match the existing compact action weight, independent of glyph size.
+        stroke_width: COMPACT_ICON_STROKE_WIDTH,
+        absolute_stroke_width: true,
+        fit: IconFit::Geometry,
+    }
+}
+
+/// Navigation links and compact removal actions leave the same visual gutter
+/// around their glyphs. Links keep their existing padded hit target; fixed row
+/// actions paint the equivalent outline outside their unchanged target instead.
+pub fn compact_action_link_style(appearance: Appearance) -> LinkStyle {
+    let mut style = appearance.link_style();
+    style.padding_x = COMPACT_ICON_PADDING;
+    style.padding_y = COMPACT_ICON_PADDING;
+    style.colors.text = appearance.muted_text_color();
+    style.colors.hover_text = appearance.text_color();
+    style
+}
+
 fn compact_remove_style(appearance: Appearance, size: f32) -> ButtonStyle {
+    let base = appearance.icon_button_style();
     ButtonStyle {
         padding_x: 0.0,
         padding_y: 0.0,
-        border_radius: 0.0,
+        // Settings and variable rows already leave a gutter around this target.
+        // Paint into it, just as a padded standalone icon link does, without
+        // making rows taller or reducing the requested glyph size.
+        focus_outset: COMPACT_ICON_PADDING,
         border_width: 0.0,
-        // This outline matches the existing variable-removal keyboard affordance.
-        focused_border_width: 2.0,
         min_width: size,
         min_height: size,
         colors: ButtonColors {
@@ -82,10 +106,12 @@ fn compact_remove_style(appearance: Appearance, size: f32) -> ButtonStyle {
             disabled_fill_top: Color::TRANSPARENT,
             disabled_fill_bottom: Color::TRANSPARENT,
             border: Color::TRANSPARENT,
-            focused_border: appearance.focus_border_color(),
-            ..appearance.icon_button_style().colors
+            ..base.colors
         },
-        ..appearance.icon_button_style()
+        // Transparent paint does not make this a different kind of action.
+        // Inherit the same keyboard outline as the other icon buttons, including
+        // its rounded corners, rather than overriding it for removal controls.
+        ..base
     }
 }
 

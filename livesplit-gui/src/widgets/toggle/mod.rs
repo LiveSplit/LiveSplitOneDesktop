@@ -8,14 +8,14 @@ pub use crate::style_model::{ToggleColors, ToggleStyle};
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_round_rect_stroke,
+    drawing::draw_control_outline,
     widgets::{
         Event, FlexProperties, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role, Toggled};
-use skia_safe::{Canvas, Color, Paint, Point, Rect, paint};
+use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use std::{cell::RefCell, rc::Rc, time::Instant};
 use winit::{
     cursor::CursorIcon,
@@ -523,21 +523,7 @@ where
             &fill,
         );
 
-        let mut border = Paint::default();
-        border.set_anti_alias(true);
-        border.set_style(paint::Style::Stroke);
-        border.set_stroke_width(if self.focus_visible {
-            self.style.focused_border_width
-        } else {
-            self.style.border_width
-        });
-        border.set_color(if self.focus_visible {
-            self.style.colors.focused_border
-        } else {
-            self.style.colors.border
-        });
-
-        draw_round_rect_stroke(
+        draw_control_outline(
             canvas,
             layout.track_rect,
             layout.track_rect.height() * 0.5,
@@ -546,7 +532,11 @@ where
             } else {
                 self.style.border_width
             },
-            &border,
+            if self.focus_visible {
+                self.style.colors.focused_border
+            } else {
+                self.style.colors.border
+            },
         );
 
         let thumb_diameter = (layout.track_rect.height() - self.style.thumb_inset * 2.0).max(1.0);

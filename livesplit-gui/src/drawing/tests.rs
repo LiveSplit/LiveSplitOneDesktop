@@ -35,6 +35,24 @@ const CASES: usize = 6;
 // One step covers that quantization, without tolerating shifted coverage edges.
 const GRADIENT_ROUNDING_TOLERANCE: u8 = 1;
 
+#[test]
+fn disabled_control_outlines_do_not_become_skia_hairlines() -> io::Result<()> {
+    let untouched = rasterize(|_, _, _, _, _| {})?;
+
+    for (width, color) in [
+        (0.0, Color::RED),
+        (-1.0, Color::RED),
+        (2.0, Color::TRANSPARENT),
+    ] {
+        let actual = rasterize(|canvas, rect, _, _, _| {
+            drawing::draw_control_outline(canvas, rect, 2.0, width, color);
+        })?;
+        assert_eq!(actual, untouched);
+    }
+
+    Ok(())
+}
+
 #[track_caller]
 fn scene(canvas: &Canvas, index: usize) -> (Rect, Color, Color) {
     canvas.clear(Color::TRANSPARENT);

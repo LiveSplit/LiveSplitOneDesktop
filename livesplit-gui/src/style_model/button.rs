@@ -32,6 +32,11 @@ pub struct ButtonStyle {
     pub border_radius: f32,
     pub border_width: f32,
     pub focused_border_width: f32,
+    /// Logical space outside the control reserved by its host for the keyboard
+    /// outline. This affects painting and focus reveal, never measurement or
+    /// icon size. Zero keeps the border inside the ordinary control bounds.
+    /// The border radius applies to these expanded focus bounds.
+    pub focus_outset: f32,
     pub min_width: f32,
     pub min_height: f32,
     pub font_families: &'static [&'static str],

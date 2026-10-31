@@ -9,7 +9,7 @@ use livesplit_gui::{
     PopupCommandQueue,
     skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces},
     theme::LiveAppearance,
-    widgets::{ButtonStyle, Icon, IconStyle},
+    widgets::{ButtonStyle, Icon, IconFit, IconStyle},
 };
 
 // A logical viewport large enough for both table rows, including image options.
@@ -104,7 +104,11 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
     );
 
     let mut independent = HotkeyButtonWidget::new(handle.clone(), other.reader(), Lang::English);
-    let clear_rect = Rect::from_xywh(4.0, 4.0, 20.0, 20.0);
+    let clear_measure =
+        <HotkeyClearWidget as Widget<()>>::measure(&mut clear, &fonts, WIDTH as f32).unwrap();
+    assert_eq!((clear_measure.width, clear_measure.height), (20.0, 20.0));
+    let clear_rect = Rect::from_xywh(4.0, 4.0, clear_measure.width, clear_measure.height);
+    let glyph_rect = clear_rect;
     let independent_pixels = paint(&mut independent, &fonts, BUTTON_RECT);
     let mut previous = None;
 
@@ -167,19 +171,20 @@ fn hotkey_buttons_follow_owner_appearance_without_replacing_recording_or_clear_s
             let mut reference = Icon::from_definition(&TRASH_ICON)
                 .expect("the static trash icon has valid geometry")
                 .with_style(IconStyle {
-                    size: clear_rect.width(),
+                    size: glyph_rect.width(),
                     color: if hovered {
                         appearance.text_color()
                     } else {
                         appearance.muted_text_color()
                     },
                     stroke_width: 2.5,
-                    absolute_stroke_width: false,
+                    absolute_stroke_width: true,
+                    fit: IconFit::Geometry,
                 });
 
             assert_eq!(
                 paint(&mut clear, &fonts, clear_rect),
-                paint(&mut reference, &fonts, clear_rect)
+                paint(&mut reference, &fonts, glyph_rect)
             );
         }
 

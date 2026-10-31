@@ -7,6 +7,55 @@
 use crate::{theme::*, widgets::ButtonVisualState};
 
 #[test]
+fn keyboard_outlines_share_theme_metrics_without_flattening_control_shapes() {
+    for base in [Appearance::Dark, Appearance::Light] {
+        for appearance in [base, base.with_contrast(Contrast::Increased)] {
+            let button = appearance.button_style();
+            let icon = appearance.icon_button_style();
+            let link = appearance.link_style();
+            let dropdown = appearance.dropdown_style();
+            let input = appearance.text_input_style(FONT_SIZE_CONTROL);
+            let toggle = appearance.toggle_style();
+            let tabs = appearance.segmented_control_style();
+            let list = appearance.selectable_list_style();
+
+            for (width, color) in [
+                (button.focused_border_width, button.colors.focused_border),
+                (icon.focused_border_width, icon.colors.focused_border),
+                (link.focused_border_width, link.colors.focused_border),
+                (
+                    dropdown.focused_border_width,
+                    dropdown.colors.focused_border,
+                ),
+                (input.focused_border_width, input.colors.focused_border),
+                (toggle.focused_border_width, toggle.colors.focused_border),
+                (tabs.focused_border_width, tabs.colors.focused_border),
+                (list.focused_border_width, list.colors.focused_border),
+            ] {
+                assert_eq!(width, FOCUS_BORDER_WIDTH);
+                assert_eq!(color, appearance.focus_border_color());
+                assert_eq!(color.a(), u8::MAX, "focus outlines are never dimmed");
+            }
+
+            for radius in [
+                button.border_radius,
+                icon.border_radius,
+                link.border_radius,
+                dropdown.border_radius,
+                input.border_radius,
+            ] {
+                assert_eq!(radius, COMPACT_CONTROL_RADIUS);
+            }
+
+            // A square list frame and a pill-shaped switch track are deliberate
+            // geometry, unlike an action overriding only its keyboard corners.
+            assert_eq!(list.border_radius, 0.0);
+            assert!(toggle.track_height * 0.5 > COMPACT_CONTROL_RADIUS);
+        }
+    }
+}
+
+#[test]
 fn increased_contrast_respects_theme_polarity_and_strengthens_readable_pairs() {
     fn luminance(color: Color) -> f64 {
         let linear = |channel: u8| {

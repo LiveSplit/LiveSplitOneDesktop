@@ -57,6 +57,7 @@ fn action_icons_follow_only_their_live_reader_and_current_enabled_state() {
                 },
                 stroke_width: ACTION_ICON_STROKE_WIDTH,
                 absolute_stroke_width: true,
+                ..IconStyle::default()
             });
         let language = LiveLanguage::new(Lang::English);
         let action =

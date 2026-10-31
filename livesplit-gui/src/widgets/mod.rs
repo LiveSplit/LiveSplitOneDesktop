@@ -57,7 +57,8 @@ pub(crate) use dropdown::DropdownPopupRequest;
 pub use dropdown::{Dropdown, DropdownColors, DropdownHandle, DropdownStyle};
 pub use form::{SCROLL_LINE_DISTANCE, ScrollState};
 pub use icon::{
-    Icon, IconDefinition, IconElement, IconGeometry, IconParseError, IconStyle, IconViewBox,
+    Icon, IconDefinition, IconElement, IconFit, IconGeometry, IconParseError, IconStyle,
+    IconViewBox,
 };
 pub use image::{Image, ImageFit, ImageStyle};
 pub use layout::{

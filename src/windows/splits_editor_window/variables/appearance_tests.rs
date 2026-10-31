@@ -2,7 +2,8 @@
 //!
 //! Fixtures exercise the private widget on a bounded CPU surface. They do not
 //! publish preferences, open windows or change removal/keyboard policy; the plain
-//! icon reference keeps the expected focus and stroke metrics independent of factories.
+//! icon reference checks content independently while its outline follows the shared
+//! icon-button contract. Theme tests pin that contract's focus metrics.
 
 use crate::{
     localization::LiveLanguage,
@@ -17,17 +18,15 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, PopupCommandQueue,
-    drawing::draw_rect_stroke,
-    skia_safe::{
-        AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Paint, Point, Rect, paint,
-        surfaces,
-    },
-    theme::{Appearance, LiveAppearance},
-    widgets::{Event, Icon, IconStyle, Widget},
+    drawing::draw_control_outline,
+    skia_safe::{AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
+    theme::{Appearance, COMPACT_ICON_PADDING, LiveAppearance},
+    widgets::{Event, Icon, IconFit, IconStyle, Widget},
     winit::cursor::CursorIcon,
 };
 
-// The 24-pixel icon fits inside four transparent pixels on every side.
+// A fixed 24-pixel target and four transparent pixels outside it on every side
+// keep focus/content coverage observable without enlarging the production row.
 const SIDE: i32 = 32;
 const ROW_BYTES: usize = SIDE as usize * 4;
 const BOUNDS: Rect = Rect {
@@ -37,6 +36,7 @@ const BOUNDS: Rect = Rect {
     bottom: 28.0,
 };
 
+#[track_caller]
 fn pixels(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     let mut surface =
         surfaces::raster_n32_premul((SIDE, SIDE)).expect("the tiny CPU surface allocates");
@@ -52,28 +52,32 @@ fn pixels(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     pixels
 }
 
+#[track_caller]
 fn reference(fonts: &FontContext, appearance: Appearance, hovered: bool, focus: bool) -> Vec<u8> {
     pixels(|canvas| {
         if focus {
-            let mut border = Paint::default();
-            border.set_anti_alias(true);
-            border.set_style(paint::Style::Stroke);
-            border.set_stroke_width(2.0);
-            border.set_color(appearance.focus_border_color());
-            draw_rect_stroke(canvas, BOUNDS, 2.0, &border);
+            let style = appearance.icon_button_style();
+            draw_control_outline(
+                canvas,
+                BOUNDS.with_outset((COMPACT_ICON_PADDING, COMPACT_ICON_PADDING)),
+                style.border_radius,
+                style.focused_border_width,
+                style.colors.focused_border,
+            );
         }
 
         let mut icon = Icon::from_definition(&TRASH_ICON)
             .expect("the fixture's static trash definition is valid")
             .with_style(IconStyle {
-                size: 24.0,
-                color: if hovered {
+                size: BOUNDS.width(),
+                color: if hovered || focus {
                     appearance.text_color()
                 } else {
                     appearance.muted_text_color()
                 },
                 stroke_width: 2.5,
                 absolute_stroke_width: true,
+                fit: IconFit::Geometry,
             });
         <Icon as Widget<()>>::layout(&mut icon, fonts, BOUNDS)
             .expect("the reference icon lays out");
@@ -143,7 +147,12 @@ fn variable_remove_icon_follows_only_its_owner_while_retaining_focus_hover_and_c
                     pixels(|canvas| widget.draw(canvas, &fonts, false).expect("the icon draws"));
                 assert_eq!(actual, reference(&fonts, appearance, hovered, focus));
                 assert_eq!(widget.has_focus(), focus);
-                assert_eq!(widget.focused_rect(), focus.then_some(BOUNDS));
+                assert_eq!(
+                    widget.focused_rect(),
+                    focus.then_some(
+                        BOUNDS.with_outset((COMPACT_ICON_PADDING, COMPACT_ICON_PADDING))
+                    )
+                );
 
                 assert_eq!(
                     widget.cursor_icon(),

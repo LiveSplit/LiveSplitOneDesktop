@@ -7,7 +7,10 @@
 
 use crate::{
     FontContext, GuiResult,
-    drawing::{draw_vertical_gradient_rect, draw_vertical_gradient_rect_with_anti_alias},
+    drawing::{
+        draw_control_outline, draw_vertical_gradient_rect,
+        draw_vertical_gradient_rect_with_anti_alias,
+    },
     popup_runtime::{
         drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
         menu::{MenuPopup, MenuToggleSide, action_grid_button_rects, grids, menu_toggle_rect},
@@ -353,6 +356,7 @@ fn draw_icon_in_rect(
             color,
             stroke_width,
             absolute_stroke_width: true,
+            ..IconStyle::default()
         });
     <Icon as Widget<()>>::layout(&mut icon, fonts, icon_rect)?;
     <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false)
@@ -454,16 +458,18 @@ fn draw_menu_toggle(
         // Keep the applied value's fill visible while marking the draft target,
         // including when focus starts on the already-selected half. Inset the
         // stroke so it stays inside that half and never covers its neighbor.
-        let mut focused = match side {
+        let focused = match side {
             MenuToggleSide::Left => left_rect,
             MenuToggleSide::Right => right_rect,
         };
 
-        let inset = style.focused_border_width * 0.5;
-        focused.inset((inset, inset));
-        border.set_stroke_width(style.focused_border_width);
-        border.set_color(style.colors.focused_border);
-        canvas.draw_round_rect(focused, border_radius, border_radius, &border);
+        draw_control_outline(
+            canvas,
+            focused,
+            border_radius,
+            style.focused_border_width,
+            style.colors.focused_border,
+        );
     }
 }
 

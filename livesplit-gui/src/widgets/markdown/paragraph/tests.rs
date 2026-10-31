@@ -170,7 +170,15 @@ fn emotes_keep_natural_web_dimensions_and_shrink_to_available_width() {
     assert_eq!(picture.rect.height(), 28.0);
     assert!(widget.hints.is_empty(), "alt text is not an implicit title");
 
-    widget.layout(&fonts, Rect::from_wh(12.5, 100.0)).unwrap();
+    // The host reserves the link-focus gutter in addition to this narrow image
+    // content width; the image still shrinks proportionally to the usable width.
+    let insets = widget.insets();
+    widget
+        .layout(
+            &fonts,
+            Rect::from_wh(12.5 + insets.left + insets.right, 100.0),
+        )
+        .unwrap();
     let picture = &widget.cache.as_ref().unwrap().shape.pictures[0];
     assert_eq!(picture.rect.width(), 12.5);
     assert_eq!(picture.rect.height(), 14.0);
@@ -243,7 +251,10 @@ fn list_text_and_markers_have_independent_wrapping_geometry() {
     );
 
     outer.layout(&fonts, Rect::from_wh(140.0, 500.0)).unwrap();
-    assert_eq!(outer.insets().0, style.list_indent);
+    assert_eq!(
+        outer.insets().left,
+        style.list_indent + style.link.padding_x
+    );
     let shape = &outer.cache.as_ref().unwrap().shape;
     assert!(shape.marker.is_some());
     assert!(shape.paragraph.line_number() > 1);
@@ -258,7 +269,10 @@ fn list_text_and_markers_have_independent_wrapping_geometry() {
         &mut |_, _| (),
     );
 
-    assert_eq!(nested.insets().0, style.list_indent * 2.0);
+    assert_eq!(
+        nested.insets().left,
+        style.list_indent * 2.0 + style.link.padding_x
+    );
     assert!(nested.measure(&fonts, 140.0).unwrap().height > 0.0);
 
     let mut empty = ParagraphView::new(
@@ -304,7 +318,7 @@ fn compact_list_gutter_keeps_bullets_and_two_digit_numbers_inside_the_block() {
         // Reducing list padding must not push ordinary number markers outside
         // the document's left edge, where an ancestor scroll clip would hide it.
         assert!(
-            marker.longest_line() + style.marker_gap <= paragraph.insets().0,
+            marker.longest_line() + style.marker_gap <= paragraph.insets().left,
             "marker exceeds the list gutter: {markdown}"
         );
     }

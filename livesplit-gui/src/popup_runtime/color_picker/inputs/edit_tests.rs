@@ -7,10 +7,27 @@ use crate::{
     color_model::ColorValue,
     popup_runtime::color_picker::{
         input_model::{ColorInputFields, ColorPickerMode},
-        inputs::ColorPickerInputs,
+        inputs::{ColorPickerInputs, color_picker_text_input_style},
     },
     text_input::{Boundary, EditCommand, KillBuffer, TextInput, controller_without_clipboard},
+    theme::{Appearance, FONT_SIZE_BODY},
 };
+
+#[test]
+fn picker_fields_keep_the_ordinary_text_field_focus_outline() {
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let base = appearance.text_input_style(FONT_SIZE_BODY);
+        let picker = appearance.color_picker_style();
+
+        for invalid in [false, true] {
+            let input = color_picker_text_input_style(&picker, invalid, appearance);
+            assert_eq!(input.focused_border_width, base.focused_border_width);
+            assert_eq!(input.border_radius, base.border_radius);
+            assert_eq!(input.colors.focused_border, base.colors.focused_border);
+            assert_eq!(input.invalid, invalid);
+        }
+    }
+}
 
 fn inputs() -> ColorPickerInputs {
     ColorPickerInputs {

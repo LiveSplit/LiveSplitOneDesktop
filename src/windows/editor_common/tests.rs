@@ -6,9 +6,10 @@
 
 use crate::windows::editor_common::*;
 use livesplit_gui::{
-    FontContext,
-    skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces},
-    widgets::{Event, RenderState},
+    FontContext, PopupCommandQueue,
+    skia_safe::{AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
+    theme::{COMPACT_ICON_SIZE, LiveAppearance},
+    widgets::{Event, Icon, Link, RenderState},
     winit::{
         event::{ElementState, KeyEvent},
         keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
@@ -24,6 +25,122 @@ const FILL_INSET: f32 = 4.0;
 const COLOR_ROUNDING_TOLERANCE: u8 = 1;
 // Readback is one tightly packed RGBA pixel, independent of native N32 order.
 const PIXEL_BYTES: usize = 4;
+
+#[derive(Clone)]
+struct IconAction;
+
+impl ButtonData for IconAction {
+    fn label(&self) -> &str {
+        "fixture.icon-action"
+    }
+}
+
+#[track_caller]
+fn icon_pixels(scale: f32, draw: impl FnOnce(&Canvas)) -> Vec<u8> {
+    // Four logical pixels of focus gutter and six of spare surface space surround
+    // the 20-pixel target; fractional scaling must not change relative placement.
+    let side = (40.0 * scale) as i32;
+    let mut surface = surfaces::raster_n32_premul((side, side)).unwrap();
+    let canvas = surface.canvas();
+    canvas.clear(Color::TRANSPARENT);
+    canvas.scale((scale, scale));
+    draw(canvas);
+    let row_bytes = side as usize * PIXEL_BYTES;
+    let mut pixels = vec![0; row_bytes * side as usize];
+    assert!(canvas.read_pixels(
+        &ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul, None),
+        &mut pixels,
+        row_bytes,
+        (0, 0)
+    ));
+    pixels
+}
+
+#[test]
+fn compact_remove_and_link_actions_match_visuals_without_changing_measurement() {
+    let fonts = FontContext::new(FontMgr::new());
+    let queue = PopupCommandQueue::new();
+    let target = Rect::from_xywh(10.0, 10.0, COMPACT_ICON_SIZE, COMPACT_ICON_SIZE);
+    let outline = target.with_outset((COMPACT_ICON_PADDING, COMPACT_ICON_PADDING));
+
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        for hovered in [false, true] {
+            for focused in [false, true] {
+                let owner = LiveAppearance::new(appearance);
+                let mut remove = compact_remove_button(
+                    IconAction,
+                    owner.reader(),
+                    COMPACT_ICON_SIZE,
+                    &queue.producer(),
+                );
+                // Use the same artwork to isolate widget geometry and feedback.
+                // The actual Run.gg link uses this exact shared style and size.
+                let icon = Icon::from_definition(&TRASH_ICON).unwrap().with_style(
+                    compact_action_icon_style(COMPACT_ICON_SIZE, appearance.muted_text_color()),
+                );
+                let mut link = Link::with_style(IconAction, compact_action_link_style(appearance))
+                    .with_icon(icon);
+                let measure = remove.measure(&fonts, 100.0).unwrap();
+                assert_eq!(
+                    (measure.width, measure.height),
+                    (COMPACT_ICON_SIZE, COMPACT_ICON_SIZE)
+                );
+                remove.layout(&fonts, target).unwrap();
+                link.layout(&fonts, outline).unwrap();
+                let position = if hovered {
+                    target.center()
+                } else {
+                    Point::new(-1.0, -1.0)
+                };
+                remove.handle_event(Event::PointerPosition { position });
+                link.handle_event(Event::PointerPosition { position });
+
+                if focused {
+                    assert!(remove.focus_first());
+                    assert!(link.focus_first());
+                    assert_eq!(remove.focused_rect(), Some(outline));
+                    assert_eq!(link.focused_rect(), Some(outline));
+                }
+
+                let measure = remove.measure(&fonts, 100.0).unwrap();
+                assert_eq!(
+                    (measure.width, measure.height),
+                    (COMPACT_ICON_SIZE, COMPACT_ICON_SIZE)
+                );
+
+                for scale in [1.0, 1.25, 2.0] {
+                    let actual =
+                        icon_pixels(scale, |canvas| remove.draw(canvas, &fonts, false).unwrap());
+                    let expected =
+                        icon_pixels(scale, |canvas| link.draw(canvas, &fonts, false).unwrap());
+                    assert!(
+                        actual == expected,
+                        "icon geometry/highlight differs: hover={hovered}, focus={focused}, scale={scale}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn compact_remove_actions_inherit_the_ordinary_icon_focus_treatment() {
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let ordinary = appearance.icon_button_style();
+        let remove = compact_remove_style(appearance, 24.0);
+
+        assert_eq!(remove.border_radius, ordinary.border_radius);
+        assert_eq!(remove.focused_border_width, ordinary.focused_border_width);
+        assert_eq!(remove.colors.focused_border, ordinary.colors.focused_border);
+        assert_eq!(remove.padding_x, 0.0);
+        assert_eq!(remove.padding_y, 0.0);
+        assert_eq!(remove.focus_outset, COMPACT_ICON_PADDING);
+        assert_eq!(remove.min_width, 24.0);
+        assert_eq!(remove.min_height, 24.0);
+        assert_eq!(remove.border_width, 0.0);
+        assert_eq!(remove.colors.border, Color::TRANSPARENT);
+    }
+}
 
 pub fn focus_tabs<Message>(
     root: &mut impl Widget<Message>,

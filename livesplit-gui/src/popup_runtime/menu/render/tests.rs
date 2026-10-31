@@ -12,13 +12,14 @@ use crate::{
     },
     widgets::{ButtonProps, ButtonVisualState, PopupMenuInitialSelection, draw_button},
 };
-use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
+use skia_safe::{AlphaType, ColorType, Contains, FontMgr, ImageInfo, surfaces};
 use winit::keyboard::NamedKey;
 
 // Logical width matching the menu fixture. Readback uses packed RGBA bytes.
 const WIDTH: usize = 240;
 const PIXEL_BYTES: usize = 4;
 
+#[track_caller]
 fn pixels(menu: &mut MenuPopup, fonts: &FontContext, appearance: theme::Appearance) -> Vec<u8> {
     let height = menu.popup_height().ceil() as usize;
     let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height as i32)).unwrap();
@@ -36,6 +37,94 @@ fn pixels(menu: &mut MenuPopup, fonts: &FontContext, appearance: theme::Appearan
     let mut rgba = vec![0; WIDTH * height * PIXEL_BYTES];
     assert!(canvas.read_pixels(&info, &mut rgba, WIDTH * PIXEL_BYTES, (0, 0)));
     rgba
+}
+
+#[test]
+fn toggle_halves_use_the_shared_inside_outline_without_crossing_the_seam() {
+    let fonts = FontContext::new(FontMgr::new());
+    // Leave visible space outside the toggle so an outward stroke cannot pass
+    // merely because the surface clip hid it. Labels do not affect the oracle.
+    let item = Rect::from_xywh(8.0, 8.0, 224.0, 40.0);
+    let rect = menu_toggle_rect(item);
+    const HEIGHT: usize = 64;
+
+    for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
+        for side in [MenuToggleSide::Left, MenuToggleSide::Right] {
+            for selected_right in [false, true] {
+                let style = appearance.segmented_control_style();
+                let focused = match side {
+                    MenuToggleSide::Left => {
+                        Rect::new(rect.left, rect.top, rect.center_x(), rect.bottom)
+                    }
+                    MenuToggleSide::Right => {
+                        Rect::new(rect.center_x(), rect.top, rect.right, rect.bottom)
+                    }
+                };
+
+                let render = |highlight, reference| {
+                    let mut surface =
+                        surfaces::raster_n32_premul((WIDTH as i32, HEIGHT as i32)).unwrap();
+                    let canvas = surface.canvas();
+                    canvas.clear(Color::TRANSPARENT);
+                    draw_menu_toggle(
+                        canvas,
+                        &fonts,
+                        item,
+                        ["fixture.left", "fixture.right"],
+                        selected_right,
+                        highlight,
+                        &style,
+                    );
+
+                    if reference {
+                        draw_control_outline(
+                            canvas,
+                            focused,
+                            style.border_radius,
+                            style.focused_border_width,
+                            style.colors.focused_border,
+                        );
+                    }
+
+                    let mut pixels = vec![0; WIDTH * HEIGHT * PIXEL_BYTES];
+                    assert!(canvas.read_pixels(
+                        &ImageInfo::new(
+                            (WIDTH as i32, HEIGHT as i32),
+                            ColorType::RGBA8888,
+                            AlphaType::Premul,
+                            None
+                        ),
+                        &mut pixels,
+                        WIDTH * PIXEL_BYTES,
+                        (0, 0)
+                    ));
+                    pixels
+                };
+                // Keyboard focus retains the applied-value fill, whereas hover
+                // can change the other half's fill. Compare against idle paint.
+                let idle = render(None, false);
+                let actual = render(Some(ControlHighlight::Keyboard(side)), false);
+                let expected = render(None, true);
+                assert!(
+                    actual == expected,
+                    "the focused half uses the shared outline"
+                );
+                assert!(actual != idle, "keyboard focus remains visible");
+
+                for y in 0..HEIGHT {
+                    for x in 0..WIDTH {
+                        if !focused.contains(Point::new(x as f32 + 0.5, y as f32 + 0.5)) {
+                            let offset = (y * WIDTH + x) * PIXEL_BYTES;
+                            assert_eq!(
+                                &actual[offset..offset + PIXEL_BYTES],
+                                &idle[offset..offset + PIXEL_BYTES]
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn changed_in_half(before: &[u8], after: &[u8], rect: Rect, side: MenuToggleSide) -> bool {

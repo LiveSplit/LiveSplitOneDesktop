@@ -272,6 +272,7 @@ fn error_icon(appearance: Appearance) -> Icon {
             },
             stroke_width: 2.0,
             absolute_stroke_width: true,
+            ..IconStyle::default()
         })
 }
 
@@ -283,6 +284,7 @@ fn question_icon(appearance: Appearance) -> Icon {
             color: appearance.text_color(),
             stroke_width: 2.0,
             absolute_stroke_width: true,
+            ..IconStyle::default()
         })
 }
 

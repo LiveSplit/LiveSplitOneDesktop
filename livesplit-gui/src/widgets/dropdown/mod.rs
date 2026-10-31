@@ -9,7 +9,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer, PopupValue,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
-    drawing::draw_round_rect_stroke,
+    drawing::draw_control_outline,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::{
         input::popup,
@@ -585,21 +585,7 @@ impl<Message> Widget<Message> for Dropdown {
             &fill,
         );
 
-        let mut border = Paint::default();
-        border.set_anti_alias(true);
-        border.set_style(paint::Style::Stroke);
-        border.set_stroke_width(if focus_visible {
-            self.style.focused_border_width
-        } else {
-            self.style.border_width
-        });
-        border.set_color(if focus_visible {
-            self.style.colors.focused_border
-        } else {
-            self.style.colors.border
-        });
-
-        draw_round_rect_stroke(
+        draw_control_outline(
             canvas,
             layout.rect,
             self.style.border_radius,
@@ -608,7 +594,11 @@ impl<Message> Widget<Message> for Dropdown {
             } else {
                 self.style.border_width
             },
-            &border,
+            if focus_visible {
+                self.style.colors.focused_border
+            } else {
+                self.style.colors.border
+            },
         );
 
         let (display_text, text_color) = if let Some(text) = self.handle.selected_text() {

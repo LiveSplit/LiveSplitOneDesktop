@@ -35,12 +35,14 @@ pub struct LinkArea<T> {
     link: Link<Action<T>>,
     geometry: Rc<RefCell<Geometry>>,
     hover_color: Color,
+    padding: Point,
 }
 
 impl<T> LinkArea<T> {
     pub fn new(action: Action<T>, style: LinkStyle, geometry: Rc<RefCell<Geometry>>) -> Self {
         Self {
             hover_color: style.colors.hover_text,
+            padding: Point::new(style.padding_x, style.padding_y),
             link: Link::with_style(action, style),
             geometry,
         }
@@ -146,10 +148,31 @@ impl<T: Clone> Widget<T> for LinkArea<T> {
     }
 
     fn draw(&mut self, canvas: &Canvas, _fonts: &FontContext, _caret: bool) -> GuiResult<()> {
+        let focused = self.link.has_focus();
+        let hovered = self.link.is_hovered();
+
+        if !focused && !hovered {
+            return Ok(());
+        }
+
+        let geometry = self.geometry.borrow();
+
+        // Paragraph geometry describes the text rather than a padded control.
+        // Give each wrapped fragment the same breathing room and inside stroke
+        // as an ordinary Link. The union can cover other lines and must never
+        // become a second, rectangular focus treatment owned by the paragraph.
+        if focused {
+            for rect in &geometry.fragments {
+                self.link.draw_focus(
+                    canvas,
+                    rect.with_offset(geometry.origin).with_outset(self.padding),
+                );
+            }
+        }
+
         // Hover changes only retained decoration; rich paragraphs must not be
         // reshaped on pointer motion. Ordinary Link remains the state owner.
-        if self.link.is_hovered() {
-            let geometry = self.geometry.borrow();
+        if hovered {
             let mut paint = Paint::default();
             paint.set_color(self.hover_color);
 

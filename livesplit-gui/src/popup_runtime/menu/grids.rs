@@ -53,6 +53,7 @@ impl Controls {
                             color: state.text_color(&colors, enabled),
                             stroke_width,
                             absolute_stroke_width: true,
+                            ..IconStyle::default()
                         })
                         .expect("menu action icons have valid static vector definitions")
                     })

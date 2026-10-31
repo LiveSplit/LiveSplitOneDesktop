@@ -7,7 +7,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     markdown::{Content, Document, Kind},
     widgets::{
-        Event, MarkdownImageHandle, MarkdownImages, MarkdownStyle, Measure, Update, Widget,
+        Event, Insets, MarkdownImageHandle, MarkdownImages, MarkdownStyle, Measure, Update, Widget,
         containers::child_dispatch::{self, ChildEventRouter},
         markdown::{
             hints::{self, Anchor, Hint},
@@ -22,6 +22,9 @@ use accesskit::{ActionRequest, Node, NodeId, Role};
 use skia_safe::{Canvas, Contains, Paint, Point, Rect, SamplingOptions, paint};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 use winit::cursor::CursorIcon;
+
+#[cfg(test)]
+mod focus_tests;
 
 struct Cache {
     fonts: FontContext,
@@ -120,24 +123,33 @@ impl<T> ParagraphView<T> {
         self
     }
 
-    fn insets(&self) -> (f32, f32) {
+    fn insets(&self) -> Insets {
         let block = &self.document.blocks[self.index];
         let padding = if matches!(block.kind, Kind::Code | Kind::TableCell { .. }) {
             BLOCK_PADDING
         } else {
             0.0
         };
-        (
-            padding
+        // Inline links have padding just like standalone Link controls. Reserve
+        // that gutter inside every paragraph, including those without links, so
+        // their text stays aligned and edge links keep a complete outline when a
+        // scroll viewport clips exactly at the document bounds. Existing code /
+        // table padding already provides room; do not add a second gutter there.
+        let horizontal = padding.max(self.style.link.padding_x);
+        let vertical = padding.max(self.style.link.padding_y);
+        Insets {
+            left: horizontal
                 + block.indent as f32 * self.style.list_indent
                 + block.quote_depth as f32 * self.style.indent,
-            padding,
-        )
+            right: horizontal,
+            top: vertical,
+            bottom: vertical,
+        }
     }
 
     fn prepare(&mut self, fonts: &FontContext, width: f32) {
-        let (left, padding) = self.insets();
-        let width = (width - left - padding).max(1.0);
+        let insets = self.insets();
+        let width = (width - insets.left - insets.right).max(1.0);
         let revision = self.images.revision();
 
         if let Some(cache) = &mut self.cache
@@ -202,8 +214,8 @@ impl<T> Widget<T> for ParagraphView<T> {
         let mut changed = false;
 
         if let Event::PointerPosition { position } | Event::CursorMoved { position, .. } = &event {
-            let (left, padding) = self.insets();
-            let origin = Point::new(self.rect.left + left, self.rect.top + padding);
+            let insets = self.insets();
+            let origin = Point::new(self.rect.left + insets.left, self.rect.top + insets.top);
             let hit = self.cache.as_ref().and_then(|cache| {
                 cache
                     .shape
@@ -338,14 +350,15 @@ impl<T> Widget<T> for ParagraphView<T> {
         }
 
         self.prepare(fonts, width);
-        let (_, padding) = self.insets();
+        let insets = self.insets();
         Ok(Measure {
             width,
             height: self
                 .cache
                 .as_ref()
                 .map_or(0.0, |cache| cache.shape.paragraph.height())
-                + padding * 2.0,
+                + insets.top
+                + insets.bottom,
         })
     }
 
@@ -361,8 +374,8 @@ impl<T> Widget<T> for ParagraphView<T> {
 
         self.rect = rect;
         self.prepare(fonts, rect.width());
-        let (left, padding) = self.insets();
-        let origin = Point::new(rect.left + left, rect.top + padding);
+        let insets = self.insets();
+        let origin = Point::new(rect.left + insets.left, rect.top + insets.top);
 
         if let Some(selection) = &self.selection {
             let mut layout = selection.layout.borrow_mut();
@@ -453,8 +466,8 @@ impl<T> Widget<T> for ParagraphView<T> {
         let Some(cache) = &self.cache else {
             return Ok(());
         };
-        let (left, padding) = self.insets();
-        let origin = Point::new(self.rect.left + left, self.rect.top + padding);
+        let insets = self.insets();
+        let origin = Point::new(self.rect.left + insets.left, self.rect.top + insets.top);
 
         if let Some(selection) = &self.selection {
             self.selection_paint.draw(
@@ -516,20 +529,7 @@ impl<T> Widget<T> for ParagraphView<T> {
             }
         }
 
-        paint
-            .set_style(paint::Style::Stroke)
-            .set_color(self.style.link.colors.focused_border)
-            .set_stroke_width(self.style.link.focused_border_width);
-
-        for (child, geometry) in self.children.iter_mut().zip(&self.geometry) {
-            if child.has_focus() {
-                let geometry = geometry.borrow();
-
-                for rect in &geometry.fragments {
-                    canvas.draw_rect(rect.with_offset(geometry.origin), &paint);
-                }
-            }
-
+        for child in &mut self.children {
             child.draw(canvas, fonts, caret)?;
         }
 

@@ -55,7 +55,18 @@ pub const FONT_SIZE_WINDOW_TITLE: f32 = 24.0;
 
 pub const COMPACT_CONTROL_RADIUS: f32 = 5.0;
 pub const COMPACT_CONTROL_BORDER_WIDTH: f32 = 1.0;
+/// Shared logical-pixel thickness for keyboard focus. A control keeps its own
+/// silhouette and state colors; compact or transparent actions inherit this
+/// metric rather than inventing a separate focus treatment.
 pub const FOCUS_BORDER_WIDTH: f32 = 2.0;
+/// Logical space on each side of a compact icon action's glyph. Four pixels
+/// leave the shared two-pixel focus stroke clear of the icon without making a
+/// small action as wide as an ordinary text button.
+pub const COMPACT_ICON_PADDING: f32 = 4.0;
+/// Logical glyph size for compact navigation and hotkey actions.
+pub const COMPACT_ICON_SIZE: f32 = 20.0;
+/// Logical-pixel stroke for compact action icons, independent of view-box scale.
+pub const COMPACT_ICON_STROKE_WIDTH: f32 = 2.5;
 pub const COMPACT_CONTROL_MIN_HEIGHT: f32 = 40.0;
 pub const COMPACT_DROPDOWN_MIN_HEIGHT: f32 = 30.0;
 pub const COMPACT_CONTROL_PADDING_X: f32 = 8.0;
@@ -596,6 +607,7 @@ impl Appearance {
             border_radius: COMPACT_CONTROL_RADIUS,
             border_width: COMPACT_CONTROL_BORDER_WIDTH,
             focused_border_width: FOCUS_BORDER_WIDTH,
+            focus_outset: 0.0,
             min_width: 132.0,
             min_height: COMPACT_CONTROL_MIN_HEIGHT,
             font_families: FONT_FAMILIES,

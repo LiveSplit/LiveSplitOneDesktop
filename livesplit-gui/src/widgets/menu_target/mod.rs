@@ -10,12 +10,12 @@
 use crate::{
     AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_round_rect_stroke,
+    drawing::draw_control_outline,
     platform::input::{self, popup},
     widgets::{self, ButtonStyle, Event, PopupMenuHandle, containers::geometry},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Paint, Point, Rect, paint};
+use skia_safe::{Canvas, Point, Rect};
 use std::time::Instant;
 use winit::{
     event::{ElementState, MouseButton},
@@ -99,7 +99,14 @@ impl MenuTarget {
     }
 
     pub fn focused_rect(&self) -> Option<Rect> {
-        self.focused.then_some(self.rect)
+        self.focused.then(|| {
+            if self.focus_visible {
+                self.rect
+                    .with_outset((self.style.focus_outset, self.style.focus_outset))
+            } else {
+                self.rect
+            }
+        })
     }
 
     pub fn focus(&mut self) -> bool {
@@ -283,18 +290,13 @@ impl MenuTarget {
             return;
         }
 
-        let mut paint = Paint::default();
-        paint.set_color(self.style.colors.focused_border);
-        paint.set_anti_alias(true);
-        paint.set_style(paint::Style::Stroke);
-        paint.set_stroke_width(self.style.focused_border_width);
-
-        draw_round_rect_stroke(
+        draw_control_outline(
             canvas,
-            self.rect,
+            self.rect
+                .with_outset((self.style.focus_outset, self.style.focus_outset)),
             self.style.border_radius,
             self.style.focused_border_width,
-            &paint,
+            self.style.colors.focused_border,
         );
     }
 

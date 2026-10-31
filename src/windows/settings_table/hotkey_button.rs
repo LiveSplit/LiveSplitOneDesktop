@@ -12,6 +12,7 @@ use livesplit_gui::{
     FrameRequest, PopupCommandProducer,
     accesskit::NodeId,
     skia_safe::paint,
+    theme::COMPACT_ICON_SIZE,
     widgets::{ActionButton, ButtonData, ButtonStyle},
 };
 use std::{cell::RefCell, mem, rc::Rc};
@@ -309,8 +310,9 @@ pub struct HotkeyClearWidget {
 }
 
 impl HotkeyClearWidget {
-    // Logical pixels: reserve the same trailing slot even when there is no key.
-    const CLEAR_WIDTH: f32 = 20.0;
+    // Logical target/glyph width. Its outline uses the existing row gutter, and
+    // the same fixed slot remains reserved even when there is no key to clear.
+    const CLEAR_WIDTH: f32 = COMPACT_ICON_SIZE;
 
     pub fn new(
         handle: HotkeyButtonHandle,
@@ -324,7 +326,6 @@ impl HotkeyClearWidget {
                 ClearHotkey { label },
                 appearance,
                 Self::CLEAR_WIDTH,
-                false,
                 popups,
             ),
         }
@@ -406,11 +407,7 @@ impl<Message> Widget<Message> for HotkeyClearWidget {
     }
 
     fn measure(&mut self, fonts: &FontContext, width: f32) -> GuiResult<Measure> {
-        self.button.measure(fonts, width)?;
-        Ok(Measure {
-            width: Self::CLEAR_WIDTH,
-            height: Self::CLEAR_WIDTH,
-        })
+        self.button.measure(fonts, width)
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {

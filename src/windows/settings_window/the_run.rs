@@ -8,17 +8,19 @@
 use crate::{
     localization::{Label, resolve},
     the_run::TheRunSettings,
-    windows::settings_window::{SettingsWindowAction, view::general_label_cell},
+    windows::{
+        editor_common::{compact_action_icon_style, compact_action_link_style},
+        settings_window::{SettingsWindowAction, view::general_label_cell},
+    },
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
     icons::EXTERNAL_LINK_ICON,
     text_input::{TextInput as TextInputModel, TextInputStyle},
-    theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL},
+    theme::{Appearance, AppearanceHandle, COMPACT_ICON_SIZE, FONT_SIZE_CONTROL},
     widgets::{
-        Align, Column, Flexible, HorizontalAlign, Icon, IconStyle, Link, Row, Slot, SlotHandle,
-        Table, TextInput, TextInputChrome, TextInputHandle, Toggle, ToggleHandle, Tooltip,
-        VerticalAlign,
+        Align, Column, Flexible, HorizontalAlign, Icon, Link, Row, Slot, SlotHandle, Table,
+        TextInput, TextInputChrome, TextInputHandle, Toggle, ToggleHandle, Tooltip, VerticalAlign,
     },
 };
 use std::cell::Cell;
@@ -28,20 +30,13 @@ fn upload_key_link(
     appearance: Appearance,
     popups: &livesplit_gui::PopupCommandProducer,
 ) -> Tooltip<SettingsWindowAction> {
-    let mut style = appearance.link_style();
-    style.padding_x = 4.0;
-    style.padding_y = 4.0;
-    // Match nearby icon actions; the glyph and tooltip identify navigation.
-    style.colors.text = appearance.muted_text_color();
-    style.colors.hover_text = appearance.text_color();
+    let style = compact_action_link_style(appearance);
     let icon = Icon::from_definition(&EXTERNAL_LINK_ICON)
         .expect("external link icon definition should be valid")
-        .with_style(IconStyle {
-            // Match the hotkey delete icon's size and stroke weight.
-            size: 20.0,
-            stroke_width: 2.5,
-            ..IconStyle::default()
-        });
+        .with_style(compact_action_icon_style(
+            COMPACT_ICON_SIZE,
+            appearance.muted_text_color(),
+        ));
     Tooltip::new_with_style(
         Link::with_style(SettingsWindowAction::OpenTheRunSetup(lang), style).with_icon(icon),
         resolve(Label::TheRunGgSetup, lang),

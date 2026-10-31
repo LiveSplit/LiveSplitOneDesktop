@@ -80,7 +80,6 @@ fn variable_remove_button(
             .with_language(language),
         appearance,
         REMOVE_SIZE,
-        true,
         popups,
     )
 }

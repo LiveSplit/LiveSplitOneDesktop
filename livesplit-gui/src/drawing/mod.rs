@@ -4,7 +4,7 @@
 //! native presentation belong elsewhere; these helpers inherit the current clip
 //! and transform and do not retain resources or alter the caller's paint.
 
-use skia_safe::{Canvas, Color, Color4f, Paint, Point, Rect, TileMode, gradient};
+use skia_safe::{Canvas, Color, Color4f, Paint, Point, Rect, TileMode, gradient, paint};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -25,6 +25,37 @@ pub(crate) fn inset_rect(rect: Rect, inset: f32) -> Rect {
 /// clip/transform and does not modify the supplied paint.
 pub fn draw_rect_stroke(canvas: &Canvas, rect: Rect, stroke_width: f32, paint: &Paint) {
     canvas.draw_rect(inset_rect(rect, stroke_width * 0.5), paint);
+}
+
+/// Paint a control outline entirely inside its logical bounds.
+///
+/// Ordinary borders and keyboard outlines share antialiasing and stroke placement;
+/// callers supply theme metrics and the control's own outer corner radius. Keep
+/// that shape explicit: a switch track, a square table cell and a rounded action
+/// can share a focus treatment without acquiring the same silhouette. Joined
+/// controls with open edges retain their specialized path construction.
+///
+/// A nonpositive width or transparent color suppresses the outline. In particular,
+/// zero must not reach Skia as a stroke width: Skia interprets it as a hairline,
+/// whereas borderless inline controls use zero to mean no border. No canvas state
+/// is changed and no resources are retained or allocated on this drawing path.
+pub fn draw_control_outline(
+    canvas: &Canvas,
+    rect: Rect,
+    radius: f32,
+    stroke_width: f32,
+    color: Color,
+) {
+    if stroke_width <= 0.0 || color.a() == 0 {
+        return;
+    }
+
+    let mut outline = Paint::default();
+    outline.set_anti_alias(true);
+    outline.set_style(paint::Style::Stroke);
+    outline.set_stroke_width(stroke_width);
+    outline.set_color(color);
+    draw_round_rect_stroke(canvas, rect, radius, stroke_width, &outline);
 }
 
 pub(crate) fn draw_round_rect_stroke(

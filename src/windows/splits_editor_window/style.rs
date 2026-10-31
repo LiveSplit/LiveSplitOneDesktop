@@ -82,7 +82,6 @@ pub fn auto_splitter_setting_section_style(appearance: Appearance) -> Collapsibl
     button.padding_x = 0.0;
     button.padding_y = 0.0;
     button.border_width = 0.0;
-    button.border_radius = 4.0;
     button.colors.fill_top = Color::TRANSPARENT;
     button.colors.fill_bottom = Color::TRANSPARENT;
     button.colors.hover_fill_top = appearance.light_row_color();
@@ -100,6 +99,7 @@ pub fn auto_splitter_setting_section_style(appearance: Appearance) -> Collapsibl
             color: appearance.text_color(),
             stroke_width: 2.5,
             absolute_stroke_width: true,
+            ..IconStyle::default()
         },
         header_spacing: 8.0,
         content_padding: Insets {

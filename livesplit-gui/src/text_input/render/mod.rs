@@ -8,7 +8,7 @@
 
 use crate::{
     FontContext,
-    drawing::draw_round_rect_stroke,
+    drawing::draw_control_outline,
     text_input::{
         SelectionAppearance, TextInput, TextInputLayout, TextInputProps, TextInputStyle,
         geometry::{align_secret_editing_rect, offset_rect},
@@ -114,18 +114,6 @@ fn draw_chrome(canvas: &Canvas, style: &TextInputStyle, props: TextInputProps<'_
         style.border_width
     };
 
-    let mut border = Paint::default();
-    border.set_anti_alias(true);
-    border.set_style(PaintStyle::Stroke);
-    border.set_stroke_width(border_width);
-    border.set_color(if style.invalid {
-        style.colors.invalid_border
-    } else if props.focused {
-        style.colors.focused_border
-    } else {
-        style.colors.border
-    });
-
     let mut fill = Paint::default();
     fill.set_anti_alias(true);
     fill.set_color(style.colors.fill);
@@ -137,12 +125,18 @@ fn draw_chrome(canvas: &Canvas, style: &TextInputStyle, props: TextInputProps<'_
         &fill,
     );
 
-    draw_round_rect_stroke(
+    draw_control_outline(
         canvas,
         props.outer_rect,
         style.border_radius,
         border_width,
-        &border,
+        if style.invalid {
+            style.colors.invalid_border
+        } else if props.focused {
+            style.colors.focused_border
+        } else {
+            style.colors.border
+        },
     );
 }
 

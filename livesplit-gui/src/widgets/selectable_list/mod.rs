@@ -7,7 +7,7 @@
 pub use crate::style_model::{SelectableListColors, SelectableListStyle};
 use crate::{
     FontContext, GuiResult,
-    drawing::{draw_rect_stroke, draw_vertical_gradient_rect},
+    drawing::{draw_control_outline, draw_rect_stroke, draw_vertical_gradient_rect},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     widgets::{
         Event, Measure, Update, Widget,
@@ -606,29 +606,22 @@ impl<Message> Widget<Message> for SelectableList<Message> {
             }
         }
 
-        let mut border = Paint::default();
-        border.set_anti_alias(true);
-        border.set_style(paint::Style::Stroke);
-        border.set_stroke_width(if self.focus_visible {
-            self.style.focused_border_width
-        } else {
-            self.style.border_width
-        });
-        border.set_color(if self.focus_visible {
-            self.style.colors.focused_border
-        } else {
-            self.style.colors.border
-        });
-
-        draw_rect_stroke(
+        draw_control_outline(
             canvas,
             self.rect,
+            // The list frame stays square, independently of the rounded
+            // controls around it and the row-selection/reorder decorations.
+            0.0,
             if self.focus_visible {
                 self.style.focused_border_width
             } else {
                 self.style.border_width
             },
-            &border,
+            if self.focus_visible {
+                self.style.colors.focused_border
+            } else {
+                self.style.colors.border
+            },
         );
 
         Ok(())

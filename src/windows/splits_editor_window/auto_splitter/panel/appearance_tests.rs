@@ -3,6 +3,7 @@
 //! These fixtures own fonts and bounded raster storage, not runtime bindings or
 //! native tooltips. Independent text widgets keep the expected wrapping, font
 //! hierarchy and top inset; no process preference is published.
+//! Disclosure chrome inherits ordinary button focus metrics, pinned by theme tests.
 
 use crate::windows::splits_editor_window::{
     action::SplitsEditorAction,
@@ -53,7 +54,7 @@ fn paint(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> V
 }
 
 #[test]
-fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplied_palette() {
+fn settings_labels_keep_their_metrics_and_disclosures_share_button_focus_style() {
     let fonts = FontContext::new(FontMgr::new());
     const AUTHORED: &str = "  module: <tag> 選択  ";
 
@@ -118,7 +119,14 @@ fn settings_labels_and_disclosures_keep_original_metrics_and_capture_the_supplie
                 button.border_width,
                 button.border_radius
             ],
-            [0.0, 0.0, 0.0, 0.0, 0.0, 4.0]
+            [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                appearance.button_style().border_radius
+            ]
         );
 
         assert_eq!(

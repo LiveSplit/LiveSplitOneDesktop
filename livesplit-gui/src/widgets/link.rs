@@ -7,7 +7,7 @@ pub use crate::style_model::{LinkColors, LinkStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    drawing::draw_round_rect_stroke,
+    drawing::draw_control_outline,
     widgets::{
         ButtonData, Event, Icon, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
@@ -57,6 +57,24 @@ impl<T> Link<T> {
     /// Hover decoration can use this without duplicating pointer/focus policy.
     pub fn is_hovered(&self) -> bool {
         self.enabled && self.hovered
+    }
+
+    /// Paint only the keyboard focus outline at caller-supplied control bounds.
+    /// Rich text calls this once per padded fragment, so wrapped links keep
+    /// the ordinary link's shape and focus-visible policy without outlining the
+    /// unrelated text inside their combined bounding rectangle. This does not
+    /// draw content, change focus, or reshape text. The supplied bounds include
+    /// the link padding; nothing is painted without keyboard-visible focus.
+    pub(crate) fn draw_focus(&self, canvas: &Canvas, rect: Rect) {
+        if self.enabled && self.focus_visible {
+            draw_control_outline(
+                canvas,
+                rect,
+                self.style.border_radius,
+                self.style.focused_border_width,
+                self.style.colors.focused_border,
+            );
+        }
     }
 
     pub fn with_style(data: T, style: LinkStyle) -> Self {
@@ -366,27 +384,11 @@ where
             return Ok(());
         };
 
-        // Focus-visible should read the same way as other controls in the app,
-        // so links draw the same border treatment when keyboard-focused.
-        if self.enabled && self.focus_visible {
-            let mut border = Paint::default();
-            border.set_anti_alias(true);
-            border.set_style(paint::Style::Stroke);
-            border.set_stroke_width(self.style.focused_border_width);
-            border.set_color(self.style.colors.focused_border);
-
-            draw_round_rect_stroke(
-                canvas,
-                layout.rect(),
-                self.style.border_radius,
-                self.style.focused_border_width,
-                &border,
-            );
-        }
+        self.draw_focus(canvas, layout.rect());
 
         let text_color = if !self.enabled {
             self.style.colors.disabled_text
-        } else if self.hovered {
+        } else if self.hovered || (self.icon.is_some() && self.focus_visible) {
             self.style.colors.hover_text
         } else {
             self.style.colors.text

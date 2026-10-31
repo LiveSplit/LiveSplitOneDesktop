@@ -190,6 +190,7 @@ fn icon_button(
             color: state.text_color(&appearance.icon_button_style().colors, enabled),
             stroke_width: ACTION_ICON_STROKE_WIDTH,
             absolute_stroke_width: true,
+            ..IconStyle::default()
         }
     })
     .expect("layout-editor action icons have valid static vector definitions")
