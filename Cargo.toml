@@ -9,13 +9,11 @@ arboard = "3.6.1"
 pulldown-cmark = { version = "0.13.4", default-features = false }
 # Resolve document links and relative assets using standard URL semantics.
 url = "2.5.8"
-# Keep the app and GUI on one Core revision so font and rendering APIs cannot
-# drift between dependencies. Normally this follows upstream master, with the
-# lockfile updated through a separate reviewed cargo update -p livesplit-core.
-# This exact fork pin retains explicit macOS hotkey permission checks on the
-# current upstream base. Return to upstream once that permission API is merged:
-# https://github.com/LiveSplit/livesplit-core/pull/969
-livesplit-core = { git = "https://github.com/CryZe/livesplit-core", rev = "6cd2311d6eea6bf812ba3585ac9f18a095165f2c", features = ["rendering"] }
+# Keep the app and GUI on one exact upstream revision so rendering, localized
+# key labels and permission APIs cannot drift. This revision also includes the
+# macOS callback worker and bounded native tap recovery. Review pin and lockfile
+# updates together instead of following a moving upstream branch.
+livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "5e6fe3582edb3e86bd7281303c8b932799564901", features = ["rendering"] }
 
 [package]
 build = "build/main.rs"

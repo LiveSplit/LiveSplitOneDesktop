@@ -28,8 +28,12 @@ unicode-segmentation = "1.13.3"
 # matching native background dragging without unmatched completion warnings.
 # Accept native AppKit text insertions outside key interpretation so the character
 # palette can commit without preedit and leave the next ordinary key available.
-# Pin the tested integration so popup and text-input semantics cannot drift.
-winit = { git = "https://github.com/CryZe/winit", rev = "40dcbe50426c579c152ba0445d15de7cd982bf28" }
+# The AppKit view exposes its panel keyboard requirement so passive suggestion
+# lists can preserve owner focus. Windows retains the requested IME caret area
+# through native activation, avoiding stale candidate-window placement.
+# These fixes are not all upstream; pin the published integration so popup and
+# text-input semantics cannot drift.
+winit = { git = "https://github.com/CryZe/winit", rev = "c12291af33a6b931d4c60a3c314861f4dd2884bc" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and
