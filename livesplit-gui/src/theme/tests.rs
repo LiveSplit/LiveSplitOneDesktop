@@ -132,6 +132,7 @@ fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
     for base in [Appearance::Dark, Appearance::Light] {
         let forced = base.with_contrast(Contrast::Forced(colors));
         assert_eq!(forced.text_color(), colors.text);
+        assert_eq!(forced.disabled_text_color(), colors.disabled_text);
         assert_eq!(forced.panel_style().background, colors.canvas);
         assert_eq!(forced.panel_style().shadow, Color::TRANSPARENT);
         assert_eq!(forced.tooltip_style().text, colors.text);
@@ -419,5 +420,30 @@ fn markdown_typography_and_links_share_application_theme_constants() {
         assert_eq!(markdown.link.colors.text, markdown.link.colors.hover_text);
         assert_eq!(markdown.list_indent, 24.0);
         assert_eq!(markdown.marker_gap, 6.0);
+    }
+}
+
+#[test]
+fn disabled_entries_read_as_inactive_next_to_ordinary_text() {
+    // Lightness of a possibly translucent color over the opaque panel fill,
+    // in 0-255 sRGB units with Rec. 709 luma weights.
+    fn lightness(color: Color, panel: Color) -> f32 {
+        let alpha = f32::from(color.a()) / 255.0;
+        let channel =
+            |front: u8, back: u8| f32::from(front) * alpha + f32::from(back) * (1.0 - alpha);
+        0.2126 * channel(color.r(), panel.r())
+            + 0.7152 * channel(color.g(), panel.g())
+            + 0.0722 * channel(color.b(), panel.b())
+    }
+
+    // Distinct enough to tell apart at a glance; light mode's muted secondary
+    // text (about 30 units from ordinary text) is the counterexample.
+    const MIN_LIGHTNESS_GAP: f32 = 60.0;
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let panel = appearance.panel_fill_color();
+        let gap = (lightness(appearance.text_color(), panel)
+            - lightness(appearance.disabled_text_color(), panel))
+        .abs();
+        assert!(gap >= MIN_LIGHTNESS_GAP, "{gap} in {appearance:?}");
     }
 }

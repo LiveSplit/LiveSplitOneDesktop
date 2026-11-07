@@ -5,11 +5,13 @@
 //! delegated to the platform popup facade so native appearance stays intact.
 
 use crate::{
-    FontContext,
+    FontContext, drawing,
     platform::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
+    theme::Appearance,
 };
 use skia_safe::{
-    Canvas, Color, Paint, Rect,
+    AutoCanvasRestore, Canvas, Color, Paint, RRect, Rect,
+    canvas::AutoRestoredCanvas,
     paint::Style,
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
 };
@@ -40,6 +42,49 @@ pub(crate) fn build_paragraph(
     let mut paragraph = builder.build();
     paragraph.layout(width.max(1.0));
     paragraph
+}
+
+/// Logical corner radius of menu panels (popup menus and the text field
+/// context menu), before the backend's own corner policy. Their clip, shadow,
+/// fill and border all follow this one shape.
+pub(crate) const MENU_PANEL_RADIUS: f32 = 14.0;
+
+/// The label color of a menu entry. An emphasized entry (the active one, or
+/// the highlighted one in high contrast) sits on the selection color. A
+/// disabled entry uses the disabled role rather than muted secondary text,
+/// which in light mode is nearly as dark as an enabled label.
+pub(crate) fn menu_entry_text_color(
+    appearance: Appearance,
+    enabled: bool,
+    emphasized: bool,
+) -> Color {
+    if !enabled {
+        appearance.disabled_text_color()
+    } else if emphasized {
+        appearance.selected_text_color()
+    } else {
+        appearance.text_color()
+    }
+}
+
+/// Confine everything a popup paints to its panel's own shape, until the
+/// returned guard drops.
+///
+/// Popup surfaces are exactly the panel's bounding box, so without this clip
+/// anything square drawn at the edge shows past the rounded corners: a row
+/// highlight at the top or bottom of a menu, and the offset retained shadow,
+/// which inside the surface is only ever visible as dark corner wedges. A
+/// backend with square panels gets a plain rectangle clip, which changes
+/// nothing.
+pub(crate) fn clip_to_popup_panel(
+    canvas: &Canvas,
+    rect: Rect,
+    radius: f32,
+) -> AutoRestoredCanvas<'_> {
+    let clipped = AutoCanvasRestore::guard(canvas, true);
+    let radius = popup_panel_radius(radius);
+    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), None, true);
+    clipped
 }
 
 pub(crate) fn draw_popup_shadow(
@@ -90,7 +135,18 @@ pub(crate) fn draw_popup_border(
     border.set_style(Style::Stroke);
     border.set_stroke_width(border_width);
     border.set_color(color);
-    draw_popup_panel_shape(canvas, rect, radius, &border);
+
+    // A stroke is centered on its path, so one along the panel's own outline
+    // would lose its outer half to `clip_to_popup_panel`. The shared inset
+    // stroke keeps the whole configured thickness inside the panel, with its
+    // curve parallel to the panel's corners.
+    drawing::draw_round_rect_stroke(
+        canvas,
+        rect,
+        popup_panel_radius(radius),
+        border_width,
+        &border,
+    );
 }
 
 pub(crate) fn draw_divider(canvas: &Canvas, width: f32, y: f32, color: Color) {

@@ -125,3 +125,36 @@ fn picker_gradient_alpha_keeps_its_vertical_axis_and_premultiplied_channels() ->
 
     Ok(())
 }
+
+#[test]
+fn mode_button_shares_the_channel_field_chrome_even_when_resting() -> io::Result<()> {
+    for appearance in [Appearance::Dark, Appearance::Light] {
+        let mut field =
+            color_picker_text_input_style(&appearance.color_picker_style(), false, appearance);
+        // Opaque, distinct colors make the fill and border measurable exactly.
+        field.colors.fill = Color::from_rgb(10, 200, 30);
+        field.colors.border = Color::from_rgb(200, 10, 30);
+        field.border_width = 1.0;
+        let hover = Color::from_rgb(40, 50, 220);
+        for (hovered, fill) in [(false, [10, 200, 30, 255]), (true, [40, 50, 220, 255])] {
+            let pixels = rasterize(|canvas| {
+                draw_mode_toggle_button(canvas, RECT, hovered, &field, hover, Color::BLACK);
+            })?;
+            let rgba = |x: f32, y: f32| {
+                let offset = y as usize * ROW_BYTES + x as usize * 4;
+                [
+                    pixels[offset],
+                    pixels[offset + 1],
+                    pixels[offset + 2],
+                    pixels[offset + 3],
+                ]
+            };
+
+            // The field's border on the straight left edge, then the pixel just
+            // inside it, clear of the chevron strokes.
+            assert_eq!(rgba(RECT.left, RECT.center_y()), [200, 10, 30, 255]);
+            assert_eq!(rgba(RECT.left + 1.0, RECT.center_y()), fill);
+        }
+    }
+    Ok(())
+}

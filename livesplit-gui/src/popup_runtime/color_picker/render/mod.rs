@@ -12,12 +12,14 @@ use crate::{
         color_picker::{
             ColorPickerPopup,
             geometry::{ColorPickerGeometry, SLIDER_KNOB_RADIUS, slider_value_to_x},
+            inputs::color_picker_text_input_style,
         },
         drawing::{
-            build_paragraph, draw_divider, draw_popup_border, draw_popup_panel_fill,
-            draw_popup_shadow,
+            build_paragraph, clip_to_popup_panel, draw_divider, draw_popup_border,
+            draw_popup_panel_fill, draw_popup_shadow,
         },
     },
+    text_input::TextInputStyle,
     theme::{Appearance, FONT_FAMILIES},
     widgets::ColorPickerStyle,
 };
@@ -48,6 +50,7 @@ impl ColorPickerPopup {
 
         canvas.clear(Color::TRANSPARENT);
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+        let _panel = clip_to_popup_panel(canvas, panel_rect, style.popup_border_radius);
 
         draw_popup_shadow(
             canvas,
@@ -103,8 +106,8 @@ impl ColorPickerPopup {
             canvas,
             geometry.mode_button_rect(width, height),
             self.hovered_mode_button,
-            colors.input_fill,
-            colors.popup_border,
+            &color_picker_text_input_style(style, false, appearance),
+            appearance.hover_row_color(),
             colors.text,
         );
 
@@ -473,29 +476,36 @@ fn draw_slider_knob(canvas: &Canvas, center: Point, fill_color: Color, border_co
     canvas.draw_circle(center, SLIDER_KNOB_RADIUS, &border);
 }
 
+/// The representation toggle sits in the row of channel fields, so it shares
+/// their chrome (fill, border color, width and radius) in every theme, with
+/// the popup's row hover tint layered over it. A bare outline would read as a
+/// disabled or decorative element beside the fields.
 fn draw_mode_toggle_button(
     canvas: &Canvas,
     rect: Rect,
     hovered: bool,
-    fill_color: Color,
-    border_color: Color,
+    field: &TextInputStyle,
+    hover: Color,
     icon_color: Color,
 ) {
+    let radius = field.border_radius;
     let mut fill = Paint::default();
     fill.set_anti_alias(true);
-    fill.set_color(if hovered {
-        fill_color
-    } else {
-        Color::from_argb(0, 0, 0, 0)
-    });
-    canvas.draw_round_rect(rect, 5.0, 5.0, &fill);
+    fill.set_color(field.colors.fill);
+    canvas.draw_round_rect(rect, radius, radius, &fill);
 
-    let mut border = Paint::default();
-    border.set_anti_alias(true);
-    border.set_style(Style::Stroke);
-    border.set_stroke_width(1.0);
-    border.set_color(border_color);
-    canvas.draw_round_rect(rect, 5.0, 5.0, &border);
+    if hovered {
+        fill.set_color(hover);
+        canvas.draw_round_rect(rect, radius, radius, &fill);
+    }
+
+    drawing::draw_control_outline(
+        canvas,
+        rect,
+        radius,
+        field.border_width,
+        field.colors.border,
+    );
 
     let mut icon = Paint::default();
     icon.set_anti_alias(true);

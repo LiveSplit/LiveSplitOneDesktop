@@ -112,6 +112,10 @@ pub(crate) struct ThemePalette {
     text: Color,
     selected_text: Color,
     muted_text: Color,
+    /// Unavailable entries. Unlike muted secondary text, which must stay
+    /// comfortably readable, this has to read as clearly inactive next to
+    /// ordinary text in both themes.
+    disabled_text: Color,
     link_text: Color,
     link_hover_text: Color,
     placeholder_text: Color,
@@ -178,6 +182,8 @@ static DARK_PALETTE: ThemePalette = ThemePalette {
     text: rgb(238, 238, 238),
     selected_text: rgb(255, 255, 255),
     muted_text: argb(178, 238, 238, 238),
+    // Dark muted text already differs clearly from ordinary text.
+    disabled_text: argb(178, 238, 238, 238),
     // Matches the LiveSplit One web accent for interactive links.
     link_text: rgb(86, 176, 255),
     link_hover_text: rgb(86, 176, 255),
@@ -237,6 +243,9 @@ static LIGHT_PALETTE: ThemePalette = ThemePalette {
     text: rgb(32, 39, 51),
     selected_text: rgb(255, 255, 255),
     muted_text: rgb(58, 71, 92),
+    // Light muted text is nearly as dark as ordinary text, so disabled entries
+    // share the disabled button label gray instead.
+    disabled_text: rgb(138, 144, 151),
     // Match the web palette; its hover affordance changes decoration, not color.
     link_text: rgb(10, 88, 202),
     link_hover_text: rgb(10, 88, 202),
@@ -380,6 +389,16 @@ impl Appearance {
 
     pub fn muted_text_color(self) -> Color {
         self.palette().muted_text
+    }
+
+    /// Labels of unavailable entries, such as disabled menu actions. Unlike
+    /// [`Self::muted_text_color`], it must read as clearly inactive next to
+    /// ordinary text over the panel fill. The color may be translucent (the
+    /// standard dark palette is), so paint it directly over the panel rather
+    /// than comparing its channels. Increased and forced contrast use their
+    /// opaque disabled text color, the same one disabled buttons use.
+    pub fn disabled_text_color(self) -> Color {
+        self.palette().disabled_text
     }
 
     pub fn link_text_color(self) -> Color {

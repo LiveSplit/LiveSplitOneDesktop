@@ -12,7 +12,10 @@ use crate::{
         draw_vertical_gradient_rect_with_anti_alias,
     },
     popup_runtime::{
-        drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+        drawing::{
+            MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_popup_border,
+            draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
+        },
         menu::{MenuPopup, MenuToggleSide, action_grid_button_rects, grids, menu_toggle_rect},
     },
     theme,
@@ -44,6 +47,7 @@ impl MenuPopup {
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+        let _panel = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
 
         draw_popup_shadow(
             canvas,
@@ -53,7 +57,7 @@ impl MenuPopup {
                 panel_rect.width(),
                 panel_rect.height(),
             ),
-            14.0,
+            MENU_PANEL_RADIUS,
             Color::from_argb(36, 0, 0, 0),
             true,
         );
@@ -61,12 +65,12 @@ impl MenuPopup {
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(appearance.panel_fill_color());
-        draw_popup_panel_fill(canvas, panel_rect, 14.0, &fill);
+        draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill);
 
         draw_popup_border(
             canvas,
             panel_rect,
-            14.0,
+            MENU_PANEL_RADIUS,
             1.0,
             appearance.border_color(),
             true,
@@ -237,15 +241,11 @@ impl MenuPopup {
                     canvas.draw_rect(item_rect, &active_fill);
                 }
 
-                let text_color = if *enabled {
-                    if *active || (highlighted && appearance.has_high_contrast()) {
-                        appearance.selected_text_color()
-                    } else {
-                        appearance.text_color()
-                    }
-                } else {
-                    appearance.muted_text_color()
-                };
+                let text_color = menu_entry_text_color(
+                    appearance,
+                    *enabled,
+                    *active || (highlighted && appearance.has_high_contrast()),
+                );
 
                 let text_x = if has_icons { 42.0 } else { 14.0 };
                 let has_chevron = matches!(entry, PopupMenuEntry::Submenu { .. });

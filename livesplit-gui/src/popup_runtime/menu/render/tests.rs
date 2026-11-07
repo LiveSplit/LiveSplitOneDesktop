@@ -338,3 +338,43 @@ fn keyboard_focus_marks_its_half_even_when_that_value_is_already_selected() {
         }
     }
 }
+
+#[test]
+fn edge_rows_and_the_retained_shadow_stay_inside_the_rounded_corners() {
+    // Windows draws square popup panels; there is no corner to leak past.
+    if crate::platform::popup::popup_panel_radius(MENU_PANEL_RADIUS) <= 0.0 {
+        return;
+    }
+
+    // Logical pixels. Rows start below the menu's vertical padding and span
+    // the full width, so their square ends reach into the rounded corners.
+    const ROW_INSET: usize = 6;
+    // Logical pixels from the side: inside the bottom corners' rounding, where
+    // the downward-offset shadow would show as a dark wedge.
+    const SHADOW_WEDGE_X: usize = 4;
+
+    let fonts = FontContext::new(FontMgr::new());
+    for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
+        let queue = PopupCommandQueue::new();
+        let mut menu = toggle_menu(&queue, false);
+        // One keyboard-selected row covers both the top and bottom edges.
+        menu.request.entries = vec![PopupMenuEntry::action(10, "fixture.only")];
+        menu.request.is_submenu = true;
+        menu.request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
+        let mut menu = MenuPopup::new(menu.request, None, menu.appearance, menu.producer);
+
+        let height = menu.popup_height().ceil() as usize;
+        let rgba = pixels(&mut menu, &fonts, appearance);
+        for (x, y) in [
+            (0, ROW_INSET),
+            (WIDTH - 1, ROW_INSET),
+            (0, height - 1 - ROW_INSET),
+            (WIDTH - 1, height - 1 - ROW_INSET),
+            (SHADOW_WEDGE_X, height - 1),
+            (WIDTH - 1 - SHADOW_WEDGE_X, height - 1),
+        ] {
+            let alpha = rgba[(y * WIDTH + x) * PIXEL_BYTES + 3];
+            assert_eq!(alpha, 0, "({x}, {y}) is outside the rounded panel");
+        }
+    }
+}

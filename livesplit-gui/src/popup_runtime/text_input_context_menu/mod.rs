@@ -12,7 +12,10 @@ use crate::{
     popup_runtime::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
-        drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+        drawing::{
+            MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_popup_border,
+            draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
+        },
         geometry::rect_contains,
     },
     text_input::{TextInputContextMenuAction, TextInputContextMenuLabels},
@@ -197,6 +200,7 @@ impl TextInputContextMenuPopup {
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+        let _panel = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
 
         draw_popup_shadow(
             canvas,
@@ -206,7 +210,7 @@ impl TextInputContextMenuPopup {
                 panel_rect.width(),
                 panel_rect.height(),
             ),
-            14.0,
+            MENU_PANEL_RADIUS,
             Color::from_argb(36, 0, 0, 0),
             true,
         );
@@ -214,12 +218,12 @@ impl TextInputContextMenuPopup {
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(appearance.panel_fill_color());
-        draw_popup_panel_fill(canvas, panel_rect, 14.0, &fill);
+        draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill);
 
         draw_popup_border(
             canvas,
             panel_rect,
-            14.0,
+            MENU_PANEL_RADIUS,
             1.0,
             appearance.border_color(),
             true,
@@ -240,11 +244,7 @@ impl TextInputContextMenuPopup {
                 labels.for_action(item.action),
                 14.0,
                 theme::FONT_FAMILIES,
-                if item.enabled {
-                    appearance.text_color()
-                } else {
-                    appearance.muted_text_color()
-                },
+                menu_entry_text_color(appearance, item.enabled, false),
                 (width - 28.0).max(1.0),
             );
 

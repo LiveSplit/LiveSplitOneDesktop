@@ -66,6 +66,7 @@ impl ContrastColors {
             text: self.text,
             selected_text: self.highlight_text,
             muted_text: self.text,
+            disabled_text: self.disabled_text,
             link_text: self.link,
             link_hover_text: self.link,
             placeholder_text: self.text,

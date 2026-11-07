@@ -19,7 +19,10 @@ use crate::{
     popup_runtime::{
         PopupUpdate,
         content::{KeyboardReturn, PopupContent, PopupPaintInputs},
-        drawing::{build_paragraph, draw_popup_border, draw_popup_panel_fill, draw_popup_shadow},
+        drawing::{
+            build_paragraph, clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill,
+            draw_popup_shadow,
+        },
         dropdown::cache::RowMetrics,
         geometry::rect_contains,
     },
@@ -507,6 +510,7 @@ impl DropdownPopup {
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
+        let _panel = clip_to_popup_panel(canvas, panel_rect, style.popup_border_radius);
 
         draw_popup_shadow(
             canvas,

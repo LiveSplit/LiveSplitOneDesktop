@@ -5,7 +5,10 @@
 //! surface alive through its borrowed pixel inspection. Native shadows and alpha
 //! capabilities remain outside this module's coverage; no global style is changed.
 
-use crate::popup_runtime::drawing::*;
+use crate::{
+    popup_runtime::drawing::*,
+    theme::{Contrast, ContrastColors},
+};
 use skia_safe::{Pixmap, Surface, surfaces};
 use std::io;
 
@@ -128,4 +131,70 @@ fn shadow_paint_preserves_interactive_and_passive_policy() -> io::Result<()> {
     }
 
     Ok(())
+}
+
+#[test]
+fn a_clipped_border_keeps_its_full_width_inside_the_panel() -> io::Result<()> {
+    if !popup_border_enabled(false) {
+        return Ok(());
+    }
+
+    let mut surface = render(|canvas| {
+        let _panel = clip_to_popup_panel(canvas, panel(), ROUNDED_RADIUS);
+        draw_popup_border(
+            canvas,
+            panel(),
+            ROUNDED_RADIUS,
+            BORDER_WIDTH,
+            Color::WHITE,
+            false,
+        );
+    })?;
+    let pixels = pixels(&mut surface)?;
+
+    // Both rows of the two-pixel border, on the straight top edge.
+    let (x, y) = TOP_EDGE;
+    assert_eq!(pixels.get_color((x, y)), Color::WHITE);
+    assert_eq!(pixels.get_color((x, y + 1)), Color::WHITE);
+    assert_eq!(pixels.get_color((x, y - 1)), Color::TRANSPARENT);
+    assert_eq!(pixels.get_color((x, y + 2)), Color::TRANSPARENT);
+
+    Ok(())
+}
+
+#[test]
+fn disabled_menu_entries_use_the_disabled_role_in_every_contrast() {
+    let forced = ContrastColors {
+        canvas: Color::from_rgb(12, 13, 14),
+        text: Color::from_rgb(241, 242, 243),
+        button: Color::from_rgb(24, 25, 26),
+        button_text: Color::from_rgb(221, 222, 223),
+        highlight: Color::from_rgb(250, 240, 20),
+        highlight_text: Color::from_rgb(10, 20, 30),
+        disabled_text: Color::from_rgb(180, 181, 182),
+        link: Color::from_rgb(30, 220, 240),
+    };
+    for base in [Appearance::Dark, Appearance::Light] {
+        for contrast in [
+            Contrast::Standard,
+            Contrast::Increased,
+            Contrast::Forced(forced),
+        ] {
+            let appearance = base.with_contrast(contrast);
+            for emphasized in [false, true] {
+                assert_eq!(
+                    menu_entry_text_color(appearance, false, emphasized),
+                    appearance.disabled_text_color()
+                );
+            }
+            assert_eq!(
+                menu_entry_text_color(appearance, true, false),
+                appearance.text_color()
+            );
+            assert_eq!(
+                menu_entry_text_color(appearance, true, true),
+                appearance.selected_text_color()
+            );
+        }
+    }
 }
