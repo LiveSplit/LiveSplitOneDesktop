@@ -3,10 +3,20 @@
 //! Callers supply text, colors, geometry and fonts; this module does not manage
 //! input, popup state or window creation. Existing platform chrome decisions are
 //! delegated to the platform popup facade so native appearance stays intact.
+//!
+//! Where the backend places a system material behind popup windows (macOS),
+//! the window's shadow comes from the material's shape, so the retained
+//! shadow is never painted. The fill and border are the material's too, and
+//! painting them would cover the glass, except in high contrast, whose
+//! matched colors need their own opaque panel (see `material`). Row and
+//! control colors over the panel come from `material` as well.
 
 use crate::{
     FontContext, drawing,
-    platform::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
+    platform::popup::{
+        popup_border_enabled, popup_native_backdrop, popup_panel_radius, popup_shadow_enabled,
+    },
+    popup_runtime::material::Backdrop,
     theme::Appearance,
 };
 use skia_safe::{
@@ -73,7 +83,9 @@ pub(crate) fn menu_entry_text_color(
 /// Popup surfaces are exactly the panel's bounding box, so without this clip
 /// anything square drawn at the edge shows past the rounded corners: a row
 /// highlight at the top or bottom of a menu, and the offset retained shadow,
-/// which inside the surface is only ever visible as dark corner wedges. A
+/// which inside the surface is only ever visible as dark corner wedges. With
+/// a native material behind the window (macOS) such pixels would also sit
+/// outside the material and gain the window shadow as a dark outline. A
 /// backend with square panels gets a plain rectangle clip, which changes
 /// nothing.
 pub(crate) fn clip_to_popup_panel(
@@ -94,7 +106,7 @@ pub(crate) fn draw_popup_shadow(
     color: Color,
     focusable: bool,
 ) {
-    if !popup_shadow_enabled(focusable) {
+    if !popup_shadow_enabled(focusable) || popup_native_backdrop() {
         return;
     }
 
@@ -104,7 +116,17 @@ pub(crate) fn draw_popup_shadow(
     draw_popup_panel_shape(canvas, rect, radius, &shadow);
 }
 
-pub(crate) fn draw_popup_panel_fill(canvas: &Canvas, rect: Rect, radius: f32, paint: &Paint) {
+pub(crate) fn draw_popup_panel_fill(
+    canvas: &Canvas,
+    rect: Rect,
+    radius: f32,
+    paint: &Paint,
+    backdrop: Backdrop,
+) {
+    if backdrop.covers_panel() {
+        return;
+    }
+
     draw_popup_panel_shape(canvas, rect, radius, paint);
 }
 
@@ -125,8 +147,9 @@ pub(crate) fn draw_popup_border(
     border_width: f32,
     color: Color,
     focusable: bool,
+    backdrop: Backdrop,
 ) {
-    if !popup_border_enabled(focusable) || border_width <= 0.0 {
+    if !popup_border_enabled(focusable) || border_width <= 0.0 || backdrop.covers_panel() {
         return;
     }
 

@@ -28,8 +28,6 @@ pub(crate) fn popup_shadow_enabled(_focusable: bool) -> bool {
     true
 }
 
-pub(crate) fn apply_popup_window_appearance(_window: &dyn Window, _radius: f32) {}
-
 pub(crate) fn popup_window_handle(_window: &dyn Window) -> Option<PopupHandle> {
     None
 }

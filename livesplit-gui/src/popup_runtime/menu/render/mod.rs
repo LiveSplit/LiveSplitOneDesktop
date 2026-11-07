@@ -16,6 +16,7 @@ use crate::{
             MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_popup_border,
             draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
         },
+        material::Backdrop,
         menu::{MenuPopup, MenuToggleSide, action_grid_button_rects, grids, menu_toggle_rect},
     },
     theme,
@@ -48,6 +49,7 @@ impl MenuPopup {
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
         let _panel = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
+        let backdrop = Backdrop::for_appearance(appearance);
 
         draw_popup_shadow(
             canvas,
@@ -65,7 +67,7 @@ impl MenuPopup {
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(appearance.panel_fill_color());
-        draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill);
+        draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill, backdrop);
 
         draw_popup_border(
             canvas,
@@ -74,6 +76,7 @@ impl MenuPopup {
             1.0,
             appearance.border_color(),
             true,
+            backdrop,
         );
 
         let has_icons = self
@@ -146,6 +149,8 @@ impl MenuPopup {
                         .map(ControlHighlight::Keyboard)
                 };
 
+                let mut style = appearance.segmented_control_style();
+                style.colors = Backdrop::for_appearance(appearance).segments(style.colors);
                 draw_menu_toggle(
                     canvas,
                     fonts,
@@ -153,7 +158,7 @@ impl MenuPopup {
                     [left_label, right_label],
                     *selected_right,
                     highlight,
-                    &appearance.segmented_control_style(),
+                    &style,
                 );
             }
             PopupMenuEntry::ButtonGrid { columns, buttons } => {
@@ -182,7 +187,9 @@ impl MenuPopup {
             PopupMenuEntry::Separator => {
                 let mut line = Paint::default();
                 line.set_anti_alias(true);
-                line.set_color(appearance.border_color());
+                line.set_color(
+                    Backdrop::for_appearance(appearance).edge(appearance.border_color()),
+                );
                 line.set_stroke_width(1.0);
 
                 canvas.draw_line(
@@ -229,7 +236,10 @@ impl MenuPopup {
                 } else if self.hovered_index == Some(index) && *enabled {
                     let mut hover_fill = Paint::default();
                     hover_fill.set_anti_alias(true);
-                    hover_fill.set_color(appearance.hover_row_color());
+                    hover_fill.set_color(
+                        Backdrop::for_appearance(appearance)
+                            .hover_row(appearance.hover_row_color()),
+                    );
                     canvas.draw_rect(item_rect, &hover_fill);
                 } else if self.hovered_index.is_none()
                     && self.keyboard_index() == Some(index)

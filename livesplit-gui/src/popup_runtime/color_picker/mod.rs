@@ -19,6 +19,7 @@ use crate::{
         geometry::rect_contains,
     },
     text_input::{EditCommand, KillBuffer, TextInputContextMenuAction, TextInputContextMenuState},
+    theme::Appearance,
     widgets::{
         ColorPickerPopupRequest, PopupMenuInitialSelection, TextInputContextMenuPopupRequest,
     },
@@ -27,7 +28,7 @@ use crate::{
 use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
 use input_model::ColorPickerMode;
 use inputs::{ColorInputEdit, ColorPickerInputs};
-use skia_safe::{Canvas, Point};
+use skia_safe::{Canvas, Color, Point};
 use winit::{
     cursor::CursorIcon,
     dpi::{LogicalSize, PhysicalPosition},
@@ -66,6 +67,10 @@ pub(crate) struct ColorPickerPopup {
 }
 
 impl PopupContent for ColorPickerPopup {
+    fn panel_fill(&self, _appearance: Appearance) -> Color {
+        self.request.style.colors.popup_fill
+    }
+
     fn logical_size(&self) -> LogicalSize<f64> {
         Self::logical_size(self)
     }

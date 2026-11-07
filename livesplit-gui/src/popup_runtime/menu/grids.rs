@@ -7,6 +7,7 @@
 
 use crate::{
     PopupCommandProducer,
+    popup_runtime::material::Backdrop,
     theme::Appearance,
     widgets::{ActionButton, Button, IconStyle, PopupMenuButton, PopupMenuEntry},
 };
@@ -38,6 +39,7 @@ impl Controls {
                         let mut style = appearance.button_style();
                         style.padding_x = ICON_INSET;
                         style.padding_y = ICON_INSET;
+                        style.colors = Backdrop::for_appearance(appearance).buttons(style.colors);
                         let colors = style.colors;
                         let stroke_width = button.icon_stroke_width.unwrap_or(ICON_STROKE_WIDTH);
                         ActionButton::new(

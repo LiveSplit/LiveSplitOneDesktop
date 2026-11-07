@@ -8,19 +8,59 @@
 
 use crate::{
     diagnostics,
-    platform::{portable::popup, win32::WindowHandle as PopupHandle},
+    platform::{macos::backdrop, portable::popup, win32::WindowHandle as PopupHandle},
 };
 use objc2_app_kit::{NSPanel, NSView};
 use winit::{
     platform::macos::WindowExtMacOS,
     raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::{Window, WindowAttributes},
+    window::{Theme, Window, WindowAttributes},
 };
 
 pub(crate) use crate::platform::portable::popup::{
-    apply_popup_window_appearance, popup_border_enabled, popup_initially_visible,
-    popup_panel_radius, popup_shadow_enabled, popup_window_handle,
+    popup_border_enabled, popup_initially_visible, popup_panel_radius, popup_shadow_enabled,
+    popup_window_handle,
 };
+
+/// Every popup sits on the system menu material, as native AppKit menus do.
+/// Content then paints only its rows and controls, so the material shows
+/// through. The color picker shares it so all transient surfaces look alike.
+pub(crate) fn popup_native_backdrop() -> bool {
+    true
+}
+
+/// Give the popup window the application's theme, which the material behind
+/// its content follows. The popup runtime calls this when the popup opens and
+/// again whenever the theme its rows paint with changes while it is open, so
+/// the glass never shows the other theme's shade beneath them.
+pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: Theme) {
+    window.set_theme(Some(theme));
+}
+
+/// Install the native menu material before the presenter attaches its layer,
+/// after giving the window the application's theme. A failure leaves a
+/// transparent panel without a fill, so it is reported.
+pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32, theme: Theme) {
+    apply_popup_window_theme(window, theme);
+    let result = window
+        .window_handle()
+        .map_err(|error| error.to_string())
+        .and_then(|raw| match raw.as_raw() {
+            // SAFETY: The popup was just created on this UI thread and is
+            // borrowed for this call; winit owns the view and its NSPanel.
+            // The backdrop is retained by AppKit's view hierarchy only.
+            RawWindowHandle::AppKit(raw) => {
+                backdrop::install(unsafe { raw.ns_view.cast::<NSView>().as_ref() }, radius)
+            }
+            _ => Ok(()),
+        });
+
+    if let Err(error) = result {
+        diagnostics::report(format_args!(
+            "Cannot install the native menu material: {error}"
+        ));
+    }
+}
 
 pub(crate) fn apply_platform_popup_attributes(
     attributes: WindowAttributes,

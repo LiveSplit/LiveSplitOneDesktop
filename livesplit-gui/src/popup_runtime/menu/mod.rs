@@ -23,13 +23,13 @@ use crate::{
         content::{PopupContent, PopupPaintInputs},
         geometry::rect_contains,
     },
-    theme::AppearanceHandle,
+    theme::{Appearance, AppearanceHandle},
     widgets::{
         PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest,
         TooltipDelay,
     },
 };
-use skia_safe::{Point, Rect};
+use skia_safe::{Color, Point, Rect};
 use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
@@ -71,6 +71,10 @@ pub(crate) struct MenuPopup {
 }
 
 impl PopupContent for MenuPopup {
+    fn panel_fill(&self, appearance: Appearance) -> Color {
+        appearance.panel_fill_color()
+    }
+
     fn logical_size(&self) -> LogicalSize<f64> {
         LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }

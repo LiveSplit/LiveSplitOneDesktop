@@ -218,7 +218,9 @@ fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() 
 
             // Independent former presentation: the full button cell, then an
             // icon laid into its inset bounds, with no separate text content.
-            let style = appearance.button_style();
+            // Its colors are the ones the popup uses over this backend's panel.
+            let mut style = appearance.button_style();
+            style.colors = Backdrop::for_appearance(appearance).buttons(style.colors);
 
             for (index, (button, rect)) in buttons
                 .iter()

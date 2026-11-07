@@ -12,7 +12,9 @@ use crate::{
             build_paragraph, clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill,
             draw_popup_shadow,
         },
+        material::Backdrop,
     },
+    theme::Appearance,
     widgets::TooltipPopupRequest,
 };
 use skia_safe::{Canvas, Color, Paint, Point, Rect};
@@ -27,6 +29,10 @@ pub(crate) struct TooltipPopup {
 }
 
 impl PopupContent for TooltipPopup {
+    fn panel_fill(&self, _appearance: Appearance) -> Color {
+        self.request.style.background
+    }
+
     fn logical_size(&self) -> LogicalSize<f64> {
         LogicalSize::new(
             self.request.logical_width.max(1.0),
@@ -58,9 +64,9 @@ impl PopupContent for TooltipPopup {
         width: f32,
         height: f32,
         _caret_visible: bool,
-        _paint: PopupPaintInputs<'_>,
+        paint: PopupPaintInputs<'_>,
     ) -> GuiResult<()> {
-        Self::render(self, canvas, fonts, width, height)
+        Self::render(self, canvas, fonts, width, height, paint.appearance)
     }
 
     fn cursor_icon(&self) -> CursorIcon {
@@ -89,18 +95,23 @@ impl TooltipPopup {
         PopupUpdate::none()
     }
 
+    /// `appearance` decides only whether the tooltip paints its own panel over
+    /// a native material (in high contrast); its colors come from the
+    /// request's style, as does the material's theme.
     pub(crate) fn render(
         &mut self,
         canvas: &Canvas,
         fonts: &FontContext,
         width: f32,
         height: f32,
+        appearance: Appearance,
     ) -> GuiResult<()> {
         let style = &self.request.style;
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
         let _panel = clip_to_popup_panel(canvas, panel_rect, style.border_radius);
+        let backdrop = Backdrop::for_content(style.background, appearance);
 
         draw_popup_shadow(
             canvas,
@@ -118,7 +129,7 @@ impl TooltipPopup {
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(style.background);
-        draw_popup_panel_fill(canvas, panel_rect, style.border_radius, &fill);
+        draw_popup_panel_fill(canvas, panel_rect, style.border_radius, &fill, backdrop);
 
         draw_popup_border(
             canvas,
@@ -127,6 +138,7 @@ impl TooltipPopup {
             style.border_width,
             style.border,
             false,
+            backdrop,
         );
 
         let text_rect = Rect::from_xywh(

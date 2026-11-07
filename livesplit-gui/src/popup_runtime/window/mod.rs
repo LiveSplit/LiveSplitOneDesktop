@@ -14,8 +14,8 @@ use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     platform::popup::{
         PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
-        clears_owner_blur_suppression, hide_popup_window, popup_definition_attributes,
-        popup_window_handle, show_popup_window,
+        apply_popup_window_theme, clears_owner_blur_suppression, hide_popup_window,
+        popup_definition_attributes, popup_window_handle, show_popup_window,
     },
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
@@ -23,12 +23,13 @@ use crate::{
         content::{KeyboardReturn, PopupContent, PopupPaintInputs},
         dropdown::DropdownPopup,
         focus::{OwnerInput, PopupFocus, PopupFocusPolicy},
+        material,
         menu::MenuPopup,
         text_input_context_menu::TextInputContextMenuPopup,
         tooltip::TooltipPopup,
     },
     text_input::{EditCommand, KillBuffer},
-    theme::AppearanceHandle,
+    theme::{Appearance, AppearanceHandle},
     widgets::{
         ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest,
         TextInputContextMenuPopupRequest, TooltipPopupRequest,
@@ -45,7 +46,7 @@ use winit::{
     },
     keyboard::ModifiersState,
     raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
-    window::{Window, WindowAttributes, WindowId},
+    window::{Theme, Window, WindowAttributes, WindowId},
 };
 
 #[cfg(test)]
@@ -59,6 +60,9 @@ pub(crate) struct PopupWindow {
     owner_window_id: WindowId,
     kind: PopupKind,
     native_handle: Option<PopupHandle>,
+    // The theme last given to the native window, once it has opened. A native
+    // material behind the content must suit the colors painted on it.
+    window_theme: Option<Theme>,
     // Local policy reports intent to the hierarchy owner, which resolves deferred
     // closure with live interaction checks. Parent-menu hover, submenu handoff and
     // OS focus loss cannot be decided from this content's focus event alone.
@@ -78,6 +82,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::Dropdown(DropdownPopup::new(request, fonts, appearance)),
             native_handle: None,
+            window_theme: None,
             focus: PopupFocus::active(PopupFocusPolicy::ContentManaged),
         }
     }
@@ -94,6 +99,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::Dropdown(DropdownPopup::suggestions(request, fonts, appearance)),
             native_handle: None,
+            window_theme: None,
             focus: PopupFocus::OwnerKeyboard,
         }
     }
@@ -108,6 +114,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::Tooltip(TooltipPopup::new(request)),
             native_handle: None,
+            window_theme: None,
             focus: PopupFocus::Passive,
         }
     }
@@ -123,6 +130,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::ColorPicker(Box::new(ColorPickerPopup::new(request, producer))),
             native_handle: None,
+            window_theme: None,
             focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
         }
     }
@@ -137,6 +145,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::TextInputContextMenu(TextInputContextMenuPopup::new(request)),
             native_handle: None,
+            window_theme: None,
             focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
         }
     }
@@ -159,6 +168,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::Menu(MenuPopup::new(request, fonts, appearance, producer)),
             native_handle: None,
+            window_theme: None,
             focus,
         }
     }
@@ -217,11 +227,33 @@ impl PopupWindow {
             .observe_opened(clears_owner_blur_suppression(handle));
     }
 
-    pub(crate) fn on_window_opened(&mut self, window: &dyn Window) {
+    /// `appearance` is the application's current theme. A native material
+    /// behind the content must match the theme the rows are painted for.
+    pub(crate) fn on_window_opened(&mut self, window: &dyn Window, appearance: Appearance) {
         self.apply_opened_focus_policy(window.window_handle().map(|handle| handle.as_raw()));
-        apply_popup_window_appearance(window, self.kind.border_radius());
+        let theme = material::theme_of(self.kind.content().panel_fill(appearance));
+        self.window_theme = Some(theme);
+        apply_popup_window_appearance(window, self.kind.border_radius(), theme);
         self.native_handle = popup_window_handle(window);
         self.kind.on_window_opened(window, self.native_handle);
+    }
+
+    /// Keep the native window's theme on the one the next paint uses, given
+    /// the application's `live` appearance. Called before every paint; it only
+    /// reaches the backend when that theme changed.
+    pub(crate) fn sync_window_theme(&mut self, window: &dyn Window, live: Appearance) {
+        if let Some(theme) = self.window_theme_change(live) {
+            apply_popup_window_theme(window, theme);
+        }
+    }
+
+    /// The theme the native window must switch to before painting with `live`,
+    /// if it differs from the one it has, recording it as the window's. It is
+    /// the theme of the panel the content's colors were chosen against: menus
+    /// follow the live appearance, while captured styles keep their own.
+    fn window_theme_change(&mut self, live: Appearance) -> Option<Theme> {
+        let theme = material::theme_of(self.kind.content().panel_fill(live));
+        (self.window_theme.replace(theme) != Some(theme)).then_some(theme)
     }
 
     pub(crate) fn show(&self, window: &dyn Window) {

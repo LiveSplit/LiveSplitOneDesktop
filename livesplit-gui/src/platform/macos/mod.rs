@@ -6,6 +6,7 @@
 //! blocks the native hosts beneath retained windows share; callers retain
 //! UI-thread windows and native lifetimes.
 
+mod backdrop;
 pub(crate) mod popup;
 pub(crate) mod preferences;
 pub(crate) mod view;

@@ -11,7 +11,7 @@ use crate::{
     text_input::{EditCommand, KillBuffer, TextInputContextMenuLabelsHandle},
     theme::Appearance,
 };
-use skia_safe::{Canvas, Point};
+use skia_safe::{Canvas, Color, Point};
 use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
@@ -135,4 +135,10 @@ pub(crate) trait PopupContent {
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
         None
     }
+
+    /// The opaque panel fill this content's colors were chosen against, while
+    /// the application's appearance is `appearance`. A native material behind
+    /// the content takes this panel's theme (see `material`), so content
+    /// painted from a captured style keeps glass that suits its own colors.
+    fn panel_fill(&self, appearance: Appearance) -> Color;
 }

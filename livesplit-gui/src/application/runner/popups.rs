@@ -158,7 +158,7 @@ impl<A: Application> Runner<A> {
                     // Acquire before presentation can fail. On error/unwind this
                     // guard releases the new window before its retained ancestry.
                     let lifetime = WindowLifetime::new(window.clone(), Some(parent));
-                    popup.on_window_opened(window.as_ref());
+                    popup.on_window_opened(window.as_ref(), self.appearance.get());
                     let mut window_state = WindowState::for_popup(
                         &self.context,
                         window,

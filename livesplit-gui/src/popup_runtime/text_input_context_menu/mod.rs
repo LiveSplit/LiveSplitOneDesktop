@@ -17,6 +17,7 @@ use crate::{
             draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
         },
         geometry::rect_contains,
+        material::Backdrop,
     },
     text_input::{TextInputContextMenuAction, TextInputContextMenuLabels},
     theme,
@@ -37,6 +38,10 @@ pub(crate) struct TextInputContextMenuPopup {
 }
 
 impl PopupContent for TextInputContextMenuPopup {
+    fn panel_fill(&self, appearance: theme::Appearance) -> Color {
+        appearance.panel_fill_color()
+    }
+
     fn logical_size(&self) -> LogicalSize<f64> {
         LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
@@ -201,6 +206,7 @@ impl TextInputContextMenuPopup {
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
         let _panel = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
+        let backdrop = Backdrop::for_appearance(appearance);
 
         draw_popup_shadow(
             canvas,
@@ -218,7 +224,7 @@ impl TextInputContextMenuPopup {
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(appearance.panel_fill_color());
-        draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill);
+        draw_popup_panel_fill(canvas, panel_rect, MENU_PANEL_RADIUS, &fill, backdrop);
 
         draw_popup_border(
             canvas,
@@ -227,6 +233,7 @@ impl TextInputContextMenuPopup {
             1.0,
             appearance.border_color(),
             true,
+            backdrop,
         );
 
         for (index, item) in self.items().iter().enumerate() {
@@ -235,7 +242,7 @@ impl TextInputContextMenuPopup {
             if self.hovered_index == Some(index) && item.enabled {
                 let mut hover_fill = Paint::default();
                 hover_fill.set_anti_alias(true);
-                hover_fill.set_color(appearance.hover_row_color());
+                hover_fill.set_color(backdrop.hover_row(appearance.hover_row_color()));
                 canvas.draw_rect(item_rect, &hover_fill);
             }
 

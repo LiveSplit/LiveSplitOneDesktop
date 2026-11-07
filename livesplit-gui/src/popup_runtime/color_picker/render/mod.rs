@@ -18,6 +18,7 @@ use crate::{
             build_paragraph, clip_to_popup_panel, draw_divider, draw_popup_border,
             draw_popup_panel_fill, draw_popup_shadow,
         },
+        material::Backdrop,
     },
     text_input::TextInputStyle,
     theme::{Appearance, FONT_FAMILIES},
@@ -41,7 +42,20 @@ impl ColorPickerPopup {
         caret_visible: bool,
         appearance: Appearance,
     ) -> GuiResult<()> {
-        let style = &self.request.style;
+        // Over a native material the caller's colors, chosen for an opaque
+        // panel, misbehave: borders nearly vanish and opaque channel fields
+        // read as solid tiles. Dividers, outlines and field borders then use
+        // the material's edge color, and fields a translucent fill, like the
+        // menus' action buttons. Focus and invalid colors carry state and stay.
+        // On an opaque backdrop every color stays as given. The style holds no
+        // heap data, so this per-frame copy does not allocate.
+        let backdrop = Backdrop::for_content(self.request.style.colors.popup_fill, appearance);
+        let mut style = self.request.style.clone();
+        let adjusted = &mut style.colors;
+        adjusted.popup_border = backdrop.edge(adjusted.popup_border);
+        adjusted.input_border = backdrop.edge(adjusted.input_border);
+        adjusted.input_fill = backdrop.fill(adjusted.input_fill);
+        let style = &style;
         let colors = &style.colors;
         let mode = self.inputs.mode();
         let geometry = ColorPickerGeometry::new(style, self.request.logical_width as f32, mode);
@@ -68,7 +82,13 @@ impl ColorPickerPopup {
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(colors.popup_fill);
-        draw_popup_panel_fill(canvas, panel_rect, style.popup_border_radius, &fill);
+        draw_popup_panel_fill(
+            canvas,
+            panel_rect,
+            style.popup_border_radius,
+            &fill,
+            backdrop,
+        );
 
         draw_popup_border(
             canvas,
@@ -77,6 +97,7 @@ impl ColorPickerPopup {
             style.popup_border_width,
             colors.popup_border,
             true,
+            backdrop,
         );
 
         draw_saturation_value(
@@ -107,7 +128,7 @@ impl ColorPickerPopup {
             geometry.mode_button_rect(width, height),
             self.hovered_mode_button,
             &color_picker_text_input_style(style, false, appearance),
-            appearance.hover_row_color(),
+            backdrop.hover_row(appearance.hover_row_color()),
             colors.text,
         );
 

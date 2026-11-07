@@ -6,7 +6,8 @@
 //! capabilities remain outside this module's coverage; no global style is changed.
 
 use crate::{
-    popup_runtime::drawing::*,
+    platform::popup::popup_native_backdrop,
+    popup_runtime::{drawing::*, material::Backdrop},
     theme::{Contrast, ContrastColors},
 };
 use skia_safe::{Pixmap, Surface, surfaces};
@@ -70,7 +71,7 @@ fn panel_fill_preserves_backend_corner_shape() -> io::Result<()> {
             let mut paint = Paint::default();
             paint.set_anti_alias(true);
             paint.set_color(Color::WHITE);
-            draw_popup_panel_fill(canvas, panel(), radius, &paint);
+            draw_popup_panel_fill(canvas, panel(), radius, &paint, Backdrop::Opaque);
         })?;
         let pixels = pixels(&mut surface)?;
         assert_eq!(pixels.get_color(CENTER), Color::WHITE, "radius {radius}");
@@ -97,6 +98,7 @@ fn border_paint_preserves_backend_and_width_policy() -> io::Result<()> {
                     width,
                     Color::WHITE,
                     focusable,
+                    Backdrop::Opaque,
                 );
             })?;
             let pixels = pixels(&mut surface)?;
@@ -116,6 +118,11 @@ fn border_paint_preserves_backend_and_width_policy() -> io::Result<()> {
 
 #[test]
 fn shadow_paint_preserves_interactive_and_passive_policy() -> io::Result<()> {
+    // A backend material (macOS) owns the whole panel; the last test covers it.
+    if popup_native_backdrop() {
+        return Ok(());
+    }
+
     for (focusable, painted) in [(true, !cfg!(target_os = "windows")), (false, true)] {
         let mut surface = render(|canvas| {
             draw_popup_shadow(canvas, panel(), ROUNDED_RADIUS, Color::WHITE, focusable);
@@ -148,6 +155,7 @@ fn a_clipped_border_keeps_its_full_width_inside_the_panel() -> io::Result<()> {
             BORDER_WIDTH,
             Color::WHITE,
             false,
+            Backdrop::Opaque,
         );
     })?;
     let pixels = pixels(&mut surface)?;
@@ -197,4 +205,67 @@ fn disabled_menu_entries_use_the_disabled_role_in_every_contrast() {
             );
         }
     }
+}
+
+#[test]
+fn a_native_material_replaces_the_panel_except_in_high_contrast() -> io::Result<()> {
+    // A backend's system material replaces the whole panel in standard
+    // contrast, so the retained shadow, fill and border must all stay off it.
+    // High contrast keeps its opaque, matched panel over the material, and
+    // without a material popups keep exactly the ordinary panel chrome.
+    let forced = ContrastColors {
+        canvas: Color::from_rgb(12, 13, 14),
+        text: Color::from_rgb(241, 242, 243),
+        button: Color::from_rgb(24, 25, 26),
+        button_text: Color::from_rgb(221, 222, 223),
+        highlight: Color::from_rgb(250, 240, 20),
+        highlight_text: Color::from_rgb(10, 20, 30),
+        disabled_text: Color::from_rgb(180, 181, 182),
+        link: Color::from_rgb(30, 220, 240),
+    };
+    for base in [Appearance::Dark, Appearance::Light] {
+        for contrast in [
+            Contrast::Standard,
+            Contrast::Increased,
+            Contrast::Forced(forced),
+        ] {
+            let appearance = base.with_contrast(contrast);
+            let backdrop = Backdrop::for_appearance(appearance);
+            let mut surface = render(|canvas| {
+                let mut paint = Paint::default();
+                paint.set_color(Color::WHITE);
+                draw_popup_panel_fill(canvas, panel(), ROUNDED_RADIUS, &paint, backdrop);
+                draw_popup_border(
+                    canvas,
+                    panel(),
+                    ROUNDED_RADIUS,
+                    BORDER_WIDTH,
+                    Color::WHITE,
+                    false,
+                    backdrop,
+                );
+            })?;
+            let pixels = pixels(&mut surface)?;
+
+            if popup_native_backdrop() && contrast == Contrast::Standard {
+                assert_empty(&pixels);
+            } else {
+                assert_eq!(pixels.get_color(CENTER), Color::WHITE, "{appearance:?}");
+            }
+        }
+    }
+
+    // The window's shadow follows the material's shape, so the retained one
+    // stays off in every contrast.
+    let mut surface = render(|canvas| {
+        draw_popup_shadow(canvas, panel(), ROUNDED_RADIUS, Color::WHITE, false);
+    })?;
+    let pixels = pixels(&mut surface)?;
+    if popup_native_backdrop() {
+        assert_empty(&pixels);
+    } else {
+        assert_eq!(pixels.get_color(CENTER), Color::WHITE);
+    }
+
+    Ok(())
 }

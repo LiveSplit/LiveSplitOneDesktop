@@ -21,7 +21,7 @@ use windows_sys::Win32::{
 use winit::{
     platform::windows::WindowAttributesWindows,
     raw_window_handle::RawWindowHandle,
-    window::{Window, WindowAttributes},
+    window::{Theme, Window, WindowAttributes},
 };
 
 /// Finish native styles before the runner explicitly shows the popup.
@@ -40,6 +40,15 @@ pub(crate) fn popup_border_enabled(_focusable: bool) -> bool {
 pub(crate) fn popup_shadow_enabled(focusable: bool) -> bool {
     !focusable
 }
+
+/// Popups keep the retained panel. DWM's system backdrops are window-wide and
+/// would not follow the content's own corner and border policy here.
+pub(crate) fn popup_native_backdrop() -> bool {
+    false
+}
+
+/// Popups paint their whole panel, so no native surface follows the theme.
+pub(crate) fn apply_popup_window_theme(_window: &dyn Window, _theme: Theme) {}
 
 pub(crate) fn apply_platform_popup_attributes(
     attributes: WindowAttributes,
@@ -73,7 +82,7 @@ const DWM_WINDOW_CORNER_PREFERENCE_ROUND: u32 = 2;
 
 const DWM_WINDOW_CORNER_PREFERENCE_ROUNDSMALL: u32 = 3;
 
-pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32) {
+pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32, _theme: Theme) {
     let Some(handle) = popup_window_handle(window) else {
         return;
     };

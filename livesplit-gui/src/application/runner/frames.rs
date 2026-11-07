@@ -179,6 +179,12 @@ impl<A: Application> Runner<A> {
         }
 
         let fonts = self.fonts.clone();
+        let appearance = self.appearance.get();
+        // The native material behind the rows (macOS) must match the theme
+        // they are about to paint with, even if it changed while open.
+        popup
+            .popup
+            .sync_window_theme(popup.window_state.window.as_ref(), appearance);
         popup
             .window_state
             .render(|canvas, width, height, caret_visible| {
@@ -191,7 +197,7 @@ impl<A: Application> Runner<A> {
                         height,
                         caret_visible,
                         PopupPaintInputs {
-                            appearance: self.appearance.get(),
+                            appearance,
                             text_input_menu_labels: &self.text_input_menu_labels,
                         },
                     )

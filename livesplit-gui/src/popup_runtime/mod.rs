@@ -13,6 +13,7 @@ mod drawing;
 mod dropdown;
 mod focus;
 mod geometry;
+mod material;
 mod menu;
 mod source;
 mod text_input_context_menu;

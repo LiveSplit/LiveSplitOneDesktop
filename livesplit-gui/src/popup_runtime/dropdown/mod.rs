@@ -25,9 +25,10 @@ use crate::{
         },
         dropdown::cache::RowMetrics,
         geometry::rect_contains,
+        material::Backdrop,
     },
     text_input::{EditCommand, KillBuffer},
-    theme::AppearanceHandle,
+    theme::{Appearance, AppearanceHandle},
     widgets::DropdownPopupRequest,
     window_surface_screen_position,
 };
@@ -141,6 +142,10 @@ pub(crate) struct DropdownPopup {
 }
 
 impl PopupContent for DropdownPopup {
+    fn panel_fill(&self, _appearance: Appearance) -> Color {
+        self.request.style.colors.popup_fill
+    }
+
     fn logical_size(&self) -> LogicalSize<f64> {
         LogicalSize::new(self.request.logical_width.max(1.0), self.popup_height())
     }
@@ -507,6 +512,7 @@ impl DropdownPopup {
         height: f32,
     ) -> GuiResult<()> {
         let style = &self.request.style;
+        let backdrop = Backdrop::for_content(style.colors.popup_fill, self.appearance.get());
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
@@ -528,7 +534,13 @@ impl DropdownPopup {
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
         fill.set_color(style.colors.popup_fill);
-        draw_popup_panel_fill(canvas, panel_rect, style.popup_border_radius, &fill);
+        draw_popup_panel_fill(
+            canvas,
+            panel_rect,
+            style.popup_border_radius,
+            &fill,
+            backdrop,
+        );
 
         draw_popup_border(
             canvas,
@@ -537,6 +549,7 @@ impl DropdownPopup {
             style.popup_border_width,
             style.colors.popup_border,
             true,
+            backdrop,
         );
 
         let save_count = canvas.save();
@@ -572,7 +585,7 @@ impl DropdownPopup {
                 let mut row_fill = Paint::default();
                 row_fill.set_anti_alias(true);
                 row_fill.set_color(if self.hovered_index == Some(index) {
-                    style.colors.popup_hover_fill
+                    backdrop.hover_row(style.colors.popup_hover_fill)
                 } else {
                     style.colors.popup_selected_fill
                 });

@@ -28,8 +28,8 @@ use winit::{
         XlibWindowHandle,
     },
     window::{
-        WindowAnchor, WindowConstraintAdjustment, WindowGravity, WindowLevel, WindowPositioner,
-        WindowType,
+        Theme, WindowAnchor, WindowConstraintAdjustment, WindowGravity, WindowLevel,
+        WindowPositioner, WindowType,
     },
 };
 
@@ -757,4 +757,35 @@ fn child_replacement_closes_only_the_matching_menu_source_slot() {
             (None, None, None, None),
         ]
     );
+}
+
+#[test]
+fn an_open_popup_keeps_its_window_in_the_theme_its_content_paints() {
+    for fixture in [
+        Fixture::Dropdown,
+        Fixture::Menu,
+        Fixture::Submenu,
+        Fixture::ContextMenu,
+        Fixture::Tooltip,
+    ] {
+        let mut popup = fixture.make();
+        // The first paint gives the window its content's theme, then repaints
+        // in the same appearance leave it alone.
+        let opened = popup.window_theme_change(Appearance::Dark);
+        assert!(opened.is_some());
+        assert_eq!(popup.window_theme_change(Appearance::Dark), None);
+
+        // Menus repaint every color from the live appearance, so their window
+        // follows a switch once. Captured styles keep the theme of their own
+        // colors, and their window keeps it with them.
+        let follows = !matches!(fixture, Fixture::Dropdown | Fixture::Tooltip);
+        let switched = popup.window_theme_change(Appearance::Light);
+        if follows {
+            assert_eq!(opened, Some(Theme::Dark));
+            assert_eq!(switched, Some(Theme::Light));
+        } else {
+            assert_eq!(switched, None);
+        }
+        assert_eq!(popup.window_theme_change(Appearance::Light), None);
+    }
 }
