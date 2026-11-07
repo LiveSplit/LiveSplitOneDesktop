@@ -457,9 +457,15 @@ impl<Message> Widget<Message> for CollapsibleSection<Message> {
     }
 
     fn frame_request(&self) -> FrameRequest {
-        self.header
-            .frame_request()
-            .merge(self.content.frame_request())
+        // Collapsed content receives no events, frame events included, so a
+        // deadline or animation it requests could never be delivered and
+        // would only wake the window. It asks again once expanded.
+        let content = if self.is_expanded() {
+            self.content.frame_request()
+        } else {
+            FrameRequest::default()
+        };
+        self.header.frame_request().merge(content)
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
@@ -623,7 +629,7 @@ mod tests {
     //! to the text-input integration tests and platform backends respectively.
 
     use crate::{
-        FontContext,
+        FontContext, FrameRequest,
         theme::Appearance,
         widgets::{
             CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,
@@ -729,5 +735,39 @@ mod tests {
             assert!(section.hovered);
             assert_eq!(section.cursor_icon(), CursorIcon::Pointer);
         }
+    }
+
+    /// Content that always wants another animation frame.
+    struct Animating;
+
+    impl Widget<()> for Animating {
+        fn handle_event(&mut self, _: Event<'_>) -> Update<()> {
+            Update::none()
+        }
+
+        fn frame_request(&self) -> FrameRequest {
+            FrameRequest::animation()
+        }
+    }
+
+    #[test]
+    fn collapsed_content_requests_no_frames_it_would_not_receive() {
+        let expanded = CollapsibleHandle::new(false);
+        let section = CollapsibleSection::with_style(
+            "fixture.section",
+            expanded.clone(),
+            FocusProbe::default(),
+            Animating,
+            CollapsibleSectionStyle {
+                button_style: Appearance::Dark.button_style(),
+                icon_style: IconStyle::default(),
+                header_spacing: 0.0,
+                content_padding: Insets::default(),
+            },
+        );
+
+        assert_eq!(section.frame_request(), FrameRequest::default());
+        assert!(expanded.toggle());
+        assert_eq!(section.frame_request(), FrameRequest::animation());
     }
 }
