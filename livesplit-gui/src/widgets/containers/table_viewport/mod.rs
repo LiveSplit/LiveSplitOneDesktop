@@ -10,6 +10,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{Action, ActionRequest, NodeId},
     drawing::draw_rect_stroke,
+    scroll::Binding,
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
@@ -56,6 +57,8 @@ pub struct TableViewport<Message, P> {
     header: Box<dyn Widget<Message>>,
     body: Box<dyn Widget<Message>>,
     wheel_gesture: WheelGesture<WheelTarget>,
+    // The window's native scroll region for both axes, where there is one.
+    native: Binding,
     scroll_offset_x: f32,
     scroll_offset_y: f32,
     // Retained body/caret coordinates use the last successful layout's origin,
@@ -100,6 +103,7 @@ impl<Message, P> TableViewport<Message, P> {
             header: Box::new(header),
             body: Box::new(body),
             wheel_gesture: WheelGesture::default(),
+            native: Binding::new(),
             scroll_offset_x: 0.0,
             scroll_offset_y: 0.0,
             layout_scroll_offset_y: 0.0,
@@ -230,10 +234,44 @@ impl<Message, P> TableViewport<Message, P> {
             .handle_event(event.with_edit_viewport(self.content_rect));
         self.finish_child_update(update, request_scroll_to_focus)
     }
+
+    /// Adopt the native clip's offset (which may be elastic) or clamp the
+    /// retained offsets to the current overflow.
+    fn sync_scroll_layout(&mut self) {
+        let current = Point::new(self.scroll_offset_x, self.scroll_offset_y);
+        if let Some(origin) = self.native.synchronize(
+            self.content_rect,
+            (self.child_width, self.child_height),
+            current,
+        ) {
+            self.scroll_offset_x = origin.x;
+            self.scroll_offset_y = origin.y;
+        } else {
+            self.scroll_offset_x = self.scroll_offset_x.clamp(0.0, self.max_scroll_offset_x);
+            self.scroll_offset_y = self.scroll_offset_y.clamp(0.0, self.max_scroll_offset_y);
+        }
+    }
 }
 
 impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<Message, P> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        // Introduce the table to the window's native scroll host; its body
+        // registers nested viewports one level deeper.
+        let event = if let Event::Frame {
+            now,
+            window,
+            scroll,
+        } = event
+        {
+            self.native.bind(scroll);
+            Event::Frame {
+                now,
+                window,
+                scroll: scroll.child(),
+            }
+        } else {
+            event
+        };
         match event {
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.handle_pointer_position(event, position)
@@ -354,8 +392,9 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     fn set_viewport(&mut self, viewport: Rect) {
         self.header
             .set_viewport(geometry::clipped_rect(self.header_rect, viewport));
-        self.body
-            .set_viewport(geometry::clipped_rect(self.content_rect, viewport));
+        let clip = geometry::clipped_rect(self.content_rect, viewport);
+        self.native.set_clip(clip);
+        self.body.set_viewport(clip);
     }
 
     fn captures_pointer(&self) -> bool {
@@ -414,7 +453,10 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     }
 
     fn frame_request(&self) -> FrameRequest {
-        self.header.frame_request().merge(self.body.frame_request())
+        self.header
+            .frame_request()
+            .merge(self.body.frame_request())
+            .merge(self.native.frame_request())
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
@@ -472,8 +514,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
         self.max_scroll_offset_x = (self.child_width - self.content_rect.width()).max(0.0);
         self.max_scroll_offset_y = (self.child_height - self.content_rect.height()).max(0.0);
-        self.scroll_offset_x = self.scroll_offset_x.clamp(0.0, self.max_scroll_offset_x);
-        self.scroll_offset_y = self.scroll_offset_y.clamp(0.0, self.max_scroll_offset_y);
+        self.sync_scroll_layout();
 
         self.header.layout(
             fonts,
@@ -496,6 +537,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         )?;
 
         if self.flush_pending_scroll_to_focus() {
+            self.sync_scroll_layout();
             self.header.layout(
                 fonts,
                 Rect::from_xywh(
@@ -550,12 +592,18 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
         // The gutter is horizontal. Extending the clip vertically exposes
         // the next row below the viewport and can paint into the footer.
-        let clip_rect = Rect::new(
-            self.content_rect.left,
-            self.content_rect.top,
-            (self.content_rect.right + SCROLLBAR_GUTTER_CLIP_BLEED).min(self.rect.right),
-            self.content_rect.bottom,
-        );
+        // While AppKit scrolls the body, elastic overscroll moves its rows
+        // past every edge, so the native case clips to the content exactly.
+        let clip_rect = if self.native.is_native() {
+            self.content_rect
+        } else {
+            Rect::new(
+                self.content_rect.left,
+                self.content_rect.top,
+                (self.content_rect.right + SCROLLBAR_GUTTER_CLIP_BLEED).min(self.rect.right),
+                self.content_rect.bottom,
+            )
+        };
 
         canvas.clip_rect(clip_rect, None, false);
         let draw_result = self.body.draw(canvas, fonts, caret_visible);

@@ -71,10 +71,7 @@ impl WindowContent for MainWindow {
 
 impl livesplit_gui::WindowPresentation for MainWindow {
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest {
-            animation: self.layout_animates,
-            deadline: None,
-        }
+        FrameRequest::new(self.layout_animates, None)
     }
 
     fn render(

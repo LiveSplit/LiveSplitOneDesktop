@@ -58,10 +58,7 @@ fn native_and_dirty_frames_keep_independent_content_and_caret_work() {
                     (Some(now + STEP), Some(now)),
                 ] {
                     let deadline = FrameClock::window_deadline(
-                        FrameRequest {
-                            animation: true,
-                            deadline: content,
-                        },
+                        FrameRequest::new(true, content),
                         animation,
                         caret,
                     );

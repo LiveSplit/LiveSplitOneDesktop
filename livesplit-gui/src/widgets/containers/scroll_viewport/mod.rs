@@ -374,6 +374,23 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         match event {
+            Event::Frame {
+                now,
+                window,
+                scroll,
+            } => {
+                // Introduce this viewport to the window's native scroll host,
+                // then let nested viewports register one level deeper.
+                self.scroll.bind_native(scroll);
+                self.handle_child_event(
+                    Event::Frame {
+                        now,
+                        window,
+                        scroll: scroll.child(),
+                    },
+                    false,
+                )
+            }
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 let cursor_in_bounds = self.contains_cursor_position(position);
                 let scroll_changed = if matches!(event, Event::CursorMoved { .. }) {
@@ -497,8 +514,9 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             .layout
             .as_ref()
             .map_or(viewport, |layout| layout.content_rect());
-        self.child
-            .set_viewport(geometry::clipped_rect(visible, viewport));
+        let clip = geometry::clipped_rect(visible, viewport);
+        self.scroll.set_visible_clip(clip);
+        self.child.set_viewport(clip);
     }
 
     fn captures_pointer(&self) -> bool {
@@ -548,7 +566,9 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
     }
 
     fn frame_request(&self) -> FrameRequest {
-        self.child.frame_request()
+        self.child
+            .frame_request()
+            .merge(self.scroll.frame_request())
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
@@ -590,13 +610,22 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
 
         let mut layout = self.build_layout(panel_rect, child_measure.height, scrollbar_visible);
 
-        if self.scroll.sync_bounds(layout.max_scroll_offset()) {
+        if self.scroll.sync_layout(
+            layout.content_rect(),
+            child_measure.height,
+            layout.max_scroll_offset(),
+        ) {
             layout = self.build_layout(panel_rect, child_measure.height, scrollbar_visible);
         }
 
         self.layout = Some(layout.clone());
 
         if self.flush_pending_scroll_to_focus() {
+            self.scroll.sync_layout(
+                layout.content_rect(),
+                child_measure.height,
+                layout.max_scroll_offset(),
+            );
             layout = self.build_layout(panel_rect, child_measure.height, scrollbar_visible);
             self.layout = Some(layout.clone());
         }
@@ -619,12 +648,18 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             let save_count = canvas.save();
             let panel_rect = layout.panel_rect();
 
-            let clip_rect = Rect::from_xywh(
-                panel_rect.left - SCROLL_VIEWPORT_CLIP_BLEED,
-                panel_rect.top - SCROLL_VIEWPORT_CLIP_BLEED,
-                panel_rect.width() + SCROLL_VIEWPORT_CLIP_BLEED * 2.0,
-                panel_rect.height() + SCROLL_VIEWPORT_CLIP_BLEED * 2.0,
-            );
+            // As in the scroll panel: elastic overscroll must not show the
+            // content through the focus-ring bleed outside the viewport.
+            let clip_rect = if self.scroll.is_native() {
+                layout.content_rect()
+            } else {
+                Rect::from_xywh(
+                    panel_rect.left - SCROLL_VIEWPORT_CLIP_BLEED,
+                    panel_rect.top - SCROLL_VIEWPORT_CLIP_BLEED,
+                    panel_rect.width() + SCROLL_VIEWPORT_CLIP_BLEED * 2.0,
+                    panel_rect.height() + SCROLL_VIEWPORT_CLIP_BLEED * 2.0,
+                )
+            };
 
             canvas.clip_rect(clip_rect, None, false);
             let result = self.child.draw(canvas, fonts, caret_visible);

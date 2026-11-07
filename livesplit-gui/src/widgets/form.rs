@@ -1,14 +1,15 @@
 //! Shared vertical scroll bounds and scrollbar interactions for form viewports.
 //!
-//! Callers own layout, gesture targeting and redraw requests. Offsets remain
-//! clamped to synchronized content bounds; pointer coordinates and wheel pixels
-//! must already be in logical window units.
+//! Callers own layout and gesture targeting. Explicit destinations remain
+//! bounded while native elastic samples may move beyond the document. Pointer
+//! coordinates and wheel pixels are already in logical window units.
 
 use skia_safe::{Point, Rect};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
 use crate::{
-    scroll::{Axis, visible_offset},
+    FrameRequest, ScrollFrame,
+    scroll::{Axis, Binding, visible_offset},
     widgets::{ScrollRequest, ScrollablePanelLayout},
 };
 
@@ -93,6 +94,7 @@ impl ScrollLayout for ScrollablePanelLayout {
 pub struct ScrollState {
     cursor_position: Point,
     position: Axis,
+    native: Binding,
     scrollbar_drag: Option<ScrollbarDragState>,
 }
 
@@ -112,6 +114,7 @@ impl ScrollState {
         Self {
             cursor_position: Point::new(0.0, 0.0),
             position: Axis::default(),
+            native: Binding::new(),
             scrollbar_drag: None,
         }
     }
@@ -136,6 +139,39 @@ impl ScrollState {
 
     pub fn sync_bounds(&mut self, max_scroll_offset: f32) -> bool {
         self.position.sync_bounds(max_scroll_offset)
+    }
+
+    pub(crate) fn bind_native(&mut self, frame: ScrollFrame<'_>) {
+        self.native.bind(frame);
+    }
+
+    pub(crate) fn frame_request(&self) -> FrameRequest {
+        self.native.frame_request()
+    }
+
+    pub(crate) fn is_native(&self) -> bool {
+        self.native.is_native()
+    }
+
+    pub(crate) fn set_visible_clip(&self, clip: Rect) {
+        self.native.set_clip(clip);
+    }
+
+    pub(crate) fn sync_layout(
+        &mut self,
+        viewport: Rect,
+        document_height: f32,
+        max_scroll_offset: f32,
+    ) -> bool {
+        if let Some(origin) = self.native.synchronize(
+            viewport,
+            (viewport.width(), document_height),
+            Point::new(0.0, self.position.offset()),
+        ) {
+            self.position.adopt_native(max_scroll_offset, origin.y)
+        } else {
+            self.sync_bounds(max_scroll_offset)
+        }
     }
 
     pub fn set_scroll_offset(&mut self, scroll_offset: f32) -> bool {

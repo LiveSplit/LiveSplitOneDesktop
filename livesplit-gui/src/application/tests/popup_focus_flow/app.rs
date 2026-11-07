@@ -135,10 +135,7 @@ impl Application for TraceApp {
 
 impl crate::WindowPresentation for TraceApp {
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest {
-            animation: false,
-            deadline: None,
-        }
+        FrameRequest::new(false, None)
     }
 
     fn render(

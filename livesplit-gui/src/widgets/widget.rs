@@ -51,6 +51,9 @@ pub enum Event<'a> {
     Frame {
         now: Instant,
         window: &'a dyn Window,
+        /// The window's native scroll host. A viewport binds to it and
+        /// forwards `scroll.child()` to its content.
+        scroll: crate::ScrollFrame<'a>,
     },
     MouseInput {
         state: ElementState,

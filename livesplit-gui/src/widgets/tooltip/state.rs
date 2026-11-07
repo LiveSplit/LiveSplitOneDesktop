@@ -204,7 +204,7 @@ impl State {
                     changed |= self.close_tooltip();
                 }
             }
-            Event::Frame { now, window } => {
+            Event::Frame { now, window, .. } => {
                 if self.hovered
                     && !self.popup_visible
                     && self

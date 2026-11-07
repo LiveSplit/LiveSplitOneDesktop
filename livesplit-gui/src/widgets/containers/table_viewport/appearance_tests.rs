@@ -5,7 +5,6 @@
 //! participate. Drawing must not change focus, offsets, pending work or drag state.
 
 use crate::{
-    FrameRequest,
     skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Insets, containers::table_viewport::*},
@@ -214,7 +213,9 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             );
 
             assert!(panel.has_focus());
-            assert_eq!(panel.frame_request(), FrameRequest::default());
+            // Painting requests nothing beyond the one frame an unbound native
+            // scroll region asks for to reach its window's host (macOS only).
+            assert_eq!(panel.frame_request(), panel.native.frame_request());
 
             if appearance == Appearance::Dark {
                 assert_eq!(pixels, dark);

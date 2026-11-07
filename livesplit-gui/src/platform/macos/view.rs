@@ -1,0 +1,40 @@
+//! Small AppKit view building blocks shared by the native hosts that sit
+//! beneath retained windows.
+//!
+//! This module owns no window, host or retained state; each host creates and
+//! releases its own views. Everything here runs on the AppKit main thread.
+
+use objc2::{
+    MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
+    runtime::NSObjectProtocol,
+};
+use objc2_app_kit::NSView;
+use objc2_foundation::NSRect;
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "LiveSplitGuiScrollDocument"]
+    struct ScrollDocument;
+
+    // SAFETY: NSView provides NSObjectProtocol on the AppKit thread.
+    unsafe impl NSObjectProtocol for ScrollDocument {}
+
+    impl ScrollDocument {
+        #[unsafe(method(isFlipped))]
+        fn flipped(&self) -> bool {
+            true
+        }
+    }
+);
+
+/// An empty document view whose origin is its top-left corner, matching the
+/// retained layout's top-to-bottom coordinates. A scroll view's clip origin is
+/// then the retained scroll offset directly, with no flipping per sample.
+pub(crate) fn flipped_document(mtm: MainThreadMarker) -> Retained<NSView> {
+    // SAFETY: This subclass only sets the top-to-bottom coordinate convention.
+    let document: Retained<ScrollDocument> = unsafe {
+        msg_send![super(ScrollDocument::alloc(mtm).set_ivars(())), initWithFrame: NSRect::ZERO]
+    };
+    document.into_super()
+}

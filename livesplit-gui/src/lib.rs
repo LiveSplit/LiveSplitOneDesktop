@@ -18,6 +18,8 @@ mod error;
 pub use error::GuiResult;
 mod frame;
 pub use frame::FrameRequest;
+#[doc(hidden)]
+pub use scroll::Frame as ScrollFrame;
 mod icon_model;
 pub mod icons;
 mod list_navigation;

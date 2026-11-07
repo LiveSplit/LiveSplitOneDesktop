@@ -714,10 +714,7 @@ fn collection_queries_preserve_animation_deadlines_caret_privacy_and_cursor_orde
 
         assert_eq!(
             parent.frame_request(),
-            FrameRequest {
-                animation: true,
-                deadline: Some(now + EARLY)
-            }
+            FrameRequest::new(true, Some(now + EARLY))
         );
 
         assert!(parent.ime_allowed());

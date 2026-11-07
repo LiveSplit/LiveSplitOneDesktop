@@ -159,8 +159,12 @@ impl<A: Application> Runner<A> {
                     // guard releases the new window before its retained ancestry.
                     let lifetime = WindowLifetime::new(window.clone(), Some(parent));
                     popup.on_window_opened(window.as_ref());
-                    let mut window_state =
-                        WindowState::for_popup(&self.context, window, &self.preferences)?;
+                    let mut window_state = WindowState::for_popup(
+                        &self.context,
+                        window,
+                        &self.preferences,
+                        &self.scroll_input,
+                    )?;
                     window_state.observe_editing(&self.native_application)?;
 
                     if NativeApplication::supports_menu_bar() && window_state.window.has_focus() {

@@ -17,6 +17,7 @@ mod popup_role;
 #[cfg(not(target_os = "windows"))]
 mod portable;
 pub(crate) mod preferences;
+pub(crate) mod scroll;
 #[cfg(not(target_os = "windows"))]
 pub(crate) mod softbuffer;
 mod win32;

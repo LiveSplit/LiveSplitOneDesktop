@@ -427,10 +427,7 @@ where
     }
 
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest {
-            animation: self.animation.is_some(),
-            deadline: None,
-        }
+        FrameRequest::new(self.animation.is_some(), None)
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {

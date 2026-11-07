@@ -20,7 +20,7 @@ impl<A: Application> Runner<A> {
         let window = self.windows.get(&key)?;
         FrameClock::window_deadline(
             request,
-            window.animation_deadline(request.animation, now),
+            window.animation_deadline(request.needs_frame(), now),
             if self.focused_window == Some(window.id())
                 && content_dispatch::ime_allowed(&self.app, key)
             {
@@ -71,18 +71,19 @@ impl<A: Application> Runner<A> {
                 content_dispatch::frame_request(&self.app, key)
                     .deadline
                     .filter(|deadline| *deadline <= now)
-                    .map(|_| (key, state.window.clone()))
+                    .map(|_| (key, state.window.clone(), state.scroll_host.clone()))
             })
             .collect::<Vec<_>>();
         let mut frame_changed = false;
 
-        for (key, window) in frame_windows {
+        for (key, window, scroll_host) in frame_windows {
             if content_dispatch::dispatch_window_event(
                 &mut self.app,
                 key,
                 Event::Frame {
                     now,
                     window: window.as_ref(),
+                    scroll: crate::ScrollFrame::new(&scroll_host),
                 },
             ) {
                 frame_changed = true;
@@ -120,7 +121,7 @@ impl<A: Application> Runner<A> {
         for (&key, window) in self.windows.iter_mut() {
             let request = content_dispatch::frame_request(&self.app, key);
 
-            if request.animation
+            if request.needs_frame()
                 && window.can_render()
                 && window
                     .animation_deadline(true, now)

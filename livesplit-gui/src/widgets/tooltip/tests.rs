@@ -303,10 +303,10 @@ impl Drop for ObservedChild {
 fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadlines() {
     let fonts = FontContext::new(FontMgr::new());
     let now = Instant::now();
-    let frame = Rc::new(Cell::new(FrameRequest {
-        animation: true,
-        deadline: Some(now + LATE_CHILD_DELAY),
-    }));
+    let frame = Rc::new(Cell::new(FrameRequest::new(
+        true,
+        Some(now + LATE_CHILD_DELAY),
+    )));
     let drops = Rc::new(Cell::new(0));
 
     let mut widget = Tooltip::new_with_style(
@@ -344,26 +344,14 @@ fn fluent_style_and_delay_replacement_preserve_child_state_and_merge_live_deadli
 
     assert_eq!(
         widget.frame_request(),
-        FrameRequest {
-            animation: true,
-            deadline: Some(now + SHORT_DELAY)
-        }
+        FrameRequest::new(true, Some(now + SHORT_DELAY))
     );
 
-    frame.set(FrameRequest {
-        animation: true,
-        deadline: Some(now + CHILD_DELAY),
-    });
+    frame.set(FrameRequest::new(true, Some(now + CHILD_DELAY)));
     assert_eq!(widget.frame_request(), frame.get());
     widget = widget.with_delay(Duration::ZERO);
 
-    assert_eq!(
-        widget.frame_request(),
-        FrameRequest {
-            animation: true,
-            deadline: Some(now)
-        }
-    );
+    assert_eq!(widget.frame_request(), FrameRequest::new(true, Some(now)));
 
     widget.state.set_text("");
     assert_eq!(widget.frame_request(), frame.get());

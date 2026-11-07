@@ -20,6 +20,7 @@ use crate::{
         application::Session as NativeApplication,
         pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
         preferences::Monitor as PreferencesMonitor,
+        scroll,
     },
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
@@ -345,6 +346,9 @@ struct Runner<A> {
     accessibility_events: Arc<AccessibilityEventQueue>,
     frame_clock: FrameClock,
     preferences: PreferencesMonitor,
+    // Shared by every window's scroll host: one wheel gesture can span
+    // windows when the pointer crosses between them.
+    scroll_input: scroll::Input,
     native_application: NativeApplication,
     native_quit: runner::native_lifecycle::QuitFlow,
     app: A,

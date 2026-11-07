@@ -10,26 +10,42 @@ use std::time::Instant;
 pub struct FrameRequest {
     pub animation: bool,
     pub deadline: Option<Instant>,
+    native_mount: bool,
 }
 
 impl FrameRequest {
-    pub const fn animation() -> Self {
+    pub const fn new(animation: bool, deadline: Option<Instant>) -> Self {
         Self {
-            animation: true,
-            deadline: None,
+            animation,
+            deadline,
+            native_mount: false,
         }
     }
 
+    pub const fn animation() -> Self {
+        Self::new(true, None)
+    }
+
     pub const fn deadline(deadline: Option<Instant>) -> Self {
+        Self::new(false, deadline)
+    }
+
+    pub(crate) const fn native_mount() -> Self {
         Self {
             animation: false,
-            deadline,
+            deadline: None,
+            native_mount: true,
         }
+    }
+
+    pub(crate) const fn needs_frame(self) -> bool {
+        self.animation || self.native_mount
     }
 
     pub fn merge(self, other: Self) -> Self {
         Self {
             animation: self.animation || other.animation,
+            native_mount: self.native_mount || other.native_mount,
             deadline: match (self.deadline, other.deadline) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
@@ -42,6 +58,16 @@ impl FrameRequest {
 mod tests {
     use crate::frame::*;
     use std::time::Duration;
+
+    #[test]
+    fn native_mount_requests_one_frame_without_changing_animation_policy() {
+        let now = Instant::now();
+        let request = FrameRequest::native_mount().merge(FrameRequest::deadline(Some(now)));
+
+        assert!(request.needs_frame());
+        assert!(!request.animation);
+        assert_eq!(request.deadline, Some(now));
+    }
 
     #[test]
     fn merging_animation_preserves_independent_deadlines() {

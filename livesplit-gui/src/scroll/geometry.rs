@@ -45,6 +45,15 @@ impl Axis {
         self.sync_offset(self.offset)
     }
 
+    /// Adopt the clip's exact origin for layout while preserving bounded
+    /// destinations for explicit scroll commands.
+    pub(crate) fn adopt_native(&mut self, max_offset: f32, offset: f32) -> bool {
+        self.max_offset = max_offset;
+        let previous = self.offset;
+        self.offset = offset;
+        previous != offset
+    }
+
     /// Synchronize an authoritative position even below the redraw threshold.
     /// Bounds and scrollbar-track synchronization must retain exact geometry;
     /// ordinary input uses `set_offset` to ignore insignificant movements.
@@ -123,6 +132,22 @@ mod tests {
 
     use crate::scroll::{Axis, Request, Target, request_offset};
     use skia_safe::Rect;
+
+    #[test]
+    fn native_elastic_origin_keeps_explicit_destinations_bounded() {
+        let mut axis = Axis::default();
+        assert!(axis.adopt_native(200.0, -12.0));
+        axis.did_layout();
+
+        assert_eq!(axis.layout_offset(), -12.0);
+        assert!(axis.set_offset(-20.0));
+        assert_eq!(axis.offset(), 0.0);
+        assert_eq!(axis.layout_offset(), -12.0);
+
+        assert!(axis.adopt_native(200.0, 212.0));
+        assert!(axis.set_offset(230.0));
+        assert_eq!(axis.offset(), 200.0);
+    }
 
     #[test]
     fn page_reveal_compensates_for_the_actual_clamped_scroll() {

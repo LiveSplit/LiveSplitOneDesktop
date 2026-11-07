@@ -14,7 +14,7 @@ use crate::{
     diagnostics,
     platform::{
         application::Session as NativeApplication, input,
-        preferences::Monitor as PreferencesMonitor,
+        preferences::Monitor as PreferencesMonitor, scroll,
     },
     rendering::RenderContext,
     text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
@@ -90,6 +90,7 @@ impl<A: Application> Runner<A> {
             accessibility_events: Arc::default(),
             frame_clock: FrameClock::new(frame_wake_scheduler),
             preferences,
+            scroll_input: scroll::Input::new(),
             native_application,
             native_quit: native_lifecycle::QuitFlow::default(),
             app,

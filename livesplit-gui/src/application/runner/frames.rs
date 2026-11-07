@@ -9,6 +9,7 @@ use crate::{
         Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
     },
     popup_runtime::PopupPaintInputs,
+    scroll,
     widgets::{Event, RenderState},
 };
 use std::time::Instant;
@@ -66,7 +67,7 @@ impl<A: Application> Runner<A> {
         // timer (or an update before the wait) would cap refresh rate or increase
         // the age of the input/animation state that reaches the display.
         if let Some(now) = FrameClock::animation_time(
-            content_dispatch::frame_request(&self.app, key).animation,
+            content_dispatch::frame_request(&self.app, key).needs_frame(),
             Instant::now,
         ) {
             content_dispatch::dispatch_window_event(
@@ -75,6 +76,7 @@ impl<A: Application> Runner<A> {
                 Event::Frame {
                     now,
                     window: window.window.as_ref(),
+                    scroll: scroll::Frame::new(&window.scroll_host),
                 },
             );
         }

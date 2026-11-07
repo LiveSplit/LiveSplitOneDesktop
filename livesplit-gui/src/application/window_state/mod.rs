@@ -15,6 +15,7 @@ use crate::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
         input::{KeyInterpretation, PointerButtons},
         preferences::{Monitor as PreferencesMonitor, WindowObserver},
+        scroll,
     },
     rendering::{Presenter, RenderContext},
 };
@@ -56,6 +57,10 @@ pub(crate) struct WindowState {
     editing_observer: Option<EditingObserver>,
     pub(crate) owner: Option<WindowKey>,
     pub(crate) modal: bool,
+    // Native scrolling for this window's viewports. It registers them with
+    // the runner's shared wheel input, whose monitor outlives any one window.
+    // The regions themselves belong to widgets.
+    pub(crate) scroll_host: scroll::Host,
     pub(crate) window: Rc<dyn Window>,
     pub(crate) presenter: Presenter,
     pub(crate) redraw_pending: Cell<bool>,
@@ -89,6 +94,7 @@ impl WindowState {
         options: WindowStateOptions,
         accessibility: Option<AccessibilityWindowState>,
         preferences: &PreferencesMonitor,
+        scroll_input: &scroll::Input,
     ) -> GuiResult<Self> {
         let presenter = context.create_presenter(
             window.clone(),
@@ -103,6 +109,7 @@ impl WindowState {
             owner: options.owner,
             modal: options.modal,
             scale_factor: window.scale_factor(),
+            scroll_host: scroll::Host::new(scroll_input, &window),
             window,
             presenter,
             redraw_pending: Cell::new(false),
@@ -129,6 +136,7 @@ impl WindowState {
         context: &RenderContext,
         window: Rc<dyn Window>,
         preferences: &PreferencesMonitor,
+        scroll_input: &scroll::Input,
     ) -> GuiResult<Self> {
         Self::new(
             context,
@@ -144,6 +152,7 @@ impl WindowState {
             },
             None,
             preferences,
+            scroll_input,
         )
     }
 

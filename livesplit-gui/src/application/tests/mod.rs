@@ -13,6 +13,7 @@ use crate::{
     platform::{
         application::Session as NativeApplication,
         preferences::Monitor as PreferencesMonitor,
+        scroll,
         window::{apply_platform_window_attributes, center_owned_window, native_owner_window},
         windows::present::window_hwnd,
     },
@@ -60,7 +61,8 @@ pub(crate) fn assert_frame_pacing(
         .unwrap()
         .into();
     let preferences = PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy()));
-    let mut state = WindowState::for_popup(context, window, &preferences).unwrap();
+    let mut state =
+        WindowState::for_popup(context, window, &preferences, &scroll::Input::new()).unwrap();
     assert_eq!(state.presenter.is_gpu(), gpu);
     let now = Instant::now();
 
@@ -547,10 +549,7 @@ impl Application for MenuApp {
 
 impl crate::WindowPresentation for MenuApp {
     fn frame_request(&self) -> FrameRequest {
-        FrameRequest {
-            animation: self.animate,
-            deadline: None,
-        }
+        FrameRequest::new(self.animate, None)
     }
 
     fn render(
