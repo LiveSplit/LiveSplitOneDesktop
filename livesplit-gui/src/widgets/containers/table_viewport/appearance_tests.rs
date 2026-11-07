@@ -23,6 +23,7 @@ struct Content {
     height: f32,
     rect: Rc<Cell<Rect>>,
     focused: bool,
+    fill: Color,
 }
 
 impl Widget<()> for Content {
@@ -39,6 +40,13 @@ impl Widget<()> for Content {
 
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect.set(rect);
+        Ok(())
+    }
+
+    fn draw(&mut self, canvas: &Canvas, _fonts: &FontContext, _: bool) -> GuiResult<()> {
+        let mut paint = Paint::default();
+        paint.set_color(self.fill);
+        canvas.draw_rect(self.rect.get(), &paint);
         Ok(())
     }
 
@@ -101,11 +109,13 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
                         height: HEADER_HEIGHT,
                         rect: header_rect.clone(),
                         focused: false,
+                        fill: Color::TRANSPARENT,
                     },
                     Content {
                         height: if overflow { 900.0 } else { 30.0 },
                         rect: body_rect.clone(),
                         focused: true,
+                        fill: Color::TRANSPARENT,
                     },
                     move || {
                         let appearance = reader.get();
@@ -225,6 +235,141 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
             Appearance::Dark.dark_row_color(),
         );
     }
+}
+
+#[test]
+fn long_body_stops_painting_at_the_bottom_of_its_viewport() {
+    let appearance = Appearance::Dark;
+    let fonts = FontContext::new(FontMgr::new());
+    let body_fill = Color::MAGENTA;
+
+    for width in [WIDTH / 2.0, WIDTH * 2.0] {
+        let mut panel = TableViewport::new(
+            fixture_style(appearance),
+            width,
+            Content {
+                height: HEADER_HEIGHT,
+                rect: Rc::default(),
+                focused: false,
+                fill: Color::TRANSPARENT,
+            },
+            Content {
+                height: HEIGHT * 3.0,
+                rect: Rc::default(),
+                focused: false,
+                fill: body_fill,
+            },
+            || TableViewportColors {
+                fill: appearance.dark_row_color(),
+                border: appearance.border_color(),
+            },
+        );
+        layout(&mut panel, &fonts, Rect::from_wh(WIDTH, HEIGHT));
+        let x = panel.content_rect.left as usize + 2;
+        let bottom = panel.content_rect.bottom as usize;
+        let pixels = draw(&mut panel, &fonts);
+
+        // Sample left of the horizontal scrollbar, which overlaps the
+        // bottom few points of the body when both axes overflow.
+        assert_color(&pixels, (x, bottom - 3), body_fill);
+        assert_color(&pixels, (x, HEIGHT as usize + 2), Color::TRANSPARENT);
+        let offset = (bottom + 2) * ROW_BYTES + x * PIXEL_BYTES;
+        assert_ne!(
+            &pixels[offset..offset + PIXEL_BYTES],
+            &[body_fill.r(), body_fill.g(), body_fill.b(), body_fill.a()],
+        );
+    }
+}
+
+/// Content that paints past its own bounds on every side, as an outline or a
+/// careless child might, to expose how far its parent lets it draw.
+struct Spill {
+    height: f32,
+    overflow: f32,
+    fill: Color,
+    rect: Rect,
+}
+
+impl Widget<()> for Spill {
+    fn handle_event(&mut self, _event: Event<'_>) -> Update<()> {
+        Update::none()
+    }
+
+    fn measure(&mut self, _fonts: &FontContext, width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
+            width,
+            height: self.height,
+        })
+    }
+
+    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.rect = rect;
+        Ok(())
+    }
+
+    fn draw(&mut self, canvas: &Canvas, _fonts: &FontContext, _: bool) -> GuiResult<()> {
+        let mut paint = Paint::default();
+        paint.set_color(self.fill);
+        canvas.draw_rect(
+            self.rect.with_outset((self.overflow, self.overflow)),
+            &paint,
+        );
+        Ok(())
+    }
+}
+
+#[test]
+fn header_and_body_paint_stays_inside_the_table() {
+    // Logical points. The spill exceeds both clip bleeds, so any clip reaching
+    // past the table would let paint reach the sampled pixels beside it.
+    const SPILL: f32 = 30.0;
+    const INSET: f32 = 20.0;
+    let appearance = Appearance::Dark;
+    let fonts = FontContext::new(FontMgr::new());
+    let (header_fill, body_fill) = (Color::CYAN, Color::MAGENTA);
+
+    // A scrollbar narrower than the gutter bleed lets the header and body
+    // clips reach the table's right edge, where they must stop.
+    let mut style = fixture_style(appearance);
+    style.scrollbar_width = 2.0;
+    let mut panel = TableViewport::new(
+        style,
+        WIDTH * 2.0,
+        Spill {
+            height: HEADER_HEIGHT,
+            overflow: SPILL,
+            fill: header_fill,
+            rect: Rect::default(),
+        },
+        Spill {
+            height: HEIGHT * 3.0,
+            overflow: SPILL,
+            fill: body_fill,
+            rect: Rect::default(),
+        },
+        || TableViewportColors {
+            fill: Color::TRANSPARENT,
+            border: Color::TRANSPARENT,
+        },
+    );
+    let bounds = Rect::from_xywh(INSET, INSET, WIDTH, HEIGHT);
+    layout(&mut panel, &fonts, bounds);
+    let pixels = draw(&mut panel, &fonts);
+
+    let left = bounds.left as usize + 2;
+    let right = bounds.right as usize + 2;
+    let header_y = panel.header_rect.center_y() as usize;
+    let body_y = panel.content_rect.center_y() as usize;
+
+    // The table still shows its own header and body.
+    assert_color(&pixels, (left, header_y), header_fill);
+    assert_color(&pixels, (left, body_y), body_fill);
+
+    // Neither reaches above the table (the header's bleed began one point
+    // above it) or past its right edge.
+    assert_color(&pixels, (left, bounds.top as usize - 1), Color::TRANSPARENT);
+    assert_color(&pixels, (right, header_y), Color::TRANSPARENT);
+    assert_color(&pixels, (right, body_y), Color::TRANSPARENT);
 }
 
 // Bounded RGBA fixture dimensions retain the earlier table-paint sample positions.

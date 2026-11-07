@@ -532,11 +532,13 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
         let header_save_count = canvas.save();
 
-        let header_clip_rect = Rect::from_xywh(
+        // Outlines can extend into the table's gutter. Keep that extra
+        // drawing space inside the table, away from the surrounding layout.
+        let header_clip_rect = Rect::new(
             self.header_rect.left,
-            self.header_rect.top - HORIZONTAL_SCROLL_CLIP_BLEED,
-            self.header_rect.width() + SCROLLBAR_GUTTER_CLIP_BLEED,
-            self.header_rect.height() + HORIZONTAL_SCROLL_CLIP_BLEED * 2.0,
+            (self.header_rect.top - HORIZONTAL_SCROLL_CLIP_BLEED).max(self.rect.top),
+            (self.header_rect.right + SCROLLBAR_GUTTER_CLIP_BLEED).min(self.rect.right),
+            (self.header_rect.bottom + HORIZONTAL_SCROLL_CLIP_BLEED).min(self.rect.bottom),
         );
 
         canvas.clip_rect(header_clip_rect, None, false);
@@ -546,11 +548,13 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
         let save_count = canvas.save();
 
-        let clip_rect = Rect::from_xywh(
+        // The gutter is horizontal. Extending the clip vertically exposes
+        // the next row below the viewport and can paint into the footer.
+        let clip_rect = Rect::new(
             self.content_rect.left,
             self.content_rect.top,
-            self.content_rect.width() + SCROLLBAR_GUTTER_CLIP_BLEED,
-            self.content_rect.height() + SCROLLBAR_GUTTER_CLIP_BLEED,
+            (self.content_rect.right + SCROLLBAR_GUTTER_CLIP_BLEED).min(self.rect.right),
+            self.content_rect.bottom,
         );
 
         canvas.clip_rect(clip_rect, None, false);
