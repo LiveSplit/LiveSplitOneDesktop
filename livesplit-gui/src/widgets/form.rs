@@ -8,52 +8,11 @@ use skia_safe::{Point, Rect};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
 use crate::{
-    text_input::ScrollTarget,
+    scroll::{Axis, visible_offset},
     widgets::{ScrollRequest, ScrollablePanelLayout},
 };
 
-/// Resolve a vertical scroll intention in logical pixels. `max_offset` is the
-/// synchronized nonnegative overflow; a page is the visible content height,
-/// excluding any fixed table header. Every result stays inside those bounds.
-pub(crate) fn scroll_request_offset(
-    request: ScrollRequest,
-    offset: f32,
-    max_offset: f32,
-    viewport: Rect,
-    layout_offset: f32,
-) -> f32 {
-    let page = viewport.height().max(0.0);
-
-    match request {
-        ScrollRequest::To(ScrollTarget::DocumentStart) => 0.0,
-        ScrollRequest::To(ScrollTarget::DocumentEnd) => max_offset,
-        ScrollRequest::To(ScrollTarget::PageUp) => offset - page,
-        ScrollRequest::To(ScrollTarget::PageDown) => offset + page,
-        ScrollRequest::ByAndReveal { delta, rect } => {
-            let next = (offset + delta).clamp(0.0, max_offset);
-            // Caret rectangles still refer to the most recent child layout.
-            // Several commands (or a wheel event) can precede the next frame.
-            let shift = next - layout_offset;
-            visible_offset(
-                next,
-                rect.top - shift,
-                rect.bottom - shift,
-                (viewport.top, viewport.bottom),
-            )
-        }
-    }
-    .clamp(0.0, max_offset)
-}
-
-fn visible_offset(offset: f32, top: f32, bottom: f32, viewport: (f32, f32)) -> f32 {
-    if top < viewport.0 {
-        offset - (viewport.0 - top)
-    } else if bottom > viewport.1 {
-        offset + (bottom - viewport.1)
-    } else {
-        offset
-    }
-}
+pub(crate) use crate::scroll::request_offset as scroll_request_offset;
 
 /// Logical pixels represented by one wheel line in continuous scroll areas.
 /// Discrete consumers use the same distance to accumulate trackpad pixels into
@@ -133,11 +92,7 @@ impl ScrollLayout for ScrollablePanelLayout {
 
 pub struct ScrollState {
     cursor_position: Point,
-    scroll_offset: f32,
-    // Coordinate origin of the retained child geometry, independently of input
-    // that has changed the offset since the most recent successful layout.
-    layout_offset: f32,
-    max_scroll_offset: f32,
+    position: Axis,
     scrollbar_drag: Option<ScrollbarDragState>,
 }
 
@@ -156,9 +111,7 @@ impl ScrollState {
     pub fn new() -> Self {
         Self {
             cursor_position: Point::new(0.0, 0.0),
-            scroll_offset: 0.0,
-            layout_offset: 0.0,
-            max_scroll_offset: 0.0,
+            position: Axis::default(),
             scrollbar_drag: None,
         }
     }
@@ -168,13 +121,13 @@ impl ScrollState {
     }
 
     pub fn scroll_offset(&self) -> f32 {
-        self.scroll_offset
+        self.position.offset()
     }
 
     /// Publish the scroll origin used by a successfully placed child. Call after
     /// child layout, never after input alone; caret requests carry that geometry.
     pub(crate) fn did_layout(&mut self) {
-        self.layout_offset = self.scroll_offset;
+        self.position.did_layout();
     }
 
     pub fn is_dragging(&self) -> bool {
@@ -182,32 +135,21 @@ impl ScrollState {
     }
 
     pub fn sync_bounds(&mut self, max_scroll_offset: f32) -> bool {
-        self.max_scroll_offset = max_scroll_offset;
-        let clamped = self.scroll_offset.clamp(0.0, self.max_scroll_offset);
-        let changed = (clamped - self.scroll_offset).abs() > f32::EPSILON;
-        self.scroll_offset = clamped;
-        changed
+        self.position.sync_bounds(max_scroll_offset)
     }
 
     pub fn set_scroll_offset(&mut self, scroll_offset: f32) -> bool {
-        let clamped = scroll_offset.clamp(0.0, self.max_scroll_offset);
-
-        if (clamped - self.scroll_offset).abs() <= f32::EPSILON {
-            return false;
-        }
-
-        self.scroll_offset = clamped;
-        true
+        self.position.set_offset(scroll_offset)
     }
 
     /// Apply an explicit scroll request without changing focus or its caret.
     pub(crate) fn apply_request(&mut self, request: ScrollRequest, viewport: Rect) -> bool {
         self.set_scroll_offset(scroll_request_offset(
             request,
-            self.scroll_offset,
-            self.max_scroll_offset,
+            self.position.offset(),
+            self.position.max_offset(),
             viewport,
-            self.layout_offset,
+            self.position.layout_offset(),
         ))
     }
 
@@ -218,7 +160,7 @@ impl ScrollState {
         viewport: (f32, f32),
     ) -> bool {
         self.set_scroll_offset(visible_offset(
-            self.scroll_offset,
+            self.position.offset(),
             item_top,
             item_bottom,
             viewport,
@@ -248,19 +190,12 @@ impl ScrollState {
         let Some(next_scroll_offset) = layout.scroll_offset_for_thumb_drag(
             position.y,
             drag.thumb_offset_y,
-            self.max_scroll_offset,
+            self.position.max_offset(),
         ) else {
             return false;
         };
 
-        let next_scroll_offset = next_scroll_offset.clamp(0.0, self.max_scroll_offset);
-
-        if (next_scroll_offset - self.scroll_offset).abs() <= f32::EPSILON {
-            return false;
-        }
-
-        self.scroll_offset = next_scroll_offset;
-        true
+        self.position.set_offset(next_scroll_offset)
     }
 
     pub fn handle_mouse_input(
@@ -292,7 +227,7 @@ impl ScrollState {
                         layout
                             .scroll_offset_for_track_click(
                                 self.cursor_position.y,
-                                self.max_scroll_offset,
+                                self.position.max_offset(),
                             )
                             .unwrap_or(0.0)
                     })
@@ -300,17 +235,14 @@ impl ScrollState {
                     return false;
                 };
 
-                let next_scroll_offset = next_scroll_offset.clamp(0.0, self.max_scroll_offset);
-                let changed = (next_scroll_offset - self.scroll_offset).abs() > f32::EPSILON;
-                self.scroll_offset = next_scroll_offset;
-                changed
+                self.position.sync_offset(next_scroll_offset)
             }
             ElementState::Released => self.scrollbar_drag.take().is_some(),
         }
     }
 
     pub fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> bool {
-        if self.max_scroll_offset <= 0.0 {
+        if self.position.max_offset() <= 0.0 {
             return false;
         }
 
@@ -321,57 +253,113 @@ impl ScrollState {
             _ => 0.0,
         };
 
-        let next_scroll_offset =
-            (self.scroll_offset - scroll_amount).clamp(0.0, self.max_scroll_offset);
-
-        if (next_scroll_offset - self.scroll_offset).abs() <= f32::EPSILON {
-            return false;
-        }
-
-        self.scroll_offset = next_scroll_offset;
-        true
+        self.position
+            .set_offset(self.position.offset() - scroll_amount)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    //! Pure pre-scroll caret coordinates and bounded reveal behavior, in logical
-    //! pixels. Native key interpretation and window layout are outside this seam.
+    //! Preserve the interaction boundary's exact-position versus redraw policy.
+    //! Pure axis tests alone cannot detect a caller choosing the wrong operation.
 
-    use crate::widgets::{ScrollRequest, form::scroll_request_offset};
-    use skia_safe::Rect;
+    use crate::widgets::form::{ScrollLayout, ScrollState};
+    use skia_safe::Point;
+    use winit::{
+        dpi::PhysicalPosition,
+        event::{ElementState, MouseButton, MouseScrollDelta},
+    };
 
-    #[test]
-    fn page_reveal_compensates_for_the_actual_clamped_scroll() {
-        let viewport = Rect::from_xywh(0.0, 10.0, 100.0, 100.0);
+    // Half EPSILON below one is representable, while remaining below the
+    // existing logical-pixel threshold used by interaction redraw decisions.
+    const INITIAL_OFFSET: f32 = 1.0;
+    const SUBTHRESHOLD_CHANGE: f32 = f32::EPSILON * 0.5;
 
-        for (delta, caret_y, max, expected) in [
-            (100.0, 145.0, 200.0, 120.0),
-            (100.0, 100.0, 70.0, 70.0),
-            (-100.0, -40.0, 200.0, 0.0),
-            (0.0, 111.0, 200.0, 31.0),
-        ] {
-            let request = ScrollRequest::ByAndReveal {
-                delta,
-                rect: Rect::from_xywh(0.0, caret_y, 1.0, 10.0),
-            };
+    enum Hit {
+        Thumb,
+        Track,
+    }
 
-            assert_eq!(
-                scroll_request_offset(request, 20.0, max, viewport, 20.0),
-                expected
-            );
+    struct Layout {
+        hit: Hit,
+        destination: f32,
+    }
+
+    impl ScrollLayout for Layout {
+        fn scrollbar_thumb_contains(&self, _point: Point) -> bool {
+            matches!(self.hit, Hit::Thumb)
         }
 
-        // The previous page changed the offset from 20 to 120 without a layout.
-        // The second caret rectangle must compensate for both page movements.
-        let request = ScrollRequest::ByAndReveal {
-            delta: 100.0,
-            rect: Rect::from_xywh(0.0, 245.0, 1.0, 10.0),
+        fn scrollbar_thumb_drag_offset(&self, point: Point) -> Option<f32> {
+            self.scrollbar_thumb_contains(point).then_some(0.0)
+        }
+
+        fn scrollbar_track_contains(&self, _point: Point) -> bool {
+            matches!(self.hit, Hit::Track)
+        }
+
+        fn scroll_offset_for_track_click(
+            &self,
+            _pointer_y: f32,
+            _max_scroll_offset: f32,
+        ) -> Option<f32> {
+            Some(self.destination)
+        }
+
+        fn scroll_offset_for_thumb_drag(
+            &self,
+            _pointer_y: f32,
+            _thumb_offset_y: f32,
+            _max_scroll_offset: f32,
+        ) -> Option<f32> {
+            Some(self.destination)
+        }
+    }
+
+    #[track_caller]
+    fn state_at_initial_offset() -> ScrollState {
+        let mut state = ScrollState::new();
+        state.sync_bounds(INITIAL_OFFSET * 2.0);
+        assert!(state.set_scroll_offset(INITIAL_OFFSET));
+        state
+    }
+
+    #[test]
+    fn track_click_retains_a_subthreshold_position_without_redraw() {
+        let mut state = state_at_initial_offset();
+        let layout = Layout {
+            hit: Hit::Track,
+            destination: INITIAL_OFFSET - SUBTHRESHOLD_CHANGE,
         };
 
-        assert_eq!(
-            scroll_request_offset(request, 120.0, 300.0, viewport, 20.0),
-            220.0
+        assert!(
+            !state.handle_mouse_input(Some(&layout), ElementState::Pressed, MouseButton::Left,)
         );
+        assert_eq!(state.scroll_offset(), layout.destination);
+    }
+
+    #[test]
+    fn thumb_drag_ignores_a_subthreshold_position() {
+        let mut state = state_at_initial_offset();
+        let layout = Layout {
+            hit: Hit::Thumb,
+            destination: INITIAL_OFFSET - SUBTHRESHOLD_CHANGE,
+        };
+
+        assert!(state.handle_mouse_input(Some(&layout), ElementState::Pressed, MouseButton::Left,));
+        assert!(!state.handle_cursor_moved(Some(&layout), Point::new(0.0, 0.0)));
+        assert_eq!(state.scroll_offset(), INITIAL_OFFSET);
+    }
+
+    #[test]
+    fn wheel_ignores_a_subthreshold_position() {
+        let mut state = state_at_initial_offset();
+        let delta = MouseScrollDelta::PixelDelta(PhysicalPosition::new(
+            0.0,
+            f64::from(SUBTHRESHOLD_CHANGE),
+        ));
+
+        assert!(!state.handle_mouse_wheel(&delta));
+        assert_eq!(state.scroll_offset(), INITIAL_OFFSET);
     }
 }

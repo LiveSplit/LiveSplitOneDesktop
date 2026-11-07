@@ -1,0 +1,217 @@
+//! Bounded vertical destinations and reveal calculations in retained layout space.
+//!
+//! This module owns no input dispatch or layout mutation. Callers keep the
+//! nonnegative overflow synchronized and publish a new layout origin only after
+//! successfully placing the child, independently of intervening scroll requests.
+
+use crate::scroll::{Request, Target};
+use skia_safe::Rect;
+
+/// Bounded logical position and the independent origin of retained child layout.
+/// Geometry changes do not publish a new layout origin: callers do that only
+/// after successfully placing the child, even when several inputs precede it.
+#[derive(Default)]
+pub(crate) struct Axis {
+    offset: f32,
+    // Coordinate origin of the retained child geometry, independently of input
+    // that has changed the offset since the most recent successful layout.
+    layout_offset: f32,
+    max_offset: f32,
+}
+
+impl Axis {
+    pub(crate) fn offset(&self) -> f32 {
+        self.offset
+    }
+
+    pub(crate) fn layout_offset(&self) -> f32 {
+        self.layout_offset
+    }
+
+    pub(crate) fn max_offset(&self) -> f32 {
+        self.max_offset
+    }
+
+    /// Publish the origin used by a successful child layout, never input alone.
+    pub(crate) fn did_layout(&mut self) {
+        self.layout_offset = self.offset;
+    }
+
+    /// Synchronize nonnegative overflow and retain its exact clamped position.
+    /// The result reports the existing logical-pixel redraw threshold rather
+    /// than whether any floating-point bit changed.
+    pub(crate) fn sync_bounds(&mut self, max_offset: f32) -> bool {
+        self.max_offset = max_offset;
+        self.sync_offset(self.offset)
+    }
+
+    /// Synchronize an authoritative position even below the redraw threshold.
+    /// Bounds and scrollbar-track synchronization must retain exact geometry;
+    /// ordinary input uses `set_offset` to ignore insignificant movements.
+    pub(crate) fn sync_offset(&mut self, offset: f32) -> bool {
+        let clamped = offset.clamp(0.0, self.max_offset);
+        let changed = (clamped - self.offset).abs() > f32::EPSILON;
+        self.offset = clamped;
+        changed
+    }
+
+    /// Apply a bounded input position only when it exceeds the redraw threshold.
+    pub(crate) fn set_offset(&mut self, offset: f32) -> bool {
+        let clamped = offset.clamp(0.0, self.max_offset);
+
+        if (clamped - self.offset).abs() <= f32::EPSILON {
+            return false;
+        }
+
+        self.offset = clamped;
+        true
+    }
+}
+
+/// Resolve a vertical scroll intention in logical pixels. `max_offset` is the
+/// synchronized nonnegative overflow; a page is the visible content height,
+/// excluding any fixed table header. Every result stays inside those bounds.
+pub(crate) fn request_offset(
+    request: Request,
+    offset: f32,
+    max_offset: f32,
+    viewport: Rect,
+    layout_offset: f32,
+) -> f32 {
+    let page = viewport.height().max(0.0);
+
+    match request {
+        Request::To(Target::DocumentStart) => 0.0,
+        Request::To(Target::DocumentEnd) => max_offset,
+        Request::To(Target::PageUp) => offset - page,
+        Request::To(Target::PageDown) => offset + page,
+        Request::ByAndReveal { delta, rect } => {
+            let next = (offset + delta).clamp(0.0, max_offset);
+            // Caret rectangles still refer to the most recent child layout.
+            // Several commands (or a wheel event) can precede the next frame.
+            let shift = next - layout_offset;
+            visible_offset(
+                next,
+                rect.top - shift,
+                rect.bottom - shift,
+                (viewport.top, viewport.bottom),
+            )
+        }
+    }
+    .clamp(0.0, max_offset)
+}
+
+/// The offset that brings the item spanning `top..bottom` into the viewport
+/// spanning `viewport.0..viewport.1`, moving no further than needed. All four
+/// coordinates share one logical space at `offset`. An item taller than the
+/// viewport reveals its top. The result is unbounded: callers clamp it to
+/// their document.
+pub(crate) fn visible_offset(offset: f32, top: f32, bottom: f32, viewport: (f32, f32)) -> f32 {
+    if top < viewport.0 {
+        offset - (viewport.0 - top)
+    } else if bottom > viewport.1 {
+        offset + (bottom - viewport.1)
+    } else {
+        offset
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Pure pre-scroll caret coordinates and bounded reveal behavior, in logical
+    //! pixels. Native key interpretation and window layout are outside this seam.
+
+    use crate::scroll::{Axis, Request, Target, request_offset};
+    use skia_safe::Rect;
+
+    #[test]
+    fn page_reveal_compensates_for_the_actual_clamped_scroll() {
+        let viewport = Rect::from_xywh(0.0, 10.0, 100.0, 100.0);
+
+        for (delta, caret_y, max, expected) in [
+            (100.0, 145.0, 200.0, 120.0),
+            (100.0, 100.0, 70.0, 70.0),
+            (-100.0, -40.0, 200.0, 0.0),
+            (0.0, 111.0, 200.0, 31.0),
+        ] {
+            let request = Request::ByAndReveal {
+                delta,
+                rect: Rect::from_xywh(0.0, caret_y, 1.0, 10.0),
+            };
+
+            assert_eq!(request_offset(request, 20.0, max, viewport, 20.0), expected);
+        }
+
+        // The previous page changed the offset from 20 to 120 without a layout.
+        // The second caret rectangle must compensate for both page movements.
+        let request = Request::ByAndReveal {
+            delta: 100.0,
+            rect: Rect::from_xywh(0.0, 245.0, 1.0, 10.0),
+        };
+
+        assert_eq!(request_offset(request, 120.0, 300.0, viewport, 20.0), 220.0);
+    }
+
+    #[test]
+    fn explicit_destinations_use_viewport_pages_and_stop_at_document_bounds() {
+        let viewport = Rect::from_xywh(0.0, 10.0, 100.0, 100.0);
+
+        for (target, offset, expected) in [
+            (Target::DocumentStart, 120.0, 0.0),
+            (Target::DocumentEnd, 120.0, 250.0),
+            (Target::PageUp, 120.0, 20.0),
+            (Target::PageDown, 120.0, 220.0),
+            (Target::PageUp, 20.0, 0.0),
+            (Target::PageDown, 220.0, 250.0),
+        ] {
+            assert_eq!(
+                request_offset(Request::To(target), offset, 250.0, viewport, offset),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn input_and_bounds_changes_preserve_the_last_successful_layout_origin() {
+        let mut axis = Axis::default();
+        assert!(!axis.sync_bounds(200.0));
+        assert!(axis.set_offset(50.0));
+        axis.did_layout();
+
+        assert!(axis.set_offset(250.0));
+        assert_eq!(axis.offset(), 200.0);
+        assert_eq!(axis.layout_offset(), 50.0);
+
+        assert!(axis.sync_bounds(80.0));
+        assert_eq!(axis.offset(), 80.0);
+        assert_eq!(axis.layout_offset(), 50.0);
+
+        axis.did_layout();
+        assert!(axis.set_offset(-10.0));
+        assert_eq!(axis.offset(), 0.0);
+        assert_eq!(axis.layout_offset(), 80.0);
+    }
+
+    #[test]
+    fn synchronization_preserves_subthreshold_positions_without_requesting_redraw() {
+        // Below one, half EPSILON is representable and remains below the
+        // existing input/redraw threshold. Synchronization must still store it.
+        const SUBTHRESHOLD_CHANGE: f32 = f32::EPSILON * 0.5;
+
+        let mut axis = Axis::default();
+        axis.sync_bounds(2.0);
+        assert!(axis.set_offset(1.0));
+
+        let nearby = 1.0 - SUBTHRESHOLD_CHANGE;
+        assert!(!axis.set_offset(nearby));
+        assert_eq!(axis.offset(), 1.0);
+
+        assert!(!axis.sync_offset(nearby));
+        assert_eq!(axis.offset(), nearby);
+
+        let smaller_bound = nearby - SUBTHRESHOLD_CHANGE;
+        assert!(!axis.sync_bounds(smaller_bound));
+        assert_eq!(axis.offset(), smaller_bound);
+        assert_eq!(axis.max_offset(), smaller_bound);
+    }
+}

@@ -7,6 +7,10 @@
 mod kill_buffer;
 pub use kill_buffer::KillBuffer;
 
+// Viewport destinations are shared with scrolling geometry rather than owned
+// by the editor's key policy. Preserve the existing public editing vocabulary.
+pub use crate::scroll::Target as ScrollTarget;
+
 /// One editing action. A command contains no native key, event or owner handle.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EditCommand {
@@ -81,13 +85,4 @@ pub enum Boundary {
     LineEnd,
     ParagraphStart,
     ParagraphEnd,
-}
-
-/// Scroll-only intentions never reposition a text field's caret or selection.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ScrollTarget {
-    DocumentStart,
-    DocumentEnd,
-    PageUp,
-    PageDown,
 }

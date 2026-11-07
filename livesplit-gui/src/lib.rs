@@ -30,6 +30,7 @@ pub use popup_result::{PopupResult, PopupValue};
 mod presentation;
 mod render_primitives;
 mod rendering;
+mod scroll;
 mod style_model;
 pub mod text_input;
 pub use text_input::editing::Context as EditingContext;
