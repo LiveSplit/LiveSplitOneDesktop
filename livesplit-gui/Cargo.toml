@@ -30,10 +30,11 @@ unicode-segmentation = "1.13.3"
 # palette can commit without preedit and leave the next ordinary key available.
 # The AppKit view exposes its panel keyboard requirement so passive suggestion
 # lists can preserve owner focus. Windows retains the requested IME caret area
-# through native activation, avoiding stale candidate-window placement.
+# through native activation, avoiding stale candidate-window placement. AppKit
+# windows that are not key show the selected cursor instead of a stale one.
 # These fixes are not all upstream; pin the published integration so popup and
 # text-input semantics cannot drift.
-winit = { git = "https://github.com/CryZe/winit", rev = "c12291af33a6b931d4c60a3c314861f4dd2884bc" }
+winit = { git = "https://github.com/CryZe/winit", rev = "10a1fdb98328fff8155827b01bae2f03beaabade" }
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and
