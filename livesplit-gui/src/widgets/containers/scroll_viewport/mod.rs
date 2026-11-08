@@ -255,7 +255,13 @@ impl<Message> ScrollViewport<Message> {
             )
         });
         let scrollbar_thumb_rect = scrollbar_track_rect.map(|track_rect| {
-            let visible_fraction = (content_rect.height() / child_height.max(1.0)).clamp(0.0, 1.0);
+            // Content without length is entirely visible; otherwise the true share is
+            // visible, even for content shorter than one point.
+            let visible_fraction = if child_height > 0.0 {
+                (content_rect.height() / child_height).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
             let thumb_height = (track_rect.height() * visible_fraction)
                 .max(self.style.scrollbar_min_thumb_height)
                 .min(track_rect.height());

@@ -62,8 +62,13 @@ impl<Message, P> TableViewport<Message, P> {
 
     pub(crate) fn horizontal_scrollbar_thumb_rect(&self) -> Option<Rect> {
         let track_rect = self.horizontal_scrollbar_track_rect()?;
-        let visible_fraction =
-            (self.content_rect.width() / self.child_width.max(1.0)).clamp(0.0, 1.0);
+        // Content without length is entirely visible; otherwise the true share
+        // is visible, even for content shorter than one point.
+        let visible_fraction = if self.child_width > 0.0 {
+            (self.content_rect.width() / self.child_width).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         let thumb_width = (track_rect.width() * visible_fraction)
             .max(self.style.scrollbar_min_thumb_height)
             .min(track_rect.width());
@@ -98,8 +103,13 @@ impl<Message, P> TableViewport<Message, P> {
 
     pub(crate) fn vertical_scrollbar_thumb_rect(&self) -> Option<Rect> {
         let track_rect = self.vertical_scrollbar_track_rect()?;
-        let visible_fraction =
-            (self.content_rect.height() / self.child_height.max(1.0)).clamp(0.0, 1.0);
+        // Content without length is entirely visible; otherwise the true share
+        // is visible, even for content shorter than one point.
+        let visible_fraction = if self.child_height > 0.0 {
+            (self.content_rect.height() / self.child_height).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         let thumb_height = (track_rect.height() * visible_fraction)
             .max(self.style.scrollbar_min_thumb_height)
             .min(track_rect.height());
