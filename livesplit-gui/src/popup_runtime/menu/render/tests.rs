@@ -10,9 +10,37 @@ use crate::{
         render::*,
         tests::{grid_menu, key, toggle_menu},
     },
-    widgets::{ButtonProps, ButtonVisualState, PopupMenuInitialSelection, draw_button},
+    widgets::{
+        ButtonProps, ButtonVisualState, IconDefinition, PopupMenuEntry, PopupMenuInitialSelection,
+        draw_button,
+    },
 };
 use skia_safe::{AlphaType, ColorType, Contains, FontMgr, ImageInfo, surfaces};
+
+/// Independent reference painting of one icon, compiled from its definition
+/// for each call, to compare retained presentations against.
+#[track_caller]
+fn draw_icon_in_rect(
+    canvas: &Canvas,
+    fonts: &FontContext,
+    icon_rect: Rect,
+    definition: &'static IconDefinition,
+    color: Color,
+    size: f32,
+    stroke_width: f32,
+) -> GuiResult<()> {
+    let mut icon = Icon::from_definition(definition)
+        .expect("popup menu icon definition should be valid")
+        .with_style(IconStyle {
+            size,
+            color,
+            stroke_width,
+            absolute_stroke_width: true,
+            ..IconStyle::default()
+        });
+    <Icon as Widget<()>>::layout(&mut icon, fonts, icon_rect)?;
+    <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false)
+}
 use winit::keyboard::NamedKey;
 
 // Logical width matching the menu fixture. Readback uses packed RGBA bytes.
@@ -378,5 +406,33 @@ fn edge_rows_and_the_retained_shadow_stay_inside_the_rounded_corners() {
             let alpha = rgba[(y * WIDTH + x) * PIXEL_BYTES + 3];
             assert_eq!(alpha, 0, "({x}, {y}) is outside the rounded panel");
         }
+    }
+}
+
+#[test]
+fn entry_icons_are_built_once_on_first_paint_and_repaint_identically() {
+    let fonts = FontContext::new(FontMgr::new());
+    let queue = PopupCommandQueue::new();
+    let mut menu = grid_menu(&queue, &[true], 1);
+    menu.request.entries = vec![
+        PopupMenuEntry::action(1, "fixture.icon").with_icon(&PLUS_ICON),
+        PopupMenuEntry::header("fixture.header"),
+        PopupMenuEntry::action(2, "fixture.plain"),
+        PopupMenuEntry::disabled_action(3, "fixture.disabled").with_icon(&PLUS_ICON),
+    ];
+    assert!(menu.entry_icons.is_none());
+
+    for appearance in [theme::Appearance::Dark, theme::Appearance::Light] {
+        let first = pixels(&mut menu, &fonts, appearance);
+        let built = menu
+            .entry_icons
+            .as_ref()
+            .map(|icons| icons.iter().map(Option::is_some).collect::<Vec<_>>());
+        assert_eq!(built, Some(vec![true, false, false, true]));
+
+        // Retained icons are only recolored and placed: a repaint matches the
+        // first paint pixel for pixel, also once they were painted in the
+        // other appearance.
+        assert!(pixels(&mut menu, &fonts, appearance) == first);
     }
 }

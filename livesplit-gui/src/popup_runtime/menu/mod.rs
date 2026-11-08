@@ -25,7 +25,7 @@ use crate::{
     },
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest,
+        Icon, PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection, PopupMenuPopupRequest,
         TooltipDelay,
     },
 };
@@ -68,6 +68,12 @@ pub(crate) struct MenuPopup {
     // Build on first paint, whose explicit palette may differ from the owner
     // snapshot. Selection stays in the parent when presentation is rebuilt.
     grid_controls: Option<grids::Controls>,
+    // One compiled icon per entry that shows one, built on first paint like
+    // the grid controls. Entries are immutable once a menu paints, and an
+    // icon's geometry does not depend on the palette, so later paints only
+    // recolor and place them; this keeps parsing and outline construction
+    // (see `Icon`) out of every redraw.
+    entry_icons: Option<Vec<Option<Icon>>>,
 }
 
 impl PopupContent for MenuPopup {
@@ -208,6 +214,7 @@ impl MenuPopup {
             appearance,
             producer,
             grid_controls: None,
+            entry_icons: None,
         };
 
         if select_first {

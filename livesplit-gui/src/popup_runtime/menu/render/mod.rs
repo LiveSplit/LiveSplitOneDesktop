@@ -21,14 +21,45 @@ use crate::{
     },
     theme,
     widgets::{
-        ActionButton, Icon, IconDefinition, IconStyle, PopupMenuButton, PopupMenuEntry,
-        SegmentedControlStyle, Widget,
+        ActionButton, Icon, IconStyle, PopupMenuButton, PopupMenuEntry, SegmentedControlStyle,
+        Widget,
     },
 };
 use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style};
 
 #[cfg(test)]
 mod tests;
+
+/// Logical side of a menu entry's icon square.
+const ENTRY_ICON_SIZE: f32 = 16.0;
+
+/// Absolute logical stroke width of menu entry icons.
+const ENTRY_ICON_STROKE_WIDTH: f32 = 2.0;
+
+/// Offset of an entry icon's square from the row's left edge and top, in
+/// logical pixels: it sits in the row's leading gutter, vertically centered
+/// in the standard row height.
+const ENTRY_ICON_OFFSET: Point = Point::new(13.0, 8.0);
+
+/// The compiled icon of each entry that shows one, in entry order. Colors are
+/// set per paint (see `draw_menu_icon`); geometry and stroke stay fixed.
+fn entry_icons(entries: &[PopupMenuEntry]) -> Vec<Option<Icon>> {
+    entries
+        .iter()
+        .map(|entry| {
+            entry.icon().map(|definition| {
+                Icon::from_definition(definition)
+                    .expect("popup menu icon definitions are valid static vectors")
+                    .with_style(IconStyle {
+                        size: ENTRY_ICON_SIZE,
+                        stroke_width: ENTRY_ICON_STROKE_WIDTH,
+                        absolute_stroke_width: true,
+                        ..IconStyle::default()
+                    })
+            })
+        })
+        .collect()
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ControlHighlight<T> {
@@ -95,6 +126,10 @@ impl MenuPopup {
                 appearance,
                 &self.producer,
             ));
+        }
+
+        if self.entry_icons.is_none() {
+            self.entry_icons = Some(entry_icons(&self.request.entries));
         }
 
         for index in 0..self.request.entries.len() {
@@ -277,7 +312,12 @@ impl MenuPopup {
                     item_rect.top + ((item_rect.height() - paragraph.height()) * 0.5).max(0.0);
                 paragraph.paint(canvas, Point::new(text_x, text_y));
 
-                if let Some(icon) = entry.icon() {
+                if let Some(icon) = self
+                    .entry_icons
+                    .as_mut()
+                    .and_then(|icons| icons.get_mut(index))
+                    .and_then(Option::as_mut)
+                {
                     draw_menu_icon(canvas, fonts, item_rect, icon, text_color)?;
                 }
 
@@ -340,37 +380,24 @@ fn draw_menu_dirty_indicator(
     canvas.draw_circle((center_x, center_y), 3.5, &paint);
 }
 
+/// Paint a retained entry icon in `color` at its place in `item_rect`. Only
+/// the color and the square change between paints, so this allocates nothing.
 fn draw_menu_icon(
     canvas: &Canvas,
     fonts: &FontContext,
     item_rect: Rect,
-    definition: &'static IconDefinition,
+    icon: &mut Icon,
     color: Color,
 ) -> GuiResult<()> {
-    let icon_rect = Rect::from_xywh(13.0, item_rect.top + 8.0, 16.0, 16.0);
-    draw_icon_in_rect(canvas, fonts, icon_rect, definition, color, 16.0, 2.0)
-}
-
-fn draw_icon_in_rect(
-    canvas: &Canvas,
-    fonts: &FontContext,
-    icon_rect: Rect,
-    definition: &'static IconDefinition,
-    color: Color,
-    size: f32,
-    stroke_width: f32,
-) -> GuiResult<()> {
-    let mut icon = Icon::from_definition(definition)
-        .expect("popup menu icon definition should be valid")
-        .with_style(IconStyle {
-            size,
-            color,
-            stroke_width,
-            absolute_stroke_width: true,
-            ..IconStyle::default()
-        });
-    <Icon as Widget<()>>::layout(&mut icon, fonts, icon_rect)?;
-    <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false)
+    let icon_rect = Rect::from_xywh(
+        ENTRY_ICON_OFFSET.x,
+        item_rect.top + ENTRY_ICON_OFFSET.y,
+        ENTRY_ICON_SIZE,
+        ENTRY_ICON_SIZE,
+    );
+    icon.set_color(color);
+    <Icon as Widget<()>>::layout(icon, fonts, icon_rect)?;
+    <Icon as Widget<()>>::draw(icon, canvas, fonts, false)
 }
 
 fn draw_menu_toggle(
