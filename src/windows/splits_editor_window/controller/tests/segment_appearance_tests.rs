@@ -318,6 +318,8 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
                     assert_eq!(field.data.stored_value.borrow().as_str(), text);
                     assert!(field.data.pending_value.borrow().is_none());
                     assert!(!field.data.invalid);
+                    // Up and Down navigate the grid instead of the cell's text.
+                    assert!(field.data.vertical_navigation());
 
                     assert_eq!(
                         field.data.highlight_as_best_segment,

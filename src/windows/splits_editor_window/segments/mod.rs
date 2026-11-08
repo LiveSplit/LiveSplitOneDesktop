@@ -175,6 +175,14 @@ pub struct SegmentCellChrome {
 }
 
 impl TextInputChrome for SegmentCellChrome {
+    // Segment cells form the splits editor's grid: Up and Down move to the
+    // same column in the neighboring row (the table body handles that). A
+    // platform text editor (AppKit on macOS) would otherwise consume them to
+    // move its caret within the one-line cell.
+    fn vertical_navigation(&self) -> bool {
+        true
+    }
+
     fn label(&self) -> &str {
         ""
     }
