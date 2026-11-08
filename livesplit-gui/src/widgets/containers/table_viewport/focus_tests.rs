@@ -8,6 +8,7 @@ use crate::{
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 use skia_safe::FontMgr;
+use std::time::{Duration, Instant};
 use winit::{
     dpi::PhysicalPosition,
     event::{MouseScrollDelta, TouchPhase},
@@ -285,4 +286,36 @@ fn accessibility_focus_changes_within_the_body_reveal_the_new_cell() {
             .needs_redraw
     );
     assert_eq!(panel.scroll_offset_y, 0.0);
+}
+
+#[test]
+fn wheel_glides_advance_on_frames_and_a_focus_reveal_cancels_them() {
+    // Longer than any wheel glide (Chrome's longest is 200 ms).
+    const SETTLED: Duration = Duration::from_secs(1);
+    let mut panel = scrolled_cells();
+    let start = panel.scroll_offset_y;
+    let now = Instant::now();
+
+    // A notch toward the start glides over frames and then stops asking for
+    // them.
+    panel
+        .glide_y
+        .push(-40.0, panel.scroll_offset_y, panel.max_scroll_offset_y);
+    assert!(panel.frame_request().animation);
+    panel.advance_glides(now);
+    panel.advance_glides(now + SETTLED);
+    assert_eq!(panel.scroll_offset_y, start - 40.0);
+    assert!(!panel.frame_request().animation);
+
+    // Revealing the focused cell above the viewport is an explicit move: it
+    // stops a glide in progress, which then never moves the table again.
+    panel
+        .glide_y
+        .push(200.0, panel.scroll_offset_y, panel.max_scroll_offset_y);
+    panel.request_scroll_to_focus();
+    assert!(panel.flush_pending_scroll_to_focus());
+    let revealed = panel.scroll_offset_y;
+    assert!(!panel.frame_request().animation);
+    assert!(!panel.advance_glides(now + SETTLED * 2));
+    assert_eq!(panel.scroll_offset_y, revealed);
 }

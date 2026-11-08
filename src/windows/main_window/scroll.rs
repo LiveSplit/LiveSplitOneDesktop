@@ -5,15 +5,13 @@
 //! the timer's existing one-row-per-event behavior; trackpad event frequency must
 //! not determine how far a swipe scrolls.
 
-use livesplit_gui::{
-    widgets::SCROLL_LINE_DISTANCE,
-    winit::event::{MouseScrollDelta, TouchPhase},
-};
+use livesplit_gui::winit::event::{MouseScrollDelta, TouchPhase};
 
-// Logical pixels per split step. Match the distance used for one wheel line in
-// the GUI's continuous scroll areas, rather than depending on physical DPI or
-// the current timer layout's font size.
-const PIXELS_PER_STEP: f64 = SCROLL_LINE_DISTANCE as f64;
+// Logical pixels of trackpad movement per split step. This is the timer's own
+// step distance, independent of the GUI's wheel line distance, which follows
+// each platform's browser conventions for continuous scroll areas. It does not
+// depend on physical DPI or the current timer layout's font size.
+const PIXELS_PER_STEP: f64 = 56.0;
 // Bound work if a driver reports a corrupt or extreme delta. Ordinary gestures
 // cross far fewer than 128 rows in a single event, even during momentum.
 const MAX_STEPS_PER_EVENT: i32 = 128;

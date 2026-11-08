@@ -10,7 +10,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{Action, ActionRequest, NodeId},
     drawing::draw_rect_stroke,
-    scroll::Binding,
+    scroll::{Binding, Glide},
     skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
@@ -23,6 +23,7 @@ use crate::{
         keyboard::{Key, NamedKey},
     },
 };
+use std::time::Instant;
 
 mod input;
 mod scrollbar;
@@ -59,6 +60,10 @@ pub struct TableViewport<Message, P> {
     wheel_gesture: WheelGesture<WheelTarget>,
     // The window's native scroll region for both axes, where there is one.
     native: Binding,
+    // Wheel notches gliding toward their target on each axis (see
+    // `scroll::Glide`). Explicit moves cancel both through `cancel_glides`.
+    glide_x: Glide,
+    glide_y: Glide,
     scroll_offset_x: f32,
     scroll_offset_y: f32,
     // Retained body/caret coordinates use the last successful layout's origin,
@@ -104,6 +109,8 @@ impl<Message, P> TableViewport<Message, P> {
             body: Box::new(body),
             wheel_gesture: WheelGesture::default(),
             native: Binding::new(),
+            glide_x: Glide::default(),
+            glide_y: Glide::default(),
             scroll_offset_x: 0.0,
             scroll_offset_y: 0.0,
             layout_scroll_offset_y: 0.0,
@@ -165,7 +172,39 @@ impl<Message, P> TableViewport<Message, P> {
         let changed_y = (next_scroll_offset_y - self.scroll_offset_y).abs() > f32::EPSILON;
         self.scroll_offset_x = next_scroll_offset_x;
         self.scroll_offset_y = next_scroll_offset_y;
+        // Revealing focus is an explicit move, also when the focused cell is
+        // already visible: a glide must not carry it out of view afterwards.
+        self.cancel_glides();
         changed_x || changed_y
+    }
+
+    /// Stop any wheel glide where the content is. Explicit moves (scrollbar
+    /// drags and clicks, focus reveal, scroll requests) call this so a glide
+    /// cannot carry the content away from where they put it.
+    pub(crate) fn cancel_glides(&mut self) {
+        self.glide_x.cancel();
+        self.glide_y.cancel();
+    }
+
+    /// Advance both wheel glides to the frame at `now`. Returns whether the
+    /// visible offset changed.
+    fn advance_glides(&mut self, now: Instant) -> bool {
+        let mut changed = false;
+        if let Some(next) =
+            self.glide_x
+                .advance(now, self.scroll_offset_x, self.max_scroll_offset_x)
+        {
+            changed |= (next - self.scroll_offset_x).abs() > f32::EPSILON;
+            self.scroll_offset_x = next;
+        }
+        if let Some(next) =
+            self.glide_y
+                .advance(now, self.scroll_offset_y, self.max_scroll_offset_y)
+        {
+            changed |= (next - self.scroll_offset_y).abs() > f32::EPSILON;
+            self.scroll_offset_y = next;
+        }
+        changed
     }
 
     fn request_scroll_to_focus(&mut self) {
@@ -217,6 +256,9 @@ impl<Message, P> TableViewport<Message, P> {
                 self.layout_scroll_offset_y,
             );
 
+            // An explicit request stops a glide even when it does not move
+            // the content (Page Up at the top), so the glide cannot move on.
+            self.cancel_glides();
             update.needs_redraw |= (next - self.scroll_offset_y).abs() > f32::EPSILON;
             self.scroll_offset_y = next;
         }
@@ -256,7 +298,9 @@ impl<Message, P> TableViewport<Message, P> {
 impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<Message, P> {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
         // Introduce the table to the window's native scroll host; its body
-        // registers nested viewports one level deeper.
+        // registers nested viewports one level deeper. Wheel glides advance
+        // on the same frame, before layout places the content.
+        let mut glided = false;
         let event = if let Event::Frame {
             now,
             window,
@@ -264,6 +308,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         } = event
         {
             self.native.bind(scroll);
+            glided = self.advance_glides(now);
             Event::Frame {
                 now,
                 window,
@@ -272,7 +317,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         } else {
             event
         };
-        match event {
+        let mut update = match event {
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 self.handle_pointer_position(event, position)
             }
@@ -324,7 +369,9 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
                 update
             }
-        }
+        };
+        update.needs_redraw |= glided;
+        update
     }
 
     fn append_accessibility(
@@ -457,6 +504,10 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             .frame_request()
             .merge(self.body.frame_request())
             .merge(self.native.frame_request())
+            .merge(FrameRequest::new(
+                self.glide_x.is_active() || self.glide_y.is_active(),
+                None,
+            ))
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {

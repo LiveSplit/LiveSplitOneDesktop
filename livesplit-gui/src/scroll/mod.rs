@@ -8,10 +8,12 @@
 
 mod binding;
 mod geometry;
+mod glide;
 
 pub(crate) use binding::Binding;
 pub use binding::Frame;
 pub(crate) use geometry::{Axis, request_offset, visible_offset};
+pub(crate) use glide::Glide;
 use skia_safe::Rect;
 
 /// A focused child's vertical scrolling intention, in logical window space.

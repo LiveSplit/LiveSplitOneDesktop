@@ -395,14 +395,17 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 // Introduce this viewport to the window's native scroll host,
                 // then let nested viewports register one level deeper.
                 self.scroll.bind_native(scroll);
-                self.handle_child_event(
+                let glided = self.scroll.advance_glide(now);
+                let mut update = self.handle_child_event(
                     Event::Frame {
                         now,
                         window,
                         scroll: scroll.child(),
                     },
                     false,
-                )
+                );
+                update.needs_redraw |= glided;
+                update
             }
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
                 let cursor_in_bounds = self.contains_cursor_position(position);
@@ -474,7 +477,9 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     Some(false) => Update::none(),
                     Some(true) => {
                         let mut update = self.handle_child_event(event, false);
-                        update.needs_redraw |= self.scroll.handle_mouse_wheel(delta);
+                        update.needs_redraw |= self
+                            .scroll
+                            .handle_mouse_wheel(delta, self.style.wheel_glide);
                         update
                     }
                     // Cancellation must reach nested areas even when this

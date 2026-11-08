@@ -580,7 +580,14 @@ impl Appearance {
             scrollbar_radius: 999.0,
             scrollbar_min_thumb_height: 40.0,
             scrollbar_gutter: 14.0,
+            wheel_glide: self.wheel_glide(),
         }
+    }
+
+    /// Whether scroll containers glide wheel notches: where the platform does,
+    /// unless the user prefers reduced motion.
+    fn wheel_glide(self) -> bool {
+        platform::input::wheel::GLIDES && self.motion == Motion::Full
     }
 
     pub fn dialog_scroll_style(self) -> PanelStyle {

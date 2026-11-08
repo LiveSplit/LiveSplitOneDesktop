@@ -31,7 +31,10 @@ use livesplit_gui::{
     skia_safe::{AlphaType, Canvas, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
     theme::Appearance,
     widgets::{self, ButtonData, Column, Event, Measure, Update, Widget},
-    winit::event::{MouseScrollDelta, TouchPhase},
+    winit::{
+        dpi::PhysicalPosition,
+        event::{MouseScrollDelta, TouchPhase},
+    },
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -42,7 +45,10 @@ const ACTION_TOP_PADDING: f64 = 30.0;
 const FOOTER_VERTICAL_PADDING: f64 = 16.0;
 const MANY_ACTIONS: usize = 20;
 // A wheel gesture reaches either end regardless of translated button heights.
-const SCROLL_TO_END_LINES: f32 = 100.0;
+// Pixel deltas scroll at once on every platform; whole wheel notches may glide
+// over later frames (see the GUI's wheel policy), which this layout test does
+// not drive.
+const SCROLL_TO_END_PIXELS: f64 = 100_000.0;
 
 fn side_commands() -> [SplitsEditorCommand; 14] {
     [
@@ -464,7 +470,10 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
 
                 for direction in [1.0, -1.0] {
                     editor.shell.root.handle_event(Event::MouseWheel {
-                        delta: &MouseScrollDelta::LineDelta(0.0, direction * SCROLL_TO_END_LINES),
+                        delta: &MouseScrollDelta::PixelDelta(PhysicalPosition::new(
+                            0.0,
+                            direction * SCROLL_TO_END_PIXELS,
+                        )),
                         phase: TouchPhase::Moved,
                     });
                     let (scrolled, _) = tree(&mut editor, &fonts, size).into_parts();

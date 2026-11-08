@@ -77,6 +77,7 @@ mod macos;
 pub(crate) mod popup;
 #[cfg(not(target_os = "macos"))]
 mod uninterpreted;
+pub(crate) mod wheel;
 #[cfg(any(target_os = "windows", test))]
 mod windows;
 

@@ -5,20 +5,23 @@
 //! coordinates and wheel pixels are already in logical window units.
 
 use skia_safe::{Point, Rect};
+use std::time::Instant;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
 use crate::{
     FrameRequest, ScrollFrame,
-    scroll::{Axis, Binding, visible_offset},
+    platform::input::wheel,
+    scroll::{Axis, Binding, Glide, visible_offset},
     widgets::{ScrollRequest, ScrollablePanelLayout},
 };
 
 pub(crate) use crate::scroll::request_offset as scroll_request_offset;
 
-/// Logical pixels represented by one wheel line in continuous scroll areas.
+/// Logical pixels represented by one wheel line in continuous scroll areas,
+/// as the platform's wheel policy chooses it (see `platform::input::wheel`).
 /// Discrete consumers use the same distance to accumulate trackpad pixels into
 /// steps, keeping scrolling independent of device DPI and event frequency.
-pub const SCROLL_LINE_DISTANCE: f32 = 56.0;
+pub const SCROLL_LINE_DISTANCE: f32 = wheel::LINE_DISTANCE;
 
 pub trait ScrollLayout {
     fn scrollbar_thumb_contains(&self, point: Point) -> bool;
@@ -96,6 +99,8 @@ pub struct ScrollState {
     position: Axis,
     native: Binding,
     scrollbar_drag: Option<ScrollbarDragState>,
+    // Wheel notches gliding toward their target (see `scroll::Glide`).
+    glide: Glide,
 }
 
 #[derive(Clone, Copy)]
@@ -116,6 +121,7 @@ impl ScrollState {
             position: Axis::default(),
             native: Binding::new(),
             scrollbar_drag: None,
+            glide: Glide::default(),
         }
     }
 
@@ -146,7 +152,17 @@ impl ScrollState {
     }
 
     pub(crate) fn frame_request(&self) -> FrameRequest {
-        self.native.frame_request()
+        self.native
+            .frame_request()
+            .merge(FrameRequest::new(self.glide.is_active(), None))
+    }
+
+    /// Advance a wheel glide to the frame at `now`. Returns whether the
+    /// offset changed.
+    pub(crate) fn advance_glide(&mut self, now: Instant) -> bool {
+        self.glide
+            .advance(now, self.position.offset(), self.position.max_offset())
+            .is_some_and(|offset| self.position.sync_offset(offset))
     }
 
     pub(crate) fn is_native(&self) -> bool {
@@ -174,11 +190,17 @@ impl ScrollState {
         }
     }
 
+    /// Move to an explicit offset. A glide in progress stops, also when the
+    /// offset is already there, so it cannot carry the content away from a
+    /// requested position afterwards.
     pub fn set_scroll_offset(&mut self, scroll_offset: f32) -> bool {
+        self.glide.cancel();
         self.position.set_offset(scroll_offset)
     }
 
     /// Apply an explicit scroll request without changing focus or its caret.
+    /// Like any explicit offset, it stops a wheel glide even when the
+    /// destination is where the content already is (Page Up at the top).
     pub(crate) fn apply_request(&mut self, request: ScrollRequest, viewport: Rect) -> bool {
         self.set_scroll_offset(scroll_request_offset(
             request,
@@ -189,6 +211,9 @@ impl ScrollState {
         ))
     }
 
+    /// Reveal a focused item. Like an explicit request, this stops a wheel
+    /// glide even when the item is already visible, so the glide cannot carry
+    /// the newly focused item out of view.
     pub fn ensure_visible(
         &mut self,
         item_top: f32,
@@ -231,6 +256,9 @@ impl ScrollState {
             return false;
         };
 
+        // The pointer owns the offset while it drags, also over a glide that
+        // wheel input started during the drag.
+        self.glide.cancel();
         self.position.set_offset(next_scroll_offset)
     }
 
@@ -253,6 +281,8 @@ impl ScrollState {
                 if let Some(thumb_offset_y) =
                     layout.scrollbar_thumb_drag_offset(self.cursor_position)
                 {
+                    // The pointer takes over from any wheel glide.
+                    self.glide.cancel();
                     self.scrollbar_drag = Some(ScrollbarDragState { thumb_offset_y });
                     return true;
                 }
@@ -271,13 +301,17 @@ impl ScrollState {
                     return false;
                 };
 
+                self.glide.cancel();
                 self.position.sync_offset(next_scroll_offset)
             }
             ElementState::Released => self.scrollbar_drag.take().is_some(),
         }
     }
 
-    pub fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta) -> bool {
+    /// Scroll for a wheel event. With `glide` set (the style's resolved
+    /// policy), whole wheel notches glide on the following frames (see
+    /// `platform::input::wheel`); everything else lands at once.
+    pub fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta, glide: bool) -> bool {
         if self.position.max_offset() <= 0.0 {
             return false;
         }
@@ -289,8 +323,23 @@ impl ScrollState {
             _ => 0.0,
         };
 
-        self.position
-            .set_offset(self.position.offset() - scroll_amount)
+        self.scroll_by_wheel(scroll_amount, glide && wheel::glides(delta))
+    }
+
+    /// Move by a wheel's logical `amount` (positive scrolls toward the start),
+    /// gliding when `glide` is set and landing at once, without any glide in
+    /// progress, otherwise. The platform decision stays with the caller, so
+    /// this is testable without reading system wheel settings.
+    fn scroll_by_wheel(&mut self, amount: f32, glide: bool) -> bool {
+        if glide {
+            self.glide
+                .push(-amount, self.position.offset(), self.position.max_offset());
+            // A frame starts the glide; the frame request keeps it going.
+            return true;
+        }
+
+        self.glide.cancel();
+        self.position.set_offset(self.position.offset() - amount)
     }
 }
 
@@ -301,6 +350,7 @@ mod tests {
 
     use crate::widgets::form::{ScrollLayout, ScrollState};
     use skia_safe::Point;
+    use std::time::{Duration, Instant};
     use winit::{
         dpi::PhysicalPosition,
         event::{ElementState, MouseButton, MouseScrollDelta},
@@ -395,7 +445,68 @@ mod tests {
             f64::from(SUBTHRESHOLD_CHANGE),
         ));
 
-        assert!(!state.handle_mouse_wheel(&delta));
+        assert!(!state.handle_mouse_wheel(&delta, false));
         assert_eq!(state.scroll_offset(), INITIAL_OFFSET);
+    }
+
+    #[test]
+    fn wheel_glides_over_frames_and_explicit_moves_stop_the_glide() {
+        // Chrome's duration for a 100 pixel notch.
+        const GLIDE: Duration = Duration::from_millis(200);
+        let start = Instant::now();
+        let mut state = ScrollState::new();
+        state.sync_bounds(1000.0);
+
+        // A gliding notch only asks for frames until a frame moves it.
+        assert!(state.scroll_by_wheel(-100.0, true));
+        assert_eq!(state.scroll_offset(), 0.0);
+        assert!(state.frame_request().animation);
+
+        assert!(!state.advance_glide(start));
+        assert!(state.advance_glide(start + GLIDE / 2));
+        let halfway = state.scroll_offset();
+        // Chrome's ease-in-out is symmetric: half the time, half the way.
+        assert!((halfway - 50.0).abs() < 0.5, "{halfway}");
+        assert!(state.advance_glide(start + GLIDE));
+        assert_eq!(state.scroll_offset(), 100.0);
+        assert!(!state.frame_request().animation);
+
+        // An explicit destination wins over a glide in progress.
+        assert!(state.scroll_by_wheel(-100.0, true));
+        state.advance_glide(start + GLIDE);
+        assert!(state.set_scroll_offset(10.0));
+        assert!(!state.frame_request().animation);
+        assert!(!state.advance_glide(start + GLIDE * 2));
+        assert_eq!(state.scroll_offset(), 10.0);
+
+        // A non-gliding wheel step lands at once and stops a glide too.
+        assert!(state.scroll_by_wheel(-100.0, true));
+        assert!(state.scroll_by_wheel(-5.0, false));
+        assert_eq!(state.scroll_offset(), 15.0);
+        assert!(!state.frame_request().animation);
+    }
+
+    #[test]
+    fn explicit_moves_stop_a_glide_even_when_they_do_not_move_the_content() {
+        let mut state = ScrollState::new();
+        state.sync_bounds(1000.0);
+
+        // A focus reveal of an item that is already visible.
+        assert!(state.scroll_by_wheel(-100.0, true));
+        assert!(!state.ensure_visible(10.0, 20.0, (0.0, 500.0)));
+        assert!(!state.frame_request().animation);
+        assert!(!state.advance_glide(Instant::now() + Duration::from_secs(1)));
+        assert_eq!(state.scroll_offset(), 0.0);
+
+        // Dragging the thumb after wheel input started a glide.
+        let layout = Layout {
+            hit: Hit::Thumb,
+            destination: 300.0,
+        };
+        assert!(state.handle_mouse_input(Some(&layout), ElementState::Pressed, MouseButton::Left));
+        assert!(state.scroll_by_wheel(-100.0, true));
+        assert!(state.handle_cursor_moved(Some(&layout), Point::new(0.0, 50.0)));
+        assert!(!state.frame_request().animation);
+        assert_eq!(state.scroll_offset(), 300.0);
     }
 }

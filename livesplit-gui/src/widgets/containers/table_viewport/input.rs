@@ -5,6 +5,7 @@
 //! dispatch; synthetic pointer refreshes update hit regions without dragging.
 
 use crate::{
+    platform::input::wheel,
     text_input::{EditCommand, Movement},
     widgets::{Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport},
     winit::event::{ElementState, MouseScrollDelta, TouchPhase},
@@ -48,6 +49,9 @@ impl<Message, P> TableViewport<Message, P> {
 
             let next_scroll_offset = next_scroll_offset.clamp(0.0, self.max_scroll_offset_x);
             let changed = (next_scroll_offset - self.scroll_offset_x).abs() > f32::EPSILON;
+            // The pointer owns the offset while it drags, also over a glide
+            // that wheel input started during the drag.
+            self.cancel_glides();
             self.scroll_offset_x = next_scroll_offset;
             return Update::redraw_if(changed || bounds_changed);
         }
@@ -63,6 +67,7 @@ impl<Message, P> TableViewport<Message, P> {
 
             let next_scroll_offset = next_scroll_offset.clamp(0.0, self.max_scroll_offset_y);
             let changed = (next_scroll_offset - self.scroll_offset_y).abs() > f32::EPSILON;
+            self.cancel_glides();
             self.scroll_offset_y = next_scroll_offset;
             return Update::redraw_if(changed || bounds_changed);
         }
@@ -113,11 +118,13 @@ impl<Message, P> TableViewport<Message, P> {
         match state {
             ElementState::Pressed => {
                 if let Some(thumb_offset_y) = self.vertical_scrollbar_thumb_drag_offset() {
+                    self.cancel_glides();
                     self.thumb_drag_offset_y = Some(thumb_offset_y);
                     return Update::redraw();
                 }
 
                 if let Some(thumb_offset_x) = self.horizontal_scrollbar_thumb_drag_offset() {
+                    self.cancel_glides();
                     self.thumb_drag_offset_x = Some(thumb_offset_x);
                     return Update::redraw();
                 }
@@ -128,6 +135,7 @@ impl<Message, P> TableViewport<Message, P> {
                     let next_scroll_offset =
                         next_scroll_offset.clamp(0.0, self.max_scroll_offset_y);
                     let changed = (next_scroll_offset - self.scroll_offset_y).abs() > f32::EPSILON;
+                    self.cancel_glides();
                     self.scroll_offset_y = next_scroll_offset;
                     return Update::redraw_if(changed);
                 }
@@ -139,6 +147,7 @@ impl<Message, P> TableViewport<Message, P> {
                     let next_scroll_offset =
                         next_scroll_offset.clamp(0.0, self.max_scroll_offset_x);
                     let changed = (next_scroll_offset - self.scroll_offset_x).abs() > f32::EPSILON;
+                    self.cancel_glides();
                     self.scroll_offset_x = next_scroll_offset;
                     return Update::redraw_if(changed);
                 }
@@ -208,6 +217,44 @@ impl<Message, P> TableViewport<Message, P> {
             return Update::none();
         }
 
+        // Whole notches glide on the following frames where the platform and
+        // the motion preference allow it; everything else lands at once.
+        let glide = match delta {
+            MouseScrollDelta::LineDelta(x, y) if self.style.wheel_glide && wheel::glides(delta) => {
+                Some((x, y))
+            }
+            _ => None,
+        };
+        let changed = if let Some((x, y)) = glide {
+            self.glide_x.push(
+                -x * SCROLL_LINE_DISTANCE,
+                self.scroll_offset_x,
+                self.max_scroll_offset_x,
+            );
+            self.glide_y.push(
+                -y * SCROLL_LINE_DISTANCE,
+                self.scroll_offset_y,
+                self.max_scroll_offset_y,
+            );
+            // A frame starts the glide; the frame request keeps it going.
+            true
+        } else {
+            self.cancel_glides();
+            self.scroll_by_delta(delta)
+        };
+
+        if matches!(target, Some(WheelTarget::Body)) {
+            let mut update = self.handle_body_event(event, false);
+            update.needs_redraw |= changed;
+            update
+        } else {
+            Update::redraw_if(changed)
+        }
+    }
+
+    /// Scroll both axes by a wheel delta at once. Returns whether the
+    /// visible offset changed.
+    fn scroll_by_delta(&mut self, delta: &MouseScrollDelta) -> bool {
         let mut changed = false;
 
         match delta {
@@ -237,13 +284,7 @@ impl<Message, P> TableViewport<Message, P> {
             _ => {}
         }
 
-        if matches!(target, Some(WheelTarget::Body)) {
-            let mut update = self.handle_body_event(event, false);
-            update.needs_redraw |= changed;
-            update
-        } else {
-            Update::redraw_if(changed)
-        }
+        changed
     }
 
     pub(crate) fn handle_focused_event(&mut self, event: Event<'_>) -> Update<Message> {

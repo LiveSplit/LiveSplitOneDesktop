@@ -23,4 +23,9 @@ pub struct PanelStyle {
     pub scrollbar_radius: f32,
     pub scrollbar_min_thumb_height: f32,
     pub scrollbar_gutter: f32,
+    /// Whether whole wheel notches glide to their target (see `scroll::Glide`),
+    /// already resolved through the user's motion preference and the
+    /// platform's wheel policy (`platform::input::wheel`). When false, wheel
+    /// input scrolls at once.
+    pub wheel_glide: bool,
 }
