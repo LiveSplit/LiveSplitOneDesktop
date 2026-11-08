@@ -27,6 +27,19 @@ pub fn dispatch_window_event<A: Application>(
     app.apply_window_update(update)
 }
 
+/// Run the post-paint presentation pass of one window's content. It reaches
+/// the widget tree through presentation, not input dispatch, so no update is
+/// applied and no application synchronization runs.
+pub(crate) fn present_native_switches<A: Application>(
+    app: &mut A,
+    key: WindowKey,
+    frame: &crate::switch::Frame,
+) {
+    if let Some(mut content) = app.content_mut(key) {
+        content.present_native_switches(crate::NativeSwitches(frame));
+    }
+}
+
 pub(crate) fn frame_request<A: Application>(app: &A, key: WindowKey) -> crate::FrameRequest {
     app.content(key)
         .map(WindowPresentation::frame_request)

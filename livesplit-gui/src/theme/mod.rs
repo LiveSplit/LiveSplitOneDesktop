@@ -23,18 +23,21 @@ mod contrast;
 mod live;
 mod motion;
 
-use crate::style_model::{
-    ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
-    DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, PanelStyle,
-    SegmentedControlColors, SegmentedControlStyle, SelectableListColors, SelectableListStyle,
-    TableStyle, TextBlockAlign, TextBlockStyle, TextInputColors, TextInputSingleLineAlign,
-    TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay, TooltipStyle,
+use crate::{
+    platform,
+    style_model::{
+        ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
+        DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, PanelStyle,
+        SegmentedControlColors, SegmentedControlStyle, SelectableListColors, SelectableListStyle,
+        TableStyle, TextBlockAlign, TextBlockStyle, TextInputColors, TextInputSingleLineAlign,
+        TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay, TooltipStyle,
+    },
 };
 pub use caret::CaretWidth;
 pub use contrast::{Contrast, ContrastColors};
 pub use live::{AppearanceHandle, LiveAppearance};
 pub use motion::Motion;
-use skia_safe::{Color, Point};
+use skia_safe::{Color, Point, Size};
 use std::time::Duration;
 
 #[cfg(test)]
@@ -59,6 +62,10 @@ pub const COMPACT_CONTROL_BORDER_WIDTH: f32 = 1.0;
 /// silhouette and state colors; compact or transparent actions inherit this
 /// metric rather than inventing a separate focus treatment.
 pub const FOCUS_BORDER_WIDTH: f32 = 2.0;
+
+/// Logical size of the toggle track this GUI paints itself, used wherever no
+/// native switch replaces it.
+const RETAINED_TOGGLE_TRACK: Size = Size::new(46.0, 24.0);
 /// Logical space on each side of a compact icon action's glyph. Four pixels
 /// leave the shared two-pixel focus stroke clear of the icon without making a
 /// small action as wide as an ordinary text button.
@@ -770,6 +777,9 @@ impl Appearance {
 
     pub fn toggle_style(self) -> ToggleStyle {
         let palette = self.palette();
+        // Where the platform draws a native switch over the track, reserve its
+        // exact size so the label and row layout match the real control.
+        let track = platform::switch::track_size().unwrap_or(RETAINED_TOGGLE_TRACK);
         ToggleStyle {
             // Milliseconds for the ordinary switch slide; reduced motion snaps
             // to the same state and therefore creates no animation frame demand.
@@ -777,8 +787,8 @@ impl Appearance {
             font_size: FONT_SIZE_CONTROL,
             font_families: FONT_FAMILIES,
             label_gap: 12.0,
-            track_width: 46.0,
-            track_height: 24.0,
+            track_width: track.width,
+            track_height: track.height,
             border_width: 1.0,
             focused_border_width: FOCUS_BORDER_WIDTH,
             thumb_inset: 3.0,

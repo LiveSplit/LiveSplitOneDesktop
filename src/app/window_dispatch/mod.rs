@@ -131,6 +131,10 @@ impl livesplit_gui::WindowPresentation for RoutedContent<'_> {
     fn theme_changed(&mut self) {
         self.window.theme_changed()
     }
+
+    fn present_native_switches(&mut self, switches: livesplit_gui::NativeSwitches<'_>) {
+        self.window.present_native_switches(switches);
+    }
 }
 
 impl livesplit_gui::WindowContent for RoutedContent<'_> {

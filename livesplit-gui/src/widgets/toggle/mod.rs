@@ -3,12 +3,20 @@
 //! Callers supply content and style data. Palette policy and the shared style
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 //! Construction captures caller-supplied styles and does not own preference policy.
+//!
+//! Where the platform offers a native switch (AppKit), the toggle publishes its
+//! painted track after each frame and the window's switch host draws the real
+//! control there. The toggle then paints only its label and keyboard focus
+//! outline, and applies native clicks as its own state changes when the runner
+//! delivers them as input. Keyboard operation, accessibility and messages stay
+//! with the widget.
 
 pub use crate::style_model::{ToggleColors, ToggleStyle};
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
+    switch::{Candidate, Frame as SwitchFrame, Geometry as SwitchGeometry, Slot},
     widgets::{
         Event, FlexProperties, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
@@ -88,7 +96,18 @@ pub struct Toggle<Message = ()> {
     focus_visible: bool,
     visual_progress: f32,
     animation: Option<ToggleAnimation>,
+    /// Shared with the native switch drawn over the track, if any.
+    native: Rc<Slot>,
+    /// The final visible window-space clip the native switch is limited to.
+    viewport: Option<Rect>,
+    /// Set by each paint, so only toggles in the presented frame publish.
+    painted: bool,
 }
+
+/// Logical points between a native switch and the retained keyboard focus
+/// outline drawn around it. The native control covers the whole track, so
+/// the outline must sit outside it to stay visible.
+const NATIVE_FOCUS_OUTLINE_GAP: f32 = 2.0;
 
 impl<Message> Toggle<Message> {
     /// Captures the supplied style; the caller chooses its appearance.
@@ -114,6 +133,9 @@ impl<Message> Toggle<Message> {
             focus_visible: false,
             visual_progress,
             animation: None,
+            native: Rc::default(),
+            viewport: None,
+            painted: false,
         }
     }
 
@@ -140,6 +162,44 @@ impl<Message> Toggle<Message> {
     pub fn with_message(mut self, message: Message) -> Self {
         self.message = Some(message);
         self
+    }
+
+    /// Apply the value the user chose on the native switch. AppKit already
+    /// animated its own knob, so the hidden retained track snaps.
+    fn apply_native_activation(&mut self) -> Option<Update<Message>>
+    where
+        Message: Clone,
+    {
+        let on = self.native.take_activation()?;
+        self.visual_progress = if on { 1.0 } else { 0.0 };
+        self.animation = None;
+        if self.handle.get() == on {
+            return Some(Update::redraw());
+        }
+
+        self.handle.set(on);
+        Some(match self.message.clone() {
+            Some(message) => Update::redraw_with(message),
+            None => Update::redraw(),
+        })
+    }
+
+    fn publish_native_track(&mut self, frame: &SwitchFrame) {
+        if !std::mem::take(&mut self.painted) {
+            return;
+        }
+        let Some(layout) = self.layout else {
+            return;
+        };
+
+        frame.push(Candidate {
+            geometry: SwitchGeometry {
+                track: layout.track_rect,
+                viewport: self.viewport.unwrap_or(layout.rect),
+                on: self.handle.get(),
+            },
+            slot: self.native.clone(),
+        });
     }
 
     fn target_progress(&self) -> f32 {
@@ -241,10 +301,26 @@ where
 
                 Update::none()
             }
+            Event::NativeSwitchActivated(switch) if switch.is(&self.native) => {
+                self.apply_native_activation().unwrap_or_else(Update::none)
+            }
+            Event::NativeSwitchActivated(_) => Update::none(),
             Event::Frame { now, .. } => {
+                if self.native.is_mounted() {
+                    // The native control animates itself; a retained slide
+                    // would only demand frames for a track nobody sees.
+                    let changed = self.animation.take().is_some();
+                    self.visual_progress = self.target_progress();
+                    return Update::redraw_if(changed);
+                }
+
                 let was_animating = self.animation.is_some();
                 let changed = self.sync_animation(now);
                 Update::redraw_if(was_animating || changed)
+            }
+            Event::PresentNativeSwitches(frame) => {
+                self.publish_native_track(frame);
+                Update::none()
             }
 
             Event::CursorMoved { position, .. } | Event::PointerPosition { position } => {
@@ -430,6 +506,10 @@ where
         FrameRequest::new(self.animation.is_some(), None)
     }
 
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.viewport = Some(viewport);
+    }
+
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
         let label = measure_text(
             fonts,
@@ -496,62 +576,13 @@ where
         let Some(layout) = self.layout else {
             return Ok(());
         };
+        self.painted = true;
 
-        let progress = self.visual_progress_at(now);
-
-        let fill_color = lerp_color(
-            if self.hovered {
-                self.style.colors.track_hover
-            } else {
-                self.style.colors.track_off
-            },
-            self.style.colors.track_on,
-            progress,
-        );
-
-        let mut fill = Paint::default();
-        fill.set_anti_alias(true);
-        fill.set_color(fill_color);
-
-        canvas.draw_round_rect(
-            layout.track_rect,
-            layout.track_rect.height() * 0.5,
-            layout.track_rect.height() * 0.5,
-            &fill,
-        );
-
-        draw_control_outline(
-            canvas,
-            layout.track_rect,
-            layout.track_rect.height() * 0.5,
-            if self.focus_visible {
-                self.style.focused_border_width
-            } else {
-                self.style.border_width
-            },
-            if self.focus_visible {
-                self.style.colors.focused_border
-            } else {
-                self.style.colors.border
-            },
-        );
-
-        let thumb_diameter = (layout.track_rect.height() - self.style.thumb_inset * 2.0).max(1.0);
-        let thumb_min_left = layout.track_rect.left + self.style.thumb_inset;
-        let thumb_max_left = layout.track_rect.right - self.style.thumb_inset - thumb_diameter;
-        let thumb_left = thumb_min_left + (thumb_max_left - thumb_min_left) * progress;
-
-        let thumb_rect = Rect::from_xywh(
-            thumb_left,
-            layout.track_rect.top + self.style.thumb_inset,
-            thumb_diameter,
-            thumb_diameter,
-        );
-
-        let mut thumb = Paint::default();
-        thumb.set_anti_alias(true);
-        thumb.set_color(self.style.colors.thumb);
-        canvas.draw_oval(thumb_rect, &thumb);
+        if self.native.is_mounted() {
+            self.draw_native_focus_outline(canvas, layout.track_rect);
+        } else {
+            self.draw_track(canvas, layout.track_rect, now);
+        }
 
         if !self.label.is_empty() {
             let paragraph = build_paragraph(
@@ -588,6 +619,80 @@ where
         } else {
             CursorIcon::Default
         }
+    }
+}
+
+impl<Message> Toggle<Message> {
+    fn draw_native_focus_outline(&self, canvas: &Canvas, track: Rect) {
+        if !self.focus_visible {
+            return;
+        }
+
+        let width = self.style.focused_border_width;
+        let outline = track.with_outset((
+            NATIVE_FOCUS_OUTLINE_GAP + width,
+            NATIVE_FOCUS_OUTLINE_GAP + width,
+        ));
+        draw_control_outline(
+            canvas,
+            outline,
+            outline.height() * 0.5,
+            width,
+            self.style.colors.focused_border,
+        );
+    }
+
+    fn draw_track(&self, canvas: &Canvas, track: Rect, now: Instant) {
+        let progress = self.visual_progress_at(now);
+
+        let fill_color = lerp_color(
+            if self.hovered {
+                self.style.colors.track_hover
+            } else {
+                self.style.colors.track_off
+            },
+            self.style.colors.track_on,
+            progress,
+        );
+
+        let mut fill = Paint::default();
+        fill.set_anti_alias(true);
+        fill.set_color(fill_color);
+
+        canvas.draw_round_rect(track, track.height() * 0.5, track.height() * 0.5, &fill);
+
+        draw_control_outline(
+            canvas,
+            track,
+            track.height() * 0.5,
+            if self.focus_visible {
+                self.style.focused_border_width
+            } else {
+                self.style.border_width
+            },
+            if self.focus_visible {
+                self.style.colors.focused_border
+            } else {
+                self.style.colors.border
+            },
+        );
+
+        let thumb_diameter = (track.height() - self.style.thumb_inset * 2.0).max(1.0);
+        let thumb_min_left = track.left + self.style.thumb_inset;
+        let thumb_max_left = track.right - self.style.thumb_inset - thumb_diameter;
+        let thumb_left = thumb_min_left + (thumb_max_left - thumb_min_left) * progress;
+
+        let thumb_rect = Rect::from_xywh(
+            thumb_left,
+            track.top + self.style.thumb_inset,
+            thumb_diameter,
+            thumb_diameter,
+        );
+
+        let mut thumb = Paint::default();
+        thumb.set_anti_alias(true);
+        thumb.set_color(self.style.colors.thumb);
+        canvas.draw_oval(thumb_rect, &thumb);
     }
 }
 

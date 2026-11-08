@@ -193,7 +193,9 @@ impl<T: TextInputChrome> TextInput<T> {
 
                 Update::redraw_if(self.finish_field_edit(changed))
             }
-            Event::Frame { .. } => Update::none(),
+            Event::Frame { .. }
+            | Event::PresentNativeSwitches(_)
+            | Event::NativeSwitchActivated(_) => Update::none(),
         };
 
         update.needs_redraw |= visibility_redraw;

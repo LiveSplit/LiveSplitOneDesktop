@@ -230,6 +230,8 @@ impl State {
             Event::Focused(true)
             | Event::WindowFocused(true)
             | Event::SelectionActive(_)
+            | Event::PresentNativeSwitches(_)
+            | Event::NativeSwitchActivated(_)
             | Event::PopupResult(_) => {}
         }
 

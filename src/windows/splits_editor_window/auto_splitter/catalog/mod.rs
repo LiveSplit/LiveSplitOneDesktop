@@ -740,7 +740,7 @@ mod tests {
         config::SharedConfig,
         localization::{Label, LiveLanguage},
         windows::{
-            WindowContent,
+            WindowContent, WindowWidget,
             splits_editor_window::{
                 SplitsEditorWindow, SplitsEditorWindowUiInputs, action::SplitsEditorTab,
                 util::sync_text_input,
@@ -757,10 +757,10 @@ mod tests {
     };
 
     use livesplit_gui::{
-        FontContext, PopupCommandQueue,
+        FontContext, NativeSwitch, PopupCommandQueue,
         skia_safe::{EncodedImageFormat, FontMgr, surfaces},
         theme::{Appearance, AppearanceHandle, LiveAppearance},
-        widgets::Widget,
+        widgets::{Event, Widget},
     };
 
     use std::{
@@ -768,6 +768,24 @@ mod tests {
         path::{Path, PathBuf},
         sync::Arc,
     };
+
+    #[test]
+    fn a_native_switch_click_reaches_the_catalog_as_input() {
+        // The source toggle has no message: the window applies its handle when
+        // it synchronizes controls after input. A native switch click changes
+        // the handle when the runner delivers it as `NativeSwitchActivated`, so
+        // that event must synchronize like a pointer click.
+        let mut window = window();
+        assert!(!window.auto_splitter.catalog.was_local);
+
+        window.auto_splitter.catalog.local_override.set(true);
+        let _ = WindowWidget::handle_event(
+            &mut window,
+            Event::NativeSwitchActivated(NativeSwitch::unowned()),
+        );
+
+        assert!(window.auto_splitter.catalog.was_local);
+    }
 
     #[test]
     fn catalog_failure_and_warning_content_stays_localized_without_diagnostic_codes() {

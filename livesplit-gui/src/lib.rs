@@ -34,6 +34,8 @@ mod render_primitives;
 mod rendering;
 mod scroll;
 mod style_model;
+mod switch;
+pub use switch::{NativeSwitch, NativeSwitches};
 pub mod text_input;
 pub use text_input::editing::Context as EditingContext;
 mod text_layout;

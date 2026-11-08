@@ -282,13 +282,13 @@ impl<A: Application> Runner<A> {
             |key| self.deepest_modal_blocker(key).is_none(),
         );
 
-        // Native scroll hosts see wheel events before winit does, so they
-        // apply the same policy: a blocked window passes them on to the modal
+        // Native scroll and switch hosts see input before winit does, so they
+        // apply the same policy: a blocked window passes it on to the modal
         // guard in `handle_window_event`, which refocuses the dialog.
         for (&key, window) in self.windows.iter() {
-            window
-                .scroll_host
-                .set_input_blocked(self.deepest_modal_blocker(key).is_some());
+            let blocked = self.deepest_modal_blocker(key).is_some();
+            window.scroll_host.set_input_blocked(blocked);
+            window.switch_host.set_input_blocked(blocked);
         }
     }
 

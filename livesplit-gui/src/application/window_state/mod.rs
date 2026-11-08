@@ -15,9 +15,10 @@ use crate::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
         input::{KeyInterpretation, PointerButtons},
         preferences::{Monitor as PreferencesMonitor, WindowObserver},
-        scroll,
+        scroll, switch,
     },
     rendering::{Presenter, RenderContext},
+    switch::Frame as NativeSwitchFrame,
 };
 use skia_safe::{Canvas, Color, Point};
 use std::{cell::Cell, rc::Rc, time::Instant};
@@ -61,6 +62,11 @@ pub(crate) struct WindowState {
     // the runner's shared wheel input, whose monitor outlives any one window.
     // The regions themselves belong to widgets.
     pub(crate) scroll_host: scroll::Host,
+    // Native switches over this window's toggles. Their views are subviews of
+    // the window's own view, so the host drops before the window does.
+    pub(crate) switch_host: switch::Host,
+    // Scratch buffer the widget tree fills after each successful paint.
+    pub(crate) native_switch_frame: NativeSwitchFrame,
     pub(crate) window: Rc<dyn Window>,
     pub(crate) presenter: Presenter,
     pub(crate) redraw_pending: Cell<bool>,
@@ -110,6 +116,8 @@ impl WindowState {
             modal: options.modal,
             scale_factor: window.scale_factor(),
             scroll_host: scroll::Host::new(scroll_input, &window),
+            switch_host: switch::Host::new(&window),
+            native_switch_frame: NativeSwitchFrame::default(),
             window,
             presenter,
             redraw_pending: Cell::new(false),
@@ -174,6 +182,25 @@ impl WindowState {
         }
 
         Ok(())
+    }
+
+    /// Apply the toggle tracks the widget tree published after the frame that
+    /// just painted. Reusing the scratch buffer keeps steady frames free of
+    /// allocation once its capacity covers the window's toggles.
+    pub(crate) fn present_native_switches(&mut self) {
+        let projections = self.native_switch_frame.projections();
+        let result = self.switch_host.present(projections);
+        projections.clear();
+
+        match result {
+            // A newly mounted switch replaces the toggle's Skia track, which
+            // the toggle only stops painting on its next frame.
+            Ok(true) => self.request_redraw(),
+            Ok(false) => {}
+            Err(error) => crate::diagnostics::report(format_args!(
+                "Could not present AppKit switches: {error}"
+            )),
+        }
     }
 
     pub(crate) fn request_redraw(&self) {

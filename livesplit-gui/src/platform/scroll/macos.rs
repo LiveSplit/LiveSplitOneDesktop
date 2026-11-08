@@ -13,7 +13,7 @@
 use crate::{
     GuiResult,
     platform::{
-        macos::view::flipped_document,
+        macos::view::{flipped_document, frame_in},
         scroll::routing::{Phase, Route, Router, Sample},
     },
 };
@@ -405,16 +405,7 @@ impl Region {
             return;
         }
 
-        let bounds = surface.root.bounds();
-        let y = if surface.root.isFlipped() {
-            bounds.origin.y + f64::from(viewport.top)
-        } else {
-            bounds.max().y - f64::from(viewport.bottom)
-        };
-        let frame = NSRect::new(
-            NSPoint::new(bounds.origin.x + f64::from(viewport.left), y),
-            NSSize::new(f64::from(viewport.width()), f64::from(viewport.height())),
-        );
+        let frame = frame_in(&surface.root, viewport);
         surface.scroll.setFrame(frame);
         surface.document.setFrameSize(NSSize::new(
             f64::from(extent.0).max(frame.size.width),

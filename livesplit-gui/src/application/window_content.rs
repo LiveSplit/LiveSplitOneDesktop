@@ -7,6 +7,7 @@
 
 use crate::{
     AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    NativeSwitches,
     widgets::{Event, RenderState, Update},
 };
 use accesskit::ActionRequest;
@@ -63,6 +64,13 @@ pub trait WindowPresentation {
 
     /// Refresh cached chrome after the caller publishes its new appearance input.
     fn theme_changed(&mut self) {}
+
+    /// Let the widget tree publish its painted toggles after a successful
+    /// frame, on backends with native switches. Content forwards
+    /// `switches.event()` to its root widget and ignores the update, without
+    /// synchronizing application state. The default publishes nothing, so
+    /// toggles keep painting their own track.
+    fn present_native_switches(&mut self, _switches: NativeSwitches<'_>) {}
 }
 
 /// Local results stay typed until the application's command boundary.
@@ -121,6 +129,10 @@ impl<T: WindowPresentation + ?Sized> WindowPresentation for &mut T {
 
     fn ime_allowed(&self) -> bool {
         (**self).ime_allowed()
+    }
+
+    fn present_native_switches(&mut self, switches: NativeSwitches<'_>) {
+        (**self).present_native_switches(switches);
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {

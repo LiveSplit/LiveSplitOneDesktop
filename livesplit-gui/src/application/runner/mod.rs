@@ -109,6 +109,11 @@ impl<A: Application> Runner<A> {
     }
 
     fn refresh_preferences(&mut self, force: bool) {
+        // A preference change can rebuild the widget tree, dropping toggles
+        // and any native switch click they have not applied yet. Those clicks
+        // happened first, so they are delivered before every refresh.
+        self.deliver_native_switch_activations();
+
         let Some(update) = self.preferences.refresh(force) else {
             return;
         };
@@ -229,6 +234,9 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             return;
         };
 
+        // Native switch clicks happened before this event, so they apply first.
+        self.deliver_native_switch_activations();
+
         let window_id = if let WindowEvent::KeyboardInput { event, .. } = &event {
             self.return_popup_key_to_owner(window_id, event)
                 .unwrap_or(window_id)
@@ -315,6 +323,8 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        // Delivers pending native switch clicks first, so neither a
+        // preference rebuild nor the accessibility actions below overtake them.
         self.refresh_preferences(false);
 
         for pending in self.accessibility_events.drain() {

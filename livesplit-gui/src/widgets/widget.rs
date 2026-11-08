@@ -72,6 +72,19 @@ pub enum Event<'a> {
         phase: TouchPhase,
     },
     KeyboardInput(&'a KeyEvent),
+    /// Collect painted toggle tracks for the window's native switch host.
+    /// Sent after a frame painted successfully, on backends with native
+    /// switches, through [`crate::WindowPresentation::present_native_switches`]
+    /// rather than ordinary input dispatch; widgets other than toggles ignore
+    /// it.
+    #[doc(hidden)]
+    PresentNativeSwitches(&'a crate::switch::Frame),
+    /// The user changed the native switch drawn over one toggle. That toggle
+    /// applies the chosen value as its own state change, with its message;
+    /// every other widget ignores it. This is input: applications synchronize
+    /// control-bound state after it exactly as after a pointer click. Each
+    /// event carries one click, so every change is synchronized on its own.
+    NativeSwitchActivated(crate::NativeSwitch),
     /// An interpreted editing intention, delivered only along the focused path.
     /// Its originating key must not also be dispatched as raw keyboard input.
     Edit {

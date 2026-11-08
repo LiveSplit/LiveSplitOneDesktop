@@ -37,7 +37,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, WindowDefinition,
+    GuiResult, NativeSwitches, WindowDefinition,
     accesskit::ActionRequest,
     command_modifier_active, diagnostics,
     skia_safe::{Canvas, Rect},
@@ -676,6 +676,12 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
             .map(|()| None)
     }
 
+    fn present_native_switches(&mut self, switches: NativeSwitches<'_>) {
+        // Presentation only collects painted toggle tracks; toggles return no
+        // update for it, and no settings synchronization may run per paint.
+        let _ = self.shell.root.handle_event(switches.event());
+    }
+
     fn ime_allowed(&self) -> bool {
         self.shell.root.ime_allowed()
     }
@@ -782,6 +788,7 @@ impl WindowWidget for SplitsEditorWindow {
                 | Event::Ime(_)
                 | Event::Focused(_)
                 | Event::WindowFocused(_)
+                | Event::NativeSwitchActivated(_)
         );
 
         if matches!(

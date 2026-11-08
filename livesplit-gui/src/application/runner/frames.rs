@@ -9,7 +9,7 @@ use crate::{
         Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
     },
     popup_runtime::PopupPaintInputs,
-    scroll,
+    scroll, switch,
     widgets::{Event, RenderState},
 };
 use std::time::Instant;
@@ -55,6 +55,10 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn render_window(&mut self, key: WindowKey) -> GuiResult<()> {
+        // A native switch click may be what requested this redraw. Its toggle
+        // must apply it before the frame paints the old value.
+        self.deliver_native_switch_activations();
+
         let Some(window) = self.windows.get_mut(&key) else {
             return Ok(());
         };
@@ -117,11 +121,65 @@ impl<A: Application> Runner<A> {
             return Ok(());
         }
 
+        if crate::platform::switch::SUPPORTED
+            && let Some(window) = self.windows.get_mut(&key)
+        {
+            // Publish only after the corresponding Skia frame succeeded, so a
+            // native switch and its retained label never disagree on layout.
+            // The pass walks the tree once per painted frame; idle windows
+            // paint no frames and so pay nothing.
+            content_dispatch::present_native_switches(
+                &mut self.app,
+                key,
+                &window.native_switch_frame,
+            );
+            window.present_native_switches();
+        }
+
         self.sync_ime_allowed_for(key);
         self.sync_ime_cursor_area_for(key);
         self.sync_cursor_icon_for(key);
         self.sync_accessibility_for(key);
         Ok(())
+    }
+
+    /// Deliver every native switch click recorded since the last delivery,
+    /// as input through ordinary content dispatch, so applications synchronize
+    /// control-bound state as after a pointer click.
+    ///
+    /// AppKit tracks a click on a switch in its own loop, outside winit, and
+    /// the switch only records the value and requests a redraw. Winit runs
+    /// requested redraws late, after queued input, so waiting for the redraw
+    /// would let a later tab change or OK act on the toggle's old value. The
+    /// runner therefore drains clicks before handling any window event or
+    /// accessibility action, and again before painting. Without pending
+    /// clicks this is one scan of each window's mounted switches.
+    pub(crate) fn deliver_native_switch_activations(&mut self) {
+        if !crate::platform::switch::SUPPORTED
+            || !self
+                .windows
+                .values()
+                .any(|window| window.switch_host.next_pending_activation().is_some())
+        {
+            return;
+        }
+
+        // Only after a click: dispatch may change the window set.
+        let keys = self.windows.keys().copied().collect::<Vec<_>>();
+        for key in keys {
+            let windows = &self.windows;
+            let app = &mut self.app;
+            switch::deliver_activations(
+                || {
+                    windows
+                        .get(&key)
+                        .and_then(|window| window.switch_host.next_pending_activation())
+                },
+                |event| {
+                    content_dispatch::dispatch_window_event(app, key, event);
+                },
+            );
+        }
     }
 
     fn request_window_inner_size(

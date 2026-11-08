@@ -20,6 +20,7 @@ pub(crate) mod preferences;
 pub(crate) mod scroll;
 #[cfg(not(target_os = "windows"))]
 pub(crate) mod softbuffer;
+pub(crate) mod switch;
 mod win32;
 pub(crate) mod window;
 mod window_alpha;

@@ -5,7 +5,7 @@
 //! no global appearance and create no native windows or entrance animations.
 
 use crate::{
-    AccessibilityBuilder,
+    AccessibilityBuilder, NativeSwitch,
     theme::{Appearance, Motion},
     widgets::toggle::*,
 };
@@ -305,4 +305,147 @@ fn fluent_style_replacement_preserves_existing_focus_gesture_and_animation_state
         widget.style.colors.track_off,
         Appearance::Light.toggle_style().colors.track_off
     );
+}
+
+#[test]
+fn native_switch_clicks_apply_as_input_with_one_message() {
+    let handle = ToggleHandle::new(false);
+    let mut widget = Toggle::new_with_style("", handle.clone(), custom_style(Appearance::Dark))
+        .with_message(MESSAGE);
+    let own = NativeSwitch::for_slot(&widget.native);
+
+    // AppKit only records the chosen value. Nothing applies it until the
+    // runner delivers the click as input, and it needs no frame of its own.
+    widget.native.set_mounted(true);
+    widget.native.activate(true);
+    assert!(!widget.frame_request().needs_frame());
+    assert!(!handle.get());
+
+    // Another toggle's click leaves this one's pending click alone.
+    let update = widget.handle_event(Event::NativeSwitchActivated(NativeSwitch::unowned()));
+    assert_eq!(update.message, None);
+    assert!(widget.native.has_activation());
+
+    let update = widget.handle_event(Event::NativeSwitchActivated(own));
+    assert!(handle.get());
+    assert_eq!(update.message, Some(MESSAGE));
+    assert!(update.needs_redraw);
+    assert_eq!(widget.visual_progress, 1.0);
+    assert!(widget.animation.is_none());
+    assert!(!widget.native.has_activation());
+
+    // Another delivery without a new click changes nothing.
+    let update = widget.handle_event(Event::NativeSwitchActivated(own));
+    assert_eq!(update.message, None);
+    assert!(!update.needs_redraw);
+
+    // A native value that already matches the handle sends no message.
+    widget.native.activate(true);
+    let update = widget.handle_event(Event::NativeSwitchActivated(own));
+    assert_eq!(update.message, None);
+    assert!(!widget.native.has_activation());
+}
+
+#[test]
+fn two_pending_native_clicks_reach_only_their_own_toggles() {
+    let first_handle = ToggleHandle::new(false);
+    let second_handle = ToggleHandle::new(false);
+    let mut first =
+        Toggle::new_with_style("", first_handle.clone(), custom_style(Appearance::Dark))
+            .with_message(MESSAGE);
+    let mut second =
+        Toggle::new_with_style("", second_handle.clone(), custom_style(Appearance::Dark))
+            .with_message(MESSAGE);
+    first.native.activate(true);
+    second.native.activate(true);
+
+    // The first click's event changes only the first toggle, so the
+    // application synchronizes that change before the second is applied.
+    let event = Event::NativeSwitchActivated(NativeSwitch::for_slot(&first.native));
+    assert_eq!(first.handle_event(event.clone()).message, Some(MESSAGE));
+    assert_eq!(second.handle_event(event).message, None);
+    assert!(first_handle.get());
+    assert!(!second_handle.get());
+    assert!(second.native.has_activation());
+
+    let event = Event::NativeSwitchActivated(NativeSwitch::for_slot(&second.native));
+    assert_eq!(first.handle_event(event.clone()).message, None);
+    assert_eq!(second.handle_event(event).message, Some(MESSAGE));
+    assert!(second_handle.get());
+}
+
+#[test]
+fn only_painted_toggles_publish_their_track_within_the_visible_clip() {
+    let fonts = FontContext::new(FontMgr::new());
+    let handle = ToggleHandle::new(true);
+    let mut widget: Toggle<u8> =
+        Toggle::new_with_style("module.label", handle, custom_style(Appearance::Light));
+    let measure = widget
+        .measure(&fonts, WIDTH as f32 - INSET * 2.0)
+        .expect("the switch measures");
+    let bounds = Rect::from_xywh(INSET, INSET, measure.width, measure.height);
+    widget.layout(&fonts, bounds).expect("the switch lays out");
+    let clip = Rect::from_xywh(0.0, INSET + 4.0, WIDTH as f32, HEIGHT as f32);
+    widget.set_viewport(clip);
+
+    let mut frame = SwitchFrame::default();
+    widget.handle_event(Event::PresentNativeSwitches(&frame));
+    assert!(
+        frame.projections().is_empty(),
+        "an unpainted toggle has no visible track to cover"
+    );
+
+    paint(&mut widget, &fonts);
+    widget.handle_event(Event::PresentNativeSwitches(&frame));
+    let published = frame.projections();
+    assert_eq!(published.len(), 1);
+    let geometry = published[0].geometry;
+    assert_eq!(geometry.track, widget.layout.expect("laid out").track_rect);
+    assert_eq!(geometry.viewport, clip);
+    assert!(geometry.on);
+    assert!(Rc::ptr_eq(&published[0].slot, &widget.native));
+    published.clear();
+
+    // Publication consumes the paint, so a later frame without one is empty.
+    widget.handle_event(Event::PresentNativeSwitches(&frame));
+    assert!(frame.projections().is_empty());
+}
+
+#[test]
+fn a_mounted_native_switch_replaces_the_painted_track_but_not_the_label() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut widget: Toggle<u8> = Toggle::new_with_style(
+        "module.label",
+        ToggleHandle::new(true),
+        custom_style(Appearance::Dark),
+    );
+    let measure = widget
+        .measure(&fonts, WIDTH as f32 - INSET * 2.0)
+        .expect("the switch measures");
+    widget
+        .layout(
+            &fonts,
+            Rect::from_xywh(INSET, INSET, measure.width, measure.height),
+        )
+        .expect("the switch lays out");
+    let track = widget.layout.expect("laid out").track_rect;
+    let painted_track = |pixels: &[u8]| {
+        let (x, y) = (track.center_x() as usize, track.center_y() as usize);
+        pixels[y * ROW_BYTES + x * 4 + 3] != 0
+    };
+
+    let retained = paint(&mut widget, &fonts);
+    assert!(painted_track(&retained));
+
+    widget.native.set_mounted(true);
+    let native = paint(&mut widget, &fonts);
+    assert!(!painted_track(&native), "AppKit draws the track itself");
+    let label = widget.layout.expect("laid out").label_rect;
+    let label_ink = |pixels: &[u8]| {
+        (label.top as usize..label.bottom as usize)
+            .flat_map(|y| (label.left as usize..label.right as usize).map(move |x| (x, y)))
+            .filter(|&(x, y)| pixels[y * ROW_BYTES + x * 4 + 3] != 0)
+            .count()
+    };
+    assert_eq!(label_ink(&native), label_ink(&retained));
 }

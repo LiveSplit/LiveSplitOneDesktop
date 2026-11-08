@@ -9,7 +9,8 @@ use objc2::{
     runtime::NSObjectProtocol,
 };
 use objc2_app_kit::NSView;
-use objc2_foundation::NSRect;
+use objc2_foundation::{NSPoint, NSRect, NSSize};
+use skia_safe::Rect;
 
 define_class!(
     #[unsafe(super(NSView))]
@@ -37,4 +38,20 @@ pub(crate) fn flipped_document(mtm: MainThreadMarker) -> Retained<NSView> {
         msg_send![super(ScrollDocument::alloc(mtm).set_ivars(())), initWithFrame: NSRect::ZERO]
     };
     document.into_super()
+}
+
+/// Place a logical rectangle from winit's top-left window space in `root`'s
+/// own coordinates. Winit's view may or may not be flipped, so the vertical
+/// origin is derived from the view rather than assumed.
+pub(crate) fn frame_in(root: &NSView, rect: Rect) -> NSRect {
+    let bounds = root.bounds();
+    let top = if root.isFlipped() {
+        bounds.origin.y + f64::from(rect.top)
+    } else {
+        bounds.max().y - f64::from(rect.bottom)
+    };
+    NSRect::new(
+        NSPoint::new(bounds.origin.x + f64::from(rect.left), top),
+        NSSize::new(f64::from(rect.width()), f64::from(rect.height())),
+    )
 }
