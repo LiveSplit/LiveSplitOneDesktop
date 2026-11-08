@@ -253,6 +253,7 @@ impl MenuPopup {
 
                 let text_color = menu_entry_text_color(
                     appearance,
+                    Backdrop::for_appearance(appearance),
                     *enabled,
                     *active || (highlighted && appearance.has_high_contrast()),
                 );

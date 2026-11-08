@@ -277,7 +277,7 @@ impl TextInputContextMenuPopup {
                 labels.for_action(item.action),
                 14.0,
                 theme::FONT_FAMILIES,
-                menu_entry_text_color(appearance, item.enabled, false),
+                menu_entry_text_color(appearance, backdrop, item.enabled, false),
                 (width - 28.0).max(1.0),
             );
 

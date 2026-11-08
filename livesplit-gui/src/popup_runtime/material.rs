@@ -24,7 +24,12 @@
 //! never sits directly on glass whose shade the palette does not control.
 //!
 //! Text, focus outlines and the selected segment keep their full opacity: they
-//! carry state and must stay as legible as on an opaque panel.
+//! carry state and must stay as legible as on an opaque panel. Disabled
+//! foregrounds are the exception: the palettes' disabled colors were chosen
+//! against an opaque panel and sit too close to enabled text on glass (on dark
+//! glass the translucent disabled white shows nearly as bright as a label), so
+//! disabled entries, icons and buttons take a dimmer glass role instead, and
+//! disabled buttons drop their fill to keep only their outline.
 
 use crate::{
     platform::popup::popup_native_backdrop,
@@ -50,6 +55,14 @@ const LIGHT_MATERIAL_EDGE: Color = Color::from_argb(46, 0, 0, 0);
 /// opaque dark panel the palette's hover color was chosen for, so that color
 /// barely differs from the glass. A translucent white lifts the row instead.
 const DARK_MATERIAL_HOVER: Color = Color::from_argb(46, 255, 255, 255);
+
+/// Disabled labels and icons over glass: the theme's label color (white on
+/// dark glass, black on light glass) at roughly the quarter opacity AppKit uses
+/// for disabled control text, so they stand clearly apart from enabled ones.
+/// Dark glass keeps a little more, since thin icon strokes in translucent white
+/// otherwise fade into the brighter parts of the material.
+const DARK_MATERIAL_DISABLED: Color = Color::from_argb(77, 255, 255, 255);
+const LIGHT_MATERIAL_DISABLED: Color = Color::from_argb(66, 0, 0, 0);
 
 /// Rec. 709 luma, in 0-255 sRGB units, below which a panel reads as dark. The
 /// midpoint separates the palettes' dark and light panels with a wide margin.
@@ -124,6 +137,17 @@ impl Backdrop {
         }
     }
 
+    /// The color of disabled labels and icons, `opaque` on an opaque panel.
+    pub(crate) fn disabled_text(self, opaque: Color) -> Color {
+        match self {
+            Self::Opaque => opaque,
+            Self::Glass(theme) => glass_disabled(theme),
+        }
+    }
+
+    /// Button colors over this backdrop. Over glass, fills become translucent,
+    /// a disabled button keeps only its outline (no fill), and its label or
+    /// icon takes the glass disabled color.
     pub(crate) fn buttons(self, colors: ButtonColors) -> ButtonColors {
         let Self::Glass(theme) = self else {
             return colors;
@@ -135,9 +159,10 @@ impl Backdrop {
             hover_fill_bottom: translucent(colors.hover_fill_bottom),
             pressed_fill_top: translucent(colors.pressed_fill_top),
             pressed_fill_bottom: translucent(colors.pressed_fill_bottom),
-            disabled_fill_top: translucent(colors.disabled_fill_top),
-            disabled_fill_bottom: translucent(colors.disabled_fill_bottom),
+            disabled_fill_top: Color::TRANSPARENT,
+            disabled_fill_bottom: Color::TRANSPARENT,
             border: glass_edge(theme),
+            disabled_text: glass_disabled(theme),
             ..colors
         }
     }
@@ -159,6 +184,13 @@ impl Backdrop {
 
 fn translucent(color: Color) -> Color {
     color.with_a((f32::from(color.a()) * MATERIAL_FILL_OPACITY).round() as u8)
+}
+
+fn glass_disabled(theme: Theme) -> Color {
+    match theme {
+        Theme::Dark => DARK_MATERIAL_DISABLED,
+        Theme::Light => LIGHT_MATERIAL_DISABLED,
+    }
 }
 
 fn glass_edge(theme: Theme) -> Color {
@@ -215,6 +247,34 @@ mod tests {
     }
 
     #[test]
+    fn disabled_controls_over_glass_are_dim_and_unfilled() {
+        for (appearance, theme) in [
+            (Appearance::Dark, Theme::Dark),
+            (Appearance::Light, Theme::Light),
+        ] {
+            let backdrop = Backdrop::Glass(theme);
+            let disabled = backdrop.disabled_text(appearance.disabled_text_color());
+            // White on dark glass and black on light glass, well below the
+            // opacity of an enabled label.
+            let channel = if theme == Theme::Dark { 255 } else { 0 };
+            assert_eq!(
+                (disabled.r(), disabled.g(), disabled.b()),
+                (channel, channel, channel)
+            );
+            assert!(disabled.a() < 128);
+
+            let button = appearance.button_style().colors;
+            let colors = backdrop.buttons(button);
+            assert_eq!(colors.disabled_text, disabled);
+            assert_eq!(colors.disabled_fill_top, Color::TRANSPARENT);
+            assert_eq!(colors.disabled_fill_bottom, Color::TRANSPARENT);
+            // The outline stays, and enabled labels keep their full color.
+            assert_eq!(colors.border, backdrop.edge(button.border));
+            assert_eq!(colors.text, button.text);
+        }
+    }
+
+    #[test]
     fn an_opaque_backdrop_keeps_every_color() {
         let opaque = Color::from_argb(255, 10, 20, 30);
         let backdrop = Backdrop::Opaque;
@@ -224,6 +284,12 @@ mod tests {
         assert_eq!(backdrop.hover_row(opaque), opaque);
         let button = Appearance::Dark.button_style().colors;
         assert_eq!(backdrop.buttons(button).fill_top, button.fill_top);
+        assert_eq!(backdrop.buttons(button).disabled_text, button.disabled_text);
+        assert_eq!(
+            backdrop.buttons(button).disabled_fill_top,
+            button.disabled_fill_top
+        );
+        assert_eq!(backdrop.disabled_text(opaque), opaque);
     }
 
     #[test]

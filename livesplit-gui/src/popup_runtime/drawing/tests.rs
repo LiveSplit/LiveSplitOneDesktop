@@ -7,7 +7,10 @@
 
 use crate::{
     platform::popup::popup_native_backdrop,
-    popup_runtime::{drawing::*, material::Backdrop},
+    popup_runtime::{
+        drawing::*,
+        material::{self, Backdrop},
+    },
     theme::{Contrast, ContrastColors},
 };
 use skia_safe::{Pixmap, Surface, surfaces};
@@ -191,17 +194,28 @@ fn disabled_menu_entries_use_the_disabled_role_in_every_contrast() {
             let appearance = base.with_contrast(contrast);
             for emphasized in [false, true] {
                 assert_eq!(
-                    menu_entry_text_color(appearance, false, emphasized),
+                    menu_entry_text_color(appearance, Backdrop::Opaque, false, emphasized),
                     appearance.disabled_text_color()
                 );
             }
             assert_eq!(
-                menu_entry_text_color(appearance, true, false),
+                menu_entry_text_color(appearance, Backdrop::Opaque, true, false),
                 appearance.text_color()
             );
             assert_eq!(
-                menu_entry_text_color(appearance, true, true),
+                menu_entry_text_color(appearance, Backdrop::Opaque, true, true),
                 appearance.selected_text_color()
+            );
+
+            // Over glass only disabled entries change, to the material's role.
+            let glass = Backdrop::Glass(material::theme_of(appearance.panel_fill_color()));
+            assert_eq!(
+                menu_entry_text_color(appearance, glass, false, false),
+                glass.disabled_text(appearance.disabled_text_color())
+            );
+            assert_eq!(
+                menu_entry_text_color(appearance, glass, true, false),
+                appearance.text_color()
             );
         }
     }

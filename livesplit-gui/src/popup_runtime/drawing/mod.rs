@@ -62,14 +62,16 @@ pub(crate) const MENU_PANEL_RADIUS: f32 = 14.0;
 /// The label color of a menu entry. An emphasized entry (the active one, or
 /// the highlighted one in high contrast) sits on the selection color. A
 /// disabled entry uses the disabled role rather than muted secondary text,
-/// which in light mode is nearly as dark as an enabled label.
+/// which in light mode is nearly as dark as an enabled label; over glass that
+/// role is the material's dimmer one (see `Backdrop::disabled_text`).
 pub(crate) fn menu_entry_text_color(
     appearance: Appearance,
+    backdrop: Backdrop,
     enabled: bool,
     emphasized: bool,
 ) -> Color {
     if !enabled {
-        appearance.disabled_text_color()
+        backdrop.disabled_text(appearance.disabled_text_color())
     } else if emphasized {
         appearance.selected_text_color()
     } else {
