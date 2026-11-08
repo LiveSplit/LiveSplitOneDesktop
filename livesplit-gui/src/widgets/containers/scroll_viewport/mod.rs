@@ -47,7 +47,11 @@ struct ScrollViewportLayout {
     content_rect: Rect,
     total_content_height: f32,
     scrollbar_track_rect: Option<Rect>,
+    // The resting thumb, for hit testing, dragging and track clicks.
     scrollbar_thumb_rect: Option<Rect>,
+    // The thumb as painted, compressed while AppKit rubber-bands the content
+    // (see `ThumbAxis::painted`); otherwise the resting thumb.
+    scrollbar_painted_thumb_rect: Option<Rect>,
     scrollbar_hit_clip: Option<Rect>,
 }
 
@@ -256,13 +260,14 @@ impl<Message> ScrollViewport<Message> {
             )
         });
         let offset = self.scroll.scroll_offset();
-        let scrollbar_thumb_rect = scrollbar_track_rect.map(|track_rect| {
+        let thumbs = scrollbar_track_rect.map(|track_rect| {
             let axis = ThumbAxis {
                 track_start: track_rect.top,
                 track_length: track_rect.height(),
                 visible: content_rect.height(),
                 content: child_height,
                 min_thumb: self.style.scrollbar_min_thumb_height,
+                thickness: track_rect.width(),
             };
             let thumb_rect = |thumb: ThumbSpan| {
                 Rect::from_xywh(
@@ -272,7 +277,10 @@ impl<Message> ScrollViewport<Message> {
                     thumb.length,
                 )
             };
-            thumb_rect(axis.thumb(offset))
+            (
+                thumb_rect(axis.thumb(offset)),
+                thumb_rect(axis.painted(offset)),
+            )
         });
 
         ScrollViewportLayout {
@@ -280,7 +288,8 @@ impl<Message> ScrollViewport<Message> {
             content_rect,
             total_content_height: child_height,
             scrollbar_track_rect,
-            scrollbar_thumb_rect,
+            scrollbar_thumb_rect: thumbs.map(|(resting, _)| resting),
+            scrollbar_painted_thumb_rect: thumbs.map(|(_, painted)| painted),
             scrollbar_hit_clip: match self.sizing {
                 ViewportSizing::Fill => None,
                 ViewportSizing::ExternalScrollbar { gap, .. } => Some(Rect::from_xywh(
@@ -693,7 +702,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     &track,
                 );
 
-                if let Some(thumb_rect) = layout.scrollbar_thumb_rect {
+                if let Some(thumb_rect) = layout.scrollbar_painted_thumb_rect {
                     let mut thumb = Paint::default();
                     thumb.set_anti_alias(true);
                     thumb.set_color(self.style.scrollbar_thumb);

@@ -14,7 +14,11 @@ use skia_safe::{Canvas, Paint, Point, Rect};
 #[derive(Clone, Copy)]
 struct ScrollbarLayout {
     track_rect: Rect,
+    // The resting thumb, for hit testing, dragging and track clicks.
     thumb_rect: Rect,
+    // The thumb as painted, compressed while AppKit rubber-bands the content
+    // (see `ThumbAxis::painted`); otherwise the resting thumb.
+    painted_thumb_rect: Rect,
 }
 
 #[derive(Clone)]
@@ -192,7 +196,7 @@ pub fn draw_panel(canvas: &Canvas, style: &PanelStyle, layout: &ScrollablePanelL
         thumb.set_color(style.scrollbar_thumb);
 
         canvas.draw_round_rect(
-            scrollbar.thumb_rect,
+            scrollbar.painted_thumb_rect,
             style.scrollbar_radius,
             style.scrollbar_radius,
             &thumb,
@@ -226,6 +230,7 @@ fn compute_scrollbar_layout(
         visible: viewport_height,
         content: total_content_height,
         min_thumb: style.scrollbar_min_thumb_height,
+        thickness: track_rect.width(),
     };
     let thumb_rect = |thumb: ThumbSpan| {
         Rect::from_xywh(
@@ -239,5 +244,6 @@ fn compute_scrollbar_layout(
     Some(ScrollbarLayout {
         track_rect,
         thumb_rect: thumb_rect(axis.thumb(scroll_y)),
+        painted_thumb_rect: thumb_rect(axis.painted(scroll_y)),
     })
 }

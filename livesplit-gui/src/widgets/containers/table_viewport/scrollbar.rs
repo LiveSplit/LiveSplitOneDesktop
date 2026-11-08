@@ -70,6 +70,7 @@ impl<Message, P> TableViewport<Message, P> {
             visible: self.content_rect.width(),
             content: self.child_width,
             min_thumb: self.style.scrollbar_min_thumb_height,
+            thickness: track_rect.height(),
         };
         Some((track_rect, axis))
     }
@@ -83,11 +84,22 @@ impl<Message, P> TableViewport<Message, P> {
         )
     }
 
+    /// The resting horizontal thumb, for hit testing, dragging and track clicks.
     pub(crate) fn horizontal_scrollbar_thumb_rect(&self) -> Option<Rect> {
         let (track_rect, axis) = self.horizontal_thumb_axis()?;
         Some(Self::horizontal_thumb_rect(
             track_rect,
             axis.thumb(self.scroll_offset_x),
+        ))
+    }
+
+    /// The horizontal thumb as painted, compressed while AppKit rubber-bands
+    /// the body (see `ThumbAxis::painted`).
+    pub(crate) fn horizontal_scrollbar_painted_thumb_rect(&self) -> Option<Rect> {
+        let (track_rect, axis) = self.horizontal_thumb_axis()?;
+        Some(Self::horizontal_thumb_rect(
+            track_rect,
+            axis.painted(self.scroll_offset_x),
         ))
     }
 
@@ -112,6 +124,7 @@ impl<Message, P> TableViewport<Message, P> {
             visible: self.content_rect.height(),
             content: self.child_height,
             min_thumb: self.style.scrollbar_min_thumb_height,
+            thickness: track_rect.width(),
         };
         Some((track_rect, axis))
     }
@@ -125,11 +138,22 @@ impl<Message, P> TableViewport<Message, P> {
         )
     }
 
+    /// The resting vertical thumb, for hit testing, dragging and track clicks.
     pub(crate) fn vertical_scrollbar_thumb_rect(&self) -> Option<Rect> {
         let (track_rect, axis) = self.vertical_thumb_axis()?;
         Some(Self::vertical_thumb_rect(
             track_rect,
             axis.thumb(self.scroll_offset_y),
+        ))
+    }
+
+    /// The vertical thumb as painted, compressed while AppKit rubber-bands the
+    /// body (see `ThumbAxis::painted`).
+    pub(crate) fn vertical_scrollbar_painted_thumb_rect(&self) -> Option<Rect> {
+        let (track_rect, axis) = self.vertical_thumb_axis()?;
+        Some(Self::vertical_thumb_rect(
+            track_rect,
+            axis.painted(self.scroll_offset_y),
         ))
     }
 

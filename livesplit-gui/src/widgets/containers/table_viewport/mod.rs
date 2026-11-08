@@ -633,7 +633,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 &track,
             );
 
-            if let Some(thumb_rect) = self.horizontal_scrollbar_thumb_rect() {
+            if let Some(thumb_rect) = self.horizontal_scrollbar_painted_thumb_rect() {
                 let mut thumb = Paint::default();
                 thumb.set_anti_alias(true);
                 thumb.set_color(self.style.scrollbar_thumb);
@@ -659,7 +659,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 &track,
             );
 
-            if let Some(thumb_rect) = self.vertical_scrollbar_thumb_rect() {
+            if let Some(thumb_rect) = self.vertical_scrollbar_painted_thumb_rect() {
                 let mut thumb = Paint::default();
                 thumb.set_anti_alias(true);
                 thumb.set_color(self.style.scrollbar_thumb);
