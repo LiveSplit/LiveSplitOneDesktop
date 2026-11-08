@@ -510,10 +510,20 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
     }
 
     fn set_viewport(&mut self, viewport: Rect) {
-        let visible = self
-            .layout
-            .as_ref()
-            .map_or(viewport, |layout| layout.content_rect());
+        // While AppKit scrolls this panel, the content is painted up to the
+        // panel's edges (its padding scrolls with it), so that is the area
+        // where children's native views (text fields, switches) and the native
+        // region's wheel routing apply. The retained path keeps publishing the
+        // padded content area: children also use their viewport for selection
+        // autoscroll and paging, which must stay as it was there.
+        let native = self.scroll.is_native();
+        let visible = self.layout.as_ref().map_or(viewport, |layout| {
+            if native {
+                layout.panel_rect()
+            } else {
+                layout.content_rect()
+            }
+        });
         let clip = geometry::clipped_rect(visible, viewport);
         self.scroll.set_visible_clip(clip);
         self.child.set_viewport(clip);
@@ -648,10 +658,11 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
             let save_count = canvas.save();
             let panel_rect = layout.panel_rect();
 
-            // As in the scroll panel: elastic overscroll must not show the
-            // content through the focus-ring bleed outside the viewport.
+            // As in the scroll panel: scrolled content stays visible up to the
+            // panel's edges, but elastic overscroll must not show it through
+            // the focus-ring bleed outside the panel.
             let clip_rect = if self.scroll.is_native() {
-                layout.content_rect()
+                panel_rect
             } else {
                 Rect::from_xywh(
                     panel_rect.left - SCROLL_VIEWPORT_CLIP_BLEED,

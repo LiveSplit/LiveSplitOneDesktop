@@ -853,6 +853,44 @@ fn collapsible_sections_forward_visible_clips_and_capture_only_expanded_content(
 }
 
 #[test]
+fn retained_scroll_containers_publish_their_padded_content_area_as_the_child_clip() {
+    use crate::widgets::{ScrollPanel, ScrollViewport};
+
+    // Without a native scroll region (every platform but macOS, and unbound
+    // panels there), children keep the padded content area as their viewport:
+    // they use it for selection autoscroll and paging, not only for clipping.
+    // While AppKit scrolls a panel, the whole panel is published instead; that
+    // needs an AppKit window and is not covered here.
+    let style = Appearance::Dark.panel_style();
+    assert!(style.content_padding.top > 0.0 && style.content_padding.bottom > 0.0);
+    let rect = Rect::from_wh(VIEWPORT, VIEWPORT);
+    let content_top = rect.top + style.viewport_padding + style.content_padding.top;
+    let content_bottom = rect.bottom - style.viewport_padding - style.content_padding.bottom;
+    let fonts = FontContext::new(FontMgr::new());
+
+    let child = Control::new(0);
+    child.state.borrow_mut().height = VIEWPORT * 2.0;
+    let mut viewport = ScrollViewport::new(style.clone(), child.clone());
+    viewport.layout(&fonts, rect).unwrap();
+    viewport.set_viewport(rect);
+    let clip = child.state.borrow().viewport;
+    assert_eq!((clip.top, clip.bottom), (content_top, content_bottom));
+
+    let child = Control::new(1);
+    child.state.borrow_mut().height = VIEWPORT * 2.0;
+    let mut scroll_panel = ScrollPanel::new(style, child.clone());
+    scroll_panel.layout(&fonts, rect).unwrap();
+    scroll_panel.set_viewport(rect);
+    let clip = child.state.borrow().viewport;
+    assert_eq!((clip.top, clip.bottom), (content_top, content_bottom));
+
+    // An enclosing clip still bounds the published one.
+    let outer = Rect::from_xywh(0.0, 0.0, VIEWPORT, VIEWPORT / 2.0);
+    scroll_panel.set_viewport(outer);
+    assert_eq!(child.state.borrow().viewport.bottom, outer.bottom);
+}
+
+#[test]
 fn table_viewports_publish_each_child_clip_and_retain_child_capture() {
     use crate::widgets::{TableViewport, TableViewportColors};
 
