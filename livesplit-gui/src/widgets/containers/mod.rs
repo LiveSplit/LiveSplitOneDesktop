@@ -26,6 +26,7 @@ mod padding;
 mod row;
 mod scroll_panel;
 mod scroll_viewport;
+pub(crate) mod scrollbar;
 mod spacer;
 mod table;
 mod table_layout;

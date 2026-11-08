@@ -5,7 +5,10 @@
 
 pub use crate::style_model::{Insets, PanelStyle};
 
-use crate::widgets::containers::geometry::rect_contains;
+use crate::widgets::containers::{
+    geometry::rect_contains,
+    scrollbar::{ThumbAxis, ThumbSpan},
+};
 use skia_safe::{Canvas, Paint, Point, Rect};
 
 #[derive(Clone, Copy)]
@@ -217,21 +220,24 @@ fn compute_scrollbar_layout(
         track_height,
     );
 
-    let visible_fraction = (viewport_height / total_content_height).clamp(0.0, 1.0);
-    let thumb_height = (track_height * visible_fraction).max(style.scrollbar_min_thumb_height);
-    let thumb_height = thumb_height.min(track_height);
-    let max_scroll = (total_content_height - viewport_height).max(0.0);
-    let thumb_travel = (track_height - thumb_height).max(0.0);
-    let thumb_top = if max_scroll <= f32::EPSILON {
-        track_rect.top
-    } else {
-        track_rect.top + (scroll_y / max_scroll).clamp(0.0, 1.0) * thumb_travel
+    let axis = ThumbAxis {
+        track_start: track_rect.top,
+        track_length: track_height,
+        visible: viewport_height,
+        content: total_content_height,
+        min_thumb: style.scrollbar_min_thumb_height,
     };
-
-    let thumb_rect = Rect::from_xywh(track_rect.left, thumb_top, track_rect.width(), thumb_height);
+    let thumb_rect = |thumb: ThumbSpan| {
+        Rect::from_xywh(
+            track_rect.left,
+            thumb.start,
+            track_rect.width(),
+            thumb.length,
+        )
+    };
 
     Some(ScrollbarLayout {
         track_rect,
-        thumb_rect,
+        thumb_rect: thumb_rect(axis.thumb(scroll_y)),
     })
 }

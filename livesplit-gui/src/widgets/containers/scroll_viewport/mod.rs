@@ -16,6 +16,7 @@ use crate::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
         containers::{
             geometry::{self, rect_contains},
+            scrollbar::{ThumbAxis, ThumbSpan},
             wheel_gesture::WheelGesture,
         },
         form::ScrollLayout,
@@ -254,27 +255,24 @@ impl<Message> ScrollViewport<Message> {
                 (panel_rect.height() - self.style.scrollbar_margin * 2.0).max(1.0),
             )
         });
+        let offset = self.scroll.scroll_offset();
         let scrollbar_thumb_rect = scrollbar_track_rect.map(|track_rect| {
-            // Content without length is entirely visible; otherwise the true share is
-            // visible, even for content shorter than one point.
-            let visible_fraction = if child_height > 0.0 {
-                (content_rect.height() / child_height).clamp(0.0, 1.0)
-            } else {
-                1.0
+            let axis = ThumbAxis {
+                track_start: track_rect.top,
+                track_length: track_rect.height(),
+                visible: content_rect.height(),
+                content: child_height,
+                min_thumb: self.style.scrollbar_min_thumb_height,
             };
-            let thumb_height = (track_rect.height() * visible_fraction)
-                .max(self.style.scrollbar_min_thumb_height)
-                .min(track_rect.height());
-            let max_scroll = (child_height - content_rect.height()).max(0.0);
-            let thumb_travel = (track_rect.height() - thumb_height).max(0.0);
-            let thumb_top = if max_scroll <= f32::EPSILON {
-                track_rect.top
-            } else {
-                track_rect.top
-                    + (self.scroll.scroll_offset() / max_scroll).clamp(0.0, 1.0) * thumb_travel
+            let thumb_rect = |thumb: ThumbSpan| {
+                Rect::from_xywh(
+                    track_rect.left,
+                    thumb.start,
+                    track_rect.width(),
+                    thumb.length,
+                )
             };
-
-            Rect::from_xywh(track_rect.left, thumb_top, track_rect.width(), thumb_height)
+            thumb_rect(axis.thumb(offset))
         });
 
         ScrollViewportLayout {

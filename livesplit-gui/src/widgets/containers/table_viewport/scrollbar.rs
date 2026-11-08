@@ -6,7 +6,9 @@
 use crate::{
     skia_safe::{Point, Rect},
     widgets::containers::{
-        geometry::rect_contains as rect_contains_with_slop, table_viewport::TableViewport,
+        geometry::rect_contains as rect_contains_with_slop,
+        scrollbar::{ThumbAxis, ThumbSpan},
+        table_viewport::TableViewport,
     },
 };
 
@@ -60,31 +62,32 @@ impl<Message, P> TableViewport<Message, P> {
         ))
     }
 
-    pub(crate) fn horizontal_scrollbar_thumb_rect(&self) -> Option<Rect> {
+    fn horizontal_thumb_axis(&self) -> Option<(Rect, ThumbAxis)> {
         let track_rect = self.horizontal_scrollbar_track_rect()?;
-        // Content without length is entirely visible; otherwise the true share
-        // is visible, even for content shorter than one point.
-        let visible_fraction = if self.child_width > 0.0 {
-            (self.content_rect.width() / self.child_width).clamp(0.0, 1.0)
-        } else {
-            1.0
+        let axis = ThumbAxis {
+            track_start: track_rect.left,
+            track_length: track_rect.width(),
+            visible: self.content_rect.width(),
+            content: self.child_width,
+            min_thumb: self.style.scrollbar_min_thumb_height,
         };
-        let thumb_width = (track_rect.width() * visible_fraction)
-            .max(self.style.scrollbar_min_thumb_height)
-            .min(track_rect.width());
-        let thumb_travel = (track_rect.width() - thumb_width).max(0.0);
-        let thumb_left = if self.max_scroll_offset_x <= f32::EPSILON {
-            track_rect.left
-        } else {
-            track_rect.left
-                + (self.scroll_offset_x / self.max_scroll_offset_x).clamp(0.0, 1.0) * thumb_travel
-        };
+        Some((track_rect, axis))
+    }
 
-        Some(Rect::from_xywh(
-            thumb_left,
+    fn horizontal_thumb_rect(track_rect: Rect, thumb: ThumbSpan) -> Rect {
+        Rect::from_xywh(
+            thumb.start,
             track_rect.top,
-            thumb_width,
+            thumb.length,
             track_rect.height(),
+        )
+    }
+
+    pub(crate) fn horizontal_scrollbar_thumb_rect(&self) -> Option<Rect> {
+        let (track_rect, axis) = self.horizontal_thumb_axis()?;
+        Some(Self::horizontal_thumb_rect(
+            track_rect,
+            axis.thumb(self.scroll_offset_x),
         ))
     }
 
@@ -101,31 +104,32 @@ impl<Message, P> TableViewport<Message, P> {
         ))
     }
 
-    pub(crate) fn vertical_scrollbar_thumb_rect(&self) -> Option<Rect> {
+    fn vertical_thumb_axis(&self) -> Option<(Rect, ThumbAxis)> {
         let track_rect = self.vertical_scrollbar_track_rect()?;
-        // Content without length is entirely visible; otherwise the true share
-        // is visible, even for content shorter than one point.
-        let visible_fraction = if self.child_height > 0.0 {
-            (self.content_rect.height() / self.child_height).clamp(0.0, 1.0)
-        } else {
-            1.0
+        let axis = ThumbAxis {
+            track_start: track_rect.top,
+            track_length: track_rect.height(),
+            visible: self.content_rect.height(),
+            content: self.child_height,
+            min_thumb: self.style.scrollbar_min_thumb_height,
         };
-        let thumb_height = (track_rect.height() * visible_fraction)
-            .max(self.style.scrollbar_min_thumb_height)
-            .min(track_rect.height());
-        let thumb_travel = (track_rect.height() - thumb_height).max(0.0);
-        let thumb_top = if self.max_scroll_offset_y <= f32::EPSILON {
-            track_rect.top
-        } else {
-            track_rect.top
-                + (self.scroll_offset_y / self.max_scroll_offset_y).clamp(0.0, 1.0) * thumb_travel
-        };
+        Some((track_rect, axis))
+    }
 
-        Some(Rect::from_xywh(
+    fn vertical_thumb_rect(track_rect: Rect, thumb: ThumbSpan) -> Rect {
+        Rect::from_xywh(
             track_rect.left,
-            thumb_top,
+            thumb.start,
             track_rect.width(),
-            thumb_height,
+            thumb.length,
+        )
+    }
+
+    pub(crate) fn vertical_scrollbar_thumb_rect(&self) -> Option<Rect> {
+        let (track_rect, axis) = self.vertical_thumb_axis()?;
+        Some(Self::vertical_thumb_rect(
+            track_rect,
+            axis.thumb(self.scroll_offset_y),
         ))
     }
 
