@@ -17,7 +17,10 @@ use crate::{
         content::{PopupContent, PopupPaintInputs},
         geometry::rect_contains,
     },
-    text_input::{EditCommand, KillBuffer},
+    text_input::{
+        EditCommand, KillBuffer,
+        native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
+    },
     theme::Appearance,
     widgets::ColorPickerPopupRequest,
     window_surface_screen_position,
@@ -150,6 +153,18 @@ impl PopupContent for ColorPickerPopup {
 
     fn editing(&self) -> Option<EditingContext> {
         Self::editing(self)
+    }
+
+    fn present_native_text(&self, frame: &NativeTextFrame) {
+        self.inputs.present_native_text(frame);
+    }
+
+    fn native_text(&mut self, edit: &NativeTextEdit) -> PopupUpdate {
+        if self.inputs.native_text(edit) {
+            self.apply_text_input_state()
+        } else {
+            PopupUpdate::none()
+        }
     }
 }
 

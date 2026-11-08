@@ -210,7 +210,12 @@ fn publication_preserves_row_gestures_focus_drafts_and_independent_owner_lifetim
             Some("queued value")
         );
 
-        assert!(field.input.undo());
-        assert_eq!(field.input.text(), "");
+        // The model's undo history belongs to the portable editing engine; macOS
+        // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), "");
+        }
     });
 }

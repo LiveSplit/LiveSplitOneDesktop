@@ -397,7 +397,11 @@ fn prompt_focus_exposes_ime_and_preserves_owned_text_on_default_and_cancel() {
     assert!(dialog.ime_allowed());
     assert!(dialog.ime_cursor_area().is_some());
     let editor = dialog.editing().unwrap();
-    assert!(editor.availability.can_select_all);
+    // A native text editor validates its own Edit menu instead.
+    assert_eq!(
+        editor.availability.can_select_all,
+        !livesplit_gui::text_input::NATIVE_EDITING
+    );
     assert!(!editor.availability.can_undo);
 
     assert!(

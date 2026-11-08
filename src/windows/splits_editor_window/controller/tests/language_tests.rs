@@ -156,6 +156,9 @@ fn reader_refresh_preserves_selected_rows_shared_drafts_and_undo_history() {
         assert_eq!(editor.segments.segment_rows[1].name.text(), SEGMENT_DRAFT);
         assert_eq!(active_segment_index(&editor.editor_state()), 1);
         assert_eq!(editor.editor.run().segment(1).name(), "Subsplit A");
+        // The model's undo history belongs to the portable editing engine; macOS
+        // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+        #[cfg(not(target_os = "macos"))]
         segment_name.with_field_mut(|field| {
             assert!(field.input.undo());
             assert_eq!(field.input.text(), "Subsplit A");
@@ -164,6 +167,9 @@ fn reader_refresh_preserves_selected_rows_shared_drafts_and_undo_history() {
         });
     }
 
+    // The model's undo history belongs to the portable editing engine; macOS
+    // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+    #[cfg(not(target_os = "macos"))]
     editor.metadata.game_name.with_field_mut(|field| {
         assert!(field.input.undo());
         assert_eq!(field.input.text(), "");

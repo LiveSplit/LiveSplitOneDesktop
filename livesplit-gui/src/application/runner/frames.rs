@@ -6,7 +6,8 @@
 
 use crate::{
     application::{
-        Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
+        Application, GuiResult, PopupState, Runner, WindowKey, content_dispatch,
+        frame_clock::FrameClock,
     },
     popup_runtime::PopupPaintInputs,
     scroll, switch,
@@ -55,9 +56,10 @@ impl<A: Application> Runner<A> {
     }
 
     pub(crate) fn render_window(&mut self, key: WindowKey) -> GuiResult<()> {
-        // A native switch click may be what requested this redraw. Its toggle
-        // must apply it before the frame paints the old value.
-        self.deliver_native_switch_activations();
+        // A native switch click or text edit may be what requested this
+        // redraw. Its control must apply it before the frame paints the old
+        // value.
+        self.deliver_native_input();
 
         let Some(window) = self.windows.get_mut(&key) else {
             return Ok(());
@@ -121,6 +123,15 @@ impl<A: Application> Runner<A> {
             return Ok(());
         }
 
+        if crate::platform::text_editor::SUPPORTED
+            && let Some(window) = self.windows.get_mut(&key)
+        {
+            // Publish only after the corresponding Skia frame succeeded; native
+            // views never read the tree during a renderer callback.
+            content_dispatch::present_native_text(&mut self.app, key, &window.native_text_frame);
+            window.present_native_text();
+        }
+
         if crate::platform::switch::SUPPORTED
             && let Some(window) = self.windows.get_mut(&key)
         {
@@ -143,18 +154,54 @@ impl<A: Application> Runner<A> {
         Ok(())
     }
 
-    /// Deliver every native switch click recorded since the last delivery,
-    /// as input through ordinary content dispatch, so applications synchronize
-    /// control-bound state as after a pointer click.
+    /// Deliver every native switch click and committed text edit recorded
+    /// since the last delivery, as input through ordinary content dispatch, so
+    /// applications synchronize control-bound state as after a pointer click
+    /// or typing.
     ///
-    /// AppKit tracks a click on a switch in its own loop, outside winit, and
-    /// the switch only records the value and requests a redraw. Winit runs
-    /// requested redraws late, after queued input, so waiting for the redraw
-    /// would let a later tab change or OK act on the toggle's old value. The
-    /// runner therefore drains clicks before handling any window event or
-    /// accessibility action, and again before painting. Without pending
-    /// clicks this is one scan of each window's mounted switches.
-    pub(crate) fn deliver_native_switch_activations(&mut self) {
+    /// AppKit handles clicks on switches and typing in text views in its own
+    /// event handling, outside winit; the native controls only record what
+    /// happened and request a redraw or wake the runner. Winit runs requested
+    /// redraws late, after queued input, so waiting for the redraw would let a
+    /// later tab change or OK act on the old value. The runner therefore
+    /// drains native input before handling any window event, preference
+    /// refresh or accessibility action, and again before painting. Without
+    /// pending input this is one allocation-free scan of each window's hosts.
+    pub(crate) fn deliver_native_input(&mut self) {
+        self.deliver_native_text();
+        self.deliver_native_switch_activations();
+    }
+
+    fn deliver_native_text(&mut self) {
+        if !crate::platform::text_editor::SUPPORTED {
+            return;
+        }
+
+        if self
+            .windows
+            .values()
+            .any(|window| window.text_editor.pending())
+        {
+            // Only after an edit: dispatch may change the window set.
+            let keys = self.windows.keys().copied().collect::<Vec<_>>();
+            for key in keys {
+                self.drain_native_text(key);
+            }
+        }
+
+        if self
+            .popups
+            .iter()
+            .any(|popup| popup.window_state.text_editor.pending())
+        {
+            let popups = self.popups.iter().map(PopupState::id).collect::<Vec<_>>();
+            for popup in popups {
+                self.drain_popup_native_text(popup);
+            }
+        }
+    }
+
+    fn deliver_native_switch_activations(&mut self) {
         if !crate::platform::switch::SUPPORTED
             || !self
                 .windows
@@ -261,6 +308,15 @@ impl<A: Application> Runner<A> {
                     )
                     .map(|()| None)
             })?;
+
+        if crate::platform::text_editor::SUPPORTED {
+            // Popup text fields follow the window path: publish only after
+            // their Skia frame succeeded, never from a renderer callback.
+            popup
+                .popup
+                .present_native_text(&popup.window_state.native_text_frame);
+            popup.window_state.present_native_text();
+        }
 
         self.sync_popup_ime_allowed(window_id);
         self.sync_popup_ime_cursor_area(window_id);

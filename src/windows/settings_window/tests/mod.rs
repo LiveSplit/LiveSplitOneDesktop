@@ -35,10 +35,9 @@ use crate::{
     windows::settings_window::*,
 };
 use livesplit_gui::{
-    PopupCommandQueue, WindowPresentation,
-    accesskit::{self, Action, ActionRequest, Role, Toggled, TreeId},
+    PopupCommandQueue,
+    accesskit::{self, ActionRequest, Role, Toggled, TreeId},
     skia_safe::FontMgr,
-    text_input::EditCommand,
     theme::{Appearance, LiveAppearance},
 };
 
@@ -193,8 +192,13 @@ fn window(accelerated: bool) -> SettingsWindow {
     )
 }
 
+// Interpreted edit commands edit through the portable engine; macOS edits text
+// in the native view, so no such command reaches these fields there.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn interpreted_credential_edits_refresh_dependent_controls_without_another_event() {
+    use livesplit_gui::{WindowPresentation, accesskit::Action, text_input::EditCommand};
+
     let key = "00000000-0000-0000-0000-000000000000";
     let mut window = window(true).with_the_run_settings(TheRunSettings {
         upload_key: key.into(),

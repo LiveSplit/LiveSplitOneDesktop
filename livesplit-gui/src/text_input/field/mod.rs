@@ -105,6 +105,14 @@ pub struct TextInput {
     anchor: usize,
     multiline: bool,
     horizontal_scroll: f32,
+    // Changes whenever the text, selection, composition or presentation may
+    // have changed, so a native editor can tell that the value it was seeded
+    // with is stale without comparing text. Never a native mount generation.
+    revision: u64,
+    // Counts deliberate history resets (`set_text_and_reset_history`), so a
+    // native editor that keeps its own undo history can discard it as well.
+    // Values the native editor committed itself never count.
+    history_resets: u64,
     // What only the selected editing engine keeps (see `editing`).
     editing: Editing,
 }
@@ -120,6 +128,8 @@ impl TextInput {
             anchor: caret,
             multiline,
             horizontal_scroll: 0.0,
+            revision: 0,
+            history_resets: 0,
             editing: Editing::new(),
         }
     }
@@ -132,6 +142,7 @@ impl TextInput {
     /// selection and undo continue to operate on the original credential.
     pub fn set_secret(&mut self, secret: bool) {
         if self.secret != secret {
+            self.bump_revision();
             self.secret_visible = false;
         }
 
@@ -153,6 +164,7 @@ impl TextInput {
         let next = self.secret && visible;
 
         if next != self.secret_visible {
+            self.bump_revision();
             self.secret_visible = next;
         }
     }
@@ -225,6 +237,10 @@ impl TextInput {
         let anchor = clamp_to_char_boundary(&self.text, anchor);
         let caret = clamp_to_char_boundary(&self.text, caret);
 
+        if self.anchor != anchor || self.caret != caret || self.editing.has_composition() {
+            self.bump_revision();
+        }
+
         self.editing.break_coalescing();
         self.anchor = anchor;
         self.caret = caret;
@@ -237,6 +253,11 @@ impl TextInput {
 
         // Pointer motion within the same glyph must not invalidate the shaped
         // paragraph on every event. Clearing composition still changes geometry.
+        if self.caret != index
+            || (!extend && (self.anchor != index || self.editing.has_composition()))
+        {
+            self.bump_revision();
+        }
 
         self.editing.break_coalescing();
         self.caret = index;
@@ -264,6 +285,10 @@ impl TextInput {
     }
 
     pub fn select_all(&mut self) {
+        if self.anchor != 0 || self.caret != self.text.len() || self.editing.has_composition() {
+            self.bump_revision();
+        }
+
         self.editing.break_coalescing();
         self.anchor = 0;
         self.caret = self.text.len();
@@ -272,12 +297,33 @@ impl TextInput {
     }
 
     pub fn clear_selection(&mut self) {
+        if self.anchor != self.caret {
+            self.bump_revision();
+        }
+
         self.editing.break_coalescing();
         self.anchor = self.caret;
         self.editing.forget_column();
     }
 
     pub fn set_text_and_reset_history(&mut self, text: String) {
+        self.replace_whole_text(text);
+        self.editing.reset_history();
+        self.history_resets = self.history_resets.wrapping_add(1);
+    }
+
+    /// Take a value a native text editor committed. The editor keeps its own
+    /// undo history for it, so the field's history and reset count stay.
+    pub(crate) fn set_committed_text(&mut self, text: String) {
+        self.replace_whole_text(text);
+    }
+
+    pub(crate) fn history_resets(&self) -> u64 {
+        self.history_resets
+    }
+
+    fn replace_whole_text(&mut self, text: String) {
+        self.bump_revision();
         self.text = text;
         let caret = self.text.len();
         self.caret = caret;
@@ -285,7 +331,6 @@ impl TextInput {
         self.editing.end_composition();
         self.editing.forget_column();
         self.horizontal_scroll = 0.0;
-        self.editing.reset_history();
     }
 
     pub(crate) fn selection_range(&self) -> Range<usize> {
@@ -298,11 +343,22 @@ impl TextInput {
 
     pub(crate) fn set_horizontal_scroll(&mut self, horizontal_scroll: f32) {
         if self.horizontal_scroll != horizontal_scroll {
+            self.bump_revision();
             self.horizontal_scroll = horizontal_scroll;
         }
     }
 
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    fn bump_revision(&mut self) {
+        // Revisions are only compared with the last one a caller observed.
+        // Wrapping would take 2^64 changes between two observations.
+        self.revision = self.revision.wrapping_add(1);
     }
 }

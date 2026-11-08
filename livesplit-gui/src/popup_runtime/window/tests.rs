@@ -370,6 +370,37 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
 }
 
 #[test]
+fn a_native_owner_composition_closes_completion_lists_like_a_preedit() {
+    // A native text editor composes in its own view, so the root input
+    // method's preedit never arrives. Its composition stands in for it.
+    let mut list = PopupWindow::suggestions(
+        PopupSourceId::new(),
+        WindowId::from_raw(1),
+        DropdownPopupRequest {
+            style: Appearance::Dark.dropdown_style(),
+            items: vec!["fixture.choice".into()],
+            selected: None,
+            logical_position: Point::new(LOGICAL_X as f32, LOGICAL_Y as f32),
+            screen_position: SCREEN_POSITION,
+            logical_width: LOGICAL_WIDTH,
+            native_owner: None,
+        },
+        None,
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    assert_eq!(effects(list.handle_owner_composition()), CLOSE_HIERARCHY);
+
+    // Popups that keep their own focus ignore owner composition, as before.
+    for &fixture in FIXTURES {
+        assert_eq!(
+            effects(fixture.make().handle_owner_composition()),
+            NO_EFFECT,
+            "{fixture:?}"
+        );
+    }
+}
+
+#[test]
 fn opened_handle_policy_preserves_first_owner_blur_contract() {
     for &fixture in FIXTURES {
         for (handle, clears_suppression) in opened_handles() {

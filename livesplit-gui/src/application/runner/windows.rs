@@ -6,6 +6,7 @@
 //! policy delegate through the lower window facade without changing call order.
 
 use crate::{
+    WakeHandle,
     application::{
         Application, GuiResult, Runner, WindowKey, WindowState,
         accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
@@ -15,7 +16,7 @@ use crate::{
     },
     platform::{
         application::Session as NativeApplication,
-        input,
+        input, text_editor,
         window::{
             WindowOwner, activates_on_show, apply_platform_window_attributes, center_owned_window,
             native_owner_window, presenter_uses_transparency, preserve_window_alpha,
@@ -154,6 +155,7 @@ impl<A: Application> Runner<A> {
                 Some(accessibility),
                 &self.preferences,
                 &self.scroll_input,
+                WakeHandle::new(event_loop.create_proxy()),
             )?;
 
             state.observe_editing(&self.native_application)?;
@@ -319,11 +321,21 @@ impl<A: Application> Runner<A> {
         let ime_allowed = content_dispatch::ime_allowed(&self.app, key);
         let hint = content_dispatch::ime_cursor_area(&self.app, key)
             .map_or(ImeHint::NONE, |area| area.hint);
+        // A focused field with a published native body edits in the platform's
+        // text view; everything else keeps winit's input method. A window
+        // behind a modal dialog gets no lease, so presses on its fields reach
+        // the runner's modal guard instead of a native editor.
+        let editing =
+            if text_editor::SUPPORTED && ime_allowed && self.deepest_modal_blocker(key).is_none() {
+                self.app.content(key).and_then(|content| content.editing())
+            } else {
+                None
+            };
         let Some(window) = self.windows.get_mut(&key) else {
             return;
         };
 
-        window.sync_ime_allowed(ime_allowed, hint);
+        window.sync_text_editor(editing, ime_allowed, hint);
     }
 
     pub(crate) fn sync_ime_cursor_area_for(&mut self, key: WindowKey) {
@@ -489,6 +501,15 @@ impl<A: Application> Runner<A> {
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::Ime(event) => {
+                // The native field is the input client while it edits; root
+                // view composition events belong to no retained field then.
+                if self
+                    .windows
+                    .get(&key)
+                    .is_some_and(|window| window.text_editor.active())
+                {
+                    return Ok(());
+                }
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
 
                 if popup_owner_id

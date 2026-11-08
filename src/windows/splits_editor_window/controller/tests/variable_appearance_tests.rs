@@ -77,10 +77,15 @@ fn variable_models_capture_on_creation_and_replacement_while_refresh_retains_dra
         .value
         .with_field_mut(|field| {
             assert_eq!(field.input.text(), DRAFT);
-            assert!(field.input.undo());
-            assert_eq!(field.input.text(), ORIGINAL);
-            assert!(field.input.redo());
-            assert_eq!(field.input.text(), DRAFT);
+            // The model's undo history belongs to the portable editing engine; macOS
+            // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+            #[cfg(not(target_os = "macos"))]
+            {
+                assert!(field.input.undo());
+                assert_eq!(field.input.text(), ORIGINAL);
+                assert!(field.input.redo());
+                assert_eq!(field.input.text(), DRAFT);
+            }
         });
     assert_eq!(retained.text(), DRAFT);
 

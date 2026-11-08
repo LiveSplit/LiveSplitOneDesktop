@@ -34,6 +34,10 @@ impl Editing {
         }
     }
 
+    pub(crate) fn has_composition(&self) -> bool {
+        self.preedit.is_some()
+    }
+
     pub(crate) fn end_composition(&mut self) {
         self.preedit = None;
     }
@@ -210,6 +214,7 @@ impl TextInput {
         // History captures the full before/after snapshots as for other edits.
         let replacement = format!("{}{}", &self.text[middle..end], &self.text[start..middle]);
         let before = self.snapshot();
+        self.bump_revision();
         self.text.replace_range(start..end, &replacement);
         self.caret = end;
         self.anchor = end;
@@ -290,11 +295,19 @@ impl TextInput {
     }
 
     pub fn clear_preedit(&mut self) {
+        if self.editing.preedit.is_some() {
+            self.bump_revision();
+        }
+
         self.editing.break_coalescing();
         self.editing.preedit = None;
     }
 
     pub fn set_preedit(&mut self, text: String, cursor: Option<(usize, usize)>) {
+        if !text.is_empty() || self.editing.preedit.is_some() {
+            self.bump_revision();
+        }
+
         if text.is_empty() {
             self.editing.preedit = None;
             return;
@@ -398,6 +411,7 @@ impl TextInput {
             return;
         }
 
+        self.bump_revision();
         self.text.replace_range(range.clone(), "");
         self.caret = range.start;
         self.anchor = range.start;
@@ -411,6 +425,7 @@ impl TextInput {
         replacement: &str,
         merge_kind: Option<HistoryMergeKind>,
     ) {
+        self.bump_revision();
         let before = self.snapshot();
         self.text.replace_range(range.clone(), replacement);
         let caret = range.start + replacement.len();
@@ -473,6 +488,7 @@ impl TextInput {
     }
 
     fn restore_snapshot(&mut self, snapshot: HistorySnapshot) {
+        self.bump_revision();
         self.text = snapshot.text;
         self.caret = snapshot.caret;
         self.anchor = snapshot.anchor;
@@ -570,5 +586,39 @@ mod tests {
         assert!(input.undo());
         assert!(input.text().is_empty());
         assert!(!input.can_undo());
+    }
+
+    #[test]
+    fn unchanged_selection_keeps_the_revision_but_clearing_composition_bumps_it() {
+        let mut input = TextInput::new("alpha".into(), false);
+        input.set_caret(2, false);
+        let revision = input.revision();
+        input.set_caret(2, false);
+        input.set_caret(2, true);
+        input.set_selection(2, 2);
+        input.clear_selection();
+        assert_eq!(input.revision(), revision);
+
+        input.select_all();
+        let revision = input.revision();
+        input.select_all();
+        input.set_selection(0, 5);
+        assert_eq!(input.revision(), revision);
+
+        input.set_preedit("marked".into(), Some((3, 3)));
+        let revision = input.revision();
+        input.set_selection(0, 5);
+        assert_ne!(input.revision(), revision);
+        assert!(!input.has_active_preedit());
+
+        input.set_preedit("marked".into(), Some((3, 3)));
+        let revision = input.revision();
+        input.select_all();
+        assert_ne!(input.revision(), revision);
+
+        input.set_preedit("marked".into(), Some((3, 3)));
+        let revision = input.revision();
+        input.set_caret(5, false);
+        assert_ne!(input.revision(), revision);
     }
 }

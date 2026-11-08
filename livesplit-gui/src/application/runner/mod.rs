@@ -25,7 +25,7 @@ use skia_safe::{FontMgr, FontStyle};
 use std::{error::Error, io, sync::Arc, time::Instant};
 use winit::{
     application::{ApplicationHandler, macos::ApplicationHandlerExtMacOS},
-    event::WindowEvent,
+    event::{ElementState, WindowEvent},
     event_loop::ActiveEventLoop,
     window::WindowId,
 };
@@ -112,7 +112,7 @@ impl<A: Application> Runner<A> {
         // A preference change can rebuild the widget tree, dropping toggles
         // and any native switch click they have not applied yet. Those clicks
         // happened first, so they are delivered before every refresh.
-        self.deliver_native_switch_activations();
+        self.deliver_native_input();
 
         let Some(update) = self.preferences.refresh(force) else {
             return;
@@ -234,8 +234,19 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             return;
         };
 
-        // Native switch clicks happened before this event, so they apply first.
-        self.deliver_native_switch_activations();
+        // A press or a close commits an input method composition first, so its
+        // text applies before the event. Native switch clicks and text edits
+        // happened before this event, so they apply first too.
+        if matches!(
+            event,
+            WindowEvent::PointerButton {
+                state: ElementState::Pressed,
+                ..
+            } | WindowEvent::CloseRequested
+        ) {
+            self.finish_native_composition(window_id);
+        }
+        self.deliver_native_input();
 
         let window_id = if let WindowEvent::KeyboardInput { event, .. } = &event {
             self.return_popup_key_to_owner(window_id, event)

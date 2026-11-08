@@ -130,10 +130,15 @@ fn file_input_construction_preserves_text_and_uses_the_supplied_placeholder_lang
             assert_eq!(field.input.text(), "  fixture.dat  ");
             field.input.select_all();
             field.input.insert_text("fixture.edited.dat");
-            assert!(field.input.undo());
-            assert_eq!(field.input.text(), "  fixture.dat  ");
-            assert!(field.input.redo());
-            assert_eq!(field.input.text(), "fixture.edited.dat");
+            // The model's undo history belongs to the portable editing engine; macOS
+            // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+            #[cfg(not(target_os = "macos"))]
+            {
+                assert!(field.input.undo());
+                assert_eq!(field.input.text(), "  fixture.dat  ");
+                assert!(field.input.redo());
+                assert_eq!(field.input.text(), "fixture.edited.dat");
+            }
         });
     }
 }

@@ -529,10 +529,15 @@ fn segment_and_group_refresh_preserves_drafts_validation_pending_values_and_hist
             model.with_field_mut(|field| {
                 assert_eq!(field.data.stored_value.borrow().as_str(), original);
                 assert_eq!(field.data.pending_value.borrow().as_deref(), Some(DRAFT));
-                assert!(field.input.undo());
-                assert_eq!(field.input.text(), original);
-                assert!(field.input.redo());
-                assert_eq!(field.input.text(), DRAFT);
+                // The model's undo history belongs to the portable editing engine; macOS
+                // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+                #[cfg(not(target_os = "macos"))]
+                {
+                    assert!(field.input.undo());
+                    assert_eq!(field.input.text(), original);
+                    assert!(field.input.redo());
+                    assert_eq!(field.input.text(), DRAFT);
+                }
                 field.input.set_selection(2, 6);
             });
         }

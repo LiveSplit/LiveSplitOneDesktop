@@ -144,10 +144,15 @@ fn metadata_icon_text_uses_supplied_language_without_changing_field_drafts_or_hi
 
         inputs.game_name.with_field_mut(|field| {
             assert_eq!(field.data.stored_value.borrow().as_str(), "original.game");
-            assert!(field.input.undo());
-            assert_eq!(field.input.text(), "original.game");
-            assert!(field.input.redo());
-            assert_eq!(field.input.text(), DRAFT);
+            // The model's undo history belongs to the portable editing engine; macOS
+            // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+            #[cfg(not(target_os = "macos"))]
+            {
+                assert!(field.input.undo());
+                assert_eq!(field.input.text(), "original.game");
+                assert!(field.input.redo());
+                assert_eq!(field.input.text(), DRAFT);
+            }
         });
     }
 }
@@ -211,10 +216,15 @@ fn variable_content_uses_supplied_language_and_retains_authored_models() {
         assert_eq!(rows[0].name, NAME);
         rows[0].value.with_field_mut(|field| {
             assert_eq!(field.input.text(), DRAFT);
-            assert!(field.input.undo());
-            assert_eq!(field.input.text(), "original.value");
-            assert!(field.input.redo());
-            assert_eq!(field.input.text(), DRAFT);
+            // The model's undo history belongs to the portable editing engine; macOS
+            // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+            #[cfg(not(target_os = "macos"))]
+            {
+                assert!(field.input.undo());
+                assert_eq!(field.input.text(), "original.value");
+                assert!(field.input.redo());
+                assert_eq!(field.input.text(), DRAFT);
+            }
         });
     }
 }

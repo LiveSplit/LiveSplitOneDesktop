@@ -40,6 +40,18 @@ pub(crate) fn present_native_switches<A: Application>(
     }
 }
 
+/// Run the post-paint text-body pass of one window's content, like
+/// `present_native_switches`.
+pub(crate) fn present_native_text<A: Application>(
+    app: &mut A,
+    key: WindowKey,
+    frame: &crate::text_input::native::Frame,
+) {
+    if let Some(mut content) = app.content_mut(key) {
+        content.present_native_text(crate::NativeTextBodies(frame));
+    }
+}
+
 pub(crate) fn frame_request<A: Application>(app: &A, key: WindowKey) -> crate::FrameRequest {
     app.content(key)
         .map(WindowPresentation::frame_request)

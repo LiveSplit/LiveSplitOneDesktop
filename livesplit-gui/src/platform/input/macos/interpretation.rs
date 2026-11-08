@@ -65,8 +65,11 @@ impl KeyInterpretation {
 mod tests {
     use crate::{
         platform::input::macos::interpretation::KeyInterpretation,
-        text_input::{Deletion, EditCommand, TextInputField, controller_without_clipboard},
+        text_input::{Deletion, EditCommand},
     };
+    // The repeat case observes the portable engine's editing.
+    #[cfg(not(native_text))]
+    use crate::text_input::{TextInputField, controller_without_clipboard};
 
     use std::ops::ControlFlow;
 
@@ -122,6 +125,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(native_text))]
     #[test]
     fn interpreted_delete_and_repeat_execute_once_each() {
         let mut native = KeyInterpretation::default();

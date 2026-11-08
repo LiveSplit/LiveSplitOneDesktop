@@ -369,19 +369,24 @@ mod tests {
         assert_table_palette(&paint(&mut refreshed, &fonts).1, Appearance::Dark);
         assert!(controls.key_widget.has_focus());
         assert_selection();
-        controls
-            .key
-            .with_field_mut(|field| assert!(field.input.undo()));
-        assert!(controls.sync_visibility(lang));
-        let (current, _) = paint(&mut panel, &fonts);
-        assert_eq!((current.width, current.height), (empty.width, empty.height));
-        assert!(controls.key_widget.has_focus());
-        controls
-            .key
-            .with_field_mut(|field| assert!(field.input.redo()));
-        assert!(controls.sync_visibility(lang));
-        assert_eq!(controls.settings().upload_key, "é🔒中");
-        assert!(controls.key_widget.has_focus());
+        // The model's undo history belongs to the portable editing engine; macOS
+        // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+        #[cfg(not(target_os = "macos"))]
+        {
+            controls
+                .key
+                .with_field_mut(|field| assert!(field.input.undo()));
+            assert!(controls.sync_visibility(lang));
+            let (current, _) = paint(&mut panel, &fonts);
+            assert_eq!((current.width, current.height), (empty.width, empty.height));
+            assert!(controls.key_widget.has_focus());
+            controls
+                .key
+                .with_field_mut(|field| assert!(field.input.redo()));
+            assert!(controls.sync_visibility(lang));
+            assert_eq!(controls.settings().upload_key, "é🔒中");
+            assert!(controls.key_widget.has_focus());
+        }
         let retained = paint(&mut panel, &fonts).1;
         drop(owner);
         other.set(Appearance::Dark);
@@ -535,10 +540,15 @@ mod tests {
         drop(owner);
         assert!(paint(&mut widget, &fonts).1 == retained);
         controls.key.with_field_mut(|field| {
-            assert!(field.input.undo());
-            assert!(field.input.text().is_empty());
-            assert!(field.input.redo());
-            assert_eq!(field.input.text(), "é🔒中");
+            // The model's undo history belongs to the portable editing engine; macOS
+            // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+            #[cfg(not(target_os = "macos"))]
+            {
+                assert!(field.input.undo());
+                assert!(field.input.text().is_empty());
+                assert!(field.input.redo());
+                assert_eq!(field.input.text(), "é🔒中");
+            }
             assert!(field.input.is_secret());
             assert!(field.input.is_secret_visible());
         });

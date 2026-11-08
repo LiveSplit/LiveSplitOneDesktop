@@ -6,11 +6,18 @@
 //! no code path can fall back to it. Shared code selects its editing backend
 //! modules with this capability instead of naming operating systems. It must
 //! match the platforms for which `platform::text_editor` selects a native
-//! backend. No platform has one yet, so the capability is declared but never
-//! set, and every platform builds the retained engine.
+//! backend, which is macOS (AppKit's NSTextView and NSSecureTextField).
+
+use std::env;
 
 fn main() {
     // The result depends only on the target, so sources need no rerun.
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rustc-check-cfg=cfg(native_text)");
+
+    // Build scripts run on the host, so the target comes from Cargo's
+    // environment rather than from `cfg!`.
+    if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
+        println!("cargo::rustc-cfg=native_text");
+    }
 }

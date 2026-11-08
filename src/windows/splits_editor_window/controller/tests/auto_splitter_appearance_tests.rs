@@ -288,9 +288,14 @@ fn settings_panel_captures_owner_at_rebuild_without_restoring_or_replacing_bindi
 
         text.with_field_mut(|field| {
             assert_eq!(field.input.text(), "uncommitted draft");
-            assert!(field.input.undo());
-            assert_eq!(field.input.text(), "original");
-            assert!(field.input.redo());
+            // The model's undo history belongs to the portable editing engine; macOS
+            // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+            #[cfg(not(target_os = "macos"))]
+            {
+                assert!(field.input.undo());
+                assert_eq!(field.input.text(), "original");
+                assert!(field.input.redo());
+            }
             field.input.set_selection(2, 6);
         });
         // Each iteration's mounted snapshot is now the new capture. Restoration
@@ -507,10 +512,15 @@ fn auto_splitter_text_models_capture_owner_styles_with_original_compact_paint() 
             assert_eq!(paint(&mut actual, &fonts), pixels);
             model.with_field_mut(|field| {
                 assert_eq!(field.input.selected_text().as_deref(), Some("🔒"));
-                assert!(field.input.undo());
-                assert_eq!(field.input.text(), *original);
-                assert!(field.input.redo());
-                assert_eq!(field.input.text(), "é🔒中");
+                // The model's undo history belongs to the portable editing engine; macOS
+                // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+                #[cfg(not(target_os = "macos"))]
+                {
+                    assert!(field.input.undo());
+                    assert_eq!(field.input.text(), *original);
+                    assert!(field.input.redo());
+                    assert_eq!(field.input.text(), "é🔒中");
+                }
             });
             owner.set(captured);
         }
@@ -534,6 +544,8 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
         populate(&mut editor);
         let models = text_models(&editor);
         assert_eq!(models.len(), 3);
+        // Only the portable engine's undo check reads the original values.
+        #[cfg(not(target_os = "macos"))]
         let originals: Vec<_> = models.iter().map(TextInputHandle::text).collect();
 
         for model in &models {
@@ -559,15 +571,21 @@ fn auto_splitter_text_models_keep_capture_and_history_through_editor_refresh_and
             editor.shell.active_tab = SplitsEditorTab::AutoSplitter;
             editor.theme_changed();
 
-            for ((current, retained), original) in
-                text_models(&editor).iter().zip(&models).zip(&originals)
-            {
-                assert_compact_style(current, captured);
+            // The model's undo history belongs to the portable editing engine; macOS
+            // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+            #[cfg(not(target_os = "macos"))]
+            for (retained, original) in models.iter().zip(&originals) {
                 retained.with_field_mut(|field| {
-                    assert_eq!(field.input.text(), "é🔒中");
                     assert!(field.input.undo());
                     assert_eq!(field.input.text(), original);
                     assert!(field.input.redo());
+                });
+            }
+
+            for (current, retained) in text_models(&editor).iter().zip(&models) {
+                assert_compact_style(current, captured);
+                retained.with_field_mut(|field| {
+                    assert_eq!(field.input.text(), "é🔒中");
                     field.input.set_selection(2, 6);
                 });
                 assert_eq!(current.text(), retained.text());

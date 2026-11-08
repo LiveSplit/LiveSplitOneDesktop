@@ -21,7 +21,7 @@ use crate::{
         TextInput, TextInputLayout, TextInputProps, TextInputStyle,
         native::{Activity, Candidate, Frame, Geometry, Keys, Value},
         render::draw_text_input,
-        utf16_to_utf8,
+        utf8_to_utf16, utf16_to_utf8,
     },
 };
 use skia_safe::{Canvas, Rect};
@@ -31,6 +31,7 @@ use std::cell::{Cell, RefCell};
 pub(crate) struct NativeBody {
     viewport: Option<Rect>,
     candidate: RefCell<Option<Candidate>>,
+    seed_revision: Cell<Option<u64>>,
     painted: Cell<bool>,
 }
 
@@ -41,10 +42,15 @@ impl NativeBody {
         self.viewport = Some(viewport);
     }
 
-    /// The published body for the editing lease.
-    pub(crate) fn candidate(&self, list_open: bool) -> Option<Candidate> {
+    /// The published body for the editing lease, with a fresh value snapshot
+    /// when the field changed since the last one.
+    pub(crate) fn candidate(&self, input: &TextInput, list_open: bool) -> Option<Candidate> {
         let mut candidate = self.candidate.borrow_mut();
         let candidate = candidate.as_mut()?;
+        let revision = Some(input.revision());
+        if self.seed_revision.replace(revision) != revision {
+            candidate.set_value(value(input), input.history_resets());
+        }
         candidate.keys.list_open = list_open;
         Some(candidate.clone())
     }
@@ -130,18 +136,19 @@ impl NativeBody {
             return;
         }
 
-        let mut published = Candidate::new(geometry);
+        self.seed_revision.set(Some(input.revision()));
+        let mut published = Candidate::new(geometry, value(input), input.history_resets());
         published.keys = keys;
         *candidate = Some(published);
     }
 
     /// Hand the painted body to the window's native text host, once per frame.
-    pub(crate) fn collect(&self, list_open: bool, frame: &Frame) {
+    pub(crate) fn collect(&self, input: &TextInput, list_open: bool, frame: &Frame) {
         if !self.painted.replace(false) {
             return;
         }
 
-        if let Some(candidate) = self.candidate(list_open) {
+        if let Some(candidate) = self.candidate(input, list_open) {
             frame.push(candidate);
         }
     }
@@ -156,7 +163,7 @@ pub(crate) fn project_value(input: &mut TextInput, value: &Value) -> bool {
     if changed {
         // AppKit holds the undo transaction and composition. Recording the
         // projected snapshot as another undo action creates a second stack.
-        input.set_text_and_reset_history(value.text.clone());
+        input.set_committed_text(value.text.clone());
     }
 
     if changed || input.selection_range() != (start..end) {
@@ -165,4 +172,40 @@ pub(crate) fn project_value(input: &mut TextInput, value: &Value) -> bool {
     }
 
     false
+}
+
+fn value(input: &TextInput) -> Value {
+    let text = input.text();
+    let selection = input.selection_range();
+    Value {
+        text: text.to_owned(),
+        selection: utf8_to_utf16(text, selection.start)..utf8_to_utf16(text, selection.end),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::project_value;
+    use crate::text_input::{TextInput, native::Value};
+
+    #[test]
+    fn committed_values_keep_the_history_but_deliberate_resets_discard_it() {
+        let mut input = TextInput::new("a".into(), false);
+        let resets = input.history_resets();
+
+        // The native editor keeps the undo history of what it committed.
+        assert!(project_value(
+            &mut input,
+            &Value {
+                text: "ab".into(),
+                selection: 2..2,
+            },
+        ));
+        assert_eq!(input.text(), "ab");
+        assert_eq!(input.history_resets(), resets);
+
+        // An application replacing the value discards that history too.
+        input.set_text_and_reset_history("c".into());
+        assert_ne!(input.history_resets(), resets);
+    }
 }

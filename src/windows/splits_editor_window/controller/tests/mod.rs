@@ -29,9 +29,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupResult, PopupValue, RichClipboard, WindowPresentation,
-    accesskit::{Action, ActionRequest, TreeId},
     skia_safe::{EncodedImageFormat, FontMgr, Rect, surfaces},
-    text_input::EditCommand,
     theme::{self, Appearance, AppearanceHandle},
     widgets::{Event, TextInputChrome, TextInputHandle, ToggleHandle, Update, Widget},
     winit::{
@@ -59,8 +57,16 @@ fn window() -> SplitsEditorWindow {
     window_with_language(&LiveLanguage::new(Lang::English))
 }
 
+// Interpreted edit commands edit through the portable engine; macOS edits text
+// in the native view, so no such command reaches these fields there.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn interpreted_metadata_edits_reach_the_run_and_undo_without_another_event() {
+    use livesplit_gui::{
+        accesskit::{Action, ActionRequest, TreeId},
+        text_input::EditCommand,
+    };
+
     let mut window = window();
     const GAME: &str = "fixture-game";
     window

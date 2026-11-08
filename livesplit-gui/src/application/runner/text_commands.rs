@@ -6,7 +6,9 @@
 //! Native window identity prevents a removed editor's commands reaching its replacement.
 
 use crate::{
-    application::{Application, GuiResult, Runner, WindowKey, content_dispatch},
+    application::{
+        Application, GuiResult, PopupState, PopupUpdate, Runner, WindowKey, content_dispatch,
+    },
     platform::{application::editing, input::KeyInterpretation},
     text_input::EditCommand,
     widgets::Event,
@@ -41,6 +43,184 @@ impl<A: Application + 'static> ApplicationHandlerExtMacOS for Runner<A> {
 impl<A: Application> Runner<A> {
     /// Walk only the focused branch. Tokens clone weak metadata, not field text;
     /// unchanged frames allocate nothing and never query the native pasteboard.
+    /// Deliver the values one window's native text editor committed, as input
+    /// through ordinary content dispatch, then route the commands that came
+    /// with them (focus traversal, suggestion navigation). An edit for a field
+    /// that lost its lease meanwhile, or for a window behind a modal dialog,
+    /// is dropped. Returns whether anything was delivered.
+    pub(crate) fn drain_native_text(&mut self, key: WindowKey) -> bool {
+        let mut delivered = false;
+        while let Some((id, edit)) = self
+            .windows
+            .get(&key)
+            .and_then(|window| Some((window.id(), window.text_editor.drain()?)))
+        {
+            if self.blocked_dialog_target(key).is_some()
+                || !self
+                    .app
+                    .content(key)
+                    .and_then(|content| content.editing())
+                    .is_some_and(|context| context.target.matches(&edit.target))
+            {
+                continue;
+            }
+
+            if edit.composing {
+                self.dismiss_popups_for_owner_composition(id);
+            }
+
+            // A value is projected through the content, which reports whether
+            // it changed anything visible. Composition text is the native
+            // view's own, and a composition starting or ending changes the
+            // widget's placeholder and preview, so both always repaint.
+            let projected = edit.value.is_some()
+                && content_dispatch::dispatch_window_event(
+                    &mut self.app,
+                    key,
+                    Event::NativeText(&edit),
+                );
+            if projected || edit.value.is_none() || edit.composition_changed {
+                self.request_window_redraw(key);
+            }
+
+            if let Some(command) = edit.command {
+                self.dispatch_native_text_command(key, id, command.edit, command.repeat);
+            }
+            delivered = true;
+        }
+
+        delivered
+    }
+
+    /// Deliver committed native edits from a popup's own text editor to its
+    /// content, then route accompanying commands through the popup's ordinary
+    /// edit target. Mirrors `drain_native_text` for windows.
+    pub(crate) fn drain_popup_native_text(&mut self, popup_id: WindowId) -> bool {
+        let mut delivered = false;
+        while let Some(edit) = self
+            .popups
+            .iter()
+            .find(|popup| popup.id() == popup_id)
+            .and_then(|popup| popup.window_state.text_editor.drain())
+        {
+            let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == popup_id) else {
+                break;
+            };
+            if !popup
+                .popup
+                .editing()
+                .is_some_and(|context| context.target.matches(&edit.target))
+            {
+                continue;
+            }
+
+            if edit.composing {
+                self.dismiss_popups_for_owner_composition(popup_id);
+            }
+            let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == popup_id) else {
+                break;
+            };
+
+            // As for windows: composition changes always repaint.
+            if edit.value.is_none() || edit.composition_changed {
+                popup.window_state.request_redraw();
+            }
+            if edit.value.is_some() {
+                let update = popup.popup.native_text(&edit);
+                self.finish_popup_input_update(popup_id, update);
+            }
+
+            if let Some(command) = edit.command
+                && let Some(target) = self.input_target(popup_id)
+            {
+                self.dispatch_edit(popup_id, target, command.edit, command.repeat);
+            }
+            delivered = true;
+        }
+
+        delivered
+    }
+
+    /// Apply the owner-composition dismissal policy to the popups whose owner
+    /// is `owner`, as a root input method preedit would.
+    fn dismiss_popups_for_owner_composition(&mut self, owner: WindowId) {
+        let children = self
+            .popups
+            .iter()
+            .filter(|popup| popup.popup.owner_window_id() == owner)
+            .map(PopupState::id)
+            .collect::<Vec<_>>();
+        for child in children {
+            let update = self
+                .popups
+                .iter_mut()
+                .find(|popup| popup.id() == child)
+                .map_or_else(PopupUpdate::none, |popup| {
+                    popup.popup.handle_owner_composition()
+                });
+            self.apply_popup_update(child, update);
+        }
+    }
+
+    /// Commit every native editor's composition and deliver the resulting
+    /// edits. Application workflows that act on field values outside window
+    /// events (menu commands, quit, close requests) run only after this, so
+    /// marked text is never lost or applied after them.
+    pub(crate) fn commit_native_text(&mut self) {
+        if !crate::platform::text_editor::SUPPORTED {
+            return;
+        }
+
+        for window in self.windows.values() {
+            window.text_editor.finish_composition();
+        }
+        for popup in self.popups.iter() {
+            popup.window_state.text_editor.finish_composition();
+        }
+        self.deliver_native_input();
+    }
+
+    fn dispatch_native_text_command(
+        &mut self,
+        key: WindowKey,
+        id: WindowId,
+        command: EditCommand,
+        repeat: bool,
+    ) {
+        let Some(mut target) = self.input_target(id) else {
+            return;
+        };
+        if let Target::Popup(popup_id) = target
+            && let Some(handoff) = self
+                .popups
+                .iter()
+                .find(|popup| popup.id() == popup_id)
+                .and_then(|popup| popup.popup.return_edit_to_owner(command, repeat))
+        {
+            // The native editor has no winit companion key. Deliver the
+            // selected row before routing the command back to its owner.
+            let mut update = PopupUpdate::close_with_owner_redraw();
+            update.result = handoff.result;
+            self.apply_popup_update(popup_id, update);
+            target = Target::Window(key);
+        }
+
+        self.dispatch_edit(id, target, command, repeat);
+        self.sync_ime_allowed_for(key);
+    }
+
+    /// Commit the composition of the native text editor of one window or
+    /// popup, if any. The committed text arrives as an ordinary edit.
+    pub(crate) fn finish_native_composition(&self, window_id: WindowId) {
+        if let Some(key) = self.windows.key_for_native(window_id)
+            && let Some(window) = self.windows.get(&key)
+        {
+            window.text_editor.finish_composition();
+        } else if let Some(popup) = self.popups.iter().find(|popup| popup.id() == window_id) {
+            popup.window_state.text_editor.finish_composition();
+        }
+    }
+
     pub(crate) fn focused_editing(&self) -> Option<editing::Publication> {
         let source = self.focused_window?;
         // The editing query already admits only a focused text control. Do not
@@ -48,11 +228,16 @@ impl<A: Application> Runner<A> {
         // input deliberately disables composition, and needs only one traversal.
         let target = self.input_target(source)?;
 
-        let (target, editor) = match target {
-            Target::Window(key) => (
-                self.windows.get(&key)?.id(),
-                self.app.content(key)?.editing()?,
-            ),
+        let (target, mut editor) = match target {
+            Target::Window(key) => {
+                let window = self.windows.get(&key)?;
+                // The active native field editor validates and performs the
+                // application's Edit menu itself while it holds the responder.
+                if window.text_editor.active() {
+                    return None;
+                }
+                (window.id(), self.app.content(key)?.editing()?)
+            }
             Target::Popup(id) => (
                 id,
                 self.popups
@@ -62,6 +247,8 @@ impl<A: Application> Runner<A> {
                     .editing()?,
             ),
         };
+        // The menu compares only focus and capabilities.
+        editor.native = None;
 
         Some(editing::Publication {
             source,

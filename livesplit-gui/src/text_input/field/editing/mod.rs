@@ -11,6 +11,10 @@
 //! `TextInput` operations `replace_range`, `insert_text`, `display_text`,
 //! `display_caret` and `has_active_preedit`.
 
+#[cfg(native_text)]
+mod native;
+#[cfg(native_text)]
+pub(crate) use native::Editing;
 #[cfg(not(native_text))]
 mod portable;
 #[cfg(not(native_text))]

@@ -41,7 +41,9 @@ impl<T: TextInputChrome> TextInput<T> {
     }
 
     pub(crate) fn collect_native_text(&self, frame: &Frame) {
-        self.native.collect(self.suggestion_popup_visible, frame);
+        let field = self.model.0.field.borrow();
+        self.native
+            .collect(&field.input, self.suggestion_popup_visible, frame);
     }
 
     pub(crate) fn project_native_value(&mut self, edit: &Edit) -> bool {

@@ -9,12 +9,15 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
     text_input::{
-        EditCommand, KillBuffer, ScrollTarget, TextInput as TextInputModel, TextInputStyle,
+        EditCommand, ScrollTarget, TextInput as TextInputModel, TextInputStyle,
         TextInputSuggestion, controller_without_clipboard, native,
     },
     theme::{self, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
     widgets::{Event, RenderState, text_input::*},
 };
+// The kill buffer holds text only for the portable engine's kills.
+#[cfg(not(native_text))]
+use crate::text_input::KillBuffer;
 use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
 use skia_safe::{FontMgr, surfaces};
 use std::ptr;
@@ -42,6 +45,9 @@ fn native_edits_project_committed_unicode_without_replaying_expired_focus() {
             text: "é🔒한".into(),
             selection: 1..3,
         }),
+        command: None,
+        composing: false,
+        composition_changed: false,
     };
     assert!(Widget::<()>::handle_event(&mut widget, Event::NativeText(&edit)).needs_redraw);
     model.with_field_mut(|field| {

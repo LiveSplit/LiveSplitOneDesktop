@@ -7,7 +7,7 @@
 
 use crate::{
     AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
-    NativeSwitches,
+    NativeSwitches, NativeTextBodies,
     widgets::{Event, RenderState, Update},
 };
 use accesskit::ActionRequest;
@@ -71,6 +71,13 @@ pub trait WindowPresentation {
     /// synchronizing application state. The default publishes nothing, so
     /// toggles keep painting their own track.
     fn present_native_switches(&mut self, _switches: NativeSwitches<'_>) {}
+
+    /// Let the widget tree publish its painted text field bodies after a
+    /// successful frame, on backends with a native text editor. Content
+    /// forwards `bodies.event()` to its root widget and ignores the update,
+    /// without synchronizing application state. The default publishes nothing,
+    /// so no native editor ever attaches to this content's fields.
+    fn present_native_text(&mut self, _bodies: NativeTextBodies<'_>) {}
 }
 
 /// Local results stay typed until the application's command boundary.
@@ -133,6 +140,10 @@ impl<T: WindowPresentation + ?Sized> WindowPresentation for &mut T {
 
     fn present_native_switches(&mut self, switches: NativeSwitches<'_>) {
         (**self).present_native_switches(switches);
+    }
+
+    fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {
+        (**self).present_native_text(bodies);
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {

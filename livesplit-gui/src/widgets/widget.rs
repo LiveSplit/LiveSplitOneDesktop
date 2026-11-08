@@ -78,7 +78,9 @@ pub enum Event<'a> {
     #[doc(hidden)]
     NativeText(&'a crate::text_input::native::Edit),
     /// Collect painted text field bodies for the window's native text editor,
-    /// after a frame painted successfully. It carries no input.
+    /// after a frame painted successfully, through
+    /// [`crate::WindowPresentation::present_native_text`] rather than
+    /// ordinary input dispatch. It carries no input.
     #[doc(hidden)]
     PresentNativeText(&'a crate::text_input::native::Frame),
     /// Collect painted toggle tracks for the window's native switch host.

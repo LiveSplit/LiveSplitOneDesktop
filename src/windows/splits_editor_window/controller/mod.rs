@@ -37,7 +37,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, WindowDefinition,
+    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
     accesskit::ActionRequest,
     command_modifier_active, diagnostics,
     skia_safe::{Canvas, Rect},
@@ -682,6 +682,12 @@ impl livesplit_gui::WindowPresentation for SplitsEditorWindow {
         let _ = self.shell.root.handle_event(switches.event());
     }
 
+    fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {
+        // Presentation only collects painted text field bodies; fields return
+        // no update for it, and no synchronization may run per paint.
+        let _ = self.shell.root.handle_event(bodies.event());
+    }
+
     fn ime_allowed(&self) -> bool {
         self.shell.root.ime_allowed()
     }
@@ -789,6 +795,7 @@ impl WindowWidget for SplitsEditorWindow {
                 | Event::Focused(_)
                 | Event::WindowFocused(_)
                 | Event::NativeSwitchActivated(_)
+                | Event::NativeText(_)
         );
 
         if matches!(

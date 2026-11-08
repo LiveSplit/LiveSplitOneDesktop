@@ -126,6 +126,14 @@ impl State {
         }
     }
 
+    /// Whether the platform acknowledged that this window's input method
+    /// session is off. A native text editor takes keyboard input only then,
+    /// so the root view and the editor never both interpret the key that
+    /// started a composition.
+    pub(crate) fn is_disabled(&self) -> bool {
+        matches!(self.session, Session::Disabled)
+    }
+
     pub(crate) fn sync_cursor_area(
         &mut self,
         area: Option<Area>,

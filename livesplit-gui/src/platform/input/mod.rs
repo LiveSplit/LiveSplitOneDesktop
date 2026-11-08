@@ -89,8 +89,6 @@ pub use control::dialog_key_action;
 pub(crate) use control::{caret_page_distance, edit_shortcut};
 pub use dialog::DialogKeyAction;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::caret_page_distance;
-#[cfg(target_os = "macos")]
 pub use macos::dialog_key_action;
 
 #[cfg(target_os = "macos")]
@@ -120,6 +118,4 @@ pub(crate) use windows::context_menu_requested;
 #[cfg(not(target_os = "macos"))]
 pub(crate) use editing::named as named_edit_command;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{
-    edit_shortcut, named_edit_command, standard_edit_command, text_input_allowed,
-};
+pub(crate) use macos::{edit_shortcut, named_edit_command, standard_edit_command};

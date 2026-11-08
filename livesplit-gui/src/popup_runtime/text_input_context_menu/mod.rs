@@ -6,6 +6,10 @@
 //! no values: the popup window can still name the kind, but no code can open,
 //! paint or route input to one, and none of the menu's code is compiled.
 
+#[cfg(native_text)]
+mod native;
+#[cfg(native_text)]
+pub(crate) use native::TextInputContextMenuPopup;
 #[cfg(not(native_text))]
 mod portable;
 #[cfg(not(native_text))]

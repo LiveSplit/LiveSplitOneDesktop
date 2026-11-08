@@ -11,6 +11,10 @@
 //! styles an active composition and a selection's matching foreground; with
 //! native editing the paragraph only lays out the plain value.
 
+#[cfg(native_text)]
+mod native;
+#[cfg(native_text)]
+pub(crate) use native::{add_runs, draw_caret, draw_text};
 #[cfg(not(native_text))]
 mod portable;
 #[cfg(not(native_text))]

@@ -14,7 +14,7 @@ use crate::{
 };
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, WindowDefinition,
+    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
     accesskit::ActionRequest,
     skia_safe::{Canvas, Rect},
     widgets::{Event, RenderState, Update, Widget},
@@ -68,6 +68,12 @@ impl livesplit_gui::WindowPresentation for LayoutEditorWindow {
         // Presentation only collects painted toggle tracks; toggles return no
         // update for it, and no settings synchronization may run per paint.
         let _ = self.root.handle_event(switches.event());
+    }
+
+    fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {
+        // Presentation only collects painted text field bodies; fields return
+        // no update for it, and no synchronization may run per paint.
+        let _ = self.root.handle_event(bodies.event());
     }
 
     fn render(

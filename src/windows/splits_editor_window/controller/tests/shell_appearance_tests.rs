@@ -347,6 +347,8 @@ fn editor_retains_shell_paint_footer_focus_and_draft_history_across_preference_r
         .root
         .handle_accessibility_action(&paths[&cancel], &request(Action::Focus, cancel));
     const DRAFT: &str = "  uncommitted.ゲーム <tag>  ";
+    // Only the portable engine's undo check reads the original value.
+    #[cfg(not(target_os = "macos"))]
     let original = editor.metadata.game_name.text();
     editor.metadata.game_name.with_field_mut(|field| {
         field.input.select_all();
@@ -368,10 +370,15 @@ fn editor_retains_shell_paint_footer_focus_and_draft_history_across_preference_r
 
     editor.metadata.game_name.with_field_mut(|field| {
         assert_eq!(field.input.text(), DRAFT);
-        assert!(field.input.undo());
-        assert_eq!(field.input.text(), original);
-        assert!(field.input.redo());
-        assert_eq!(field.input.text(), DRAFT);
+        // The model's undo history belongs to the portable editing engine; macOS
+        // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), original);
+            assert!(field.input.redo());
+            assert_eq!(field.input.text(), DRAFT);
+        }
     });
     let mut fresh = window_with_appearance(&language, appearance.get());
     let light = paint(&mut fresh.shell.root, &fonts);

@@ -8,6 +8,10 @@
 //! focus the field and has no menu of its own. Both implement the same
 //! methods on `ColorPickerPopup` and the same per-popup `State`.
 
+#[cfg(native_text)]
+mod native;
+#[cfg(native_text)]
+pub(crate) use native::State;
 #[cfg(not(native_text))]
 pub(crate) mod portable;
 #[cfg(not(native_text))]

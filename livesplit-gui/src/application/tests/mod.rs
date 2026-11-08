@@ -61,8 +61,14 @@ pub(crate) fn assert_frame_pacing(
         .unwrap()
         .into();
     let preferences = PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy()));
-    let mut state =
-        WindowState::for_popup(context, window, &preferences, &scroll::Input::new()).unwrap();
+    let mut state = WindowState::for_popup(
+        context,
+        window,
+        &preferences,
+        &scroll::Input::new(),
+        WakeHandle::new(event_loop.create_proxy()),
+    )
+    .unwrap();
     assert_eq!(state.presenter.is_gpu(), gpu);
     let now = Instant::now();
 

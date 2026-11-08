@@ -15,10 +15,12 @@ use crate::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
         input::{KeyInterpretation, PointerButtons},
         preferences::{Monitor as PreferencesMonitor, WindowObserver},
-        scroll, switch,
+        scroll, switch, text_editor,
     },
     rendering::{Presenter, RenderContext},
     switch::Frame as NativeSwitchFrame,
+    text_input::native::Frame as NativeTextFrame,
+    wake::WakeHandle,
 };
 use skia_safe::{Canvas, Color, Point};
 use std::{cell::Cell, rc::Rc, time::Instant};
@@ -67,6 +69,14 @@ pub(crate) struct WindowState {
     pub(crate) switch_host: switch::Host,
     // Scratch buffer the widget tree fills after each successful paint.
     pub(crate) native_switch_frame: NativeSwitchFrame,
+    // Native text views over this window's fields. They are subviews of the
+    // window's own view too, so the host drops before the window does.
+    pub(crate) text_editor: text_editor::Host,
+    // Scratch buffer of painted text bodies, like `native_switch_frame`.
+    pub(crate) native_text_frame: NativeTextFrame,
+    // Lets native text callbacks, which AppKit runs without any winit event,
+    // schedule the runner drain that delivers their edits.
+    wake: WakeHandle,
     pub(crate) window: Rc<dyn Window>,
     pub(crate) presenter: Presenter,
     pub(crate) redraw_pending: Cell<bool>,
@@ -101,6 +111,7 @@ impl WindowState {
         accessibility: Option<AccessibilityWindowState>,
         preferences: &PreferencesMonitor,
         scroll_input: &scroll::Input,
+        wake: WakeHandle,
     ) -> GuiResult<Self> {
         let presenter = context.create_presenter(
             window.clone(),
@@ -118,6 +129,9 @@ impl WindowState {
             scroll_host: scroll::Host::new(scroll_input, &window),
             switch_host: switch::Host::new(&window),
             native_switch_frame: NativeSwitchFrame::default(),
+            text_editor: text_editor::Host::new(),
+            native_text_frame: NativeTextFrame::default(),
+            wake,
             window,
             presenter,
             redraw_pending: Cell::new(false),
@@ -145,6 +159,7 @@ impl WindowState {
         window: Rc<dyn Window>,
         preferences: &PreferencesMonitor,
         scroll_input: &scroll::Input,
+        wake: WakeHandle,
     ) -> GuiResult<Self> {
         Self::new(
             context,
@@ -161,6 +176,7 @@ impl WindowState {
             None,
             preferences,
             scroll_input,
+            wake,
         )
     }
 
@@ -329,10 +345,83 @@ impl WindowState {
             .sync_allowed(allowed, hint, |request| window.request_ime_update(request));
     }
 
+    /// Give the focused field's native body the editing lease, or take it
+    /// back and resume winit's input method for retained input.
+    ///
+    /// `editing` is the focused editor's publication; only one with a native
+    /// candidate, in a window that is focused or already editing, takes the
+    /// lease. The root input method is disabled first, and the editor attaches
+    /// only once the platform acknowledged that, so the root view and the
+    /// native field never both interpret the key that starts a composition.
+    pub(crate) fn sync_text_editor(
+        &mut self,
+        editing: Option<crate::EditingContext>,
+        allowed: bool,
+        hint: ImeHint,
+    ) {
+        let was_active = self.text_editor.active();
+        if let Some(editing) = editing
+            && let Some(candidate) = editing.native
+            && (was_active || self.window.has_focus())
+        {
+            let already_mounted = candidate.activity.get().is_editing();
+            self.sync_ime_allowed(false, ImeHint::NONE);
+            if self.ime.is_disabled() {
+                match self.text_editor.sync(
+                    self.window.as_ref(),
+                    &editing.target,
+                    &candidate,
+                    &self.wake,
+                ) {
+                    Ok(true) => {
+                        if !already_mounted {
+                            self.request_redraw();
+                        }
+                        return;
+                    }
+                    Ok(false) => {}
+                    Err(error) => crate::diagnostics::report(format_args!(
+                        "Could not attach AppKit text editor: {error}"
+                    )),
+                }
+            }
+        }
+
+        self.text_editor.detach();
+        self.sync_ime_allowed(allowed, hint);
+        if was_active {
+            self.request_redraw();
+        }
+    }
+
+    /// Apply the text bodies the content published after the frame that just
+    /// painted, mounting or moving their native views.
+    pub(crate) fn present_native_text(&mut self) {
+        let projections = self.native_text_frame.projections();
+        let result = self
+            .text_editor
+            .present(self.window.as_ref(), &self.wake, projections);
+        projections.clear();
+
+        match result {
+            Ok(true) => self.request_redraw(),
+            Ok(false) => {}
+            Err(error) => {
+                crate::diagnostics::report(format_args!("Could not present AppKit text: {error}"))
+            }
+        }
+    }
+
     pub(crate) fn sync_ime_cursor_area(
         &mut self,
         area: Option<(LogicalPosition<f64>, LogicalSize<f64>)>,
     ) {
+        // The native field is the input client while it edits; the root view's
+        // input method is off and must not be steered by retained geometry.
+        if self.text_editor.active() {
+            return;
+        }
+
         let window = &self.window;
         self.ime
             .sync_cursor_area(area, |request| window.request_ime_update(request));

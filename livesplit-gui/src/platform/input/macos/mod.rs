@@ -22,15 +22,6 @@ mod pointer;
 
 pub(crate) use pointer::PointerButtons;
 
-/// Logical points kept as context between caret pages. This matches the default
-/// NSScrollView verticalPageScroll overlap (also measured on macOS 26.3.1).
-/// https://developer.apple.com/documentation/appkit/nsscrollview/verticalpagescroll
-const CARET_PAGE_OVERLAP: f32 = 10.0;
-
-pub(crate) fn caret_page_distance(viewport_height: f32) -> f32 {
-    (viewport_height - CARET_PAGE_OVERLAP).max(0.0)
-}
-
 #[cfg(target_os = "macos")]
 pub(crate) use interpretation::KeyInterpretation;
 
@@ -72,13 +63,6 @@ pub(crate) fn context_menu_requested(event: &KeyEvent, modifiers: ModifiersState
     event.state == ElementState::Pressed
         && !event.repeat
         && context_menu_shortcut(event.logical_key.as_ref(), modifiers)
-}
-
-pub(crate) fn text_input_allowed(modifiers: ModifiersState) -> bool {
-    // Winit's AppKit create_key_event derives text from logical_key, even when
-    // Command/Control is held. An unhandled shortcut must not insert that letter.
-    // Option/dead-key text remains ordinary input; IME commits use their own path.
-    !modifiers.intersects(ModifiersState::CONTROL | ModifiersState::META)
 }
 
 // Text editing and dialog cancellation share this native binding. Keep exact
@@ -287,7 +271,9 @@ pub(crate) fn standard_edit_command(selector: &str) -> Option<EditCommand> {
     })
 }
 
-#[cfg(test)]
+// The cases edit through the portable engine, which macOS builds do not
+// compile; other hosts still run them against the macOS bindings.
+#[cfg(all(test, not(native_text)))]
 mod tests {
     //! Pure macOS editing policy and shared model behavior on every host.
     //!
@@ -295,9 +281,7 @@ mod tests {
     //! explicitly share kill buffers so cross-field behavior has no ambient state.
 
     use crate::{
-        platform::input::macos::{
-            edit_shortcut, named_edit_command, standard_edit_command, text_input_allowed,
-        },
+        platform::input::macos::{edit_shortcut, named_edit_command, standard_edit_command},
         text_input::{
             Boundary, Deletion, EditCommand, KillBuffer, Movement, ScrollTarget, TextInput,
             TextInputController, TextInputField, controller_without_clipboard, test_layout,
@@ -360,26 +344,6 @@ mod tests {
             ("с", ModifiersState::META),
         ] {
             assert_eq!(edit_shortcut(Key::Character(key), modifiers), None);
-        }
-    }
-
-    #[test]
-    fn fallback_text_keeps_option_input_without_typing_unhandled_shortcuts() {
-        for modifiers in [
-            ModifiersState::empty(),
-            ModifiersState::SHIFT,
-            ModifiersState::ALT,
-            ModifiersState::ALT | ModifiersState::SHIFT,
-        ] {
-            assert!(text_input_allowed(modifiers));
-
-            for shortcut in [
-                ModifiersState::CONTROL,
-                ModifiersState::META,
-                ModifiersState::CONTROL | ModifiersState::META,
-            ] {
-                assert!(!text_input_allowed(modifiers | shortcut));
-            }
         }
     }
 

@@ -18,7 +18,9 @@ use crate::{
     },
     text_input::{
         SelectionAppearance, TextInputColors, TextInputController, TextInputLayout, TextInputProps,
-        TextInputSingleLineAlign, TextInputStyle, body::NativeBody, native::Keys,
+        TextInputSingleLineAlign, TextInputStyle,
+        body::{self, NativeBody},
+        native::{Edit as NativeTextEdit, Frame as NativeTextFrame, Keys},
     },
     theme::{Appearance, FONT_FAMILIES, FONT_SIZE_BODY, FONT_SIZE_HIDDEN},
     widgets::ColorPickerStyle,
@@ -128,14 +130,38 @@ impl ColorPickerInputs {
         let mut context = self.controller.editing(self.fields.fields())?;
         // As in the widget, the native editor takes over from the focusing
         // press, so the candidate makes the lease follow focus.
-        if let Some(body) = self
-            .controller
-            .focused_field()
-            .and_then(|index| self.bodies.get(index))
+        if let Some(index) = self.controller.focused_field()
+            && let (Some(field), Some(body)) =
+                (self.fields.fields().get(index), self.bodies.get(index))
         {
-            context.native = body.candidate(false);
+            context.native = body.candidate(&field.input, false);
         }
         Some(context)
+    }
+
+    pub(crate) fn present_native_text(&self, frame: &NativeTextFrame) {
+        for (field, body) in self.fields.fields().iter().zip(&self.bodies) {
+            body.collect(&field.input, false, frame);
+        }
+    }
+
+    /// Apply a value committed by the native editor to the focused field.
+    pub(crate) fn native_text(&mut self, edit: &NativeTextEdit) -> bool {
+        if !self
+            .controller
+            .editing(self.fields.fields())
+            .is_some_and(|current| current.target.matches(&edit.target))
+        {
+            return false;
+        }
+
+        let (Some(index), Some(value)) = (self.controller.focused_field(), &edit.value) else {
+            return false;
+        };
+        self.fields
+            .fields_mut()
+            .get_mut(index)
+            .is_some_and(|field| body::project_value(&mut field.input, value))
     }
 
     pub(crate) fn ime_cursor_area(&self) -> Option<ImeCursorArea> {

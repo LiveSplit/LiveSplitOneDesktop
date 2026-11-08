@@ -332,9 +332,11 @@ where
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
-        // A native editor shows its own composition, so no completion preview
-        // may sit beside the text it is composing.
-        let inline_preview = if self.native.composing() {
+        // A native editor shows its own composition, so neither a completion
+        // preview nor the placeholder may sit beside or under the text it is
+        // composing; the committed model may still be empty meanwhile.
+        let composing = self.native.composing();
+        let inline_preview = if composing {
             None
         } else {
             self.inline_suggestion_preview()
@@ -350,7 +352,11 @@ where
                     .is_some_and(|suggestions| !suggestions.is_empty());
             let props = TextInputProps {
                 label: field.data.label(),
-                placeholder: field.data.placeholder(),
+                placeholder: if composing {
+                    ""
+                } else {
+                    field.data.placeholder()
+                },
                 inline_preview: inline_preview.as_deref(),
                 trailing_text: "",
                 spin_buttons,
@@ -435,7 +441,9 @@ where
         // The native editor takes over from the press that focuses the field:
         // the candidate lets the runner attach it while that press is still
         // being delivered, so the native view interprets the press itself.
-        context.native = self.native.candidate(self.suggestion_popup_visible);
+        context.native = self
+            .native
+            .candidate(&field.input, self.suggestion_popup_visible);
         Some(context)
     }
 

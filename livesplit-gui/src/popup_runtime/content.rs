@@ -8,7 +8,10 @@
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     popup_runtime::PopupUpdate,
-    text_input::{EditCommand, KillBuffer, TextInputContextMenuLabelsHandle},
+    text_input::{
+        EditCommand, KillBuffer, TextInputContextMenuLabelsHandle,
+        native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
+    },
     theme::Appearance,
 };
 use skia_safe::{Canvas, Color, Point};
@@ -24,6 +27,11 @@ use winit::{
 /// these inputs cannot create windows, publish effects or schedule frames.
 pub(crate) struct PopupPaintInputs<'a> {
     pub(crate) appearance: Appearance,
+    // Only the custom text context menu reads the labels.
+    #[cfg_attr(
+        native_text,
+        allow(dead_code, reason = "native text editing has no custom context menu")
+    )]
     pub(crate) text_input_menu_labels: &'a TextInputContextMenuLabelsHandle,
 }
 
@@ -141,4 +149,15 @@ pub(crate) trait PopupContent {
     /// the content takes this panel's theme (see `material`), so content
     /// painted from a captured style keeps glass that suits its own colors.
     fn panel_fill(&self, appearance: Appearance) -> Color;
+
+    /// Collect the visible native text bodies of the frame that just painted,
+    /// exactly like a window's widget tree does. Content without text fields
+    /// publishes nothing, so its popup never mounts a native editor.
+    fn present_native_text(&self, _frame: &NativeTextFrame) {}
+
+    /// Apply a value committed by the popup's native text editor. The edit's
+    /// focus token identifies its field; content ignores edits for any other.
+    fn native_text(&mut self, _edit: &NativeTextEdit) -> PopupUpdate {
+        PopupUpdate::none()
+    }
 }

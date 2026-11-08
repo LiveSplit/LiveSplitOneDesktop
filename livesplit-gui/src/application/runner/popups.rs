@@ -6,7 +6,7 @@
 //! resolution; native rendering and frame admission belong to the frame/state code.
 
 use crate::{
-    PopupResult, PopupValue,
+    PopupResult, PopupValue, WakeHandle,
     application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState, content_dispatch,
         runner::{popup_delivery, popup_input, popup_lifecycle::ClosingPopup},
@@ -164,6 +164,7 @@ impl<A: Application> Runner<A> {
                         window,
                         &self.preferences,
                         &self.scroll_input,
+                        WakeHandle::new(event_loop.create_proxy()),
                     )?;
                     window_state.observe_editing(&self.native_application)?;
 
@@ -245,7 +246,17 @@ impl<A: Application> Runner<A> {
             .popup
             .ime_cursor_area()
             .map_or(ImeHint::NONE, |area| area.hint);
-        popup.window_state.sync_ime_allowed(ime_allowed, hint);
+        // The same lease as for windows: a focused field with a published
+        // native body edits in the platform's text view; everything else
+        // keeps winit's input method.
+        let editing = if crate::platform::text_editor::SUPPORTED && ime_allowed {
+            popup.popup.editing()
+        } else {
+            None
+        };
+        popup
+            .window_state
+            .sync_text_editor(editing, ime_allowed, hint);
     }
 
     pub(crate) fn sync_popup_ime_cursor_area(&mut self, window_id: WindowId) {
@@ -433,7 +444,18 @@ impl<A: Application> Runner<A> {
 
     fn deliver_popup_result(&mut self, owner: WindowId, result: &crate::PopupResult) -> bool {
         if let Some(key) = self.windows.key_for_native(owner) {
-            content_dispatch::dispatch_popup_result(&mut self.app, key, result)
+            let redraw = content_dispatch::dispatch_popup_result(&mut self.app, key, result);
+            // A result can replace an edited field's value. The native editor
+            // then needs the new value and selection as its seed again.
+            if redraw
+                && self
+                    .windows
+                    .get(&key)
+                    .is_some_and(|window| window.text_editor.active())
+            {
+                self.sync_ime_allowed_for(key);
+            }
+            redraw
         } else if let Some(popup) = self.popups.iter_mut().find(|popup| popup.id() == owner) {
             let next = popup.popup.handle_result(result);
             self.apply_popup_update(owner, next);

@@ -60,8 +60,16 @@ dispatch2 = { version = "0.3.1", default-features = false, features = ["std", "o
 block2 = "0.6.2"
 objc2 = "0.6.5"
 # NSPanel keeps owner-focused completion lists from becoming key on a mouse press.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSCell", "NSView", "NSWindow", "NSPanel", "NSPasteboard", "NSWorkspace", "NSAccessibility", "NSAccessibilityProtocols", "NSScrollView", "NSClipView", "block2", "NSImage", "NSBezierPath", "NSColor", "NSGraphics", "NSGlassEffectView", "NSVisualEffectView", "NSControl", "NSSwitch", "NSLayoutConstraint"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString", "NSURL", "NSNotification", "NSOperation", "NSProcessInfo", "block2"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSMenu", "NSMenuItem", "NSEvent", "NSCell", "NSView", "NSWindow", "NSPanel", "NSPasteboard", "NSWorkspace", "NSAccessibility", "NSAccessibilityProtocols", "NSScrollView", "NSClipView", "block2", "NSImage", "NSBezierPath", "NSColor", "NSGraphics", "NSGlassEffectView", "NSVisualEffectView", "NSControl", "NSSwitch", "NSLayoutConstraint", "NSFont", "NSFontDescriptor", "NSText", "NSTextView", "NSTextField", "NSSecureTextField", "NSTextContainer", "NSLayoutManager", "NSTextStorage", "NSAttributedString", "NSParagraphStyle", "NSStringDrawing", "NSTextInputClient", "NSTextInputContext", "NSUserInterfaceValidation", "objc2-core-foundation", "objc2-core-text"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString", "NSURL", "NSNotification", "NSOperation", "NSProcessInfo", "block2", "NSAttributedString", "NSDictionary", "NSRange", "NSUndoManager", "NSObjCRuntime"] }
+
+# Native text fields use the GUI's own bundled font, created from its exact
+# bytes through CoreText without process or session font registration, so
+# AppKit's text matches the Skia text around it. objc2-core-foundation is
+# already in the tree through winit; objc2-core-text is the same family's
+# CoreText binding. AppKit's toll-free bridge retains the CTFont as an NSFont.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData"] }
+objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont", "CTFontDescriptor", "CTFontManager", "objc2"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

@@ -135,6 +135,10 @@ impl livesplit_gui::WindowPresentation for RoutedContent<'_> {
     fn present_native_switches(&mut self, switches: livesplit_gui::NativeSwitches<'_>) {
         self.window.present_native_switches(switches);
     }
+
+    fn present_native_text(&mut self, bodies: livesplit_gui::NativeTextBodies<'_>) {
+        self.window.present_native_text(bodies);
+    }
 }
 
 impl livesplit_gui::WindowContent for RoutedContent<'_> {

@@ -182,6 +182,9 @@ fn local_catalog_refresh_preserves_control_focus_drafts_and_error_visibility() {
         }
     }
 
+    // The model's undo history belongs to the portable editing engine; macOS
+    // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+    #[cfg(not(target_os = "macos"))]
     editor
         .auto_splitter
         .auto_splitter_path

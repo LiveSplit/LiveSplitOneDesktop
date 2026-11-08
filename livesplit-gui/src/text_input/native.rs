@@ -14,6 +14,22 @@ use std::{
     rc::Rc,
 };
 
+/// The text-body presentation pass after a painted frame, handed to window
+/// content.
+///
+/// Content forwards [`Self::event`] to its root widget and ignores the result:
+/// the pass only collects geometry, carries no input and must not trigger any
+/// application synchronization, which would otherwise run on every paint.
+#[derive(Clone, Copy)]
+pub struct NativeTextBodies<'a>(pub(crate) &'a Frame);
+
+impl<'a> NativeTextBodies<'a> {
+    /// The event that lets each painted text field publish its body.
+    pub fn event(self) -> crate::widgets::Event<'a> {
+        crate::widgets::Event::PresentNativeText(self.0)
+    }
+}
+
 /// Visible textbox bodies collected from one successfully rendered widget tree.
 /// The runtime owns the scratch buffer and applies it after the tree traversal.
 #[derive(Default)]
@@ -22,6 +38,10 @@ pub struct Frame(RefCell<Vec<Candidate>>);
 impl Frame {
     pub(crate) fn push(&self, candidate: Candidate) {
         self.0.borrow_mut().push(candidate);
+    }
+
+    pub(crate) fn projections(&mut self) -> &mut Vec<Candidate> {
+        self.0.get_mut()
     }
 }
 
@@ -58,17 +78,38 @@ pub(crate) struct Geometry {
 #[derive(Clone)]
 pub(crate) struct Candidate {
     pub(crate) geometry: Geometry,
+    /// The field's value when the lease began or last changed underneath it,
+    /// which a native editor starts from.
+    #[cfg_attr(
+        not(native_text),
+        allow(dead_code, reason = "only a native text editor reads the seed")
+    )]
+    pub(crate) seed: Rc<Value>,
+    /// The field's history reset count with that seed. A change tells the
+    /// native editor to discard its undo history with the old value.
+    #[cfg_attr(
+        not(native_text),
+        allow(dead_code, reason = "only a native text editor keeps history")
+    )]
+    pub(crate) history: u64,
     pub(crate) activity: Rc<Cell<Activity>>,
     pub(crate) keys: Keys,
 }
 
 impl Candidate {
-    pub(crate) fn new(geometry: Geometry) -> Self {
+    pub(crate) fn new(geometry: Geometry, seed: Value, history: u64) -> Self {
         Self {
             geometry,
+            seed: Rc::new(seed),
+            history,
             activity: Rc::new(Cell::new(Activity::IDLE)),
             keys: Keys::default(),
         }
+    }
+
+    pub(crate) fn set_value(&mut self, value: Value, history: u64) {
+        self.seed = Rc::new(value);
+        self.history = history;
     }
 }
 
@@ -85,6 +126,13 @@ impl Activity {
     /// No editing lease.
     pub(crate) const IDLE: Self = Self { composing: None };
 
+    #[cfg(native_text)]
+    pub(crate) const fn attached(composing: bool) -> Self {
+        Self {
+            composing: Some(composing),
+        }
+    }
+
     pub(crate) fn is_editing(self) -> bool {
         self.composing.is_some()
     }
@@ -100,6 +148,26 @@ pub(crate) struct Keys {
     pub(crate) choices: bool,
     pub(crate) list_open: bool,
     pub(crate) grid: bool,
+}
+
+#[cfg(any(native_text, test))]
+impl Keys {
+    pub(crate) fn widget_command(self, command: EditCommand) -> bool {
+        match command {
+            EditCommand::NextField { .. }
+            | EditCommand::InsertNewline
+            | EditCommand::Cancel
+            | EditCommand::Scroll(_) => true,
+            EditCommand::Move {
+                movement: Movement::Up | Movement::UpOrStart,
+                extend: false,
+            } => self.grid || self.list_open,
+            command if crate::platform::input::popup::opens_suggestions(command) => {
+                self.grid || self.choices
+            }
+            command => self.inline && completion_movement(command).is_some(),
+        }
+    }
 }
 
 pub(crate) fn completion_movement(command: EditCommand) -> Option<Movement> {
@@ -134,4 +202,70 @@ pub(crate) struct Value {
 pub struct Edit {
     pub(crate) target: Token,
     pub(crate) value: Option<Value>,
+    pub(crate) command: Option<Command>,
+    /// The field changed while an input method composes in it, so there is no
+    /// committed value yet. Popups that dismiss on owner composition (such as
+    /// a suggestion list) close, as they do for the root input method.
+    pub(crate) composing: bool,
+    /// A composition began or ended with this edit. The widget hides its
+    /// placeholder and suggestion preview while composing, so the field must
+    /// repaint even when no committed value changed.
+    pub(crate) composition_changed: bool,
+}
+
+#[derive(Debug)]
+pub(crate) struct Command {
+    pub(crate) edit: EditCommand,
+    pub(crate) repeat: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_commands_keep_selection_and_typing_in_the_field() {
+        let keys = Keys {
+            inline: true,
+            choices: true,
+            ..Keys::default()
+        };
+        let right = EditCommand::Move {
+            movement: Movement::Right,
+            extend: false,
+        };
+        let select_right = EditCommand::Move {
+            movement: Movement::Right,
+            extend: true,
+        };
+        let up = EditCommand::Move {
+            movement: Movement::UpOrStart,
+            extend: false,
+        };
+        let down = EditCommand::Move {
+            movement: Movement::DownOrEnd,
+            extend: false,
+        };
+
+        assert!(keys.widget_command(right));
+        assert!(keys.widget_command(down));
+        assert!(!keys.widget_command(select_right));
+        assert!(!keys.widget_command(EditCommand::Paste));
+        assert!(!keys.widget_command(up));
+        assert!(
+            Keys {
+                list_open: true,
+                ..keys
+            }
+            .widget_command(up)
+        );
+        assert!(
+            Keys {
+                grid: true,
+                ..Keys::default()
+            }
+            .widget_command(up)
+        );
+        assert!(!Keys::default().widget_command(right));
+    }
 }

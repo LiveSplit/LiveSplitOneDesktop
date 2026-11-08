@@ -64,7 +64,13 @@ fn chrome_refresh_preserves_focused_metadata_segment_and_group_editing() {
     let fonts = FontContext::new(FontMgr::new());
 
     for target in [Field::Game, Field::Name, Field::Time, Field::Group] {
-        for compose in [false, true] {
+        for compose in [
+            false,
+            // Compositions reach the model only with the portable editing engine;
+            // macOS composes in the native view (`livesplit_gui::text_input::NATIVE_EDITING`).
+            #[cfg(not(target_os = "macos"))]
+            true,
+        ] {
             let mut language = LiveLanguage::new(Lang::English);
             let mut appearance = LiveAppearance::new(Appearance::Dark);
             let mut editor = window_with_appearance_reader(&language, appearance.reader());
@@ -104,6 +110,7 @@ fn chrome_refresh_preserves_focused_metadata_segment_and_group_editing() {
                 input.insert_text("é中 draft");
                 input.set_selection(0, "é中".len());
 
+                #[cfg(not(target_os = "macos"))]
                 if compose {
                     input.set_preedit("한".into(), Some((0, 0)));
                 }
@@ -147,6 +154,9 @@ fn chrome_refresh_preserves_focused_metadata_segment_and_group_editing() {
                 });
             }
 
+            // The model's undo history belongs to the portable editing engine; macOS
+            // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+            #[cfg(not(target_os = "macos"))]
             with_input(&mut editor, target, |input| {
                 input.clear_preedit();
                 assert!(input.undo());

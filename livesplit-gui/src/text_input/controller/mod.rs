@@ -23,6 +23,10 @@
 //! live in `impl TextInputController` blocks inside the engine's module, so a
 //! caller that uses one only compiles where that engine exists.
 
+#[cfg(native_text)]
+mod native;
+#[cfg(native_text)]
+use native::Engine;
 #[cfg(not(native_text))]
 mod portable;
 #[cfg(not(native_text))]

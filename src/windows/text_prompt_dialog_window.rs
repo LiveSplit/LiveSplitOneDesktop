@@ -256,6 +256,9 @@ mod tests {
             };
             appearance.set(Appearance::Dark.with_caret_width(width));
             prompt.content().input.with_field_mut(|field| {
+                // Compositions reach the model only with the portable editing engine;
+                // macOS composes in the native view (`livesplit_gui::text_input::NATIVE_EDITING`).
+                #[cfg(not(target_os = "macos"))]
                 field.input.set_preedit("한".into(), Some((0, 0)));
 
                 assert_eq!(
@@ -263,14 +266,22 @@ mod tests {
                     width.logical_pixels()
                 );
 
-                assert!(field.input.has_active_preedit());
+                assert_eq!(
+                    field.input.has_active_preedit(),
+                    cfg!(not(target_os = "macos"))
+                );
                 assert_eq!(field.input.text(), "edited");
                 assert_eq!(field.input.anchor(), 1);
                 assert_eq!(field.input.selected_text().as_deref(), Some("dit"));
-                field.input.clear_preedit();
-                assert!(field.input.undo());
-                assert_eq!(field.input.text(), "original");
-                assert!(field.input.redo());
+                // The model's undo history belongs to the portable editing engine; macOS
+                // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+                #[cfg(not(target_os = "macos"))]
+                {
+                    field.input.clear_preedit();
+                    assert!(field.input.undo());
+                    assert_eq!(field.input.text(), "original");
+                    assert!(field.input.redo());
+                }
                 field.input.set_selection(1, 4);
             });
         }

@@ -16,6 +16,10 @@
 //! `apply_text_command`, `open_keyboard_context_menu`, `apply_editing_result`
 //! and `share_kill_buffer`) and the same per-widget `State`.
 
+#[cfg(native_text)]
+mod native;
+#[cfg(native_text)]
+pub(crate) use native::State;
 #[cfg(not(native_text))]
 mod portable;
 #[cfg(not(native_text))]

@@ -9,7 +9,7 @@
 use crate::windows::{WindowContent, WindowWidget, with_main_window_icon};
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, DialogKeyAction, EditingContext, FontContext,
-    FrameRequest, GuiResult, WindowDefinition, WindowKey,
+    FrameRequest, GuiResult, NativeTextBodies, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
     dialog_key_action,
     skia_safe::{Canvas, Rect},
@@ -284,6 +284,13 @@ impl<C: DialogContent> WindowContent for DialogWindow<C> {
 impl<C: DialogContent> livesplit_gui::WindowPresentation for DialogWindow<C> {
     fn frame_request(&self) -> FrameRequest {
         self.root.frame_request()
+    }
+
+    fn present_native_text(&mut self, bodies: NativeTextBodies<'_>) {
+        // Dialog fields (the text prompt's) are edited by the native text
+        // editor where one exists, so their bodies must be presented. The
+        // pass only collects geometry and returns no update.
+        let _ = self.root.handle_event(bodies.event());
     }
 
     fn render(

@@ -338,10 +338,15 @@ fn editor_metadata_refresh_uses_its_owner_without_restyling_fields_or_losing_dra
     editor.metadata.game_name.with_field_mut(|field| {
         assert_eq!(field.input.text(), DRAFT);
         assert_eq!(field.data.stored_value.borrow().as_str(), original);
-        assert!(field.input.undo());
-        assert_eq!(field.input.text(), original);
-        assert!(field.input.redo());
-        assert_eq!(field.input.text(), DRAFT);
+        // The model's undo history belongs to the portable editing engine; macOS
+        // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), original);
+            assert!(field.input.redo());
+            assert_eq!(field.input.text(), DRAFT);
+        }
     });
     editor.metadata.offset.with_field_mut(|field| {
         assert!(field.data.invalid);

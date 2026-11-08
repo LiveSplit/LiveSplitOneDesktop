@@ -6,5 +6,7 @@
 //! editing, presses only move focus and commands only traverse it. Both
 //! implement the same methods on `ColorPickerInputs`.
 
+#[cfg(native_text)]
+mod native;
 #[cfg(not(native_text))]
 mod portable;

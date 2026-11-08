@@ -530,9 +530,14 @@ fn catalog_local_open_keeps_focus_and_draft_across_preference_replacement() {
                         .fill
                 );
 
-                assert!(field.input.undo());
-                assert_eq!(field.input.text(), "");
-                assert!(field.input.redo());
+                // The model's undo history belongs to the portable editing engine; macOS
+                // edits text natively (`livesplit_gui::text_input::NATIVE_EDITING`).
+                #[cfg(not(target_os = "macos"))]
+                {
+                    assert!(field.input.undo());
+                    assert_eq!(field.input.text(), "");
+                    assert!(field.input.redo());
+                }
                 field.input.set_selection(2, 6);
             });
     }

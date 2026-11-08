@@ -5,8 +5,11 @@
 
 use crate::{
     platform::input::{self, DialogKeyAction, control, editing, linux, macos, windows},
-    text_input::{EditCommand, Movement, TextInputField, controller_without_clipboard},
+    text_input::{EditCommand, Movement},
 };
+// The focus-return case observes the portable engine's keyboard editing.
+#[cfg(not(native_text))]
+use crate::text_input::{TextInputField, controller_without_clipboard};
 use winit::{
     event::{ElementState, Ime, KeyEvent, MouseButton, WindowEvent},
     keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
@@ -32,6 +35,7 @@ fn character_event(text: &str, state: ElementState, repeat: bool, synthetic: boo
     }
 }
 
+#[cfg(not(native_text))]
 #[test]
 fn popup_focus_return_inserts_each_character_once_and_preserves_real_repeats() {
     for text in ["t", "r", " ", "é", "👩‍💻"] {
@@ -538,9 +542,8 @@ fn primary_modifier_mapping_preserves_all_flag_combinations() {
 }
 
 #[test]
-fn caret_page_distance_matches_native_overlap_without_affecting_control_backends() {
-    for (height, native) in [(0.0, 0.0), (5.0, 0.0), (180.0, 170.0), (360.0, 350.0)] {
-        assert_eq!(macos::caret_page_distance(height), native);
+fn control_backends_page_the_caret_by_the_whole_viewport() {
+    for height in [0.0, 5.0, 180.0, 360.0] {
         assert_eq!(control::caret_page_distance(height), height);
     }
 }

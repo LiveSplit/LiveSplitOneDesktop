@@ -109,6 +109,12 @@ impl<A: Application> Runner<A> {
             return Ok(false);
         }
 
+        // Menu commands, quit and close requests act on field values outside
+        // any window event, so pending compositions and edits apply first.
+        if !requests.is_empty() {
+            self.commit_native_text();
+        }
+
         let mut reopen = false;
 
         deliver_in_order(

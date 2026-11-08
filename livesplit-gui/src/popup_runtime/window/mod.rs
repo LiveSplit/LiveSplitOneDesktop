@@ -28,7 +28,10 @@ use crate::{
         text_input_context_menu::TextInputContextMenuPopup,
         tooltip::TooltipPopup,
     },
-    text_input::{EditCommand, KillBuffer},
+    text_input::{
+        EditCommand, KillBuffer,
+        native::{Edit as NativeTextEdit, Frame as NativeTextFrame},
+    },
     theme::{Appearance, AppearanceHandle},
     widgets::{
         ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest, TooltipPopupRequest,
@@ -136,6 +139,10 @@ impl PopupWindow {
 
     /// A text field's custom context menu. Only the portable editing engine
     /// opens one (see `text_input_context_menu`).
+    #[cfg_attr(
+        native_text,
+        allow(dead_code, reason = "native text editing has no custom context menu")
+    )]
     pub(crate) fn text_input_context_menu(
         source_id: PopupSourceId,
         owner_window_id: WindowId,
@@ -370,6 +377,13 @@ impl PopupWindow {
             .handle_edit_command(command, repeat, kill_buffer)
     }
 
+    /// The owner's native text editor began or continued a composition. The
+    /// root input method's preedit events never arrive then, so this stands in
+    /// for them in the dismissal policy.
+    pub(crate) fn handle_owner_composition(&mut self) -> PopupUpdate {
+        self.focus.handle_owner_input(OwnerInput::TextComposition)
+    }
+
     pub(crate) fn handle_owner_event(&mut self, event: &WindowEvent) -> PopupUpdate {
         let input = match event {
             WindowEvent::Ime(Ime::Preedit(text, _) | Ime::Commit(text)) if !text.is_empty() => {
@@ -428,6 +442,14 @@ impl PopupWindow {
     pub(crate) fn editing(&self) -> Option<EditingContext> {
         self.kind.content().editing()
     }
+
+    pub(crate) fn present_native_text(&self, frame: &NativeTextFrame) {
+        self.kind.content().present_native_text(frame);
+    }
+
+    pub(crate) fn native_text(&mut self, edit: &NativeTextEdit) -> PopupUpdate {
+        self.kind.content_mut().native_text(edit)
+    }
 }
 
 // Concrete storage preserves inline content, the picker's existing allocation and
@@ -437,6 +459,11 @@ enum PopupKind {
     ColorPicker(Box<ColorPickerPopup>),
     Dropdown(DropdownPopup),
     Menu(MenuPopup),
+    // Uninhabited with native text editing (see `text_input_context_menu`).
+    #[cfg_attr(
+        native_text,
+        allow(dead_code, reason = "native text editing has no custom context menu")
+    )]
     TextInputContextMenu(TextInputContextMenuPopup),
     Tooltip(TooltipPopup),
 }

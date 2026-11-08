@@ -22,6 +22,7 @@ impl<A: Application> Runner<A> {
             request,
             window.animation_deadline(request.needs_frame(), now),
             if self.focused_window == Some(window.id())
+                && !window.text_editor.active()
                 && content_dispatch::ime_allowed(&self.app, key)
             {
                 window.next_caret_toggle_at(now)
@@ -36,9 +37,7 @@ impl<A: Application> Runner<A> {
             .iter()
             .flat_map(|popup| {
                 popup.popup.next_update_at().into_iter().chain(
-                    popup
-                        .popup
-                        .ime_allowed()
+                    (popup.popup.ime_allowed() && !popup.window_state.text_editor.active())
                         .then(|| popup.window_state.next_caret_toggle_at(now))
                         .flatten(),
                 )
@@ -143,6 +142,7 @@ impl<A: Application> Runner<A> {
     fn request_due_caret_redraws(&self, now: Instant) {
         for (&key, window) in self.windows.iter() {
             if self.focused_window != Some(window.id())
+                || window.text_editor.active()
                 || !content_dispatch::ime_allowed(&self.app, key)
             {
                 continue;
@@ -154,7 +154,10 @@ impl<A: Application> Runner<A> {
         }
 
         for popup in self.popups.iter() {
-            if popup.popup.ime_allowed() && popup.window_state.frame_clock.caret_changed_at(now) {
+            if popup.popup.ime_allowed()
+                && !popup.window_state.text_editor.active()
+                && popup.window_state.frame_clock.caret_changed_at(now)
+            {
                 popup.window_state.request_redraw();
             }
         }
