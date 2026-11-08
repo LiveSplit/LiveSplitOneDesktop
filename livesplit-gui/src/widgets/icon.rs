@@ -11,8 +11,9 @@ use crate::{
 };
 use accesskit::{Node, NodeId, Role};
 use skia_safe::{
-    Canvas, Color, Paint, Path, PathBuilder, Point, RRect, Rect,
+    Canvas, Color, Matrix, OpBuilder, Paint, Path, PathBuilder, PathOp, Point, RRect, Rect,
     paint::{Cap, Join, Style},
+    path_utils,
 };
 use std::{error::Error, fmt};
 use svgtypes::{PointsParser, SimplePathSegment, SimplifyingPathParser};
@@ -140,6 +141,23 @@ pub struct Icon {
     rect: Rect,
     icon_rect: Rect,
     accessible_label: Option<String>,
+    // The union of every element's filled outline, in source units, for
+    // painting in a translucent color (see `Icon::translucent_outline`). It is
+    // built on first use and kept until the stroke width or device scale changes, so
+    // unchanged frames reuse it. The inner None records that the union could
+    // not be resolved for that key, so the fallback does not retry each frame.
+    translucent_outline: Option<(OutlineKey, Option<Path>)>,
+}
+
+/// What the cached translucent outline depends on besides the immutable
+/// geometry: the stroke width in source units and the source-to-device scale
+/// it is painted at (the icon's own scale times the display scale already on
+/// the canvas), which decides how finely curves are flattened. Moving to a
+/// display with another scale rebuilds the outline. Compared bit for bit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct OutlineKey {
+    stroke_width: u32,
+    device_scale: u32,
 }
 
 struct IconTransform {
@@ -156,6 +174,7 @@ impl Icon {
             rect: Rect::new_empty(),
             icon_rect: Rect::new_empty(),
             accessible_label: None,
+            translucent_outline: None,
         }
     }
 
@@ -180,6 +199,37 @@ impl Icon {
     pub fn with_accessible_label(mut self, label: impl Into<String>) -> Self {
         self.accessible_label = Some(label.into());
         self
+    }
+
+    /// The icon as one filled path, for painting in a translucent color.
+    ///
+    /// Painting each element with a translucent color adds their coverage
+    /// where they overlap (an arrow's shaft and head, round caps at shared
+    /// ends), so overlaps show brighter or darker than the rest. Strokes are
+    /// converted to their filled outlines and every element is unioned into a
+    /// single path, which covers each pixel exactly once. A layer composited
+    /// with the color's alpha would achieve the same, but it clips to its
+    /// bounds and allocates a fresh raster buffer on every frame.
+    ///
+    /// Returns None when Skia cannot resolve the union; the caller then paints
+    /// the elements one by one, with visible overlaps but complete artwork.
+    fn translucent_outline(&mut self, stroke_width: f32, device_scale: f32) -> Option<&Path> {
+        let key = OutlineKey {
+            stroke_width: stroke_width.to_bits(),
+            device_scale: device_scale.to_bits(),
+        };
+        if self
+            .translucent_outline
+            .as_ref()
+            .is_none_or(|(cached, _)| *cached != key)
+        {
+            let outline = union_outline(&self.icon.elements, stroke_width, device_scale);
+            self.translucent_outline = Some((key, outline));
+        }
+
+        self.translucent_outline
+            .as_ref()
+            .and_then(|(_, outline)| outline.as_ref())
     }
 
     fn scaled_stroke_width(&self, scale: f32) -> f32 {
@@ -306,24 +356,40 @@ impl<Message> Widget<Message> for Icon {
         };
         let scale = transform.scale;
 
-        let mut stroke_paint = Paint::default();
-        stroke_paint.set_anti_alias(true);
-        stroke_paint.set_style(Style::Stroke);
-        stroke_paint.set_color(self.style.color);
-        stroke_paint.set_stroke_width(self.scaled_stroke_width(scale));
-        stroke_paint.set_stroke_cap(Cap::Round);
-        stroke_paint.set_stroke_join(Join::Round);
+        let color = self.style.color;
+        let stroke_width = self.scaled_stroke_width(scale);
 
         let mut fill_paint = Paint::default();
         fill_paint.set_anti_alias(true);
         fill_paint.set_style(Style::Fill);
-        fill_paint.set_color(self.style.color);
+        fill_paint.set_color(color);
 
         let save_count = canvas.save();
         canvas.translate(transform.origin);
         canvas.scale((scale, scale));
         canvas.translate((-transform.bounds.left, -transform.bounds.top));
 
+        // Opaque icons paint their elements directly, exactly as before;
+        // overlapping opaque coverage is invisible.
+        // Curves are flattened for the final device pixels: the canvas may
+        // already carry the display scale (Retina, scaled Windows and Linux
+        // displays) on top of the icon's own scale. A perspective matrix has
+        // no single scale, so it falls back to the icon's.
+        let device_scale = canvas.local_to_device_as_3x3().max_scale();
+        let device_scale = if device_scale > 0.0 {
+            device_scale
+        } else {
+            scale
+        };
+        if color.a() < u8::MAX
+            && let Some(outline) = self.translucent_outline(stroke_width, device_scale)
+        {
+            canvas.draw_path(outline, &fill_paint);
+            canvas.restore_to_count(save_count);
+            return Ok(());
+        }
+
+        let stroke_paint = icon_stroke_paint(color, stroke_width);
         for element in &self.icon.elements {
             let paint = match element.style {
                 IconPaintStyle::Stroke => &stroke_paint,
@@ -336,6 +402,55 @@ impl<Message> Widget<Message> for Icon {
         canvas.restore_to_count(save_count);
         Ok(())
     }
+}
+
+/// The paint of an icon's stroked elements.
+fn icon_stroke_paint(color: Color, stroke_width: f32) -> Paint {
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_style(Style::Stroke);
+    paint.set_color(color);
+    paint.set_stroke_width(stroke_width);
+    paint.set_stroke_cap(Cap::Round);
+    paint.set_stroke_join(Join::Round);
+    paint
+}
+
+/// Every element as one filled path in source units: strokes become their
+/// filled outlines (flattened for painting at `device_scale` device pixels per
+/// source unit), then all elements are unioned. None when an outline or the
+/// union cannot be resolved.
+fn union_outline(
+    elements: &[CompiledIconElement],
+    stroke_width: f32,
+    device_scale: f32,
+) -> Option<Path> {
+    let stroke_paint = icon_stroke_paint(Color::BLACK, stroke_width);
+    let precision = Matrix::scale((device_scale, device_scale));
+    let mut union = OpBuilder::default();
+    for element in elements {
+        match element.style {
+            IconPaintStyle::Stroke => {
+                let mut outline = PathBuilder::new();
+                // A hairline (zero width) has no fillable outline.
+                if !path_utils::fill_path_with_paint(
+                    &element.path,
+                    &stroke_paint,
+                    &mut outline,
+                    None,
+                    precision,
+                ) {
+                    return None;
+                }
+                union.add(&outline.detach(), PathOp::Union);
+            }
+            IconPaintStyle::Fill => {
+                union.add(&element.path, PathOp::Union);
+            }
+        }
+    }
+
+    union.resolve()
 }
 
 fn compile_icon_element(element: &IconElement) -> Result<CompiledIconElement, IconParseError> {
@@ -483,12 +598,14 @@ fn compile_rect(
 mod tests {
     //! Pure transform checks: source margins and stroke units never require a
     //! window, font manager or GPU. View-box rendering remains the default.
+    //! One CPU raster check covers translucent painting.
 
     use crate::{
-        icons::EXTERNAL_LINK_ICON,
-        widgets::{Icon, IconDefinition, IconElement, IconFit, IconStyle},
+        FontContext,
+        icons::{EXTERNAL_LINK_ICON, PLUS_ICON},
+        widgets::{Icon, IconDefinition, IconElement, IconFit, IconStyle, Widget},
     };
-    use skia_safe::{Point, Rect};
+    use skia_safe::{Color, FontMgr, Point, Rect, surfaces};
 
     const TALL: IconDefinition = IconDefinition::new(&[IconElement::path("M3 2H21V22H3Z")]);
     const HORIZONTAL: IconDefinition = IconDefinition::new(&[IconElement::path("M3 12H21")]);
@@ -564,5 +681,93 @@ mod tests {
         icon.style.absolute_stroke_width = true;
         icon.style.stroke_width = 20.0;
         assert!(icon.transform().is_none());
+    }
+
+    #[test]
+    fn translucent_icons_keep_one_opacity_where_their_strokes_overlap() {
+        // The plus icon's two strokes cross at the center of its 24-unit view
+        // box. Painted at unit scale, the crossing and a point on one arm away
+        // from it must carry the same alpha.
+        const ALPHA: u8 = 77;
+        let mut surface = surfaces::raster_n32_premul((24, 24)).unwrap();
+        surface.canvas().clear(Color::TRANSPARENT);
+        let mut icon = Icon::from_definition(&PLUS_ICON)
+            .unwrap()
+            .with_style(IconStyle {
+                color: Color::from_argb(ALPHA, 255, 255, 255),
+                ..IconStyle::default()
+            });
+        icon.icon_rect = Rect::from_wh(24.0, 24.0);
+        let fonts = FontContext::new(FontMgr::new());
+        <Icon as Widget<()>>::draw(&mut icon, surface.canvas(), &fonts, false).unwrap();
+
+        let pixels = surface.peek_pixels().unwrap();
+        let crossing = pixels.get_color((12, 12)).a();
+        let arm = pixels.get_color((12, 7)).a();
+        assert!(crossing.abs_diff(ALPHA) <= 1, "{crossing}");
+        assert!(arm.abs_diff(ALPHA) <= 1, "{arm}");
+    }
+
+    #[test]
+    fn translucent_icons_paint_artwork_outside_their_view_box() {
+        // Definitions may draw past their view box. A translucent icon must
+        // not clip that artwork any more than an opaque one does.
+        const WIDE: IconDefinition = IconDefinition::new(&[IconElement::path("M-10 12H34")]);
+        const ALPHA: u8 = 77;
+        let mut surface = surfaces::raster_n32_premul((48, 24)).unwrap();
+        surface.canvas().clear(Color::TRANSPARENT);
+        let mut icon = Icon::from_definition(&WIDE).unwrap().with_style(IconStyle {
+            color: Color::from_argb(ALPHA, 255, 255, 255),
+            ..IconStyle::default()
+        });
+        icon.icon_rect = Rect::from_xywh(12.0, 0.0, 24.0, 24.0);
+        let fonts = FontContext::new(FontMgr::new());
+        <Icon as Widget<()>>::draw(&mut icon, surface.canvas(), &fonts, false).unwrap();
+
+        // The line starts 22 units left of the square's left edge at x = 12.
+        let outside = surface.peek_pixels().unwrap().get_color((4, 12)).a();
+        assert!(outside.abs_diff(ALPHA) <= 1, "{outside}");
+    }
+
+    #[test]
+    fn the_translucent_outline_is_reused_until_its_stroke_or_scale_changes() {
+        let mut icon = Icon::from_definition(&PLUS_ICON).unwrap();
+        let first = icon.translucent_outline(2.0, 1.0).cloned().unwrap();
+        let key = icon.translucent_outline.as_ref().map(|(key, _)| *key);
+        assert!(icon.translucent_outline(2.0, 1.0).is_some());
+        assert!(icon.translucent_outline.as_ref().map(|(key, _)| *key) == key);
+
+        let thicker = icon.translucent_outline(4.0, 1.0).cloned().unwrap();
+        assert!(thicker.bounds().width() > first.bounds().width());
+    }
+
+    #[test]
+    fn the_translucent_outline_follows_the_display_scale_on_the_canvas() {
+        // The same icon painted at unit scale, then on a 2x display canvas,
+        // must flatten its outline for the final device pixels each time.
+        let mut icon = Icon::from_definition(&PLUS_ICON)
+            .unwrap()
+            .with_style(IconStyle {
+                color: Color::from_argb(77, 255, 255, 255),
+                ..IconStyle::default()
+            });
+        icon.icon_rect = Rect::from_wh(24.0, 24.0);
+        let fonts = FontContext::new(FontMgr::new());
+        let mut surface = surfaces::raster_n32_premul((48, 48)).unwrap();
+
+        <Icon as Widget<()>>::draw(&mut icon, surface.canvas(), &fonts, false).unwrap();
+        let unit = icon
+            .translucent_outline
+            .as_ref()
+            .map(|(key, _)| key.device_scale);
+        assert_eq!(unit, Some(1.0f32.to_bits()));
+
+        surface.canvas().scale((2.0, 2.0));
+        <Icon as Widget<()>>::draw(&mut icon, surface.canvas(), &fonts, false).unwrap();
+        let doubled = icon
+            .translucent_outline
+            .as_ref()
+            .map(|(key, _)| key.device_scale);
+        assert_eq!(doubled, Some(2.0f32.to_bits()));
     }
 }
