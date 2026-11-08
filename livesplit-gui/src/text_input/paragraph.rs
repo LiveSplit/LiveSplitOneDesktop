@@ -123,15 +123,3 @@ pub(crate) fn make_text_style(font_size: f32, color: Color, style: &TextInputSty
     text_style.set_font_families(style.font_families);
     text_style
 }
-
-pub(crate) fn make_preedit_style(style: &TextInputStyle) -> TextStyle {
-    make_text_style(
-        style.text_font_size,
-        if style.invalid {
-            style.colors.invalid_text
-        } else {
-            style.colors.preedit_text
-        },
-        style,
-    )
-}

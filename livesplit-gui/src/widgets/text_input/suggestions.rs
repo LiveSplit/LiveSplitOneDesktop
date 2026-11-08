@@ -11,58 +11,17 @@ use crate::{
     platform::input::popup,
     popup_runtime::SuggestionRequest,
     text_input::{
-        EditCommand, Movement, TextInputSuggestion, next_grapheme_boundary, next_word_boundary,
+        EditCommand, Movement, TextInputSuggestion, inline_completion, native::completion_movement,
+        next_grapheme_boundary, next_word_boundary, order_suggestions,
     },
     widgets::{
         Event, PopupMenuActionMap, PopupMenuEntry, open_popup_menu,
-        text_input::{DismissedInlineSuggestion, SuggestionOrder, TextInput, TextInputChrome},
+        text_input::{DismissedInlineSuggestion, TextInput, TextInputChrome},
     },
 };
-use livesplit_core::run::editor::FuzzyList;
 use skia_safe::Point;
-use std::{collections::HashMap, time::Instant};
+use std::time::Instant;
 use winit::window::Window;
-
-/// Match a normalized prefix while retaining an offset in the original choice.
-/// Lowercasing can change UTF-8 length (K → k) or expand one scalar (İ → i̇),
-/// so the input's byte length cannot be used to slice the suggested spelling.
-/// A prefix ending inside an expansion has no valid original boundary.
-fn completion_prefix_end(value: &str, lower_prefix: &str) -> Option<usize> {
-    // Game/category titles are commonly ASCII. Compare their borrowed bytes
-    // without allocating a lowercase copy on every unchanged paint.
-    if value.is_ascii() && lower_prefix.is_ascii() {
-        return value
-            .get(..lower_prefix.len())
-            .filter(|prefix| prefix.eq_ignore_ascii_case(lower_prefix))
-            .map(|_| lower_prefix.len());
-    }
-
-    let lower = value.to_lowercase();
-
-    if lower == lower_prefix {
-        return Some(value.len());
-    }
-
-    if !lower.starts_with(lower_prefix) {
-        return None;
-    }
-
-    let mut normalized_length = 0;
-
-    for (index, character) in value.char_indices() {
-        normalized_length += character.to_lowercase().map(char::len_utf8).sum::<usize>();
-
-        if normalized_length == lower_prefix.len() {
-            return Some(index + character.len_utf8());
-        }
-
-        if normalized_length > lower_prefix.len() {
-            return None;
-        }
-    }
-
-    None
-}
 
 impl<T> TextInput<T>
 where
@@ -95,7 +54,7 @@ where
         let available = self.model.with_field_mut(|field| {
             !field.input.is_secret()
                 && !field.input.is_multiline()
-                && field.input.preedit().is_none()
+                && !field.input.has_active_preedit()
                 && field
                     .data
                     .suggestions(&field.input)
@@ -126,40 +85,16 @@ where
                 || input.is_multiline()
                 || input.text().is_empty()
                 || input.has_selection()
-                || input.preedit().is_some()
+                || input.has_active_preedit()
                 || input.display_caret() != Some(input.text().len())
             {
                 return None;
             }
 
             let current = input.text();
-            let current_lower = current.to_lowercase();
             let suggestions = field.data.suggestions(input)?;
-            let mut best: Option<(TextInputSuggestion, usize, usize)> = None;
-
-            // An exact choice anywhere suppresses the preview. Match and rank in
-            // one pass: lowercase each Unicode candidate once, and count its
-            // characters once instead of repeating work in every comparison.
-            for suggestion in suggestions {
-                let Some(prefix_end) = completion_prefix_end(&suggestion.value, &current_lower)
-                else {
-                    continue;
-                };
-
-                if prefix_end == suggestion.value.len() {
-                    return None;
-                }
-
-                let length = suggestion.value.chars().count();
-
-                if best.as_ref().is_none_or(|(current, _, current_length)| {
-                    (length, suggestion.value.as_str()) < (*current_length, current.value.as_str())
-                }) {
-                    best = Some((suggestion, prefix_end, length));
-                }
-            }
-
-            let (suggestion, prefix_end, _) = best?;
+            let (suggestion, prefix_end) =
+                inline_completion(current, suggestions, |suggestion| &suggestion.value)?;
 
             if self
                 .dismissed_inline_suggestion
@@ -224,41 +159,12 @@ where
 
             let mut suggestions = field.data.suggestions(&field.input).unwrap_or_default();
 
-            if field.data.suggestion_order() == SuggestionOrder::Alphabetical {
-                // Prepare lowercased keys once per explicit popup open. Retain
-                // equal-key order, every choice and its original label/tooltip;
-                // neither typed text nor the selected value influences this list.
-                suggestions.sort_by_cached_key(|suggestion| suggestion.value.to_lowercase());
-                return suggestions;
-            }
-
-            let current = field.input.text();
-
-            if current.is_empty() {
-                return suggestions;
-            }
-
-            // Large catalogues are bounded by their source; small lists retain
-            // every choice. Ranking and this index exist only for an explicit
-            // popup open, outside drawing and unchanged input frames.
-            let mut fuzzy = FuzzyList::new();
-
-            for suggestion in &suggestions {
-                fuzzy.push(&suggestion.value);
-            }
-
-            let ordered = fuzzy.search_similar(current, suggestions.len());
-            let ranks = ordered
-                .iter()
-                .enumerate()
-                .map(|(index, &name)| (name, index))
-                .collect::<HashMap<_, _>>();
-            suggestions.sort_by_key(|suggestion| {
-                ranks
-                    .get(suggestion.value.as_str())
-                    .copied()
-                    .unwrap_or(usize::MAX)
-            });
+            order_suggestions(
+                &mut suggestions,
+                field.input.text(),
+                field.data.suggestion_order(),
+                |item| &item.value,
+            );
             suggestions
         })
     }
@@ -286,25 +192,9 @@ where
     /// Reusing ordinary editing boundaries keeps Unicode characters and words
     /// identical to normal caret movement, regardless of the OS key binding.
     pub(crate) fn accept_suggestion_navigation(&mut self, command: EditCommand) -> bool {
-        let EditCommand::Move {
-            movement,
-            extend: false,
-        } = command
-        else {
+        let Some(movement) = completion_movement(command) else {
             return false;
         };
-
-        if !matches!(
-            movement,
-            Movement::Right
-                | Movement::WordRight
-                | Movement::LineEnd
-                | Movement::DocumentEnd
-                | Movement::ParagraphEnd
-                | Movement::ParagraphForward
-        ) {
-            return false;
-        }
 
         // This also excludes selection, IME composition, secrets and multiline
         // fields. In particular an End from the middle first navigates through
@@ -472,8 +362,8 @@ mod tests {
     use crate::{
         FontContext, PopupCommandQueue,
         text_input::{
-            KillBuffer, TextInput as Model, TextInputStyle, controller_without_clipboard,
-            test_layout,
+            KillBuffer, SuggestionOrder, TextInput as Model, TextInputStyle,
+            controller_without_clipboard, test_layout,
         },
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
         widgets::{Event, TextInputHandle, Widget},
@@ -703,6 +593,8 @@ mod tests {
             NoChoices,
             Multiline,
             Secret,
+            // Compositions reach the model only with the portable engine.
+            #[cfg(not(native_text))]
             Composition,
             Unfocused,
         }
@@ -711,6 +603,7 @@ mod tests {
             Excluded::NoChoices,
             Excluded::Multiline,
             Excluded::Secret,
+            #[cfg(not(native_text))]
             Excluded::Composition,
             Excluded::Unfocused,
         ] {
@@ -719,6 +612,7 @@ mod tests {
                 Excluded::NoChoices => field.data.suggestions = &[],
                 Excluded::Multiline => field.input = Model::new("the".into(), true),
                 Excluded::Secret => field.input.set_secret(true),
+                #[cfg(not(native_text))]
                 Excluded::Composition => field.input.set_preedit("字".into(), Some((0, 3))),
                 Excluded::Unfocused => {}
             });
@@ -775,6 +669,8 @@ mod tests {
         assert_eq!(handle.text(), "The ");
         navigate(&mut input, Movement::WordRight, false);
         assert_eq!(handle.text(), "The Legend ");
+        // Undo history belongs to the portable engine's model.
+        #[cfg(not(native_text))]
         handle.with_field_mut(|field| {
             assert!(field.input.undo());
             assert_eq!(field.input.text(), "The ");
@@ -782,6 +678,7 @@ mod tests {
         });
         navigate(&mut input, Movement::LineEnd, false);
         assert_eq!(handle.text(), "The Legend of Zelda: Ocarina of Time");
+        #[cfg(not(native_text))]
         handle.with_field_mut(|field| {
             assert!(field.input.undo());
             assert_eq!(field.input.text(), "The Legend ");
@@ -840,14 +737,18 @@ mod tests {
                     assert_eq!(field.input.display_caret(), Some(expected.len()));
                     assert!(!field.input.has_selection());
 
-                    assert!(field.input.undo());
-                    assert_eq!(field.input.text(), prefix);
-                    assert_eq!(field.input.display_caret(), Some(prefix.len()));
-                    assert!(!field.input.has_selection());
-                    assert!(!field.input.can_undo());
+                    // Undo history belongs to the portable engine's model.
+                    #[cfg(not(native_text))]
+                    {
+                        assert!(field.input.undo());
+                        assert_eq!(field.input.text(), prefix);
+                        assert_eq!(field.input.display_caret(), Some(prefix.len()));
+                        assert!(!field.input.has_selection());
+                        assert!(!field.input.can_undo());
 
-                    assert!(field.input.redo());
-                    assert_eq!(field.input.text(), expected);
+                        assert!(field.input.redo());
+                        assert_eq!(field.input.text(), expected);
+                    }
                 });
             }
         }
@@ -891,6 +792,8 @@ mod tests {
         }
     }
 
+    // A native editor moves its own caret before the end.
+    #[cfg(not(native_text))]
     #[test]
     fn end_from_the_middle_navigates_before_accepting_and_shift_only_selects() {
         let (mut input, handle) = widget("the", &["The Legend of Zelda"]);
@@ -917,13 +820,15 @@ mod tests {
         navigate(&mut input, Movement::Right, false);
         navigate(&mut input, Movement::Right, false);
         assert_eq!(handle.text(), "Game 👨‍👩‍👧‍👦 e\u{301}");
-        handle.with_field_mut(|field| field.input.set_preedit("字".into(), Some((0, 3))));
-        navigate(&mut input, Movement::LineEnd, false);
-        assert_eq!(handle.text(), "Game 👨‍👩‍👧‍👦 e\u{301}");
-        handle.with_field_mut(|field| {
-            field.input.clear_preedit();
-            field.input.set_selection(0, field.input.text().len());
-        });
+        // Compositions reach the model only with the portable engine.
+        #[cfg(not(native_text))]
+        {
+            handle.with_field_mut(|field| field.input.set_preedit("字".into(), Some((0, 3))));
+            navigate(&mut input, Movement::LineEnd, false);
+            assert_eq!(handle.text(), "Game 👨‍👩‍👧‍👦 e\u{301}");
+            handle.with_field_mut(|field| field.input.clear_preedit());
+        }
+        handle.with_field_mut(|field| field.input.set_selection(0, field.input.text().len()));
         navigate(&mut input, Movement::LineEnd, false);
         assert_eq!(handle.text(), "Game 👨‍👩‍👧‍👦 e\u{301}");
     }

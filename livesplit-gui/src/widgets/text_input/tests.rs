@@ -7,14 +7,13 @@
 //! callback counts and input/controller lifetimes observable without global state.
 
 use crate::{
-    AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupSourceId, PopupValue,
+    AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
     text_input::{
-        Boundary, EditCommand, KillBuffer, ScrollTarget, TextInput as TextInputModel,
-        TextInputContextMenuAction, TextInputStyle, TextInputSuggestion,
-        controller_without_clipboard,
+        EditCommand, KillBuffer, ScrollTarget, TextInput as TextInputModel, TextInputStyle,
+        TextInputSuggestion, controller_without_clipboard, native,
     },
     theme::{self, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
-    widgets::{Event, RenderState, ScrollRequest, text_input::*},
+    widgets::{Event, RenderState, text_input::*},
 };
 use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
 use skia_safe::{FontMgr, surfaces};
@@ -26,7 +25,49 @@ struct Chrome;
 struct SuggestionChrome;
 
 #[test]
+fn native_edits_project_committed_unicode_without_replaying_expired_focus() {
+    let queue = PopupCommandQueue::new();
+    let model = TextInputHandle::new(Chrome, "before".into(), false);
+    let mut widget = TextInput::with_controller(
+        model.clone(),
+        &queue.producer(),
+        controller_without_clipboard(),
+    );
+
+    assert!(Widget::<()>::focus_first(&mut widget));
+    let target = Widget::<()>::editing(&widget).unwrap().target;
+    let mut edit = native::Edit {
+        target,
+        value: Some(native::Value {
+            text: "é🔒한".into(),
+            selection: 1..3,
+        }),
+    };
+    assert!(Widget::<()>::handle_event(&mut widget, Event::NativeText(&edit)).needs_redraw);
+    model.with_field_mut(|field| {
+        assert_eq!(field.input.text(), "é🔒한");
+        assert_eq!(field.input.selected_text().as_deref(), Some("🔒"));
+        // The projected value enters no undo history of the model's own.
+        #[cfg(not(native_text))]
+        assert!(!field.input.can_undo());
+    });
+
+    assert!(Widget::<()>::clear_focus(&mut widget));
+    assert!(Widget::<()>::focus_first(&mut widget));
+    edit.value = Some(native::Value {
+        text: "stale".into(),
+        selection: 0..0,
+    });
+    assert!(!Widget::<()>::handle_event(&mut widget, Event::NativeText(&edit)).needs_redraw);
+    assert_eq!(model.text(), "é🔒한");
+}
+
+// Compositions and undo history belong to the portable engine's model.
+#[cfg(not(native_text))]
+#[test]
 fn scroll_intentions_preserve_selection_and_history_and_respect_composition() {
+    use crate::widgets::ScrollRequest;
+
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "original".into(), false);
 
@@ -99,8 +140,12 @@ fn scroll_intentions_preserve_selection_and_history_and_respect_composition() {
     }
 }
 
+// Interpreted edits apply through the portable engine.
+#[cfg(not(native_text))]
 #[test]
 fn interpreted_kill_and_yank_share_the_session_without_exporting_secret_text() {
+    use crate::text_input::Boundary;
+
     let queue = PopupCommandQueue::new();
     let kill_buffer = KillBuffer::default();
 
@@ -210,6 +255,8 @@ fn edit_context_expires_on_eye_button_focus_and_does_not_retain_a_dropped_view()
     assert!(!refocused.target.is_live());
 }
 
+// Interpreted edits apply through the portable engine.
+#[cfg(not(native_text))]
 #[test]
 fn interpreted_edits_keep_undo_preedit_and_unfocused_fields_local() {
     let queue = PopupCommandQueue::new();
@@ -262,18 +309,20 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
         field.input.select_all();
         field.input.insert_text("é中 retained");
         field.input.set_selection(0, "é中".len());
+        // Compositions reach the model only with the portable engine.
+        #[cfg(not(native_text))]
         field.input.set_preedit("한".into(), Some((0, 0)));
     });
     let weak = Rc::downgrade(&first.view);
     let replacement = TextInput::retained(model.clone(), &queue.producer());
     assert!(Rc::ptr_eq(&first.view, &replacement.view));
-    let source = first.view.borrow().context_menu_source_id.clone();
+    let source = first.view.borrow().suggestion_menu_source_id.clone();
 
     assert!(
         replacement
             .view
             .borrow()
-            .context_menu_source_id
+            .suggestion_menu_source_id
             .matches(&source)
     );
 
@@ -282,10 +331,14 @@ fn retained_mount_reuses_editing_state_without_keeping_the_view_alive() {
     assert!(Widget::<()>::ime_allowed(&replacement));
     model.with_field_mut(|field| {
         assert_eq!(field.input.selected_text().as_deref(), Some("é中"));
-        assert!(field.input.has_active_preedit());
-        field.input.clear_preedit();
-        assert!(field.input.undo());
-        assert_eq!(field.input.text(), "original");
+        // The composition and the undo history survive with the mount.
+        #[cfg(not(native_text))]
+        {
+            assert!(field.input.has_active_preedit());
+            field.input.clear_preedit();
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), "original");
+        }
     });
     drop(replacement);
 
@@ -346,12 +399,20 @@ fn suggestion_result_applies_in_the_owner_callback_without_a_frame() {
     assert!(update.needs_redraw);
     assert_eq!(model.text(), "fifth");
     assert!(!widget.suggestion_popup_visible);
-    model.with_field_mut(|field| assert!(field.input.undo()));
-    assert_eq!(model.text(), "fi");
+    // Undo history belongs to the portable engine's model.
+    #[cfg(not(native_text))]
+    {
+        model.with_field_mut(|field| assert!(field.input.undo()));
+        assert_eq!(model.text(), "fi");
+    }
 }
 
+// The custom context menu exists only with the portable editing engine.
+#[cfg(not(native_text))]
 #[test]
 fn context_result_edits_retained_unicode_selection_before_any_paint() {
+    use crate::{PopupSourceId, text_input::TextInputContextMenuAction};
+
     let (mut widget, model) = secret_widget();
     Widget::<()>::focus_first(&mut widget);
     model.with_field_mut(|field| field.input.set_selection(2, 6));
@@ -375,7 +436,7 @@ fn context_result_edits_retained_unicode_selection_before_any_paint() {
     assert!(!Widget::<()>::handle_event(&mut widget, Event::PopupResult(&unrelated)).needs_redraw);
 
     let result = PopupResult::new(
-        widget.context_menu_source_id.clone(),
+        widget.editing.context_menu.clone(),
         PopupValue::TextInput(TextInputContextMenuAction::Delete),
     );
 
@@ -513,9 +574,13 @@ fn revealing_preserves_unicode_selection_undo_and_accessibility() {
     <TextInput<Chrome> as Widget>::handle_accessibility_action(&mut widget, &[0], &request);
     model.with_field_mut(|field| {
         assert!(!field.input.is_secret_visible());
-        assert!(field.input.undo());
-        assert_eq!(field.input.text(), "é🔒中");
-        assert!(!field.input.is_secret_visible());
+        // Undo history belongs to the portable engine's model.
+        #[cfg(not(native_text))]
+        {
+            assert!(field.input.undo());
+            assert_eq!(field.input.text(), "é🔒中");
+            assert!(!field.input.is_secret_visible());
+        }
     });
 }
 
@@ -775,6 +840,8 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
     assert_eq!(button.1.label(), Some("module.show"));
     assert_eq!(tree.focus, button.0);
     assert!(button.1.supports_action(Action::Click));
+    // Undo history belongs to the portable engine's model.
+    #[cfg(not(native_text))]
     model.with_field_mut(|field| {
         assert!(field.input.undo());
         assert!(field.input.text().is_empty());

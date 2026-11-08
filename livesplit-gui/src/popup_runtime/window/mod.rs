@@ -31,8 +31,7 @@ use crate::{
     text_input::{EditCommand, KillBuffer},
     theme::{Appearance, AppearanceHandle},
     widgets::{
-        ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest,
-        TextInputContextMenuPopupRequest, TooltipPopupRequest,
+        ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest, TooltipPopupRequest,
     },
 };
 use skia_safe::{Canvas, Point};
@@ -135,15 +134,17 @@ impl PopupWindow {
         }
     }
 
+    /// A text field's custom context menu. Only the portable editing engine
+    /// opens one (see `text_input_context_menu`).
     pub(crate) fn text_input_context_menu(
         source_id: PopupSourceId,
         owner_window_id: WindowId,
-        request: TextInputContextMenuPopupRequest,
+        popup: TextInputContextMenuPopup,
     ) -> Self {
         Self {
             source_id,
             owner_window_id,
-            kind: PopupKind::TextInputContextMenu(TextInputContextMenuPopup::new(request)),
+            kind: PopupKind::TextInputContextMenu(popup),
             native_handle: None,
             window_theme: None,
             focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
@@ -484,7 +485,7 @@ impl PopupKind {
             Self::ColorPicker(popup) => popup.screen_position(),
             Self::Dropdown(popup) => popup.request().screen_position,
             Self::Menu(popup) => popup.request.screen_position,
-            Self::TextInputContextMenu(popup) => popup.request.screen_position,
+            Self::TextInputContextMenu(popup) => popup.screen_position(),
             Self::Tooltip(popup) => popup.request.screen_position,
         }
     }
@@ -494,7 +495,7 @@ impl PopupKind {
             Self::ColorPicker(popup) => popup.logical_position(),
             Self::Dropdown(popup) => popup.request().logical_position,
             Self::Menu(popup) => popup.request.logical_position,
-            Self::TextInputContextMenu(popup) => popup.request.logical_position,
+            Self::TextInputContextMenu(popup) => popup.logical_position(),
             Self::Tooltip(popup) => popup.request.logical_position,
         }
     }
@@ -510,7 +511,7 @@ impl PopupKind {
             Self::ColorPicker(popup) => popup.native_owner(),
             Self::Dropdown(popup) => popup.request().native_owner,
             Self::Menu(popup) => popup.request.native_owner,
-            Self::TextInputContextMenu(popup) => popup.request.native_owner,
+            Self::TextInputContextMenu(popup) => popup.native_owner(),
             Self::Tooltip(popup) => popup.request.native_owner,
         }
     }

@@ -59,13 +59,13 @@ fn edit_delivery_retains_weak_identity_and_does_not_revive_a_closed_queue() {
     state.publish(Some(Publication {
         source,
         target: source,
-        editor: Context {
-            target: focus.token(),
-            availability: Availability {
+        editor: Context::new(
+            focus.token(),
+            Availability {
                 can_undo: true,
                 ..Availability::default()
             },
-        },
+        ),
     }));
     let request = state.request(source, Action::Undo).unwrap();
     producer.edit(request.clone());

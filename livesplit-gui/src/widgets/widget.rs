@@ -72,6 +72,15 @@ pub enum Event<'a> {
         phase: TouchPhase,
     },
     KeyboardInput(&'a KeyEvent),
+    /// A value the platform text editor committed for one field. The field
+    /// whose focus token it carries applies it; every other widget ignores it.
+    /// This is input: applications synchronize control-bound state after it.
+    #[doc(hidden)]
+    NativeText(&'a crate::text_input::native::Edit),
+    /// Collect painted text field bodies for the window's native text editor,
+    /// after a frame painted successfully. It carries no input.
+    #[doc(hidden)]
+    PresentNativeText(&'a crate::text_input::native::Frame),
     /// Collect painted toggle tracks for the window's native switch host.
     /// Sent after a frame painted successfully, on backends with native
     /// switches, through [`crate::WindowPresentation::present_native_switches`]

@@ -1,0 +1,574 @@
+//! The portable engine's editing: keyboard edits, caret navigation, the
+//! composition shown in the field and the undo history of the model's edits.
+
+use crate::text_input::{
+    KillBuffer, TextInput,
+    text::{
+        clamp_to_char_boundary, next_grapheme_boundary, next_word_boundary,
+        previous_grapheme_boundary, previous_word_boundary,
+    },
+};
+use std::ops::Range;
+
+/// Undo steps a field keeps; the oldest is dropped beyond this.
+const MAX_HISTORY_ENTRIES: usize = 128;
+
+/// The model's editing state between events.
+pub(crate) struct Editing {
+    /// The input method's uncommitted text, shown in place of the selection.
+    preedit: Option<PreeditState>,
+    undo_stack: Vec<HistoryEntry>,
+    redo_stack: Vec<HistoryEntry>,
+    /// Logical x of the column a run of vertical caret movements keeps, or
+    /// None until a vertical movement sets it.
+    preferred_x: Option<f32>,
+}
+
+impl Editing {
+    pub(crate) fn new() -> Self {
+        Self {
+            preedit: None,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            preferred_x: None,
+        }
+    }
+
+    pub(crate) fn end_composition(&mut self) {
+        self.preedit = None;
+    }
+
+    /// The selection changed by other means than a vertical movement.
+    pub(crate) fn forget_column(&mut self) {
+        self.preferred_x = None;
+    }
+
+    /// The next edit starts its own undo step rather than extending the last.
+    pub(crate) fn break_coalescing(&mut self) {
+        if let Some(last) = self.undo_stack.last_mut() {
+            last.merge_kind = None;
+        }
+    }
+
+    pub(crate) fn reset_history(&mut self) {
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+    }
+}
+
+impl TextInput {
+    /// Replace `range` as one undo step and place the caret after it.
+    pub(crate) fn replace_range(&mut self, range: Range<usize>, replacement: &str) {
+        self.replace_range_with_merge(range, replacement, None);
+    }
+
+    /// Type `text` over the selection. Consecutive typing is one undo step.
+    pub fn insert_text(&mut self, text: &str) {
+        self.replace_range_with_merge(self.selection_range(), text, Some(HistoryMergeKind::Insert));
+    }
+
+    pub fn has_active_preedit(&self) -> bool {
+        matches!(self.editing.preedit.as_ref(), Some(preedit) if !preedit.text.is_empty())
+    }
+
+    /// The text index under a position of the displayed text, which includes
+    /// an active composition in place of the selection.
+    pub(crate) fn display_to_text_index(&self, display_index: usize) -> usize {
+        let selection = self.selection_range();
+
+        match &self.editing.preedit {
+            Some(preedit) => {
+                let preedit_end = selection.start + preedit.text.len();
+
+                if display_index <= selection.start {
+                    display_index
+                } else if display_index <= preedit_end {
+                    selection.start
+                } else {
+                    display_index - preedit.text.len() + selection.end
+                }
+            }
+            None => display_index,
+        }
+    }
+
+    /// The hard line (between line feeds) around the UTF-8 `index`, which is
+    /// clamped to the value and a character boundary.
+    pub(crate) fn line_range_at(&self, index: usize) -> Range<usize> {
+        let text = &self.text;
+        let index = clamp_to_char_boundary(text, index.min(text.len()));
+        let start = text[..index].rfind('\n').map_or(0, |position| position + 1);
+        let end = text[index..]
+            .find('\n')
+            .map_or(text.len(), |position| index + position);
+        start..end
+    }
+
+    pub(crate) fn preferred_x(&self) -> Option<f32> {
+        self.editing.preferred_x
+    }
+
+    pub(crate) fn set_preferred_x(&mut self, preferred_x: Option<f32>) {
+        self.editing.preferred_x = preferred_x;
+    }
+
+    pub fn move_left(&mut self, extend: bool) {
+        if !extend && self.has_selection() {
+            let selection = self.selection_range();
+            self.set_caret(selection.start, false);
+            return;
+        }
+
+        let previous = previous_grapheme_boundary(&self.text, self.caret);
+        self.set_caret(previous, extend);
+    }
+
+    pub fn move_word_left(&mut self, extend: bool) {
+        if !extend && self.has_selection() {
+            let selection = self.selection_range();
+            self.set_caret(selection.start, false);
+            return;
+        }
+
+        let previous = self.word_boundary(true);
+        self.set_caret(previous, extend);
+    }
+
+    pub fn move_right(&mut self, extend: bool) {
+        if !extend && self.has_selection() {
+            let selection = self.selection_range();
+            self.set_caret(selection.end, false);
+            return;
+        }
+
+        let next = next_grapheme_boundary(&self.text, self.caret);
+        self.set_caret(next, extend);
+    }
+
+    pub fn move_word_right(&mut self, extend: bool) {
+        if !extend && self.has_selection() {
+            let selection = self.selection_range();
+            self.set_caret(selection.end, false);
+            return;
+        }
+
+        let next = self.word_boundary(false);
+        self.set_caret(next, extend);
+    }
+
+    /// Delete the selection, or the extent between the caret and a UTF-8 target.
+    /// The target is clamped to a character boundary; callers derive user-facing
+    /// extents from grapheme or layout boundaries. Composition is left untouched.
+    /// Secret values never enter the shared buffer, even when visibly revealed.
+    /// One kill is one undo operation, restoring the original selection/caret.
+    pub fn kill_to(&mut self, target: usize, buffer: &KillBuffer) -> bool {
+        if self.has_active_preedit() {
+            return false;
+        }
+
+        let target = clamp_to_char_boundary(&self.text, target);
+        let range = if self.has_selection() {
+            self.selection_range()
+        } else {
+            self.caret.min(target)..self.caret.max(target)
+        };
+
+        if range.is_empty() {
+            return false;
+        }
+
+        if !self.is_secret() {
+            buffer.capture(&self.text[range.clone()]);
+        }
+
+        self.delete_range_with_merge(range, None);
+        true
+    }
+
+    /// Swap the two graphemes around the caret and advance beyond both. At a
+    /// paragraph end, swap its final pair. Never cross LF, split a grapheme,
+    /// transpose a selection or disturb preedit. The edit remains one undo step.
+    pub fn transpose(&mut self) -> bool {
+        if self.has_selection() || self.has_active_preedit() {
+            return false;
+        }
+
+        let paragraph = self.line_range_at(self.caret);
+        let middle = if self.caret == paragraph.end {
+            previous_grapheme_boundary(&self.text, self.caret)
+        } else {
+            self.caret
+        };
+        let start = previous_grapheme_boundary(&self.text, middle);
+        let end = next_grapheme_boundary(&self.text, middle);
+
+        if start == middle || middle == end || start < paragraph.start || end > paragraph.end {
+            return false;
+        }
+
+        // Temporary storage contains only the two graphemes being reordered.
+        // History captures the full before/after snapshots as for other edits.
+        let replacement = format!("{}{}", &self.text[middle..end], &self.text[start..middle]);
+        let before = self.snapshot();
+        self.text.replace_range(start..end, &replacement);
+        self.caret = end;
+        self.anchor = end;
+        self.editing.preedit = None;
+        self.editing.forget_column();
+        self.finish_edit(before, None);
+        true
+    }
+
+    pub fn backspace(&mut self) {
+        if self.has_selection() {
+            self.replace_selection("");
+            return;
+        }
+
+        if self.caret == 0 {
+            return;
+        }
+
+        let previous = previous_grapheme_boundary(&self.text, self.caret);
+        self.delete_range_with_merge(previous..self.caret, Some(HistoryMergeKind::Backspace));
+    }
+
+    pub fn backspace_word(&mut self) {
+        if self.has_selection() {
+            self.replace_selection("");
+            return;
+        }
+
+        if self.caret == 0 {
+            return;
+        }
+
+        let previous = self.word_boundary(true);
+        self.delete_range_with_merge(previous..self.caret, Some(HistoryMergeKind::Backspace));
+    }
+
+    pub fn delete_forward(&mut self) {
+        if self.has_selection() {
+            self.replace_selection("");
+            return;
+        }
+
+        if self.caret >= self.text.len() {
+            return;
+        }
+
+        let next = next_grapheme_boundary(&self.text, self.caret);
+        self.delete_range_with_merge(self.caret..next, Some(HistoryMergeKind::DeleteForward));
+    }
+
+    pub fn delete_word_forward(&mut self) {
+        if self.has_selection() {
+            self.replace_selection("");
+            return;
+        }
+
+        if self.caret >= self.text.len() {
+            return;
+        }
+
+        let next = self.word_boundary(false);
+        self.delete_range_with_merge(self.caret..next, Some(HistoryMergeKind::DeleteForward));
+    }
+
+    fn word_boundary(&self, to_start: bool) -> usize {
+        // Masking must hide segmentation as well as glyphs: a caret jump or a
+        // word deletion would otherwise reveal spaces, punctuation and scripts
+        // in the credential. Treat the entire masked value as a single word,
+        // while keeping character editing and explicitly revealed text normal.
+        if self.is_secret_masked() {
+            if to_start { 0 } else { self.text.len() }
+        } else if to_start {
+            previous_word_boundary(&self.text, self.caret)
+        } else {
+            next_word_boundary(&self.text, self.caret)
+        }
+    }
+
+    pub fn clear_preedit(&mut self) {
+        self.editing.break_coalescing();
+        self.editing.preedit = None;
+    }
+
+    pub fn set_preedit(&mut self, text: String, cursor: Option<(usize, usize)>) {
+        if text.is_empty() {
+            self.editing.preedit = None;
+            return;
+        }
+
+        let cursor = cursor.map(|(begin, end)| {
+            let begin = clamp_to_char_boundary(&text, begin.min(text.len()));
+            let end = clamp_to_char_boundary(&text, end.min(text.len()));
+            (begin, end)
+        });
+
+        self.editing.break_coalescing();
+        self.editing.preedit = Some(PreeditState { text, cursor });
+    }
+
+    pub fn commit_preedit(&mut self, text: &str) {
+        self.insert_text(text);
+    }
+
+    pub fn undo(&mut self) -> bool {
+        self.editing.break_coalescing();
+        let Some(entry) = self.editing.undo_stack.pop() else {
+            return false;
+        };
+
+        let redo_entry = HistoryEntry {
+            before: entry.before.clone(),
+            after: entry.after.clone(),
+            merge_kind: None,
+        };
+
+        self.restore_snapshot(entry.before);
+        self.editing.redo_stack.push(redo_entry);
+        true
+    }
+
+    /// Whether Undo has a saved edit; resetting the field's history clears it.
+    pub fn can_undo(&self) -> bool {
+        !self.editing.undo_stack.is_empty()
+    }
+
+    /// Whether an undone edit can be restored; a new edit clears redo history.
+    pub fn can_redo(&self) -> bool {
+        !self.editing.redo_stack.is_empty()
+    }
+
+    pub fn redo(&mut self) -> bool {
+        self.editing.break_coalescing();
+        let Some(entry) = self.editing.redo_stack.pop() else {
+            return false;
+        };
+
+        let undo_entry = HistoryEntry {
+            before: entry.before.clone(),
+            after: entry.after.clone(),
+            merge_kind: None,
+        };
+
+        self.restore_snapshot(entry.after);
+        self.push_undo_entry(undo_entry);
+        true
+    }
+
+    pub(crate) fn display_text(&self) -> String {
+        let selection = self.selection_range();
+
+        match &self.editing.preedit {
+            Some(preedit) => {
+                let mut display =
+                    String::with_capacity(self.text.len() - selection.len() + preedit.text.len());
+                display.push_str(&self.text[..selection.start]);
+                display.push_str(&preedit.text);
+                display.push_str(&self.text[selection.end..]);
+                display
+            }
+            None => self.text.clone(),
+        }
+    }
+
+    pub(crate) fn display_caret(&self) -> Option<usize> {
+        let selection = self.selection_range();
+
+        match &self.editing.preedit {
+            Some(preedit) => preedit
+                .cursor
+                .map(|(begin, end)| {
+                    let cursor = if begin == end { end } else { begin };
+                    selection.start + cursor
+                })
+                .or(Some(selection.start + preedit.text.len())),
+            None => Some(self.caret),
+        }
+    }
+
+    pub(crate) fn preedit(&self) -> Option<&PreeditState> {
+        self.editing.preedit.as_ref()
+    }
+
+    fn delete_range(&mut self, range: Range<usize>) {
+        if range.is_empty() {
+            return;
+        }
+
+        self.text.replace_range(range.clone(), "");
+        self.caret = range.start;
+        self.anchor = range.start;
+        self.editing.preedit = None;
+        self.editing.forget_column();
+    }
+
+    fn replace_range_with_merge(
+        &mut self,
+        range: Range<usize>,
+        replacement: &str,
+        merge_kind: Option<HistoryMergeKind>,
+    ) {
+        let before = self.snapshot();
+        self.text.replace_range(range.clone(), replacement);
+        let caret = range.start + replacement.len();
+        self.caret = caret;
+        self.anchor = caret;
+        self.editing.preedit = None;
+        self.editing.forget_column();
+        self.finish_edit(before, merge_kind);
+    }
+
+    fn delete_range_with_merge(
+        &mut self,
+        range: Range<usize>,
+        merge_kind: Option<HistoryMergeKind>,
+    ) {
+        let before = self.snapshot();
+        self.delete_range(range);
+        self.finish_edit(before, merge_kind);
+    }
+
+    fn finish_edit(&mut self, before: HistorySnapshot, merge_kind: Option<HistoryMergeKind>) {
+        let after = self.snapshot();
+
+        if before == after {
+            return;
+        }
+
+        self.editing.redo_stack.clear();
+
+        if let Some(last) = self.editing.undo_stack.last_mut()
+            && merge_kind.is_some()
+            && last.merge_kind == merge_kind
+            && last.after == before
+        {
+            last.after = after;
+            return;
+        }
+
+        self.push_undo_entry(HistoryEntry {
+            before,
+            after,
+            merge_kind,
+        });
+    }
+
+    fn push_undo_entry(&mut self, entry: HistoryEntry) {
+        self.editing.undo_stack.push(entry);
+
+        if self.editing.undo_stack.len() > MAX_HISTORY_ENTRIES {
+            self.editing.undo_stack.remove(0);
+        }
+    }
+
+    fn snapshot(&self) -> HistorySnapshot {
+        HistorySnapshot {
+            text: self.text.clone(),
+            caret: self.caret,
+            anchor: self.anchor,
+        }
+    }
+
+    fn restore_snapshot(&mut self, snapshot: HistorySnapshot) {
+        self.text = snapshot.text;
+        self.caret = snapshot.caret;
+        self.anchor = snapshot.anchor;
+        self.editing.preedit = None;
+        self.editing.forget_column();
+    }
+}
+
+pub(crate) struct PreeditState {
+    pub(crate) text: String,
+    pub(crate) cursor: Option<(usize, usize)>,
+}
+
+#[derive(Clone, Eq, PartialEq)]
+struct HistorySnapshot {
+    text: String,
+    caret: usize,
+    anchor: usize,
+}
+
+#[derive(Clone)]
+struct HistoryEntry {
+    before: HistorySnapshot,
+    after: HistorySnapshot,
+    merge_kind: Option<HistoryMergeKind>,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum HistoryMergeKind {
+    Insert,
+    Backspace,
+    DeleteForward,
+}
+
+#[cfg(test)]
+mod tests {
+    //! Pure whole-value edit history; input routing and layout are tested above
+    //! this model. Each instance owns its value, caret, selection and history.
+
+    use crate::text_input::TextInput;
+
+    #[test]
+    fn whole_text_replacement_restores_the_original_caret_and_selection_on_undo() {
+        let mut input = TextInput::new("zelda".into(), false);
+        input.insert_text(" 3d");
+        input.set_selection(2, 5);
+        input.replace_text("Zelda 3D");
+
+        assert_eq!(input.text(), "Zelda 3D");
+        assert_eq!(input.display_caret(), Some("Zelda 3D".len()));
+        assert!(!input.has_selection());
+
+        assert!(input.undo());
+        assert_eq!(input.text(), "zelda 3d");
+        assert_eq!(input.anchor(), 2);
+        assert_eq!(input.display_caret(), Some(5));
+
+        assert!(input.redo());
+        assert_eq!(input.text(), "Zelda 3D");
+        assert!(!input.has_selection());
+
+        assert!(input.undo());
+        assert!(input.undo());
+        assert_eq!(input.text(), "zelda");
+        assert!(!input.can_undo());
+    }
+
+    #[test]
+    fn identical_whole_text_replacement_separates_subsequent_typing() {
+        let mut input = TextInput::new(String::new(), false);
+        input.insert_text("zelda");
+        input.replace_text("zelda");
+        input.insert_text("!");
+
+        assert!(input.undo());
+        assert_eq!(input.text(), "zelda");
+
+        assert!(input.undo());
+        assert!(input.text().is_empty());
+        assert!(!input.can_undo());
+    }
+
+    #[test]
+    fn typing_after_undoing_a_whole_text_replacement_starts_a_new_edit() {
+        let mut input = TextInput::new(String::new(), false);
+        input.insert_text("zelda");
+        input.replace_text("Zelda 3D");
+        assert!(input.undo());
+        assert_eq!(input.text(), "zelda");
+
+        input.insert_text("!");
+        assert!(input.undo());
+        assert_eq!(input.text(), "zelda");
+
+        assert!(input.undo());
+        assert!(input.text().is_empty());
+        assert!(!input.can_undo());
+    }
+}

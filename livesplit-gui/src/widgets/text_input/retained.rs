@@ -29,8 +29,9 @@ impl<T: TextInputChrome> RetainedTextInput<T> {
     /// Inject the owner's shared UI-session buffer before dispatching input.
     /// Reusing a mount keeps its existing controller and other editing state.
     /// Interpreted edits use the session buffer supplied by their event instead.
+    /// A platform text editor keeps its own kill ring and ignores the buffer.
     pub fn with_kill_buffer(self, buffer: KillBuffer) -> Self {
-        self.view.borrow_mut().controller.set_kill_buffer(buffer);
+        self.view.borrow_mut().share_kill_buffer(buffer);
         self
     }
 
@@ -109,6 +110,10 @@ impl<T: TextInputChrome, Message> Widget<Message> for RetainedTextInput<T> {
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
         self.with_view::<Message, _>(|child| child.draw(canvas, fonts, caret_visible))
+    }
+
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.with_view::<Message, _>(|child| child.set_viewport(viewport));
     }
 
     fn ime_allowed(&self) -> bool {

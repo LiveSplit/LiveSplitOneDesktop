@@ -1,0 +1,580 @@
+//! Caret navigation and hit testing on the retained paragraph, for the
+//! portable editing engine.
+//!
+//! Maps pointer positions to text indices, selects words, and moves the caret
+//! by lines, line boundaries and pages, preserving the preferred column. A
+//! native text editor does all of this itself, so this module is compiled only
+//! with the portable engine (see `text_input::controller`).
+
+use crate::{
+    platform::input,
+    text_input::{
+        TextInput, TextInputLayout,
+        geometry::caret_rect_for_display,
+        layout::FALLBACK_CARET_LINE_FRACTION,
+        text::{previous_grapheme_boundary, utf8_to_utf16, utf16_to_utf8},
+    },
+};
+use skia_safe::{Point, Rect, textlayout::LineMetrics};
+
+impl TextInputLayout {
+    pub fn hit_test(&self, input: &TextInput, point: Point) -> TextInputHit {
+        let display_text = input.display_text();
+
+        let local = Point::new(
+            (point.x - self.text_origin.x).max(0.0),
+            // Password masks can have a glyph-centered origin that differs
+            // from the text area's top. Hit testing must use the paint origin.
+            (point.y - self.text_origin.y).clamp(0.0, self.text_bounds.height()),
+        );
+
+        let hit = self.paragraph.get_glyph_position_at_coordinate(local);
+        let display_index = utf16_to_utf8(&display_text, hit.position as usize);
+        let text_index = input.display_to_text_index(display_index);
+
+        TextInputHit {
+            display_index,
+            text_index,
+        }
+    }
+
+    pub fn select_word_at_hit(&self, input: &mut TextInput, hit: TextInputHit) {
+        // Match masked Ctrl+Arrow navigation. Selecting a real word would
+        // expose its boundaries; selecting a run of mask glyphs can also vary
+        // with the shaping engine's treatment of those glyphs.
+        if input.is_secret_masked() {
+            input.select_all();
+            return;
+        }
+
+        let display_text = input.display_text();
+        let range = self
+            .paragraph
+            .get_word_boundary(utf8_to_utf16(&display_text, hit.display_index) as u32);
+        let start = input.display_to_text_index(utf16_to_utf8(&display_text, range.start));
+        let end = input.display_to_text_index(utf16_to_utf8(&display_text, range.end));
+        input.set_selection(start, end);
+    }
+
+    pub fn move_vertical(&self, input: &mut TextInput, direction: i32, extend: bool) -> bool {
+        if !input.is_multiline() {
+            return false;
+        }
+
+        let display_text = input.display_text();
+        let display_index = input.display_caret().unwrap_or(0);
+        let current_line = self.line_at(&display_text, display_index);
+        let Some(current_line) = current_line else {
+            return false;
+        };
+
+        let target_line = current_line as i32 + direction;
+
+        if target_line < 0 {
+            return false;
+        }
+
+        let Some(target_metrics) = self.paragraph.get_line_metrics_at(target_line as usize) else {
+            return false;
+        };
+
+        let preferred_x = input.preferred_x().unwrap_or_else(|| {
+            caret_rect_for_display(
+                &self.paragraph,
+                &display_text,
+                display_index,
+                self.line_height * FALLBACK_CARET_LINE_FRACTION,
+                self.caret_width,
+            )
+            .left
+        });
+        let line_top = target_metrics.baseline - target_metrics.ascent;
+        let line_bottom = target_metrics.baseline + target_metrics.descent;
+        let target_point = Point::new(preferred_x, ((line_top + line_bottom) * 0.5) as f32);
+        self.place_vertical_caret(input, &display_text, target_point, extend);
+        true
+    }
+
+    /// Move by the backend's visible page extent, retaining the preferred horizontal
+    /// coordinate. Use paragraph hit testing directly: the pointer hit-test path
+    /// clamps to the current viewport and cannot reach the destination page.
+    /// No layout or a completely clipped editor produces no movement.
+    pub(crate) fn move_page(
+        &self,
+        input: &mut TextInput,
+        upwards: bool,
+        extend: bool,
+        viewport: Option<Rect>,
+    ) -> bool {
+        if self.visible_text_height(viewport) <= 0.0 {
+            return false;
+        }
+
+        let before = (input.anchor(), input.display_caret());
+
+        // Native page movement treats a field editor as a single line. A masked
+        // field must also conceal its hidden paragraph and wrapping structure.
+        if !input.is_multiline() || input.is_secret_masked() {
+            let target = if upwards { 0 } else { input.text().len() };
+            input.set_selection(if extend { input.anchor() } else { target }, target);
+            return before != (input.anchor(), input.display_caret());
+        }
+
+        let display_text = input.display_text();
+
+        let caret = caret_rect_for_display(
+            &self.paragraph,
+            &display_text,
+            input.display_caret().unwrap_or(0),
+            self.line_height * FALLBACK_CARET_LINE_FRACTION,
+            self.caret_width,
+        );
+
+        let preferred_x = input.preferred_x().unwrap_or(caret.left);
+        let distance = self.page_distance(input, upwards, viewport);
+
+        if distance == 0.0 {
+            return false;
+        }
+
+        let Some(line) = self.line_at(&display_text, input.display_caret().unwrap_or(0)) else {
+            return false;
+        };
+
+        // Whole shaped lines avoid directional rounding at a half-line boundary.
+        // Glyph boxes are unsuitable here: emoji ink can extend above its line.
+        if let Some(metrics) = self.page_line(line, distance) {
+            let center = Self::line_center(&metrics);
+
+            self.place_vertical_caret(
+                input,
+                &display_text,
+                Point::new(preferred_x, center as f32),
+                extend,
+            );
+        } else {
+            let target = if upwards { 0 } else { input.text().len() };
+            input.set_selection(if extend { input.anchor() } else { target }, target);
+            input.set_preferred_x(Some(preferred_x));
+        }
+
+        before != (input.anchor(), input.display_caret())
+    }
+
+    fn line_center(metrics: &LineMetrics<'_>) -> f64 {
+        metrics.baseline + (metrics.descent - metrics.ascent) * 0.5
+    }
+
+    fn page_line(&self, current: usize, distance: f32) -> Option<LineMetrics<'_>> {
+        let count = self.paragraph.line_number();
+        let origin = Self::line_center(&self.paragraph.get_line_metrics_at(current)?);
+        let target = origin + f64::from(distance);
+        let first = Self::line_center(&self.paragraph.get_line_metrics_at(0)?);
+        let last = Self::line_center(&self.paragraph.get_line_metrics_at(count.checked_sub(1)?)?);
+
+        if target < first || target > last {
+            return None;
+        }
+
+        // Locate the furthest whole line within one page in this direction.
+        // Query retained metrics in O(log lines), without allocating a line list.
+        // Dividing by the current line's height would fail when fallback fonts
+        // make a short Latin line shorter than its neighboring emoji/CJK lines.
+        let mut low = 0;
+        let mut high = count;
+
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let center = Self::line_center(&self.paragraph.get_line_metrics_at(middle)?);
+
+            if center < target || (distance > 0.0 && center == target) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+
+        let mut line = if distance < 0.0 {
+            low
+        } else {
+            low.checked_sub(1)?
+        };
+
+        if line == current {
+            line = if distance < 0.0 {
+                line.checked_sub(1)?
+            } else {
+                line.checked_add(1)?
+            };
+        }
+
+        self.paragraph.get_line_metrics_at(line)
+    }
+
+    fn visible_text_height(&self, viewport: Option<Rect>) -> f32 {
+        if let Some(viewport) = viewport {
+            if !self.text_bounds.intersects(viewport) {
+                return 0.0;
+            }
+
+            // A page belongs to the viewport, not the portion currently occupied
+            // by text. Subtracting padding while it is visible, then using the
+            // full clip once it scrolls away, makes opposite pages asymmetric.
+            return self.text_bounds.height().min(viewport.height()).max(0.0);
+        }
+
+        self.text_bounds.height().max(0.0)
+    }
+
+    /// The same logical distance used for page movement, for the containing
+    /// viewport to preserve the caret's relative position. Single-line and
+    /// masked fields only reveal their endpoint without scrolling the form.
+    fn page_distance(&self, input: &TextInput, upwards: bool, viewport: Option<Rect>) -> f32 {
+        if !input.is_multiline() || input.is_secret_masked() {
+            return 0.0;
+        }
+
+        let height = input::caret_page_distance(self.visible_text_height(viewport));
+
+        if upwards { -height } else { height }
+    }
+
+    fn place_vertical_caret(
+        &self,
+        input: &mut TextInput,
+        display_text: &str,
+        point: Point,
+        extend: bool,
+    ) {
+        let hit = self.paragraph.get_glyph_position_at_coordinate(point);
+        let target_display_index = utf16_to_utf8(display_text, hit.position as usize);
+        let target_index = input.display_to_text_index(target_display_index);
+        let anchor = if extend { input.anchor() } else { target_index };
+        input.set_selection(anchor, target_index);
+        input.set_preferred_x(Some(point.x));
+    }
+
+    pub fn move_to_line_boundary(
+        &self,
+        input: &mut TextInput,
+        to_start: bool,
+        extend: bool,
+    ) -> bool {
+        let Some(target_index) = self.line_boundary(input, to_start) else {
+            return false;
+        };
+        let anchor = if extend { input.anchor() } else { target_index };
+        input.set_selection(anchor, target_index);
+        true
+    }
+
+    // The caret can sit just beyond the final glyph. Reuse the preceding
+    // grapheme's line when Skia has no direct entry for that boundary.
+    fn line_at(&self, display_text: &str, index: usize) -> Option<usize> {
+        self.paragraph.get_line_number_at(index).or_else(|| {
+            if index > 0 {
+                self.paragraph
+                    .get_line_number_at(previous_grapheme_boundary(display_text, index))
+            } else {
+                self.paragraph
+                    .get_line_metrics_at(0)
+                    .map(|metrics| metrics.line_number)
+            }
+        })
+    }
+
+    /// Resolve one shaped line endpoint without changing selection or history.
+    pub(crate) fn line_boundary(&self, input: &TextInput, to_start: bool) -> Option<usize> {
+        let display_text = input.display_text();
+        let display_index = input.display_caret().unwrap_or(0);
+        let current_line = self.line_at(&display_text, display_index);
+        let current_line = current_line?;
+
+        let line_metrics = self.paragraph.get_line_metrics_at(current_line)?;
+
+        let target_display_index = if to_start {
+            utf16_to_utf8(&display_text, line_metrics.start_index)
+        } else {
+            let line_end = if line_metrics.hard_break {
+                line_metrics.end_index
+            } else {
+                line_metrics.end_excluding_whitespaces
+            };
+
+            utf16_to_utf8(&display_text, line_end)
+        };
+
+        Some(input.display_to_text_index(target_display_index))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct TextInputHit {
+    pub display_index: usize,
+    pub text_index: usize,
+}
+
+#[cfg(test)]
+mod tests {
+    //! Page geometry against actual CPU-shaped Unicode lines, independent of
+    //! platform key delivery. Fixtures use explicit clips and no native service.
+
+    use crate::{
+        FontContext,
+        text_input::{
+            EditCommand, Movement, SelectionAppearance, TextInputField, TextInputLayout,
+            TextInputProps, controller_without_clipboard, draw_text_input,
+        },
+        theme::{Appearance, FONT_SIZE_TEXT_BOX},
+    };
+
+    use skia_safe::{FontMgr, Rect, surfaces};
+    use std::slice;
+
+    // Logical pixels: many identical Unicode lines fit horizontally. The clip
+    // spans about three lines, well away from rounding between adjacent rows.
+    const WIDTH: i32 = 500;
+    const HEIGHT: i32 = 600;
+    const LINE: &str = "abé🔒中 xyz";
+    const COLUMN: &str = "abé";
+    const ROWS: usize = 24;
+    const PAGE_LINES: f32 = 3.75;
+
+    #[track_caller]
+    fn fixture(text: String, multiline: bool) -> (TextInputField<()>, TextInputLayout) {
+        let mut field = TextInputField::new((), text, multiline);
+        let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT)).unwrap();
+
+        let layout = draw_text_input(
+            surface.canvas(),
+            &FontContext::new(FontMgr::new()),
+            &mut field.input,
+            &Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX),
+            TextInputProps {
+                label: "",
+                placeholder: "",
+                inline_preview: None,
+                trailing_text: "",
+                spin_buttons: None,
+                suggestion_button: false,
+                trailing_button_width: 0.0,
+                outer_rect: Rect::from_wh(WIDTH as f32, HEIGHT as f32),
+                selection: SelectionAppearance::new(true, true),
+                focused: true,
+                caret_visible: true,
+            },
+        );
+
+        (field, layout)
+    }
+
+    fn index(row: usize) -> usize {
+        row * (LINE.len() + 1) + COLUMN.len()
+    }
+
+    #[track_caller]
+    fn clip(layout: &TextInputLayout) -> Rect {
+        let first = layout.paragraph.get_line_metrics_at(0).unwrap();
+        let next = layout.paragraph.get_line_metrics_at(1).unwrap();
+        Rect::from_xywh(
+            layout.text_bounds.left,
+            layout.text_bounds.top,
+            layout.text_bounds.width(),
+            (next.baseline - first.baseline) as f32 * PAGE_LINES,
+        )
+    }
+
+    #[test]
+    fn caret_pages_use_the_supplied_height_and_preserve_unicode_columns_and_selection() {
+        for extend in [false, true] {
+            let original = vec![LINE; ROWS].join("\n");
+            let (mut field, layout) = fixture(original.clone(), true);
+            let viewport = clip(&layout);
+            field.input.insert_text(" history");
+            assert!(field.input.undo());
+            field.input.set_caret(index(5), false);
+            let mut controller = controller_without_clipboard();
+
+            for (movement, row) in [
+                (Movement::PageDown, 8),
+                (Movement::PageDown, 11),
+                (Movement::PageUp, 8),
+                (Movement::PageUp, 5),
+            ] {
+                assert!(controller.apply_edit_command_with_viewport(
+                    slice::from_mut(&mut field),
+                    slice::from_ref(&layout),
+                    EditCommand::Move { movement, extend },
+                    Some(viewport)
+                ));
+                assert_eq!(field.input.display_caret(), Some(index(row)));
+
+                assert_eq!(
+                    field.input.anchor(),
+                    if extend { index(5) } else { index(row) }
+                );
+
+                assert_eq!(field.input.text(), original);
+            }
+
+            assert!(
+                field.input.redo(),
+                "movement must preserve existing edit history"
+            );
+
+            assert_eq!(field.input.text(), original + " history");
+        }
+    }
+
+    #[test]
+    fn caret_page_extent_stays_stable_when_padding_scrolls_out_of_view() {
+        let (_, mut layout) = fixture(vec![LINE; ROWS].join("\n"), true);
+        let viewport = Rect::from_wh(WIDTH as f32, 100.0);
+
+        assert_eq!(
+            layout.visible_text_height(Some(viewport)),
+            viewport.height()
+        );
+
+        layout.text_bounds.offset((0.0, -viewport.height()));
+
+        assert_eq!(
+            layout.visible_text_height(Some(viewport)),
+            viewport.height()
+        );
+
+        layout.text_bounds.offset((0.0, -(HEIGHT as f32 * 2.0)));
+        assert_eq!(layout.visible_text_height(Some(viewport)), 0.0);
+    }
+
+    #[test]
+    fn caret_pages_restore_the_preferred_column_after_a_short_line() {
+        let mut rows = vec![LINE; ROWS];
+        rows[8] = "x";
+        let (mut field, layout) = fixture(rows.join("\n"), true);
+        let viewport = clip(&layout);
+        let mut controller = controller_without_clipboard();
+        field.input.set_caret(index(5), false);
+
+        for _ in 0..2 {
+            assert!(controller.apply_edit_command_with_viewport(
+                slice::from_mut(&mut field),
+                slice::from_ref(&layout),
+                EditCommand::Move {
+                    movement: Movement::PageDown,
+                    extend: false
+                },
+                Some(viewport)
+            ));
+        }
+
+        let target = rows[..11].iter().map(|row| row.len() + 1).sum::<usize>() + COLUMN.len();
+        assert_eq!(field.input.display_caret(), Some(target));
+    }
+
+    #[test]
+    fn caret_pages_clamp_endpoints_keep_preedit_and_require_focus_and_geometry() {
+        let (mut field, layout) = fixture(vec![LINE; ROWS].join("\n"), true);
+        let viewport = clip(&layout);
+        let mut controller = controller_without_clipboard();
+
+        let down = EditCommand::Move {
+            movement: Movement::PageDown,
+            extend: true,
+        };
+
+        let up = EditCommand::Move {
+            movement: Movement::PageUp,
+            extend: true,
+        };
+
+        field.input.set_caret(index(0), false);
+        assert!(controller.apply_edit_command_with_viewport(
+            slice::from_mut(&mut field),
+            slice::from_ref(&layout),
+            up,
+            Some(viewport)
+        ));
+        assert_eq!(field.input.display_caret(), Some(0));
+        assert_eq!(field.input.anchor(), index(0));
+        assert!(!controller.apply_edit_command_with_viewport(
+            slice::from_mut(&mut field),
+            slice::from_ref(&layout),
+            up,
+            Some(viewport)
+        ));
+        field.input.set_caret(index(ROWS - 2), false);
+        assert!(controller.apply_edit_command_with_viewport(
+            slice::from_mut(&mut field),
+            slice::from_ref(&layout),
+            down,
+            Some(viewport)
+        ));
+        assert_eq!(field.input.display_caret(), Some(field.input.text().len()));
+
+        field.input.set_caret(index(5), false);
+        assert!(!controller.apply_edit_command_with_viewport(
+            slice::from_mut(&mut field),
+            &[],
+            down,
+            Some(viewport)
+        ));
+        assert!(!controller.apply_edit_command_with_viewport(
+            slice::from_mut(&mut field),
+            slice::from_ref(&layout),
+            down,
+            Some(Rect::new_empty())
+        ));
+        field.input.set_preedit("한".into(), Some((0, 3)));
+        assert!(!controller.apply_edit_command_with_viewport(
+            slice::from_mut(&mut field),
+            slice::from_ref(&layout),
+            down,
+            Some(viewport)
+        ));
+        assert!(field.input.has_active_preedit());
+        assert_eq!(field.input.anchor(), index(5));
+        field.input.clear_preedit();
+        controller.set_focused_field(slice::from_mut(&mut field), None);
+        assert!(!controller.apply_edit_command_with_viewport(
+            slice::from_mut(&mut field),
+            slice::from_ref(&layout),
+            down,
+            Some(viewport)
+        ));
+        assert_eq!(field.input.display_caret(), Some(index(5)));
+    }
+
+    #[test]
+    fn single_line_and_masked_caret_pages_use_endpoints_without_exporting_structure() {
+        for (multiline, masked) in [(false, false), (true, true)] {
+            for extend in [false, true] {
+                let text = if multiline {
+                    "abé\n🔒中"
+                } else {
+                    "abé🔒中"
+                };
+                let (mut field, layout) = fixture(text.into(), multiline);
+                field.input.set_secret(masked);
+                field.input.set_caret(COLUMN.len(), false);
+                let mut controller = controller_without_clipboard();
+
+                for (movement, caret) in [(Movement::PageUp, 0), (Movement::PageDown, text.len())] {
+                    assert!(controller.apply_edit_command(
+                        slice::from_mut(&mut field),
+                        slice::from_ref(&layout),
+                        EditCommand::Move { movement, extend }
+                    ));
+                    assert_eq!(field.input.display_caret(), Some(caret));
+
+                    assert_eq!(
+                        field.input.anchor(),
+                        if extend { COLUMN.len() } else { caret }
+                    );
+
+                    assert_eq!(layout.page_distance(&field.input, false, None), 0.0);
+                }
+            }
+        }
+    }
+}

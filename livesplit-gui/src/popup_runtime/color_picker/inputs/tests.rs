@@ -3,9 +3,12 @@
 //! No native window or clipboard query is performed. Fixtures supply fonts,
 //! appearance and geometry; popup publication and native focus remain outside.
 
-use crate::popup_runtime::color_picker::inputs::*;
+use crate::{
+    ClickSettings, popup_runtime::color_picker::inputs::*, text_input::TextInputContextMenuAction,
+};
 use skia_safe::{FontMgr, surfaces};
 use std::{io, time::Duration};
+use winit::event::{ElementState, Ime, MouseButton};
 
 const ORIGINAL: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 0.4);
 const REPLACEMENT: ColorValue = ColorValue::new(1.0, 0.5, 0.0, 0.8);
@@ -42,11 +45,11 @@ fn channel_multiple_clicks_use_the_supplied_limits() -> io::Result<()> {
     for settings in [ClickSettings::SINGLE, ClickSettings::SINGLE, repeated] {
         inputs.handle_mouse_input(ElementState::Pressed, MouseButton::Left, settings);
         inputs.handle_mouse_input(ElementState::Released, MouseButton::Left, settings);
-
         assert_eq!(
             inputs.fields.fields()[0].input.has_selection(),
             settings == repeated
         );
+        assert_eq!(inputs.controller.focused_field(), Some(0));
     }
 
     Ok(())

@@ -1,0 +1,305 @@
+//! Windows/Linux editing behavior through complete key events before translation.
+//!
+//! Fixtures have no clipboard or window. Assertions pin observable editing,
+//! focus, preedit and redraw results rather than a keymap's internal structure.
+
+use crate::text_input::{
+    TextInputController, TextInputField,
+    controller::fixtures::{controller_without_clipboard, layout},
+};
+use std::slice;
+use winit::{
+    event::{ElementState, KeyEvent},
+    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
+};
+
+fn controller(modifiers: ModifiersState) -> TextInputController {
+    let mut controller = controller_without_clipboard();
+    controller.handle_modifiers_changed(modifiers);
+    controller
+}
+
+fn key(logical_key: Key) -> KeyEvent {
+    KeyEvent {
+        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        key_without_modifiers: logical_key.clone(),
+        logical_key,
+        text: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+    }
+}
+
+#[test]
+fn character_word_and_selection_navigation_use_existing_modifiers() {
+    for (text, anchor, caret, modifiers, named, target, expected_anchor) in [
+        (
+            "abé中cd",
+            4,
+            4,
+            ModifiersState::empty(),
+            NamedKey::ArrowLeft,
+            2,
+            2,
+        ),
+        (
+            "abé中cd",
+            4,
+            4,
+            ModifiersState::empty(),
+            NamedKey::ArrowRight,
+            7,
+            7,
+        ),
+        (
+            "abé中cd",
+            2,
+            7,
+            ModifiersState::empty(),
+            NamedKey::ArrowLeft,
+            2,
+            2,
+        ),
+        (
+            "abé中cd",
+            7,
+            2,
+            ModifiersState::empty(),
+            NamedKey::ArrowRight,
+            7,
+            7,
+        ),
+        (
+            "abé中cd",
+            2,
+            7,
+            ModifiersState::SHIFT,
+            NamedKey::ArrowLeft,
+            4,
+            2,
+        ),
+        (
+            "alpha beta",
+            8,
+            8,
+            ModifiersState::CONTROL,
+            NamedKey::ArrowLeft,
+            6,
+            6,
+        ),
+        (
+            "alpha beta",
+            8,
+            8,
+            ModifiersState::CONTROL | ModifiersState::SHIFT,
+            NamedKey::ArrowRight,
+            10,
+            8,
+        ),
+        // Existing Control bindings accept additional Alt/Meta modifiers.
+        (
+            "alpha beta",
+            8,
+            8,
+            ModifiersState::CONTROL | ModifiersState::ALT | ModifiersState::META,
+            NamedKey::ArrowLeft,
+            6,
+            6,
+        ),
+    ] {
+        let mut input = TextInputField::new((), text.into(), false);
+        input.input.set_selection(anchor, caret);
+        assert!(controller(modifiers).handle_keyboard_input(
+            slice::from_mut(&mut input),
+            &[],
+            &key(Key::Named(named))
+        ));
+        assert_eq!(input.input.display_caret(), Some(target));
+        assert_eq!(input.input.anchor(), expected_anchor);
+    }
+}
+
+#[test]
+fn deletion_keeps_selection_and_undo_contracts_at_boundaries() {
+    for (modifiers, named, expected) in [
+        (ModifiersState::empty(), NamedKey::Backspace, "alpha bta"),
+        (ModifiersState::empty(), NamedKey::Delete, "alpha bea"),
+        (ModifiersState::CONTROL, NamedKey::Backspace, "alpha ta"),
+        (ModifiersState::CONTROL, NamedKey::Delete, "alpha be"),
+    ] {
+        let mut field = TextInputField::new((), "alpha beta".into(), false);
+        field.input.set_caret(8, false);
+        assert!(controller(modifiers).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &key(Key::Named(named))
+        ));
+        assert_eq!(field.input.text(), expected);
+        assert!(field.input.undo());
+        assert_eq!(field.input.text(), "alpha beta");
+        field.input.set_selection(6, 10);
+        assert!(controller(modifiers).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &key(Key::Named(named))
+        ));
+        assert_eq!(field.input.text(), "alpha ");
+    }
+
+    let mut field = TextInputField::new((), String::new(), false);
+
+    for named in [
+        NamedKey::Backspace,
+        NamedKey::Delete,
+        NamedKey::ArrowLeft,
+        NamedKey::ArrowRight,
+    ] {
+        assert!(controller(ModifiersState::empty()).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &key(Key::Named(named))
+        ));
+        assert!(!field.input.undo());
+    }
+}
+
+#[test]
+fn shortcuts_return_without_inserting_their_event_text() {
+    let mut field = TextInputField::new((), "original".into(), false);
+
+    for shortcut in ["c", "x", "v"] {
+        let mut event = key(Key::Character(shortcut.into()));
+        event.text = Some("must not insert".into());
+        field.input.select_all();
+        assert!(!controller(ModifiersState::CONTROL).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &event
+        ));
+        assert_eq!(field.input.text(), "original");
+    }
+
+    for (shortcut, shift) in [("z", true), ("y", false), ("Y", true)] {
+        field.input.set_text_and_reset_history("original".into());
+        field.input.insert_text(" edit");
+        assert!(field.input.undo());
+        let modifiers = ModifiersState::CONTROL
+            | if shift {
+                ModifiersState::SHIFT
+            } else {
+                ModifiersState::empty()
+            };
+        assert!(controller(modifiers).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &key(Key::Character(shortcut.into()))
+        ));
+        assert_eq!(field.input.text(), "original edit");
+    }
+
+    field.input.set_text_and_reset_history(String::new());
+    assert!(controller(ModifiersState::CONTROL).handle_keyboard_input(
+        slice::from_mut(&mut field),
+        &[],
+        &key(Key::Character("a".into()))
+    ));
+}
+
+#[test]
+fn focus_traversal_and_multiline_return_keep_their_selection_rules() {
+    let mut fields = [
+        TextInputField::new((), "first".into(), false),
+        TextInputField::new((), "second".into(), false),
+    ];
+    let mut control = controller(ModifiersState::SHIFT);
+    assert!(control.handle_keyboard_input(&mut fields, &[], &key(Key::Named(NamedKey::Tab))));
+    assert_eq!(control.focused_field(), Some(1));
+    assert_eq!(fields[1].input.selected_text().as_deref(), Some("second"));
+    control.set_focused_field(&mut fields, None);
+    assert!(control.handle_keyboard_input(&mut fields, &[], &key(Key::Named(NamedKey::Tab))));
+    assert_eq!(control.focused_field(), Some(0));
+    assert!(control.handle_keyboard_input(&mut fields, &[], &key(Key::Named(NamedKey::Enter))));
+    assert_eq!(control.focused_field(), Some(1));
+    assert!(!fields[1].input.has_selection());
+
+    let mut field = TextInputField::new((), "ab".into(), true);
+    field.input.set_caret(1, false);
+    assert!(controller(ModifiersState::empty()).handle_keyboard_input(
+        slice::from_mut(&mut field),
+        &[],
+        &key(Key::Named(NamedKey::Enter))
+    ));
+    assert_eq!(field.input.text(), "a\nb");
+}
+
+#[test]
+fn visual_line_boundaries_and_missing_layout_do_not_become_document_moves() {
+    let mut field = TextInputField::new((), "first\nsecond\nthird".into(), true);
+    let layouts = [layout(&mut field.input)];
+
+    for modifiers in [ModifiersState::empty(), ModifiersState::CONTROL] {
+        for (named, target) in [(NamedKey::Home, 6), (NamedKey::End, 12)] {
+            field.input.set_caret(8, false);
+            assert!(controller(modifiers).handle_keyboard_input(
+                slice::from_mut(&mut field),
+                &layouts,
+                &key(Key::Named(named))
+            ));
+            assert_eq!(field.input.display_caret(), Some(target));
+        }
+    }
+
+    for named in [
+        NamedKey::Home,
+        NamedKey::End,
+        NamedKey::ArrowUp,
+        NamedKey::ArrowDown,
+    ] {
+        field.input.set_caret(8, false);
+        assert!(!controller(ModifiersState::empty()).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &key(Key::Named(named))
+        ));
+        assert_eq!(field.input.display_caret(), Some(8));
+    }
+}
+
+#[test]
+fn composition_release_and_text_fallback_keep_current_admission_rules() {
+    let mut field = TextInputField::new((), "original".into(), false);
+    let mut control = controller(ModifiersState::empty());
+    field.input.set_preedit("한".into(), Some((0, 0)));
+    assert!(!control.handle_keyboard_input(
+        slice::from_mut(&mut field),
+        &[],
+        &key(Key::Named(NamedKey::ArrowLeft))
+    ));
+    assert!(field.input.has_active_preedit());
+    assert!(control.handle_keyboard_input(
+        slice::from_mut(&mut field),
+        &[],
+        &key(Key::Named(NamedKey::Escape))
+    ));
+    assert!(!field.input.has_active_preedit());
+    assert_eq!(control.focused_field(), Some(0));
+    assert!(control.handle_keyboard_input(
+        slice::from_mut(&mut field),
+        &[],
+        &key(Key::Named(NamedKey::Escape))
+    ));
+    assert_eq!(control.focused_field(), None);
+
+    control.set_focused_field(slice::from_mut(&mut field), Some(0));
+    let mut event = key(Key::Character("é中".into()));
+    event.text = Some("é中".into());
+    event.state = ElementState::Released;
+    assert!(!control.handle_keyboard_input(slice::from_mut(&mut field), &[], &event));
+    event.state = ElementState::Pressed;
+    assert!(control.handle_keyboard_input(slice::from_mut(&mut field), &[], &event));
+    assert_eq!(field.input.text(), "originalé中");
+    event.text = Some("\r\n\t".into());
+    assert!(!control.handle_keyboard_input(slice::from_mut(&mut field), &[], &event));
+}

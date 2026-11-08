@@ -4,7 +4,7 @@
 //! This module owns no language selection, native window or callbacks. Clones stay
 //! on the UI thread; snapshot borrows end before callers paint or invoke other code.
 
-use crate::text_input::{TextInputContextMenuAction, TextInputContextMenuLabels};
+use crate::text_input::TextInputContextMenuLabels;
 use std::{cell::RefCell, rc::Rc};
 
 /// Shared labels for one application's existing and newly opened text-input menus.
@@ -29,18 +29,6 @@ impl TextInputContextMenuLabelsHandle {
     /// callbacks. The snapshot and this handle must stay on their UI thread.
     pub fn snapshot(&self) -> Rc<TextInputContextMenuLabels> {
         self.0.borrow().clone()
-    }
-}
-
-impl TextInputContextMenuLabels {
-    pub(crate) fn for_action(&self, action: TextInputContextMenuAction) -> &str {
-        match action {
-            TextInputContextMenuAction::Cut => &self.cut,
-            TextInputContextMenuAction::Copy => &self.copy,
-            TextInputContextMenuAction::Paste => &self.paste,
-            TextInputContextMenuAction::Delete => &self.delete,
-            TextInputContextMenuAction::SelectAll => &self.select_all,
-        }
     }
 }
 

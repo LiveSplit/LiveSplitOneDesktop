@@ -33,6 +33,20 @@ pub enum TextInputSingleLineAlign {
     End,
 }
 
+/// The color of the caret a platform text editor draws over the field. The
+/// retained renderer always draws its caret in the text color, so this only
+/// matters where the platform edits the text (macOS).
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+pub enum TextInputCaret {
+    /// The platform's own caret, as in every other field of the platform
+    /// (on macOS the caret tinted with the system accent color).
+    #[default]
+    Platform,
+    /// The text color. For fields drawn over a background the platform caret
+    /// would vanish into, such as a table row selected with the accent color.
+    Text,
+}
+
 #[derive(Clone)]
 pub struct TextInputStyle {
     pub label_font_size: f32,
@@ -51,11 +65,44 @@ pub struct TextInputStyle {
     pub trailing_text_gap: f32,
     pub font_families: &'static [&'static str],
     pub invalid: bool,
+    /// The caret color outside the error state; an invalid value always
+    /// draws its caret in the error color with the text.
+    pub caret: TextInputCaret,
     pub colors: TextInputColors,
 }
 
 impl TextInputStyle {
     pub(crate) fn line_height(&self) -> f32 {
         self.text_font_size * self.line_height_factor
+    }
+
+    /// The caret a platform editor draws now. A rejected value draws its
+    /// caret in the error color with its text, whatever the caller chose, so
+    /// the error reads the same in the caret as in the retained renderer.
+    pub(crate) fn effective_caret(&self) -> TextInputCaret {
+        if self.invalid {
+            TextInputCaret::Text
+        } else {
+            self.caret
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TextInputCaret, TextInputStyle};
+    use crate::theme::{Appearance, FONT_SIZE_TEXT_BOX};
+
+    #[test]
+    fn an_invalid_value_draws_the_caret_in_the_text_color() {
+        let mut style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+        let expect = |style: &TextInputStyle, caret| assert!(style.effective_caret() == caret);
+
+        expect(&style, TextInputCaret::Platform);
+        style.invalid = true;
+        expect(&style, TextInputCaret::Text);
+        style.invalid = false;
+        style.caret = TextInputCaret::Text;
+        expect(&style, TextInputCaret::Text);
     }
 }

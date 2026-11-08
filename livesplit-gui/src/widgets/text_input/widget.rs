@@ -10,6 +10,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    platform::text_editor,
     text_input::{SelectionAppearance, TextInputProps, draw_text_input, measure_text_input_height},
     widgets::{
         Event, Measure, Update, Widget,
@@ -326,10 +327,20 @@ where
         Ok(())
     }
 
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.native.set_viewport(viewport);
+    }
+
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
-        let inline_preview = self.inline_suggestion_preview();
+        // A native editor shows its own composition, so no completion preview
+        // may sit beside the text it is composing.
+        let inline_preview = if self.native.composing() {
+            None
+        } else {
+            self.inline_suggestion_preview()
+        };
         let has_visibility_button = self.secret_visibility.is_some();
-        let layout = self.model.with_field_mut(|field| {
+        let (layout, publication) = self.model.with_field_mut(|field| {
             let style = field.data.style(&field.input);
             let spin_buttons = field.data.spin_buttons(&field.input);
             let suggestion_button = !field.input.is_secret()
@@ -337,33 +348,41 @@ where
                     .data
                     .suggestions(&field.input)
                     .is_some_and(|suggestions| !suggestions.is_empty());
-            draw_text_input(
-                canvas,
-                fonts,
-                &mut field.input,
-                &style,
-                TextInputProps {
-                    label: field.data.label(),
-                    placeholder: field.data.placeholder(),
-                    inline_preview: inline_preview.as_deref(),
-                    trailing_text: "",
-                    spin_buttons,
-                    suggestion_button,
-                    trailing_button_width: if has_visibility_button {
-                        BUTTON_WIDTH
-                    } else {
-                        0.0
-                    },
-                    outer_rect: self.rect,
-                    selection: SelectionAppearance::new(
-                        self.controller.focused_field().is_some(),
-                        self.selection_active,
-                    ),
-                    focused: self.window_active && self.controller.focused_field().is_some(),
-                    caret_visible,
+            let props = TextInputProps {
+                label: field.data.label(),
+                placeholder: field.data.placeholder(),
+                inline_preview: inline_preview.as_deref(),
+                trailing_text: "",
+                spin_buttons,
+                suggestion_button,
+                trailing_button_width: if has_visibility_button {
+                    BUTTON_WIDTH
+                } else {
+                    0.0
                 },
-            )
+                outer_rect: self.rect,
+                selection: SelectionAppearance::new(
+                    self.controller.focused_field().is_some(),
+                    self.selection_active,
+                ),
+                focused: self.window_active && self.controller.focused_field().is_some(),
+                caret_visible,
+            };
+            let layout = draw_text_input(canvas, fonts, &mut field.input, &style, props);
+            // Only a platform with a native text editor publishes the body.
+            let publication = text_editor::SUPPORTED.then(|| {
+                (
+                    style.clone(),
+                    props.inline_preview.is_some(),
+                    props.suggestion_button,
+                )
+            });
+            (layout, publication)
         });
+
+        if let Some((style, inline, choices)) = publication {
+            self.publish_native_area(&layout, &style, inline, choices);
+        }
 
         if let Some(toggle) = self.secret_visibility.as_mut() {
             let field = self.model.0.field.borrow();
@@ -412,7 +431,12 @@ where
         }
 
         let field = self.model.0.field.borrow();
-        self.controller.editing(slice::from_ref(&*field))
+        let mut context = self.controller.editing(slice::from_ref(&*field))?;
+        // The native editor takes over from the press that focuses the field:
+        // the candidate lets the runner attach it while that press is still
+        // being delivered, so the native view interprets the press itself.
+        context.native = self.native.candidate(self.suggestion_popup_visible);
+        Some(context)
     }
 
     fn ime_cursor_area(&self) -> Option<ImeCursorArea> {

@@ -11,18 +11,15 @@
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, PopupValue,
     color_model::{ColorValue, PREDEFINED_COLORS},
-    diagnostics,
     platform::{input, popup::PopupHandle},
     popup_runtime::{
-        PopupClose, PopupCommandProducer, PopupSourceId, PopupUpdate, PopupWindow,
+        PopupClose, PopupCommandProducer, PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
         geometry::rect_contains,
     },
-    text_input::{EditCommand, KillBuffer, TextInputContextMenuAction, TextInputContextMenuState},
+    text_input::{EditCommand, KillBuffer},
     theme::Appearance,
-    widgets::{
-        ColorPickerPopupRequest, PopupMenuInitialSelection, TextInputContextMenuPopupRequest,
-    },
+    widgets::ColorPickerPopupRequest,
     window_surface_screen_position,
 };
 use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
@@ -37,20 +34,23 @@ use winit::{
     window::{Window, WindowId},
 };
 
+mod editing;
 mod geometry;
 mod input_model;
 mod inputs;
 mod render;
 
-#[cfg(test)]
+// The nested text menu and IME cases exercise the portable engine.
+#[cfg(all(test, not(native_text)))]
 mod tests;
-
-const TEXT_INPUT_CONTEXT_MENU_WIDTH: f64 = 188.0;
 
 pub(crate) struct ColorPickerPopup {
     request: ColorPickerPopupRequest,
     drag_target: Option<ColorPickerDragTarget>,
-    context_menu_source_id: PopupSourceId,
+    // What only the selected editing engine needs (see `editing`). The native
+    // engine keeps nothing here, so it never reads the slot.
+    #[allow(dead_code)]
+    editing: editing::State,
     hovered_input: Option<usize>,
     hovered_swatch: Option<usize>,
     hovered_mode_button: bool,
@@ -61,9 +61,6 @@ pub(crate) struct ColorPickerPopup {
     native_handle: Option<PopupHandle>,
     inputs: ColorPickerInputs,
     preserve_selection_on_next_blur: bool,
-    // A nested context menu uses the same queue as its picker, without retaining
-    // the consumer or creating a queue -> prepared-content -> queue cycle.
-    producer: PopupCommandProducer,
 }
 
 impl PopupContent for ColorPickerPopup {
@@ -162,7 +159,7 @@ impl ColorPickerPopup {
         Self {
             request,
             drag_target: None,
-            context_menu_source_id: PopupSourceId::new(),
+            editing: editing::State::new(producer),
             hovered_input: None,
             hovered_swatch: None,
             hovered_mode_button: false,
@@ -173,7 +170,6 @@ impl ColorPickerPopup {
             native_handle: None,
             inputs,
             preserve_selection_on_next_blur: false,
-            producer,
         }
     }
 
@@ -267,42 +263,7 @@ impl ColorPickerPopup {
     }
 
     pub(crate) fn handle_result(&mut self, result: &crate::PopupResult) -> PopupUpdate {
-        let Some(PopupValue::TextInput(action)) = result.for_source(&self.context_menu_source_id)
-        else {
-            return PopupUpdate::none();
-        };
-
-        self.preserve_selection_on_next_blur = false;
-
-        let action_changed = self.inputs.apply_context_menu_action(action);
-
-        if action != TextInputContextMenuAction::Copy && action_changed {
-            self.apply_text_input_state()
-        } else if action_changed {
-            PopupUpdate::redraw_popup()
-        } else {
-            PopupUpdate::none()
-        }
-    }
-
-    fn context_menu_popup_request(
-        &self,
-        state: TextInputContextMenuState,
-        position: Point,
-    ) -> Option<TextInputContextMenuPopupRequest> {
-        Some(TextInputContextMenuPopupRequest {
-            state,
-            initial_selection: PopupMenuInitialSelection::None,
-            logical_position: position,
-            screen_position: PhysicalPosition::new(
-                self.window_screen_position.x
-                    + (position.x as f64 * self.window_scale_factor).round() as i32,
-                self.window_screen_position.y
-                    + (position.y as f64 * self.window_scale_factor).round() as i32,
-            ),
-            logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
-            native_owner: self.native_handle,
-        })
+        self.apply_editing_result(result)
     }
 
     fn update_hover_state(&mut self, width: f32, height: f32) -> bool {
@@ -366,31 +327,6 @@ impl ColorPickerPopup {
         }
     }
 
-    fn publish_context_menu(
-        &mut self,
-        window_id: WindowId,
-        request: TextInputContextMenuPopupRequest,
-    ) -> PopupUpdate {
-        if let Err(error) = self
-            .producer
-            .request_popup_open(PopupWindow::text_input_context_menu(
-                self.context_menu_source_id.clone(),
-                window_id,
-                request,
-            ))
-        {
-            diagnostics::report(format_args!(
-                "Failed to request color-picker context menu: {error}"
-            ));
-            return PopupUpdate::none();
-        }
-
-        // Preserve selection only when a child can actually take focus. Queue
-        // publication invokes no callbacks, so this still precedes native focus.
-        self.preserve_selection_on_next_blur = true;
-        PopupUpdate::redraw_popup()
-    }
-
     pub(crate) fn handle_mouse_input(
         &mut self,
         state: ElementState,
@@ -401,21 +337,7 @@ impl ColorPickerPopup {
         let height = self.popup_height() as f32;
 
         if input::context_menu_mouse_requested(state, button) {
-            let menu_state = self.inputs.prepare_context_menu(self.cursor_position);
-            let Some(menu_state) = menu_state else {
-                return PopupUpdate::none();
-            };
-
-            let Some(window_id) = self.window_id else {
-                return PopupUpdate::none();
-            };
-
-            let Some(request) = self.context_menu_popup_request(menu_state, self.cursor_position)
-            else {
-                return PopupUpdate::none();
-            };
-
-            return self.publish_context_menu(window_id, request);
+            return self.interpret_context_press(state, button, click_settings);
         }
 
         if button != MouseButton::Left {
@@ -512,29 +434,8 @@ impl ColorPickerPopup {
             return PopupUpdate::close();
         }
 
-        if self.inputs.context_menu_requested(event) {
-            let Some((index, state)) = self.inputs.focused_context_menu() else {
-                return PopupUpdate::none();
-            };
-
-            let Some(window) = self.window_id else {
-                return PopupUpdate::none();
-            };
-
-            let rect = self.geometry().input_rect(
-                index,
-                self.request.logical_width as f32,
-                self.popup_height() as f32,
-            );
-
-            let Some(mut request) =
-                self.context_menu_popup_request(state, Point::new(rect.left, rect.bottom))
-            else {
-                return PopupUpdate::none();
-            };
-
-            request.initial_selection = PopupMenuInitialSelection::FirstSelectable;
-            return self.publish_context_menu(window, request);
+        if let Some(update) = self.open_keyboard_context_menu(event) {
+            return update;
         }
 
         if self.inputs.handle_keyboard_input(event) {

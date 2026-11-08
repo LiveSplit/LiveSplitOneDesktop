@@ -1,0 +1,475 @@
+//! Editing, clipboard-policy and secret-input contracts with CPU layout fixtures.
+//!
+//! Tests own their inputs and font contexts; native window routing belongs to the
+//! separate desktop harness. Keep supplied clipboard effects local to each case.
+
+use super::*;
+use crate::{
+    FontContext,
+    text_input::{
+        Deletion, Movement, SelectionAppearance, TextInputProps,
+        controller::fixtures::{controller_without_clipboard, layout},
+        draw_text_input,
+    },
+    theme::{Appearance, FONT_SIZE_TEXT_BOX},
+};
+use skia_safe::{FontMgr, Rect, surfaces};
+use std::{slice, time::Duration};
+
+#[test]
+fn edit_context_tracks_history_and_invalidates_focus_without_native_services() {
+    let mut fields = [
+        TextInputField::new((), "first".into(), false),
+        TextInputField::new((), "second".into(), false),
+    ];
+    let mut controller = controller_without_clipboard();
+    let before = controller.editing(&fields).unwrap();
+    assert!(!before.availability.can_undo && !before.availability.can_redo);
+    assert!(before.availability.can_select_all);
+    assert!(!before.availability.can_paste && !before.availability.can_copy);
+    fields[0].input.insert_text(" edited");
+    let edited = controller.editing(&fields).unwrap();
+    assert!(before.target.matches(&edited.target));
+    assert!(edited.availability.can_undo && !edited.availability.can_redo);
+    fields[0].input.undo();
+    assert!(controller.editing(&fields).unwrap().availability.can_redo);
+
+    controller.set_focused_field(&mut fields, Some(1));
+    assert!(!before.target.is_live());
+    let second = controller.editing(&fields).unwrap();
+    assert!(!second.target.matches(&edited.target));
+    controller.set_focused_field(&mut fields, Some(0));
+    let refocused = controller.editing(&fields).unwrap();
+    assert!(!refocused.target.matches(&before.target));
+    controller.set_focused_field(&mut fields, None);
+    assert!(controller.editing(&fields).is_none());
+    assert!(!refocused.target.is_live());
+}
+
+#[test]
+fn keyboard_context_menu_preserves_unicode_selection_and_secret_export_policy() {
+    let mut fields = [
+        TextInputField::new((), "é🔒中".into(), false),
+        TextInputField::new((), "other".into(), false),
+    ];
+    let mut controller = TextInputController::new();
+    controller.engine.clipboard = None;
+    controller.set_focused_field(&mut fields, Some(0));
+    fields[0].input.set_selection(2, 6);
+
+    for secret in [false, true] {
+        fields[0].input.set_secret(secret);
+        let selection = fields[0].input.selection_range();
+        let state = controller.focused_context_menu_state(&fields).unwrap();
+        assert_eq!(state.can_cut, !secret);
+        assert_eq!(state.can_copy, !secret);
+        assert!(state.can_delete && state.can_select_all);
+        assert_eq!(fields[0].input.selection_range(), selection);
+        assert_eq!(fields[0].input.text(), "é🔒中");
+        assert_eq!(controller.focused_field(), Some(0));
+        assert_eq!(fields[1].input.text(), "other");
+    }
+
+    controller.set_focused_field(&mut fields, None);
+    assert!(controller.focused_context_menu_state(&fields).is_none());
+}
+
+#[test]
+fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
+    let slow = ClickSettings::within_radius(Duration::from_millis(900), 6.0).unwrap();
+    let fast = ClickSettings::within_radius(Duration::from_millis(450), 6.0).unwrap();
+    let narrow = ClickSettings::within_rectangle(
+        Duration::from_millis(900),
+        Rect::new(-1.0, -1.0, 1.0, 1.0),
+    )
+    .unwrap();
+    let start = Instant::now();
+    let point = Point::new(30.0, 20.0);
+
+    for (settings, elapsed_ms, offset, selects_word) in [
+        (slow, 700, 0.0, true),
+        (fast, 700, 0.0, false),
+        (slow, 900, 0.0, true),
+        (slow, 901, 0.0, false),
+        (slow, 100, 2.0, true),
+        (narrow, 100, 2.0, false),
+        (ClickSettings::SINGLE, 0, 0.0, false),
+    ] {
+        let mut controller = TextInputController::new();
+        controller.engine.clipboard = None;
+        let mut field = TextInputField::new((), "alpha beta".into(), false);
+        let layouts = [layout(&mut field.input)];
+        controller.begin_mouse_selection(slice::from_mut(&mut field), &layouts, point, slow, start);
+
+        controller.begin_mouse_selection(
+            slice::from_mut(&mut field),
+            &layouts,
+            point + Point::new(offset, 0.0),
+            settings,
+            start + Duration::from_millis(elapsed_ms),
+        );
+
+        assert_eq!(field.input.has_selection(), selects_word);
+
+        if selects_word {
+            assert_eq!(&field.input.text()[field.input.selection_range()], "alpha");
+
+            controller.begin_mouse_selection(
+                slice::from_mut(&mut field),
+                &layouts,
+                point,
+                settings,
+                start + Duration::from_millis(elapsed_ms + 100),
+            );
+
+            assert_eq!(field.input.selection_range(), 0.."alpha beta".len());
+        }
+    }
+}
+
+#[test]
+fn another_field_or_a_reversed_timestamp_starts_a_new_click_sequence() {
+    let settings = ClickSettings::within_radius(Duration::from_millis(900), 6.0).unwrap();
+    let start = Instant::now();
+    let point = Point::new(30.0, 20.0);
+
+    for (previous_field, previous_time) in [(1, start), (0, start + Duration::from_millis(1))] {
+        let mut controller = TextInputController::new();
+        controller.engine.clipboard = None;
+        let mut field = TextInputField::new((), "alpha beta".into(), false);
+        let layouts = [layout(&mut field.input)];
+        controller.engine.last_click = Some(ClickState {
+            count: 1,
+            field_index: previous_field,
+            position: point,
+            instant: previous_time,
+        });
+
+        controller.begin_mouse_selection(
+            slice::from_mut(&mut field),
+            &layouts,
+            point,
+            settings,
+            start,
+        );
+
+        assert!(!field.input.has_selection());
+        assert_eq!(controller.engine.last_click.unwrap().count, 1);
+    }
+}
+
+#[test]
+fn masked_word_actions_do_not_disclose_segmentation() {
+    let mut controller = controller_without_clipboard();
+
+    // Include punctuation, whitespace, newlines and scripts with different
+    // segmentation rules. Every caret position must have the same policy.
+    // Test the translated intentions: native word shortcuts differ by platform
+    // and are covered by the keyboard/backend tests, independently of masking.
+    for text in ["alpha beta!", "a, b.\nnext", "日本語 한국어 中文"] {
+        let mut field = TextInputField::new((), text.into(), true);
+        field.input.set_secret(true);
+
+        for position in text
+            .char_indices()
+            .map(|(index, _)| index)
+            .chain([text.len()])
+        {
+            for extend in [false, true] {
+                for (movement, target) in
+                    [(Movement::WordLeft, 0), (Movement::WordRight, text.len())]
+                {
+                    field.input.set_caret(position, false);
+                    assert!(controller.apply_edit_command(
+                        slice::from_mut(&mut field),
+                        &[],
+                        EditCommand::Move { movement, extend },
+                    ));
+                    assert_eq!(field.input.anchor(), if extend { position } else { target });
+
+                    assert_eq!(
+                        field.input.selection_range(),
+                        if extend {
+                            position.min(target)..position.max(target)
+                        } else {
+                            target..target
+                        }
+                    );
+                }
+            }
+
+            for (deletion, remaining) in [
+                (Deletion::WordBackward, &text[position..]),
+                (Deletion::WordForward, &text[..position]),
+            ] {
+                field.input.set_text_and_reset_history(text.into());
+                field.input.set_caret(position, false);
+                assert!(controller.apply_edit_command(
+                    slice::from_mut(&mut field),
+                    &[],
+                    EditCommand::Delete(deletion),
+                ));
+                assert_eq!(field.input.text(), remaining);
+
+                if remaining != text {
+                    assert!(field.input.undo());
+                    assert_eq!(field.input.text(), text);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn masked_character_and_endpoint_actions_work_and_revealing_restores_words() {
+    let mut controller = controller_without_clipboard();
+    let mut field = TextInputField::new((), "alpha beta".into(), false);
+    field.input.set_secret(true);
+    let layouts = [layout(&mut field.input)];
+
+    for (movement, target) in [
+        (Movement::Left, 3),
+        (Movement::Right, 5),
+        (Movement::LineStart, 0),
+        (Movement::LineEnd, 10),
+    ] {
+        field.input.set_caret(4, false);
+        assert!(controller.apply_edit_command(
+            slice::from_mut(&mut field),
+            &layouts,
+            EditCommand::Move {
+                movement,
+                extend: false,
+            },
+        ));
+        assert_eq!(field.input.anchor(), target);
+        assert!(!field.input.has_selection());
+    }
+
+    for visible in [false, true, false] {
+        field.input.set_secret_visible(visible);
+        field.input.set_caret(10, false);
+
+        controller.apply_edit_command(
+            slice::from_mut(&mut field),
+            &layouts,
+            EditCommand::Move {
+                movement: Movement::WordLeft,
+                extend: false,
+            },
+        );
+
+        assert_eq!(field.input.anchor(), if visible { 6 } else { 0 });
+        field.input.set_caret(0, false);
+
+        controller.apply_edit_command(
+            slice::from_mut(&mut field),
+            &layouts,
+            EditCommand::Move {
+                movement: Movement::WordRight,
+                extend: false,
+            },
+        );
+
+        assert_eq!(field.input.anchor(), if visible { 6 } else { 10 });
+    }
+}
+
+#[test]
+fn masked_multiple_clicks_select_all_including_hidden_line_breaks() {
+    for text in ["alpha beta!", "first\nsecond", "日本語 한국어 中文"] {
+        let mut controller = TextInputController::new();
+        controller.engine.clipboard = None;
+        let clicks = ClickSettings::within_radius(Duration::from_secs(60), 6.0).unwrap();
+        let mut field = TextInputField::new((), text.into(), true);
+        field.input.set_secret(true);
+        let layouts = [layout(&mut field.input)];
+        let point = Point::new(30.0, 20.0);
+
+        for count in 1..=3 {
+            controller.begin_mouse_selection(
+                slice::from_mut(&mut field),
+                &layouts,
+                point,
+                clicks,
+                Instant::now(),
+            );
+
+            if count > 1 {
+                assert_eq!(field.input.selection_range(), 0..text.len());
+            }
+        }
+    }
+}
+
+#[test]
+fn secret_ime_keeps_cjk_composition_and_sensitive_hints_when_revealed() {
+    use winit::window::ImeHint;
+
+    let mut controller = TextInputController::new();
+    controller.engine.clipboard = None;
+    let mut field = TextInputField::new((), "existing secret ".into(), false);
+    field.input.set_secret(true);
+    let layouts = [layout(&mut field.input)];
+    let mut expected = field.input.text().to_owned();
+
+    for (preedit, committed) in [
+        ("にほんご", "日本語"),
+        ("ㅎ", "한국어"),
+        ("zhongwen", "中文"),
+    ] {
+        assert!(controller.ime_allowed());
+
+        controller.handle_ime_event(
+            slice::from_mut(&mut field),
+            Ime::Preedit(preedit.into(), Some((0, preedit.len()))),
+        );
+
+        assert_eq!(field.input.text(), expected);
+        assert!(field.input.has_active_preedit());
+        // Normal application navigation must not take over an IME's active
+        // composition; its own candidate/conversion controls remain usable.
+        assert!(!controller.handle_named_key(
+            slice::from_mut(&mut field),
+            &layouts,
+            NamedKey::ArrowLeft
+        ));
+        assert!(!controller.handle_named_key(
+            slice::from_mut(&mut field),
+            &layouts,
+            NamedKey::Enter
+        ));
+        controller.handle_ime_event(slice::from_mut(&mut field), Ime::Commit(committed.into()));
+        expected.push_str(committed);
+        assert_eq!(field.input.text(), expected);
+        assert!(!field.input.has_active_preedit());
+    }
+
+    for visible in [false, true, false] {
+        field.input.set_secret_visible(visible);
+        let area = controller
+            .ime_cursor_area(slice::from_ref(&field), &layouts)
+            .unwrap();
+        assert_eq!(area.hint, ImeHint::SENSITIVE_DATA);
+        assert!(controller.ime_allowed());
+    }
+
+    field.input.set_secret(false);
+
+    assert_eq!(
+        controller.ime_cursor_area(&[field], &layouts).unwrap().hint,
+        ImeHint::NONE
+    );
+}
+
+#[test]
+fn masked_copy_and_cut_never_reach_the_clipboard() {
+    let mut input = TextInput::new("a🔒b".into(), false);
+    input.set_secret(true);
+    input.set_selection(1, 5);
+
+    for cut in [false, true] {
+        assert!(!TextInputController::transfer_selection(
+            &mut input,
+            cut,
+            |_| { panic!("masked text reached the clipboard writer") }
+        ));
+        assert_eq!(input.text(), "a🔒b");
+        assert_eq!(input.selected_text().as_deref(), Some("🔒"));
+        assert!(!input.undo());
+    }
+}
+
+#[test]
+fn revealing_enables_exports_and_cut_preserves_text_on_clipboard_failure() {
+    let mut input = TextInput::new("a🔒b".into(), false);
+    input.set_secret(true);
+    input.set_secret_visible(true);
+    input.set_selection(1, 5);
+    // A sink keeps this test independent of the user's actual clipboard while
+    // exercising the same export and deletion path used by shortcuts and menus.
+    let mut clipboard = String::from("previous clipboard contents");
+    assert!(TextInputController::transfer_selection(
+        &mut input,
+        false,
+        |text| {
+            clipboard = text;
+            true
+        }
+    ));
+    assert_eq!(clipboard, "🔒");
+    assert_eq!(input.text(), "a🔒b");
+    assert!(!TextInputController::transfer_selection(
+        &mut input,
+        true,
+        |_| false
+    ));
+    assert_eq!(input.selected_text().as_deref(), Some("🔒"));
+    assert_eq!(input.text(), "a🔒b");
+    assert!(TextInputController::transfer_selection(
+        &mut input,
+        true,
+        |_| true
+    ));
+    assert_eq!(input.text(), "ab");
+    assert!(input.undo());
+    assert_eq!(input.text(), "a🔒b");
+    input.set_secret_visible(false);
+    assert!(!TextInputController::transfer_selection(
+        &mut input,
+        false,
+        |_| { panic!("remasking failed to block export") }
+    ));
+    input.set_secret(false);
+    assert!(TextInputController::transfer_selection(
+        &mut input,
+        false,
+        |_| true
+    ));
+}
+
+#[test]
+fn context_menu_tracks_visibility_while_preserving_delete_and_select_all() {
+    let mut field = TextInputField::new((), "secret".into(), false);
+    field.input.set_secret(true);
+    let mut controller = TextInputController::new();
+    controller.engine.clipboard = None;
+    let mut surface = surfaces::raster_n32_premul((320, 40)).unwrap();
+
+    for visible in [false, true, false] {
+        field.input.set_secret_visible(visible);
+        field.input.select_all();
+
+        let layout = draw_text_input(
+            surface.canvas(),
+            &FontContext::new(FontMgr::new()),
+            &mut field.input,
+            &Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX),
+            TextInputProps {
+                label: "",
+                placeholder: "",
+                inline_preview: None,
+                trailing_text: "",
+                spin_buttons: None,
+                suggestion_button: false,
+                trailing_button_width: 0.0,
+                outer_rect: Rect::from_xywh(0.0, 0.0, 320.0, 40.0),
+                selection: SelectionAppearance::new(true, true),
+                focused: true,
+                caret_visible: true,
+            },
+        );
+
+        let state = controller
+            .prepare_context_menu(
+                slice::from_mut(&mut field),
+                &[layout],
+                Point::new(20.0, 20.0),
+            )
+            .unwrap();
+        assert_eq!(state.can_copy, visible);
+        assert_eq!(state.can_cut, visible);
+        assert!(state.can_delete);
+        assert!(state.can_select_all);
+    }
+}

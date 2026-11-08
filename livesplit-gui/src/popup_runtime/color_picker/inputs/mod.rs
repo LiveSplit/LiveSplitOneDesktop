@@ -1,31 +1,32 @@
 //! Retained color-picker text form and text-controller integration.
 //!
-//! Owns the controller, field drafts and hit/IME layouts on the UI thread. Native
+//! Owns the controller, field drafts, each field's shared native body and the
+//! hit/IME layouts on the UI thread. The bodies are the same component the
+//! text-input widget uses, so channel fields present and edit their text
+//! natively exactly like every other field. Native
 //! menu publication and color effects belong to the popup; an edit returns an
 //! explicit proposal so publication can still precede synchronization. Construction
 //! keeps field creation before clipboard/controller setup. Geometry must match the
 //! current mode; drawing reuses layout storage without copying validity or bounds.
 
 use crate::{
-    ClickSettings, EditingContext, FontContext, ImeCursorArea,
+    EditingContext, FontContext, ImeCursorArea,
     color_model::ColorValue,
     popup_runtime::color_picker::{
         geometry::ColorPickerGeometry,
         input_model::{ColorInputFields, ColorPickerMode},
     },
     text_input::{
-        EditCommand, KillBuffer, SelectionAppearance, TextInputColors, TextInputContextMenuAction,
-        TextInputContextMenuState, TextInputController, TextInputLayout, TextInputProps,
-        TextInputSingleLineAlign, TextInputStyle, draw_text_input,
+        SelectionAppearance, TextInputColors, TextInputController, TextInputLayout, TextInputProps,
+        TextInputSingleLineAlign, TextInputStyle, body::NativeBody, native::Keys,
     },
     theme::{Appearance, FONT_FAMILIES, FONT_SIZE_BODY, FONT_SIZE_HIDDEN},
     widgets::ColorPickerStyle,
 };
 use skia_safe::{Canvas, Color, Point, Size};
-use winit::{
-    event::{ElementState, Ime, KeyEvent, MouseButton},
-    keyboard::ModifiersState,
-};
+use winit::keyboard::ModifiersState;
+
+mod editing;
 
 // The pinned Windows clipboard constructor needs no native service. Linux/macOS
 // controller construction does, so pure field-model tests cover those platforms.
@@ -46,7 +47,18 @@ pub(crate) struct ColorPickerInputs {
     // resources. Field validity now lives with its channel, not a parallel vector.
     controller: TextInputController,
     fields: ColorInputFields,
+    // One body per field of the current mode, replaced with the fields. Native
+    // view state is presentation, so it stays out of the windowless field model.
+    bodies: Vec<NativeBody>,
     layouts: Vec<TextInputLayout>,
+}
+
+fn bodies_for(fields: &ColorInputFields) -> Vec<NativeBody> {
+    fields
+        .fields()
+        .iter()
+        .map(|_| NativeBody::default())
+        .collect()
 }
 
 impl ColorPickerInputs {
@@ -56,6 +68,7 @@ impl ColorPickerInputs {
         controller.set_focused_field(fields.fields_mut(), None);
         Self {
             controller,
+            bodies: bodies_for(&fields),
             fields,
             layouts: Vec::new(),
         }
@@ -67,6 +80,7 @@ impl ColorPickerInputs {
 
     pub(crate) fn next_mode(&mut self, color: ColorValue) {
         self.fields = ColorInputFields::new(self.mode().next(), color);
+        self.bodies = bodies_for(&self.fields);
         self.layouts.clear();
         self.controller
             .set_focused_field(self.fields.fields_mut(), None);
@@ -98,86 +112,12 @@ impl ColorPickerInputs {
             .blur(self.fields.fields_mut(), !preserve_selection)
     }
 
-    pub(crate) fn apply_context_menu_action(&mut self, action: TextInputContextMenuAction) -> bool {
-        self.controller
-            .apply_context_menu_action(self.fields.fields_mut(), action)
-    }
-
-    pub(crate) fn prepare_context_menu(
-        &mut self,
-        position: Point,
-    ) -> Option<TextInputContextMenuState> {
-        self.controller
-            .prepare_context_menu(self.fields.fields_mut(), &self.layouts, position)
-    }
-
     pub(crate) fn contains(&self, position: Point) -> bool {
         self.layouts.iter().any(|layout| layout.contains(position))
     }
 
-    pub(crate) fn context_menu_requested(&self, event: &KeyEvent) -> bool {
-        self.controller.context_menu_requested(event)
-    }
-
-    pub(crate) fn focused_context_menu(&mut self) -> Option<(usize, TextInputContextMenuState)> {
-        let index = self.controller.focused_field()?;
-        let state = self
-            .controller
-            .focused_context_menu_state(self.fields.fields())?;
-        Some((index, state))
-    }
-
-    pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> bool {
-        self.controller
-            .handle_cursor_moved(self.fields.fields_mut(), &self.layouts, position)
-    }
-
-    pub(crate) fn handle_mouse_input(
-        &mut self,
-        state: ElementState,
-        button: MouseButton,
-        click_settings: ClickSettings,
-    ) -> bool {
-        self.controller.handle_mouse_input(
-            self.fields.fields_mut(),
-            &self.layouts,
-            state,
-            button,
-            click_settings,
-        )
-    }
-
     pub(crate) fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) {
         self.controller.handle_modifiers_changed(modifiers);
-    }
-
-    pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> bool {
-        self.controller
-            .handle_keyboard_input(self.fields.fields_mut(), &self.layouts, event)
-    }
-
-    pub(crate) fn handle_edit_command(
-        &mut self,
-        command: EditCommand,
-        kill_buffer: &KillBuffer,
-    ) -> bool {
-        self.controller.set_kill_buffer(kill_buffer.clone());
-        self.controller
-            .apply_edit_command(self.fields.fields_mut(), &self.layouts, command)
-    }
-
-    /// An IME composition gets the first Escape before popup dismissal. Ordinary
-    /// field focus alone must not consume an extra dismissal keypress.
-    pub(crate) fn has_active_preedit(&self) -> bool {
-        self.controller
-            .focused_field()
-            .and_then(|index| self.fields.fields().get(index))
-            .is_some_and(|field| field.input.has_active_preedit())
-    }
-
-    pub(crate) fn handle_ime(&mut self, event: Ime) -> bool {
-        self.controller
-            .handle_ime_event(self.fields.fields_mut(), event)
     }
 
     pub(crate) fn ime_allowed(&self) -> bool {
@@ -185,7 +125,17 @@ impl ColorPickerInputs {
     }
 
     pub(crate) fn editing(&self) -> Option<EditingContext> {
-        self.controller.editing(self.fields.fields())
+        let mut context = self.controller.editing(self.fields.fields())?;
+        // As in the widget, the native editor takes over from the focusing
+        // press, so the candidate makes the lease follow focus.
+        if let Some(body) = self
+            .controller
+            .focused_field()
+            .and_then(|index| self.bodies.get(index))
+        {
+            context.native = body.candidate(false);
+        }
+        Some(context)
     }
 
     pub(crate) fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
@@ -207,11 +157,18 @@ impl ColorPickerInputs {
         // plain field data invokes no callbacks while the new layouts are built.
         self.layouts.clear();
 
-        for (index, field) in self.fields.fields_mut().iter_mut().enumerate() {
+        for (index, (field, body)) in self
+            .fields
+            .fields_mut()
+            .iter_mut()
+            .zip(&mut self.bodies)
+            .enumerate()
+        {
             let style =
                 color_picker_text_input_style(geometry.style, field.data.invalid(), appearance);
 
-            let layout = draw_text_input(
+            // Channel fields have no inline completion, choices or grid keys.
+            let layout = body.draw(
                 canvas,
                 fonts,
                 &mut field.input,
@@ -229,6 +186,7 @@ impl ColorPickerInputs {
                     focused: focused == Some(index),
                     caret_visible,
                 },
+                Keys::default(),
             );
 
             self.layouts.push(layout);
@@ -260,6 +218,7 @@ pub(crate) fn color_picker_text_input_style(
         trailing_text_gap: 3.0,
         font_families: FONT_FAMILIES,
         invalid,
+        caret: base_style.caret,
         colors: TextInputColors {
             fill: colors.input_fill,
             border: colors.input_border,

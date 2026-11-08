@@ -14,16 +14,15 @@ use crate::{
     popup_runtime::{
         PopupClose,
         color_picker::{
-            ColorPickerPopup, TEXT_INPUT_CONTEXT_MENU_WIDTH, inputs::color_picker_text_input_style,
+            ColorPickerPopup, editing::portable::TEXT_INPUT_CONTEXT_MENU_WIDTH,
+            inputs::color_picker_text_input_style,
         },
         content::PopupContent,
-        text_input_context_menu::TextInputContextMenuPopup,
+        text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
     },
     text_input::{EditCommand, TextInputContextMenuAction, TextInputContextMenuState},
     theme::{Appearance, FONT_SIZE_BODY},
-    widgets::{
-        ColorPickerPopupRequest, PopupMenuInitialSelection, TextInputContextMenuPopupRequest,
-    },
+    widgets::{ColorPickerPopupRequest, PopupMenuInitialSelection},
 };
 use skia_safe::{Color, Point};
 use winit::{
@@ -307,7 +306,7 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         TextInputContextMenuAction::Delete,
     ] {
         let result = PopupResult::new(
-            picker.context_menu_source_id.clone(),
+            picker.editing.context_menu.clone(),
             PopupValue::TextInput(action),
         );
 
@@ -404,7 +403,7 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
         queue.producer(),
     );
 
-    let source = picker.context_menu_source_id.clone();
+    let source = picker.editing.context_menu.clone();
     let owner = WindowId::from_raw(49);
 
     let request = || TextInputContextMenuPopupRequest {

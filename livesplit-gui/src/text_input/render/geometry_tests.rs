@@ -9,7 +9,7 @@ use crate::{
         SelectionAppearance, TextInputSingleLineAlign, TextInputSpinButtons,
         TextInputSpinDirection, render::*,
     },
-    theme::{Appearance, CaretWidth},
+    theme::Appearance,
 };
 use skia_safe::{FontMgr, surfaces};
 
@@ -74,8 +74,12 @@ fn rasterize(
     (layout, pixels)
 }
 
+// Caret painting belongs to the portable editing engine.
+#[cfg(not(native_text))]
 #[test]
 fn preferred_caret_width_paints_at_the_receiving_canvases_scale() {
+    use crate::theme::CaretWidth;
+
     let fonts = FontContext::new(FontMgr::new());
     // A CPU surface large enough for the existing fixture at twice its logical
     // size. Compare blink on/off to isolate the caret from all control chrome.
@@ -233,6 +237,53 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
 }
 
 #[test]
+fn the_pointer_area_is_the_field_without_its_controls() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut input = TextInput::new("short".to_owned(), false);
+    let style = style();
+    let outer = props().outer_rect;
+    // Each control section is 26px wide (see the test above); the caller's
+    // trailing button reserves its own 24px.
+    for (props, pointer) in [
+        (props(), outer),
+        (
+            TextInputProps {
+                spin_buttons: Some(TextInputSpinButtons {
+                    increment_enabled: true,
+                    decrement_enabled: false,
+                }),
+                ..props()
+            },
+            Rect::new(
+                outer.left + 26.0,
+                outer.top,
+                outer.right - 26.0,
+                outer.bottom,
+            ),
+        ),
+        (
+            TextInputProps {
+                suggestion_button: true,
+                trailing_button_width: 24.0,
+                ..props()
+            },
+            Rect::new(outer.left, outer.top, outer.right - 50.0, outer.bottom),
+        ),
+        (
+            TextInputProps {
+                label: "fixture.label",
+                trailing_text: "fixture.unit",
+                ..props()
+            },
+            outer,
+        ),
+    ] {
+        let (layout, _) = rasterize(&fonts, &mut input, &style, props);
+        assert_eq!(layout.pointer_area(), pointer);
+    }
+}
+
+#[test]
 fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
     let fonts = FontContext::new(FontMgr::new());
     let mut input = TextInput::new("12".to_owned(), false);
@@ -259,6 +310,8 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
     assert!(overlay_caret.position.x + overlay_caret.size.0 <= reserved.text_bounds().right + 1.0);
 }
 
+// Hit mapping belongs to the portable editing engine.
+#[cfg(not(native_text))]
 #[test]
 fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mapping() {
     let fonts = FontContext::new(FontMgr::new());
@@ -347,6 +400,8 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
     }
 }
 
+// Hit mapping belongs to the portable editing engine.
+#[cfg(not(native_text))]
 #[test]
 fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_unchanged() {
     let fonts = FontContext::new(FontMgr::new());

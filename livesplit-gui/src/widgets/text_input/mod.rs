@@ -1,23 +1,21 @@
 //! Text-input widget API, UI-thread model storage and shared popup contracts.
 //!
 //! Owns the model handle, widget state, construction and focus-transition helpers.
-//! Private child impls provide suggestions, context-menu bridging and the complete
-//! Widget interface; chrome holds the caller-supplied configuration contract. The
-//! text-input subsystem owns editing/layout primitives and the runner owns native
-//! windows. Callers keep Rc/RefCell state on the UI thread and avoid reentering a
-//! model while with_field_mut holds its borrow. Preserve field/drop and callback
-//! order across edit notifications and popup cleanup.
+//! Private child impls provide suggestions, the editing engine's input handling
+//! (`editing`) and the complete Widget interface; chrome holds the
+//! caller-supplied configuration contract. The text-input subsystem owns
+//! editing/layout primitives and the runner owns native windows. Callers keep
+//! Rc/RefCell state on the UI thread and avoid reentering a model while
+//! with_field_mut holds its borrow. Preserve field/drop and callback order
+//! across edit notifications and popup cleanup.
 
 use crate::{
     PopupCommandProducer,
-    platform::popup::PopupHandle,
     popup_runtime::PopupSourceId,
     text_input::{
-        KillBuffer, TextInputContextMenuState, TextInputController, TextInputField, TextInputLayout,
+        KillBuffer, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
     },
-    widgets::{
-        PopupMenuActionMap, PopupMenuHandle, PopupMenuInitialSelection, TooltipStyle, Widget,
-    },
+    widgets::{PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget},
 };
 use secret_visibility::SecretVisibilityToggle;
 use skia_safe::{Point, Rect};
@@ -27,15 +25,16 @@ use std::{
     slice,
     time::Instant,
 };
-use winit::dpi::PhysicalPosition;
 
 mod actions;
 mod chrome;
-mod context_menu;
+mod editing;
 #[cfg(test)]
 mod focus_tests;
 mod input;
-#[cfg(test)]
+mod native;
+// Caret paging belongs to the portable editing engine.
+#[cfg(all(test, not(native_text)))]
 mod page_tests;
 mod retained;
 mod secret_visibility;
@@ -44,19 +43,10 @@ mod suggestions;
 mod tests;
 mod widget;
 
+pub use crate::text_input::SuggestionOrder;
 pub use actions::TextInputActionLabels;
-pub use chrome::{SuggestionOrder, TextInputChrome};
+pub use chrome::TextInputChrome;
 pub use retained::RetainedTextInput;
-
-#[derive(Clone)]
-pub(crate) struct TextInputContextMenuPopupRequest {
-    pub state: TextInputContextMenuState,
-    pub initial_selection: PopupMenuInitialSelection,
-    pub logical_position: Point,
-    pub screen_position: PhysicalPosition<i32>,
-    pub logical_width: f64,
-    pub native_owner: Option<PopupHandle>,
-}
 
 // The model does not own its mounted view. A weak link allows an explicit
 // retained mount to reuse its controller during tree replacement, then releases
@@ -95,9 +85,16 @@ pub struct TextInput<T> {
     model: TextInputHandle<T>,
     controller: TextInputController,
     layouts: Vec<TextInputLayout>,
+    native: NativeBody,
     rect: Rect,
     cursor_position: Point,
-    context_menu_source_id: PopupSourceId,
+    // What only the selected editing engine needs (see `editing`). The native
+    // engine keeps nothing here, so it never reads the slot.
+    #[cfg_attr(
+        native_text,
+        allow(dead_code, reason = "the native engine keeps no widget state")
+    )]
+    editing: editing::State,
     suggestion_menu_source_id: PopupSourceId,
     suggestion_menu: PopupMenuHandle,
     suggestion_actions: PopupMenuActionMap<String>,
@@ -165,9 +162,10 @@ where
             model,
             controller,
             layouts: Vec::new(),
+            native: NativeBody::default(),
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
-            context_menu_source_id: PopupSourceId::new(),
+            editing: editing::State::new(),
             suggestion_menu_source_id: PopupSourceId::new(),
             suggestion_menu: PopupMenuHandle::new(Vec::new()),
             suggestion_actions: PopupMenuActionMap::new(),
@@ -197,8 +195,9 @@ where
     /// Use the caller's shared UI-session kill buffer rather than a private one.
     /// Configure before dispatching input; sharing stores no field or view handle.
     /// Interpreted edits use the session buffer supplied by their event instead.
+    /// A platform text editor keeps its own kill ring and ignores the buffer.
     pub fn with_kill_buffer(mut self, buffer: KillBuffer) -> Self {
-        self.controller.set_kill_buffer(buffer);
+        self.share_kill_buffer(buffer);
         self
     }
 

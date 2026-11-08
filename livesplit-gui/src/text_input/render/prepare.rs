@@ -9,14 +9,15 @@
 use crate::{
     FontContext, ImeCursorArea,
     text_input::{
-        SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
+        TextInput, TextInputLayout, TextInputProps, TextInputStyle,
         geometry::{
             LABEL_TO_TEXT_GAP, align_secret_editing_rect, aligned_single_line_text_x,
             caret_rect_for_display, caret_rect_for_range, offset_rect, sanitized_paragraph_width,
             secret_text_origin_y, snap_caret_rect_horizontally,
         },
-        layout::TextInputSpinButtonLayout,
-        paragraph::{build_paragraph, make_preedit_style, make_text_style},
+        layout::{TextInputContentLayout, TextInputSpinButtonLayout},
+        paragraph::{build_paragraph, make_text_style},
+        render::glyphs,
         text::adjust_single_line_scroll,
     },
 };
@@ -25,6 +26,7 @@ use skia_safe::{
     textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle},
 };
 use std::ops::Range;
+use winit::window::ImeHint;
 
 // Logical-pixel gaps and minimum control width preserve the text/control spacing
 // when small fonts would otherwise make the spinner or suggestion target tiny.
@@ -40,8 +42,6 @@ pub(crate) struct PositionedParagraph {
 pub(crate) struct ShapedText {
     pub(crate) paragraph: Paragraph,
     pub(crate) display_text: String,
-    pub(crate) selection: Range<usize>,
-    pub(crate) active_preedit_range: Option<Range<usize>>,
     preedit_display_range: Option<Range<usize>>,
     preedit_cursor_range: Option<Range<usize>>,
 }
@@ -59,6 +59,11 @@ pub(crate) struct Adornments {
     pub(crate) trailing_text: Option<PositionedParagraph>,
     pub(crate) spin_buttons: Option<TextInputSpinButtonLayout>,
     pub(crate) suggestion_button: Option<Rect>,
+    /// The part of the field where a press belongs to the text body rather
+    /// than to one of its controls (spin sections, the suggestion button or a
+    /// caller-owned trailing button). It includes the label and padding, so a
+    /// press anywhere on the body places the caret, as in a platform field.
+    pub(crate) pointer_area: Rect,
 }
 
 pub(crate) enum TextPaint {
@@ -68,9 +73,26 @@ pub(crate) enum TextPaint {
     Placeholder(PositionedParagraph),
 }
 
+/// Where the caret sits. Whether it is painted (focus, blink, selection and
+/// composition state) is the painter's decision, not layout.
 pub(crate) struct PreparedCaret {
-    pub(crate) area: ImeCursorArea,
-    pub(crate) visible_rect: Option<Rect>,
+    pub(crate) rect: Rect,
+    hint: ImeHint,
+}
+
+impl PreparedCaret {
+    /// The input method's cursor area: the caret's rectangle, at least one
+    /// logical pixel in each direction.
+    fn area(&self) -> ImeCursorArea {
+        ImeCursorArea {
+            position: Point::new(self.rect.left, self.rect.top),
+            hint: self.hint,
+            size: (
+                self.rect.width().ceil().max(1.0),
+                self.rect.height().ceil().max(1.0),
+            ),
+        }
+    }
 }
 
 pub(crate) struct PreparedTextInput {
@@ -79,6 +101,28 @@ pub(crate) struct PreparedTextInput {
     pub(crate) adornments: Adornments,
     pub(crate) paint: TextPaint,
     pub(crate) caret: Option<PreparedCaret>,
+}
+
+impl PreparedTextInput {
+    /// Retain the same shaped paragraph for painting and pointer interpretation.
+    /// A caller that needs fresh hit geometry without presenting a frame can
+    /// consume preparation directly, with no bitmap allocation or native calls.
+    pub(crate) fn into_layout(self, outer_rect: Rect, style: &TextInputStyle) -> TextInputLayout {
+        TextInputLayout::new(
+            outer_rect,
+            TextInputContentLayout {
+                bounds: self.geometry.bounds,
+                origin: self.geometry.origin,
+                paragraph: self.text.paragraph,
+                ime_cursor_area: self.caret.map(|caret| caret.area()),
+            },
+            style.line_height(),
+            style.caret_width,
+            self.adornments.spin_buttons,
+            self.adornments.suggestion_button,
+            self.adornments.pointer_area,
+        )
+    }
 }
 
 struct AdornmentLayout {
@@ -106,7 +150,7 @@ pub(crate) fn prepare(
     );
 
     let paint = prepare_text_paint(fonts, input, style, props, &text, &geometry, inline_preview);
-    let caret = prepare_caret(input, style, props, &text, &geometry);
+    let caret = prepare_caret(input, style, &text, &geometry);
     PreparedTextInput {
         text,
         geometry,
@@ -270,6 +314,22 @@ fn prepare_adornments(
             button_height,
         )
     });
+    // The same sections the text insets reserve: the decrement section on the
+    // left, then the caller's button and the suggestion or increment section
+    // on the right. Suffix text stays part of the body, as it is not a control.
+    let trailing_controls_width = props.trailing_button_width
+        + if suggestion_section_width > 0.0 {
+            suggestion_section_width
+        } else {
+            spin_section_width
+        };
+    let pointer_area = Rect::new(
+        props.outer_rect.left + spin_section_width,
+        props.outer_rect.top,
+        (props.outer_rect.right - trailing_controls_width)
+            .max(props.outer_rect.left + spin_section_width),
+        props.outer_rect.bottom,
+    );
     AdornmentLayout {
         bounds,
         visible_bounds,
@@ -278,6 +338,7 @@ fn prepare_adornments(
             trailing_text,
             spin_buttons,
             suggestion_button,
+            pointer_area,
         },
     }
 }
@@ -297,11 +358,10 @@ fn shape_text(
     };
 
     let base_text_style = make_text_style(style.text_font_size, text_color, style);
-    let preedit_style = make_preedit_style(style);
     let inline_preview = (!input.is_multiline() && !input.is_secret())
         .then_some(props.inline_preview)
         .flatten()
-        .filter(|preview| !preview.is_empty() && input.preedit().is_none())
+        .filter(|preview| !preview.is_empty() && !input.has_active_preedit())
         .map(|preview| {
             build_paragraph(
                 fonts,
@@ -316,86 +376,14 @@ fn shape_text(
     let mut paragraph_style = ParagraphStyle::new();
     paragraph_style.set_text_style(&base_text_style);
     let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
-    let selection = input.selection_range();
-    let preedit_display_range = input.preedit().map(|preedit| {
-        selection.start..(selection.start + preedit.text.len()).min(display_text.len())
-    });
-    let preedit_cursor_range = input.preedit().and_then(|preedit| {
-        preedit.cursor.map(|(begin, end)| {
-            let begin = (selection.start + begin).min(display_text.len());
-            let end = (selection.start + end).min(display_text.len());
-            begin..end
-        })
-    });
-    let active_preedit_range = preedit_cursor_range
-        .as_ref()
-        .filter(|range| !range.is_empty())
-        .cloned();
-
-    if let Some(preedit) = input.preedit() {
-        builder.push_style(&base_text_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&input.text()[..selection.start])
-                .as_ref(),
-        );
-
-        builder.pop();
-        builder.push_style(&preedit_style);
-        builder.add_text(input.presentation_text(&preedit.text).as_ref());
-        builder.pop();
-        builder.push_style(&base_text_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&input.text()[selection.end..])
-                .as_ref(),
-        );
-
-        builder.pop();
-    } else if let Some(selected_color) = style
-        .colors
-        .selected_text
-        .filter(|_| props.selection != SelectionAppearance::Hidden && input.has_selection())
-    {
-        // Shape the selection as another run in the same paragraph. This keeps
-        // glyph metrics, hit testing and bidi order identical and adds no second
-        // paragraph or per-frame readback. Presentation hides secret text just
-        // as it does for the ordinary and IME paths.
-        builder.push_style(&base_text_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&display_text[..selection.start])
-                .as_ref(),
-        );
-
-        builder.pop();
-        let selected_style = make_text_style(style.text_font_size, selected_color, style);
-        builder.push_style(&selected_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&display_text[selection.clone()])
-                .as_ref(),
-        );
-
-        builder.pop();
-        builder.push_style(&base_text_style);
-
-        builder.add_text(
-            input
-                .presentation_text(&display_text[selection.end..])
-                .as_ref(),
-        );
-
-        builder.pop();
-    } else {
-        builder.push_style(&base_text_style);
-        builder.add_text(input.presentation_text(&display_text).as_ref());
-        builder.pop();
-    }
+    let composition = glyphs::add_runs(
+        &mut builder,
+        input,
+        style,
+        props,
+        &base_text_style,
+        &display_text,
+    );
 
     let mut paragraph = builder.build();
     paragraph.layout(if input.is_multiline() {
@@ -407,10 +395,8 @@ fn shape_text(
         ShapedText {
             paragraph,
             display_text,
-            selection,
-            active_preedit_range,
-            preedit_display_range,
-            preedit_cursor_range,
+            preedit_display_range: composition.display,
+            preedit_cursor_range: composition.cursor,
         },
         inline_preview,
     )
@@ -578,21 +564,10 @@ fn prepare_text_paint(
 fn prepare_caret(
     input: &TextInput,
     style: &TextInputStyle,
-    props: TextInputProps<'_>,
     text: &ShapedText,
     geometry: &TextGeometry,
 ) -> Option<PreparedCaret> {
     input.display_caret().map(|display_caret| {
-        let has_active_preedit_range = text
-            .active_preedit_range
-            .as_ref()
-            .is_some_and(|range| !range.is_empty());
-        let should_draw_caret = props.focused
-            && (!input.has_selection() || input.preedit().is_some())
-            && !has_active_preedit_range
-            && (input.preedit().and_then(|preedit| preedit.cursor).is_some()
-                || props.caret_visible);
-
         let caret_rect = caret_rect_for_range(
             &text.paragraph,
             &text.display_text,
@@ -608,15 +583,8 @@ fn prepare_caret(
             geometry.secret_line_bounds,
         ));
         PreparedCaret {
-            visible_rect: should_draw_caret.then_some(caret_rect),
-            area: ImeCursorArea {
-                position: Point::new(caret_rect.left, caret_rect.top),
-                hint: input.ime_hint(),
-                size: (
-                    caret_rect.width().ceil().max(1.0),
-                    caret_rect.height().ceil().max(1.0),
-                ),
-            },
+            rect: caret_rect,
+            hint: input.ime_hint(),
         }
     })
 }

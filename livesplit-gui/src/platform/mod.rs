@@ -21,6 +21,7 @@ pub(crate) mod scroll;
 #[cfg(not(target_os = "windows"))]
 pub(crate) mod softbuffer;
 pub(crate) mod switch;
+pub(crate) mod text_editor;
 mod win32;
 pub(crate) mod window;
 mod window_alpha;

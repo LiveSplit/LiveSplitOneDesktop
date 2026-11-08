@@ -16,7 +16,7 @@ mod geometry;
 mod material;
 mod menu;
 mod source;
-mod text_input_context_menu;
+pub(crate) mod text_input_context_menu;
 mod tooltip;
 mod update;
 mod window;

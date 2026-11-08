@@ -126,13 +126,13 @@ mod tests {
         state.publish(Some(Publication {
             source: owner,
             target: popup,
-            editor: Context {
-                target: focus.token(),
-                availability: Availability {
+            editor: Context::new(
+                focus.token(),
+                Availability {
                     can_undo: true,
                     ..Availability::default()
                 },
-            },
+            ),
         }));
         let request = state.request(owner, Action::Undo).unwrap();
         assert_eq!(request.source, owner);
@@ -152,13 +152,13 @@ mod tests {
         let publication = Publication {
             source,
             target: source,
-            editor: Context {
-                target: focus.token(),
-                availability: Availability {
+            editor: Context::new(
+                focus.token(),
+                Availability {
                     can_delete: true,
                     ..Availability::default()
                 },
-            },
+            ),
         };
 
         let mut state = State::default();
@@ -177,13 +177,13 @@ mod tests {
         let mut publication = Publication {
             source,
             target: source,
-            editor: Context {
-                target: focus.token(),
-                availability: Availability {
+            editor: Context::new(
+                focus.token(),
+                Availability {
                     can_undo: true,
                     ..Availability::default()
                 },
-            },
+            ),
         };
 
         let mut state = State::default();
@@ -211,19 +211,13 @@ mod tests {
         let before = Publication {
             source,
             target: source,
-            editor: Context {
-                target: first.token(),
-                availability,
-            },
+            editor: Context::new(first.token(), availability),
         };
 
         let after = Publication {
             source,
             target: source,
-            editor: Context {
-                target: second.token(),
-                availability,
-            },
+            editor: Context::new(second.token(), availability),
         };
 
         let state = RefCell::new(State::default());

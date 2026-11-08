@@ -209,12 +209,14 @@ impl Widget<usize> for Control {
 
     fn editing(&self) -> Option<EditingContext> {
         let state = self.state.borrow();
-        (state.focused && state.ime).then(|| EditingContext {
-            target: state.edit_focus.token(),
-            availability: editing::Availability {
-                can_select_all: true,
-                ..editing::Availability::default()
-            },
+        (state.focused && state.ime).then(|| {
+            EditingContext::new(
+                state.edit_focus.token(),
+                editing::Availability {
+                    can_select_all: true,
+                    ..editing::Availability::default()
+                },
+            )
         })
     }
 

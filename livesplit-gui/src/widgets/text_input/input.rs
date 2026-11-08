@@ -7,7 +7,7 @@
 use crate::{
     ClickSettings, PopupValue,
     platform::input,
-    text_input::{EditCommand, Movement},
+    text_input::{EditCommand, KillBuffer, Movement},
     widgets::{
         Event, ScrollRequest, Update,
         text_input::{TextInput, TextInputChrome},
@@ -28,11 +28,17 @@ impl<T: TextInputChrome> TextInput<T> {
         };
 
         let mut update = match event {
+            Event::PresentNativeText(frame) => {
+                self.collect_native_text(frame);
+                Update::none()
+            }
+            Event::NativeText(edit) => {
+                let changed = self.project_native_value(edit);
+                Update::redraw_if(self.finish_field_edit(changed))
+            }
             Event::PopupResult(result) => {
-                let changed = if let Some(PopupValue::TextInput(action)) =
-                    result.for_source(&self.context_menu_source_id)
-                {
-                    self.apply_context_menu_action(action)
+                let changed = if let Some(changed) = self.apply_editing_result(result) {
+                    changed
                 } else if let Some(PopupValue::Menu(action)) =
                     result.for_source(&self.suggestion_menu_source_id)
                 {
@@ -86,14 +92,7 @@ impl<T: TextInputChrome> TextInput<T> {
             }
             Event::CursorMoved { position, .. } => {
                 self.cursor_position = position;
-                let changed = self.model.with_field_mut(|field| {
-                    self.controller.handle_cursor_moved(
-                        slice::from_mut(field),
-                        &self.layouts,
-                        position,
-                    )
-                });
-                Update::redraw_if(changed)
+                Update::redraw_if(self.interpret_cursor_moved(position))
             }
             Event::CursorLeft => {
                 self.cursor_position = Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY);
@@ -115,7 +114,7 @@ impl<T: TextInputChrome> TextInput<T> {
             }
             Event::MouseWheel { .. } => Update::none(),
             Event::ContextMenu { window } => {
-                let Some(changed) = self.open_focused_context_menu(window) else {
+                let Some(changed) = self.open_keyboard_context_menu(window) else {
                     return Update::none();
                 };
 
@@ -131,8 +130,6 @@ impl<T: TextInputChrome> TextInput<T> {
                 kill_buffer,
                 viewport,
             } => {
-                self.controller.set_kill_buffer(kill_buffer.clone());
-
                 // Scroll selectors belong to the containing viewport, not the
                 // caret. Only the focused editor may publish one, and marked
                 // text keeps ownership until the IME finishes composition.
@@ -161,7 +158,7 @@ impl<T: TextInputChrome> TextInput<T> {
                     } else {
                         None
                     };
-                    let changed = self.handle_field_edit(command, repeat, viewport);
+                    let changed = self.handle_field_edit(command, repeat, viewport, kill_buffer);
                     let mut update = Update::redraw_if(changed);
 
                     if changed && page {
@@ -186,11 +183,7 @@ impl<T: TextInputChrome> TextInput<T> {
                 }
             }
             Event::Ime(event) => {
-                let changed = self.model.with_field_mut(|field| {
-                    self.controller
-                        .handle_ime_event(slice::from_mut(field), event)
-                });
-
+                let changed = self.interpret_ime(event);
                 Update::redraw_if(self.finish_field_edit(changed))
             }
             Event::Frame { .. }
@@ -220,35 +213,7 @@ impl<T: TextInputChrome> TextInput<T> {
         }
 
         if input::context_menu_mouse_requested(state, button) {
-            if !self
-                .layouts
-                .iter()
-                .any(|layout| layout.contains(self.cursor_position))
-            {
-                return ControlFlow::Break(Update::none());
-            }
-
-            let menu_state = self.model.with_field_mut(|field| {
-                self.controller.prepare_context_menu(
-                    slice::from_mut(field),
-                    &self.layouts,
-                    self.cursor_position,
-                )
-            });
-
-            let Some(menu_state) = menu_state else {
-                return ControlFlow::Break(Update::none());
-            };
-
-            let Some(request) =
-                self.context_menu_popup_request(window, menu_state, self.cursor_position)
-            else {
-                return ControlFlow::Break(Update::none());
-            };
-
-            return ControlFlow::Break(Update::redraw_if(
-                self.publish_context_menu(window, request),
-            ));
+            return self.interpret_context_press(state, button, window);
         }
 
         let clicked_suggestion_button = state == ElementState::Pressed
@@ -269,34 +234,24 @@ impl<T: TextInputChrome> TextInput<T> {
             return ControlFlow::Break(Update::redraw_if(changed || opened));
         }
 
-        let changed = self.model.with_field_mut(|field| {
-            if state == ElementState::Pressed
-                && button == MouseButton::Left
-                && self
-                    .layouts
-                    .iter()
-                    .find_map(|layout| layout.spin_hit_test(self.cursor_position))
-                    .is_some()
-            {
-                let direction = self
-                    .layouts
-                    .iter()
-                    .find_map(|layout| layout.spin_hit_test(self.cursor_position))
-                    .expect("spin hit should still be present");
-                self.controller
-                    .set_focused_field(slice::from_mut(field), Some(0));
-                return field.data.apply_spin(&mut field.input, direction);
+        let spun = self.model.with_field_mut(|field| {
+            if state != ElementState::Pressed || button != MouseButton::Left {
+                return None;
             }
 
-            self.controller.handle_mouse_input(
-                slice::from_mut(field),
-                &self.layouts,
-                state,
-                button,
-                click_settings,
-            )
+            let direction = self
+                .layouts
+                .iter()
+                .find_map(|layout| layout.spin_hit_test(self.cursor_position))?;
+            self.controller
+                .set_focused_field(slice::from_mut(field), Some(0));
+            Some(field.data.apply_spin(&mut field.input, direction))
         });
-        ControlFlow::Continue(changed)
+        if let Some(changed) = spun {
+            return ControlFlow::Continue(changed);
+        }
+
+        ControlFlow::Continue(self.interpret_press(state, button, click_settings))
     }
 
     fn handle_field_key_input<Message>(
@@ -325,11 +280,7 @@ impl<T: TextInputChrome> TextInput<T> {
             }
         }
 
-        let changed = self.model.with_field_mut(|field| {
-            self.controller
-                .handle_keyboard_input(slice::from_mut(field), &self.layouts, event)
-        });
-
+        let changed = self.interpret_key(event);
         ControlFlow::Continue(self.finish_field_edit(changed))
     }
 
@@ -341,6 +292,7 @@ impl<T: TextInputChrome> TextInput<T> {
         command: EditCommand,
         repeat: bool,
         viewport: Option<Rect>,
+        kill_buffer: &KillBuffer,
     ) -> bool {
         if self.handle_suggestion_command(command) {
             return true;
@@ -360,15 +312,7 @@ impl<T: TextInputChrome> TextInput<T> {
             return true;
         }
 
-        let changed = self.model.with_field_mut(|field| {
-            self.controller.apply_edit_command_with_viewport(
-                slice::from_mut(field),
-                &self.layouts,
-                command,
-                viewport,
-            )
-        });
-
+        let changed = self.apply_text_command(command, viewport, kill_buffer);
         self.finish_field_edit(changed)
     }
 

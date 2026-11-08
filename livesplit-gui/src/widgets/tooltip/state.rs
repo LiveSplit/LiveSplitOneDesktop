@@ -217,6 +217,7 @@ impl State {
 
             Event::MouseInput { .. }
             | Event::KeyboardInput(_)
+            | Event::NativeText(_)
             | Event::Edit { .. }
             | Event::ContextMenu { .. }
             | Event::Ime(_)
@@ -230,6 +231,7 @@ impl State {
             Event::Focused(true)
             | Event::WindowFocused(true)
             | Event::SelectionActive(_)
+            | Event::PresentNativeText(_)
             | Event::PresentNativeSwitches(_)
             | Event::NativeSwitchActivated(_)
             | Event::PopupResult(_) => {}

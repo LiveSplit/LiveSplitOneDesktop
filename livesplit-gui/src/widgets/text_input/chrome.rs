@@ -6,19 +6,9 @@
 //! semantics when overriding hooks. No ambient defaults or services are introduced.
 
 use crate::text_input::{
-    TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, TextInputSuggestion,
+    SuggestionOrder, TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStyle,
+    TextInputSuggestion,
 };
-
-/// Popup ordering supplied by the caller. This does not change prefix completion
-/// or remove choices; a small categorical list can stay stable as text changes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SuggestionOrder {
-    /// Rank related choices against the entered text.
-    #[default]
-    Similarity,
-    /// Case-insensitive alphabetical order, independent of the entered text.
-    Alphabetical,
-}
 
 pub trait TextInputChrome {
     fn label(&self) -> &str;
@@ -36,6 +26,12 @@ pub trait TextInputChrome {
     }
 
     fn style(&self, input: &TextInput) -> TextInputStyle;
+
+    /// Up and Down move between cells when this field is part of a grid.
+    #[doc(hidden)]
+    fn vertical_navigation(&self) -> bool {
+        false
+    }
 
     fn on_blur(&mut self, _input: &mut TextInput) -> bool {
         false

@@ -10,15 +10,18 @@ use crate::{
         commands::{PopupCommandQueue, PopupOpen},
         window::*,
     },
-    text_input::{
-        TextInputContextMenuLabels, TextInputContextMenuLabelsHandle, TextInputContextMenuState,
-        test_context_menu_labels,
-    },
+    text_input::{TextInputContextMenuLabelsHandle, test_context_menu_labels},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection},
 };
 use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 use std::io;
+// The custom text menu exists only with the portable editing engine.
+#[cfg(not(native_text))]
+use crate::{
+    popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
+    text_input::{TextInputContextMenuLabels, TextInputContextMenuState},
+};
 
 // Logical pixels: enough width for a two-button grid and the usual text gutter.
 const POPUP_WIDTH: f64 = 240.0;
@@ -63,11 +66,12 @@ fn menu(is_submenu: bool) -> PopupWindow {
     )
 }
 
+#[cfg(not(native_text))]
 fn text_menu() -> PopupWindow {
     PopupWindow::text_input_context_menu(
         PopupSourceId::new(),
         WindowId::from_raw(OWNER_TOKEN),
-        TextInputContextMenuPopupRequest {
+        TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
             initial_selection: PopupMenuInitialSelection::None,
             state: TextInputContextMenuState {
                 can_cut: false,
@@ -80,7 +84,7 @@ fn text_menu() -> PopupWindow {
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: POPUP_WIDTH,
             native_owner: None,
-        },
+        }),
     )
 }
 
@@ -172,6 +176,7 @@ fn menu_and_submenu_paint_follow_their_owner_without_replacing_content() -> GuiR
     Ok(())
 }
 
+#[cfg(not(native_text))]
 #[test]
 fn text_menu_paint_uses_live_labels_and_appearance_for_existing_and_future_menus() -> GuiResult<()>
 {

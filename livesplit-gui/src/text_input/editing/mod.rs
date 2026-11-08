@@ -121,18 +121,51 @@ impl Eq for Token {}
 
 /// Borrow-free publication for one focused editor. No value, selection offsets,
 /// preedit contents or undo snapshots cross the menu boundary.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone)]
 pub struct Context {
     pub target: Token,
     pub availability: Availability,
+    pub(crate) native: Option<crate::text_input::native::Candidate>,
 }
 
 impl Context {
+    /// The publication for a focused editor of `target` that offers the
+    /// actions in `availability`. Widgets outside this crate construct their
+    /// editing context with this; the native editor attachment it leaves
+    /// empty belongs to this crate's text fields.
+    pub fn new(target: Token, availability: Availability) -> Self {
+        Self {
+            target,
+            availability,
+            native: None,
+        }
+    }
+
     /// A stale menu must not operate on a different/newly refocused field.
     pub fn admits(&self, target: &Token, action: Action) -> bool {
         self.target.matches(target) && self.availability.allows(action)
     }
 }
+
+// Menu publication compares only focus and capabilities. Native geometry and
+// the seed are private to the runner and never participate in debug output.
+impl std::fmt::Debug for Context {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Context")
+            .field("target", &self.target)
+            .field("availability", &self.availability)
+            .finish()
+    }
+}
+
+impl PartialEq for Context {
+    fn eq(&self, other: &Self) -> bool {
+        self.target == other.target && self.availability == other.availability
+    }
+}
+
+impl Eq for Context {}
 
 #[cfg(test)]
 mod tests {
@@ -157,13 +190,13 @@ mod tests {
         let focus = Focus::default();
         let target = focus.token();
 
-        let mut context = Context {
-            target: target.clone(),
-            availability: Availability {
+        let mut context = Context::new(
+            target.clone(),
+            Availability {
                 can_copy: true,
                 ..Availability::default()
             },
-        };
+        );
 
         assert!(context.admits(&target, Action::Copy));
         assert!(!context.admits(&target, Action::Cut));

@@ -46,13 +46,15 @@ impl State {
     }
 
     pub fn editing(&self, child_focused: bool) -> Option<EditingContext> {
-        (self.view.focused.get() || child_focused).then(|| EditingContext {
-            target: self.focus.token(),
-            availability: Availability {
-                can_copy: !self.view.selection.get().is_empty(),
-                can_select_all: !self.index.is_empty(),
-                ..Availability::default()
-            },
+        (self.view.focused.get() || child_focused).then(|| {
+            EditingContext::new(
+                self.focus.token(),
+                Availability {
+                    can_copy: !self.view.selection.get().is_empty(),
+                    can_select_all: !self.index.is_empty(),
+                    ..Availability::default()
+                },
+            )
         })
     }
 

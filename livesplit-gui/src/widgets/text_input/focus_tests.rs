@@ -7,8 +7,7 @@ use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
     popup_runtime::PopupCommand,
     text_input::{
-        TextInput as Model, TextInputContextMenuAction, TextInputStyle, TextInputSuggestion,
-        controller_without_clipboard,
+        TextInput as Model, TextInputStyle, TextInputSuggestion, controller_without_clipboard,
     },
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
@@ -25,8 +24,8 @@ use accesskit::{
 use skia_safe::{FontMgr, Rect, surfaces};
 use std::{cell::Cell, rc::Rc};
 use winit::{
-    event::{ElementState, Ime, KeyEvent},
-    keyboard::{Key, KeyCode, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
+    event::{ElementState, KeyEvent},
+    keyboard::{Key, KeyCode, KeyLocation, NamedKey, PhysicalKey},
 };
 
 struct Chrome;
@@ -62,8 +61,12 @@ fn letter() -> KeyEvent {
     }
 }
 
+// Typing and IME commits edit through the portable engine.
+#[cfg(not(native_text))]
 #[test]
 fn palette_commit_retains_target_selection_and_subsequent_typing_through_containers() {
+    use winit::{event::Ime, keyboard::ModifiersState};
+
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "é old 中".into(), false);
     let sibling = TextInputHandle::new(Chrome, "untouched".into(), false);
@@ -115,8 +118,12 @@ fn palette_commit_retains_target_selection_and_subsequent_typing_through_contain
     assert_eq!(model.text(), "é 😀x 中");
 }
 
+// The custom context menu exists only with the portable editing engine.
+#[cfg(not(native_text))]
 #[test]
 fn context_menu_handoff_preserves_selection_and_explicit_blur_still_ends_focus() {
+    use crate::text_input::TextInputContextMenuAction;
+
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "é old 中".into(), false);
 
@@ -138,7 +145,7 @@ fn context_menu_handoff_preserves_selection_and_explicit_blur_still_ends_focus()
     model.with_field_mut(|field| assert_eq!(field.input.selection_range(), 3..6));
 
     let result = PopupResult::new(
-        input.context_menu_source_id.clone(),
+        input.editing.context_menu.clone(),
         PopupValue::TextInput(TextInputContextMenuAction::Delete),
     );
 
@@ -394,10 +401,17 @@ fn accessible_suggestion_action_transfers_keyboard_and_ime_focus_through_contain
         assert!(!previous_target.is_live());
         assert!(!previous_target.matches(&root.editing().unwrap().target));
 
-        root.handle_event(Event::KeyboardInput(&letter()));
-        root.handle_event(Event::Ime(Ime::Commit("한".into())));
-        assert_eq!(first.text(), "first");
-        assert_eq!(second.text(), "secondx한");
+        // Typing shows where keyboard and IME focus went. A native editor
+        // receives its keys itself, so only the portable engine can probe it.
+        #[cfg(not(native_text))]
+        {
+            use winit::event::Ime;
+
+            root.handle_event(Event::KeyboardInput(&letter()));
+            root.handle_event(Event::Ime(Ime::Commit("한".into())));
+            assert_eq!(first.text(), "first");
+            assert_eq!(second.text(), "secondx한");
+        }
     }
 }
 
@@ -468,6 +482,8 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
 
     section.handle_event(Event::KeyboardInput(&space));
     assert!(expanded.get(), "Space belongs to the content editor");
+    // The portable engine types it; a native editor receives keys itself.
+    #[cfg(not(native_text))]
     assert_eq!(model.text(), " ");
     assert_ne!(section.focused_rect(), header_rect);
 
@@ -482,8 +498,14 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
 
     section.handle_event(Event::KeyboardInput(&enter));
     assert!(expanded.get(), "Enter must not reactivate the old heading");
-    section.handle_event(Event::Ime(Ime::Commit("한".into())));
-    assert_eq!(model.text(), " 한");
+    // As above, only the portable engine commits the composition here.
+    #[cfg(not(native_text))]
+    {
+        use winit::event::Ime;
+
+        section.handle_event(Event::Ime(Ime::Commit("한".into())));
+        assert_eq!(model.text(), " 한");
+    }
     assert!(target.matches(&section.editing().unwrap().target));
 
     // A stale inner path is declined by the actual text field. Reconciliation

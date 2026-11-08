@@ -6,7 +6,6 @@
 use crate::popup_runtime::color_picker::input_model::*;
 
 const ORIGINAL: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 0.4);
-const REPLACEMENT: ColorValue = ColorValue::new(1.0, 0.5, 0.0, 0.8);
 // Single-precision conversion tolerance, well below a displayed byte-channel step.
 const EPSILON: f32 = 0.00001;
 
@@ -137,8 +136,12 @@ fn channel_limits_and_invalid_drafts_return_validation_without_a_color_effect() 
     }
 }
 
+// Compositions and undo history belong to the portable engine's model.
+#[cfg(not(native_text))]
 #[test]
 fn focused_invalid_drafts_keep_selection_composition_and_history_while_other_fields_follow_color() {
+    const REPLACEMENT: ColorValue = ColorValue::new(1.0, 0.5, 0.0, 0.8);
+
     for mode in [
         ColorPickerMode::Hex,
         ColorPickerMode::Rgb,

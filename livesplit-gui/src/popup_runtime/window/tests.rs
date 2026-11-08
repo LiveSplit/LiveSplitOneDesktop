@@ -10,9 +10,15 @@
 use crate::{
     platform::popup::{PopupRole as Role, x11_popup_role},
     popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
-    text_input::{EditCommand, TextInputContextMenuState},
+    text_input::EditCommand,
     theme::{Appearance, LiveAppearance},
     widgets::{DropdownStyle, PopupMenuInitialSelection},
+};
+// The custom text menu exists only with the portable editing engine.
+#[cfg(not(native_text))]
+use crate::{
+    popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
+    text_input::TextInputContextMenuState,
 };
 use std::{
     ffi,
@@ -54,6 +60,8 @@ enum Fixture {
     Dropdown,
     Menu,
     Submenu,
+    // The custom text menu exists only with the portable editing engine.
+    #[cfg(not(native_text))]
     ContextMenu,
     // ColorPickerPopup::new initializes TextInputController's native clipboard.
     // The pinned arboard Windows constructor only creates an empty wrapper;
@@ -67,6 +75,7 @@ const FIXTURES: &[Fixture] = &[
     Fixture::Dropdown,
     Fixture::Menu,
     Fixture::Submenu,
+    #[cfg(not(native_text))]
     Fixture::ContextMenu,
     #[cfg(target_os = "windows")]
     Fixture::ColorPicker,
@@ -79,6 +88,7 @@ fn non_editing_popups_do_not_apply_or_bubble_native_text_commands() {
         Fixture::Dropdown,
         Fixture::Menu,
         Fixture::Submenu,
+        #[cfg(not(native_text))]
         Fixture::ContextMenu,
         Fixture::Tooltip,
     ] {
@@ -142,17 +152,18 @@ impl Fixture {
                 // Local focus/geometry fixtures publish no descendant effects.
                 PopupCommandQueue::new().producer(),
             ),
+            #[cfg(not(native_text))]
             Self::ContextMenu => PopupWindow::text_input_context_menu(
                 source,
                 owner,
-                TextInputContextMenuPopupRequest {
+                TextInputContextMenuPopup::new(TextInputContextMenuPopupRequest {
                     initial_selection: PopupMenuInitialSelection::None,
                     state: TextInputContextMenuState::default(),
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
                     native_owner: None,
-                },
+                }),
             ),
             #[cfg(target_os = "windows")]
             Self::ColorPicker => PopupWindow::color_picker(
@@ -190,7 +201,9 @@ impl Fixture {
 
     fn owner_blur(self) -> Effects {
         match self {
-            Self::Dropdown | Self::Menu | Self::ContextMenu => CLOSE_HIERARCHY,
+            Self::Dropdown | Self::Menu => CLOSE_HIERARCHY,
+            #[cfg(not(native_text))]
+            Self::ContextMenu => CLOSE_HIERARCHY,
             #[cfg(target_os = "windows")]
             Self::ColorPicker => CLOSE_HIERARCHY,
             Self::Submenu | Self::Tooltip => NO_EFFECT,
@@ -199,7 +212,9 @@ impl Fixture {
 
     fn local_blur(self) -> Effects {
         match self {
-            Self::Dropdown | Self::ContextMenu => CLOSE,
+            Self::Dropdown => CLOSE,
+            #[cfg(not(native_text))]
+            Self::ContextMenu => CLOSE,
             #[cfg(target_os = "windows")]
             Self::ColorPicker => CLOSE,
             Self::Menu | Self::Submenu => CLOSE_HIERARCHY,
@@ -212,7 +227,9 @@ impl Fixture {
             Self::Dropdown => Role::Combo,
             #[cfg(target_os = "windows")]
             Self::ColorPicker => Role::Combo,
-            Self::Menu | Self::Submenu | Self::ContextMenu => Role::PopupMenu,
+            Self::Menu | Self::Submenu => Role::PopupMenu,
+            #[cfg(not(native_text))]
+            Self::ContextMenu => Role::PopupMenu,
             Self::Tooltip => Role::Tooltip,
         }
     }
@@ -598,9 +615,9 @@ fn key_event(logical_key: Key, state: ElementState) -> KeyEvent {
 fn keyboard_escape_ignores_releases_for_every_popup_kind() {
     for &fixture in FIXTURES {
         let expected = match fixture {
-            Fixture::Dropdown | Fixture::Menu | Fixture::Submenu | Fixture::ContextMenu => {
-                [CLOSE, NO_EFFECT]
-            }
+            Fixture::Dropdown | Fixture::Menu | Fixture::Submenu => [CLOSE, NO_EFFECT],
+            #[cfg(not(native_text))]
+            Fixture::ContextMenu => [CLOSE, NO_EFFECT],
             Fixture::Tooltip => [NO_EFFECT, NO_EFFECT],
             #[cfg(target_os = "windows")]
             Fixture::ColorPicker => [CLOSE, NO_EFFECT],
@@ -765,6 +782,7 @@ fn an_open_popup_keeps_its_window_in_the_theme_its_content_paints() {
         Fixture::Dropdown,
         Fixture::Menu,
         Fixture::Submenu,
+        #[cfg(not(native_text))]
         Fixture::ContextMenu,
         Fixture::Tooltip,
     ] {

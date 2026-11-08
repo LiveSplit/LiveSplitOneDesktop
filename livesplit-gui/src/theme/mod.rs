@@ -29,8 +29,9 @@ use crate::{
         ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
         DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, PanelStyle,
         SegmentedControlColors, SegmentedControlStyle, SelectableListColors, SelectableListStyle,
-        TableStyle, TextBlockAlign, TextBlockStyle, TextInputColors, TextInputSingleLineAlign,
-        TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay, TooltipStyle,
+        TableStyle, TextBlockAlign, TextBlockStyle, TextInputCaret, TextInputColors,
+        TextInputSingleLineAlign, TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay,
+        TooltipStyle,
     },
 };
 pub use caret::CaretWidth;
@@ -827,6 +828,7 @@ impl Appearance {
             trailing_text_gap: 6.0,
             font_families: FONT_FAMILIES,
             invalid: false,
+            caret: TextInputCaret::Platform,
             colors: TextInputColors {
                 fill: self.input_fill_color(),
                 border: self.subtle_border_color(),
