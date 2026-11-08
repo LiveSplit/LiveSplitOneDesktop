@@ -300,6 +300,14 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
         self.content.handle_accessibility_action(path, request)
     }
 
+    // The row's fields need the table's visible clip. Where a native view
+    // presents a field (AppKit text on macOS), that view is clipped only to
+    // this viewport, not to the table's canvas clip, so without it the field
+    // text would show outside the table while its rows scroll.
+    fn set_viewport(&mut self, viewport: Rect) {
+        self.content.set_viewport(viewport);
+    }
+
     fn has_focus(&self) -> bool {
         self.content.has_focus()
     }
