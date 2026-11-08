@@ -56,4 +56,6 @@ pub fn assert_text_input_style(actual: &TextInputStyle, expected: &TextInputStyl
     );
 
     assert_eq!(actual.invalid, expected.invalid);
+    // `TextInputCaret` has no `Debug`, so this compares without `assert_eq!`.
+    assert!(actual.caret == expected.caret);
 }

@@ -20,7 +20,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId, PopupValue,
-    text_input::{TextInput, TextInputStyle},
+    text_input::{TextInput, TextInputCaret, TextInputStyle},
     theme::AppearanceHandle,
     widgets::{
         ButtonEnabledHandle, PopupMenuEntry, PopupMenuHandle, TextInputChrome, TextInputHandle,
@@ -204,6 +204,10 @@ impl TextInputChrome for SegmentCellChrome {
 
         if selected {
             style.colors.text = self.appearance.get().selected_text_color();
+            // A selected row is filled with the accent color, which the
+            // platform's accent-tinted caret (macOS) would vanish into. The
+            // selected text color is chosen to contrast with that fill.
+            style.caret = TextInputCaret::Text;
         }
 
         if self.highlight_as_best_segment {

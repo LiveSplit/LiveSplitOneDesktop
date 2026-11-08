@@ -29,7 +29,7 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Role, TreeUpdate},
     skia_safe::{Color, FontMgr},
-    text_input::{TextInput as TextInputModel, TextInputStyle},
+    text_input::{TextInput as TextInputModel, TextInputCaret, TextInputStyle},
     theme::{Appearance, LiveAppearance},
     widgets::{Row, Slot, TextInput, TextInputChrome, TextInputHandle, Widget},
 };
@@ -366,6 +366,9 @@ fn segment_chrome_keeps_base_styles_while_selection_highlight_and_invalid_paint_
 
                                 if selected {
                                     expected.colors.text = Color::WHITE;
+                                    // The accent-tinted platform caret would
+                                    // vanish into the selected row's fill.
+                                    expected.caret = TextInputCaret::Text;
                                 }
 
                                 if highlight {
