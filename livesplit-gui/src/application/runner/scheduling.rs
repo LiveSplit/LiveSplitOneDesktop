@@ -36,11 +36,22 @@ impl<A: Application> Runner<A> {
         self.popups
             .iter()
             .flat_map(|popup| {
-                popup.popup.next_update_at().into_iter().chain(
-                    (popup.popup.ime_allowed() && !popup.window_state.text_editor.active())
-                        .then(|| popup.window_state.next_caret_toggle_at(now))
-                        .flatten(),
-                )
+                popup
+                    .popup
+                    .next_update_at()
+                    .into_iter()
+                    .chain(
+                        (popup.popup.ime_allowed() && !popup.window_state.text_editor.active())
+                            .then(|| popup.window_state.next_caret_toggle_at(now))
+                            .flatten(),
+                    )
+                    // Animating content (a wheel glide) is paced like a
+                    // window's animation; idle popups add no deadline.
+                    .chain(
+                        popup
+                            .window_state
+                            .animation_deadline(popup.popup.animating(), now),
+                    )
             })
             .min()
     }
@@ -133,6 +144,17 @@ impl<A: Application> Runner<A> {
         }
 
         for popup in self.popups.iter_mut() {
+            // Mirror the window path above for animating popup content.
+            if popup.popup.animating()
+                && popup.window_state.can_render()
+                && popup
+                    .window_state
+                    .animation_deadline(true, now)
+                    .is_none_or(|deadline| deadline <= now)
+            {
+                popup.window_state.redraw_pending.set(true);
+            }
+
             popup.window_state.queue_ready_redraw()?;
         }
 

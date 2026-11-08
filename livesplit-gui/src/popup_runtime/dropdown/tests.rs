@@ -591,9 +591,14 @@ fn suggestion_lists_reuse_scrolling_and_return_the_captured_action_index() -> Gu
     assert!(popup.active_index.is_none());
     assert!(popup.scrollbar_layout(WIDTH).is_some());
 
+    // A pixel delta scrolls at once on every platform; whole wheel notches
+    // may glide over later frames instead (covered below).
     assert!(
         popup
-            .handle_mouse_wheel(&MouseScrollDelta::LineDelta(0.0, -3.0), TouchPhase::Moved)
+            .handle_mouse_wheel(
+                &MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -90.0)),
+                TouchPhase::Moved
+            )
             .redraw_popup
     );
 
@@ -694,4 +699,79 @@ fn visible_row_range_matches_clipping_for_empty_short_and_wrapped_catalogs() {
             );
         }
     }
+}
+
+#[test]
+fn wheel_glides_animate_through_frames_and_keyboard_reveals_cancel_them() {
+    use crate::popup_runtime::content::PopupContent;
+    use std::time::{Duration, Instant};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let mut input = catalog_request();
+    input.selected = None;
+    let mut popup = DropdownPopup::suggestions(
+        input,
+        Some(fonts),
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+    assert!(!popup.animating());
+
+    // A queued notch makes the popup animate until its glide settles; the
+    // runner paints each of those frames after `advance_frame`.
+    let max = popup.max_scroll_offset();
+    popup.glide.push(60.0, popup.scroll_offset, max);
+    assert!(popup.animating());
+    let start = Instant::now();
+    popup.advance_frame(start);
+    popup.advance_frame(start + Duration::from_millis(100));
+    let halfway = popup.scroll_offset;
+    assert!(halfway > 0.0 && halfway < 60.0, "{halfway}");
+    popup.advance_frame(start + Duration::from_secs(1));
+    assert_eq!(popup.scroll_offset, 60.0_f32.min(max));
+    assert!(!popup.animating());
+
+    // Revealing a selected row is an explicit move: it stops a glide.
+    popup.glide.push(60.0, popup.scroll_offset, max);
+    popup.scroll_to_item(0);
+    assert!(!popup.animating());
+    assert_eq!(popup.scroll_offset, 0.0);
+}
+
+#[test]
+fn a_glide_moves_hover_to_the_row_under_a_still_pointer() {
+    use crate::popup_runtime::content::PopupContent;
+    use std::time::{Duration, Instant};
+
+    let fonts = FontContext::new(FontMgr::new());
+    let mut input = catalog_request();
+    input.selected = None;
+    let mut popup = DropdownPopup::suggestions(
+        input,
+        Some(fonts),
+        LiveAppearance::new(Appearance::Dark).reader(),
+    );
+
+    // The pointer rests over the first row while the list glides past it.
+    let width = popup.request.logical_width as f32;
+    let row = popup.item_rect_with_metrics(0, popup.content_width(width), &popup.metrics());
+    let pointer = Point::new(1.0, row.center_y());
+    popup.handle_cursor_moved(pointer);
+    assert_eq!(popup.hovered_index, Some(0));
+
+    // Catalog rows may wrap, so glide by twice the first row's own height.
+    let rows = 2.0 * row.height();
+    assert!(popup.max_scroll_offset() >= rows);
+    popup
+        .glide
+        .push(rows, popup.scroll_offset, popup.max_scroll_offset());
+    let start = Instant::now();
+    popup.advance_frame(start);
+    popup.advance_frame(start + Duration::from_secs(1));
+
+    // The highlight is on whatever row is now under the pointer, not the one
+    // that scrolled away.
+    let expected = popup.hit_test(width, pointer);
+    assert_ne!(expected, Some(0));
+    assert_eq!(popup.hovered_index, expected);
+    assert_eq!(popup.active_index, expected);
 }

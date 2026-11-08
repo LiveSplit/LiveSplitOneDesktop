@@ -752,6 +752,7 @@ impl Appearance {
             popup_item_padding_x: 10.0,
             popup_shadow: palette.dropdown_popup_shadow,
             popup_shadow_offset: Point::new(0.0, 4.0),
+            wheel_glide: self.wheel_glide(),
             colors: DropdownColors {
                 fill: self.input_fill_color(),
                 hover_fill: palette.dropdown_hover_fill,

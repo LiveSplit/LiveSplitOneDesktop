@@ -315,6 +315,14 @@ impl PopupWindow {
         self.kind.content_mut().handle_update(now)
     }
 
+    pub(crate) fn animating(&self) -> bool {
+        self.kind.content().animating()
+    }
+
+    pub(crate) fn advance_frame(&mut self, now: Instant) {
+        self.kind.content_mut().advance_frame(now);
+    }
+
     pub(crate) fn handle_cursor_moved(&mut self, position: Point) -> PopupUpdate {
         self.kind.content_mut().handle_cursor_moved(position)
     }

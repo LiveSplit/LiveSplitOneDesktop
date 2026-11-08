@@ -13,7 +13,7 @@ use crate::{
     ClickSettings, FontContext, GuiResult, PopupValue,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::{
-        input::popup,
+        input::{popup, wheel},
         popup::{PopupHandle, popup_owner},
     },
     popup_runtime::{
@@ -27,6 +27,7 @@ use crate::{
         geometry::rect_contains,
         material::Backdrop,
     },
+    scroll::Glide,
     text_input::{EditCommand, KillBuffer},
     theme::{Appearance, AppearanceHandle},
     widgets::DropdownPopupRequest,
@@ -35,7 +36,7 @@ use crate::{
 use skia_safe::{Canvas, Color, Paint, Point, Rect};
 #[cfg(test)]
 use std::cell::Cell;
-use std::cell::Ref;
+use std::{cell::Ref, time::Instant};
 use winit::{
     cursor::CursorIcon,
     dpi::{LogicalSize, PhysicalPosition},
@@ -132,6 +133,9 @@ pub(crate) struct DropdownPopup {
     active_index: Option<usize>,
     cursor_position: Point,
     scroll_offset: f32,
+    // Wheel notches gliding toward their target (see `scroll::Glide`).
+    // Explicit moves (keyboard selection, scrollbar drags and clicks) cancel it.
+    glide: Glide,
     scrollbar_drag_thumb_offset_y: Option<f32>,
     // Keep measurement tied to the originating runtime, including input paths
     // outside painting. None explicitly selects the fixed-row fallback.
@@ -169,6 +173,24 @@ impl PopupContent for DropdownPopup {
 
     fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta, phase: TouchPhase) -> PopupUpdate {
         Self::handle_mouse_wheel(self, delta, phase)
+    }
+
+    fn animating(&self) -> bool {
+        self.glide.is_active()
+    }
+
+    fn advance_frame(&mut self, now: Instant) {
+        if let Some(offset) = self
+            .glide
+            .advance(now, self.scroll_offset, self.max_scroll_offset())
+        {
+            self.scroll_offset = offset;
+            // The rows move under a pointer that may hold still, so the row
+            // beneath it changes without a cursor event.
+            let width = self.request.logical_width as f32;
+            let hovered = self.row_under_pointer(width, self.cursor_position);
+            self.apply_hover(hovered);
+        }
     }
 
     fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
@@ -249,6 +271,7 @@ impl DropdownPopup {
             active_index,
             cursor_position: Point::new(0.0, 0.0),
             scroll_offset: 0.0,
+            glide: Glide::default(),
             scrollbar_drag_thumb_offset_y: None,
             fonts,
             appearance,
@@ -310,6 +333,9 @@ impl DropdownPopup {
 
         let item_bottom = item_top + item_height;
 
+        // Revealing the selected row is an explicit move, also when it is
+        // already visible: a glide must not carry it out of view afterwards.
+        self.glide.cancel();
         if item_top < self.scroll_offset {
             self.scroll_offset = item_top;
         } else if item_bottom > self.scroll_offset + viewport_height {
@@ -332,6 +358,15 @@ impl DropdownPopup {
             // Future delta units need an explicit conversion before scrolling.
             _ => 0.0,
         };
+
+        // Whole notches glide on the following frames where the platform and
+        // the motion preference allow it; everything else lands at once.
+        if self.request.style.wheel_glide && wheel::glides(delta) {
+            self.glide
+                .push(-scroll_amount, self.scroll_offset, self.max_scroll_offset());
+            return PopupUpdate::from(true);
+        }
+        self.glide.cancel();
 
         let next_scroll_offset =
             (self.scroll_offset - scroll_amount).clamp(0.0, self.max_scroll_offset());
@@ -358,26 +393,37 @@ impl DropdownPopup {
             && let Some(next_scroll_offset) =
                 self.scroll_offset_for_thumb_drag(width, position.y, thumb_offset_y)
         {
+            // The pointer owns the offset while it drags.
+            self.glide.cancel();
             self.scroll_offset = next_scroll_offset;
         }
 
-        let hovered = if self.scrollbar_drag_thumb_offset_y.is_some()
-            || self.scrollbar_contains(width, position)
+        let hovered = self.row_under_pointer(width, position);
+        let changed = hovered != previous_hovered
+            || (self.scroll_offset - previous_scroll_offset).abs() > f32::EPSILON;
+        self.apply_hover(hovered);
+
+        PopupUpdate::from(changed)
+    }
+
+    /// The row under the pointer at `position`, unless the pointer is on the
+    /// scrollbar or dragging it.
+    fn row_under_pointer(&self, width: f32, position: Point) -> Option<usize> {
+        if self.scrollbar_drag_thumb_offset_y.is_some() || self.scrollbar_contains(width, position)
         {
             None
         } else {
             self.hit_test(width, position)
-        };
+        }
+    }
 
-        let changed = hovered != previous_hovered
-            || (self.scroll_offset - previous_scroll_offset).abs() > f32::EPSILON;
+    /// Show `hovered` as the pointer's row; a hovered row also becomes the
+    /// active one, as with keyboard selection.
+    fn apply_hover(&mut self, hovered: Option<usize>) {
         self.hovered_index = hovered;
-
         if hovered.is_some() {
             self.active_index = hovered;
         }
-
-        PopupUpdate::from(changed)
     }
 
     pub(crate) fn handle_mouse_input(
@@ -395,6 +441,7 @@ impl DropdownPopup {
 
                 if let Some(thumb_offset_y) = self.scrollbar_thumb_drag_offset(width) {
                     self.pointer.cancel();
+                    self.glide.cancel();
                     self.scrollbar_drag_thumb_offset_y = Some(thumb_offset_y);
                     self.hovered_index = None;
                     return PopupUpdate::redraw_popup();
@@ -404,6 +451,7 @@ impl DropdownPopup {
                     self.scroll_offset_for_track_click(width, self.cursor_position.y)
                 {
                     self.pointer.cancel();
+                    self.glide.cancel();
                     let changed = (next_scroll_offset - self.scroll_offset).abs() > f32::EPSILON;
                     self.scroll_offset = next_scroll_offset;
                     self.hovered_index = None;

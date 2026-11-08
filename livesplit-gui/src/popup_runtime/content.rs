@@ -62,6 +62,18 @@ pub(crate) trait PopupContent {
         PopupUpdate::none()
     }
 
+    /// Whether the content animates (for example a wheel glide) and needs a
+    /// frame for every display refresh until it settles. The runner paces
+    /// these frames like a window's; idle content returns false, so an idle
+    /// popup requests no frames.
+    fn animating(&self) -> bool {
+        false
+    }
+
+    /// Advance animation to the frame at `now`, just before that frame
+    /// paints. Only called while `animating` reports true.
+    fn advance_frame(&mut self, _now: Instant) {}
+
     fn handle_focused(&mut self, _focused: bool) -> PopupUpdate {
         PopupUpdate::none()
     }

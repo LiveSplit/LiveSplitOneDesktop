@@ -283,6 +283,13 @@ impl<A: Application> Runner<A> {
             return Ok(());
         }
 
+        // As for windows, sample animation time only after the presenter
+        // admitted the frame, so animation reaches the display with the
+        // youngest possible state.
+        if let Some(now) = FrameClock::animation_time(popup.popup.animating(), Instant::now) {
+            popup.popup.advance_frame(now);
+        }
+
         let fonts = self.fonts.clone();
         let appearance = self.appearance.get();
         // The native material behind the rows (macOS) must match the theme

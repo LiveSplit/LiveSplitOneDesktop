@@ -44,5 +44,9 @@ pub struct DropdownStyle {
     pub popup_item_padding_x: f32,
     pub popup_shadow: Color,
     pub popup_shadow_offset: Point,
+    /// Whether whole wheel notches glide in the popup list (see
+    /// `scroll::Glide`), already resolved through the user's motion
+    /// preference and the platform's wheel policy.
+    pub wheel_glide: bool,
     pub colors: DropdownColors,
 }
