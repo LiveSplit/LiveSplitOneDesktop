@@ -402,9 +402,9 @@ impl ParagraphBuilder {
 
 /// Shaped, line-broken text.
 ///
-/// Offsets: range queries, hit tests and word boundaries use UTF-16 code
-/// units; [`Paragraph::get_line_number_at`] and [`LineMetrics`] use UTF-8
-/// bytes (see [`crate::graphics::text`]).
+/// Offsets: range queries, hit tests, word boundaries and [`LineMetrics`]
+/// use UTF-16 code units; [`Paragraph::get_line_number_at`] takes UTF-8 bytes
+/// (see [`crate::graphics::text`]).
 pub struct Paragraph(sk_text::Paragraph);
 
 impl Paragraph {

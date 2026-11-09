@@ -7,8 +7,9 @@
 //! Paragraph offsets follow the Skia paragraph API the GUI was written against,
 //! and callers convert explicitly: range queries ([`Paragraph::get_rects_for_range`]),
 //! hit tests ([`Paragraph::get_glyph_position_at_coordinate`]) and word
-//! boundaries use UTF-16 code units, while [`Paragraph::get_line_number_at`]
-//! and [`LineMetrics`] indices use UTF-8 bytes. A backend must keep both.
+//! boundaries and [`LineMetrics`] indices use UTF-16 code units, while
+//! [`Paragraph::get_line_number_at`] takes a UTF-8 byte offset. A backend must
+//! keep both.
 
 use crate::graphics::Rect;
 use std::ops::{BitOr, BitOrAssign};
@@ -259,8 +260,9 @@ pub struct PositionWithAffinity {
     pub affinity: Affinity,
 }
 
-/// One laid-out line. Indices are UTF-8 byte offsets into the paragraph text;
-/// distances are logical units, kept in `f64` like the native metrics.
+/// One laid-out line. Indices are UTF-16 offsets into the paragraph text;
+/// distances are logical units, kept in `f64` like the native metrics. The
+/// last line reports a hard break, as if the text ended with a newline.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LineMetrics {
     pub start_index: usize,
