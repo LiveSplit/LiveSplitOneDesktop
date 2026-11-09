@@ -8,6 +8,7 @@ mod bitmap;
 pub(crate) mod compositor_clock;
 mod context;
 pub(crate) mod d3d;
+mod frame_admission;
 mod frame_wait;
 pub(crate) mod software;
 mod styles;

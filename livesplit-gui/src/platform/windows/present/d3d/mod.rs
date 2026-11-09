@@ -9,7 +9,7 @@ use crate::{
     graphics::{Canvas, from_skia_canvas},
     platform::windows::{
         self,
-        present::{frame_wait::FrameWaiter, styles},
+        present::{frame_admission, frame_wait::FrameWaiter, styles},
     },
     render_primitives::size::validate_size,
     wake::WakeHandle,
@@ -54,7 +54,6 @@ use skia_safe::{
 use std::{cell::RefCell, io, rc::Rc};
 use winit::window::Window;
 
-mod frame_admission;
 #[cfg(test)]
 pub(crate) mod teardown_tests;
 
