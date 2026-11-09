@@ -67,6 +67,10 @@ pub(crate) trait PresenterBackend: Sized {
     /// Whether native notifications currently pace frames instead of deadlines.
     fn is_frame_paced(&self) -> bool;
 
+    /// Whether a native material installed behind the window shows through
+    /// this presenter's transparent pixels right now.
+    fn reveals_material(&self) -> bool;
+
     /// Nonblocking frame admission. Repeated calls retain an acquired permit until
     /// presentation; an unpaced presenter is immediately ready.
     fn frame_ready(&mut self) -> GuiResult<bool>;

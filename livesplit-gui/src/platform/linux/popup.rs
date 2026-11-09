@@ -15,13 +15,20 @@ pub(crate) use crate::platform::portable::popup::{
     popup_window_handle, show_popup_window,
 };
 
-/// Neither X11 nor Wayland offers a portable menu material behind a client
-/// surface (blur is compositor-specific), so every popup paints its panel.
-pub(crate) fn popup_native_backdrop() -> bool {
+/// No material is ever installed, so this never applies.
+pub(crate) fn popup_material_needs_transparency() -> bool {
     false
 }
 
-pub(crate) fn apply_popup_window_appearance(_window: &dyn Window, _radius: f32, _theme: Theme) {}
+/// Neither X11 nor Wayland offers a portable menu material behind a client
+/// surface (blur is compositor-specific), so every popup paints its panel.
+pub(crate) fn apply_popup_window_appearance(
+    _window: &dyn Window,
+    _radius: f32,
+    _theme: Theme,
+) -> bool {
+    false
+}
 
 /// Popups paint their whole panel, so no native surface follows the theme.
 pub(crate) fn apply_popup_window_theme(_window: &dyn Window, _theme: Theme) {}

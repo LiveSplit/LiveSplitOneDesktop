@@ -22,11 +22,10 @@ pub(crate) use crate::platform::portable::popup::{
     popup_window_handle,
 };
 
-/// Every popup sits on the system menu material, as native AppKit menus do.
-/// Content then paints only its rows and controls, so the material shows
-/// through. The color picker shares it so all transient surfaces look alike.
-pub(crate) fn popup_native_backdrop() -> bool {
-    true
+/// Popups already present with their pixel alpha preserved, which is all the
+/// material needs to show through.
+pub(crate) fn popup_material_needs_transparency() -> bool {
+    false
 }
 
 /// Give the popup window the application's theme, which the material behind
@@ -38,9 +37,15 @@ pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: Theme) {
 }
 
 /// Install the native menu material before the presenter attaches its layer,
-/// after giving the window the application's theme. A failure leaves a
-/// transparent panel without a fill, so it is reported.
-pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32, theme: Theme) {
+/// after giving the window the application's theme, returning whether it is
+/// there. Every popup sits on it, as native AppKit menus do; content then
+/// paints only its rows and controls. A failure is reported, and the content
+/// paints its own panel instead.
+pub(crate) fn apply_popup_window_appearance(
+    window: &dyn Window,
+    radius: f32,
+    theme: Theme,
+) -> bool {
     apply_popup_window_theme(window, theme);
     let result = window
         .window_handle()
@@ -51,14 +56,19 @@ pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32, th
             // The backdrop is retained by AppKit's view hierarchy only.
             RawWindowHandle::AppKit(raw) => {
                 backdrop::install(unsafe { raw.ns_view.cast::<NSView>().as_ref() }, radius)
+                    .map(|()| true)
             }
-            _ => Ok(()),
+            _ => Ok(false),
         });
 
-    if let Err(error) = result {
-        diagnostics::report(format_args!(
-            "Cannot install the native menu material: {error}"
-        ));
+    match result {
+        Ok(installed) => installed,
+        Err(error) => {
+            diagnostics::report(format_args!(
+                "Cannot install the native menu material: {error}"
+            ));
+            false
+        }
     }
 }
 

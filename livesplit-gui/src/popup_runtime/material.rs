@@ -17,9 +17,12 @@
 //! from the live appearance, so their backdrop follows it.
 //!
 //! Callers pass every color through the backdrop unconditionally. Without a
-//! material (a backend decision: macOS has one, Windows and Linux do not), or
-//! in high contrast, the backdrop is opaque and returns every color
-//! unchanged, and the popup paints its own panel. High contrast keeps its
+//! material behind the window (none installed: Linux, older Windows, disabled
+//! transparency effects; or a presenter that cannot show it, like the Windows
+//! software fallback), or in high contrast, the backdrop is opaque and returns
+//! every color unchanged, and the popup paints its own panel. Whether a
+//! material shows is decided per frame and passed in, so a popup that loses
+//! it (its GPU presenter falls back) paints its panel from the next frame. High contrast keeps its
 //! opaque, matched roles, which only match their own background, so its text
 //! never sits directly on glass whose shade the palette does not control.
 //!
@@ -33,7 +36,6 @@
 
 use crate::{
     graphics::Color,
-    platform::popup::popup_native_backdrop,
     style_model::{ButtonColors, SegmentedControlColors},
     theme::Appearance,
 };
@@ -81,6 +83,27 @@ pub(crate) fn theme_of(panel: Color) -> Theme {
     }
 }
 
+/// What a popup paints with for one frame: the application's appearance, and
+/// whether a native material shows behind the window.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct PopupSurface {
+    pub(crate) appearance: Appearance,
+    pub(crate) material: bool,
+}
+
+impl PopupSurface {
+    /// The backdrop for content whose colors were chosen against the opaque
+    /// `panel` fill.
+    pub(crate) fn backdrop_for(self, panel: Color) -> Backdrop {
+        Backdrop::for_content(panel, self.appearance, self.material)
+    }
+
+    /// The backdrop for content that paints every color from the appearance.
+    pub(crate) fn backdrop(self) -> Backdrop {
+        Backdrop::for_appearance(self.appearance, self.material)
+    }
+}
+
 /// What a popup's content paints over.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Backdrop {
@@ -92,9 +115,10 @@ pub(crate) enum Backdrop {
 
 impl Backdrop {
     /// The backdrop for content whose colors were chosen against the opaque
-    /// `panel` fill, in `appearance`'s contrast.
-    pub(crate) fn for_content(panel: Color, appearance: Appearance) -> Self {
-        if popup_native_backdrop() && !appearance.has_high_contrast() {
+    /// `panel` fill, in `appearance`'s contrast, when a native `material`
+    /// shows behind the window.
+    pub(crate) fn for_content(panel: Color, appearance: Appearance, material: bool) -> Self {
+        if material && !appearance.has_high_contrast() {
             Self::Glass(theme_of(panel))
         } else {
             Self::Opaque
@@ -102,8 +126,8 @@ impl Backdrop {
     }
 
     /// The backdrop for content that paints every color from `appearance`.
-    pub(crate) fn for_appearance(appearance: Appearance) -> Self {
-        Self::for_content(appearance.panel_fill_color(), appearance)
+    pub(crate) fn for_appearance(appearance: Appearance, material: bool) -> Self {
+        Self::for_content(appearance.panel_fill_color(), appearance, material)
     }
 
     /// Whether the material, rather than the popup's own fill and border,
@@ -300,23 +324,26 @@ mod tests {
         ] {
             assert_eq!(theme_of(base.panel_fill_color()), theme);
             for appearance in [base, base.with_contrast(Contrast::Increased)] {
-                let expected = if popup_native_backdrop() && !appearance.has_high_contrast() {
-                    Backdrop::Glass(theme)
-                } else {
-                    Backdrop::Opaque
-                };
-                assert_eq!(Backdrop::for_appearance(appearance), expected);
+                for material in [false, true] {
+                    let expected = if material && !appearance.has_high_contrast() {
+                        Backdrop::Glass(theme)
+                    } else {
+                        Backdrop::Opaque
+                    };
+                    assert_eq!(Backdrop::for_appearance(appearance, material), expected);
+                }
             }
         }
 
         // Colors captured for one theme keep their glass in another.
+        let panel = Appearance::Dark.panel_fill_color();
         assert_eq!(
-            Backdrop::for_content(Appearance::Dark.panel_fill_color(), Appearance::Light),
-            if popup_native_backdrop() {
-                Backdrop::Glass(Theme::Dark)
-            } else {
-                Backdrop::Opaque
-            }
+            Backdrop::for_content(panel, Appearance::Light, true),
+            Backdrop::Glass(Theme::Dark)
+        );
+        assert_eq!(
+            Backdrop::for_content(panel, Appearance::Light, false),
+            Backdrop::Opaque
         );
     }
 }

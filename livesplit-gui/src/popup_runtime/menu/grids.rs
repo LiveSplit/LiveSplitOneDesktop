@@ -18,6 +18,8 @@ const ICON_STROKE_WIDTH: f32 = 3.5;
 
 pub(crate) struct Controls {
     pub(crate) appearance: Appearance,
+    /// The backdrop the button colors were derived for.
+    pub(crate) backdrop: Backdrop,
     pub(crate) rows: Vec<Vec<ActionButton<PopupMenuButton>>>,
 }
 
@@ -25,6 +27,7 @@ impl Controls {
     pub(crate) fn new(
         entries: &[PopupMenuEntry],
         appearance: Appearance,
+        backdrop: Backdrop,
         popups: &PopupCommandProducer,
     ) -> Self {
         let rows = entries
@@ -39,7 +42,7 @@ impl Controls {
                         let mut style = appearance.button_style();
                         style.padding_x = ICON_INSET;
                         style.padding_y = ICON_INSET;
-                        style.colors = Backdrop::for_appearance(appearance).buttons(style.colors);
+                        style.colors = backdrop.buttons(style.colors);
                         let colors = style.colors;
                         let stroke_width = button.icon_stroke_width.unwrap_or(ICON_STROKE_WIDTH);
                         ActionButton::new(
@@ -62,6 +65,10 @@ impl Controls {
                     .collect()
             })
             .collect();
-        Self { appearance, rows }
+        Self {
+            appearance,
+            backdrop,
+            rows,
+        }
     }
 }

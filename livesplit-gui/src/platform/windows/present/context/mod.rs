@@ -199,6 +199,13 @@ impl Presenter {
 }
 
 impl PresenterBackend for Presenter {
+    /// DirectComposition composites a transparent GPU surface over the
+    /// window's acrylic. The software fallback's layered presentation does
+    /// not, so its popups paint their own panel.
+    fn reveals_material(&self) -> bool {
+        self.transparent && matches!(self.backend, Some(Backend::Gpu(_)))
+    }
+
     /// Native clocks may pace either rendering backend. A temporary software
     /// clock failure re-enables animation deadlines until the next successful
     /// probe; renderer selection itself does not change.

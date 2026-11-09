@@ -4,9 +4,9 @@
 //! input, popup state or window creation. Existing platform chrome decisions are
 //! delegated to the platform popup facade so native appearance stays intact.
 //!
-//! Where the backend places a system material behind popup windows (macOS),
-//! the window's shadow comes from the material's shape, so the retained
-//! shadow is never painted. The fill and border are the material's too, and
+//! Where a system material shows behind a popup window (macOS glass, Windows
+//! acrylic), the window's shadow comes from the material's shape, so the
+//! retained shadow is never painted. The fill and border are the material's too, and
 //! painting them would cover the glass, except in high contrast, whose
 //! matched colors need their own opaque panel (see `material`). Row and
 //! control colors over the panel come from `material` as well.
@@ -19,9 +19,7 @@ use crate::{
         paint::Style,
         text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
-    platform::popup::{
-        popup_border_enabled, popup_native_backdrop, popup_panel_radius, popup_shadow_enabled,
-    },
+    platform::popup::{popup_border_enabled, popup_panel_radius, popup_shadow_enabled},
     popup_runtime::material::Backdrop,
     theme::Appearance,
 };
@@ -101,14 +99,18 @@ pub(crate) fn clip_to_popup_panel(
     clipped
 }
 
+/// Paint the retained shadow, unless a native `material` sits behind the
+/// window: the window's own shadow then follows the material's shape, in
+/// every contrast.
 pub(crate) fn draw_popup_shadow(
     canvas: &Canvas,
     rect: Rect,
     radius: f32,
     color: Color,
     focusable: bool,
+    material: bool,
 ) {
-    if !popup_shadow_enabled(focusable) || popup_native_backdrop() {
+    if !popup_shadow_enabled(focusable) || material {
         return;
     }
 

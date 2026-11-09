@@ -229,9 +229,9 @@ impl PopupContent for DropdownPopup {
         width: f32,
         height: f32,
         _caret_visible: bool,
-        _paint: PopupPaintInputs<'_>,
+        paint: PopupPaintInputs<'_>,
     ) -> GuiResult<()> {
-        Self::render(self, canvas, fonts, width, height)
+        Self::render(self, canvas, fonts, width, height, paint.material)
     }
 
     fn cursor_icon(&self) -> CursorIcon {
@@ -558,9 +558,11 @@ impl DropdownPopup {
         fonts: &FontContext,
         width: f32,
         height: f32,
+        material: bool,
     ) -> GuiResult<()> {
         let style = &self.request.style;
-        let backdrop = Backdrop::for_content(style.colors.popup_fill, self.appearance.get());
+        let backdrop =
+            Backdrop::for_content(style.colors.popup_fill, self.appearance.get(), material);
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
@@ -577,6 +579,7 @@ impl DropdownPopup {
             style.popup_border_radius,
             style.popup_shadow,
             true,
+            material,
         );
 
         let mut fill = Paint::default();

@@ -7,7 +7,6 @@
 
 use crate::{
     graphics::{Pixmap, Surface, surfaces},
-    platform::popup::popup_native_backdrop,
     popup_runtime::{
         drawing::*,
         material::{self, Backdrop},
@@ -121,14 +120,17 @@ fn border_paint_preserves_backend_and_width_policy() -> io::Result<()> {
 
 #[test]
 fn shadow_paint_preserves_interactive_and_passive_policy() -> io::Result<()> {
-    // A backend material (macOS) owns the whole panel; the last test covers it.
-    if popup_native_backdrop() {
-        return Ok(());
-    }
-
+    // Without a material; the last test covers popups with one.
     for (focusable, painted) in [(true, !cfg!(target_os = "windows")), (false, true)] {
         let mut surface = render(|canvas| {
-            draw_popup_shadow(canvas, panel(), ROUNDED_RADIUS, Color::WHITE, focusable);
+            draw_popup_shadow(
+                canvas,
+                panel(),
+                ROUNDED_RADIUS,
+                Color::WHITE,
+                focusable,
+                false,
+            );
         })?;
         let pixels = pixels(&mut surface)?;
 
@@ -243,42 +245,53 @@ fn a_native_material_replaces_the_panel_except_in_high_contrast() -> io::Result<
             Contrast::Increased,
             Contrast::Forced(forced),
         ] {
-            let appearance = base.with_contrast(contrast);
-            let backdrop = Backdrop::for_appearance(appearance);
-            let mut surface = render(|canvas| {
-                let mut paint = Paint::default();
-                paint.set_color(Color::WHITE);
-                draw_popup_panel_fill(canvas, panel(), ROUNDED_RADIUS, &paint, backdrop);
-                draw_popup_border(
-                    canvas,
-                    panel(),
-                    ROUNDED_RADIUS,
-                    BORDER_WIDTH,
-                    Color::WHITE,
-                    false,
-                    backdrop,
-                );
-            })?;
-            let pixels = pixels(&mut surface)?;
+            for material in [false, true] {
+                let appearance = base.with_contrast(contrast);
+                let backdrop = Backdrop::for_appearance(appearance, material);
+                let mut surface = render(|canvas| {
+                    let mut paint = Paint::default();
+                    paint.set_color(Color::WHITE);
+                    draw_popup_panel_fill(canvas, panel(), ROUNDED_RADIUS, &paint, backdrop);
+                    draw_popup_border(
+                        canvas,
+                        panel(),
+                        ROUNDED_RADIUS,
+                        BORDER_WIDTH,
+                        Color::WHITE,
+                        false,
+                        backdrop,
+                    );
+                })?;
+                let pixels = pixels(&mut surface)?;
 
-            if popup_native_backdrop() && contrast == Contrast::Standard {
-                assert_empty(&pixels);
-            } else {
-                assert_eq!(pixels.get_color(CENTER), Color::WHITE, "{appearance:?}");
+                if material && contrast == Contrast::Standard {
+                    assert_empty(&pixels);
+                } else {
+                    assert_eq!(pixels.get_color(CENTER), Color::WHITE, "{appearance:?}");
+                }
             }
         }
     }
 
     // The window's shadow follows the material's shape, so the retained one
     // stays off in every contrast.
-    let mut surface = render(|canvas| {
-        draw_popup_shadow(canvas, panel(), ROUNDED_RADIUS, Color::WHITE, false);
-    })?;
-    let pixels = pixels(&mut surface)?;
-    if popup_native_backdrop() {
-        assert_empty(&pixels);
-    } else {
-        assert_eq!(pixels.get_color(CENTER), Color::WHITE);
+    for material in [false, true] {
+        let mut surface = render(|canvas| {
+            draw_popup_shadow(
+                canvas,
+                panel(),
+                ROUNDED_RADIUS,
+                Color::WHITE,
+                false,
+                material,
+            );
+        })?;
+        let pixels = pixels(&mut surface)?;
+        if material {
+            assert_empty(&pixels);
+        } else {
+            assert_eq!(pixels.get_color(CENTER), Color::WHITE);
+        }
     }
 
     Ok(())

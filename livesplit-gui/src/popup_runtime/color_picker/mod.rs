@@ -17,6 +17,7 @@ use crate::{
         PopupClose, PopupCommandProducer, PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
         geometry::rect_contains,
+        material::PopupSurface,
     },
     text_input::{
         EditCommand, KillBuffer,
@@ -135,7 +136,10 @@ impl PopupContent for ColorPickerPopup {
             width,
             height,
             caret_visible,
-            paint.appearance,
+            PopupSurface {
+                appearance: paint.appearance,
+                material: paint.material,
+            },
         )
     }
 

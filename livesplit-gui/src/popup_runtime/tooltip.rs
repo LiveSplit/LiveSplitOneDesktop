@@ -13,7 +13,7 @@ use crate::{
             build_paragraph, clip_to_popup_panel, draw_popup_border, draw_popup_panel_fill,
             draw_popup_shadow,
         },
-        material::Backdrop,
+        material::PopupSurface,
     },
     theme::Appearance,
     widgets::TooltipPopupRequest,
@@ -66,7 +66,17 @@ impl PopupContent for TooltipPopup {
         _caret_visible: bool,
         paint: PopupPaintInputs<'_>,
     ) -> GuiResult<()> {
-        Self::render(self, canvas, fonts, width, height, paint.appearance)
+        Self::render(
+            self,
+            canvas,
+            fonts,
+            width,
+            height,
+            PopupSurface {
+                appearance: paint.appearance,
+                material: paint.material,
+            },
+        )
     }
 
     fn cursor_icon(&self) -> CursorIcon {
@@ -95,23 +105,24 @@ impl TooltipPopup {
         PopupUpdate::none()
     }
 
-    /// `appearance` decides only whether the tooltip paints its own panel over
-    /// a native material (in high contrast); its colors come from the
-    /// request's style, as does the material's theme.
+    /// The surface's appearance decides only whether the tooltip paints its
+    /// own panel over a native material (in high contrast); its colors come
+    /// from the request's style, as does the material's theme.
     pub(crate) fn render(
         &mut self,
         canvas: &Canvas,
         fonts: &FontContext,
         width: f32,
         height: f32,
-        appearance: Appearance,
+        surface: PopupSurface,
     ) -> GuiResult<()> {
         let style = &self.request.style;
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
         let _panel = clip_to_popup_panel(canvas, panel_rect, style.border_radius);
-        let backdrop = Backdrop::for_content(style.background, appearance);
+        let backdrop = surface.backdrop_for(style.background);
+        let material = surface.material;
 
         draw_popup_shadow(
             canvas,
@@ -124,6 +135,7 @@ impl TooltipPopup {
             style.border_radius,
             style.shadow_color,
             false,
+            material,
         );
 
         let mut fill = Paint::default();

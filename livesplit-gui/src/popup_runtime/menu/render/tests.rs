@@ -7,9 +7,12 @@ use crate::{
     PopupCommandQueue,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     icons::PLUS_ICON,
-    popup_runtime::menu::{
-        render::*,
-        tests::{grid_menu, key, toggle_menu},
+    popup_runtime::{
+        material::Backdrop,
+        menu::{
+            render::*,
+            tests::{grid_menu, key, toggle_menu},
+        },
     },
     widgets::{
         ButtonProps, ButtonVisualState, IconDefinition, PopupMenuEntry, PopupMenuInitialSelection,
@@ -52,8 +55,17 @@ fn pixels(menu: &mut MenuPopup, fonts: &FontContext, appearance: theme::Appearan
     let height = menu.popup_height().ceil() as usize;
     let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height as i32)).unwrap();
     let canvas = surface.canvas();
-    menu.render(canvas, fonts, WIDTH as f32, height as f32, appearance)
-        .unwrap();
+    menu.render(
+        canvas,
+        fonts,
+        WIDTH as f32,
+        height as f32,
+        PopupSurface {
+            appearance,
+            material: false,
+        },
+    )
+    .unwrap();
 
     let info = ImageInfo::new(
         (WIDTH as i32, height as i32),
@@ -219,7 +231,8 @@ fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() 
             .with_icon_stroke_width(2.5),
         ];
         let entries = [PopupMenuEntry::button_grid(2, buttons)];
-        let mut controls = grids::Controls::new(&entries, appearance, &queue.producer());
+        let mut controls =
+            grids::Controls::new(&entries, appearance, Backdrop::Opaque, &queue.producer());
 
         for highlight in [
             None,
@@ -244,9 +257,9 @@ fn shared_grid_controls_preserve_cell_paint_and_cache_unchanged_presentations() 
 
             // Independent former presentation: the full button cell, then an
             // icon laid into its inset bounds, with no separate text content.
-            // Its colors are the ones the popup uses over this backend's panel.
+            // Its colors are the ones the popup uses over an opaque panel.
             let mut style = appearance.button_style();
-            style.colors = Backdrop::for_appearance(appearance).buttons(style.colors);
+            style.colors = Backdrop::Opaque.buttons(style.colors);
 
             for (index, (button, rect)) in buttons
                 .iter()

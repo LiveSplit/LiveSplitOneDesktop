@@ -125,6 +125,11 @@ impl PresenterBackend for Presenter {
         false
     }
 
+    /// Surfaces that keep pixel alpha (macOS popups) show the material.
+    fn reveals_material(&self) -> bool {
+        self.preserve_alpha
+    }
+
     fn frame_ready(&mut self) -> GuiResult<bool> {
         Ok(true)
     }

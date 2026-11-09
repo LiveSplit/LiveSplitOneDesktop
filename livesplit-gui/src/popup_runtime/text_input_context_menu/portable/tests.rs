@@ -111,7 +111,10 @@ fn pixels(
         MENU_WIDTH as f32,
         height as f32,
         &snapshot,
-        theme::Appearance::Dark,
+        PopupSurface {
+            appearance: theme::Appearance::Dark,
+            material: false,
+        },
     )?;
 
     let info = ImageInfo::new((MENU_WIDTH, height), ColorType::RGBA8888, AlphaType::Premul);

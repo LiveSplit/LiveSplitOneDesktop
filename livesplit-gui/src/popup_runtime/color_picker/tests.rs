@@ -288,7 +288,10 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
         width,
         height,
         true,
-        Appearance::Dark,
+        PopupSurface {
+            appearance: Appearance::Dark,
+            material: false,
+        },
     )?;
     picker.handle_cursor_moved(point);
 

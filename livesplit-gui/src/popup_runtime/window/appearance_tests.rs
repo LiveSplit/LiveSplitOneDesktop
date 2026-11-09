@@ -107,6 +107,7 @@ fn pixels(
         false,
         PopupPaintInputs {
             appearance: appearance.get(),
+            material: false,
             text_input_menu_labels: labels,
         },
     )?;

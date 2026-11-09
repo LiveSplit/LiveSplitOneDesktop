@@ -19,7 +19,7 @@ use crate::{
             draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
         },
         geometry::rect_contains,
-        material::Backdrop,
+        material::PopupSurface,
     },
     text_input::{
         TextInputContextMenuAction, TextInputContextMenuLabels, TextInputContextMenuState,
@@ -139,7 +139,10 @@ impl PopupContent for TextInputContextMenuPopup {
             width,
             height,
             &labels,
-            paint.appearance,
+            PopupSurface {
+                appearance: paint.appearance,
+                material: paint.material,
+            },
         )
     }
 
@@ -226,13 +229,14 @@ impl TextInputContextMenuPopup {
         width: f32,
         height: f32,
         labels: &TextInputContextMenuLabels,
-        appearance: theme::Appearance,
+        surface: PopupSurface,
     ) -> GuiResult<()> {
+        let (appearance, material) = (surface.appearance, surface.material);
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
         let _panel = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
-        let backdrop = Backdrop::for_appearance(appearance);
+        let backdrop = surface.backdrop();
 
         draw_popup_shadow(
             canvas,
@@ -245,6 +249,7 @@ impl TextInputContextMenuPopup {
             MENU_PANEL_RADIUS,
             Color::from_argb(36, 0, 0, 0),
             true,
+            material,
         );
 
         let mut fill = Paint::default();

@@ -10,8 +10,8 @@ pub(crate) use crate::platform::popup_role::x11_popup_role;
 pub(crate) use crate::platform::{
     popup_backend::{
         apply_platform_popup_attributes, apply_popup_window_appearance, apply_popup_window_theme,
-        hide_popup_window, popup_border_enabled, popup_native_backdrop, popup_panel_radius,
-        popup_shadow_enabled, popup_window_handle, show_popup_window,
+        hide_popup_window, popup_border_enabled, popup_material_needs_transparency,
+        popup_panel_radius, popup_shadow_enabled, popup_window_handle, show_popup_window,
     },
     popup_definition::{clears_owner_blur_suppression, popup_definition_attributes},
     popup_role::PopupRole,

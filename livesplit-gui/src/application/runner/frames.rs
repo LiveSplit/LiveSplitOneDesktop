@@ -297,6 +297,10 @@ impl<A: Application> Runner<A> {
         popup
             .popup
             .sync_window_theme(popup.window_state.window.as_ref(), appearance);
+        // Decided per frame: a popup whose GPU presenter fell back to software
+        // stops showing its material and paints its own panel.
+        let material =
+            popup.popup.has_material() && popup.window_state.presenter.reveals_material();
         popup
             .window_state
             .render(|canvas, width, height, caret_visible| {
@@ -310,6 +314,7 @@ impl<A: Application> Runner<A> {
                         caret_visible,
                         PopupPaintInputs {
                             appearance,
+                            material,
                             text_input_menu_labels: &self.text_input_menu_labels,
                         },
                     )

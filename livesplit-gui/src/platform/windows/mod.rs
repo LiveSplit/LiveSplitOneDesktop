@@ -4,6 +4,7 @@
 //! Callers keep window/presentation operations on the UI thread and preserve the
 //! native owners' documented cancellation, join and destruction order.
 
+mod acrylic;
 pub(crate) mod frame_scheduler;
 mod handle;
 pub(crate) mod popup;

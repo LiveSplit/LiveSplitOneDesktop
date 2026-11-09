@@ -159,9 +159,12 @@ impl WindowState {
         Ok(state)
     }
 
+    /// A popup's window state. `transparent` popups present with per-pixel
+    /// alpha, so a native material behind the window can show through.
     pub(crate) fn for_popup(
         context: &RenderContext,
         window: Rc<dyn Window>,
+        transparent: bool,
         preferences: &PreferencesMonitor,
         scroll_input: &scroll::Input,
         wake: WakeHandle,
@@ -175,7 +178,7 @@ impl WindowState {
                 title: String::new(),
                 theme: None,
                 window_level: WindowLevel::AlwaysOnTop,
-                transparent: false,
+                transparent,
                 preserve_alpha: true,
                 // Popups are opaque and shown at native resolution.
                 text_antialiasing: TextAntialiasing::Subpixel,

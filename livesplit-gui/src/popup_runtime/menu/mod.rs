@@ -23,6 +23,7 @@ use crate::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
         geometry::rect_contains,
+        material::PopupSurface,
     },
     theme::{Appearance, AppearanceHandle},
     widgets::{
@@ -129,7 +130,17 @@ impl PopupContent for MenuPopup {
         _caret_visible: bool,
         paint: PopupPaintInputs<'_>,
     ) -> crate::GuiResult<()> {
-        Self::render(self, canvas, fonts, width, height, paint.appearance)
+        Self::render(
+            self,
+            canvas,
+            fonts,
+            width,
+            height,
+            PopupSurface {
+                appearance: paint.appearance,
+                material: paint.material,
+            },
+        )
     }
 
     fn cursor_icon(&self) -> CursorIcon {

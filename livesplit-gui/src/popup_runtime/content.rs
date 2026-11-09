@@ -27,6 +27,11 @@ use winit::{
 /// these inputs cannot create windows, publish effects or schedule frames.
 pub(crate) struct PopupPaintInputs<'a> {
     pub(crate) appearance: Appearance,
+    /// Whether a native material (macOS glass, Windows acrylic) shows behind
+    /// the window this frame: the backend installed one and the presenter
+    /// shows what lies behind transparent pixels. Content then leaves its
+    /// panel to the material (see `material`).
+    pub(crate) material: bool,
     // Only the custom text context menu reads the labels.
     #[cfg_attr(
         native_text,

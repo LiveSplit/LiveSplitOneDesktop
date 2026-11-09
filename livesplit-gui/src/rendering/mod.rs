@@ -53,6 +53,12 @@ impl Presenter {
         <Self as PresenterBackend>::is_frame_paced(self)
     }
 
+    /// Whether a native material behind the window shows through
+    /// transparent pixels right now.
+    pub(crate) fn reveals_material(&self) -> bool {
+        <Self as PresenterBackend>::reveals_material(self)
+    }
+
     /// Nonblocking admission that retains a native permit until presentation.
     pub(crate) fn frame_ready(&mut self) -> GuiResult<bool> {
         <Self as PresenterBackend>::frame_ready(self)

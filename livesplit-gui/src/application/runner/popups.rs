@@ -14,7 +14,9 @@ use crate::{
         window_state::sanitize_ime_cursor_area,
     },
     diagnostics,
-    platform::application::Session as NativeApplication,
+    platform::{
+        application::Session as NativeApplication, popup::popup_material_needs_transparency,
+    },
     popup_runtime::{PopupClose, PopupCommand},
     widgets::Event,
 };
@@ -162,6 +164,7 @@ impl<A: Application> Runner<A> {
                     let mut window_state = WindowState::for_popup(
                         &self.context,
                         window,
+                        popup.has_material() && popup_material_needs_transparency(),
                         &self.preferences,
                         &self.scroll_input,
                         WakeHandle::new(event_loop.create_proxy()),

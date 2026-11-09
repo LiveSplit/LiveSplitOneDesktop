@@ -65,6 +65,9 @@ pub(crate) struct PopupWindow {
     // The theme last given to the native window, once it has opened. A native
     // material behind the content must suit the colors painted on it.
     window_theme: Option<Theme>,
+    // Whether the backend installed a native material behind the window when
+    // it opened; content leaves its panel to it while the presenter shows it.
+    material: bool,
     // Local policy reports intent to the hierarchy owner, which resolves deferred
     // closure with live interaction checks. Parent-menu hover, submenu handoff and
     // OS focus loss cannot be decided from this content's focus event alone.
@@ -85,6 +88,7 @@ impl PopupWindow {
             kind: PopupKind::Dropdown(DropdownPopup::new(request, fonts, appearance)),
             native_handle: None,
             window_theme: None,
+            material: false,
             focus: PopupFocus::active(PopupFocusPolicy::ContentManaged),
         }
     }
@@ -102,6 +106,7 @@ impl PopupWindow {
             kind: PopupKind::Dropdown(DropdownPopup::suggestions(request, fonts, appearance)),
             native_handle: None,
             window_theme: None,
+            material: false,
             focus: PopupFocus::OwnerKeyboard,
         }
     }
@@ -117,6 +122,7 @@ impl PopupWindow {
             kind: PopupKind::Tooltip(TooltipPopup::new(request)),
             native_handle: None,
             window_theme: None,
+            material: false,
             focus: PopupFocus::Passive,
         }
     }
@@ -133,6 +139,7 @@ impl PopupWindow {
             kind: PopupKind::ColorPicker(Box::new(ColorPickerPopup::new(request, producer))),
             native_handle: None,
             window_theme: None,
+            material: false,
             focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
         }
     }
@@ -154,6 +161,7 @@ impl PopupWindow {
             kind: PopupKind::TextInputContextMenu(popup),
             native_handle: None,
             window_theme: None,
+            material: false,
             focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
         }
     }
@@ -177,6 +185,7 @@ impl PopupWindow {
             kind: PopupKind::Menu(MenuPopup::new(request, fonts, appearance, producer)),
             native_handle: None,
             window_theme: None,
+            material: false,
             focus,
         }
     }
@@ -241,7 +250,7 @@ impl PopupWindow {
         self.apply_opened_focus_policy(window.window_handle().map(|handle| handle.as_raw()));
         let theme = material::theme_of(self.kind.content().panel_fill(appearance));
         self.window_theme = Some(theme);
-        apply_popup_window_appearance(window, self.kind.border_radius(), theme);
+        self.material = apply_popup_window_appearance(window, self.kind.border_radius(), theme);
         self.native_handle = popup_window_handle(window);
         self.kind.on_window_opened(window, self.native_handle);
     }
@@ -250,9 +259,17 @@ impl PopupWindow {
     /// the application's `live` appearance. Called before every paint; it only
     /// reaches the backend when that theme changed.
     pub(crate) fn sync_window_theme(&mut self, window: &dyn Window, live: Appearance) {
-        if let Some(theme) = self.window_theme_change(live) {
+        if let Some(theme) = self.window_theme_change(live)
+            && self.material
+        {
             apply_popup_window_theme(window, theme);
         }
+    }
+
+    /// Whether the backend installed a native material behind this popup's
+    /// window when it opened. Whether it shows also depends on the presenter.
+    pub(crate) fn has_material(&self) -> bool {
+        self.material
     }
 
     /// The theme the native window must switch to before painting with `live`,

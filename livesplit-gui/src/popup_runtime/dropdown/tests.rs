@@ -248,12 +248,24 @@ fn font_list_hot_path_profile() -> GuiResult<()> {
         let mut surface = surfaces::raster_n32_premul((PROFILE_WIDTH as i32, height)).unwrap();
         let before = popup.measured_rows.get();
         let start = Instant::now();
-        popup.render(surface.canvas(), &fonts, PROFILE_WIDTH, height as f32)?;
+        popup.render(
+            surface.canvas(),
+            &fonts,
+            PROFILE_WIDTH,
+            height as f32,
+            false,
+        )?;
         let paint = start.elapsed();
         let paint_measured = popup.measured_rows.get() - before;
         let before = popup.measured_rows.get();
         let start = Instant::now();
-        popup.render(surface.canvas(), &fonts, PROFILE_WIDTH, height as f32)?;
+        popup.render(
+            surface.canvas(),
+            &fonts,
+            PROFILE_WIDTH,
+            height as f32,
+            false,
+        )?;
 
         eprintln!(
             "rows={count} open={open:?} hover={hover:?} hover_measured_rows={measured} paint={paint:?} paint_measured_rows={paint_measured} warm_paint={:?} warm_measured_rows={} retained_paragraphs={}",
@@ -397,7 +409,7 @@ fn supplied_fonts_align_wrapped_rows_initial_scroll_hit_testing_and_paint() -> G
     drop(metrics);
     let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height as i32))
         .ok_or_else(|| io::Error::other("dropdown fixture surface allocation failed"))?;
-    popup.render(surface.canvas(), &fonts, WIDTH, height)?;
+    popup.render(surface.canvas(), &fonts, WIDTH, height, false)?;
     assert_eq!(popup.scroll_offset, max_scroll);
     Ok(())
 }
@@ -407,7 +419,7 @@ fn pixels(popup: &mut DropdownPopup, fonts: &FontContext) -> GuiResult<Vec<u8>> 
     let height = popup.popup_height() as i32;
     let mut surface = surfaces::raster_n32_premul((WIDTH as i32, height))
         .ok_or_else(|| io::Error::other("dropdown paint fixture allocation failed"))?;
-    popup.render(surface.canvas(), fonts, WIDTH, height as f32)?;
+    popup.render(surface.canvas(), fonts, WIDTH, height as f32, false)?;
 
     let info = ImageInfo::new(
         (WIDTH as i32, height),
@@ -635,7 +647,7 @@ fn paint_size_and_font_changes_invalidate_only_their_cache_and_keep_input_geomet
     // This simulates native width rounding without changing the opening request.
     let wider = WIDTH + 1.0;
     let mut surface = surfaces::raster_n32_premul((wider as i32, height as i32)).unwrap();
-    popup.render(surface.canvas(), &fonts, wider, height)?;
+    popup.render(surface.canvas(), &fonts, wider, height, false)?;
     assert!(popup.measured_rows.get() > initial_measurements);
     let widened_measurements = popup.measured_rows.get();
     let widened_paint = popup.painted_rows.get();
@@ -643,13 +655,13 @@ fn paint_size_and_font_changes_invalidate_only_their_cache_and_keep_input_geomet
     for _ in 0..3 {
         assert_eq!(popup.popup_height(), f64::from(height));
         popup.handle_cursor_moved(Point::new(1.0, 1.0));
-        popup.render(surface.canvas(), &fonts.clone(), wider, height)?;
+        popup.render(surface.canvas(), &fonts.clone(), wider, height, false)?;
     }
 
     assert_eq!(popup.measured_rows.get(), widened_measurements);
     assert_eq!(popup.painted_rows.get(), widened_paint);
     assert_eq!(popup.scroll_offset, scroll);
-    popup.render(surface.canvas(), &other_fonts, wider, height)?;
+    popup.render(surface.canvas(), &other_fonts, wider, height, false)?;
     assert!(popup.measured_rows.get() > widened_measurements);
     assert!(popup.painted_rows.get() > widened_paint);
     // Restore interaction state before comparing the same captured row paint.

@@ -6,7 +6,13 @@
 //! backend does not establish that lifetime safety. Content, placement and focus
 //! policy remain with callers; this backend owns no windows or popup hierarchy.
 
-use crate::platform::win32::{WindowHandle as PopupHandle, borrowed_window_handle};
+use crate::{
+    diagnostics,
+    platform::{
+        win32::{WindowHandle as PopupHandle, borrowed_window_handle},
+        windows::acrylic,
+    },
+};
 use std::{mem, ptr};
 use windows_sys::Win32::{
     Graphics::Dwm::DwmSetWindowAttribute,
@@ -41,14 +47,22 @@ pub(crate) fn popup_shadow_enabled(focusable: bool) -> bool {
     !focusable
 }
 
-/// Popups keep the retained panel. DWM's system backdrops are window-wide and
-/// would not follow the content's own corner and border policy here.
-pub(crate) fn popup_native_backdrop() -> bool {
-    false
+/// Acrylic only shows through transparent pixels, so popups with it present a
+/// transparent surface.
+pub(crate) fn popup_material_needs_transparency() -> bool {
+    true
 }
 
-/// Popups paint their whole panel, so no native surface follows the theme.
-pub(crate) fn apply_popup_window_theme(_window: &dyn Window, _theme: Theme) {}
+/// Retint the acrylic behind a popup that has it for `theme`.
+pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: Theme) {
+    if let Some(handle) = popup_window_handle(window)
+        && !acrylic::install(handle, theme)
+    {
+        diagnostics::report(format_args!(
+            "[popup] Cannot retint the acrylic behind a popup for the {theme:?} theme"
+        ));
+    }
+}
 
 pub(crate) fn apply_platform_popup_attributes(
     attributes: WindowAttributes,
@@ -82,9 +96,16 @@ const DWM_WINDOW_CORNER_PREFERENCE_ROUND: u32 = 2;
 
 const DWM_WINDOW_CORNER_PREFERENCE_ROUNDSMALL: u32 = 3;
 
-pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32, _theme: Theme) {
+/// Round the popup and put acrylic behind it where the system draws it,
+/// returning whether the material is there. DWM then also draws the popup's
+/// border and shadow around the rounded window, as for the system's menus.
+pub(crate) fn apply_popup_window_appearance(
+    window: &dyn Window,
+    radius: f32,
+    theme: Theme,
+) -> bool {
     let Some(handle) = popup_window_handle(window) else {
-        return;
+        return false;
     };
 
     let corner_preference = if radius <= 12.0 {
@@ -116,6 +137,17 @@ pub(crate) fn apply_popup_window_appearance(window: &dyn Window, radius: f32, _t
     }
 
     sanitize_popup_window_style(handle.as_raw());
+    if !acrylic::available() {
+        return false;
+    }
+
+    // Content paints its own panel without the material, so a failure only
+    // costs the glass; report it for diagnosis.
+    let installed = acrylic::install(handle, theme);
+    if !installed {
+        diagnostics::report(format_args!("[popup] Cannot put acrylic behind a popup"));
+    }
+    installed
 }
 
 pub(crate) fn popup_window_handle(window: &dyn Window) -> Option<PopupHandle> {

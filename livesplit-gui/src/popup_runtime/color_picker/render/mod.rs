@@ -22,10 +22,10 @@ use crate::{
             build_paragraph, clip_to_popup_panel, draw_divider, draw_popup_border,
             draw_popup_panel_fill, draw_popup_shadow,
         },
-        material::Backdrop,
+        material::PopupSurface,
     },
     text_input::TextInputStyle,
-    theme::{Appearance, FONT_FAMILIES},
+    theme::FONT_FAMILIES,
     widgets::ColorPickerStyle,
 };
 
@@ -40,8 +40,9 @@ impl ColorPickerPopup {
         width: f32,
         height: f32,
         caret_visible: bool,
-        appearance: Appearance,
+        surface: PopupSurface,
     ) -> GuiResult<()> {
+        let (appearance, material) = (surface.appearance, surface.material);
         // Over a native material the caller's colors, chosen for an opaque
         // panel, misbehave: borders nearly vanish and opaque channel fields
         // read as solid tiles. Dividers, outlines and field borders then use
@@ -49,7 +50,7 @@ impl ColorPickerPopup {
         // menus' action buttons. Focus and invalid colors carry state and stay.
         // On an opaque backdrop every color stays as given. The style holds no
         // heap data, so this per-frame copy does not allocate.
-        let backdrop = Backdrop::for_content(self.request.style.colors.popup_fill, appearance);
+        let backdrop = surface.backdrop_for(self.request.style.colors.popup_fill);
         let mut style = self.request.style.clone();
         let adjusted = &mut style.colors;
         adjusted.popup_border = backdrop.edge(adjusted.popup_border);
@@ -77,6 +78,7 @@ impl ColorPickerPopup {
             style.popup_border_radius,
             style.popup_shadow,
             true,
+            material,
         );
 
         let mut fill = Paint::default();

@@ -17,7 +17,7 @@ use crate::{
             MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_popup_border,
             draw_popup_panel_fill, draw_popup_shadow, menu_entry_text_color,
         },
-        material::Backdrop,
+        material::PopupSurface,
         menu::{MenuPopup, MenuToggleSide, action_grid_button_rects, grids, menu_toggle_rect},
     },
     theme,
@@ -74,13 +74,14 @@ impl MenuPopup {
         fonts: &FontContext,
         width: f32,
         height: f32,
-        appearance: theme::Appearance,
+        surface: PopupSurface,
     ) -> GuiResult<()> {
+        let (appearance, material) = (surface.appearance, surface.material);
         canvas.clear(Color::TRANSPARENT);
 
         let panel_rect = Rect::from_xywh(0.0, 0.0, width, height);
         let _panel = clip_to_popup_panel(canvas, panel_rect, MENU_PANEL_RADIUS);
-        let backdrop = Backdrop::for_appearance(appearance);
+        let backdrop = surface.backdrop();
 
         draw_popup_shadow(
             canvas,
@@ -93,6 +94,7 @@ impl MenuPopup {
             MENU_PANEL_RADIUS,
             Color::from_argb(36, 0, 0, 0),
             true,
+            material,
         );
 
         let mut fill = Paint::default();
@@ -116,14 +118,13 @@ impl MenuPopup {
             .iter()
             .any(|entry| entry.icon().is_some());
 
-        if self
-            .grid_controls
-            .as_ref()
-            .is_none_or(|controls| controls.appearance != appearance)
-        {
+        if self.grid_controls.as_ref().is_none_or(|controls| {
+            controls.appearance != appearance || controls.backdrop != backdrop
+        }) {
             self.grid_controls = Some(grids::Controls::new(
                 &self.request.entries,
                 appearance,
+                backdrop,
                 &self.producer,
             ));
         }
@@ -133,7 +134,7 @@ impl MenuPopup {
         }
 
         for index in 0..self.request.entries.len() {
-            self.render_entry(canvas, fonts, index, width, appearance, has_icons)?;
+            self.render_entry(canvas, fonts, index, width, surface, has_icons)?;
         }
 
         Ok(())
@@ -147,9 +148,10 @@ impl MenuPopup {
         fonts: &FontContext,
         index: usize,
         width: f32,
-        appearance: theme::Appearance,
+        surface: PopupSurface,
         has_icons: bool,
     ) -> GuiResult<()> {
+        let (appearance, backdrop) = (surface.appearance, surface.backdrop());
         let entry = &self.request.entries[index];
         let item_rect = self.item_rect(index, width);
 
@@ -185,7 +187,7 @@ impl MenuPopup {
                 };
 
                 let mut style = appearance.segmented_control_style();
-                style.colors = Backdrop::for_appearance(appearance).segments(style.colors);
+                style.colors = backdrop.segments(style.colors);
                 draw_menu_toggle(
                     canvas,
                     fonts,
@@ -222,9 +224,7 @@ impl MenuPopup {
             PopupMenuEntry::Separator => {
                 let mut line = Paint::default();
                 line.set_anti_alias(true);
-                line.set_color(
-                    Backdrop::for_appearance(appearance).edge(appearance.border_color()),
-                );
+                line.set_color(backdrop.edge(appearance.border_color()));
                 line.set_stroke_width(1.0);
 
                 canvas.draw_line(
@@ -271,10 +271,7 @@ impl MenuPopup {
                 } else if self.hovered_index == Some(index) && *enabled {
                     let mut hover_fill = Paint::default();
                     hover_fill.set_anti_alias(true);
-                    hover_fill.set_color(
-                        Backdrop::for_appearance(appearance)
-                            .hover_row(appearance.hover_row_color()),
-                    );
+                    hover_fill.set_color(backdrop.hover_row(appearance.hover_row_color()));
                     canvas.draw_rect(item_rect, &hover_fill);
                 } else if self.hovered_index.is_none()
                     && self.keyboard_index() == Some(index)
@@ -288,7 +285,7 @@ impl MenuPopup {
 
                 let text_color = menu_entry_text_color(
                     appearance,
-                    Backdrop::for_appearance(appearance),
+                    backdrop,
                     *enabled,
                     *active || (highlighted && appearance.has_high_contrast()),
                 );

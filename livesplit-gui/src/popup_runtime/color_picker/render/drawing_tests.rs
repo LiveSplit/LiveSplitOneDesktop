@@ -7,6 +7,7 @@
 use crate::{
     graphics::{AlphaType, ColorType, ImageInfo, surfaces},
     popup_runtime::color_picker::render::*,
+    theme::Appearance,
 };
 use std::io;
 
