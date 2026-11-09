@@ -64,6 +64,19 @@ impl BitOrAssign for TextDecoration {
     }
 }
 
+/// How a window may antialias its text.
+///
+/// Subpixel (ClearType) antialiasing tints glyph edges per color channel for
+/// the display's subpixel layout. It is only correct on opaque pixels shown at
+/// their native resolution, so it is a preference: backends that cannot
+/// honor it, and transparent surfaces, use grayscale. Windows that are
+/// captured or scaled elsewhere (a timer on a stream) should ask for grayscale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TextAntialiasing {
+    Grayscale,
+    Subpixel,
+}
+
 /// How glyph coverage is antialiased.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FontEdging {

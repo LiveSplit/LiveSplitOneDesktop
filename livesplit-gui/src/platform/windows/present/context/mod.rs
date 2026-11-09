@@ -10,7 +10,9 @@ use crate::{
     GuiResult, diagnostics,
     graphics::Canvas,
     platform::windows::present::{compositor_clock, gpu, software},
-    presentation::{ContextBackend, PresenterBackend, backend_replacement, gpu_recovery},
+    presentation::{
+        ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement, gpu_recovery,
+    },
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
@@ -88,12 +90,11 @@ impl ContextBackend for RenderContext {
     fn create_presenter(
         &self,
         window: Rc<dyn Window>,
-        transparent: bool,
-        preserve_alpha: bool,
+        options: SurfaceOptions,
     ) -> GuiResult<Presenter> {
         // Windows selects alpha handling from its native transparent-window contract.
-        let _ = preserve_alpha;
-
+        let _ = options.preserve_alpha;
+        let transparent = options.transparent;
         let mut presenter = Presenter {
             backend: None,
             window,
@@ -107,7 +108,7 @@ impl ContextBackend for RenderContext {
             match gpu::Presenter::new(
                 device.clone(),
                 presenter.window.clone(),
-                transparent,
+                options,
                 presenter.wake.clone(),
             ) {
                 Ok(gpu) => {

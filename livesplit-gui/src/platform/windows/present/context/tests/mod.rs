@@ -3,7 +3,9 @@
 //! Cases here use real Windows resources and retain their explicit desktop opt-in.
 use crate::{
     application::tests,
+    graphics::text::TextAntialiasing,
     platform::windows::present::{context::*, window_hwnd},
+    presentation::SurfaceOptions,
 };
 use std::{
     cell::Cell,
@@ -13,6 +15,16 @@ use std::{
 
 #[cfg(target_os = "windows")]
 mod native_teardown;
+
+/// Options for a test window. Grayscale text keeps the GPU buffers
+/// premultiplied, which the pixel oracle checks.
+fn surface_options(transparent: bool) -> SurfaceOptions {
+    SurfaceOptions {
+        transparent,
+        preserve_alpha: false,
+        text_antialiasing: TextAntialiasing::Grayscale,
+    }
+}
 
 // This test uses real hidden HWNDs and the real hardware driver. It is opt-in
 // because headless CI and machines without D3D12 cannot satisfy the contract.
@@ -98,7 +110,7 @@ fn windows_presentation_lifecycle() {
                     .into();
                 let mut presenter = self
                     .context
-                    .create_presenter(window, transparent, false)
+                    .create_presenter(window, surface_options(transparent))
                     .unwrap();
                 presenter.resize(64, 48).unwrap();
 
@@ -202,7 +214,7 @@ fn windows_presentation_lifecycle() {
                     .into();
                 let mut presenter = self
                     .context
-                    .create_presenter(window, transparent, false)
+                    .create_presenter(window, surface_options(transparent))
                     .unwrap();
                 presenter.resize(64, 48).unwrap();
                 presenter.render_ready(draw_and_verify).unwrap();

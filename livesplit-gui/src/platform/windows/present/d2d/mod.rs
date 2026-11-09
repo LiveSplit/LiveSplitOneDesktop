@@ -12,11 +12,12 @@
 
 use crate::{
     GuiResult, diagnostics,
-    graphics::{Canvas, factories},
+    graphics::{Canvas, factories, text::TextAntialiasing},
     platform::windows::{
         self,
         present::{frame_admission, frame_wait::FrameWaiter, styles},
     },
+    presentation::SurfaceOptions,
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
@@ -25,10 +26,12 @@ use ::windows::{
         Foundation::{HMODULE, HWND},
         Graphics::{
             Direct2D::{
-                Common::{D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT},
+                Common::{
+                    D2D1_ALPHA_MODE_IGNORE, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT,
+                },
                 D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_TARGET,
-                D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, ID2D1Bitmap1, ID2D1Device,
+                D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1Bitmap1,
+                ID2D1Device,
             },
             Direct3D::{
                 D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_10_0,
@@ -122,13 +125,9 @@ impl Device {
         let d2d = unsafe { factories().d2d.CreateDevice(&dxgi)? };
         // SAFETY: The Direct2D device is live.
         let context = unsafe { d2d.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)? };
-        // SAFETY: The context is live; these only set drawing state. One
-        // unit per pixel, and grayscale text like Skia's (ClearType cannot
-        // blend onto transparent windows).
-        unsafe {
-            context.SetDpi(96.0, 96.0);
-            context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-        }
+        // SAFETY: The context is live; this only sets drawing state. One
+        // unit per pixel; each window sets its text antialiasing per frame.
+        unsafe { context.SetDpi(96.0, 96.0) };
         // SAFETY: The DXGI device is live.
         let composition = unsafe { DCompositionCreateDevice(&dxgi)? };
 
@@ -173,6 +172,7 @@ pub(crate) struct Presenter {
     swap_chain: IDXGISwapChain2,
     device: Rc<RefCell<Device>>,
     window: Rc<dyn Window>,
+    subpixel_text: bool,
     size: (u32, u32),
 }
 
@@ -180,9 +180,13 @@ impl Presenter {
     pub(crate) fn new(
         device: Rc<RefCell<Device>>,
         window: Rc<dyn Window>,
-        transparent: bool,
+        options: SurfaceOptions,
         wake: WakeHandle,
     ) -> GuiResult<Self> {
+        let transparent = options.transparent;
+        // ClearType blends against the pixels behind each glyph, so only an
+        // opaque window that asks for it gets subpixel text.
+        let subpixel_text = !transparent && options.text_antialiasing == TextAntialiasing::Subpixel;
         let shared = device.borrow();
         shared.check()?;
 
@@ -255,6 +259,7 @@ impl Presenter {
             swap_chain,
             device,
             window,
+            subpixel_text,
             size,
         };
 
@@ -270,13 +275,19 @@ impl Presenter {
         let device = self.device.borrow();
         // SAFETY: The swap chain is live and buffer 0 exists.
         let surface: IDXGISurface = unsafe { self.swap_chain.GetBuffer(0)? };
-        // Draw premultiplied pixels even for opaque windows, whose swap chain
-        // tells DWM to ignore alpha: every buffer then holds what Skia's
-        // would, including transparent clears.
+        // Direct2D only renders ClearType text into a target whose alpha it
+        // may ignore. Other windows draw premultiplied pixels even when opaque
+        // (DWM then ignores alpha), so their buffers hold what Skia's would,
+        // including transparent clears.
+        let alpha_mode = if self.subpixel_text {
+            D2D1_ALPHA_MODE_IGNORE
+        } else {
+            D2D1_ALPHA_MODE_PREMULTIPLIED
+        };
         let properties = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
                 format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                alphaMode: alpha_mode,
             },
             dpiX: 96.0,
             dpiY: 96.0,
@@ -363,6 +374,8 @@ impl Presenter {
         // drawing session is open.
         unsafe { canvas.context().SetTarget(bitmap) };
         canvas.reset();
+        // The context is shared, so each window sets its own text mode.
+        canvas.set_subpixel_text(self.subpixel_text);
         let result = draw(canvas);
         if result.is_err() {
             // The frame will not be presented, but the shared context must
@@ -441,5 +454,116 @@ impl Drop for Presenter {
         // SAFETY: The session has ended, so the target can be released.
         unsafe { device.canvas.context().SetTarget(None) };
         self.target_bitmap = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        graphics::{
+            AlphaType, Color, ColorType, ImageInfo, RRect, Rect,
+            text::{FontContext, FontMgr, ParagraphBuilder, ParagraphStyle, TextStyle},
+        },
+        platform::windows::present::d2d::{
+            D2D1_ALPHA_MODE_IGNORE, D2D1_BITMAP_PROPERTIES1, D2D1_PIXEL_FORMAT,
+            DXGI_FORMAT_B8G8R8A8_UNORM, Device,
+        },
+    };
+    use ::windows::Win32::Graphics::Direct2D::{Common::D2D_SIZE_U, D2D1_BITMAP_OPTIONS_TARGET};
+
+    /// Target size in pixels: room for one line of 14-pixel text.
+    const SIZE: (u32, u32) = (160, 24);
+
+    /// How many pixels must show distinct color channels to count as
+    /// subpixel text; grayscale text has none.
+    const MIN_TINTED_PIXELS: usize = 10;
+
+    /// Pixels whose red and blue channels differ, as only ClearType's
+    /// per-channel coverage produces for black text on white.
+    #[track_caller]
+    fn tinted_pixels(device: &Device, subpixel: bool, clipped: bool) -> usize {
+        let canvas = &device.canvas;
+        let properties = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_IGNORE,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+            ..Default::default()
+        };
+        // SAFETY: The context is live and outside a drawing session; the
+        // target belongs to its device and outlives the drawing below.
+        let target = unsafe {
+            canvas
+                .context()
+                .CreateBitmap(
+                    D2D_SIZE_U {
+                        width: SIZE.0,
+                        height: SIZE.1,
+                    },
+                    None,
+                    0,
+                    &properties,
+                )
+                .unwrap()
+        };
+        // SAFETY: As above.
+        unsafe { canvas.context().SetTarget(&target) };
+        canvas.reset();
+        canvas.set_subpixel_text(subpixel);
+
+        let fonts = FontContext::new(FontMgr::new());
+        let mut text_style = TextStyle::new();
+        text_style
+            .set_font_families(&["Fira Sans"])
+            .set_font_size(14.0)
+            .set_color(Color::BLACK);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&text_style);
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.add_text("Subpixel text");
+        let mut paragraph = builder.build();
+        paragraph.layout(SIZE.0 as f32);
+
+        canvas.clear(Color::WHITE);
+        let save_count = canvas.save();
+        if clipped {
+            // Rounded clips are Direct2D layers, which drop ClearType unless
+            // they start from their background.
+            canvas.clip_rrect(
+                RRect::new_rect_xy(Rect::from_wh(SIZE.0 as f32, SIZE.1 as f32), 6.0, 6.0),
+                true,
+            );
+        }
+        paragraph.paint(canvas, (2.0, 2.0));
+        canvas.restore_to_count(save_count);
+        let info = ImageInfo::new(
+            (SIZE.0 as i32, SIZE.1 as i32),
+            ColorType::RGBA8888,
+            AlphaType::Premul,
+        );
+        let mut pixels = vec![0; info.compute_min_byte_size()];
+        assert!(canvas.read_pixels(&info, &mut pixels, info.min_row_bytes(), (0, 0)));
+        // SAFETY: The read ended the session; release the target.
+        unsafe { canvas.context().SetTarget(None) };
+
+        pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|[r, _, b, _]| r.abs_diff(*b) > 8)
+            .count()
+    }
+
+    #[test]
+    #[ignore = "requires a Direct3D 11 hardware adapter"]
+    fn subpixel_text_tints_glyph_edges_only_when_enabled() {
+        let device = Device::new().unwrap();
+        for clipped in [false, true] {
+            assert!(tinted_pixels(&device, true, clipped) >= MIN_TINTED_PIXELS);
+            assert_eq!(tinted_pixels(&device, false, clipped), 0);
+        }
     }
 }

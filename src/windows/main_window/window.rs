@@ -19,7 +19,7 @@ use livesplit_gui::{
     WindowDefinition,
     accesskit::ActionRequest,
     context_menu_mouse_requested, diagnostics,
-    graphics::{Canvas, Rect},
+    graphics::{Canvas, Rect, text::TextAntialiasing},
     widgets::{Event, RenderState, Update},
     winit::{
         cursor::CursorIcon,
@@ -47,6 +47,9 @@ impl WindowContent for MainWindow {
         // for an alpha-capable surface at creation even if the initial layout
         // is opaque; the runner selects the supported native presentation path.
         .transparent(true)
+        // The timer is often captured and rescaled for streams and videos,
+        // where subpixel color fringes would show; keep its text grayscale.
+        .text_antialiasing(TextAntialiasing::Grayscale)
         .window_level(
             if !self.always_on_top_suspended && self.config.read(Config::always_on_top) {
                 WindowLevel::AlwaysOnTop

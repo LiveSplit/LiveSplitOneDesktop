@@ -22,8 +22,7 @@ use windows::{
         Graphics::{
             Direct2D::{
                 Common::D2D_RECT_F, D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT,
-                D2D1_TEXT_ANTIALIAS_MODE_ALIASED, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-                ID2D1DeviceContext7,
+                D2D1_TEXT_ANTIALIAS_MODE_ALIASED, ID2D1DeviceContext7,
             },
             DirectWrite::{
                 DWRITE_BREAK_CONDITION, DWRITE_BREAK_CONDITION_NEUTRAL, DWRITE_FONT_METRICS,
@@ -338,7 +337,7 @@ fn paint_glyph_run(
         }
 
         if aliased {
-            context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            context.SetTextAntialiasMode(canvas.text_antialias_mode());
         }
     }
 

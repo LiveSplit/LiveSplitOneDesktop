@@ -11,6 +11,7 @@ use crate::{
         self,
         present::{frame_admission, frame_wait::FrameWaiter, styles},
     },
+    presentation::SurfaceOptions,
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
@@ -208,9 +209,12 @@ impl Presenter {
     pub(crate) fn new(
         device: Rc<RefCell<Device>>,
         window: Rc<dyn Window>,
-        transparent: bool,
+        options: SurfaceOptions,
         wake: WakeHandle,
     ) -> GuiResult<Self> {
+        // Skia draws grayscale text, so the text preference has no effect.
+        let _ = options.text_antialiasing;
+        let transparent = options.transparent;
         let shared = device.borrow();
         unsafe {
             shared.backend.device.GetDeviceRemovedReason()?;

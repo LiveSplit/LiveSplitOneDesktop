@@ -6,7 +6,11 @@
 //! platform-specific recovery policy.
 //! Keeping these contracts below both callers avoids a backend-to-facade dependency.
 
-use crate::{GuiResult, graphics::Canvas, wake::WakeHandle};
+use crate::{
+    GuiResult,
+    graphics::{Canvas, text::TextAntialiasing},
+    wake::WakeHandle,
+};
 use std::rc::Rc;
 use winit::{
     event_loop::OwnedDisplayHandle,
@@ -33,15 +37,25 @@ pub(crate) trait ContextBackend: Sized {
     /// other options. Call before creating the window subsequently presented into.
     fn window_attributes(&self, attributes: WindowAttributes) -> WindowAttributes;
 
-    /// Attach presentation to a UI-thread window. `transparent` selects native
-    /// composition; `preserve_alpha` retains pixel alpha where the surface supports
-    /// it. Their platform-specific meanings and fallback policy belong to the backend.
+    /// Attach presentation to a UI-thread window with `options`. Their
+    /// platform-specific meanings and fallback policy belong to the backend.
     fn create_presenter(
         &self,
         window: Rc<dyn Window>,
-        transparent: bool,
-        preserve_alpha: bool,
+        options: SurfaceOptions,
     ) -> GuiResult<Self::Presenter>;
+}
+
+/// How a window's surface is presented.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SurfaceOptions {
+    /// Select native composition with per-pixel alpha.
+    pub(crate) transparent: bool,
+    /// Retain pixel alpha where the surface supports it.
+    pub(crate) preserve_alpha: bool,
+    /// The window's text antialiasing preference; backends that cannot honor
+    /// subpixel text, and transparent surfaces, use grayscale.
+    pub(crate) text_antialiasing: TextAntialiasing,
 }
 
 /// Per-window presentation without dynamic dispatch or ownership of widget state.

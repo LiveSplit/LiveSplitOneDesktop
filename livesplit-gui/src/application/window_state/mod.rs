@@ -11,13 +11,14 @@ use crate::{
         GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
-    graphics::{Canvas, Color, Point},
+    graphics::{Canvas, Color, Point, text::TextAntialiasing},
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
         input::{KeyInterpretation, PointerButtons},
         preferences::{Monitor as PreferencesMonitor, WindowObserver},
         scroll, switch, text_editor,
     },
+    presentation::SurfaceOptions,
     rendering::{Presenter, RenderContext},
     switch::Frame as NativeSwitchFrame,
     text_input::native::Frame as NativeTextFrame,
@@ -49,6 +50,7 @@ pub(crate) struct WindowStateOptions {
     pub(crate) window_level: WindowLevel,
     pub(crate) transparent: bool,
     pub(crate) preserve_alpha: bool,
+    pub(crate) text_antialiasing: TextAntialiasing,
 }
 
 pub(crate) struct WindowState {
@@ -115,8 +117,11 @@ impl WindowState {
     ) -> GuiResult<Self> {
         let presenter = context.create_presenter(
             window.clone(),
-            options.transparent,
-            options.preserve_alpha,
+            SurfaceOptions {
+                transparent: options.transparent,
+                preserve_alpha: options.preserve_alpha,
+                text_antialiasing: options.text_antialiasing,
+            },
         )?;
 
         let mut state = Self {
@@ -172,6 +177,8 @@ impl WindowState {
                 window_level: WindowLevel::AlwaysOnTop,
                 transparent: false,
                 preserve_alpha: true,
+                // Popups are opaque and shown at native resolution.
+                text_antialiasing: TextAntialiasing::Subpixel,
             },
             None,
             preferences,

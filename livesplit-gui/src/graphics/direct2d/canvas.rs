@@ -45,9 +45,11 @@ use windows::{
             D2D1_COLOR_SPACE_SRGB, D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP, D2D1_FLOOD_PROP_COLOR,
             D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
             D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-            D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
-            D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_PROPERTY_TYPE_VECTOR4, D2D1_ROUNDED_RECT,
-            ID2D1Brush, ID2D1DeviceContext, ID2D1Effect, ID2D1Geometry, ID2D1LinearGradientBrush,
+            D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND, D2D1_LAYER_OPTIONS1_NONE,
+            D2D1_LAYER_PARAMETERS1, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+            D2D1_PROPERTY_TYPE_VECTOR4, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE,
+            D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, ID2D1Brush,
+            ID2D1DeviceContext, ID2D1Effect, ID2D1Geometry, ID2D1LinearGradientBrush,
             ID2D1SolidColorBrush,
         },
         Imaging::IWICBitmap,
@@ -89,6 +91,9 @@ struct State {
     pushed: Vec<(u64, NativePush)>,
     next_clip_id: u64,
     drawing: bool,
+    /// Whether text uses ClearType, which also makes layers start from
+    /// their background so text inside them keeps it.
+    subpixel_text: bool,
     native_transform: Option<Matrix>,
     native_antialias: Option<bool>,
     solid: Option<ID2D1SolidColorBrush>,
@@ -151,6 +156,41 @@ impl Canvas {
 
     pub(crate) fn context(&self) -> &ID2D1DeviceContext {
         &self.context
+    }
+
+    /// Antialias text with ClearType or grayscale. ClearType needs an opaque
+    /// target whose alpha Direct2D may ignore; only presenters of opaque
+    /// windows enable it. Raster canvases always draw grayscale.
+    pub(crate) fn set_subpixel_text(&self, subpixel: bool) {
+        let mut state = self.state.borrow_mut();
+        if state.subpixel_text == subpixel {
+            return;
+        }
+
+        state.subpixel_text = subpixel;
+        let fonts = factories();
+        let (params, mode) = if subpixel {
+            (
+                &fonts.cleartype_rendering,
+                D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE,
+            )
+        } else {
+            (&fonts.text_rendering, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE)
+        };
+        // SAFETY: The context is live; this only sets drawing state.
+        unsafe {
+            self.context.SetTextRenderingParams(params);
+            self.context.SetTextAntialiasMode(mode);
+        }
+    }
+
+    /// The text antialiasing currently selected for glyph runs.
+    pub(crate) fn text_antialias_mode(&self) -> D2D1_TEXT_ANTIALIAS_MODE {
+        if self.state.borrow().subpixel_text {
+            D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE
+        } else {
+            D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE
+        }
     }
 
     /// Return to the initial state (identity transform, no clips or saves)
@@ -262,7 +302,15 @@ impl Canvas {
             maskTransform: Matrix3x2::identity(),
             opacity,
             opacityBrush: std::mem::ManuallyDrop::new(None),
-            layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+            // Direct2D drops ClearType to grayscale inside a layer unless the
+            // layer starts as a copy of what lies behind it. That copy costs
+            // a blit per push, so only ClearType canvases pay it. Compositing
+            // the copied background back over itself leaves it unchanged.
+            layerOptions: if state.subpixel_text {
+                D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND
+            } else {
+                D2D1_LAYER_OPTIONS1_NONE
+            },
         };
         // SAFETY: A session is open and the parameters outlive the call; a
         // null layer lets Direct2D manage the layer's storage (Windows 8+).

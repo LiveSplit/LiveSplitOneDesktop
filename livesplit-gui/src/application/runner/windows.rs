@@ -151,6 +151,7 @@ impl<A: Application> Runner<A> {
                     window_level,
                     transparent: presenter_uses_transparency(definition.transparent),
                     preserve_alpha,
+                    text_antialiasing: definition.text_antialiasing,
                 },
                 Some(accessibility),
                 &self.preferences,

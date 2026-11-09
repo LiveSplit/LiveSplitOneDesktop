@@ -9,7 +9,7 @@ use super as software;
 use crate::{
     GuiResult,
     graphics::Canvas,
-    presentation::{ContextBackend, PresenterBackend, backend_replacement},
+    presentation::{ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement},
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
@@ -46,9 +46,15 @@ impl ContextBackend for RenderContext {
     fn create_presenter(
         &self,
         window: Rc<dyn Window>,
-        transparent: bool,
-        preserve_alpha: bool,
+        options: SurfaceOptions,
     ) -> GuiResult<Presenter> {
+        // Skia draws grayscale text here, so the text preference has no effect.
+        let _ = options.text_antialiasing;
+        let SurfaceOptions {
+            transparent,
+            preserve_alpha,
+            ..
+        } = options;
         let mut presenter = Presenter {
             backend: None,
             window,

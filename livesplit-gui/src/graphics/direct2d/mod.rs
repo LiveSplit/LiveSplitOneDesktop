@@ -77,8 +77,11 @@ pub(crate) struct Factories {
     /// stay registered with the factory while its fonts are in use, so it
     /// lives as long as the factory.
     pub(crate) font_loader: IDWriteInMemoryFontFileLoader,
-    /// How every canvas rasterizes text; see [`text_rendering_params`].
+    /// How canvases rasterize grayscale text; see [`text_rendering_params`].
     pub(crate) text_rendering: IDWriteRenderingParams3,
+    /// How canvases rasterize ClearType text; see
+    /// [`cleartype_rendering_params`].
+    pub(crate) cleartype_rendering: IDWriteRenderingParams3,
     /// Indexed by [`stroke_style_index`].
     stroke_styles: Vec<ID2D1StrokeStyle1>,
 }
@@ -123,6 +126,7 @@ impl Factories {
         };
 
         let text_rendering = text_rendering_params(&dwrite)?;
+        let cleartype_rendering = cleartype_rendering_params(&dwrite)?;
 
         // WIC's factory comes from COM, and the threads that draw (the UI
         // thread, test threads, worker threads that rasterize) do not all
@@ -168,6 +172,7 @@ impl Factories {
             wic,
             font_loader,
             text_rendering,
+            cleartype_rendering,
             stroke_styles,
         })
     }
@@ -207,6 +212,27 @@ fn text_rendering_params(dwrite: &IDWriteFactory5) -> Result<IDWriteRenderingPar
             TEXT_GRAYSCALE_ENHANCED_CONTRAST,
             TEXT_CLEARTYPE_LEVEL,
             DWRITE_PIXEL_GEOMETRY_FLAT,
+            DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
+            DWRITE_GRID_FIT_MODE_ENABLED,
+        )
+    }
+}
+
+/// ClearType text as the user tuned it (the system's gamma, contrast, level
+/// and subpixel order for the primary display), with the same grid-fitted
+/// natural rendering as grayscale text. Read once at startup; retuning
+/// ClearType takes effect on the next start.
+fn cleartype_rendering_params(dwrite: &IDWriteFactory5) -> Result<IDWriteRenderingParams3> {
+    // SAFETY: The factory is live; the default parameters reflect the
+    // system settings and are only queried.
+    unsafe {
+        let system = dwrite.CreateRenderingParams()?;
+        dwrite.CreateCustomRenderingParams(
+            system.GetGamma(),
+            system.GetEnhancedContrast(),
+            TEXT_GRAYSCALE_ENHANCED_CONTRAST,
+            system.GetClearTypeLevel(),
+            system.GetPixelGeometry(),
             DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
             DWRITE_GRID_FIT_MODE_ENABLED,
         )

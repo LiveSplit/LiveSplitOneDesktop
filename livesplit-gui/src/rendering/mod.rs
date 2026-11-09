@@ -9,7 +9,7 @@
 use crate::{
     GuiResult,
     graphics::Canvas,
-    presentation::{ContextBackend, PresenterBackend},
+    presentation::{ContextBackend, PresenterBackend, SurfaceOptions},
     wake::WakeHandle,
 };
 use std::rc::Rc;
@@ -41,10 +41,9 @@ impl RenderContext {
     pub(crate) fn create_presenter(
         &self,
         window: Rc<dyn Window>,
-        transparent: bool,
-        preserve_alpha: bool,
+        options: SurfaceOptions,
     ) -> GuiResult<Presenter> {
-        <Self as ContextBackend>::create_presenter(self, window, transparent, preserve_alpha)
+        <Self as ContextBackend>::create_presenter(self, window, options)
     }
 }
 

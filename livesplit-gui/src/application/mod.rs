@@ -15,7 +15,7 @@ mod window_content;
 use crate::{
     FontContext, GuiResult,
     background::BackgroundRuntime,
-    graphics::Point,
+    graphics::{Point, text::TextAntialiasing},
     menu_bar,
     platform::{
         application::Session as NativeApplication,
@@ -81,6 +81,9 @@ pub struct WindowDefinition {
     /// This is separate from native attributes because Windows presentation
     /// manages its own composition styles rather than winit's transparency hint.
     pub transparent: bool,
+    /// The window's text antialiasing preference (subpixel by default, where
+    /// the backend and an opaque surface allow it).
+    pub text_antialiasing: TextAntialiasing,
     pub theme: Option<Theme>,
     pub window_level: WindowLevel,
     pub owner: Option<WindowKey>,
@@ -94,6 +97,7 @@ impl WindowDefinition {
             key,
             attributes,
             transparent: false,
+            text_antialiasing: TextAntialiasing::Subpixel,
             theme: None,
             window_level: WindowLevel::Normal,
             owner: None,
@@ -104,6 +108,11 @@ impl WindowDefinition {
 
     pub const fn transparent(mut self, transparent: bool) -> Self {
         self.transparent = transparent;
+        self
+    }
+
+    pub const fn text_antialiasing(mut self, text_antialiasing: TextAntialiasing) -> Self {
+        self.text_antialiasing = text_antialiasing;
         self
     }
 
