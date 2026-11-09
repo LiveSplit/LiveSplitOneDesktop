@@ -184,6 +184,28 @@ impl Canvas {
         }
     }
 
+    /// The local point whose device position is `point`'s, rounded to whole
+    /// device pixels; `point` itself under a rotating or skewing transform.
+    ///
+    /// Glyph runs start here. Skia places horizontal text on whole device
+    /// rows, so hinted stems stay crisp; Direct2D would render a fractional
+    /// baseline (a fractional widget offset, or a 125% display scale) smeared
+    /// across two rows. The run's start is snapped horizontally too, so every
+    /// run's first glyph starts on the same subpixel phase; glyphs after it
+    /// keep their fractional advances.
+    pub(crate) fn snap_to_device_pixels(&self, point: Point) -> Point {
+        let transform = self.state.borrow().transform;
+        if !is_axis_aligned(&transform) || transform.scale_x == 0.0 || transform.scale_y == 0.0 {
+            return point;
+        }
+
+        let device = transform.map_point(point);
+        Point::new(
+            point.x + (device.x.round() - device.x) / transform.scale_x,
+            point.y + (device.y.round() - device.y) / transform.scale_y,
+        )
+    }
+
     /// The text antialiasing currently selected for glyph runs.
     pub(crate) fn text_antialias_mode(&self) -> D2D1_TEXT_ANTIALIAS_MODE {
         if self.state.borrow().subpixel_text {
@@ -982,7 +1004,7 @@ fn map_rect(matrix: &Matrix, rect: &Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
-    use crate::graphics::{Color, Matrix, Rect, surfaces};
+    use crate::graphics::{Color, Matrix, Point, Rect, surfaces};
 
     #[test]
     fn device_scale_follows_the_transform() {
@@ -1002,6 +1024,25 @@ mod tests {
             super::snap_clip(rect, true),
             Rect::new(2.25, 2.0, 6.75, 6.5)
         );
+    }
+
+    #[test]
+    fn snapping_moves_points_to_whole_device_pixels_unless_rotated() {
+        let mut surface = surfaces::raster_n32_premul((4, 4)).unwrap();
+        let canvas = surface.canvas();
+        canvas.translate((0.25, 0.4));
+        canvas.scale((2.0, 2.0));
+        // (1.1, 2.2) lies at device (2.45, 4.8), which rounds to (2, 5).
+        let snapped = canvas.snap_to_device_pixels(Point::new(1.1, 2.2));
+        assert!((snapped.x - 0.875).abs() < 1e-5 && (snapped.y - 2.3).abs() < 1e-5);
+
+        // A skewing transform has no pixel grid aligned with local axes.
+        canvas.concat(&Matrix {
+            skew_x: 0.5,
+            ..Matrix::new_identity()
+        });
+        let point = Point::new(1.1, 2.2);
+        assert_eq!(canvas.snap_to_device_pixels(point), point);
     }
 
     #[test]

@@ -523,6 +523,25 @@ mod tests {
         (first, last)
     }
 
+    #[test]
+    fn text_lands_on_whole_device_pixel_rows() {
+        // Glyph baselines snap to whole device rows, so hinted stems stay
+        // crisp instead of smearing across two rows: text painted a fraction
+        // of a pixel lower paints exactly the same pixels.
+        let fonts = FontContext::new(FontMgr::new());
+        let paragraph = paragraph(&fonts, "Fira Sans", 14.0, "Hxg");
+        let render = |y: f32| {
+            let mut surface = surfaces::raster_n32_premul((80, 40)).unwrap();
+            let canvas = surface.canvas();
+            canvas.translate((0.0, 0.25));
+            paragraph.paint(canvas, (5.0, y));
+            let pixels = surface.peek_pixels().unwrap();
+            pixels.bytes().unwrap().to_vec()
+        };
+
+        assert_eq!(render(10.0), render(10.2));
+    }
+
     /// Rows (first and last, inclusive) with any painted pixel after `draw`
     /// runs under a transform that puts the origin at row 350 and scales by
     /// `scale`.

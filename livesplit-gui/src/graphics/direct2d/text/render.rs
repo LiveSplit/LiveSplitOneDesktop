@@ -181,13 +181,13 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
                 else {
                     return Ok(());
                 };
-                let y = painted_baseline(*origin_y, baseline_y);
+                let origin = glyph_origin(canvas, *origin_y, baseline_x, baseline_y);
                 paint_glyph_run(
                     canvas,
                     style,
                     Vector2 {
-                        X: baseline_x,
-                        Y: y,
+                        X: origin.x,
+                        Y: origin.y,
                     },
                     run,
                     description,
@@ -396,8 +396,17 @@ fn fill_line(
         return;
     };
 
-    let y = painted_baseline(*origin_y, baseline_y) + offset;
-    fill(canvas, style, x, y, width, thickness);
+    // Lines follow their run's snapped baseline, so they stay where the
+    // glyphs above them were painted.
+    let origin = glyph_origin(canvas, *origin_y, x, baseline_y);
+    fill(canvas, style, origin.x, origin.y + offset, width, thickness);
+}
+
+/// Where a run whose layout baseline starts at (`x`, `baseline_y`) is
+/// painted: rounded within the paragraph like SkParagraph's runs, then
+/// snapped to whole device pixels (see `Canvas::snap_to_device_pixels`).
+fn glyph_origin(canvas: &Canvas, origin_y: f32, x: f32, baseline_y: f32) -> Point {
+    canvas.snap_to_device_pixels(Point::new(x, painted_baseline(origin_y, baseline_y)))
 }
 
 fn fill(canvas: &Canvas, style: &TextStyle, x: f32, y: f32, width: f32, height: f32) {
