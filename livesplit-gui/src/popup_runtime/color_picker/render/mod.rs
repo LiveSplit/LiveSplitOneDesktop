@@ -179,7 +179,7 @@ fn draw_saturation_value(
 
     let mut hue_fill = Paint::default();
     hue_fill.set_anti_alias(true);
-    hue_fill.set_color(ColorValue::new(hue_r, hue_g, hue_b, 1.0).to_skia_color());
+    hue_fill.set_color(ColorValue::new(hue_r, hue_g, hue_b, 1.0).to_color());
     canvas.draw_rect(gradient_rect, &hue_fill);
     draw_horizontal_alpha_gradient(canvas, gradient_rect, Color::WHITE, 1.0, 0.0);
     draw_vertical_alpha_gradient(canvas, gradient_rect, Color::BLACK, 0.0, 1.0);
@@ -221,7 +221,7 @@ fn draw_color_preview(
 
     let mut preview_fill = Paint::default();
     preview_fill.set_anti_alias(true);
-    preview_fill.set_color(color.to_skia_color());
+    preview_fill.set_color(color.to_color());
     canvas.draw_oval(preview_rect, &preview_fill);
     let mut preview_border = Paint::default();
     preview_border.set_anti_alias(true);
@@ -298,7 +298,7 @@ fn draw_swatches(
 
         let mut swatch_fill = Paint::default();
         swatch_fill.set_anti_alias(true);
-        swatch_fill.set_color(swatch.to_skia_color());
+        swatch_fill.set_color(swatch.to_color());
         canvas.draw_oval(rect, &swatch_fill);
         let mut swatch_border = Paint::default();
         swatch_border.set_anti_alias(true);
@@ -375,8 +375,8 @@ fn draw_hue_slider(canvas: &Canvas, rect: Rect) {
 
 fn draw_alpha_color_slider(canvas: &Canvas, rect: Rect, color: ColorValue) {
     let colors = [
-        color.with_alpha(0.0).to_skia_color(),
-        color.with_alpha(1.0).to_skia_color(),
+        color.with_alpha(0.0).to_color(),
+        color.with_alpha(1.0).to_color(),
     ];
     let positions = [0.0, 1.0];
 

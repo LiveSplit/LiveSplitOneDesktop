@@ -38,7 +38,7 @@ const CASES: usize = 6;
 const GRADIENT_ROUNDING_TOLERANCE: u8 = 1;
 
 #[test]
-fn disabled_control_outlines_do_not_become_skia_hairlines() -> io::Result<()> {
+fn disabled_control_outlines_do_not_become_hairlines() -> io::Result<()> {
     let untouched = rasterize(|_, _, _, _, _| {})?;
 
     for (width, color) in [

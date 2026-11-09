@@ -6,7 +6,7 @@
 
 use crate::{
     platform::capabilities::supports_drag_resize_window,
-    skia_renderer::recommended_layout_resolution, windows::main_window::MainWindow,
+    scene_renderer::recommended_layout_resolution, windows::main_window::MainWindow,
 };
 use livesplit_core::layout::Layout;
 use livesplit_gui::{

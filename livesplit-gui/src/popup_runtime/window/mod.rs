@@ -221,7 +221,7 @@ impl PopupWindow {
             parent_window_handle,
             || self.focus.wants_focus(),
             || self.kind.content().logical_size(),
-            || skia_point_to_logical_position(self.kind.logical_position()),
+            || point_to_logical_position(self.kind.logical_position()),
             || self.kind.screen_position(),
             || self.kind.native_role(),
         )
@@ -562,6 +562,6 @@ impl PopupKind {
     }
 }
 
-fn skia_point_to_logical_position(position: Point) -> LogicalPosition<f64> {
+fn point_to_logical_position(position: Point) -> LogicalPosition<f64> {
     LogicalPosition::new(position.x as f64, position.y as f64)
 }

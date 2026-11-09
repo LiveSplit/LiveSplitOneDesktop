@@ -17,7 +17,7 @@ use accesskit::{Live, Node, NodeId, Role};
 use unicode_segmentation::UnicodeSegmentation;
 
 impl TextBlockAlign {
-    const fn to_skia(self) -> TextAlign {
+    const fn to_text_align(self) -> TextAlign {
         match self {
             Self::Start => TextAlign::Left,
             Self::Center => TextAlign::Center,
@@ -170,7 +170,7 @@ pub fn draw_text_block(
         if style.wrap { rect.width() } else { 100_000.0 },
         style.italic_hint,
         style.bold_hint,
-        style.align.to_skia(),
+        style.align.to_text_align(),
     );
 
     paragraph.paint(canvas, Point::new(rect.left, rect.top));

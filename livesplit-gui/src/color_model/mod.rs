@@ -26,7 +26,7 @@ impl ColorValue {
         Self::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0)
     }
 
-    pub fn to_skia_color(self) -> Color {
+    pub fn to_color(self) -> Color {
         Color::from_argb(
             (clamp_unit(self.a) * 255.0).round() as u8,
             (clamp_unit(self.r) * 255.0).round() as u8,

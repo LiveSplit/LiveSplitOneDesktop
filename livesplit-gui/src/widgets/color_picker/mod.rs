@@ -442,7 +442,7 @@ impl<Message> Widget<Message> for ColorPicker {
 
         let mut fill = Paint::default();
         fill.set_anti_alias(true);
-        fill.set_color(color.to_skia_color());
+        fill.set_color(color.to_color());
         canvas.draw_round_rect(inner_rect, inner_radius, inner_radius, &fill);
         canvas.restore_to_count(clip_save_count);
         Ok(())

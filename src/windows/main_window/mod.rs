@@ -10,8 +10,8 @@ use crate::{
     config::{Config, SharedConfig},
     localization,
     platform::input::HotkeyFocus,
+    scene_renderer::Renderer as SceneRenderer,
     shared_layout::SharedLayout,
-    skia_renderer::Renderer as SkiaRenderer,
     timer_command_sink::{
         MainWindowCommandBlocker, MainWindowCommandSink, PendingMainWindowCommandQueue,
     },
@@ -73,7 +73,7 @@ pub struct MainWindow {
     // timer, its controls or the editors from starting.
     hotkey_system: Option<Arc<Mutex<HotkeySystem<MainWindowCommandSink>>>>,
     image_cache: ImageCache,
-    renderer: SkiaRenderer,
+    renderer: SceneRenderer,
     // Published explicitly by rendering the last scene. Scheduling reads this
     // in constant time; external commands request a fresh scene through a wake.
     layout_animates: bool,
@@ -160,7 +160,7 @@ impl MainWindow {
             auto_splitter_path: None,
             hotkey_system,
             image_cache: ImageCache::new(),
-            renderer: SkiaRenderer::new(),
+            renderer: SceneRenderer::new(),
             layout_animates: false,
             split_scroll: scroll::SplitScroll::default(),
             cursor_position: None,
