@@ -1,6 +1,5 @@
-use crate::text_input::SuggestionOrder;
+use crate::{graphics::Rect, text_input::SuggestionOrder};
 use livesplit_core::run::editor::FuzzyList;
-use skia_safe::Rect;
 use std::{collections::HashMap, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 

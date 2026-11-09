@@ -5,8 +5,7 @@
 //! polarity unless system colors force it. Document colors, color swatches and
 //! timer layout rendering are outside this contract and must retain their values.
 
-use crate::theme::ThemePalette;
-use skia_safe::Color;
+use crate::{graphics::Color, theme::ThemePalette};
 
 /// System contrast policy, independent of the application's saved Light/Dark.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

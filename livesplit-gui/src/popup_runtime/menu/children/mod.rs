@@ -6,6 +6,7 @@
 
 use crate::{
     diagnostics,
+    graphics::Point,
     popup_runtime::{
         PopupSourceId, PopupWindow,
         menu::{
@@ -19,7 +20,6 @@ use crate::{
         tooltip::geometry::{self, Geometry},
     },
 };
-use skia_safe::Point;
 use std::time::Instant;
 use winit::dpi::PhysicalPosition;
 

@@ -10,8 +10,8 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{Action, ActionRequest, NodeId},
     drawing::draw_rect_stroke,
+    graphics::{Canvas, Color, Paint, Point, Rect, paint},
     scroll::{Binding, Glide},
-    skia_safe::{Canvas, Color, Paint, Point, Rect, paint},
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
         containers::{geometry, table_viewport::input::WheelTarget, wheel_gesture::WheelGesture},
@@ -634,7 +634,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             (self.header_rect.bottom + HORIZONTAL_SCROLL_CLIP_BLEED).min(self.rect.bottom),
         );
 
-        canvas.clip_rect(header_clip_rect, None, false);
+        canvas.clip_rect(header_clip_rect, false);
         let header_draw_result = self.header.draw(canvas, fonts, caret_visible);
         canvas.restore_to_count(header_save_count);
         header_draw_result?;
@@ -656,7 +656,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             )
         };
 
-        canvas.clip_rect(clip_rect, None, false);
+        canvas.clip_rect(clip_rect, false);
         let draw_result = self.body.draw(canvas, fonts, caret_visible);
         canvas.restore_to_count(save_count);
         draw_result?;

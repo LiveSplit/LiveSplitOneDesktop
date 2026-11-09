@@ -5,6 +5,7 @@
 
 use crate::{
     PopupCommandQueue,
+    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     icons::PLUS_ICON,
     popup_runtime::menu::{
         render::*,
@@ -15,7 +16,6 @@ use crate::{
         draw_button,
     },
 };
-use skia_safe::{AlphaType, ColorType, Contains, FontMgr, ImageInfo, surfaces};
 
 /// Independent reference painting of one icon, compiled from its definition
 /// for each call, to compare retained presentations against.
@@ -59,7 +59,6 @@ fn pixels(menu: &mut MenuPopup, fonts: &FontContext, appearance: theme::Appearan
         (WIDTH as i32, height as i32),
         ColorType::RGBA8888,
         AlphaType::Premul,
-        None,
     );
 
     let mut rgba = vec![0; WIDTH * height * PIXEL_BYTES];
@@ -119,8 +118,7 @@ fn toggle_halves_use_the_shared_inside_outline_without_crossing_the_seam() {
                         &ImageInfo::new(
                             (WIDTH as i32, HEIGHT as i32),
                             ColorType::RGBA8888,
-                            AlphaType::Premul,
-                            None
+                            AlphaType::Premul
                         ),
                         &mut pixels,
                         WIDTH * PIXEL_BYTES,

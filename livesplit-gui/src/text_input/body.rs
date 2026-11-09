@@ -16,6 +16,7 @@
 
 use crate::{
     FontContext,
+    graphics::{Canvas, Rect},
     platform::text_editor,
     text_input::{
         TextInput, TextInputLayout, TextInputProps, TextInputStyle,
@@ -24,7 +25,6 @@ use crate::{
         utf8_to_utf16, utf16_to_utf8,
     },
 };
-use skia_safe::{Canvas, Rect};
 use std::cell::{Cell, RefCell};
 
 #[derive(Default)]

@@ -9,11 +9,11 @@ pub use crate::style_model::{TooltipDelay, TooltipStyle};
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupCommandProducer,
+    graphics::{Point, Rect},
     platform::popup::PopupHandle,
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Point, Rect};
 use std::time::Duration;
 use winit::{cursor::CursorIcon, dpi::PhysicalPosition};
 
@@ -164,7 +164,7 @@ impl<Message> Widget<Message> for Tooltip<Message> {
 
     fn draw(
         &mut self,
-        canvas: &skia_safe::Canvas,
+        canvas: &crate::graphics::Canvas,
         fonts: &FontContext,
         caret_visible: bool,
     ) -> crate::GuiResult<()> {

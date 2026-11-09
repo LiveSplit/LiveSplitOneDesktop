@@ -6,6 +6,7 @@
 //! capabilities remain outside this module's coverage; no global style is changed.
 
 use crate::{
+    graphics::{Pixmap, Surface, surfaces},
     platform::popup::popup_native_backdrop,
     popup_runtime::{
         drawing::*,
@@ -13,7 +14,6 @@ use crate::{
     },
     theme::{Contrast, ContrastColors},
 };
-use skia_safe::{Pixmap, Surface, surfaces};
 use std::io;
 
 // All dimensions are logical pixels at the raster's unit scale. Padding keeps
@@ -49,7 +49,7 @@ fn pixels(surface: &mut Surface) -> io::Result<Pixmap<'_>> {
 
 fn assert_empty(pixels: &Pixmap<'_>) {
     // Check every logical pixel without assuming a native N32 channel order or
-    // that any allocator-owned row padding was cleared by Skia's canvas.
+    // that any allocator-owned row padding was cleared by the canvas.
     for y in 0..SURFACE_SIDE {
         for x in 0..SURFACE_SIDE {
             assert_eq!(pixels.get_color((x, y)), Color::TRANSPARENT, "({x}, {y})");

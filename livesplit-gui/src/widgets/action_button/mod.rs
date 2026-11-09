@@ -8,6 +8,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
     PopupSourceId,
+    graphics::{Canvas, Point, Rect},
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState, Event,
         IconDefinition, IconParseError, IconStyle, Measure, PopupMenuHandle, TooltipStyle, Update,
@@ -15,7 +16,6 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Point, Rect};
 use std::time::Instant;
 use winit::{cursor::CursorIcon, window::Window};
 

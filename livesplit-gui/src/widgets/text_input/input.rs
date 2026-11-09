@@ -6,6 +6,7 @@
 
 use crate::{
     ClickSettings, PopupValue,
+    graphics::{Point, Rect},
     platform::input,
     text_input::{EditCommand, KillBuffer, Movement},
     widgets::{
@@ -13,7 +14,6 @@ use crate::{
         text_input::{TextInput, TextInputChrome},
     },
 };
-use skia_safe::{Point, Rect};
 use std::{ops::ControlFlow, slice};
 use winit::{
     event::{ElementState, KeyEvent, MouseButton},

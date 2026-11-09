@@ -17,10 +17,9 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 #[track_caller]
 fn laid_out(source: &str) -> State {
-    use crate::skia_safe::{FontMgr, Rect};
-
     use crate::{
         FontContext,
+        graphics::{Rect, text::FontMgr},
         theme::Appearance,
         widgets::{MarkdownImageHandle, markdown::paragraph::ParagraphView},
     };
@@ -161,7 +160,7 @@ fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
 fn selection_autoscroll_runs_only_outside_the_viewport_until_the_document_end() {
     use crate::{
         ClickSettings,
-        skia_safe::{Point, Rect},
+        graphics::{Point, Rect},
         widgets::Event,
     };
 

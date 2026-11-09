@@ -4,8 +4,12 @@
 //! style replacement. Fixtures own CPU fonts/surfaces, publish no global preferences and
 //! create no native windows. Accessibility and native event policy are not covered here.
 
-use crate::{FrameRequest, theme::Appearance, widgets::segmented_control::*};
-use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
+use crate::{
+    FrameRequest,
+    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
+    theme::Appearance,
+    widgets::segmented_control::*,
+};
 use winit::{
     event::KeyEvent,
     keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
@@ -49,12 +53,7 @@ fn paint(widget: &mut SegmentedControl, fonts: &FontContext) -> Vec<u8> {
         .expect("the segmented control draws on CPU");
     let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new(
-            (WIDTH, HEIGHT),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
-        ),
+        &ImageInfo::new((WIDTH, HEIGHT), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0),

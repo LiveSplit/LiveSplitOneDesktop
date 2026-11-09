@@ -14,7 +14,7 @@ use crate::{
 };
 use livesplit_gui::{
     FontContext,
-    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
+    graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     theme::Appearance,
     widgets::{Event, RenderState, Update},
 };
@@ -110,12 +110,7 @@ pub fn paint(
         .expect("dialog widgets render with the supplied fonts and CPU surface");
     let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new(
-            (WIDTH, HEIGHT),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
-        ),
+        &ImageInfo::new((WIDTH, HEIGHT), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0),

@@ -10,6 +10,7 @@
 
 use crate::{
     FontContext, GuiResult,
+    graphics::Rect,
     widgets::{
         FlexProperties, Widget, WrapLayoutStyle,
         containers::{
@@ -17,7 +18,6 @@ use crate::{
         },
     },
 };
-use skia_safe::Rect;
 use taffy::prelude::{
     AlignItems, AvailableSpace, Display, FlexDirection, FlexWrap, Style, TaffyTree, auto, length,
     percent, zero,

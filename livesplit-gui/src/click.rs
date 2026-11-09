@@ -4,7 +4,7 @@
 //! Controls retain their own target/press history; this value owns no clock,
 //! native query or global state. Both positions must use the same coordinate space.
 
-use skia_safe::{Contains, Point, Rect};
+use crate::graphics::{Point, Rect};
 use std::time::Duration;
 
 /// Repeated-click limits in the caller's pointer coordinate space. The interval

@@ -6,6 +6,7 @@
 //! while typed publication cases retain FIFO and payload coverage.
 
 use crate::{
+    graphics::{Point, text::FontMgr},
     popup_runtime::commands::*,
     theme::{Appearance, LiveAppearance},
     widgets::{
@@ -13,7 +14,6 @@ use crate::{
         TooltipPopupRequest,
     },
 };
-use skia_safe::{FontMgr, Point};
 use winit::dpi::PhysicalPosition;
 
 #[test]

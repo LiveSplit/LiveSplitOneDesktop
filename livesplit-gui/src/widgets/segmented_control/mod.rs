@@ -8,12 +8,12 @@ pub use crate::style_model::{SegmentedControlColors, SegmentedControlStyle};
 use crate::{
     FontContext, GuiResult,
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
+    graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint},
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
-use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint};
 use std::{cell::RefCell, rc::Rc};
 use winit::{
     cursor::CursorIcon,
@@ -303,7 +303,7 @@ impl<Message> Widget<Message> for SegmentedControl {
         );
 
         let save_count = canvas.save();
-        canvas.clip_rrect(clip_rrect, None, true);
+        canvas.clip_rrect(clip_rrect, true);
 
         let selected = self.handle.selected();
 
@@ -423,7 +423,6 @@ fn draw_vertical_gradient_rounded(
 
     canvas.clip_rrect(
         segmented_control_rrect(rect, top_radius, bottom_radius),
-        None,
         true,
     );
 
@@ -484,7 +483,6 @@ fn draw_segmented_control_stroke(
             rect.width(),
             (rect.height() - stroke_width * 0.5).max(0.0),
         ),
-        None,
         true,
     );
 

@@ -7,7 +7,7 @@
 use crate::windows::{editor_common::TRASH_ICON, settings_table::*};
 use livesplit_gui::{
     PopupCommandQueue,
-    skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces},
+    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     theme::LiveAppearance,
     widgets::{ButtonStyle, Icon, IconFit, IconStyle},
 };
@@ -33,12 +33,7 @@ fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     draw(surface.canvas());
     let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new(
-            (WIDTH, HEIGHT),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
-        ),
+        &ImageInfo::new((WIDTH, HEIGHT), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0),

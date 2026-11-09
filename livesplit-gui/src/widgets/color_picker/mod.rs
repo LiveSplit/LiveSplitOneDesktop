@@ -11,6 +11,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::{draw_checkerboard, draw_round_rect_stroke},
+    graphics::{Canvas, Paint, Point, RRect, Rect, paint},
     platform::popup::{PopupHandle, popup_owner},
     popup_runtime::PopupSourceId,
     widgets::{Event, Measure, Update, Widget},
@@ -21,7 +22,6 @@ pub use crate::{
     style_model::{ColorPickerColors, ColorPickerStyle},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Paint, Point, RRect, Rect, paint};
 use std::{cell::RefCell, rc::Rc};
 use winit::{
     cursor::CursorIcon,
@@ -427,8 +427,7 @@ impl<Message> Widget<Message> for ColorPicker {
 
         canvas.clip_rrect(
             RRect::new_rect_xy(inner_rect, inner_radius, inner_radius),
-            None,
-            Some(true),
+            true,
         );
 
         if color.a < 1.0 {

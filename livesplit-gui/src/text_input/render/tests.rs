@@ -5,10 +5,10 @@
 //! participate in selection, hit-testing and IME assertions.
 
 use crate::{
+    graphics::{surfaces, text::FontMgr},
     text_input::{SelectionAppearance, render::*},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_TEXT_BOX},
 };
-use skia_safe::{FontMgr, surfaces};
 
 #[track_caller]
 fn selection_pixels(

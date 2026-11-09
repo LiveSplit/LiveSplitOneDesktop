@@ -28,7 +28,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityTreeState, FontContext, GuiResult,
     accesskit::{Action, ActionRequest, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate},
-    skia_safe::{AlphaType, Canvas, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
+    graphics::{AlphaType, Canvas, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr},
     theme::Appearance,
     widgets::{self, ButtonData, Column, Event, Measure, Update, Widget},
     winit::{
@@ -251,7 +251,6 @@ fn gap_has_scrollbar(
         (1, size.1.ceil() as i32),
         ColorType::RGBA8888,
         AlphaType::Premul,
-        None,
     );
 
     let mut pixels = vec![0; info.height() as usize * 4];

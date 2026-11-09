@@ -7,9 +7,9 @@
 use crate::{
     FontContext, FrameRequest, GuiResult, PopupValue, WindowDefinition,
     application::{Application, WindowKey},
+    graphics::Color,
     widgets::{ColorPickerHandle, Event, RenderState, Row, Update, Widget},
 };
-use skia_safe::Color;
 use winit::{
     dpi::{LogicalSize, PhysicalSize},
     event::Ime,
@@ -140,7 +140,7 @@ impl crate::WindowPresentation for TraceApp {
 
     fn render(
         &mut self,
-        canvas: &skia_safe::Canvas,
+        canvas: &crate::graphics::Canvas,
         _fonts: &FontContext,
         _width: f32,
         _height: f32,

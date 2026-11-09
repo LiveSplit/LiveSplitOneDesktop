@@ -5,11 +5,13 @@
 
 pub use crate::style_model::{Insets, PanelStyle};
 
-use crate::widgets::containers::{
-    geometry::rect_contains,
-    scrollbar::{ThumbAxis, ThumbSpan},
+use crate::{
+    graphics::{Canvas, Paint, Point, Rect},
+    widgets::containers::{
+        geometry::rect_contains,
+        scrollbar::{ThumbAxis, ThumbSpan},
+    },
 };
-use skia_safe::{Canvas, Paint, Point, Rect};
 
 #[derive(Clone, Copy)]
 struct ScrollbarLayout {

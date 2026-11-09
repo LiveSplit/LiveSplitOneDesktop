@@ -18,7 +18,7 @@ use livesplit_core::{Run, Segment, Timer};
 use livesplit_gui::{
     FontContext,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     widgets::Update,
 };
 

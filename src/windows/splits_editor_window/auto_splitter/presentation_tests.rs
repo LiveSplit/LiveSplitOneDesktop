@@ -19,7 +19,7 @@ use livesplit_core::{
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, PopupCommandQueue,
     accesskit::Role,
-    skia_safe::{FontMgr, Rect},
+    graphics::{Rect, text::FontMgr},
     theme::Appearance,
     widgets::{CollapsibleHandle, DropdownHandle, TextInputChrome, ToggleHandle, Widget},
 };

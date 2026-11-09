@@ -90,11 +90,13 @@ impl TextInputController {
 
 #[cfg(test)]
 mod tests {
-    use crate::text_input::{
-        EditCommand, TextInputField,
-        controller::fixtures::{controller_without_clipboard, layout},
+    use crate::{
+        graphics::Point,
+        text_input::{
+            EditCommand, TextInputField,
+            controller::fixtures::{controller_without_clipboard, layout},
+        },
     };
-    use skia_safe::Point;
     use std::slice;
     use winit::event::{ElementState, MouseButton};
 

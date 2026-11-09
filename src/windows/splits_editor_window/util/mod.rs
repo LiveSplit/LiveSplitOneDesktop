@@ -16,10 +16,7 @@ use livesplit_core::{
     },
     settings::{ImageCache, ImageId},
 };
-use livesplit_gui::{
-    skia_safe::{Data, Image as SkiaImage},
-    widgets::TextInputHandle,
-};
+use livesplit_gui::{graphics::Image as RasterImage, widgets::TextInputHandle};
 
 #[cfg(test)]
 mod drawing_tests;
@@ -114,14 +111,14 @@ pub fn set_metadata_input_stored_value(handle: &TextInputHandle<MetadataFieldChr
     });
 }
 
-pub fn decode_cached_icon(image_cache: &ImageCache, image_id: &ImageId) -> Option<SkiaImage> {
+pub fn decode_cached_icon(image_cache: &ImageCache, image_id: &ImageId) -> Option<RasterImage> {
     let image = image_cache.lookup(image_id)?;
 
     if image.is_empty() {
         return None;
     }
 
-    SkiaImage::from_encoded(Data::new_copy(image.data()))
+    RasterImage::from_encoded(image.data())
 }
 
 pub fn active_segment_index(state: &RunEditorState) -> usize {

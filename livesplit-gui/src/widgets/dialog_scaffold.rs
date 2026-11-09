@@ -6,13 +6,13 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    graphics::{Canvas, Rect},
     widgets::{
         Card, CardStyle, Column, Event, FlexProperties, Flexible, Measure, PanelStyle, ScrollPanel,
         Slot, SlotHandle, Update, Widget,
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Rect};
 use winit::{
     cursor::CursorIcon,
     event::ElementState,

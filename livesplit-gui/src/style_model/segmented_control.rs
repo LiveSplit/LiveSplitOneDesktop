@@ -4,7 +4,7 @@
 //! or interaction. Callers supply these values explicitly; this vocabulary must
 //! remain independent of theme policy and concrete widgets or text fields.
 
-use skia_safe::Color;
+use crate::graphics::Color;
 
 #[derive(Clone, Copy)]
 pub struct SegmentedControlColors {

@@ -11,6 +11,7 @@
 use crate::{
     PopupCommandQueue,
     color_model::ColorValue,
+    graphics::{Color, Point},
     popup_runtime::{
         PopupClose,
         color_picker::{
@@ -24,7 +25,6 @@ use crate::{
     theme::{Appearance, FONT_SIZE_BODY},
     widgets::{ColorPickerPopupRequest, PopupMenuInitialSelection},
 };
-use skia_safe::{Color, Point};
 use winit::{
     dpi::PhysicalPosition,
     event::{ElementState, Ime, KeyEvent},
@@ -254,8 +254,11 @@ fn escape_cancels_color_field_preedit_before_dismissing_the_picker() {
 #[cfg(target_os = "windows")]
 #[test]
 fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::GuiResult<()> {
-    use crate::{PopupCommandQueue, PopupResult, popup_runtime::color_picker::*};
-    use skia_safe::{FontMgr, surfaces};
+    use crate::{
+        PopupCommandQueue, PopupResult,
+        graphics::{surfaces, text::FontMgr},
+        popup_runtime::color_picker::*,
+    };
     use std::io;
 
     let queue = PopupCommandQueue::new();

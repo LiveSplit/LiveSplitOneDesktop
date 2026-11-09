@@ -5,12 +5,12 @@
 //! queues; paint fixtures need no live consumer. Native focus belongs to the runtime.
 
 use crate::{
+    graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     popup_runtime,
     theme::Appearance,
     widgets::{Spacer, Toggle, ToggleHandle, tooltip::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
-use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
 use std::{cell::Cell, ptr, rc::Rc, time::Instant};
 use winit::{
     event::{ElementState, KeyEvent},
@@ -97,12 +97,7 @@ fn paint(widget: &mut Tooltip<u8>, fonts: &FontContext) -> Vec<u8> {
         .expect("the tooltip child draws on CPU");
     let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new(
-            (WIDTH, HEIGHT),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
-        ),
+        &ImageInfo::new((WIDTH, HEIGHT), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0),

@@ -6,6 +6,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    graphics::{Canvas, Rect},
     widgets::{
         Event, Measure, Update, Widget,
         containers::{
@@ -15,7 +16,6 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Rect};
 use winit::cursor::CursorIcon;
 
 pub struct Column<Message> {

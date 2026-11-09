@@ -7,11 +7,11 @@
 use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
     ImeCursorArea,
+    graphics::{Canvas, Point, Rect},
     text_input::{EditCommand, KillBuffer, ScrollTarget},
     widgets::Measure,
 };
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Point, Rect};
 use std::time::Instant;
 use winit::{
     cursor::CursorIcon,

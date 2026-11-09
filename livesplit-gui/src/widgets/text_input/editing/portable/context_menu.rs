@@ -7,6 +7,7 @@
 
 use crate::{
     diagnostics,
+    graphics::Point,
     platform::popup::popup_window_handle,
     popup_runtime::{
         PopupWindow,
@@ -19,7 +20,6 @@ use crate::{
     },
     window_surface_screen_position,
 };
-use skia_safe::Point;
 use std::slice;
 use winit::{dpi::PhysicalPosition, window::Window};
 

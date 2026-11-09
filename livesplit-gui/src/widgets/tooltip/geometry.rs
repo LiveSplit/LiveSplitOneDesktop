@@ -6,9 +6,9 @@
 
 use crate::{
     FontContext,
+    graphics::{Point, Rect},
     widgets::{TooltipStyle, text::measure_text},
 };
-use skia_safe::{Point, Rect};
 use winit::dpi::PhysicalPosition;
 
 pub(crate) fn measure(fonts: &FontContext, text: &str, style: &TooltipStyle) -> (f32, f32) {

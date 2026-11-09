@@ -4,8 +4,8 @@
 //! screen coordinates and actions. Publish through the window's current scale
 //! exactly once, after layout, rather than changing individual widget geometry.
 
+use crate::graphics::Rect;
 use accesskit::{Affine, Node, NodeId, Rect as AccessKitRect, Role, TreeId, TreeInfo, TreeUpdate};
-use skia_safe::Rect;
 use std::collections::HashMap;
 
 pub const ROOT_NODE_ID: NodeId = NodeId(0);
@@ -151,9 +151,11 @@ pub fn is_accessible_rect(rect: Rect) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use crate::accessibility::{AccessibilityBuilder, ROOT_NODE_ID, rect_to_accesskit};
+    use crate::{
+        accessibility::{AccessibilityBuilder, ROOT_NODE_ID, rect_to_accesskit},
+        graphics::Rect,
+    };
     use accesskit::{Affine, Node, Role};
-    use skia_safe::Rect;
 
     #[test]
     fn native_publication_scales_geometry_without_changing_focus_or_action_paths() {

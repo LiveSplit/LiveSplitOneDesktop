@@ -6,10 +6,13 @@
 //! Accessibility-close cases publish only to their explicitly owned fixture queues.
 
 use crate::{
-    PopupResult, PopupSourceId, PopupValue, popup_runtime, theme::Appearance, widgets::dropdown::*,
+    PopupResult, PopupSourceId, PopupValue,
+    graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
+    popup_runtime,
+    theme::Appearance,
+    widgets::dropdown::*,
 };
 use accesskit::TreeId;
-use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces};
 use winit::{
     event::KeyEvent,
     keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
@@ -292,12 +295,7 @@ fn paint(widget: &mut Dropdown, fonts: &FontContext) -> Vec<u8> {
     Widget::<()>::draw(widget, surface.canvas(), fonts, false).expect("the dropdown draws on CPU");
     let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new(
-            (WIDTH, HEIGHT),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            None,
-        ),
+        &ImageInfo::new((WIDTH, HEIGHT), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0),

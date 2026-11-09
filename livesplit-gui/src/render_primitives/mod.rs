@@ -1,4 +1,4 @@
-//! Borrowed-buffer drawing, render dimensions and selected pixel conversion.
+//! Render dimensions and selected pixel conversion for borrowed buffers.
 //!
 //! Backends own buffers, native capabilities and presentation. Callers validate
 //! dimensions before allocation, lend exclusive pixels while drawing, and choose
@@ -8,5 +8,4 @@
 // the host-runnable regressions, without changing either native presenter path.
 #[cfg(any(not(target_os = "windows"), test))]
 pub(crate) mod pixels;
-pub(crate) mod raster;
 pub(crate) mod size;

@@ -8,11 +8,11 @@
 use super as software;
 use crate::{
     GuiResult,
+    graphics::Canvas,
     presentation::{ContextBackend, PresenterBackend, backend_replacement},
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
-use skia_safe::Canvas;
 use softbuffer::Context;
 use std::{cell::RefCell, rc::Rc};
 use winit::{

@@ -6,7 +6,7 @@
 use crate::windows::settings_window::*;
 use livesplit_gui::{
     PopupCommandQueue, WindowPresentation,
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},
     widgets::RenderState,
 };
@@ -16,7 +16,7 @@ use livesplit_gui::{
 #[ignore = "requires a Windows desktop"]
 fn settings_pointer_movement_only_redraws_visual_changes() {
     use livesplit_gui::{
-        skia_safe::{PictureRecorder, Point},
+        graphics::{Point, surfaces},
         winit::{
             application::ApplicationHandler,
             event::{MouseScrollDelta, TouchPhase, WindowEvent},
@@ -54,8 +54,8 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
             );
 
             let fonts = FontContext::new(FontMgr::new());
-            let mut recorder = PictureRecorder::new();
-            let canvas = recorder.begin_recording(Rect::from_xywh(0.0, 0.0, 520.0, 540.0), false);
+            let mut surface = surfaces::raster_n32_premul((520, 540)).unwrap();
+            let canvas = surface.canvas();
             settings
                 .render(
                     canvas,

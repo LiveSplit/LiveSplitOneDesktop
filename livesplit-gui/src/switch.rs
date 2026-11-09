@@ -12,8 +12,7 @@
 //! native views, and native callbacks must never borrow the widget tree; they
 //! only write to a slot and request a redraw.
 
-use crate::widgets::Event;
-use skia_safe::Rect;
+use crate::{graphics::Rect, widgets::Event};
 use std::{
     cell::{Cell, RefCell},
     fmt, ptr,

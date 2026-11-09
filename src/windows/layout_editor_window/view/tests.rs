@@ -8,7 +8,7 @@ use crate::{localization::LiveLanguage, windows::layout_editor_window::view::*};
 use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, PopupCommandQueue,
-    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces},
+    graphics::{AlphaType, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
     theme::LiveAppearance,
     widgets::{Icon, Widget},
 };
@@ -33,7 +33,7 @@ fn rasterize(icon: &mut impl Widget<LayoutEditorAction>, fonts: &FontContext) ->
         .expect("the icon draws on a CPU surface");
     let mut pixels = vec![0; ROW_BYTES * SIDE as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul, None),
+        &ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0),

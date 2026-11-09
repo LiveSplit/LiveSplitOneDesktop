@@ -7,13 +7,13 @@
 
 use crate::{
     FontContext, GuiResult,
+    graphics::{Point, Rect, text::FontMgr},
     theme::Appearance,
     widgets::{
         Event, Insets, Measure, Update, Widget,
         containers::{Row, ScrollPanel, ScrollViewport, TableViewport, TableViewportColors},
     },
 };
-use skia_safe::{FontMgr, Point, Rect};
 use std::{cell::Cell, rc::Rc};
 use winit::{
     dpi::PhysicalPosition,

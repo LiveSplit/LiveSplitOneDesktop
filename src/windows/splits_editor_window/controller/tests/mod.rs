@@ -29,7 +29,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupResult, PopupValue, RichClipboard, WindowPresentation,
-    skia_safe::{EncodedImageFormat, FontMgr, Rect, surfaces},
+    graphics::{Rect, surfaces, text::FontMgr},
     theme::{self, Appearance, AppearanceHandle},
     widgets::{Event, TextInputChrome, TextInputHandle, ToggleHandle, Update, Widget},
     winit::{
@@ -812,11 +812,8 @@ fn grouped_editor_renders_header_rows_and_controls() {
 
     // Optional artifact for visual QA; ordinary test runs stay in memory.
     if let Some(path) = env::var_os("LSO_TEST_RENDER_PATH") {
-        let png = surface
-            .image_snapshot()
-            .encode(None, EncodedImageFormat::PNG, None)
-            .unwrap();
-        fs::write(path, png.as_bytes()).unwrap();
+        let png = surface.image_snapshot().encode_png().unwrap();
+        fs::write(path, &png).unwrap();
     }
 }
 

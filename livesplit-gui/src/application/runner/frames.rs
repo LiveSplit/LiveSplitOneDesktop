@@ -126,7 +126,7 @@ impl<A: Application> Runner<A> {
         if crate::platform::text_editor::SUPPORTED
             && let Some(window) = self.windows.get_mut(&key)
         {
-            // Publish only after the corresponding Skia frame succeeded; native
+            // Publish only after the corresponding drawn frame succeeded; native
             // views never read the tree during a renderer callback.
             content_dispatch::present_native_text(&mut self.app, key, &window.native_text_frame);
             window.present_native_text();
@@ -135,7 +135,7 @@ impl<A: Application> Runner<A> {
         if crate::platform::switch::SUPPORTED
             && let Some(window) = self.windows.get_mut(&key)
         {
-            // Publish only after the corresponding Skia frame succeeded, so a
+            // Publish only after the corresponding drawn frame succeeded, so a
             // native switch and its retained label never disagree on layout.
             // The pass walks the tree once per painted frame; idle windows
             // paint no frames and so pay nothing.
@@ -318,7 +318,7 @@ impl<A: Application> Runner<A> {
 
         if crate::platform::text_editor::SUPPORTED {
             // Popup text fields follow the window path: publish only after
-            // their Skia frame succeeded, never from a renderer callback.
+            // their drawn frame succeeded, never from a renderer callback.
             popup
                 .popup
                 .present_native_text(&popup.window_state.native_text_frame);

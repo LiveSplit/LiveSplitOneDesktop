@@ -5,6 +5,7 @@
 
 use crate::{
     PopupValue,
+    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     popup_runtime::{PopupClose, text_input_context_menu::portable::*},
     text_input::{
         TextInputContextMenuAction as Action, TextInputContextMenuLabelsHandle,
@@ -12,7 +13,6 @@ use crate::{
     },
     widgets::PopupMenuInitialSelection,
 };
-use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 use std::io;
 use winit::dpi::PhysicalPosition;
 
@@ -114,12 +114,7 @@ fn pixels(
         theme::Appearance::Dark,
     )?;
 
-    let info = ImageInfo::new(
-        (MENU_WIDTH, height),
-        ColorType::RGBA8888,
-        AlphaType::Premul,
-        None,
-    );
+    let info = ImageInfo::new((MENU_WIDTH, height), ColorType::RGBA8888, AlphaType::Premul);
 
     let row_bytes = MENU_WIDTH as usize * 4;
     let mut pixels = vec![0; row_bytes * height as usize];

@@ -17,7 +17,7 @@ use livesplit_core::{
     event::{CommandSink, TimerQuery},
     hotkey::{Error, Hotkey, KeyCode, Modifiers, Permission, display::Binding},
 };
-use livesplit_gui::{Application, FontContext, PopupCommandQueue, skia_safe::FontMgr};
+use livesplit_gui::{Application, FontContext, PopupCommandQueue, graphics::text::FontMgr};
 use std::path::PathBuf;
 
 #[track_caller]

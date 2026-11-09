@@ -4,8 +4,12 @@
 //! private drag state supplies reorder scenes without native mouse events; tests
 //! publish no preferences and add no runtime or production testing API.
 
-use crate::{FrameRequest, theme::Appearance, widgets::selectable_list::*};
-use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
+use crate::{
+    FrameRequest,
+    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
+    theme::Appearance,
+    widgets::selectable_list::*,
+};
 use std::{cell::Cell, ptr};
 use winit::{
     event::KeyEvent,
@@ -130,12 +134,7 @@ fn paint(widget: &mut SelectableList<usize>, fonts: &FontContext) -> Vec<u8> {
         .expect("the list draws on CPU");
     let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new(
-            (WIDTH, HEIGHT),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
-        ),
+        &ImageInfo::new((WIDTH, HEIGHT), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0),

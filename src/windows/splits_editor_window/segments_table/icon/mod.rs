@@ -20,7 +20,7 @@ use crate::{
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
-    skia_safe::{Canvas, Image as SkiaImage, Point, Rect},
+    graphics::{Canvas, Image as RasterImage, Point, Rect},
     theme::{Appearance, FONT_SIZE_CONTROL},
     widgets::{
         Align, Event, HorizontalAlign, Image, ImageStyle, Measure, MenuTarget, PopupMenuHandle,
@@ -38,7 +38,7 @@ mod appearance_tests;
 
 pub fn segments_table_icon_cell(
     index: EditorRowTarget,
-    icon: Option<SkiaImage>,
+    icon: Option<RasterImage>,
     has_explicit_icon: bool,
     menu: SegmentIconMenuHandles,
     language: LanguageHandle,
@@ -69,7 +69,7 @@ struct SegmentIconCellWidget {
 impl SegmentIconCellWidget {
     fn new(
         index: EditorRowTarget,
-        icon: Option<SkiaImage>,
+        icon: Option<RasterImage>,
         has_explicit_icon: bool,
         menu: SegmentIconMenuHandles,
         language: LanguageHandle,

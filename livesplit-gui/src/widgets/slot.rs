@@ -5,10 +5,10 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    graphics::{Canvas, Rect},
     widgets::{Event, FlexProperties, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Rect};
 use std::{cell::RefCell, rc::Rc};
 use winit::cursor::CursorIcon;
 

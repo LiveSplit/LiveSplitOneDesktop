@@ -4,15 +4,17 @@
 //! Callers supply valid display-text boundaries and the paragraph shaped for that
 //! text; returned rectangles use paragraph-local or explicit logical coordinates.
 
-use crate::text_input::{
-    TextInputSingleLineAlign,
-    text::{next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16},
+use crate::{
+    graphics::{
+        Rect,
+        text::{Paragraph, RectHeightStyle, RectWidthStyle},
+    },
+    text_input::{
+        TextInputSingleLineAlign,
+        text::{next_grapheme_boundary, previous_grapheme_boundary, utf8_range_to_utf16},
+    },
 };
-use skia_safe::{
-    Rect,
-    textlayout::{Paragraph, RectHeightStyle, RectWidthStyle},
-};
-use std::{ops::Range, slice};
+use std::ops::Range;
 
 // Logical pixels between an internal label and the editable row. Measurement and
 // preparation share this gap so the reported height agrees with actual placement.
@@ -33,33 +35,11 @@ pub(crate) fn secret_text_origin_y(paragraph: &mut Paragraph, text_bounds: Rect)
     // shaping may choose a fallback font with different metrics. Every mask
     // character is identical, so measuring the first painted glyph suffices
     // and avoids per-character outline extraction on the rendering path.
-    let mut circle_center = None;
-    paragraph.visit(|line, run| {
-        if line != 0 || circle_center.is_some() {
-            return;
-        }
-
-        let Some(run) = run else {
-            return;
-        };
-
-        let Some(position) = run.positions().first() else {
-            return;
-        };
-
-        let Some(glyph) = run.glyphs().first() else {
-            return;
-        };
-
-        let mut bounds = Rect::default();
-        run.font()
-            .get_bounds(slice::from_ref(glyph), slice::from_mut(&mut bounds), None);
-
-        if !bounds.is_empty() {
-            circle_center = Some(run.origin().y + position.y + bounds.center_y());
-        }
-    });
-    circle_center.map_or(text_bounds.top, |center| text_bounds.center_y() - center)
+    paragraph
+        .first_glyph_ink_bounds()
+        .map_or(text_bounds.top, |ink| {
+            text_bounds.center_y() - ink.center_y()
+        })
 }
 
 pub(crate) fn caret_rect_for_display(

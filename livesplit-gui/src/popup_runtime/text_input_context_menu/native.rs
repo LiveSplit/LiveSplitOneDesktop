@@ -2,6 +2,7 @@
 
 use crate::{
     ClickSettings, FontContext, GuiResult,
+    graphics::{Canvas, Color, Point},
     platform::popup::PopupHandle,
     popup_runtime::{
         PopupUpdate,
@@ -9,7 +10,6 @@ use crate::{
     },
     theme::Appearance,
 };
-use skia_safe::{Canvas, Color, Point};
 use winit::{
     cursor::CursorIcon,
     dpi::{LogicalSize, PhysicalPosition},

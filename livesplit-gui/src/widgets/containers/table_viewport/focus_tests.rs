@@ -3,11 +3,11 @@
 //! policy; real editor action/IME behavior is covered by the text-input tests.
 
 use crate::{
+    graphics::text::FontMgr,
     theme::Appearance,
     widgets::{Button, ButtonData, containers::table_viewport::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
-use skia_safe::FontMgr;
 use std::time::{Duration, Instant};
 use winit::{
     dpi::PhysicalPosition,

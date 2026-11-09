@@ -6,12 +6,12 @@
 
 use crate::{
     FontContext, GuiResult,
+    graphics::{Canvas, Rect},
     widgets::{
         ButtonVisualState, Event, Icon, IconDefinition, IconParseError, IconStyle, Measure, Update,
         Widget,
     },
 };
-use skia_safe::{Canvas, Rect};
 
 pub(crate) enum Content<T> {
     Custom(Box<dyn Widget<T>>),

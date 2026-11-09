@@ -3,12 +3,12 @@
 //! published here. No geometry query allocates or mutates a selection.
 
 use crate::{
+    graphics::{Point, Rect},
     markdown::selection::Position,
     text_input::{caret_rect_for_display, utf8_to_utf16, utf16_to_utf8},
     widgets::markdown::{selection::State, shape::Shape},
 };
 use accesskit::NodeId;
-use skia_safe::{Point, Rect};
 use std::{cell::Cell, rc::Rc};
 
 #[derive(Default)]

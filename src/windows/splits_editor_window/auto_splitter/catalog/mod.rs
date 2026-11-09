@@ -758,7 +758,7 @@ mod tests {
 
     use livesplit_gui::{
         FontContext, NativeSwitch, PopupCommandQueue,
-        skia_safe::{EncodedImageFormat, FontMgr, surfaces},
+        graphics::{surfaces, text::FontMgr},
         theme::{Appearance, AppearanceHandle, LiveAppearance},
         widgets::{Event, Widget},
     };
@@ -923,11 +923,8 @@ mod tests {
                     .root
                     .draw(surface.canvas(), &fonts, false)
                     .unwrap();
-                let png = surface
-                    .image_snapshot()
-                    .encode(None, EncodedImageFormat::PNG, None)
-                    .unwrap();
-                fs::write(PathBuf::from(path).with_extension(suffix), png.as_bytes()).unwrap();
+                let png = surface.image_snapshot().encode_png().unwrap();
+                fs::write(PathBuf::from(path).with_extension(suffix), &png).unwrap();
             }
         };
 

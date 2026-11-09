@@ -13,7 +13,7 @@ use livesplit_core::{Lang, Layout, LayoutEditor, Run, Segment, Timer};
 use livesplit_gui::{
     PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},
     widgets::Widget,
     winit::dpi::LogicalSize,

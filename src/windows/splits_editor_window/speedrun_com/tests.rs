@@ -6,7 +6,7 @@ use livesplit_core::{Run, Segment};
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, PopupCommandQueue,
     accesskit::Role,
-    skia_safe::{FontMgr, Rect},
+    graphics::{Rect, text::FontMgr},
     widgets::Widget,
 };
 

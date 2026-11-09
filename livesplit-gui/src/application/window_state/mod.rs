@@ -11,6 +11,7 @@ use crate::{
         GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
+    graphics::{Canvas, Color, Point},
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
         input::{KeyInterpretation, PointerButtons},
@@ -22,7 +23,6 @@ use crate::{
     text_input::native::Frame as NativeTextFrame,
     wake::WakeHandle,
 };
-use skia_safe::{Canvas, Color, Point};
 use std::{cell::Cell, rc::Rc, time::Instant};
 use winit::{
     cursor::{Cursor, CursorIcon},
@@ -209,7 +209,7 @@ impl WindowState {
         projections.clear();
 
         match result {
-            // A newly mounted switch replaces the toggle's Skia track, which
+            // A newly mounted switch replaces the toggle's painted track, which
             // the toggle only stops painting on its next frame.
             Ok(true) => self.request_redraw(),
             Ok(false) => {}

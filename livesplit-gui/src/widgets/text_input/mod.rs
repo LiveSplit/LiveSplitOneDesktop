@@ -11,6 +11,7 @@
 
 use crate::{
     PopupCommandProducer,
+    graphics::{Point, Rect},
     popup_runtime::PopupSourceId,
     text_input::{
         KillBuffer, TextInputController, TextInputField, TextInputLayout, body::NativeBody,
@@ -18,7 +19,6 @@ use crate::{
     widgets::{PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget},
 };
 use secret_visibility::SecretVisibilityToggle;
-use skia_safe::{Point, Rect};
 use std::{
     cell::RefCell,
     rc::{Rc, Weak},

@@ -6,6 +6,7 @@
 
 use crate::{
     FontContext,
+    graphics::text::FontMgr,
     popup_runtime::{
         PopupCommandProducer,
         commands::{PopupCommand, PopupCommandQueue, PopupOpen},
@@ -18,7 +19,6 @@ use crate::{
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets,
 };
-use skia_safe::FontMgr;
 use std::time::Duration;
 use winit::{keyboard::NamedKey, window::WindowId};
 

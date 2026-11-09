@@ -33,10 +33,11 @@ mod portable;
 use portable::Engine;
 
 use crate::{
-    ImeCursorArea, platform,
+    ImeCursorArea,
+    graphics::Point,
+    platform,
     text_input::{EditCommand, TextInputField, TextInputLayout, editing},
 };
-use skia_safe::Point;
 use winit::{event::KeyEvent, keyboard::ModifiersState};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -302,12 +303,12 @@ pub(crate) mod fixtures {
     use super::{Engine, TextInputController};
     use crate::{
         FontContext,
+        graphics::{Rect, text::FontMgr},
         text_input::{
             SelectionAppearance, TextInput, TextInputLayout, TextInputProps, render::prepare,
         },
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
     };
-    use skia_safe::{FontMgr, Rect};
 
     /// A hermetic controller: no clipboard constructor or native service.
     pub(crate) fn controller_without_clipboard() -> TextInputController {

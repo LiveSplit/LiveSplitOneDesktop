@@ -12,6 +12,7 @@
 use crate::{
     EditingContext, FontContext, ImeCursorArea,
     color_model::ColorValue,
+    graphics::{Canvas, Color, Point, Size},
     popup_runtime::color_picker::{
         geometry::ColorPickerGeometry,
         input_model::{ColorInputFields, ColorPickerMode},
@@ -25,7 +26,6 @@ use crate::{
     theme::{Appearance, FONT_FAMILIES, FONT_SIZE_BODY, FONT_SIZE_HIDDEN},
     widgets::ColorPickerStyle,
 };
-use skia_safe::{Canvas, Color, Point, Size};
 use winit::keyboard::ModifiersState;
 
 mod editing;

@@ -11,6 +11,7 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    graphics::{Canvas, Paint, Point, Rect},
     text_input::EditCommand,
     widgets::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
@@ -23,7 +24,6 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, NodeId};
-use skia_safe::{Canvas, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},
@@ -690,7 +690,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                 )
             };
 
-            canvas.clip_rect(clip_rect, None, false);
+            canvas.clip_rect(clip_rect, false);
             let result = self.child.draw(canvas, fonts, caret_visible);
             canvas.restore_to_count(save_count);
             result?;

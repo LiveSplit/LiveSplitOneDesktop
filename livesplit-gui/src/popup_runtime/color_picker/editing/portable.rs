@@ -2,6 +2,7 @@
 
 use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue, diagnostics,
+    graphics::Point,
     popup_runtime::{
         PopupCommandProducer, PopupUpdate, PopupWindow,
         color_picker::ColorPickerPopup,
@@ -10,7 +11,6 @@ use crate::{
     text_input::{TextInputContextMenuAction, TextInputContextMenuState},
     widgets::PopupMenuInitialSelection,
 };
-use skia_safe::Point;
 use winit::{
     dpi::PhysicalPosition,
     event::{ElementState, KeyEvent, MouseButton},

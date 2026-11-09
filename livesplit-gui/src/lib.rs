@@ -20,6 +20,7 @@ mod frame;
 pub use frame::FrameRequest;
 #[doc(hidden)]
 pub use scroll::Frame as ScrollFrame;
+pub mod graphics;
 mod icon_model;
 pub mod icons;
 mod list_navigation;
@@ -39,7 +40,6 @@ pub use switch::{NativeSwitch, NativeSwitches};
 pub use text_input::native::NativeTextBodies;
 pub mod text_input;
 pub use text_input::editing::Context as EditingContext;
-mod text_layout;
 pub mod theme;
 mod wake;
 pub use wake::WakeHandle;
@@ -52,9 +52,8 @@ pub use application::{
     QuitResponse, WindowContent, WindowDefinition, WindowKey, WindowPresentation, defer_quit,
     dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event, run_application,
 };
+pub use graphics::text::FontContext;
 pub use popup_runtime::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed, PopupSourceId};
-pub use skia_safe;
-pub use text_layout::FontContext;
 pub use winit;
 
 pub use platform::input::{

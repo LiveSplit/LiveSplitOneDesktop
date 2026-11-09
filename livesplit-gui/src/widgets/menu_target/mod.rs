@@ -11,11 +11,11 @@ use crate::{
     AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
+    graphics::{Canvas, Point, Rect},
     platform::input::{self, popup},
     widgets::{self, ButtonStyle, Event, PopupMenuHandle, containers::geometry},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Point, Rect};
 use std::time::Instant;
 use winit::{
     event::{ElementState, MouseButton},
@@ -42,7 +42,7 @@ pub struct MenuTarget {
 /// caching a handle beyond event dispatch; the menu runner retains actual owners.
 pub struct MenuInvocation<'a> {
     window: &'a dyn Window,
-    position: skia_safe::Point,
+    position: crate::graphics::Point,
     keyboard: bool,
 }
 

@@ -9,6 +9,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_rect_stroke,
+    graphics::{Canvas, Paint, Rect, paint},
     style_model::TableStyle,
     widgets::{
         Event, Measure, Update, Widget,
@@ -20,7 +21,6 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Paint, Rect, paint};
 use winit::cursor::CursorIcon;
 
 pub struct Table<Message> {

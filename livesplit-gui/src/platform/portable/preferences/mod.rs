@@ -70,7 +70,7 @@ pub(crate) struct WindowObserver;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use skia_safe::Point;
+    use crate::graphics::Point;
 
     #[test]
     fn portable_click_limits_keep_their_existing_logical_radius_and_interval() {

@@ -2,11 +2,11 @@
 //! Uses platform-translated editing intentions; mutation commands are inert.
 
 use crate::{
+    graphics::Point,
     markdown::selection::Position,
     text_input::{EditCommand, Movement},
     widgets::{Column, ScrollRequest, Update, Widget, markdown::selection::State},
 };
-use skia_safe::Point;
 
 impl State {
     /// Leave link activation and focus traversal to the content tree. Only

@@ -4,7 +4,7 @@
 //! over underlying content so hover routing agrees with the drawn scrollbars.
 
 use crate::{
-    skia_safe::{Point, Rect},
+    graphics::{Point, Rect},
     widgets::containers::{
         geometry::rect_contains as rect_contains_with_slop,
         scrollbar::{ThumbAxis, ThumbSpan},

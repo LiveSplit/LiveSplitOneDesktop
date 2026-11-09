@@ -19,8 +19,8 @@ use crate::{
 };
 use livesplit_gui::{
     WindowKey,
+    graphics::Color,
     icons::{CIRCLE_QUESTION_MARK_ICON, CIRCLE_X_ICON},
-    skia_safe::Color,
     theme::Appearance,
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Icon,
@@ -305,7 +305,7 @@ mod tests {
     use livesplit_gui::{
         FontContext,
         accesskit::{Action, ActionRequest, Role, TreeId},
-        skia_safe::FontMgr,
+        graphics::text::FontMgr,
         widgets::Event,
     };
 

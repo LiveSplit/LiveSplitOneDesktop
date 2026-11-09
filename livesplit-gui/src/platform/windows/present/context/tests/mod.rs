@@ -21,7 +21,7 @@ mod native_teardown;
 #[test]
 #[ignore = "requires a Windows desktop and a D3D12 hardware adapter"]
 fn windows_presentation_lifecycle() {
-    use skia_safe::{AlphaType, Color, ColorType, ImageInfo, Paint, Rect};
+    use crate::graphics::{AlphaType, Color, ColorType, ImageInfo, Paint, Rect};
 
     use winit::{
         application::ApplicationHandler,
@@ -39,7 +39,7 @@ fn windows_presentation_lifecycle() {
         canvas.draw_rect(Rect::from_xywh(0.0, 0.0, 8.0, 8.0), &paint);
         paint.set_color(Color::from_argb(128, 0, 0, 255));
         canvas.draw_rect(Rect::from_xywh(8.0, 0.0, 8.0, 8.0), &paint);
-        let info = ImageInfo::new((17, 1), ColorType::RGBA8888, AlphaType::Premul, None);
+        let info = ImageInfo::new((17, 1), ColorType::RGBA8888, AlphaType::Premul);
         let mut pixels = [0; 17 * 4];
         // Readback is a test oracle only. Production presentation never asks
         // the GPU for pixels, and software presentation never copies a surface.

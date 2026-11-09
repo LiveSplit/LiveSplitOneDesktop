@@ -16,10 +16,10 @@ use crate::{
     widgets::{Event, RenderState, text_input::*},
 };
 // The kill buffer holds text only for the portable engine's kills.
+use crate::graphics::{surfaces, text::FontMgr};
 #[cfg(not(native_text))]
 use crate::text_input::KillBuffer;
 use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
-use skia_safe::{FontMgr, surfaces};
 use std::ptr;
 use winit::{cursor::CursorIcon, keyboard::NamedKey};
 

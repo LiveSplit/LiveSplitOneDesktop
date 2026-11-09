@@ -11,11 +11,11 @@ pub(crate) use contrast::read as contrast;
 
 use crate::{
     BackgroundExecutor, ClickSettings, diagnostics,
+    graphics::Rect,
     platform::preferences::CaretBlink,
     theme::{CaretWidth, Contrast, Motion},
 };
 pub(crate) use observer::{Changes, WindowObserver};
-use skia_safe::Rect;
 use std::{io, time::Duration};
 use windows_sys::Win32::{
     System::Threading::INFINITE,
@@ -239,7 +239,7 @@ fn decode_caret_blink(interval: u32) -> Option<CaretBlink> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use skia_safe::Point;
+    use crate::graphics::Point;
     use std::time::{Duration, Instant};
 
     #[test]

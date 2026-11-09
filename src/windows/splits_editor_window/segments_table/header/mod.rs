@@ -18,7 +18,7 @@ use crate::{
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
-    skia_safe::{Canvas, Paint, Point, Rect},
+    graphics::{Canvas, Paint, Point, Rect},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_BODY},
     widgets::{
         Align, Event, Flexible, HorizontalAlign, Insets, Measure, MenuTarget, Padding,
@@ -573,7 +573,7 @@ mod tests {
 
     use livesplit_gui::{
         AccessibilityBuilder, FontContext, PopupCommandQueue, PopupSourceId,
-        skia_safe::{FontMgr, Rect},
+        graphics::{Rect, text::FontMgr},
         theme::{Appearance, LiveAppearance},
         widgets::{PopupMenuHandle, Widget},
     };

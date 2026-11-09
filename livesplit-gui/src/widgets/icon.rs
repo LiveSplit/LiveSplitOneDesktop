@@ -1,20 +1,19 @@
 //! Compiled vector icons, parsing and widget layout/painting/accessibility.
 //!
 //! Static geometry descriptions live in the lower icon model; this module owns
-//! compiled Skia paths and widget state. Callers propagate IconParseError and
+//! compiled vector paths and widget state. Callers propagate IconParseError and
 //! route widget operations through the usual UI-thread layout/event/draw flow.
 
 use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    graphics::{
+        Canvas, Color, Paint, Path, PathBuilder, Point, RRect, Rect,
+        paint::{Cap, Join, Style},
+    },
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{Node, NodeId, Role};
-use skia_safe::{
-    Canvas, Color, Matrix, OpBuilder, Paint, Path, PathBuilder, PathOp, Point, RRect, Rect,
-    paint::{Cap, Join, Style},
-    path_utils,
-};
 use std::{error::Error, fmt};
 use svgtypes::{PointsParser, SimplePathSegment, SimplifyingPathParser};
 
@@ -211,7 +210,7 @@ impl Icon {
     /// with the color's alpha would achieve the same, but it clips to its
     /// bounds and allocates a fresh raster buffer on every frame.
     ///
-    /// Returns None when Skia cannot resolve the union; the caller then paints
+    /// Returns None when the backend cannot resolve the union; the caller then paints
     /// the elements one by one, with visible overlaps but complete artwork.
     fn translucent_outline(&mut self, stroke_width: f32, device_scale: f32) -> Option<&Path> {
         let key = OutlineKey {
@@ -375,12 +374,7 @@ impl<Message> Widget<Message> for Icon {
         // already carry the display scale (Retina, scaled Windows and Linux
         // displays) on top of the icon's own scale. A perspective matrix has
         // no single scale, so it falls back to the icon's.
-        let device_scale = canvas.local_to_device_as_3x3().max_scale();
-        let device_scale = if device_scale > 0.0 {
-            device_scale
-        } else {
-            scale
-        };
+        let device_scale = canvas.device_scale().unwrap_or(scale);
         if color.a() < u8::MAX
             && let Some(outline) = self.translucent_outline(stroke_width, device_scale)
         {
@@ -426,31 +420,18 @@ fn union_outline(
     device_scale: f32,
 ) -> Option<Path> {
     let stroke_paint = icon_stroke_paint(Color::BLACK, stroke_width);
-    let precision = Matrix::scale((device_scale, device_scale));
-    let mut union = OpBuilder::default();
+    let mut filled = Vec::with_capacity(elements.len());
     for element in elements {
         match element.style {
+            // A hairline (zero width) has no fillable outline.
             IconPaintStyle::Stroke => {
-                let mut outline = PathBuilder::new();
-                // A hairline (zero width) has no fillable outline.
-                if !path_utils::fill_path_with_paint(
-                    &element.path,
-                    &stroke_paint,
-                    &mut outline,
-                    None,
-                    precision,
-                ) {
-                    return None;
-                }
-                union.add(&outline.detach(), PathOp::Union);
+                filled.push(element.path.stroke_outline(&stroke_paint, device_scale)?);
             }
-            IconPaintStyle::Fill => {
-                union.add(&element.path, PathOp::Union);
-            }
+            IconPaintStyle::Fill => filled.push(element.path.clone()),
         }
     }
 
-    union.resolve()
+    Path::union(&filled)
 }
 
 fn compile_icon_element(element: &IconElement) -> Result<CompiledIconElement, IconParseError> {
@@ -483,7 +464,7 @@ fn compile_icon_element(element: &IconElement) -> Result<CompiledIconElement, Ic
             style: *style,
         }),
         IconElement::Circle { cx, cy, r, style } => Ok(CompiledIconElement {
-            path: Path::circle((*cx, *cy), *r, None),
+            path: Path::circle((*cx, *cy), *r),
             style: *style,
         }),
         IconElement::Rect {
@@ -585,12 +566,9 @@ fn compile_rect(
     if rx > 0.0 || ry > 0.0 {
         let x_radius = if rx > 0.0 { rx } else { ry };
         let y_radius = if ry > 0.0 { ry } else { rx };
-        Ok(Path::rrect(
-            RRect::new_rect_xy(rect, x_radius, y_radius),
-            None,
-        ))
+        Ok(Path::rrect(RRect::new_rect_xy(rect, x_radius, y_radius)))
     } else {
-        Ok(Path::rect(rect, None))
+        Ok(Path::rect(rect))
     }
 }
 
@@ -602,10 +580,10 @@ mod tests {
 
     use crate::{
         FontContext,
+        graphics::{Color, Point, Rect, surfaces, text::FontMgr},
         icons::{EXTERNAL_LINK_ICON, PLUS_ICON},
         widgets::{Icon, IconDefinition, IconElement, IconFit, IconStyle, Widget},
     };
-    use skia_safe::{Color, FontMgr, Point, Rect, surfaces};
 
     const TALL: IconDefinition = IconDefinition::new(&[IconElement::path("M3 2H21V22H3Z")]);
     const HORIZONTAL: IconDefinition = IconDefinition::new(&[IconElement::path("M3 12H21")]);

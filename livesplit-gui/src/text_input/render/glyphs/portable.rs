@@ -1,18 +1,20 @@
 //! The portable engine's text: glyphs, selection, composition and caret.
 
-use crate::text_input::{
-    SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
-    geometry::{align_secret_editing_rect, offset_rect},
-    paragraph::make_text_style,
-    render::{
-        glyphs::Composition,
-        prepare::{PreparedTextInput, TextPaint},
+use crate::{
+    graphics::{
+        Canvas, Color, Paint, Rect,
+        text::{ParagraphBuilder, RectHeightStyle, RectWidthStyle, TextStyle},
     },
-    text::utf8_range_to_utf16,
-};
-use skia_safe::{
-    Canvas, Color, Paint, Rect,
-    textlayout::{ParagraphBuilder, RectHeightStyle, RectWidthStyle, TextStyle},
+    text_input::{
+        SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
+        geometry::{align_secret_editing_rect, offset_rect},
+        paragraph::make_text_style,
+        render::{
+            glyphs::Composition,
+            prepare::{PreparedTextInput, TextPaint},
+        },
+        text::utf8_range_to_utf16,
+    },
 };
 use std::ops::Range;
 

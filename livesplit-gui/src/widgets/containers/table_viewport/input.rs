@@ -5,12 +5,12 @@
 //! dispatch; synthetic pointer refreshes update hit regions without dragging.
 
 use crate::{
+    graphics::Point,
     platform::input::wheel,
     text_input::{EditCommand, Movement},
     widgets::{Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport},
     winit::event::{ElementState, MouseScrollDelta, TouchPhase},
 };
-use skia_safe::Point;
 
 /// A table keeps the same child route as well as the same scroll owner. Moving
 /// across the fixed header during a gesture must not redirect its tail to rows.

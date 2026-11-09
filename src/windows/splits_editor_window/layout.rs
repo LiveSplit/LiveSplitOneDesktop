@@ -30,7 +30,7 @@ use crate::{
 use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
-    skia_safe::{Canvas, Rect},
+    graphics::{Canvas, Rect},
     theme::Appearance,
     widgets::{
         ActionButton, Align, Button, ButtonEnabledHandle, Card, Column, Event, FlexProperties,
@@ -523,7 +523,7 @@ mod tests {
     use livesplit_gui::{
         AccessibilityBuilder, FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
         accesskit::{Action, ActionRequest, HasPopup, Role, TreeId},
-        skia_safe::{FontMgr, Rect},
+        graphics::{Rect, text::FontMgr},
         theme::Appearance,
         widgets::{ButtonData, Event, PopupMenuEntry, PopupMenuHandle, Widget},
     };

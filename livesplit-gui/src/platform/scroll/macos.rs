@@ -12,6 +12,7 @@
 
 use crate::{
     GuiResult,
+    graphics::{Point, Rect},
     platform::{
         macos::view::{flipped_document, frame_in},
         scroll::routing::{Phase, Route, Router, Sample},
@@ -28,7 +29,6 @@ use objc2_app_kit::{
     NSScrollElasticity, NSScrollView, NSView, NSViewBoundsDidChangeNotification,
 };
 use objc2_foundation::{NSNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSSize};
-use skia_safe::{Contains, Point, Rect};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     io,

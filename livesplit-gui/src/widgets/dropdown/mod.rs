@@ -10,6 +10,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::draw_control_outline,
+    graphics::{Canvas, Paint, Point, Rect, paint},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::{
         input::popup,
@@ -23,7 +24,6 @@ use crate::{
     window_surface_screen_position,
 };
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Paint, Point, Rect, paint};
 use std::{cell::RefCell, rc::Rc, time::Instant};
 use winit::{
     cursor::CursorIcon,
@@ -608,7 +608,7 @@ impl<Message> Widget<Message> for Dropdown {
         };
 
         let save_count = canvas.save();
-        canvas.clip_rect(layout.text_rect, None, true);
+        canvas.clip_rect(layout.text_rect, true);
 
         let paragraph = build_paragraph(
             fonts,

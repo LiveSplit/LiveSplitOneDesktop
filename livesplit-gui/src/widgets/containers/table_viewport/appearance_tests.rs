@@ -5,7 +5,7 @@
 //! participate. Drawing must not change focus, offsets, pending work or drag state.
 
 use crate::{
-    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
+    graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Insets, SCROLL_LINE_DISTANCE, containers::table_viewport::*},
     winit::{
@@ -426,8 +426,7 @@ fn draw(widget: &mut impl Widget<()>, fonts: &FontContext) -> Vec<u8> {
         &ImageInfo::new(
             (RASTER_WIDTH, RASTER_HEIGHT),
             ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
+            AlphaType::Premul
         ),
         &mut pixels,
         ROW_BYTES,

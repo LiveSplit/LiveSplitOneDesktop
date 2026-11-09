@@ -80,7 +80,7 @@ fn decode_visual(reduce_motion: bool, increase_contrast: bool) -> (Motion, Contr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use skia_safe::Point;
+    use crate::graphics::Point;
 
     #[test]
     fn native_seconds_preserve_fractional_click_timing_and_logical_distance() {

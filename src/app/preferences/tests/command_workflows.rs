@@ -20,7 +20,7 @@ use livesplit_core::{Run, Segment, event};
 use livesplit_gui::{
     FontContext,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     widgets::Update,
 };
 use std::{

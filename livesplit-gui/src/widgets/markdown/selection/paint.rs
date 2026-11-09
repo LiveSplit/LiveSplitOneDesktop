@@ -1,19 +1,19 @@
 //! Cached selection rectangles over existing shaped paragraphs.
-//! Only a changed selection or shape asks Skia for boxes. Steady painting reads
+//! Only a changed selection or shape asks the paragraph for boxes. Steady painting reads
 //! retained rectangles and never re-parses, re-shapes or clones document content.
 //! Focus and collapsed selection positions are navigation/accessibility anchors,
 //! not editable fields: ordinary selectable content never paints an insertion caret.
 
 use crate::{
+    graphics::{
+        Canvas, Paint as SkPaint, Point, Rect,
+        text::{RectHeightStyle, RectWidthStyle},
+    },
     text_input::utf8_to_utf16,
     widgets::{
         MarkdownStyle,
         markdown::{selection::BlockSelection, shape::Shape},
     },
-};
-use skia_safe::{
-    Canvas, Paint as SkPaint, Point, Rect,
-    textlayout::{RectHeightStyle, RectWidthStyle},
 };
 use std::{ops::Range, rc::Rc};
 

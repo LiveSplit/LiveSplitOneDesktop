@@ -1,5 +1,7 @@
-use crate::widgets::Measure;
-use skia_safe::{Point, Rect};
+use crate::{
+    graphics::{Point, Rect},
+    widgets::Measure,
+};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StackItem {

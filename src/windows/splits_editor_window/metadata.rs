@@ -26,7 +26,7 @@ use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     PopupValue,
     accesskit::{ActionRequest, NodeId},
-    skia_safe::{Canvas, Image as SkiaImage, Point, Rect},
+    graphics::{Canvas, Image as RasterImage, Point, Rect},
     text_input::{TextInput as TextInputModel, TextInputStyle, TextInputSuggestion},
     theme::Appearance,
     widgets::{
@@ -108,7 +108,7 @@ pub struct MetadataInputHandles {
 }
 
 pub fn build_splits_editor_metadata_section(
-    game_icon: Option<SkiaImage>,
+    game_icon: Option<RasterImage>,
     game_icon_menu: PopupMenuHandle,
     game_icon_menu_source: PopupSourceId,
     inputs: MetadataInputHandles,
@@ -171,7 +171,7 @@ fn metadata_input_row(
 }
 
 fn game_icon_card(
-    game_icon: Option<SkiaImage>,
+    game_icon: Option<RasterImage>,
     popup_menu: PopupMenuHandle,
     popup_source_id: PopupSourceId,
     lang: Lang,

@@ -4,13 +4,13 @@
 
 use crate::{
     ClickSettings,
+    graphics::Point,
     markdown::selection::{Position, Selection},
     widgets::{
         Column, Event, ScrollRequest, Update, Widget,
         markdown::selection::{Drag, Granularity, Press, State},
     },
 };
-use skia_safe::Point;
 use std::time::Instant;
 
 // Logical pixels: tolerate press jitter without sacrificing ordinary link clicks.

@@ -12,7 +12,7 @@ use livesplit_gui::{
     FrameRequest, GuiResult, NativeTextBodies, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
     dialog_key_action,
-    skia_safe::{Canvas, Rect},
+    graphics::{Canvas, Rect},
     text_input::EditCommand,
     widgets::{DialogScaffold, Event, RenderState, Update, Widget},
     winit::{

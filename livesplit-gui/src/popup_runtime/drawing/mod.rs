@@ -13,17 +13,17 @@
 
 use crate::{
     FontContext, drawing,
+    graphics::{
+        AutoCanvasRestore, Canvas, Color, Paint, RRect, Rect,
+        canvas::AutoRestoredCanvas,
+        paint::Style,
+        text::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
+    },
     platform::popup::{
         popup_border_enabled, popup_native_backdrop, popup_panel_radius, popup_shadow_enabled,
     },
     popup_runtime::material::Backdrop,
     theme::Appearance,
-};
-use skia_safe::{
-    AutoCanvasRestore, Canvas, Color, Paint, RRect, Rect,
-    canvas::AutoRestoredCanvas,
-    paint::Style,
-    textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
 };
 
 #[cfg(test)]
@@ -97,7 +97,7 @@ pub(crate) fn clip_to_popup_panel(
 ) -> AutoRestoredCanvas<'_> {
     let clipped = AutoCanvasRestore::guard(canvas, true);
     let radius = popup_panel_radius(radius);
-    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), None, true);
+    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
     clipped
 }
 

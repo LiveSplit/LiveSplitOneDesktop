@@ -40,7 +40,7 @@ mod tests {
     use livesplit_gui::{
         AccessibilityBuilder, FontContext,
         accesskit::{Action, ActionRequest, Role, TreeId},
-        skia_safe::{FontMgr, Rect},
+        graphics::{Rect, text::FontMgr},
         theme::Appearance,
         widgets::{ButtonEnabledHandle, Widget},
     };

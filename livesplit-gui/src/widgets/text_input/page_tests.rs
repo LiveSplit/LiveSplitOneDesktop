@@ -6,6 +6,7 @@
 
 use crate::{
     FontContext, PopupCommandQueue,
+    graphics::{Color, Rect, Surface, surfaces, text::FontMgr},
     text_input::{
         EditCommand, KillBuffer, Movement, TextInput as Model, TextInputStyle,
         controller_without_clipboard,
@@ -17,7 +18,6 @@ use crate::{
         text_input::{TextInput, TextInputChrome, TextInputHandle},
     },
 };
-use skia_safe::{Color, FontMgr, Rect, Surface, surfaces};
 
 // Logical window units: enough visible rows for a page, with many more rows in
 // the field. A nonzero origin catches content-local/window-local mixups.

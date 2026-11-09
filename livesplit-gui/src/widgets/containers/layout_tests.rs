@@ -7,6 +7,7 @@
 
 use crate::{
     FontContext, GuiResult,
+    graphics::{AlphaType, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
     theme::Appearance,
     widgets::{
         Event, FlexProperties, Measure, Update, Widget, WrapLayoutStyle,
@@ -19,7 +20,6 @@ use crate::{
         },
     },
 };
-use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces};
 use std::{array, cell::Cell, io, rc::Rc, slice};
 
 // Logical pixels: asymmetric child sizes, a nonzero origin and narrow width
@@ -494,7 +494,7 @@ fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResul
         let canvas = surface.canvas();
         canvas.clear(Color::TRANSPARENT);
         table.draw(canvas, &fonts, false)?;
-        let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul, None);
+        let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul);
 
         for (row, expected) in rows.iter().zip([[255, 0, 0, 255], [0, 0, 255, 255]]) {
             let mut pixel = [0; RGBA_BYTES];

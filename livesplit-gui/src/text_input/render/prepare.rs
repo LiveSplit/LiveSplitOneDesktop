@@ -8,6 +8,10 @@
 
 use crate::{
     FontContext, ImeCursorArea,
+    graphics::{
+        Point, Rect,
+        text::{Paragraph, ParagraphBuilder, ParagraphStyle},
+    },
     text_input::{
         TextInput, TextInputLayout, TextInputProps, TextInputStyle,
         geometry::{
@@ -20,10 +24,6 @@ use crate::{
         render::glyphs,
         text::adjust_single_line_scroll,
     },
-};
-use skia_safe::{
-    Point, Rect,
-    textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle},
 };
 use std::ops::Range;
 use winit::window::ImeHint;
@@ -466,7 +466,7 @@ fn position_text(
 
     // The password glyphs are optically centered independently of the font's
     // ascent/descent. Give their selection, caret and IME underline one shared
-    // centered line box too, rather than shifting Skia's asymmetric text boxes
+    // centered line box too, rather than shifting the paragraph's asymmetric text boxes
     // along with the glyph origin. Ordinary textboxes retain their original
     // rectangles; this override exists only for single-line secret inputs.
     let secret_line_bounds = (input.is_secret_masked() && !input.is_multiline()).then(|| {

@@ -18,7 +18,7 @@ use crate::{
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupSourceId,
     accesskit::{self, Role, TreeUpdate},
-    skia_safe::{FontMgr, Rect, surfaces},
+    graphics::{Rect, surfaces, text::FontMgr},
     theme::{Appearance, LiveAppearance},
     widgets::{PopupMenuEntry, PopupMenuHandle, Widget},
 };

@@ -11,6 +11,7 @@ use crate::{
         draw_control_outline, draw_vertical_gradient_rect,
         draw_vertical_gradient_rect_with_anti_alias,
     },
+    graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style},
     popup_runtime::{
         drawing::{
             MENU_PANEL_RADIUS, build_paragraph, clip_to_popup_panel, draw_popup_border,
@@ -25,7 +26,6 @@ use crate::{
         Widget,
     },
 };
-use skia_safe::{Canvas, Color, Paint, Point, RRect, Rect, paint::Style};
 
 #[cfg(test)]
 mod tests;
@@ -424,7 +424,7 @@ fn draw_menu_toggle(
     let outer_rrect = RRect::new_rect_xy(rect, border_radius, border_radius);
 
     let save_count = canvas.save();
-    canvas.clip_rrect(outer_rrect, None, true);
+    canvas.clip_rrect(outer_rrect, true);
 
     for (segment_rect, label, selected, hovered) in [
         (

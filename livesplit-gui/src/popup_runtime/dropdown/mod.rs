@@ -11,6 +11,7 @@
 
 use crate::{
     ClickSettings, FontContext, GuiResult, PopupValue,
+    graphics::{Canvas, Color, Paint, Point, Rect},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::{
         input::{popup, wheel},
@@ -33,7 +34,6 @@ use crate::{
     widgets::DropdownPopupRequest,
     window_surface_screen_position,
 };
-use skia_safe::{Canvas, Color, Paint, Point, Rect};
 #[cfg(test)]
 use std::cell::Cell;
 use std::{cell::Ref, time::Instant};
@@ -601,7 +601,7 @@ impl DropdownPopup {
         );
 
         let save_count = canvas.save();
-        canvas.clip_rect(panel_rect, None, true);
+        canvas.clip_rect(panel_rect, true);
         let content_width = self.content_width(width);
 
         let metrics = self.cache.paint_measurements.get(

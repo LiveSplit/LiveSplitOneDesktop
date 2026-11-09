@@ -7,7 +7,9 @@
 use crate::windows::editor_common::*;
 use livesplit_gui::{
     FontContext, PopupCommandQueue,
-    skia_safe::{AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
+    graphics::{
+        AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr,
+    },
     theme::{COMPACT_ICON_SIZE, LiveAppearance},
     widgets::{Event, Icon, Link, RenderState},
     winit::{
@@ -48,7 +50,7 @@ fn icon_pixels(scale: f32, draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     let row_bytes = side as usize * PIXEL_BYTES;
     let mut pixels = vec![0; row_bytes * side as usize];
     assert!(canvas.read_pixels(
-        &ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul, None),
+        &ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         row_bytes,
         (0, 0)
@@ -184,7 +186,7 @@ fn pixel(canvas: &Canvas, x: i32, y: i32) -> [u8; 4] {
     assert!((0..WIDTH).contains(&x) && (0..HEIGHT).contains(&y));
     let mut rgba = [0; PIXEL_BYTES];
     assert!(canvas.read_pixels(
-        &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul, None),
+        &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul),
         &mut rgba,
         PIXEL_BYTES,
         (x, y),

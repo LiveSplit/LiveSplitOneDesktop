@@ -7,7 +7,7 @@ use crate::{
     localization::{SUPPORTED_LANGUAGES, get_locale_opt, locale},
     windows::settings_window::tests::*,
 };
-use livesplit_gui::{PopupCommandQueue, skia_safe::FontMgr};
+use livesplit_gui::{PopupCommandQueue, graphics::text::FontMgr};
 use std::{cell::Cell, rc::Rc};
 
 #[test]

@@ -20,7 +20,7 @@ use livesplit_core::{HotkeyConfig, SharedTimer};
 use livesplit_gui::{
     FontContext, PopupCommandQueue,
     accesskit::{Action, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},
 };
 

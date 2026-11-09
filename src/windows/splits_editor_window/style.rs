@@ -6,7 +6,7 @@
 
 use crate::windows::splits_editor_window::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
 use livesplit_gui::{
-    skia_safe::{Color, Point},
+    graphics::{Color, Point},
     text_input::{TextInputSingleLineAlign, TextInputStyle},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, FONT_SIZE_TEXT_BOX},
     widgets::{

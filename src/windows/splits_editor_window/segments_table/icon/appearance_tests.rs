@@ -18,7 +18,7 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
-    skia_safe::{Color, FontMgr, Rect, surfaces},
+    graphics::{Color, Rect, surfaces, text::FontMgr},
     theme::{Appearance, LiveAppearance},
     widgets::{Event, PopupMenuHandle, Widget},
     winit::cursor::CursorIcon,

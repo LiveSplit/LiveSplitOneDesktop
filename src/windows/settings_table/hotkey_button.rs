@@ -11,7 +11,7 @@ use livesplit_core::hotkey::display::Binding;
 use livesplit_gui::{
     FrameRequest, PopupCommandProducer,
     accesskit::NodeId,
-    skia_safe::paint,
+    graphics::paint,
     theme::COMPACT_ICON_SIZE,
     widgets::{ActionButton, ButtonData, ButtonStyle},
 };
@@ -467,7 +467,7 @@ mod tests {
     use livesplit_gui::{
         PopupCommandQueue,
         accesskit::{Action, Role, TreeId},
-        skia_safe::FontMgr,
+        graphics::text::FontMgr,
         theme::LiveAppearance,
     };
 

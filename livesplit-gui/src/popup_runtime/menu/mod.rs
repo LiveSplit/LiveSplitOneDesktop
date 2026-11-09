@@ -16,6 +16,7 @@ mod tests;
 
 use crate::{
     ClickSettings, FontContext, PopupValue,
+    graphics::{Color, Point, Rect},
     list_navigation::{RowDirection, wrapping_matching_row},
     platform::input::popup,
     popup_runtime::{
@@ -29,7 +30,6 @@ use crate::{
         TooltipDelay,
     },
 };
-use skia_safe::{Color, Point, Rect};
 use std::time::Instant;
 use winit::{
     cursor::CursorIcon,
@@ -122,7 +122,7 @@ impl PopupContent for MenuPopup {
 
     fn render(
         &mut self,
-        canvas: &skia_safe::Canvas,
+        canvas: &crate::graphics::Canvas,
         fonts: &FontContext,
         width: f32,
         height: f32,

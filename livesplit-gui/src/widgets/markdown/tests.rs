@@ -1,9 +1,12 @@
 //! CPU-only layout, link activation and immutable paragraph-cache checks.
 
 use super::*;
-use crate::{theme::Appearance, widgets::markdown::paragraph::ParagraphView};
+use crate::{
+    graphics::{surfaces, text::FontMgr},
+    theme::Appearance,
+    widgets::markdown::paragraph::ParagraphView,
+};
 use accesskit::{Action, ActionRequest, Role, TreeId};
-use skia_safe::{FontMgr, surfaces};
 
 const LABELS: MarkdownLabels = MarkdownLabels {
     document: "fixture.document",
@@ -130,19 +133,14 @@ fn markdown_focus_moves_from_text_selection_into_links_in_both_directions() {
 /// A fixed CPU surface isolates document painting from OS focus/blink timing.
 #[track_caller]
 fn selection_pixels(widget: &mut Markdown<()>, fonts: &FontContext, caret: bool) -> Vec<u8> {
-    use skia_safe::{Color, EncodedImageFormat};
+    use crate::graphics::Color;
 
     const WIDTH: i32 = 300;
     const HEIGHT: i32 = 100;
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT)).unwrap();
     surface.canvas().clear(Color::TRANSPARENT);
     widget.draw(surface.canvas(), fonts, caret).unwrap();
-    surface
-        .image_snapshot()
-        .encode(None, EncodedImageFormat::PNG, None)
-        .unwrap()
-        .as_bytes()
-        .to_vec()
+    surface.image_snapshot().encode_png().unwrap()
 }
 
 #[test]

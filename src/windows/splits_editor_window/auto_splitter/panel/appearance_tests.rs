@@ -15,7 +15,7 @@ use crate::windows::splits_editor_window::{
 };
 use livesplit_gui::{
     FontContext, PopupCommandQueue,
-    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, surfaces},
+    graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     theme::{Appearance, FONT_SIZE_BODY, FONT_SIZE_CONTROL, FONT_SIZE_MENU, FONT_SIZE_TEXT_BOX},
     widgets::{Column, Insets, Padding, RenderState, TextBlock, TextBlockStyle, Widget},
 };
@@ -40,12 +40,7 @@ fn paint(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContext) -> V
         .expect("the label renders without native resources");
     let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new(
-            (WIDTH, HEIGHT),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
-        ),
+        &ImageInfo::new((WIDTH, HEIGHT), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0),

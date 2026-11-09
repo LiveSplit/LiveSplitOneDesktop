@@ -23,7 +23,7 @@ use livesplit_gui::{
     accesskit::{ActionRequest, NodeId},
     command_modifier_active,
     drawing::draw_vertical_gradient_rect,
-    skia_safe::{Canvas, Paint, Point, Rect},
+    graphics::{Canvas, Paint, Point, Rect},
     theme::AppearanceHandle,
     widgets::{
         Event, Flexible, Insets, Measure, Padding, Row, Slot, SlotHandle, TextInput,

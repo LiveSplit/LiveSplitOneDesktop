@@ -32,11 +32,11 @@
 //! disabled buttons drop their fill to keep only their outline.
 
 use crate::{
+    graphics::Color,
     platform::popup::popup_native_backdrop,
     style_model::{ButtonColors, SegmentedControlColors},
     theme::Appearance,
 };
-use skia_safe::Color;
 use winit::window::Theme;
 
 /// Share of a control fill's opacity kept over the material. A light tint is

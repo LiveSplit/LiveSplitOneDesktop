@@ -4,11 +4,13 @@
 //! the controller's matching field/layout slices; commands preserve the existing
 //! clipboard export, preedit ownership, focus and redraw-result contracts.
 
-use crate::text_input::{
-    Boundary, Deletion, EditCommand, Movement, TextInput, TextInputController, TextInputField,
-    TextInputLayout,
+use crate::{
+    graphics::Rect,
+    text_input::{
+        Boundary, Deletion, EditCommand, Movement, TextInput, TextInputController, TextInputField,
+        TextInputLayout,
+    },
 };
-use skia_safe::Rect;
 use std::ops::Range;
 
 impl TextInputController {

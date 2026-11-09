@@ -8,6 +8,7 @@
 
 use crate::{
     diagnostics,
+    graphics::Point,
     platform::input::popup,
     popup_runtime::SuggestionRequest,
     text_input::{
@@ -19,7 +20,6 @@ use crate::{
         text_input::{DismissedInlineSuggestion, TextInput, TextInputChrome},
     },
 };
-use skia_safe::Point;
 use std::time::Instant;
 use winit::window::Window;
 
@@ -361,6 +361,7 @@ mod tests {
 
     use crate::{
         FontContext, PopupCommandQueue,
+        graphics::{Rect, text::FontMgr},
         text_input::{
             KillBuffer, SuggestionOrder, TextInput as Model, TextInputStyle,
             controller_without_clipboard, test_layout,
@@ -368,8 +369,6 @@ mod tests {
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
         widgets::{Event, TextInputHandle, Widget},
     };
-
-    use skia_safe::{FontMgr, Rect};
 
     struct Chrome {
         suggestions: &'static [&'static str],

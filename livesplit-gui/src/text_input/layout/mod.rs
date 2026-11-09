@@ -16,9 +16,9 @@ pub use navigation::TextInputHit;
 
 use crate::{
     ImeCursorArea,
+    graphics::{Point, Rect, text::Paragraph},
     text_input::{TextInput, TextInputSpinDirection, geometry::caret_rect_for_display},
 };
-use skia_safe::{Point, Rect, textlayout::Paragraph};
 
 // Keep leading outside the fallback caret's rectangle when a shaped glyph box is
 // unavailable. Ordinary vertical movement and page reveal use the same geometry.

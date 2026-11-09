@@ -4,10 +4,10 @@
 //! mutations during its lease and returns committed snapshots on the UI thread.
 //! A focus token prevents an edit from reaching a remounted or refocused field.
 
-use crate::text_input::{
-    EditCommand, Movement, TextInputCaret, TextInputSingleLineAlign, editing::Token,
+use crate::{
+    graphics::{Color, Rect},
+    text_input::{EditCommand, Movement, TextInputCaret, TextInputSingleLineAlign, editing::Token},
 };
-use skia_safe::{Color, Rect};
 use std::{
     cell::{Cell, RefCell},
     ops::Range,

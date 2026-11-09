@@ -22,7 +22,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     FontContext, PopupSourceId,
-    skia_safe::Point,
+    graphics::Point,
     widgets::{PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle},
     winit::{dpi::LogicalSize, keyboard::ModifiersState, window::ResizeDirection},
 };

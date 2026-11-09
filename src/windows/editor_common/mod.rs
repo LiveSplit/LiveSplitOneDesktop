@@ -7,7 +7,7 @@
 use crate::windows::dialog_buttons::confirmation_row;
 use livesplit_gui::{
     PopupCommandProducer,
-    skia_safe::Color,
+    graphics::Color,
     theme::{Appearance, AppearanceHandle, COMPACT_ICON_PADDING, COMPACT_ICON_STROKE_WIDTH},
     widgets::{
         ActionButton, Align, Button, ButtonColors, ButtonData, ButtonStyle, Card, Column, Flexible,

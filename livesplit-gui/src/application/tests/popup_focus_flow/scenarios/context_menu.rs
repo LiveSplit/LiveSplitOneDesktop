@@ -5,7 +5,8 @@
 use crate::{
     FrameRequest, PopupValue,
     application::tests::popup_focus_flow::scenarios::*,
-    skia_safe::surfaces,
+    graphics::Rect,
+    graphics::surfaces,
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
@@ -13,7 +14,6 @@ use crate::{
         Widget,
     },
 };
-use skia_safe::Rect;
 
 struct Chrome;
 impl TextInputChrome for Chrome {

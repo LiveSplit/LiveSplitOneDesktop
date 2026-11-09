@@ -6,9 +6,9 @@
 
 use crate::{
     diagnostics,
+    graphics::Color,
     theme::{Contrast, ContrastColors},
 };
-use skia_safe::Color;
 use std::{io, mem::size_of};
 use windows_sys::Win32::{
     Graphics::Gdi::{
@@ -80,7 +80,7 @@ fn decode(flags: u32, read_colors: impl FnOnce() -> ContrastColors) -> Contrast 
 }
 
 fn color(colorref: u32) -> Color {
-    // COLORREF packs red in the low byte, unlike Skia's ARGB color value.
+    // COLORREF packs red in the low byte, unlike the graphics ARGB color value.
     let [red, green, blue, _] = colorref.to_le_bytes();
     Color::from_rgb(red, green, blue)
 }

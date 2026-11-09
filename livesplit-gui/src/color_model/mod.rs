@@ -4,7 +4,7 @@
 //! Values keep their channel ranges and clamping; canvas conversion is a
 //! value operation and does not create a surface, font service or native resource.
 
-use skia_safe::Color;
+use crate::graphics::Color;
 
 #[cfg(test)]
 mod tests;

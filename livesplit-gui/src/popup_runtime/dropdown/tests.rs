@@ -4,11 +4,11 @@
 //! window, clipboard or runtime lookup participates in measurement or CPU painting.
 
 use crate::{
+    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     popup_runtime::dropdown::*,
     theme::{Appearance, LiveAppearance},
     widgets::DropdownStyle,
 };
-use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 use std::io;
 use winit::{
     dpi::PhysicalPosition,
@@ -413,7 +413,6 @@ fn pixels(popup: &mut DropdownPopup, fonts: &FontContext) -> GuiResult<Vec<u8>> 
         (WIDTH as i32, height),
         ColorType::RGBA8888,
         AlphaType::Premul,
-        None,
     );
 
     let row_bytes = WIDTH as usize * 4;

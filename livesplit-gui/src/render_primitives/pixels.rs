@@ -1,8 +1,8 @@
-//! Conversion from Skia's premultiplied BGRA storage to portable surface words.
+//! Conversion from the raster backend's premultiplied BGRA storage to portable surface words.
 //!
 //! Owns byte order and the selected alpha/reserved-byte operation, not native
 //! surface capability or display-protocol detection. The presenter selects the
-//! policy and supplies its exclusively borrowed, Skia-painted buffer before
+//! policy and supplies its exclusively borrowed, freshly painted buffer before
 //! notifying/presenting it. Opaque changes only alpha; it does not unpremultiply
 //! RGB. On little-endian hosts, Preserve skips the pixel traversal.
 
@@ -14,7 +14,7 @@ pub(crate) enum PixelAlpha {
 }
 
 pub(crate) fn prepare_pixels(pixels: &mut [u32], alpha: PixelAlpha) {
-    // Little-endian native alpha buffers already have exactly the format Skia
+    // Little-endian native alpha buffers already have exactly the format the backend
     // painted. Avoid a full-frame pass when neither alpha nor byte order changes.
     if cfg!(target_endian = "little") && matches!(alpha, PixelAlpha::Preserve) {
         return;
@@ -40,8 +40,10 @@ mod tests {
     //! native surface selection, compositor behavior and other endian hosts remain
     //! separate verification responsibilities.
 
-    use crate::render_primitives::{pixels::*, raster};
-    use skia_safe::Color;
+    use crate::{
+        graphics::{Color, draw_pixels},
+        render_primitives::pixels::*,
+    };
 
     #[test]
     fn portable_pixels_preserve_channels_and_clear_reserved_byte() {
@@ -65,7 +67,7 @@ mod tests {
                 (Color::from_argb(128, 255, 0, 0), translucent),
                 (Color::TRANSPARENT, clear),
             ] {
-                raster::draw_pixels(&mut pixels, (2, 2), |canvas| {
+                draw_pixels(&mut pixels, (2, 2), |canvas| {
                     canvas.clear(color);
                     Ok(())
                 })

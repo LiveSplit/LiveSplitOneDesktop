@@ -19,7 +19,7 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
-    skia_safe::{FontMgr, Paint, Point, Rect},
+    graphics::{Paint, Point, Rect, text::FontMgr},
     theme::{Appearance, FONT_SIZE_BODY, LiveAppearance},
     widgets::{
         Align, Event, Flexible, HorizontalAlign, Insets, Padding, PopupMenuHandle, Row, TextBlock,

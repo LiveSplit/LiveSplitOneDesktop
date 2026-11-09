@@ -10,8 +10,8 @@ use crate::{
 use livesplit_core::{Lang, run::RunMetadata};
 use livesplit_gui::{
     BackgroundExecutor, BackgroundTask, diagnostics,
+    graphics::{AlphaType, ColorType, Image, ImageInfo},
     markdown::Document,
-    skia_safe::{AlphaType, ColorType, Data, Image, ImageInfo, images},
     widgets::{MarkdownImageHandle, MarkdownImages},
 };
 use std::{
@@ -262,10 +262,9 @@ fn decode(bytes: Vec<u8>, budget: u64) -> Result<(Image, u64), String> {
         (width as i32, height as i32),
         ColorType::RGBA8888,
         AlphaType::Unpremul,
-        None,
     );
 
-    images::raster_from_data(&info, Data::new_copy(image.as_raw()), width as usize * 4)
+    Image::from_pixels(&info, image.as_raw(), width as usize * 4)
         .map(|image| (image, size))
         .ok_or_else(|| "decoded image has an invalid pixel layout".into())
 }

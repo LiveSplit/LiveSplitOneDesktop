@@ -8,6 +8,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     PopupCommandQueue, RichClipboard,
+    graphics::{Point, Rect, surfaces, text::FontMgr},
     markdown::Document,
     text_input::{EditCommand, ScrollTarget, editing},
     theme::Appearance,
@@ -18,7 +19,6 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
-use skia_safe::{Contains, FontMgr, Point, Rect, surfaces};
 use std::{
     array,
     cell::RefCell,

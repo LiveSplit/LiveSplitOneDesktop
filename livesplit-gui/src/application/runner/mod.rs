@@ -12,6 +12,7 @@ use crate::{
         content_dispatch, window_registry::WindowRegistry,
     },
     diagnostics,
+    graphics::text::{FontMgr, FontStyle},
     platform::{
         application::Session as NativeApplication, input,
         preferences::Monitor as PreferencesMonitor, scroll,
@@ -21,7 +22,6 @@ use crate::{
     theme::AppearanceHandle,
 };
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
-use skia_safe::{FontMgr, FontStyle};
 use std::{error::Error, io, sync::Arc, time::Instant};
 use winit::{
     application::{ApplicationHandler, macos::ApplicationHandlerExtMacOS},
@@ -76,7 +76,7 @@ impl<A: Application> Runner<A> {
         app.on_caret_width_changed(preferences.caret_width());
         let manager = FontMgr::new();
         let _typeface = manager
-            .legacy_make_typeface(None, FontStyle::default())
+            .default_typeface(FontStyle::default())
             .ok_or_else(|| io::Error::other("failed to load a default typeface"))?;
         let fonts = FontContext::new(manager);
         // Warm the lazy font collection before callbacks; no collection borrow is retained.

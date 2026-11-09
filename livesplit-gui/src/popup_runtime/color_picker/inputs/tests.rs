@@ -4,9 +4,11 @@
 //! appearance and geometry; popup publication and native focus remain outside.
 
 use crate::{
-    ClickSettings, popup_runtime::color_picker::inputs::*, text_input::TextInputContextMenuAction,
+    ClickSettings,
+    graphics::{surfaces, text::FontMgr},
+    popup_runtime::color_picker::inputs::*,
+    text_input::TextInputContextMenuAction,
 };
-use skia_safe::{FontMgr, surfaces};
 use std::{io, time::Duration};
 use winit::event::{ElementState, Ime, MouseButton};
 

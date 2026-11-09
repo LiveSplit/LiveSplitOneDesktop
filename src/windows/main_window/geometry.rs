@@ -10,7 +10,7 @@ use crate::{
 };
 use livesplit_core::layout::Layout;
 use livesplit_gui::{
-    skia_safe::Point,
+    graphics::Point,
     winit::{
         dpi::LogicalSize,
         window::{ResizeDirection, Window},

@@ -12,7 +12,7 @@ use crate::{
     window_commands::{AuxiliaryWindow, MainWindowCommand},
     windows::SETTINGS_WINDOW_KEY,
 };
-use livesplit_gui::{FontContext, skia_safe::FontMgr};
+use livesplit_gui::{FontContext, graphics::text::FontMgr};
 
 #[test]
 fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {

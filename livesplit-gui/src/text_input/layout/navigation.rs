@@ -7,6 +7,7 @@
 //! with the portable engine (see `text_input::controller`).
 
 use crate::{
+    graphics::{Point, Rect, text::LineMetrics},
     platform::input,
     text_input::{
         TextInput, TextInputLayout,
@@ -15,7 +16,6 @@ use crate::{
         text::{previous_grapheme_boundary, utf8_to_utf16, utf16_to_utf8},
     },
 };
-use skia_safe::{Point, Rect, textlayout::LineMetrics};
 
 impl TextInputLayout {
     pub fn hit_test(&self, input: &TextInput, point: Point) -> TextInputHit {
@@ -161,11 +161,11 @@ impl TextInputLayout {
         before != (input.anchor(), input.display_caret())
     }
 
-    fn line_center(metrics: &LineMetrics<'_>) -> f64 {
+    fn line_center(metrics: &LineMetrics) -> f64 {
         metrics.baseline + (metrics.descent - metrics.ascent) * 0.5
     }
 
-    fn page_line(&self, current: usize, distance: f32) -> Option<LineMetrics<'_>> {
+    fn page_line(&self, current: usize, distance: f32) -> Option<LineMetrics> {
         let count = self.paragraph.line_number();
         let origin = Self::line_center(&self.paragraph.get_line_metrics_at(current)?);
         let target = origin + f64::from(distance);
@@ -269,7 +269,7 @@ impl TextInputLayout {
     }
 
     // The caret can sit just beyond the final glyph. Reuse the preceding
-    // grapheme's line when Skia has no direct entry for that boundary.
+    // grapheme's line when the paragraph has no direct entry for that boundary.
     fn line_at(&self, display_text: &str, index: usize) -> Option<usize> {
         self.paragraph.get_line_number_at(index).or_else(|| {
             if index > 0 {
@@ -321,14 +321,13 @@ mod tests {
 
     use crate::{
         FontContext,
+        graphics::{Rect, surfaces, text::FontMgr},
         text_input::{
             EditCommand, Movement, SelectionAppearance, TextInputField, TextInputLayout,
             TextInputProps, controller_without_clipboard, draw_text_input,
         },
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
     };
-
-    use skia_safe::{FontMgr, Rect, surfaces};
     use std::slice;
 
     // Logical pixels: many identical Unicode lines fit horizontally. The clip

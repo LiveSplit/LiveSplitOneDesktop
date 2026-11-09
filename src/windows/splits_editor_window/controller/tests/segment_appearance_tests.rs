@@ -28,7 +28,7 @@ use livesplit_core::{
 use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Role, TreeUpdate},
-    skia_safe::{Color, FontMgr},
+    graphics::{Color, text::FontMgr},
     text_input::{TextInput as TextInputModel, TextInputCaret, TextInputStyle},
     theme::{Appearance, LiveAppearance},
     widgets::{Row, Slot, TextInput, TextInputChrome, TextInputHandle, Widget},

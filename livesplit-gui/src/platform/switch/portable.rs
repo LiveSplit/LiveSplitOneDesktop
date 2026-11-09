@@ -2,9 +2,9 @@
 
 use crate::{
     GuiResult,
+    graphics::Size,
     switch::{Candidate, Slot},
 };
-use skia_safe::Size;
 use std::rc::Rc;
 use winit::window::Window;
 

@@ -6,15 +6,13 @@
 
 use crate::{
     FontContext, PopupCommandQueue,
+    graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
     markdown::Document,
     theme::Appearance,
     widgets::{
         Event, Link, LinkStyle, MarkdownImageHandle, Widget,
         markdown::{link_area::Action, paragraph::ParagraphView},
     },
-};
-use skia_safe::{
-    AlphaType, Canvas, Color, ColorType, Contains, FontMgr, ImageInfo, Rect, surfaces,
 };
 use std::sync::Arc;
 
@@ -35,7 +33,7 @@ fn pixels(scale: f32, draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     let row_bytes = side as usize * PIXEL_BYTES;
     let mut pixels = vec![0; row_bytes * side as usize];
     assert!(canvas.read_pixels(
-        &ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul, None),
+        &ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         row_bytes,
         (0, 0),
@@ -132,7 +130,7 @@ fn rich_links_use_the_ordinary_link_outline_for_each_padded_fragment() {
 
                 for scale in [1.0, 1.25, 2.0] {
                     let expected = pixels(scale, |canvas| {
-                        canvas.clip_rect(view.rect, None, true);
+                        canvas.clip_rect(view.rect, true);
                         view.draw(canvas, &fonts, false).unwrap();
 
                         for rect in &fragments {
@@ -141,7 +139,7 @@ fn rich_links_use_the_ordinary_link_outline_for_each_padded_fragment() {
                     });
                     assert!(view.focus_first());
                     let actual = pixels(scale, |canvas| {
-                        canvas.clip_rect(view.rect, None, true);
+                        canvas.clip_rect(view.rect, true);
                         view.draw(canvas, &fonts, false).unwrap();
                     });
                     assert_eq!(actual, expected, "{source}, scale {scale}, custom {custom}");

@@ -14,13 +14,13 @@ mod tests;
 
 use crate::{
     PopupCommandProducer, PopupSourceId, RichClipboard, diagnostics,
+    graphics::{Point, Rect},
     markdown::{
         Document,
         selection::{Index, Selection},
     },
     text_input::editing::Focus,
 };
-use skia_safe::{Point, Rect};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,

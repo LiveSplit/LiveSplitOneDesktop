@@ -5,8 +5,10 @@
 //! distinguishing signed zero and different NaN payloads. Callers remain responsible
 //! for checking every other layout input.
 
-use crate::widgets::{Insets, Measure};
-use skia_safe::{Point, Rect};
+use crate::{
+    graphics::{Point, Rect},
+    widgets::{Insets, Measure},
+};
 
 /// Intersect final visible clips, representing disjoint/empty views explicitly.
 /// This is geometry only and does not allocate or query child widgets.

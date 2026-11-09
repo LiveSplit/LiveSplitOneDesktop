@@ -13,7 +13,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext,
     accesskit::{Action, ActionData, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
 };
 
 #[test]

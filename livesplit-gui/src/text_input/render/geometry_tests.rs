@@ -5,13 +5,13 @@
 //! hit targets or the matching IME anchor. Canvas clip/save state must survive.
 
 use crate::{
+    graphics::{surfaces, text::FontMgr},
     text_input::{
         SelectionAppearance, TextInputSingleLineAlign, TextInputSpinButtons,
         TextInputSpinDirection, render::*,
     },
     theme::Appearance,
 };
-use skia_safe::{FontMgr, surfaces};
 
 // Logical pixels; fractional origins exercise independent control-edge snapping.
 const OUTER: (f32, f32, f32, f32) = (10.25, 20.25, 200.0, 40.0);
@@ -56,7 +56,6 @@ fn rasterize(
 
     canvas.clip_rect(
         Rect::from_wh(SURFACE_SIZE.0 as f32, SURFACE_SIZE.1 as f32),
-        None,
         true,
     );
 

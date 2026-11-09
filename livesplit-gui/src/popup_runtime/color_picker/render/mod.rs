@@ -8,6 +8,10 @@ use crate::{
     FontContext, GuiResult,
     color_model::{ColorValue, PREDEFINED_COLORS, hsv_to_rgb, rgb_to_hsv},
     drawing,
+    graphics::{
+        Canvas, Color, Paint, Point, RRect, Rect, Size,
+        paint::{Cap, Join, Style},
+    },
     popup_runtime::{
         color_picker::{
             ColorPickerPopup,
@@ -23,10 +27,6 @@ use crate::{
     text_input::TextInputStyle,
     theme::{Appearance, FONT_FAMILIES},
     widgets::ColorPickerStyle,
-};
-use skia_safe::{
-    Canvas, Color, Paint, Point, RRect, Rect, Size,
-    paint::{Cap, Join, Style},
 };
 
 #[cfg(test)]
@@ -322,7 +322,6 @@ fn draw_checkerboard_oval(canvas: &Canvas, rect: Rect, cell_size: f32, light: Co
 
     canvas.clip_rrect(
         RRect::new_rect_xy(rect, rect.width() * 0.5, rect.height() * 0.5),
-        None,
         true,
     );
 
@@ -339,7 +338,7 @@ fn draw_checkerboard_rounded(
 ) {
     let radius = rect.height() * 0.5;
     let save_count = canvas.save();
-    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), None, true);
+    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
     drawing::draw_checkerboard(canvas, rect, cell_size, light, dark);
     canvas.restore_to_count(save_count);
 }
@@ -478,7 +477,7 @@ fn draw_linear_gradient_rounded<const N: usize>(
 ) {
     let radius = rect.height() * 0.5;
     let save_count = canvas.save();
-    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), None, true);
+    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
     draw_linear_gradient_rect(canvas, rect, start, end, colors, positions);
     canvas.restore_to_count(save_count);
 }

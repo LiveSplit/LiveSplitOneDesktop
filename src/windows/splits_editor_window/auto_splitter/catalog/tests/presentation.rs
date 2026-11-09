@@ -22,7 +22,7 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityBuilder, FontContext,
-    skia_safe::{FontMgr, Rect},
+    graphics::{Rect, text::FontMgr},
     widgets::{Slot, Widget},
 };
 use std::path::PathBuf;

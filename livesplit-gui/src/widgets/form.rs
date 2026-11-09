@@ -4,16 +4,15 @@
 //! bounded while native elastic samples may move beyond the document. Pointer
 //! coordinates and wheel pixels are already in logical window units.
 
-use skia_safe::{Point, Rect};
-use std::time::Instant;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta};
-
 use crate::{
     FrameRequest, ScrollFrame,
+    graphics::{Point, Rect},
     platform::input::wheel,
     scroll::{Axis, Binding, Glide, visible_offset},
     widgets::{ScrollRequest, ScrollablePanelLayout},
 };
+use std::time::Instant;
+use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
 pub(crate) use crate::scroll::request_offset as scroll_request_offset;
 
@@ -348,8 +347,10 @@ mod tests {
     //! Preserve the interaction boundary's exact-position versus redraw policy.
     //! Pure axis tests alone cannot detect a caller choosing the wrong operation.
 
-    use crate::widgets::form::{ScrollLayout, ScrollState};
-    use skia_safe::Point;
+    use crate::{
+        graphics::Point,
+        widgets::form::{ScrollLayout, ScrollState},
+    };
     use std::time::{Duration, Instant};
     use winit::{
         dpi::PhysicalPosition,

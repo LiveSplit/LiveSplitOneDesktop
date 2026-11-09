@@ -6,7 +6,7 @@
 
 use crate::app::preferences::tests::*;
 use livesplit_gui::{
-    skia_safe::Color,
+    graphics::Color,
     theme::{Appearance, CaretWidth, Contrast, ContrastColors, Motion},
 };
 

@@ -31,7 +31,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupSourceId, WindowPresentation,
     accesskit::{Action, ActionRequest, Rect, Role, TreeId, TreeUpdate},
-    skia_safe::{Color, FontMgr, surfaces},
+    graphics::{Color, surfaces, text::FontMgr},
     theme::{Appearance, LiveAppearance},
     widgets::{PopupMenuEntry, PopupMenuHandle, Slot, TextInputChrome, Widget},
 };

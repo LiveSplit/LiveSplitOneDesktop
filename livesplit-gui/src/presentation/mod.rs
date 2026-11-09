@@ -6,8 +6,7 @@
 //! platform-specific recovery policy.
 //! Keeping these contracts below both callers avoids a backend-to-facade dependency.
 
-use crate::{GuiResult, wake::WakeHandle};
-use skia_safe::Canvas;
+use crate::{GuiResult, graphics::Canvas, wake::WakeHandle};
 use std::rc::Rc;
 use winit::{
     event_loop::OwnedDisplayHandle,

@@ -17,6 +17,7 @@ mod tests;
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     PopupCommandProducer, RichClipboard,
+    graphics::{Canvas, Image, Rect},
     markdown::{Document, Kind},
     widgets::{
         Column, Event, Flexible, Measure, Row, Update, VerticalAlign, Widget,
@@ -28,7 +29,6 @@ pub use crate::{
     widgets::markdown::{resources::MarkdownImageHandle, selection::Labels as MarkdownLabels},
 };
 use accesskit::{Action, ActionRequest, NodeId};
-use skia_safe::{Canvas, Image, Rect};
 use std::{collections::HashMap, sync::Arc};
 use winit::cursor::CursorIcon;
 

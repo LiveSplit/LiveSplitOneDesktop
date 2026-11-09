@@ -1,0 +1,651 @@
+//! Skia paragraph layout behind [`crate::graphics::text`], and the UI thread's
+//! font resources.
+//!
+//! [`FontContext`] owns font discovery and the shared paragraph collection;
+//! callers supply the manager, so this module never chooses system fonts or
+//! application styles. Clones share one lazily initialized collection and
+//! paragraph cache. Keep a context on its owning UI thread and preserve the
+//! collection's registered font sources and fallback policy.
+
+use crate::graphics::{
+    Canvas, Color, Paint, Point, Rect, skia,
+    text::{
+        Affinity, FontEdging, FontMetrics, FontStyle, LineMetrics, PlaceholderAlignment,
+        PlaceholderStyle, PositionWithAffinity, RectHeightStyle, RectWidthStyle, Slant, TextAlign,
+        TextBaseline, TextBox, TextDecoration, TextDirection,
+    },
+};
+use livesplit_core::rendering::{TEXT_FONT, TIMER_FONT};
+use skia_safe::{self as sk, textlayout as sk_text};
+use std::{cell::OnceCell, ops::Range, rc::Rc, slice};
+
+#[cfg(test)]
+mod tests;
+
+/// The system's font discovery and matching. Cloning shares the manager.
+#[derive(Clone)]
+pub struct FontMgr(sk::FontMgr);
+
+impl Default for FontMgr {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FontMgr {
+    /// The platform's installed fonts.
+    pub fn new() -> Self {
+        Self(sk::FontMgr::new())
+    }
+
+    /// A manager without any fonts, for tests that must not depend on the
+    /// machine's fonts. It cannot decode font data either.
+    pub fn empty() -> Self {
+        Self(sk::FontMgr::empty())
+    }
+
+    /// Every installed family name, in the platform's order.
+    pub fn family_names(&self) -> impl Iterator<Item = String> + '_ {
+        self.0.family_names()
+    }
+
+    /// The installed face of `family` closest to `style`, if the family exists.
+    pub fn match_family_style(&self, family: &str, style: FontStyle) -> Option<Typeface> {
+        self.0
+            .match_family_style(family, font_style(style))
+            .map(Typeface)
+    }
+
+    /// Decode a font file (TrueType, OpenType or a collection, picking face
+    /// `index`). `None` when the data is not a font this manager can decode.
+    pub fn new_from_bytes(&self, bytes: &[u8], index: Option<u32>) -> Option<Typeface> {
+        self.0
+            .new_from_data(sk::Data::new_copy(bytes), index)
+            .map(Typeface)
+    }
+
+    /// The face the platform uses when no family is requested, or `None`
+    /// when the manager has no usable fonts at all.
+    pub fn default_typeface(&self, style: FontStyle) -> Option<Typeface> {
+        self.0
+            .legacy_make_typeface(None, font_style(style))
+            .map(Typeface)
+    }
+}
+
+/// One font face. Cloning shares the face.
+#[derive(Clone)]
+pub struct Typeface(sk::Typeface);
+
+impl Typeface {
+    pub fn family_name(&self) -> String {
+        self.0.family_name()
+    }
+}
+
+/// Fonts available to paragraphs: the bundled faces first, then the system's,
+/// with fallback for characters neither covers. Cloning shares the collection
+/// and its shaping cache.
+#[derive(Clone)]
+pub struct FontCollection(sk_text::FontCollection);
+
+/// Font manager and cached paragraph resources for one UI resource domain.
+///
+/// Clones share resources without discovering or decoding fonts again; constructing
+/// another context creates an independent collection, even with the same manager.
+/// `Rc` keeps the collection and its shaping cache confined to the UI thread.
+#[derive(Clone)]
+pub struct FontContext(Rc<FontResources>);
+
+struct FontResources {
+    manager: FontMgr,
+    collection: OnceCell<FontCollection>,
+}
+
+impl FontContext {
+    /// Retain an explicitly supplied manager without scanning fonts or decoding
+    /// assets. Typography users must supply a manager that can decode bundled fonts.
+    pub fn new(manager: FontMgr) -> Self {
+        Self(Rc::new(FontResources {
+            manager,
+            collection: OnceCell::new(),
+        }))
+    }
+
+    /// Borrow the originating manager for family enumeration and typeface matching.
+    /// These operations do not initialize the paragraph collection.
+    pub fn manager(&self) -> &FontMgr {
+        &self.0.manager
+    }
+
+    /// Immutable resource identity for layout caches. Equal managers in separate
+    /// contexts still have independent fallback collections and shaping caches.
+    pub(crate) fn shares_resources(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// Share the paragraph collection, initializing embedded families once.
+    ///
+    /// Returned native clones share the paragraph cache. Consumers must not replace
+    /// font managers or fallback policy; paragraph shaping may populate the cache.
+    /// No application callback runs during initialization or retains a cache borrow.
+    ///
+    /// # Panics
+    /// Panics if the supplied manager cannot decode the valid bundled font assets.
+    /// The runtime validates its manager before warming this resource.
+    pub fn collection(&self) -> FontCollection {
+        self.0
+            .collection
+            .get_or_init(|| {
+                let font_manager = self.manager();
+                let default_text_typeface = embedded_typeface(font_manager, TEXT_FONT, "Fira Sans");
+                let default_timer_typeface =
+                    embedded_typeface(font_manager, TIMER_FONT, "LiveSplit Timer");
+                let mut asset_font_manager = sk_text::TypefaceFontProvider::new();
+                asset_font_manager.register_typeface(default_text_typeface.0, Some("Fira Sans"));
+                asset_font_manager
+                    .register_typeface(default_timer_typeface.0, Some("LiveSplit Timer"));
+
+                let mut font_collection = sk_text::FontCollection::new();
+                font_collection.set_asset_font_manager(Some(asset_font_manager.into()));
+                font_collection.set_default_font_manager(font_manager.0.clone(), None);
+                font_collection.enable_font_fallback();
+                FontCollection(font_collection)
+            })
+            .clone()
+    }
+}
+
+fn embedded_typeface(font_manager: &FontMgr, font_data: &[u8], family_name: &str) -> Typeface {
+    font_manager
+        .new_from_bytes(font_data, None)
+        .unwrap_or_else(|| panic!("embedded {family_name} font should load"))
+}
+
+fn font_style(style: FontStyle) -> sk::FontStyle {
+    sk::FontStyle::new(
+        sk::font_style::Weight::from(i32::from(style.weight())),
+        match i32::from(style.width()) {
+            1 => sk::font_style::Width::ULTRA_CONDENSED,
+            2 => sk::font_style::Width::EXTRA_CONDENSED,
+            3 => sk::font_style::Width::CONDENSED,
+            4 => sk::font_style::Width::SEMI_CONDENSED,
+            6 => sk::font_style::Width::SEMI_EXPANDED,
+            7 => sk::font_style::Width::EXPANDED,
+            8 => sk::font_style::Width::EXTRA_EXPANDED,
+            9 => sk::font_style::Width::ULTRA_EXPANDED,
+            _ => sk::font_style::Width::NORMAL,
+        },
+        match style.slant() {
+            Slant::Upright => sk::font_style::Slant::Upright,
+            Slant::Italic => sk::font_style::Slant::Italic,
+            Slant::Oblique => sk::font_style::Slant::Oblique,
+        },
+    )
+}
+
+/// The look of a run of text: font, size, color, decoration and features.
+/// Cloning copies the style.
+#[derive(Clone)]
+pub struct TextStyle(sk_text::TextStyle);
+
+impl Default for TextStyle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TextStyle {
+    /// Black, 14 units, the collection's default family.
+    pub fn new() -> Self {
+        Self(sk_text::TextStyle::new())
+    }
+
+    pub fn font_size(&self) -> f32 {
+        self.0.font_size()
+    }
+
+    pub fn set_font_size(&mut self, size: f32) -> &mut Self {
+        self.0.set_font_size(size);
+        self
+    }
+
+    pub fn color(&self) -> Color {
+        skia::from_color(self.0.color())
+    }
+
+    pub fn set_color(&mut self, color: impl Into<Color>) -> &mut Self {
+        self.0.set_color(skia::color(color.into()));
+        self
+    }
+
+    /// Paint glyphs with `paint` (a gradient, for example) instead of the color.
+    pub fn set_foreground_paint(&mut self, paint: &Paint) -> &mut Self {
+        self.0.set_foreground_paint(&skia::paint(paint));
+        self
+    }
+
+    /// Families in preference order; characters none of them covers fall back
+    /// to other installed fonts.
+    pub fn set_font_families(&mut self, families: &[impl AsRef<str>]) -> &mut Self {
+        self.0.set_font_families(families);
+        self
+    }
+
+    pub fn set_font_style(&mut self, style: FontStyle) -> &mut Self {
+        self.0.set_font_style(font_style(style));
+        self
+    }
+
+    /// Prefer this exact face over the families' matches.
+    pub fn set_typeface(&mut self, typeface: impl Into<Option<Typeface>>) -> &mut Self {
+        self.0
+            .set_typeface(typeface.into().map(|typeface| typeface.0));
+        self
+    }
+
+    pub fn set_decoration_type(&mut self, decoration: TextDecoration) -> &mut Self {
+        let mut native = sk_text::TextDecoration::NO_DECORATION;
+        for (flag, native_flag) in [
+            (
+                TextDecoration::UNDERLINE,
+                sk_text::TextDecoration::UNDERLINE,
+            ),
+            (TextDecoration::OVERLINE, sk_text::TextDecoration::OVERLINE),
+            (
+                TextDecoration::LINE_THROUGH,
+                sk_text::TextDecoration::LINE_THROUGH,
+            ),
+        ] {
+            if decoration.contains(flag) {
+                native |= native_flag;
+            }
+        }
+        self.0.set_decoration_type(native);
+        self
+    }
+
+    pub fn set_font_edging(&mut self, edging: FontEdging) -> &mut Self {
+        self.0.set_font_edging(match edging {
+            FontEdging::Alias => sk::font::Edging::Alias,
+            FontEdging::AntiAlias => sk::font::Edging::AntiAlias,
+            FontEdging::SubpixelAntiAlias => sk::font::Edging::SubpixelAntiAlias,
+        });
+        self
+    }
+
+    /// Position glyphs at fractional pixel offsets instead of whole pixels.
+    pub fn set_subpixel(&mut self, subpixel: bool) -> &mut Self {
+        self.0.set_subpixel(subpixel);
+        self
+    }
+
+    /// Set an OpenType feature such as `"tnum"` (1 enables, 0 disables).
+    pub fn add_font_feature(&mut self, feature: impl AsRef<str>, value: i32) {
+        self.0.add_font_feature(feature, value);
+    }
+
+    /// The vertical metrics of the style's typeface at its size.
+    pub fn font_metrics(&self) -> FontMetrics {
+        let metrics = self.0.font_metrics();
+        FontMetrics {
+            top: metrics.top,
+            ascent: metrics.ascent,
+            descent: metrics.descent,
+            bottom: metrics.bottom,
+            leading: metrics.leading,
+        }
+    }
+}
+
+/// Paragraph-wide settings: the default style, alignment and line limits.
+#[derive(Clone)]
+pub struct ParagraphStyle(sk_text::ParagraphStyle);
+
+impl Default for ParagraphStyle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ParagraphStyle {
+    pub fn new() -> Self {
+        Self(sk_text::ParagraphStyle::new())
+    }
+
+    /// The style of text outside any pushed style, and of the line metrics of
+    /// empty lines.
+    pub fn set_text_style(&mut self, style: &TextStyle) -> &mut Self {
+        self.0.set_text_style(&style.0);
+        self
+    }
+
+    pub fn set_text_align(&mut self, align: TextAlign) -> &mut Self {
+        self.0.set_text_align(match align {
+            TextAlign::Left => sk_text::TextAlign::Left,
+            TextAlign::Right => sk_text::TextAlign::Right,
+            TextAlign::Center => sk_text::TextAlign::Center,
+            TextAlign::Justify => sk_text::TextAlign::Justify,
+            TextAlign::Start => sk_text::TextAlign::Start,
+            TextAlign::End => sk_text::TextAlign::End,
+        });
+        self
+    }
+
+    /// Lay out at most this many lines; `None` is unlimited.
+    pub fn set_max_lines(&mut self, lines: impl Into<Option<usize>>) -> &mut Self {
+        self.0.set_max_lines(lines);
+        self
+    }
+
+    /// Text that ends the last line when the paragraph is cut short, by the
+    /// line limit or by a single line that does not fit.
+    pub fn set_ellipsis(&mut self, ellipsis: impl AsRef<str>) -> &mut Self {
+        self.0.set_ellipsis(ellipsis);
+        self
+    }
+}
+
+/// Collects styled runs and placeholders into a [`Paragraph`].
+pub struct ParagraphBuilder(sk_text::ParagraphBuilder);
+
+impl ParagraphBuilder {
+    pub fn new(style: &ParagraphStyle, fonts: impl Into<FontCollection>) -> Self {
+        Self(sk_text::ParagraphBuilder::new(&style.0, fonts.into().0))
+    }
+
+    /// Use `style` for text added until the matching [`ParagraphBuilder::pop`].
+    pub fn push_style(&mut self, style: &TextStyle) -> &mut Self {
+        self.0.push_style(&style.0);
+        self
+    }
+
+    pub fn pop(&mut self) -> &mut Self {
+        self.0.pop();
+        self
+    }
+
+    pub fn add_text(&mut self, text: impl AsRef<str>) -> &mut Self {
+        self.0.add_text(text);
+        self
+    }
+
+    /// Reserve an inline box. It occupies one object replacement character
+    /// (U+FFFC) in the paragraph's text offsets.
+    pub fn add_placeholder(&mut self, placeholder: &PlaceholderStyle) -> &mut Self {
+        self.0.add_placeholder(&sk_text::PlaceholderStyle::new(
+            placeholder.width,
+            placeholder.height,
+            match placeholder.alignment {
+                PlaceholderAlignment::Baseline => sk_text::PlaceholderAlignment::Baseline,
+                PlaceholderAlignment::AboveBaseline => sk_text::PlaceholderAlignment::AboveBaseline,
+                PlaceholderAlignment::BelowBaseline => sk_text::PlaceholderAlignment::BelowBaseline,
+                PlaceholderAlignment::Top => sk_text::PlaceholderAlignment::Top,
+                PlaceholderAlignment::Bottom => sk_text::PlaceholderAlignment::Bottom,
+                PlaceholderAlignment::Middle => sk_text::PlaceholderAlignment::Middle,
+            },
+            match placeholder.baseline {
+                TextBaseline::Alphabetic => sk_text::TextBaseline::Alphabetic,
+                TextBaseline::Ideographic => sk_text::TextBaseline::Ideographic,
+            },
+            placeholder.baseline_offset,
+        ));
+        self
+    }
+
+    /// The unshaped paragraph; call [`Paragraph::layout`] before querying or
+    /// painting it.
+    pub fn build(&mut self) -> Paragraph {
+        Paragraph(self.0.build())
+    }
+}
+
+/// Shaped, line-broken text.
+///
+/// Offsets: range queries, hit tests and word boundaries use UTF-16 code
+/// units; [`Paragraph::get_line_number_at`] and [`LineMetrics`] use UTF-8
+/// bytes (see [`crate::graphics::text`]).
+pub struct Paragraph(sk_text::Paragraph);
+
+impl Paragraph {
+    /// Shape and break lines to fit `width`.
+    pub fn layout(&mut self, width: f32) {
+        self.0.layout(width);
+    }
+
+    /// Draw with the top-left corner of the layout box at `origin`.
+    pub fn paint(&self, canvas: &Canvas, origin: impl Into<Point>) {
+        self.0.paint(canvas.native(), skia::point(origin.into()));
+    }
+
+    pub fn max_width(&self) -> f32 {
+        self.0.max_width()
+    }
+
+    pub fn height(&self) -> f32 {
+        self.0.height()
+    }
+
+    /// The width of the widest line.
+    pub fn longest_line(&self) -> f32 {
+        self.0.longest_line()
+    }
+
+    pub fn min_intrinsic_width(&self) -> f32 {
+        self.0.min_intrinsic_width()
+    }
+
+    pub fn max_intrinsic_width(&self) -> f32 {
+        self.0.max_intrinsic_width()
+    }
+
+    /// The first line's alphabetic baseline, from the paragraph top.
+    pub fn alphabetic_baseline(&self) -> f32 {
+        self.0.alphabetic_baseline()
+    }
+
+    pub fn did_exceed_max_lines(&self) -> bool {
+        self.0.did_exceed_max_lines()
+    }
+
+    /// Boxes covering the UTF-16 `range`, one or more per line it touches.
+    pub fn get_rects_for_range(
+        &self,
+        range: Range<usize>,
+        height_style: RectHeightStyle,
+        width_style: RectWidthStyle,
+    ) -> Vec<TextBox> {
+        self.0
+            .get_rects_for_range(
+                range,
+                match height_style {
+                    RectHeightStyle::Tight => sk_text::RectHeightStyle::Tight,
+                    RectHeightStyle::Max => sk_text::RectHeightStyle::Max,
+                    RectHeightStyle::IncludeLineSpacingMiddle => {
+                        sk_text::RectHeightStyle::IncludeLineSpacingMiddle
+                    }
+                    RectHeightStyle::IncludeLineSpacingTop => {
+                        sk_text::RectHeightStyle::IncludeLineSpacingTop
+                    }
+                    RectHeightStyle::IncludeLineSpacingBottom => {
+                        sk_text::RectHeightStyle::IncludeLineSpacingBottom
+                    }
+                    RectHeightStyle::Strut => sk_text::RectHeightStyle::Strut,
+                },
+                match width_style {
+                    RectWidthStyle::Tight => sk_text::RectWidthStyle::Tight,
+                    RectWidthStyle::Max => sk_text::RectWidthStyle::Max,
+                },
+            )
+            .into_iter()
+            .map(text_box)
+            .collect()
+    }
+
+    /// The boxes of every placeholder, in the order they were added.
+    pub fn get_rects_for_placeholders(&self) -> Vec<TextBox> {
+        self.0
+            .get_rects_for_placeholders()
+            .into_iter()
+            .map(text_box)
+            .collect()
+    }
+
+    /// The UTF-16 offset nearest to `point`, in paragraph coordinates.
+    pub fn get_glyph_position_at_coordinate(
+        &self,
+        point: impl Into<Point>,
+    ) -> PositionWithAffinity {
+        let hit = self
+            .0
+            .get_glyph_position_at_coordinate(skia::point(point.into()));
+        PositionWithAffinity {
+            position: hit.position,
+            affinity: match hit.affinity {
+                sk_text::Affinity::Upstream => Affinity::Upstream,
+                sk_text::Affinity::Downstream => Affinity::Downstream,
+            },
+        }
+    }
+
+    /// The UTF-16 range of the word containing UTF-16 `offset`.
+    pub fn get_word_boundary(&self, offset: u32) -> Range<usize> {
+        self.0.get_word_boundary(offset)
+    }
+
+    pub fn get_line_metrics(&self) -> Vec<LineMetrics> {
+        self.0.get_line_metrics().iter().map(line_metrics).collect()
+    }
+
+    pub fn get_line_metrics_at(&self, line_number: usize) -> Option<LineMetrics> {
+        self.0
+            .get_line_metrics_at(line_number)
+            .map(|metrics| line_metrics(&metrics))
+    }
+
+    /// The number of lines.
+    pub fn line_number(&self) -> usize {
+        self.0.line_number()
+    }
+
+    /// The line containing UTF-8 byte offset `index`, or `None` past the end.
+    pub fn get_line_number_at(&self, index: usize) -> Option<usize> {
+        self.0.get_line_number_at(index)
+    }
+
+    /// The ink bounds of the first glyph on the first line, in paragraph
+    /// coordinates, or `None` when that line paints no glyph with ink.
+    ///
+    /// Reads the shaped runs, so it reflects the fallback font shaping chose.
+    pub fn first_glyph_ink_bounds(&mut self) -> Option<Rect> {
+        let mut result = None;
+        self.0.visit(|line, run| {
+            if line != 0 || result.is_some() {
+                return;
+            }
+
+            let Some(run) = run else {
+                return;
+            };
+
+            let (Some(position), Some(glyph)) = (run.positions().first(), run.glyphs().first())
+            else {
+                return;
+            };
+
+            let mut bounds = sk::Rect::default();
+            run.font()
+                .get_bounds(slice::from_ref(glyph), slice::from_mut(&mut bounds), None);
+
+            if !bounds.is_empty() {
+                let origin = run.origin() + *position;
+                result = Some(skia::from_rect(bounds.with_offset(origin)));
+            }
+        });
+        result
+    }
+
+    /// The y coordinate at which the first line's first glyph run is actually
+    /// painted, or `None` when that line paints no glyphs.
+    ///
+    /// SkParagraph rounds a run's baseline when it builds its paint data, but
+    /// [`Paragraph::alphabetic_baseline`] and the line metrics keep the
+    /// unrounded value (for 8bitoperator JVE, 0.8125 versus a painted 1.0).
+    /// Unit-sized timer labels amplify that difference when scaled, so they
+    /// position text by this painted baseline instead.
+    pub fn painted_baseline(&mut self) -> Option<f32> {
+        let mut baseline = None;
+        self.0.visit(|line, run| {
+            if line == 0
+                && baseline.is_none()
+                && let Some(run) = run
+                && run.count() != 0
+                && run.origin().y.is_finite()
+            {
+                baseline = Some(run.origin().y);
+            }
+        });
+        baseline
+    }
+
+    /// The topmost and bottommost extent of every glyph outline, in paragraph
+    /// coordinates, or `None` without outlines.
+    ///
+    /// Uses the unrounded outlines rather than raster glyph bounds, which are
+    /// rounded to whole pixels and useless at the timer's unit font size. It
+    /// extracts outlines, so cache the result.
+    pub fn glyph_outline_vertical_bounds(&mut self) -> Option<[f32; 2]> {
+        let mut bounds: Option<[f32; 2]> = None;
+        self.0.visit(|_, run| {
+            let Some(run) = run else { return };
+
+            for (&glyph, position) in run.glyphs().iter().zip(run.positions()) {
+                let Some(path) = run.font().get_path(glyph) else {
+                    continue;
+                };
+
+                if path.is_empty() {
+                    continue;
+                }
+
+                let rect = path.compute_tight_bounds();
+                let y = run.origin().y + position.y;
+                let top = rect.top + y;
+                let bottom = rect.bottom + y;
+                bounds = Some(match bounds {
+                    Some([old_top, old_bottom]) => [old_top.min(top), old_bottom.max(bottom)],
+                    None => [top, bottom],
+                });
+            }
+        });
+        bounds
+    }
+}
+
+fn text_box(text_box: sk_text::TextBox) -> TextBox {
+    TextBox {
+        rect: skia::from_rect(text_box.rect),
+        direct: match text_box.direct {
+            sk_text::TextDirection::RTL => TextDirection::RTL,
+            sk_text::TextDirection::LTR => TextDirection::LTR,
+        },
+    }
+}
+
+fn line_metrics(metrics: &sk_text::LineMetrics<'_>) -> LineMetrics {
+    LineMetrics {
+        start_index: metrics.start_index,
+        end_index: metrics.end_index,
+        end_excluding_whitespaces: metrics.end_excluding_whitespaces,
+        end_including_newline: metrics.end_including_newline,
+        hard_break: metrics.hard_break,
+        ascent: metrics.ascent,
+        descent: metrics.descent,
+        unscaled_ascent: metrics.unscaled_ascent,
+        height: metrics.height,
+        width: metrics.width,
+        left: metrics.left,
+        baseline: metrics.baseline,
+        line_number: metrics.line_number,
+    }
+}

@@ -26,7 +26,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, WindowPresentation,
     accesskit::{Action, ActionRequest, Rect, Role, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},
     widgets::{ButtonData, Slot, Widget},
 };

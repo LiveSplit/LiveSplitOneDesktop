@@ -20,7 +20,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     PopupCommandQueue, WindowPresentation,
     accesskit::{Action, NodeId, Role, TreeId, TreeUpdate},
-    skia_safe::{FontMgr, surfaces},
+    graphics::{surfaces, text::FontMgr},
     theme::{Appearance, LiveAppearance},
     widgets::RenderState,
     winit::{

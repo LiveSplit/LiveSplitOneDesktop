@@ -20,8 +20,10 @@
 //! goldens. Stroke pixels stay exact. These CPU fixtures do not certify GPU or
 //! compositor output.
 
-use crate::drawing;
-use skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, Rect, paint, surfaces};
+use crate::{
+    drawing,
+    graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, Rect, paint, surfaces},
+};
 use std::io;
 
 // Eight logical pixels per side leave room for fractional coverage and transformed
@@ -72,7 +74,7 @@ fn scene(canvas: &Canvas, index: usize) -> (Rect, Color, Color) {
             )
         }
         2 => {
-            canvas.clip_rect(Rect::from_xywh(2.25, 1.75, 4.5, 4.75), None, false);
+            canvas.clip_rect(Rect::from_xywh(2.25, 1.75, 4.5, 4.75), false);
             (
                 Rect::from_xywh(1.25, 0.5, 5.0, 7.0),
                 Color::from_argb(0, 240, 10, 80),
@@ -82,7 +84,7 @@ fn scene(canvas: &Canvas, index: usize) -> (Rect, Color, Color) {
         3 => {
             canvas.translate((0.5, 1.25));
             canvas.scale((1.5, 1.25));
-            canvas.clip_rect(Rect::from_xywh(1.0, 0.5, 2.5, 2.5), None, true);
+            canvas.clip_rect(Rect::from_xywh(1.0, 0.5, 2.5, 2.5), true);
             (
                 Rect::from_xywh(0.0, 0.0, 4.0, 3.5),
                 Color::from_argb(190, 210, 60, 25),
@@ -102,7 +104,7 @@ fn scene(canvas: &Canvas, index: usize) -> (Rect, Color, Color) {
 #[track_caller]
 fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color, usize)) -> io::Result<Vec<u8>> {
     let mut actual = vec![0; IMAGE_BYTES * CASES];
-    let info = ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul, None);
+    let info = ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul);
 
     for index in 0..CASES {
         let mut surface = surfaces::raster_n32_premul((SIDE, SIDE))

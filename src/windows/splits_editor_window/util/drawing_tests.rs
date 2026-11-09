@@ -6,7 +6,7 @@
 
 use livesplit_gui::{
     drawing,
-    skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, Rect, paint, surfaces},
+    graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, Rect, paint, surfaces},
 };
 use std::io;
 
@@ -23,7 +23,7 @@ const GRADIENT_COLOR_ROUNDING_TOLERANCE: u8 = 1;
 #[track_caller]
 fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color)) -> io::Result<Vec<u8>> {
     let mut actual = vec![0; IMAGE_BYTES * 2];
-    let info = ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul, None);
+    let info = ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul);
 
     for (index, (rect, top, bottom, background)) in [
         (

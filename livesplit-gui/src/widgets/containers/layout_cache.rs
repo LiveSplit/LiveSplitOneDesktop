@@ -7,6 +7,7 @@
 
 use crate::{
     FontContext, GuiResult,
+    graphics::Rect,
     widgets::{
         Widget,
         containers::{
@@ -15,7 +16,6 @@ use crate::{
         },
     },
 };
-use skia_safe::Rect;
 
 pub(crate) struct LayoutCache<Key> {
     inputs: Option<LayoutInputs<Key>>,

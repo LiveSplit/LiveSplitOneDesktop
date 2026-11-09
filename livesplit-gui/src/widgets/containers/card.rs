@@ -12,10 +12,10 @@ pub use crate::style_model::CardStyle;
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_round_rect_stroke,
+    graphics::{Canvas, Paint, Rect, paint},
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::{Canvas, Paint, Rect, paint};
 use winit::cursor::CursorIcon;
 
 pub struct Card<Message> {

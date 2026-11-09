@@ -10,11 +10,11 @@ mod binding;
 mod geometry;
 mod glide;
 
+use crate::graphics::Rect;
 pub(crate) use binding::Binding;
 pub use binding::Frame;
 pub(crate) use geometry::{Axis, request_offset, visible_offset};
 pub(crate) use glide::Glide;
-use skia_safe::Rect;
 
 /// A focused child's vertical scrolling intention, in logical window space.
 /// The nearest viewport consumes it. Revealing a freshly moved caret does not

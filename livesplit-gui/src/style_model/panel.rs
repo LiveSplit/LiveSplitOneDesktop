@@ -4,8 +4,10 @@
 //! or interaction. Callers supply these values explicitly; this vocabulary must
 //! remain independent of theme policy and concrete widgets or text fields.
 
-use crate::style_model::Insets;
-use skia_safe::{Color, Point};
+use crate::{
+    graphics::{Color, Point},
+    style_model::Insets,
+};
 
 #[derive(Clone)]
 pub struct PanelStyle {

@@ -15,7 +15,9 @@ mod keyboard_tests;
 mod tests;
 
 use crate::{
-    ClickSettings, diagnostics, platform,
+    ClickSettings, diagnostics,
+    graphics::Point,
+    platform,
     text_input::{
         EditCommand, KillBuffer, TextInput, TextInputContextMenuAction, TextInputContextMenuState,
         TextInputController, TextInputField, TextInputLayout, editing, layout::TextInputHit,
@@ -23,7 +25,6 @@ use crate::{
     },
 };
 use arboard::{Clipboard, Error as ClipboardError};
-use skia_safe::Point;
 use std::time::Instant;
 use winit::{
     event::{ElementState, Ime, KeyEvent, MouseButton},

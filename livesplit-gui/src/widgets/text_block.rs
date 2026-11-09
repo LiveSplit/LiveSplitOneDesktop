@@ -7,13 +7,13 @@ pub use crate::style_model::{TextBlockAlign, TextBlockStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    graphics::{Canvas, Color, Point, Rect, text::TextAlign},
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_paragraph, build_paragraph_aligned, measure_text},
     },
 };
 use accesskit::{Live, Node, NodeId, Role};
-use skia_safe::{Canvas, Color, Point, Rect, textlayout::TextAlign};
 use unicode_segmentation::UnicodeSegmentation;
 
 impl TextBlockAlign {

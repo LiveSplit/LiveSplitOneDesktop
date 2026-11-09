@@ -12,13 +12,13 @@
 
 use crate::{
     FontContext, GuiResult,
+    graphics::Rect,
     style_model::TableStyle,
     widgets::{
         Insets, Widget,
         containers::{child_measurement::ChildMeasurement, layout_cache::LayoutCache},
     },
 };
-use skia_safe::Rect;
 use taffy::prelude::{AvailableSpace, Display, FromLength, Style, TaffyTree, auto, length, zero};
 
 #[derive(Default)]

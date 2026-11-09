@@ -1,12 +1,14 @@
 //! The native view draws the text, its selection, composition and caret.
 
-use crate::text_input::{
-    SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
-    render::{glyphs::Composition, prepare::PreparedTextInput},
-};
-use skia_safe::{
-    Canvas,
-    textlayout::{ParagraphBuilder, TextStyle},
+use crate::{
+    graphics::{
+        Canvas,
+        text::{ParagraphBuilder, TextStyle},
+    },
+    text_input::{
+        SelectionAppearance, TextInput, TextInputProps, TextInputStyle,
+        render::{glyphs::Composition, prepare::PreparedTextInput},
+    },
 };
 
 /// The field's text as one run: the paragraph only lays the text out (hit

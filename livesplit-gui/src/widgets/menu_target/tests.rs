@@ -1,9 +1,13 @@
 //! CPU focus paint and accessible activation for custom menu surfaces.
 //! Callers retain content and popup publication; these tests own no native owner.
 
-use crate::{FrameRequest, theme::Appearance, widgets::menu_target::*};
+use crate::{
+    FrameRequest,
+    graphics::{Color, surfaces},
+    theme::Appearance,
+    widgets::menu_target::*,
+};
 use accesskit::TreeId;
-use skia_safe::{Color, surfaces};
 
 #[test]
 fn releasing_a_sibling_drag_over_a_menu_target_does_not_move_focus() {

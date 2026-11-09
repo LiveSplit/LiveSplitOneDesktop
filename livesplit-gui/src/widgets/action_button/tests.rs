@@ -2,6 +2,7 @@
 
 use crate::{
     FontContext, FrameRequest, PopupCommandQueue,
+    graphics::{Point, Rect, text::FontMgr},
     icons::PLUS_ICON,
     theme::Appearance,
     widgets::{
@@ -9,7 +10,6 @@ use crate::{
         PopupMenuHandle, Widget,
     },
 };
-use skia_safe::{FontMgr, Point, Rect};
 use std::time::{Duration, Instant};
 use winit::{
     event::{ElementState, KeyEvent},
@@ -135,7 +135,7 @@ fn keyboard_menu_requests_one_immediate_frame_and_cancels_on_blur_or_disable() {
         button.handle_event(Event::KeyboardInput(&event));
         enabled.set(false);
         button.handle_event(Event::PointerPosition {
-            position: skia_safe::Point::new(-1.0, -1.0),
+            position: crate::graphics::Point::new(-1.0, -1.0),
         });
         assert_eq!(button.frame_request(), FrameRequest::default());
     }
@@ -143,9 +143,11 @@ fn keyboard_menu_requests_one_immediate_frame_and_cancels_on_blur_or_disable() {
 
 #[test]
 fn accessibility_menu_activation_keeps_focus_and_names_the_control() {
-    use crate::{AccessibilityBuilder, FontContext};
+    use crate::{
+        AccessibilityBuilder, FontContext,
+        graphics::{Rect, text::FontMgr},
+    };
     use accesskit::{Action as AccessibleAction, ActionRequest, HasPopup, Role, TreeId};
-    use skia_safe::{FontMgr, Rect};
 
     let commands = PopupCommandQueue::new();
     let mut button = ActionButton::new(

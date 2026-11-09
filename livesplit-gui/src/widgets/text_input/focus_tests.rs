@@ -5,6 +5,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
+    graphics::{Rect, surfaces, text::FontMgr},
     popup_runtime::PopupCommand,
     text_input::{
         TextInput as Model, TextInputStyle, TextInputSuggestion, controller_without_clipboard,
@@ -21,7 +22,6 @@ use crate::{
 use accesskit::{
     Action, ActionData, ActionRequest, NodeId, Role, TextPosition, TextSelection, TreeId,
 };
-use skia_safe::{FontMgr, Rect, surfaces};
 use std::{cell::Cell, rc::Rc};
 use winit::{
     event::{ElementState, KeyEvent},
@@ -339,8 +339,8 @@ fn accessible_suggestion_action_transfers_keyboard_and_ime_focus_through_contain
             Appearance::Dark.tooltip_style(),
         );
         let colors = || TableViewportColors {
-            fill: skia_safe::Color::TRANSPARENT,
-            border: skia_safe::Color::TRANSPARENT,
+            fill: crate::graphics::Color::TRANSPARENT,
+            border: crate::graphics::Color::TRANSPARENT,
         };
         let mut root: Box<dyn Widget<()>> = match container {
             Container::Nested => Box::new(
@@ -571,8 +571,8 @@ fn actions_on_a_focused_editor_do_not_blur_unfocused_siblings() {
         );
 
         let colors = || TableViewportColors {
-            fill: skia_safe::Color::TRANSPARENT,
-            border: skia_safe::Color::TRANSPARENT,
+            fill: crate::graphics::Color::TRANSPARENT,
+            border: crate::graphics::Color::TRANSPARENT,
         };
 
         // No layout is needed: these are model actions on the declared leaf

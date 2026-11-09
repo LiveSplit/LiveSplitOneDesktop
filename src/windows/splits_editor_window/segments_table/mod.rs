@@ -26,7 +26,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId,
-    skia_safe::{Color, Image as SkiaImage},
+    graphics::{Color, Image as RasterImage},
     theme::{Appearance, AppearanceHandle},
     widgets::{
         Insets, PanelStyle, PopupMenuHandle, TableViewport, TableViewportColors, TextInputHandle,
@@ -60,7 +60,7 @@ struct SegmentsTableRowData {
     is_indented: bool,
     starts_new_section: bool,
     has_explicit_icon: bool,
-    icon: Option<SkiaImage>,
+    icon: Option<RasterImage>,
 }
 
 pub struct SegmentsTableHandles {

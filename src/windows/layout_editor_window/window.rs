@@ -16,7 +16,7 @@ use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
     GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
     accesskit::ActionRequest,
-    skia_safe::{Canvas, Rect},
+    graphics::{Canvas, Rect},
     widgets::{Event, RenderState, Update, Widget},
     winit::{
         cursor::CursorIcon,

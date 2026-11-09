@@ -4,7 +4,7 @@
 //! synthetic platform key event, popup or GPU participates in these contracts.
 
 use crate::{
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     widgets::{Row, containers::editable_table_body::*},
 };
 use std::{cell::Cell, mem, rc::Rc};

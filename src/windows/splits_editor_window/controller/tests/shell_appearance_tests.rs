@@ -21,7 +21,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, WindowPresentation,
     accesskit::{Action, ActionRequest, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate},
-    skia_safe::{AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces},
+    graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
     theme::{Appearance, LiveAppearance},
     widgets::{
         Button, ButtonEnabledHandle, ButtonStyle, Column, RenderState, SegmentedControlHandle,
@@ -47,12 +47,7 @@ pub fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     draw(surface.canvas());
     let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new(
-            (WIDTH, HEIGHT),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
-        ),
+        &ImageInfo::new((WIDTH, HEIGHT), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0),

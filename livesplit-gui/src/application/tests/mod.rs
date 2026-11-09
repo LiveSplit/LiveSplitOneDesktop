@@ -10,6 +10,7 @@ pub(crate) mod popup_focus_flow;
 use crate::{
     ClickSettings, FrameRequest, PopupCommandQueue,
     application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
+    graphics::{Color, Point, Rect, surfaces, text::FontMgr},
     platform::{
         application::Session as NativeApplication,
         preferences::Monitor as PreferencesMonitor,
@@ -21,7 +22,6 @@ use crate::{
     theme::{Appearance, LiveAppearance},
     widgets::{self, DropdownHandle, Update},
 };
-use skia_safe::{Color, FontMgr, Point, Rect, surfaces};
 use std::{
     cell::Cell,
     rc::Rc,
@@ -560,7 +560,7 @@ impl crate::WindowPresentation for MenuApp {
 
     fn render(
         &mut self,
-        canvas: &skia_safe::Canvas,
+        canvas: &crate::graphics::Canvas,
         _fonts: &FontContext,
         _width: f32,
         _height: f32,

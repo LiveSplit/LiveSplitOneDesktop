@@ -11,6 +11,7 @@
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, PopupValue,
     color_model::{ColorValue, PREDEFINED_COLORS},
+    graphics::{Canvas, Color, Point},
     platform::{input, popup::PopupHandle},
     popup_runtime::{
         PopupClose, PopupCommandProducer, PopupUpdate,
@@ -28,7 +29,6 @@ use crate::{
 use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
 use input_model::ColorPickerMode;
 use inputs::{ColorInputEdit, ColorPickerInputs};
-use skia_safe::{Canvas, Color, Point};
 use winit::{
     cursor::CursorIcon,
     dpi::{LogicalSize, PhysicalPosition},

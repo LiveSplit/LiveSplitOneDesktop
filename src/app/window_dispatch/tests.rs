@@ -7,7 +7,7 @@ use crate::app::window_dispatch::*;
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, ImeCursorArea,
     WindowDefinition, WindowKey, WindowPresentation,
-    skia_safe::{Canvas, Rect},
+    graphics::{Canvas, Rect},
     widgets::RenderState,
     winit::{
         dpi::LogicalSize,

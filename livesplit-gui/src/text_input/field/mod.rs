@@ -12,9 +12,11 @@
 pub use crate::style_model::{
     TextInputCaret, TextInputColors, TextInputSingleLineAlign, TextInputStyle,
 };
-use crate::text_input::text::{clamp_to_char_boundary, utf16_to_utf8};
+use crate::{
+    graphics::Rect,
+    text_input::text::{clamp_to_char_boundary, utf16_to_utf8},
+};
 use editing::Editing;
-use skia_safe::Rect;
 use std::{borrow::Cow, ops::Range};
 use winit::window::ImeHint;
 
@@ -206,7 +208,7 @@ impl TextInput {
         if self.is_secret_masked() {
             // A solid circle stays legible at normal control font sizes; the
             // typographic bullet is noticeably smaller in our UI fonts.
-            // Skia indexes paragraphs in UTF-16. One circle per UTF-16 unit
+            // Paragraphs index their text in UTF-16. One circle per UTF-16 unit
             // preserves all existing caret, selection, hit-test and IME index
             // conversions, including when a pasted value contains Unicode.
             Cow::Owned("●".repeat(text.encode_utf16().count()))

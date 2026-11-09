@@ -22,6 +22,7 @@
 
 use crate::{
     GuiResult,
+    graphics::{Rect, Size},
     platform::macos::view::frame_in,
     switch::{Candidate, Geometry, Slot},
 };
@@ -32,7 +33,6 @@ use objc2_app_kit::{
     NSAccessibility, NSControlStateValueOff, NSControlStateValueOn, NSSwitch, NSView,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect};
-use skia_safe::{Rect, Size};
 use std::{
     cell::Cell,
     collections::{HashMap, hash_map::Entry},

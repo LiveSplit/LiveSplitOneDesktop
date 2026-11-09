@@ -18,6 +18,7 @@ use crate::application::tests::popup_focus_flow::app;
 use crate::{
     PopupCommandQueue,
     application::{GuiResult, PopupUpdate, Runner},
+    graphics::Point,
     platform::{
         application::Session as NativeApplication, pacing::start_frame_wake_scheduler,
         preferences::Monitor as PreferencesMonitor,
@@ -30,7 +31,6 @@ use crate::{
     widgets::TooltipPopupRequest,
 };
 use app::{OWNER_KEY, TraceApp};
-use skia_safe::Point;
 use std::{
     array::IntoIter,
     cell::RefCell,

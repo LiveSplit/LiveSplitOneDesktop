@@ -1,6 +1,6 @@
 //! Windows presentation selection, shared resources and per-window GPU recovery.
 //!
-//! Widgets only ever see a Skia canvas; native leaf presenters own their actual
+//! Widgets only ever see the graphics canvas; native leaf presenters own their actual
 //! buffers. Keeping fallback here means a lost GPU never requires rebuilding UI
 //! state. Callers create windows with this context's attributes, keep all access on
 //! the UI thread and skip drawing minimized surfaces. Field order preserves native
@@ -8,12 +8,12 @@
 
 use crate::{
     GuiResult, diagnostics,
+    graphics::Canvas,
     platform::windows::present::{compositor_clock, d3d, software},
     presentation::{ContextBackend, PresenterBackend, backend_replacement, gpu_recovery},
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
-use skia_safe::Canvas;
 use std::{
     cell::{OnceCell, RefCell},
     rc::Rc,

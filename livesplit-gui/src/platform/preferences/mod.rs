@@ -168,8 +168,7 @@ fn accept_observation<T: Copy + Eq>(current: &mut T, observed: Option<T>) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use crate::{platform::preferences::*, theme::ContrastColors};
-    use skia_safe::Color;
+    use crate::{graphics::Color, platform::preferences::*, theme::ContrastColors};
 
     fn monitor() -> Monitor {
         Monitor {

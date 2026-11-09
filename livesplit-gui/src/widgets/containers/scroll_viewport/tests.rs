@@ -4,10 +4,10 @@
 //! application state participates; external chrome must stay in caller-owned space.
 
 use crate::{
+    graphics::{AlphaType, Color, ColorType, ImageInfo, Paint, surfaces, text::FontMgr},
     theme::Appearance,
     widgets::{Insets, containers::scroll_viewport::*},
 };
-use skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Paint, surfaces};
 use std::{cell::Cell, rc::Rc};
 
 // Logical pixels. A nonzero origin exposes accidentally content-relative chrome;
@@ -160,7 +160,7 @@ fn external_chrome_paints_in_the_gap_after_clipping_the_child() {
     let pixel = |x, y| {
         let mut rgba = [0; 4];
         assert!(canvas.read_pixels(
-            &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul, None),
+            &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul),
             &mut rgba,
             4,
             (x, y)

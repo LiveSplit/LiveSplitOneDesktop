@@ -30,7 +30,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
-    skia_safe::{FontMgr, Rect},
+    graphics::{Rect, text::FontMgr},
     theme::{Appearance, LiveAppearance},
     widgets::{
         Button, ButtonData, Card, CollapsibleHandle, DropdownHandle, Row, Slot, TextInput,

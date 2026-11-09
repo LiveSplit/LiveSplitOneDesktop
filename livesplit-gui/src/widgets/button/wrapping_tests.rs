@@ -3,8 +3,11 @@
 //! The fixture owns text and styles; ordinary buttons must retain intrinsic
 //! sizing, while wrapped buttons follow their current label and available width.
 
-use crate::{theme::Appearance, widgets::button::*};
-use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
+use crate::{
+    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
+    theme::Appearance,
+    widgets::button::*,
+};
 
 #[derive(Clone)]
 struct Label(&'static str);
@@ -53,7 +56,6 @@ fn wrapping_grows_to_paint_every_line_and_tracks_label_changes() {
             (WIDTH as i32, wrapped.height.ceil() as i32),
             ColorType::RGBA8888,
             AlphaType::Premul,
-            None,
         );
 
         let mut actual = vec![0; info.compute_min_byte_size()];

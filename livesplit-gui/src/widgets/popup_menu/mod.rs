@@ -6,12 +6,12 @@
 
 use crate::{
     PopupCommandProducer, diagnostics,
+    graphics::Point,
     platform::popup::{PopupHandle, popup_window_handle},
     popup_runtime::PopupSourceId,
     widgets::{ButtonData, IconDefinition},
     window_surface_screen_position,
 };
-use skia_safe::Point;
 use std::{cell::RefCell, ptr, rc::Rc};
 use winit::{dpi::PhysicalPosition, window::Window};
 

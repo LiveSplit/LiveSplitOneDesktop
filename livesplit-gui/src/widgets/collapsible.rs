@@ -6,6 +6,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    graphics::{Canvas, Point, Rect},
     icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
     widgets::{
         ButtonProps, ButtonStyle, ButtonVisualState, Event, Icon, IconDefinition, IconStyle,
@@ -13,7 +14,6 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, Contains, Point, Rect};
 use std::{cell::RefCell, rc::Rc};
 use winit::{
     cursor::CursorIcon,
@@ -630,6 +630,7 @@ mod tests {
 
     use crate::{
         FontContext, FrameRequest,
+        graphics::{Rect, text::FontMgr},
         theme::Appearance,
         widgets::{
             CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,
@@ -637,7 +638,6 @@ mod tests {
         },
     };
     use accesskit::{Action, ActionRequest, NodeId, TreeId};
-    use skia_safe::{FontMgr, Rect};
     use winit::cursor::CursorIcon;
 
     #[derive(Default)]

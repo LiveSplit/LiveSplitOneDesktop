@@ -4,7 +4,7 @@
 //! native presentation belong elsewhere; these helpers inherit the current clip
 //! and transform and do not retain resources or alter the caller's paint.
 
-use skia_safe::{Canvas, Color, Color4f, Paint, Point, Rect, TileMode, gradient, paint};
+use crate::graphics::{Canvas, Color, Color4f, Paint, Point, Rect, Shader, paint};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -36,8 +36,8 @@ pub fn draw_rect_stroke(canvas: &Canvas, rect: Rect, stroke_width: f32, paint: &
 /// controls with open edges retain their specialized path construction.
 ///
 /// A nonpositive width or transparent color suppresses the outline. In particular,
-/// zero must not reach Skia as a stroke width: Skia interprets it as a hairline,
-/// whereas borderless inline controls use zero to mean no border. No canvas state
+/// zero must not reach the canvas as a stroke width: the graphics paint treats it
+/// as a hairline, whereas borderless inline controls use zero to mean no border. No canvas state
 /// is changed and no resources are retained or allocated on this drawing path.
 pub fn draw_control_outline(
     canvas: &Canvas,
@@ -75,11 +75,12 @@ pub(crate) fn draw_round_rect_stroke(
     );
 }
 
-/// Paints an antialiased two-color vertical gradient using Skia's default
+/// Paints an antialiased two-color vertical gradient using the backend's default
 /// interpolation and clamped endpoints at the rectangle's top and bottom.
 ///
-/// Inherits the canvas clip and transform without changing them. If Skia cannot
-/// construct a shader, nothing is drawn; degenerate geometry keeps Skia's behavior.
+/// Inherits the canvas clip and transform without changing them. If the gradient
+/// cannot be constructed, nothing is drawn; degenerate geometry keeps the
+/// backend's behavior.
 #[inline]
 pub fn draw_vertical_gradient_rect(canvas: &Canvas, rect: Rect, top: Color, bottom: Color) {
     draw_vertical_gradient_rect_with_anti_alias(canvas, rect, top, bottom, true);
@@ -122,20 +123,12 @@ pub(crate) fn draw_linear_gradient_rect<const N: usize>(
     positions: Option<&[f32; N]>,
     anti_alias: bool,
 ) {
-    // Unlike the deprecated u32-color wrapper, this bounded stack array avoids
-    // allocating a temporary Vec<Color4f> on every control/menu draw. Colors and
-    // Gradient only borrow the array until shader creation; no storage is retained.
+    // This bounded stack array, and the gradient's inline stops, avoid
+    // allocating on every control/menu draw; no storage is retained.
     let colors = colors.map(color_to_color4f);
 
-    let gradient_colors = gradient::Colors::new(
-        &colors,
-        positions.map(|p| p.as_slice()),
-        TileMode::Clamp,
-        None,
-    );
-
-    let gradient = gradient::Gradient::new(gradient_colors, gradient::Interpolation::default());
-    let Some(shader) = gradient::shaders::linear_gradient(endpoints, &gradient, None) else {
+    let Some(shader) = Shader::linear_gradient(endpoints, &colors, positions.map(|p| p.as_slice()))
+    else {
         return;
     };
 

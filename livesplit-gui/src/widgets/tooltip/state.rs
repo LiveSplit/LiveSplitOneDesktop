@@ -8,6 +8,7 @@
 
 use crate::{
     FontContext, FrameRequest, PopupCommandProducer, diagnostics,
+    graphics::{Point, Rect},
     platform::popup::popup_owner,
     popup_runtime::{PopupSourceId, PopupWindow},
     widgets::{
@@ -19,7 +20,6 @@ use crate::{
     },
     window_surface_screen_position,
 };
-use skia_safe::{Point, Rect};
 use std::time::Instant;
 use winit::window::Window;
 
@@ -285,11 +285,10 @@ mod tests {
 
     use crate::{
         PopupCommandQueue,
+        graphics::text::FontMgr,
         theme::Appearance,
         widgets::{TooltipDelay, tooltip::state::*},
     };
-
-    use skia_safe::FontMgr;
     use std::time::Duration;
 
     // A past hover deadline reproduces immediate event-loop rearming without

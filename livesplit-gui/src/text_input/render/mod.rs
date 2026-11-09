@@ -10,13 +10,13 @@
 use crate::{
     FontContext,
     drawing::draw_control_outline,
+    graphics::{
+        Canvas, Color, Paint, PaintStyle, Point, Rect,
+        paint::{Cap, Join},
+    },
     text_input::{TextInput, TextInputLayout, TextInputProps, TextInputStyle},
 };
 use prepare::{PreparedTextInput, TextPaint};
-use skia_safe::{
-    Canvas, Color, Paint, PaintStyle, Point, Rect,
-    paint::{Cap, Join},
-};
 
 #[cfg(test)]
 mod geometry_tests;
@@ -62,7 +62,7 @@ fn draw_body_content(
 ) {
     let clip_save_count = prepared.geometry.clip.map(|rect| {
         let save_count = canvas.save();
-        canvas.clip_rect(rect, None, true);
+        canvas.clip_rect(rect, true);
         save_count
     });
     glyphs::draw_text(canvas, input, style, prepared, props.selection);

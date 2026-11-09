@@ -7,9 +7,9 @@
 
 use crate::{
     application::{Application, PopupUpdate, Runner, WindowKey, content_dispatch},
+    graphics::Point,
     widgets::Event,
 };
-use skia_safe::Point;
 use winit::{
     dpi::PhysicalPosition,
     event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase},

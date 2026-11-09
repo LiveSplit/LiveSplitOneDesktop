@@ -1,7 +1,9 @@
 //! Retained scrolling on platforms without a native viewport host.
 
-use crate::GuiResult;
-use skia_safe::{Point, Rect};
+use crate::{
+    GuiResult,
+    graphics::{Point, Rect},
+};
 use std::rc::Rc;
 use winit::window::Window;
 

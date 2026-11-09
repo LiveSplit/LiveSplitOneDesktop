@@ -1,7 +1,9 @@
 //! Caller-supplied Markdown typography and geometry, without theme or IO policy.
 
-use crate::style_model::{LinkStyle, TextBlockStyle, TooltipStyle};
-use skia_safe::Color;
+use crate::{
+    graphics::Color,
+    style_model::{LinkStyle, TextBlockStyle, TooltipStyle},
+};
 
 #[derive(Clone)]
 pub struct MarkdownStyle {

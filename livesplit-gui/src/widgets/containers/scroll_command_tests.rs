@@ -6,6 +6,7 @@
 
 use crate::{
     FontContext, GuiResult,
+    graphics::{Color, Rect, text::FontMgr},
     text_input::{EditCommand, Movement, ScrollTarget},
     theme::Appearance,
     widgets::{
@@ -13,7 +14,6 @@ use crate::{
         containers::{ScrollPanel, ScrollViewport, TableViewport, TableViewportColors},
     },
 };
-use skia_safe::{Color, FontMgr, Rect};
 use std::{cell::Cell, rc::Rc};
 
 // Logical pixels: several pages of content, a fixed header, and enough width to

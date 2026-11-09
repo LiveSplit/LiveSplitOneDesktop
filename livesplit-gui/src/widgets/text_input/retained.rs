@@ -9,7 +9,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accesskit::{ActionRequest, NodeId},
-    skia_safe::{Canvas, Rect},
+    graphics::{Canvas, Rect},
     text_input::KillBuffer,
     widgets::{
         Event, FlexProperties, Measure, TooltipStyle, Update, Widget,

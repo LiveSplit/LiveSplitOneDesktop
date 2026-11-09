@@ -7,6 +7,7 @@
 
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
+    graphics::{Canvas, Color, Point},
     popup_runtime::PopupUpdate,
     text_input::{
         EditCommand, KillBuffer, TextInputContextMenuLabelsHandle,
@@ -14,7 +15,6 @@ use crate::{
     },
     theme::Appearance,
 };
-use skia_safe::{Canvas, Color, Point};
 use std::time::Instant;
 use winit::{
     cursor::CursorIcon,

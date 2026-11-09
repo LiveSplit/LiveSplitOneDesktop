@@ -3,18 +3,19 @@
 
 use crate::{
     FontContext,
+    graphics::{
+        Image, Rect,
+        text::{
+            FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, PlaceholderAlignment,
+            PlaceholderStyle, RectHeightStyle, RectWidthStyle, TextBaseline, TextDecoration,
+            TextStyle,
+        },
+    },
     markdown::{Block, Content, Kind},
     widgets::{
         MarkdownImages, MarkdownStyle,
         markdown::hints::{Anchor, Hint},
         text::build_paragraph,
-    },
-};
-use skia_safe::{
-    FontStyle, Image, Rect,
-    textlayout::{
-        Paragraph, ParagraphBuilder, ParagraphStyle, PlaceholderAlignment, PlaceholderStyle,
-        RectHeightStyle, RectWidthStyle, TextBaseline, TextDecoration, TextStyle,
     },
 };
 

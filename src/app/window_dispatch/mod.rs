@@ -16,7 +16,7 @@ use crate::{
 use livesplit_gui::{
     accesskit::ActionRequest,
     diagnostics,
-    skia_safe::Canvas,
+    graphics::Canvas,
     widgets::{Event, RenderState, Update},
     winit::{cursor::CursorIcon, dpi::LogicalSize},
 };

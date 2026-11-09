@@ -6,6 +6,7 @@
 use super::*;
 use crate::{
     FontContext,
+    graphics::{Rect, surfaces, text::FontMgr},
     text_input::{
         Deletion, Movement, SelectionAppearance, TextInputProps,
         controller::fixtures::{controller_without_clipboard, layout},
@@ -13,7 +14,6 @@ use crate::{
     },
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
 };
-use skia_safe::{FontMgr, Rect, surfaces};
 use std::{slice, time::Duration};
 
 #[test]

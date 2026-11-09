@@ -242,7 +242,7 @@ mod tests {
     //! windows, uploads and preference globals are outside these fixtures.
     use crate::windows::settings_window::the_run::*;
     use livesplit_gui::{
-        FontContext, PopupCommandQueue, skia_safe::FontMgr, theme, widgets::Widget,
+        FontContext, PopupCommandQueue, graphics::text::FontMgr, theme, widgets::Widget,
     };
 
     #[test]

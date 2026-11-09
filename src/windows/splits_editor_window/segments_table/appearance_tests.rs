@@ -7,7 +7,7 @@
 use crate::windows::splits_editor_window::action::SplitsEditorAction;
 use livesplit_gui::{
     FontContext,
-    skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces},
+    graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces},
     widgets::Widget,
 };
 
@@ -24,12 +24,7 @@ pub fn rasterize(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     draw(surface.canvas());
     let mut pixels = vec![0; ROW_BYTES * HEIGHT as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new(
-            (WIDTH, HEIGHT),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
-        ),
+        &ImageInfo::new((WIDTH, HEIGHT), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0)

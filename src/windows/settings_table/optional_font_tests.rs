@@ -11,7 +11,7 @@ use crate::{
 use livesplit_gui::{
     PopupCommandQueue,
     accesskit::{Role, TreeUpdate},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     theme::LiveAppearance,
 };
 

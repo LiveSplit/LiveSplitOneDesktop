@@ -13,7 +13,7 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     Application, FontContext, PendingQuit, QuitDecision, QuitReason, QuitResponse,
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
 };
 
 #[track_caller]

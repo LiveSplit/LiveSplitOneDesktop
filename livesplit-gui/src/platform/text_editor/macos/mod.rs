@@ -404,12 +404,12 @@ impl Mounted {
 
         let mut visible = geometry.text;
         if !visible.intersect(geometry.viewport) {
-            visible = skia_safe::Rect::default();
+            visible = crate::graphics::Rect::default();
         }
         self.clip.setFrame(frame_in(&self.root, visible));
         let mut pointer = geometry.pointer;
         if !pointer.intersect(geometry.viewport) {
-            pointer = skia_safe::Rect::default();
+            pointer = crate::graphics::Rect::default();
         }
         self.clip.set_pointer(frame_in(&self.root, pointer));
         self.editor.layout(geometry, visible, font);

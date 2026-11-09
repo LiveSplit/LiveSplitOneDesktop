@@ -40,7 +40,7 @@ use livesplit_gui::{
     GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
     accesskit::ActionRequest,
     command_modifier_active, diagnostics,
-    skia_safe::{Canvas, Rect},
+    graphics::{Canvas, Rect},
     widgets::{Event, RenderState, Update, Widget},
     winit::{
         cursor::CursorIcon,

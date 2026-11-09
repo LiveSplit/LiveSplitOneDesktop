@@ -5,6 +5,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    graphics::{Canvas, Paint, Point, Rect, Sampling, paint},
     markdown::{Content, Document, Kind},
     widgets::{
         Event, Insets, MarkdownImageHandle, MarkdownImages, MarkdownStyle, Measure, Update, Widget,
@@ -19,7 +20,6 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, Contains, Paint, Point, Rect, SamplingOptions, paint};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 use winit::cursor::CursorIcon;
 
@@ -497,13 +497,7 @@ impl<T> Widget<T> for ParagraphView<T> {
             let rect = picture.rect.with_offset(origin);
 
             if let Some(image) = &picture.image {
-                canvas.draw_image_rect_with_sampling_options(
-                    image,
-                    None,
-                    rect,
-                    SamplingOptions::default(),
-                    &Paint::default(),
-                );
+                canvas.draw_image_rect(image, None, rect, Sampling::Nearest, &Paint::default());
             } else {
                 picture
                     .alternative

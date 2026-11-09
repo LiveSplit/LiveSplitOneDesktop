@@ -8,10 +8,10 @@
 
 use crate::{
     GuiResult,
+    graphics::Canvas,
     presentation::{ContextBackend, PresenterBackend},
     wake::WakeHandle,
 };
-use skia_safe::Canvas;
 use std::rc::Rc;
 use winit::{
     event_loop::OwnedDisplayHandle,

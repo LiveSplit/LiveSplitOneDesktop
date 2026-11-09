@@ -3,10 +3,10 @@
 
 use crate::{
     ClickSettings,
+    graphics::Point,
     popup_runtime::color_picker::inputs::ColorPickerInputs,
     text_input::{EditCommand, KillBuffer},
 };
-use skia_safe::Point;
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton};
 
 impl ColorPickerInputs {

@@ -26,7 +26,7 @@ use livesplit_core::{
 use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupSourceId,
     drawing::draw_vertical_gradient_rect,
-    skia_safe::{Color, FontMgr, Paint, Point, Rect},
+    graphics::{Color, Paint, Point, Rect, text::FontMgr},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Event, PopupMenuHandle, TextInputHandle, Widget},
     winit::keyboard::ModifiersState,

@@ -8,7 +8,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
-    skia_safe::{Canvas, Point, Rect},
+    graphics::{Canvas, Point, Rect},
     text_input::{EditCommand, Movement},
     widgets::{Column, Event, Measure, Slot, SlotHandle, Update, Widget},
     winit::{

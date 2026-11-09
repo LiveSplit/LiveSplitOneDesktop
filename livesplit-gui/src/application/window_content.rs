@@ -8,10 +8,10 @@
 use crate::{
     AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     NativeSwitches, NativeTextBodies,
+    graphics::Canvas,
     widgets::{Event, RenderState, Update},
 };
 use accesskit::ActionRequest;
-use skia_safe::Canvas;
 use winit::{cursor::CursorIcon, dpi::LogicalSize};
 
 /// UI-thread presentation and input queries for one logical window.

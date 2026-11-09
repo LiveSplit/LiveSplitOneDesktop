@@ -4,8 +4,10 @@
 //! nonnegative overflow synchronized and publish a new layout origin only after
 //! successfully placing the child, independently of intervening scroll requests.
 
-use crate::scroll::{Request, Target};
-use skia_safe::Rect;
+use crate::{
+    graphics::Rect,
+    scroll::{Request, Target},
+};
 
 /// Bounded logical position and the independent origin of retained child layout.
 /// Geometry changes do not publish a new layout origin: callers do that only
@@ -130,8 +132,10 @@ mod tests {
     //! Pure pre-scroll caret coordinates and bounded reveal behavior, in logical
     //! pixels. Native key interpretation and window layout are outside this seam.
 
-    use crate::scroll::{Axis, Request, Target, request_offset};
-    use skia_safe::Rect;
+    use crate::{
+        graphics::Rect,
+        scroll::{Axis, Request, Target, request_offset},
+    };
 
     #[test]
     fn native_elastic_origin_keeps_explicit_destinations_bounded() {

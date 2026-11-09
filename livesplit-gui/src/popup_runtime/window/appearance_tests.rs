@@ -5,6 +5,7 @@
 //! keeping content, identity, dimensions and restore behavior.
 
 use crate::{
+    graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     icons::PLUS_ICON,
     popup_runtime::{
         commands::{PopupCommandQueue, PopupOpen},
@@ -14,7 +15,6 @@ use crate::{
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{PopupMenuButton, PopupMenuEntry, PopupMenuInitialSelection},
 };
-use skia_safe::{AlphaType, ColorType, FontMgr, ImageInfo, surfaces};
 use std::io;
 // The custom text menu exists only with the portable editing engine.
 #[cfg(not(native_text))]
@@ -111,12 +111,7 @@ fn pixels(
         },
     )?;
 
-    let info = ImageInfo::new(
-        (width, height),
-        ColorType::RGBA8888,
-        AlphaType::Premul,
-        None,
-    );
+    let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul);
 
     let row_bytes = width as usize * 4;
     let mut pixels = vec![0; row_bytes * height as usize];

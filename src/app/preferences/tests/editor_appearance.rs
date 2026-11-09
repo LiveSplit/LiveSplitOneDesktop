@@ -20,7 +20,7 @@ use livesplit_core::{Run, Segment, Timer};
 use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Rect, Role, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::Update,
     winit::dpi::LogicalSize,

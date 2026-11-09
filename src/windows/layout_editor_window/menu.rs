@@ -274,7 +274,7 @@ mod tests {
     };
 
     use livesplit_core::layout::ComponentSettings;
-    use livesplit_gui::{FontContext, PopupResult, PopupValue, skia_safe::FontMgr};
+    use livesplit_gui::{FontContext, PopupResult, PopupValue, graphics::text::FontMgr};
 
     #[test]
     fn menu_language_preserves_action_ids_custom_names_and_new_splits_defaults() {

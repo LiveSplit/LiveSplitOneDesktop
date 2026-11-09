@@ -1,8 +1,7 @@
 //! Windowless paragraph shaping, hover and asset lifetime regressions.
 
 use super::*;
-use crate::{PopupCommandQueue, theme::Appearance};
-use skia_safe::FontMgr;
+use crate::{PopupCommandQueue, graphics::text::FontMgr, theme::Appearance};
 
 #[test]
 fn stationary_pointer_after_scroll_can_arm_only_the_current_image_title() {
@@ -84,7 +83,7 @@ fn measurement_probes_do_not_cancel_help_for_unchanged_final_geometry() {
 
 #[test]
 fn hover_underlines_change_paint_without_reshaping_and_skip_linked_images() {
-    use skia_safe::{Color, EncodedImageFormat, surfaces};
+    use crate::graphics::{Color, surfaces};
 
     let fonts = FontContext::new(FontMgr::new());
     let popups = PopupCommandQueue::new();
@@ -110,33 +109,24 @@ fn hover_underlines_change_paint_without_reshaping_and_skip_linked_images() {
 
     surface.canvas().clear(Color::TRANSPARENT);
     widget.draw(surface.canvas(), &fonts, false).unwrap();
-    let idle = surface
-        .image_snapshot()
-        .encode(None, EncodedImageFormat::PNG, None)
-        .unwrap();
+    let idle = surface.image_snapshot().encode_png().unwrap();
     widget.handle_event(Event::PointerPosition { position });
     surface.canvas().clear(Color::TRANSPARENT);
     widget.draw(surface.canvas(), &fonts, false).unwrap();
-    let hovered = surface
-        .image_snapshot()
-        .encode(None, EncodedImageFormat::PNG, None)
-        .unwrap();
-    assert_ne!(idle.as_bytes(), hovered.as_bytes());
+    let hovered = surface.image_snapshot().encode_png().unwrap();
+    assert_ne!(idle, hovered);
 
     widget.handle_event(Event::CursorLeft);
     surface.canvas().clear(Color::TRANSPARENT);
     widget.draw(surface.canvas(), &fonts, false).unwrap();
-    let restored = surface
-        .image_snapshot()
-        .encode(None, EncodedImageFormat::PNG, None)
-        .unwrap();
-    assert_eq!(idle.as_bytes(), restored.as_bytes());
+    let restored = surface.image_snapshot().encode_png().unwrap();
+    assert_eq!(idle, restored);
     assert_eq!(widget.shapes, 1);
 }
 
 #[test]
 fn emotes_keep_natural_web_dimensions_and_shrink_to_available_width() {
-    use skia_safe::surfaces;
+    use crate::graphics::surfaces;
 
     let fonts = FontContext::new(FontMgr::new());
     let popups = PopupCommandQueue::new();

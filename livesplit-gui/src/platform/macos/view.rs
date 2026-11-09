@@ -4,13 +4,13 @@
 //! This module owns no window, host or retained state; each host creates and
 //! releases its own views. Everything here runs on the AppKit main thread.
 
+use crate::graphics::Rect;
 use objc2::{
     MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
     runtime::NSObjectProtocol,
 };
 use objc2_app_kit::NSView;
 use objc2_foundation::{NSPoint, NSRect, NSSize};
-use skia_safe::Rect;
 
 define_class!(
     #[unsafe(super(NSView))]

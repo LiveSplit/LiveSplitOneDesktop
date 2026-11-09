@@ -24,6 +24,7 @@ mod live;
 mod motion;
 
 use crate::{
+    graphics::{Color, Point, Size},
     platform,
     style_model::{
         ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
@@ -38,7 +39,6 @@ pub use caret::CaretWidth;
 pub use contrast::{Contrast, ContrastColors};
 pub use live::{AppearanceHandle, LiveAppearance};
 pub use motion::Motion;
-use skia_safe::{Color, Point, Size};
 use std::time::Duration;
 
 #[cfg(test)]

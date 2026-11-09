@@ -10,13 +10,13 @@
 
 use crate::{
     ClickSettings, PopupResult,
+    graphics::{Point, Rect},
     text_input::{EditCommand, KillBuffer},
     widgets::{
         Update,
         text_input::{TextInput, TextInputChrome},
     },
 };
-use skia_safe::{Point, Rect};
 use std::{ops::ControlFlow, slice};
 use winit::{
     event::{ElementState, Ime, KeyEvent, MouseButton},

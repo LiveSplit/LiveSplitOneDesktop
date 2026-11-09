@@ -6,13 +6,13 @@
 
 use crate::{
     color_model::{ColorValue, PREDEFINED_COLORS, hsv_to_rgb, rgb_to_hsv},
+    graphics::{Point, Rect},
     popup_runtime::{
         color_picker::input_model::{ColorPickerMode, HUE_DEGREES},
         geometry::rect_contains,
     },
     widgets::ColorPickerStyle,
 };
-use skia_safe::{Point, Rect};
 
 #[cfg(test)]
 mod tests;

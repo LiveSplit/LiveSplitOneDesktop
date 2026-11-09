@@ -6,10 +6,10 @@
 use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    graphics::{Canvas, Color, Image as RasterImage, Paint, Rect, Sampling},
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{Node, NodeId, Role};
-use skia_safe::{Canvas, Color, Image as SkiaImage, Paint, Rect, SamplingOptions};
 
 #[derive(Clone, Copy)]
 pub enum ImageFit {
@@ -38,14 +38,14 @@ impl Default for ImageStyle {
 }
 
 pub struct Image {
-    image: SkiaImage,
+    image: RasterImage,
     style: ImageStyle,
     rect: Rect,
     image_rect: Rect,
 }
 
 impl Image {
-    pub fn new(image: SkiaImage) -> Self {
+    pub fn new(image: RasterImage) -> Self {
         Self {
             image,
             style: ImageStyle::default(),
@@ -162,11 +162,11 @@ impl<Message> Widget<Message> for Image {
 
         let paint = Paint::default();
 
-        canvas.draw_image_rect_with_sampling_options(
+        canvas.draw_image_rect(
             &self.image,
             None,
             self.image_rect,
-            SamplingOptions::default(),
+            Sampling::Nearest,
             &paint,
         );
 

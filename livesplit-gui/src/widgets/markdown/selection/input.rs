@@ -4,6 +4,7 @@
 
 use crate::{
     EditingContext, FrameRequest, PopupValue,
+    graphics::{Point, Rect},
     markdown::selection::{Position, Selection},
     platform::input,
     text_input::editing::Availability,
@@ -13,7 +14,6 @@ use crate::{
         open_popup_menu,
     },
 };
-use skia_safe::{Contains, Point, Rect};
 use std::time::Instant;
 use winit::{
     cursor::CursorIcon,

@@ -8,7 +8,7 @@ use crate::windows::settings_table::{
     appearance_tests::{HEIGHT, WIDTH, paint},
     *,
 };
-use livesplit_gui::{PopupCommandQueue, skia_safe::FontMgr, theme::LiveAppearance};
+use livesplit_gui::{PopupCommandQueue, graphics::text::FontMgr, theme::LiveAppearance};
 
 #[test]
 fn table_stripes_and_border_capture_the_owner_with_stable_row_geometry() {

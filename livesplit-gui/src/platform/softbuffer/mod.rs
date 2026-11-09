@@ -1,18 +1,15 @@
 //! Portable softbuffer surface ownership, rendering and native presentation.
 //!
 //! Owns the surface/window lifetime, resize and alpha-policy selection from the
-//! actual native format. The pixels helper owns conversion; raster borrows the
-//! buffer for drawing and releases its Skia surface before notification/present.
+//! actual native format. The pixels helper owns conversion; the graphics backend
+//! borrows the buffer for drawing and releases it before notification/present.
 //! Callers retain the UI-thread window/context and existing creation/teardown order.
 
 use crate::{
     GuiResult, diagnostics,
-    render_primitives::{
-        pixels::{PixelAlpha, prepare_pixels},
-        raster,
-    },
+    graphics::{self, Canvas},
+    render_primitives::pixels::{PixelAlpha, prepare_pixels},
 };
-use skia_safe::Canvas;
 use softbuffer::{Context, Surface};
 use std::{io, num::NonZeroU32, rc::Rc};
 use winit::{
@@ -98,7 +95,7 @@ impl Presenter {
 
     pub(crate) fn render<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
         let mut buffer = self.surface.buffer_mut()?;
-        let result = raster::draw_pixels(&mut buffer, self.size, draw)?;
+        let result = graphics::draw_pixels(&mut buffer, self.size, draw)?;
         prepare_pixels(&mut buffer, self.pixel_alpha);
         self.window.pre_present_notify();
         buffer.present()?;

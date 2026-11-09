@@ -16,7 +16,7 @@ use crate::{
     windows::{MAIN_WINDOW_KEY, SETTINGS_WINDOW_KEY},
 };
 use livesplit_core::{Lang, Layout, TimerPhase, run::saver::livesplit};
-use livesplit_gui::{Application, FontContext, skia_safe::FontMgr};
+use livesplit_gui::{Application, FontContext, graphics::text::FontMgr};
 use std::{fs, path::Path};
 
 #[track_caller]

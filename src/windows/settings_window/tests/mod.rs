@@ -37,7 +37,7 @@ use crate::{
 use livesplit_gui::{
     PopupCommandQueue,
     accesskit::{self, ActionRequest, Role, Toggled, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     theme::{Appearance, LiveAppearance},
 };
 

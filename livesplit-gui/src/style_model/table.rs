@@ -8,9 +8,9 @@ use crate::style_model::Insets;
 
 #[derive(Clone)]
 pub struct TableStyle {
-    pub odd_fill: skia_safe::Color,
-    pub even_fill: skia_safe::Color,
-    pub border: skia_safe::Color,
+    pub odd_fill: crate::graphics::Color,
+    pub even_fill: crate::graphics::Color,
+    pub border: crate::graphics::Color,
     pub border_width: f32,
     pub left_cell_padding: Insets,
     pub right_cell_padding: Insets,

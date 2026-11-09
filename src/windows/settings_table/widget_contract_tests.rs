@@ -3,7 +3,7 @@
 use crate::windows::settings_table::{DropdownSelectionVisibility, ToggleVisibility, TooltipLabel};
 use livesplit_gui::{
     PopupCommandQueue,
-    skia_safe::Rect,
+    graphics::Rect,
     theme::Appearance,
     widgets::{Align, DropdownHandle, Event, ToggleHandle, Tooltip, Update, Widget},
 };

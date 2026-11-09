@@ -4,8 +4,10 @@
 //! bounds. Small byte rounding differences are accepted; native presentation,
 //! popup placement and text layout remain outside these fixtures.
 
-use crate::popup_runtime::color_picker::render::*;
-use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
+use crate::{
+    graphics::{AlphaType, ColorType, ImageInfo, surfaces},
+    popup_runtime::color_picker::render::*,
+};
 use std::io;
 
 // Logical and physical units coincide. Pixel centers from 2.5 to 14.5 give six
@@ -31,7 +33,6 @@ fn rasterize(draw: impl FnOnce(&Canvas)) -> io::Result<Vec<u8>> {
         (SIDE as i32, SIDE as i32),
         ColorType::RGBA8888,
         AlphaType::Premul,
-        None,
     );
 
     let mut pixels = vec![0; ROW_BYTES * SIDE];

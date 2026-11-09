@@ -8,8 +8,10 @@
 //! Unlike mutable container children, these captured rows need no per-use
 //! remeasurement to validate their cached bounds.
 
-use crate::FontContext;
-use skia_safe::{Color, textlayout::Paragraph};
+use crate::{
+    FontContext,
+    graphics::{Color, text::Paragraph},
+};
 use std::{
     cell::{Ref, RefCell},
     ops::Range,

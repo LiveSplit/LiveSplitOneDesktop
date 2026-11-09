@@ -7,6 +7,7 @@
 
 use crate::{
     WakeHandle,
+    graphics::{Color, Rect},
     platform::text_editor::macos::{
         field::{Field, LineExtent},
         secure::SecureField,
@@ -23,7 +24,6 @@ use objc2_app_kit::{
     NSWindow,
 };
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize, NSString};
-use skia_safe::{Color, Rect};
 
 /// Logical points between an `NSTextField`'s frame and its text. A borderless
 /// text field cell draws (and its field editor edits) text inset by the line

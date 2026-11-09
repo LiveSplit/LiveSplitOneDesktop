@@ -8,13 +8,13 @@ use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
+    graphics::{Canvas, Paint, Point, Rect, paint},
     widgets::{
         ButtonData, Event, Icon, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, Paint, Point, Rect, paint};
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton},

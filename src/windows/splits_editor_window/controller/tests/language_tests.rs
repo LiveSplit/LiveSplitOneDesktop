@@ -23,7 +23,7 @@ use livesplit_core::{Lang, RunEditor, TimeSpan, settings::ImageCache};
 use livesplit_gui::{
     FontContext, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
 };
 
 #[test]

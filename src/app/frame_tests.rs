@@ -18,7 +18,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     Application, FontContext, FrameRequest, PopupCommandQueue, WakeHandle, WindowPresentation,
-    skia_safe::{FontMgr, surfaces},
+    graphics::{surfaces, text::FontMgr},
     theme::{CaretWidth, Motion},
     widgets::RenderState,
 };

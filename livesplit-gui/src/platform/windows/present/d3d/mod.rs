@@ -6,6 +6,7 @@
 
 use crate::{
     GuiResult, diagnostics,
+    graphics::{Canvas, from_skia_canvas},
     platform::windows::{
         self,
         present::{frame_wait::FrameWaiter, styles},
@@ -43,7 +44,7 @@ use ::windows::{
     core::Interface,
 };
 use skia_safe::{
-    Canvas, ColorType, Surface,
+    ColorType, Surface,
     gpu::{
         self, BackendRenderTarget, DirectContext, FlushInfo, Protected, SurfaceOrigin, SyncCpu,
         d3d::{BackendContext, TextureResourceInfo},
@@ -379,7 +380,9 @@ impl Presenter {
         );
 
         let index = unsafe { self.swap_chain.GetCurrentBackBufferIndex() } as usize;
-        draw(self.surfaces[index].0.canvas())
+        // Drawing code only sees the graphics canvas; the Skia surface stays
+        // this presenter's.
+        draw(from_skia_canvas(self.surfaces[index].0.canvas()))
     }
 
     pub(crate) fn present(&mut self) -> GuiResult<()> {

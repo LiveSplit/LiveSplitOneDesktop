@@ -8,6 +8,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    graphics::{Point, Rect},
     text_input::TextInputSpinDirection,
     widgets::{
         Event, TooltipStyle, Update,
@@ -16,7 +17,6 @@ use crate::{
     },
 };
 use accesskit::{Action as AccessibleAction, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Contains, Point, Rect};
 use std::{slice, time::Instant};
 
 /// Caller-localized action names, also used as hover help. No language or palette
@@ -294,6 +294,7 @@ mod tests {
 
     use crate::{
         PopupCommandQueue,
+        graphics::{surfaces, text::FontMgr},
         text_input::{
             TextInput as Model, TextInputSpinButtons, TextInputStyle, TextInputSuggestion,
         },
@@ -302,7 +303,6 @@ mod tests {
     };
 
     use accesskit::TreeId;
-    use skia_safe::{FontMgr, surfaces};
 
     struct Chrome {
         numeric: bool,

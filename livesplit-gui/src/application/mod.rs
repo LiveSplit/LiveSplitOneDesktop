@@ -15,6 +15,7 @@ mod window_content;
 use crate::{
     FontContext, GuiResult,
     background::BackgroundRuntime,
+    graphics::Point,
     menu_bar,
     platform::{
         application::Session as NativeApplication,
@@ -35,7 +36,6 @@ pub use content_dispatch::{
 };
 use frame_clock::FrameClock;
 pub use quit::{PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitResponse, defer_quit};
-use skia_safe::Point;
 use std::{path::PathBuf, sync::Arc};
 pub use window_content::{WindowContent, WindowPresentation};
 use window_state::WindowState;

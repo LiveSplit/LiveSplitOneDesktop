@@ -9,11 +9,11 @@
 
 use crate::{
     AccessibilityBuilder, EditingContext, FrameRequest, ImeCursorArea,
+    graphics::Rect,
     text_input::EditCommand,
     widgets::{Event, Update, Widget, merge_updates},
 };
 use accesskit::{ActionRequest, NodeId};
-use skia_safe::Rect;
 use winit::{
     cursor::CursorIcon,
     event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase},

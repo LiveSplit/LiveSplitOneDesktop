@@ -5,6 +5,7 @@
 
 use crate::{
     ClickSettings, FontContext, GuiResult,
+    graphics::{Canvas, Color, Paint, Point, Rect},
     popup_runtime::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -17,7 +18,6 @@ use crate::{
     theme::Appearance,
     widgets::TooltipPopupRequest,
 };
-use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use winit::{
     cursor::CursorIcon,
     dpi::LogicalSize,

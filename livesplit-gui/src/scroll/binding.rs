@@ -3,9 +3,9 @@
 
 use crate::{
     FrameRequest, diagnostics,
+    graphics::{Point, Rect},
     platform::scroll::{self, Host, Region},
 };
-use skia_safe::{Point, Rect};
 
 /// Infrastructure carried by the existing frame event. Depth changes only
 /// when a viewport forwards the event to its own scrollable content.

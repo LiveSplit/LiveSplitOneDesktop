@@ -16,6 +16,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
+    graphics::{Canvas, Color, Paint, Point, Rect},
     switch::{Candidate, Frame as SwitchFrame, Geometry as SwitchGeometry, Slot},
     widgets::{
         Event, FlexProperties, Measure, Update, Widget,
@@ -23,7 +24,6 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role, Toggled};
-use skia_safe::{Canvas, Color, Paint, Point, Rect};
 use std::{cell::RefCell, rc::Rc, time::Instant};
 use winit::{
     cursor::CursorIcon,

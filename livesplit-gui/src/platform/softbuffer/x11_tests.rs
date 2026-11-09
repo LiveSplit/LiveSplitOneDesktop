@@ -4,8 +4,10 @@
 //! The fixture owns its event loop and native resources; no production readback or
 //! alpha-policy change is implemented here.
 
-use crate::platform::softbuffer::*;
-use skia_safe::{Color, Paint, Rect};
+use crate::{
+    graphics::{Color, Paint, Rect},
+    platform::softbuffer::*,
+};
 use std::{
     cell::Cell,
     time::{Duration, Instant},

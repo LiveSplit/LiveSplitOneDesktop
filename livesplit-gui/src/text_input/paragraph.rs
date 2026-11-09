@@ -6,11 +6,11 @@
 
 use crate::{
     FontContext,
+    graphics::{
+        Color,
+        text::{FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
+    },
     text_input::{TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP},
-};
-use skia_safe::{
-    Color, FontStyle,
-    textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
 };
 
 /// Measure label and displayed-text/placeholder height, including vertical padding.

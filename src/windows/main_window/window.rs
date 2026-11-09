@@ -19,7 +19,7 @@ use livesplit_gui::{
     WindowDefinition,
     accesskit::ActionRequest,
     context_menu_mouse_requested, diagnostics,
-    skia_safe::{Canvas, Rect},
+    graphics::{Canvas, Rect},
     widgets::{Event, RenderState, Update},
     winit::{
         cursor::CursorIcon,

@@ -5,14 +5,13 @@
 //! borrowed pixel memory before presentation, resize or native resource teardown.
 use crate::{
     GuiResult,
+    graphics::{self, Canvas},
     platform::windows::present::{
         bitmap::{WindowBitmap, present_layered_window},
         compositor_clock::CompositorClock,
         styles::SoftwareWindowStyle,
     },
-    render_primitives::raster,
 };
-use skia_safe::Canvas;
 use std::{io, rc::Rc};
 use winit::window::Window;
 
@@ -75,7 +74,7 @@ impl Presenter {
             .bitmap
             .as_mut()
             .ok_or_else(|| io::Error::other("missing software bitmap"))?;
-        let result = raster::draw_pixels(bitmap.pixels_mut(), self.size, draw)?;
+        let result = graphics::draw_pixels(bitmap.pixels_mut(), self.size, draw)?;
 
         if self.transparent {
             // UpdateLayeredWindow hit-tests alpha. Keep fully transparent

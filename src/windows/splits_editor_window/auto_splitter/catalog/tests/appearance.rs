@@ -24,7 +24,7 @@ use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, PopupCommandQueue,
     WindowPresentation,
     accesskit::{self, ActionRequest, Rect as AccesskitRect, Role, TreeId},
-    skia_safe::{AlphaType, Color, ColorType, FontMgr, ImageInfo, Rect, surfaces},
+    graphics::{AlphaType, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
     theme::{Appearance, FONT_SIZE_CONTROL, LiveAppearance},
     widgets::{
         Button, ButtonData, Column, Flexible, Row, Slot, TextBlock, TextBlockStyle, TextInput,
@@ -66,7 +66,7 @@ fn snapshot(editor: &SplitsEditorWindow, fonts: &FontContext) -> Vec<ButtonSnaps
             const INSET: f64 = 4.0;
             let mut pixel = [0; 4];
             assert!(surface.canvas().read_pixels(
-                &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul, None),
+                &ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul),
                 &mut pixel,
                 4,
                 (
@@ -228,8 +228,7 @@ fn draw_content(widget: &mut impl Widget<SplitsEditorAction>, fonts: &FontContex
         &ImageInfo::new(
             (CONTENT_WIDTH, CONTENT_HEIGHT),
             ColorType::RGBA8888,
-            AlphaType::Premul,
-            None
+            AlphaType::Premul
         ),
         &mut pixels,
         row_bytes,

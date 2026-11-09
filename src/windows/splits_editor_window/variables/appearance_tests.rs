@@ -19,7 +19,9 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, PopupCommandQueue,
     drawing::draw_control_outline,
-    skia_safe::{AlphaType, Canvas, Color, ColorType, FontMgr, ImageInfo, Point, Rect, surfaces},
+    graphics::{
+        AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr,
+    },
     theme::{Appearance, COMPACT_ICON_PADDING, LiveAppearance},
     widgets::{Event, Icon, IconFit, IconStyle, Widget},
     winit::cursor::CursorIcon,
@@ -44,7 +46,7 @@ fn pixels(draw: impl FnOnce(&Canvas)) -> Vec<u8> {
     draw(surface.canvas());
     let mut pixels = vec![0; ROW_BYTES * SIDE as usize];
     assert!(surface.canvas().read_pixels(
-        &ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul, None),
+        &ImageInfo::new((SIDE, SIDE), ColorType::RGBA8888, AlphaType::Premul),
         &mut pixels,
         ROW_BYTES,
         (0, 0)

@@ -3,7 +3,7 @@
 //! The shared dialog shell owns native definition, presentation and initial-focus
 //! routing. Native link launching and icon decoding belong to platform services.
 //! Callers supply live language and captured appearance; the retained body owns
-//! its Skia image. Link failures return explicit commands to open an owned error
+//! its image. Link failures return explicit commands to open an owned error
 //! dialog without closing About or losing its keyboard focus state.
 
 use crate::{
@@ -22,10 +22,7 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, GuiResult, WindowKey,
-    skia_safe::{
-        AlphaType, Canvas, ColorType, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, Rect,
-        SamplingOptions, images,
-    },
+    graphics::{AlphaType, Canvas, ColorType, Image, ImageInfo, Paint, Rect, Sampling},
     theme::Appearance,
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Event, HorizontalAlign, Link, Measure,
@@ -256,7 +253,7 @@ struct LiveSplitLogoWidget {
     // Desired icon height in logical pixels.
     height: f32,
     rect: Rect,
-    // The decoded Skia image is cached after the first draw so that we only
+    // The decoded image is cached after the first draw so that we only
     // pay the PNG decode cost once for the lifetime of the About window.
     image: Option<Image>,
 }
@@ -301,7 +298,7 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
     ) -> GuiResult<()> {
         // Decode the PNG exactly once. `include_bytes!` embeds it at compile
         // time on non-Windows, while Windows decodes from the embedded `.ico`
-        // resource. Either way, we cache the resulting Skia image per widget.
+        // resource. Either way, we cache the resulting image per widget.
         if self.image.is_none()
             && let Some((rgba, width, height)) = app_icon::decoded_rgba()
         {
@@ -309,11 +306,10 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
                 (*width as i32, *height as i32),
                 ColorType::RGBA8888,
                 AlphaType::Unpremul,
-                None,
             );
 
             let row_bytes = *width as usize * 4;
-            self.image = images::raster_from_data(&info, Data::new_copy(rgba), row_bytes);
+            self.image = Image::from_pixels(&info, rgba, row_bytes);
         }
 
         if let Some(image) = &self.image {
@@ -342,11 +338,11 @@ impl Widget<AboutAction> for LiveSplitLogoWidget {
                 draw_height,
             );
 
-            canvas.draw_image_rect_with_sampling_options(
+            canvas.draw_image_rect(
                 image,
                 None,
                 draw_rect,
-                SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear),
+                Sampling::LinearMipmapLinear,
                 &Paint::default(),
             );
         }

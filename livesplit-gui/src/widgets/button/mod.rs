@@ -8,6 +8,7 @@ use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::{draw_control_outline, draw_vertical_gradient_rect},
+    graphics::{Canvas, Color, Point, RRect, Rect, text::TextAlign},
     widgets::{
         Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
         button::content::Content,
@@ -15,7 +16,6 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
-use skia_safe::{Canvas, Color, Point, RRect, Rect, textlayout::TextAlign};
 use std::{cell::RefCell, rc::Rc};
 use winit::{
     cursor::CursorIcon,
@@ -764,7 +764,7 @@ fn draw_vertical_gradient_rounded(
     bottom: Color,
 ) {
     let save_count = canvas.save();
-    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), None, true);
+    canvas.clip_rrect(RRect::new_rect_xy(rect, radius, radius), true);
     draw_vertical_gradient_rect(canvas, rect, top, bottom);
     canvas.restore_to_count(save_count);
 }
@@ -805,11 +805,10 @@ mod wrapping_tests;
 #[cfg(test)]
 mod tests {
     use crate::{
+        graphics::{surfaces, text::FontMgr},
         theme::Appearance,
         widgets::{RenderState, button::*},
     };
-
-    use skia_safe::{FontMgr, surfaces};
     use winit::cursor::CursorIcon;
 
     #[derive(Clone)]

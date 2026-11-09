@@ -18,7 +18,7 @@ use crate::{
 use livesplit_core::event::CommandSink;
 use livesplit_gui::{
     PopupValue,
-    skia_safe::Point,
+    graphics::Point,
     widgets::{Update, open_popup_menu},
     winit::{dpi::PhysicalSize, window::Window},
 };

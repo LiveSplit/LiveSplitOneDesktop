@@ -8,13 +8,13 @@ pub use crate::style_model::{SelectableListColors, SelectableListStyle};
 use crate::{
     FontContext, GuiResult,
     drawing::{draw_control_outline, draw_rect_stroke, draw_vertical_gradient_rect},
+    graphics::{Canvas, Color, Paint, Point, Rect, paint},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
-use skia_safe::{Canvas, Color, Paint, Point, Rect, paint};
 use std::{cell::RefCell, rc::Rc};
 use winit::{
     cursor::CursorIcon,
@@ -651,8 +651,7 @@ mod tests;
 
 #[cfg(test)]
 mod pointer_tests {
-    use crate::{theme::Appearance, widgets::selectable_list::*};
-    use skia_safe::FontMgr;
+    use crate::{graphics::text::FontMgr, theme::Appearance, widgets::selectable_list::*};
 
     #[test]
     fn layout_refresh_does_not_start_a_drag() {

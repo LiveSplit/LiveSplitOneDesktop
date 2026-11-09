@@ -15,7 +15,7 @@ use crate::{
     },
 };
 use livesplit_core::Layout;
-use livesplit_gui::{Application, PopupCommandQueue, RichClipboard, WindowKey, skia_safe};
+use livesplit_gui::{Application, PopupCommandQueue, RichClipboard, WindowKey};
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -94,7 +94,7 @@ fn runtime_font_delivery_is_instance_owned_and_survives_the_supplied_handle() {
 
     // The empty manager is a deliberate injected dependency, not a request to
     // discover host fonts. Delivery must retain it without a global fallback.
-    let supplied = livesplit_gui::FontContext::new(skia_safe::FontMgr::empty());
+    let supplied = livesplit_gui::FontContext::new(livesplit_gui::graphics::text::FontMgr::empty());
     first.on_fonts_ready(&supplied);
     drop(supplied);
     let retained = first
@@ -399,7 +399,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
     };
 
     use livesplit_core::run::editor::cleaning::SumOfBestCleaner;
-    use livesplit_gui::{FontContext, skia_safe::FontMgr};
+    use livesplit_gui::{FontContext, graphics::text::FontMgr};
 
     let run = run_with_cleaning_candidates();
     let fonts = FontContext::new(FontMgr::new());
@@ -484,7 +484,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
 fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed() {
     use crate::{localization::Label, windows::SPLITS_EDITOR_WINDOW_KEY};
     use livesplit_core::run::editor::cleaning::SumOfBestCleaner;
-    use livesplit_gui::{FontContext, skia_safe::FontMgr};
+    use livesplit_gui::{FontContext, graphics::text::FontMgr};
 
     let fonts = FontContext::new(FontMgr::new());
 
@@ -547,7 +547,7 @@ fn cleaning_keeps_accepted_edits_when_later_skipped_cancelled_or_manually_closed
 fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawing() {
     use crate::localization::{Label, SUPPORTED_LANGUAGES, resolve};
     use livesplit_core::{Run, Segment};
-    use livesplit_gui::{FontContext, skia_safe::FontMgr};
+    use livesplit_gui::{FontContext, graphics::text::FontMgr};
 
     let fonts = FontContext::new(FontMgr::new());
 

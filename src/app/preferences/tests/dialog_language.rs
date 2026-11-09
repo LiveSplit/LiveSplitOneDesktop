@@ -23,7 +23,7 @@ use crate::{
 use livesplit_gui::{
     AccessibilityTreeState, FontContext,
     accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeUpdate},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     widgets::Event,
 };
 use std::collections::HashMap;

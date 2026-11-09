@@ -1,6 +1,6 @@
 //! Static vector-icon geometry shared by catalogs and rendering consumers.
 //!
-//! Owns descriptions and constant constructors, not SVG parsing, Skia paths,
+//! Owns descriptions and constant constructors, not SVG parsing, compiled paths,
 //! widgets, theme or native resources. Callers provide static strings/slices;
 //! validation and compiled-geometry allocation remain the renderer's responsibility.
 

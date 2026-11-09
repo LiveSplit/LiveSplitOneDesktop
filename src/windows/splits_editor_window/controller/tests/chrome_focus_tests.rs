@@ -22,7 +22,7 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, WindowPresentation,
     accesskit::{Action, ActionRequest, Role, TreeId},
-    skia_safe::FontMgr,
+    graphics::text::FontMgr,
     text_input::TextInput as Input,
     theme::{Appearance, CaretWidth, Contrast, LiveAppearance, Motion},
     widgets::{TextInputChrome, TextInputHandle, Widget},

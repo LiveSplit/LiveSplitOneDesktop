@@ -65,7 +65,7 @@ use livesplit_core::{
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, GuiResult,
     accesskit::ActionRequest,
-    skia_safe::{Canvas, Color, Paint, Point, Rect},
+    graphics::{Canvas, Color, Paint, Point, Rect},
     text_input::{TextInputSpinButtons, TextInputSpinDirection, TextInputStyle},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN},
     widgets::{

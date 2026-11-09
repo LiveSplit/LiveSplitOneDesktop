@@ -28,7 +28,7 @@ use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
     GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
     accesskit::ActionRequest,
-    skia_safe::{Canvas, Rect},
+    graphics::{Canvas, Rect},
     theme::AppearanceHandle,
     widgets::{
         ButtonData, Column, DropdownHandle, Event, RenderState, Slot, SlotHandle, ToggleHandle,

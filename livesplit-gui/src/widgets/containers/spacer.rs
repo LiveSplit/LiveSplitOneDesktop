@@ -5,9 +5,9 @@
 
 use crate::{
     FontContext, GuiResult,
+    graphics::Rect,
     widgets::{Event, Measure, Update, Widget},
 };
-use skia_safe::Rect;
 
 pub struct Spacer {
     height: f32,

@@ -79,7 +79,7 @@ pub(crate) fn cursor_icon<A: Application>(app: &A, key: WindowKey) -> CursorIcon
 pub(crate) fn render<A: Application>(
     app: &mut A,
     key: WindowKey,
-    canvas: &skia_safe::Canvas,
+    canvas: &crate::graphics::Canvas,
     fonts: &crate::FontContext,
     width: f32,
     height: f32,

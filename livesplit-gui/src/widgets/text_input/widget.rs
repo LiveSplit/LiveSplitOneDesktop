@@ -10,6 +10,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
+    graphics::{Canvas, Rect},
     platform::text_editor,
     text_input::{SelectionAppearance, TextInputProps, draw_text_input, measure_text_input_height},
     widgets::{
@@ -20,7 +21,6 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role};
-use skia_safe::{Canvas, Contains, Rect};
 use std::slice;
 use winit::cursor::CursorIcon;
 

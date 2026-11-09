@@ -6,10 +6,10 @@
 use crate::{
     FontContext, FrameRequest, GuiResult, ImeCursorArea, PopupResult, PopupSourceId, PopupValue,
     application::{WindowDefinition, content_dispatch::*},
+    graphics::Canvas,
     widgets::RenderState,
 };
 use accesskit::{Action, NodeId, TreeId};
-use skia_safe::Canvas;
 use std::cell::Cell;
 use winit::{
     cursor::CursorIcon,

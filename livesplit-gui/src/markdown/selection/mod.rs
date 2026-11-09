@@ -1,6 +1,6 @@
 //! Read-only document positions, Unicode selection and clipboard projections.
 //! Positions use UTF-8 byte boundaries within a block; images occupy one object
-//! character, matching Skia's placeholder. This layer never owns focus, windows,
+//! character, matching the paragraph's placeholder. This layer never owns focus, windows,
 //! drawing or a native clipboard, and cannot modify the underlying document.
 
 mod containers;
