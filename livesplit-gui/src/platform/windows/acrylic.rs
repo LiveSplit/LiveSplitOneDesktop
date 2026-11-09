@@ -64,9 +64,10 @@ const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
 /// dark context menu, `#404040` at a low alpha lifts a dark wallpaper by the
 /// same ~15 levels while keeping its color, and caps a white window behind
 /// at a gray dark enough for white text (about 7:1). Light popups keep a
-/// near-white tint; a quarter alpha lets the backdrop's hue through.
+/// near-white tint at the same low alpha, so the backdrop's hue shows as
+/// much as in dark popups.
 const DARK_TINT: u32 = 0x2040_4040;
-const LIGHT_TINT: u32 = 0x40F9_F9F9;
+const LIGHT_TINT: u32 = 0x20F9_F9F9;
 
 #[repr(C)]
 struct AccentPolicy {
