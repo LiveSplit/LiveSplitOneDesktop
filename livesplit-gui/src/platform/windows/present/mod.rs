@@ -1,12 +1,17 @@
 //! Windows presentation resources, styles and demand-driven native waiters.
 //!
 //! The context selects native presenters and handles recovery; the leaf modules
-//! own native implementation details. Callers retain their windows, keep COM/Skia
+//! own native implementation details. Callers retain their windows, keep COM/graphics
 //! access on the UI thread and supply an owned wake target to each native worker.
 
 mod bitmap;
 pub(crate) mod compositor_clock;
 mod context;
+// Each graphics backend has its own GPU presenter; the rest of this module
+// names the selected one `gpu`.
+#[cfg(feature = "direct2d")]
+pub(crate) mod d2d;
+#[cfg(not(feature = "direct2d"))]
 pub(crate) mod d3d;
 mod frame_admission;
 mod frame_wait;
@@ -17,3 +22,7 @@ mod worker_tests;
 
 pub(crate) use crate::platform::windows::handle::window_hwnd;
 pub(crate) use context::{Presenter as WindowPresenter, RenderContext};
+#[cfg(feature = "direct2d")]
+pub(crate) use d2d as gpu;
+#[cfg(not(feature = "direct2d"))]
+pub(crate) use d3d as gpu;

@@ -1,0 +1,403 @@
+//! COM objects DirectWrite calls back into while drawing a layout: the text
+//! renderer, placeholder boxes and the run index that identifies a run's
+//! style.
+//!
+//! DirectWrite reports a layout's glyph runs, underlines and inline objects
+//! to an `IDWriteTextRenderer`. One stateless renderer serves every paragraph
+//! of a font collection; each `Draw` call passes a [`DrawTarget`] as the
+//! client drawing context, which either paints on a canvas or records the
+//! runs for the paragraph's glyph queries. Every text range carries an
+//! [`IRunIndex`] drawing effect naming the run whose style applies, because
+//! DirectWrite reports underlines and strikethroughs without text positions.
+
+use crate::graphics::{
+    Canvas, Point,
+    direct2d::text::{TextStyle, paragraph::GlyphRun},
+    text::{FontEdging, TextDecoration},
+};
+use std::{cell::RefCell, ffi::c_void};
+use windows::{
+    Win32::{
+        Foundation::E_INVALIDARG,
+        Graphics::{
+            Direct2D::{
+                Common::D2D_RECT_F, D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT,
+                D2D1_TEXT_ANTIALIAS_MODE_ALIASED, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+                ID2D1DeviceContext7,
+            },
+            DirectWrite::{
+                DWRITE_BREAK_CONDITION, DWRITE_BREAK_CONDITION_NEUTRAL, DWRITE_FONT_METRICS,
+                DWRITE_GLYPH_RUN, DWRITE_GLYPH_RUN_DESCRIPTION, DWRITE_INLINE_OBJECT_METRICS,
+                DWRITE_MATRIX, DWRITE_MEASURING_MODE, DWRITE_OVERHANG_METRICS,
+                DWRITE_STRIKETHROUGH, DWRITE_UNDERLINE, IDWriteInlineObject,
+                IDWriteInlineObject_Impl, IDWritePixelSnapping_Impl, IDWriteTextRenderer,
+                IDWriteTextRenderer_Impl,
+            },
+        },
+    },
+    core::{BOOL, IUnknown, IUnknown_Vtbl, Interface, Ref, Result, implement, interface},
+};
+use windows_numerics::Vector2;
+
+/// Identifies the paragraph run a text range belongs to.
+#[interface("5c0f4f8e-58f6-4b4e-9d0b-5f3c1a7e2b64")]
+pub(super) unsafe trait IRunIndex: IUnknown {
+    fn index(&self) -> u32;
+}
+
+#[implement(IRunIndex)]
+struct RunIndex(u32);
+
+impl IRunIndex_Impl for RunIndex_Impl {
+    unsafe fn index(&self) -> u32 {
+        self.0
+    }
+}
+
+/// The drawing effect marking text of run `index`.
+pub(super) fn run_effect(index: u32) -> IUnknown {
+    let effect: IRunIndex = RunIndex(index).into();
+    effect.cast().expect("every COM object implements IUnknown")
+}
+
+fn run_index(effect: &Ref<IUnknown>) -> Option<usize> {
+    let effect = effect.as_ref()?.cast::<IRunIndex>().ok()?;
+    // SAFETY: The effect is a live run index created by `run_effect`.
+    Some(unsafe { effect.index() } as usize)
+}
+
+/// What a `Draw` call does with the runs DirectWrite reports.
+pub(super) enum DrawTarget<'a> {
+    /// Paint on `canvas`. Run baselines are rounded within the paragraph,
+    /// relative to `origin_y`, as SkParagraph rounds them when it builds its
+    /// paint data; the paragraph's painted baseline query reports the same.
+    Paint {
+        canvas: &'a Canvas,
+        origin_y: f32,
+        styles: &'a [&'a TextStyle],
+    },
+    /// Record every glyph run for analysis.
+    Collect(RefCell<Vec<GlyphRun>>),
+}
+
+impl DrawTarget<'_> {
+    /// The client drawing context pointer for `IDWriteTextLayout::Draw`.
+    pub(super) fn as_context(&self) -> *const c_void {
+        (self as *const Self).cast()
+    }
+
+    /// # Safety
+    /// `context` must come from [`DrawTarget::as_context`] on a target that is
+    /// alive for the returned borrow, which holds during the `Draw` call
+    /// DirectWrite makes the callback from.
+    unsafe fn from_context<'a>(context: *const c_void) -> Result<&'a Self> {
+        // SAFETY: Guaranteed by the caller.
+        unsafe { context.cast::<Self>().as_ref() }.ok_or_else(|| E_INVALIDARG.into())
+    }
+}
+
+/// The rounded baseline Skia paints a run at, given its layout baseline.
+pub(super) fn painted_baseline(origin_y: f32, baseline_y: f32) -> f32 {
+    origin_y + (baseline_y - origin_y).round()
+}
+
+#[implement(IDWriteTextRenderer)]
+struct Renderer;
+
+/// The renderer shared by a collection's paragraphs.
+pub(super) fn renderer() -> IDWriteTextRenderer {
+    Renderer.into()
+}
+
+impl IDWritePixelSnapping_Impl for Renderer_Impl {
+    fn IsPixelSnappingDisabled(&self, _context: *const c_void) -> Result<BOOL> {
+        // Baselines are rounded like Skia's instead (see `DrawTarget`).
+        Ok(true.into())
+    }
+
+    fn GetCurrentTransform(
+        &self,
+        _context: *const c_void,
+        transform: *mut DWRITE_MATRIX,
+    ) -> Result<()> {
+        // SAFETY: DirectWrite passes a valid out pointer.
+        unsafe {
+            transform.write(DWRITE_MATRIX {
+                m11: 1.0,
+                m12: 0.0,
+                m21: 0.0,
+                m22: 1.0,
+                dx: 0.0,
+                dy: 0.0,
+            });
+        }
+        Ok(())
+    }
+
+    fn GetPixelsPerDip(&self, _context: *const c_void) -> Result<f32> {
+        Ok(1.0)
+    }
+}
+
+impl IDWriteTextRenderer_Impl for Renderer_Impl {
+    fn DrawGlyphRun(
+        &self,
+        context: *const c_void,
+        baseline_x: f32,
+        baseline_y: f32,
+        measuring_mode: DWRITE_MEASURING_MODE,
+        glyph_run: *const DWRITE_GLYPH_RUN,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        // SAFETY: DirectWrite calls back during `Draw` with our context.
+        let target = unsafe { DrawTarget::from_context(context)? };
+        // SAFETY: DirectWrite passes valid run and description pointers for
+        // the duration of the callback.
+        let (run, description) = unsafe { (&*glyph_run, &*description) };
+
+        match target {
+            DrawTarget::Collect(runs) => {
+                runs.borrow_mut().push(GlyphRun::copy(
+                    run,
+                    description.textPosition,
+                    Point::new(baseline_x, baseline_y),
+                ));
+            }
+            DrawTarget::Paint {
+                canvas,
+                origin_y,
+                styles,
+            } => {
+                let Some(style) = run_index(&effect).and_then(|index| styles.get(index)) else {
+                    return Ok(());
+                };
+                let y = painted_baseline(*origin_y, baseline_y);
+                paint_glyph_run(
+                    canvas,
+                    style,
+                    Vector2 {
+                        X: baseline_x,
+                        Y: y,
+                    },
+                    run,
+                    description,
+                    measuring_mode,
+                );
+            }
+        }
+
+        Ok(())
+    }
+
+    fn DrawUnderline(
+        &self,
+        context: *const c_void,
+        baseline_x: f32,
+        baseline_y: f32,
+        underline: *const DWRITE_UNDERLINE,
+        effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        // SAFETY: As in `DrawGlyphRun`.
+        let (target, line) = unsafe { (DrawTarget::from_context(context)?, &*underline) };
+        fill_line(
+            target,
+            &effect,
+            baseline_x,
+            baseline_y,
+            line.width,
+            line.offset,
+            line.thickness,
+        );
+        Ok(())
+    }
+
+    fn DrawStrikethrough(
+        &self,
+        context: *const c_void,
+        baseline_x: f32,
+        baseline_y: f32,
+        strikethrough: *const DWRITE_STRIKETHROUGH,
+        effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        // SAFETY: As in `DrawGlyphRun`.
+        let (target, line) = unsafe { (DrawTarget::from_context(context)?, &*strikethrough) };
+        fill_line(
+            target,
+            &effect,
+            baseline_x,
+            baseline_y,
+            line.width,
+            line.offset,
+            line.thickness,
+        );
+        Ok(())
+    }
+
+    fn DrawInlineObject(
+        &self,
+        _context: *const c_void,
+        _x: f32,
+        _y: f32,
+        _object: Ref<IDWriteInlineObject>,
+        _sideways: BOOL,
+        _right_to_left: BOOL,
+        _effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        // Placeholders reserve space; their owners paint into it.
+        Ok(())
+    }
+}
+
+fn paint_glyph_run(
+    canvas: &Canvas,
+    style: &TextStyle,
+    origin: Vector2,
+    run: &DWRITE_GLYPH_RUN,
+    description: &DWRITE_GLYPH_RUN_DESCRIPTION,
+    measuring_mode: DWRITE_MEASURING_MODE,
+) {
+    let Some(brush) = canvas.begin_text(&style.paint()) else {
+        return;
+    };
+
+    let context = canvas.context();
+    let aliased = style.edging == FontEdging::Alias;
+    // SAFETY: The canvas prepared an open session; the run and description
+    // are valid for this callback and the brush belongs to the context.
+    unsafe {
+        if aliased {
+            context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_ALIASED);
+        }
+
+        // Color fonts (emoji) need the color-aware call; it draws monochrome
+        // glyphs like DrawGlyphRun. Contexts without it (older Windows) draw
+        // color glyphs in the text's color instead.
+        match context.cast::<ID2D1DeviceContext7>() {
+            Ok(color) => color.DrawGlyphRunWithColorSupport(
+                origin,
+                run,
+                Some(description),
+                &brush,
+                None,
+                0,
+                measuring_mode,
+                D2D1_COLOR_BITMAP_GLYPH_SNAP_OPTION_DEFAULT,
+            ),
+            Err(_) => context.DrawGlyphRun(origin, run, Some(description), &brush, measuring_mode),
+        }
+
+        if aliased {
+            context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        }
+    }
+
+    if style.decoration.contains(TextDecoration::OVERLINE) {
+        paint_overline(canvas, style, origin, run);
+    }
+}
+
+/// DirectWrite has no overline, so draw one at the font's ascent with its
+/// underline thickness, where Skia draws it.
+fn paint_overline(canvas: &Canvas, style: &TextStyle, origin: Vector2, run: &DWRITE_GLYPH_RUN) {
+    let Some(face) = run.fontFace.as_ref() else {
+        return;
+    };
+
+    let mut metrics = DWRITE_FONT_METRICS::default();
+    // SAFETY: The face is live for the callback.
+    unsafe { face.GetMetrics(&mut metrics) };
+    let scale = run.fontEmSize / f32::from(metrics.designUnitsPerEm.max(1));
+    // SAFETY: The run's arrays hold `glyphCount` entries.
+    let width: f32 = if run.glyphAdvances.is_null() {
+        0.0
+    } else {
+        unsafe { std::slice::from_raw_parts(run.glyphAdvances, run.glyphCount as usize) }
+            .iter()
+            .sum()
+    };
+    let top = origin.Y - f32::from(metrics.ascent) * scale;
+    let thickness = f32::from(metrics.underlineThickness) * scale;
+    fill(canvas, style, origin.X, top, width, thickness);
+}
+
+fn fill_line(
+    target: &DrawTarget<'_>,
+    effect: &Ref<IUnknown>,
+    x: f32,
+    baseline_y: f32,
+    width: f32,
+    offset: f32,
+    thickness: f32,
+) {
+    let DrawTarget::Paint {
+        canvas,
+        origin_y,
+        styles,
+    } = target
+    else {
+        return;
+    };
+
+    let Some(style) = run_index(effect).and_then(|index| styles.get(index)) else {
+        return;
+    };
+
+    let y = painted_baseline(*origin_y, baseline_y) + offset;
+    fill(canvas, style, x, y, width, thickness);
+}
+
+fn fill(canvas: &Canvas, style: &TextStyle, x: f32, y: f32, width: f32, height: f32) {
+    let Some(brush) = canvas.begin_text(&style.paint()) else {
+        return;
+    };
+
+    let rect = D2D_RECT_F {
+        left: x,
+        top: y,
+        right: x + width,
+        bottom: y + height,
+    };
+    // SAFETY: The canvas prepared an open session; the brush is its own.
+    unsafe { canvas.context().FillRectangle(&rect, &brush) };
+}
+
+/// A placeholder's reserved box.
+#[implement(IDWriteInlineObject)]
+pub(super) struct InlineBox(pub(super) DWRITE_INLINE_OBJECT_METRICS);
+
+impl IDWriteInlineObject_Impl for InlineBox_Impl {
+    fn Draw(
+        &self,
+        _context: *const c_void,
+        _renderer: Ref<IDWriteTextRenderer>,
+        _x: f32,
+        _y: f32,
+        _sideways: BOOL,
+        _right_to_left: BOOL,
+        _effect: Ref<IUnknown>,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn GetMetrics(&self) -> Result<DWRITE_INLINE_OBJECT_METRICS> {
+        Ok(self.0)
+    }
+
+    fn GetOverhangMetrics(&self) -> Result<DWRITE_OVERHANG_METRICS> {
+        Ok(DWRITE_OVERHANG_METRICS::default())
+    }
+
+    fn GetBreakConditions(
+        &self,
+        before: *mut DWRITE_BREAK_CONDITION,
+        after: *mut DWRITE_BREAK_CONDITION,
+    ) -> Result<()> {
+        // SAFETY: DirectWrite passes valid out pointers.
+        unsafe {
+            before.write(DWRITE_BREAK_CONDITION_NEUTRAL);
+            after.write(DWRITE_BREAK_CONDITION_NEUTRAL);
+        }
+        Ok(())
+    }
+}

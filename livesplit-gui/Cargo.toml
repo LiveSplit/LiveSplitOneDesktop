@@ -3,6 +3,16 @@ name = "livesplit-gui"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+default = ["skia"]
+# Skia draws everything on macOS and Linux and, unless `direct2d` is enabled,
+# on Windows too. Disabling it is only valid together with `direct2d` on Windows.
+skia = ["dep:skia-safe"]
+# Draw with Direct2D and DirectWrite on Windows instead of Skia, which leaves
+# Skia and its ICU data out of the Windows executable. Experimental: it is
+# selected only when requested and has no effect on other platforms.
+direct2d = ["dep:image", "dep:windows-core", "dep:windows-numerics"]
+
 [dependencies]
 # Match the web renderer's bare-URL recognition, including punctuation and IRIs.
 linkify = "0.11.0"
@@ -13,7 +23,7 @@ accesskit_xplat = "0.2.0"
 arboard = { workspace = true }
 bytemuck = "1.25.2"
 livesplit-core = { workspace = true }
-skia-safe = { version = "0.153.3", features = ["textlayout"] }
+skia-safe = { version = "0.153.3", features = ["textlayout"], optional = true }
 svgtypes = "0.16.1"
 taffy = "0.14.0"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
@@ -79,7 +89,26 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graph
 [target.'cfg(target_os = "windows")'.dependencies.skia-safe]
 version = "0.153.3"
 features = ["d3d"]
+optional = true
 
+# Direct2D, DirectWrite and Direct3D 11 serve the `direct2d` backend; WIC
+# provides its CPU raster surfaces.
 [target.'cfg(target_os = "windows")'.dependencies.windows]
 version = "0.62.2"
-features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D12", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Security", "Win32_System_Threading"]
+features = ["Foundation_Numerics", "Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D12", "Win32_Graphics_DirectComposition", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_Security", "Win32_System_Com", "Win32_System_Threading"]
+
+# windows' COM implementation macros expand to windows-core paths, and
+# Direct2D takes windows-numerics matrices; both are already in the tree
+# through windows.
+[target.'cfg(target_os = "windows")'.dependencies.windows-core]
+version = "0.62.2"
+optional = true
+
+[target.'cfg(target_os = "windows")'.dependencies.windows-numerics]
+version = "0.3.1"
+optional = true
+
+[target.'cfg(target_os = "windows")'.dependencies.image]
+workspace = true
+features = ["bmp", "gif", "ico", "jpeg", "png", "webp"]
+optional = true

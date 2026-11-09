@@ -196,7 +196,7 @@ impl Default for TextStyle {
 }
 
 impl TextStyle {
-    /// Black, 14 units, the collection's default family.
+    /// White, 14 units, the collection's default family.
     pub fn new() -> Self {
         Self(sk_text::TextStyle::new())
     }
@@ -431,21 +431,9 @@ impl Paragraph {
         self.0.longest_line()
     }
 
-    pub fn min_intrinsic_width(&self) -> f32 {
-        self.0.min_intrinsic_width()
-    }
-
-    pub fn max_intrinsic_width(&self) -> f32 {
-        self.0.max_intrinsic_width()
-    }
-
     /// The first line's alphabetic baseline, from the paragraph top.
     pub fn alphabetic_baseline(&self) -> f32 {
         self.0.alphabetic_baseline()
-    }
-
-    pub fn did_exceed_max_lines(&self) -> bool {
-        self.0.did_exceed_max_lines()
     }
 
     /// Boxes covering the UTF-16 `range`, one or more per line it touches.

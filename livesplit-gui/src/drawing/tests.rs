@@ -14,6 +14,12 @@
 //! - `stroke.rgba`: the rectangle stroke with the six declared stroke widths,
 //!   covering fractional, hairline and oversized insets.
 //!
+//! `test_data/direct2d/` holds the same images from the Direct2D backend's
+//! software rasterizer, used when that backend is selected. They were recorded
+//! once its output was within five 8-bit steps of Skia's with identical
+//! coverage masks: the rasterizers round antialiased edges and filter gradients
+//! slightly differently, so neither backend can reproduce the other's bytes.
+//!
 //! Gradient interpolation permits one 8-bit step of rounding across CPU targets;
 //! transparent pixels and transparent/opaque coverage masks remain exact. Larger
 //! differences are rendering changes to investigate, not a reason to regenerate
@@ -36,6 +42,21 @@ const CASES: usize = 6;
 // CPU gradient interpolation can round its final 8-bit conversion differently.
 // One step covers that quantization, without tolerating shifted coverage edges.
 const GRADIENT_ROUNDING_TOLERANCE: u8 = 1;
+
+/// The selected graphics backend's goldens (see the module documentation).
+#[cfg(not(all(target_os = "windows", feature = "direct2d")))]
+mod goldens {
+    pub(super) const GRADIENT_AA: &[u8] = include_bytes!("test_data/gradient_aa.rgba");
+    pub(super) const GRADIENT_HARD: &[u8] = include_bytes!("test_data/gradient_hard.rgba");
+    pub(super) const STROKE: &[u8] = include_bytes!("test_data/stroke.rgba");
+}
+
+#[cfg(all(target_os = "windows", feature = "direct2d"))]
+mod goldens {
+    pub(super) const GRADIENT_AA: &[u8] = include_bytes!("test_data/direct2d/gradient_aa.rgba");
+    pub(super) const GRADIENT_HARD: &[u8] = include_bytes!("test_data/direct2d/gradient_hard.rgba");
+    pub(super) const STROKE: &[u8] = include_bytes!("test_data/direct2d/stroke.rgba");
+}
 
 #[test]
 fn disabled_control_outlines_do_not_become_hairlines() -> io::Result<()> {
@@ -130,10 +151,10 @@ pub(crate) fn assert_gradient_pixels(
     let actual = rasterize(|canvas, rect, top, bottom, _| {
         draw(canvas, rect, top, bottom, anti_alias);
     })?;
-    let expected: &[u8] = if anti_alias {
-        include_bytes!("test_data/gradient_aa.rgba")
+    let expected = if anti_alias {
+        goldens::GRADIENT_AA
     } else {
-        include_bytes!("test_data/gradient_hard.rgba")
+        goldens::GRADIENT_HARD
     };
 
     assert_eq!(actual.len(), expected.len());
@@ -191,7 +212,7 @@ fn rectangle_stroke_matches_raster_baseline() -> io::Result<()> {
         paint.set_stroke_width(WIDTHS[index]);
         drawing::draw_rect_stroke(canvas, rect, WIDTHS[index], &paint);
     })?;
-    assert_eq!(actual.as_slice(), include_bytes!("test_data/stroke.rgba"));
+    assert_eq!(actual.as_slice(), goldens::STROKE);
     Ok(())
 }
 

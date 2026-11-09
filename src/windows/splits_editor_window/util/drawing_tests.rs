@@ -3,6 +3,11 @@
 //! These tests exercise the real helpers through small CPU surfaces, without
 //! editor state, localization, fonts, native windows or global appearance. The
 //! dependency's cfg(test) fixtures are intentionally not a production GUI API.
+//!
+//! `test_data/direct2d/` holds the images the Direct2D backend's software
+//! rasterizer produces, used when that backend is selected. They were recorded
+//! once its output was within three 8-bit steps of Skia's with identical
+//! coverage; the rasterizers round antialiased edges and gradients differently.
 
 use livesplit_gui::{
     drawing,
@@ -19,6 +24,19 @@ const IMAGE_BYTES: usize = ROW_BYTES * SIDE as usize;
 // CPU gradient quantization can differ by one 8-bit RGB step across targets.
 // This fixture's alpha and fully transparent pixels remain exact.
 const GRADIENT_COLOR_ROUNDING_TOLERANCE: u8 = 1;
+
+/// The selected graphics backend's goldens (see the module documentation).
+#[cfg(not(all(target_os = "windows", feature = "direct2d")))]
+mod goldens {
+    pub(super) const GRADIENT: &[u8] = include_bytes!("test_data/gradient.rgba");
+    pub(super) const STROKE: &[u8] = include_bytes!("test_data/stroke.rgba");
+}
+
+#[cfg(all(target_os = "windows", feature = "direct2d"))]
+mod goldens {
+    pub(super) const GRADIENT: &[u8] = include_bytes!("test_data/direct2d/gradient.rgba");
+    pub(super) const STROKE: &[u8] = include_bytes!("test_data/direct2d/stroke.rgba");
+}
 
 #[track_caller]
 fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color)) -> io::Result<Vec<u8>> {
@@ -60,7 +78,7 @@ fn rasterize(mut draw: impl FnMut(&Canvas, Rect, Color, Color)) -> io::Result<Ve
 #[test]
 fn vertical_gradient_matches_raster_baseline() -> io::Result<()> {
     let actual = rasterize(drawing::draw_vertical_gradient_rect)?;
-    let expected = include_bytes!("test_data/gradient.rgba");
+    let expected = goldens::GRADIENT;
     assert_eq!(actual.len(), expected.len());
 
     for (pixel, (actual, expected)) in actual
@@ -100,6 +118,6 @@ fn rectangle_stroke_matches_raster_baseline() -> io::Result<()> {
         paint.set_stroke_width(STROKE_WIDTH);
         drawing::draw_rect_stroke(canvas, rect, STROKE_WIDTH, &paint);
     })?;
-    assert_eq!(actual.as_slice(), include_bytes!("test_data/stroke.rgba"));
+    assert_eq!(actual.as_slice(), goldens::STROKE);
     Ok(())
 }

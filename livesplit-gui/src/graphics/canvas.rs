@@ -5,7 +5,7 @@
 
 use std::ops::Deref;
 
-pub use crate::graphics::skia::Canvas;
+pub use crate::graphics::backend::Canvas;
 
 /// Constructs [`AutoRestoredCanvas`] guards.
 pub struct AutoCanvasRestore;

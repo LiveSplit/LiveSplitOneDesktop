@@ -1,0 +1,1042 @@
+//! DirectWrite paragraphs behind [`crate::graphics::text::Paragraph`].
+//!
+//! A built paragraph keeps its UTF-16 text, styled runs and placeholders;
+//! [`Paragraph::layout`] creates the `IDWriteTextLayout` for a width. Queries
+//! translate between the API's offsets (UTF-16 for ranges, hit tests, word
+//! boundaries and line metrics; UTF-8 for line lookups) and DirectWrite's
+//! UTF-16 positions.
+//!
+//! # Matching SkParagraph's metrics
+//!
+//! Layout, scrolling and caret placement were written against SkParagraph's
+//! numbers, so the layout reproduces them where DirectWrite differs:
+//!
+//! - A line is as tall as its fonts' ascent plus descent, rounded to a whole
+//!   unit, with the baseline at that height minus the descent. Paragraphs
+//!   without placeholders use DirectWrite's uniform spacing with exactly
+//!   these values (from the tallest font in the paragraph); placeholders need
+//!   per-line heights, so such paragraphs use proportional spacing without
+//!   the fonts' line gaps, which is the same without the rounding.
+//! - `alphabetic_baseline` is the first line's font ascent, not its baseline.
+//! - Run baselines are rounded when painted (see the renderer).
+//! - The last line reports a hard break.
+
+use crate::graphics::{
+    Canvas, Point, Rect,
+    direct2d::{
+        factories,
+        text::{
+            FontCollection, LOCALE, ParagraphStyle, ResolvedFont, TextStyle,
+            render::{self, DrawTarget, InlineBox},
+        },
+    },
+    text::{
+        Affinity, LineMetrics, PlaceholderAlignment, PlaceholderStyle, PositionWithAffinity,
+        RectHeightStyle, RectWidthStyle, TextAlign, TextBox, TextDecoration, TextDirection,
+    },
+};
+use std::{
+    cell::{OnceCell, RefCell},
+    ops::Range,
+};
+use unicode_segmentation::UnicodeSegmentation;
+use windows::{
+    Win32::{
+        Foundation::ERROR_INSUFFICIENT_BUFFER,
+        Graphics::DirectWrite::{
+            DWRITE_FONT_FEATURE, DWRITE_FONT_FEATURE_TAG, DWRITE_FONT_LINE_GAP_USAGE_DISABLED,
+            DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN, DWRITE_HIT_TEST_METRICS,
+            DWRITE_INLINE_OBJECT_METRICS, DWRITE_LINE_METRICS, DWRITE_LINE_SPACING,
+            DWRITE_LINE_SPACING_METHOD_PROPORTIONAL, DWRITE_LINE_SPACING_METHOD_UNIFORM,
+            DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
+            DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_RANGE,
+            DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+            DWRITE_WORD_WRAPPING_WRAP, IDWriteFontFace, IDWriteInlineObject, IDWriteTextLayout,
+            IDWriteTextLayout3,
+        },
+    },
+    core::{HSTRING, IUnknown, Interface, Result},
+};
+
+/// U+FFFC OBJECT REPLACEMENT CHARACTER, which stands for a placeholder in the
+/// text, as in Skia.
+const PLACEHOLDER_CHARACTER: char = '\u{FFFC}';
+
+/// Collects styled runs and placeholders into a [`Paragraph`].
+pub struct ParagraphBuilder {
+    style: ParagraphStyle,
+    fonts: FontCollection,
+    text: String,
+    stack: Vec<TextStyle>,
+    /// UTF-8 ranges and their styles, in text order.
+    runs: Vec<(Range<usize>, TextStyle)>,
+    placeholders: Vec<(usize, PlaceholderStyle)>,
+}
+
+impl ParagraphBuilder {
+    pub fn new(style: &ParagraphStyle, fonts: impl Into<FontCollection>) -> Self {
+        Self {
+            style: style.clone(),
+            fonts: fonts.into(),
+            text: String::new(),
+            stack: Vec::new(),
+            runs: Vec::new(),
+            placeholders: Vec::new(),
+        }
+    }
+
+    fn current_style(&self) -> &TextStyle {
+        self.stack.last().unwrap_or(&self.style.text_style)
+    }
+
+    /// Use `style` for text added until the matching [`ParagraphBuilder::pop`].
+    pub fn push_style(&mut self, style: &TextStyle) -> &mut Self {
+        self.stack.push(style.clone());
+        self
+    }
+
+    pub fn pop(&mut self) -> &mut Self {
+        self.stack.pop();
+        self
+    }
+
+    pub fn add_text(&mut self, text: impl AsRef<str>) -> &mut Self {
+        let text = text.as_ref();
+        if !text.is_empty() {
+            let start = self.text.len();
+            self.text.push_str(text);
+            let style = self.current_style().clone();
+            self.runs.push((start..self.text.len(), style));
+        }
+        self
+    }
+
+    /// Reserve an inline box. It occupies one object replacement character
+    /// (U+FFFC) in the paragraph's text offsets.
+    pub fn add_placeholder(&mut self, placeholder: &PlaceholderStyle) -> &mut Self {
+        let start = self.text.len();
+        self.text.push(PLACEHOLDER_CHARACTER);
+        let style = self.current_style().clone();
+        self.runs.push((start..self.text.len(), style));
+        self.placeholders.push((start, *placeholder));
+        self
+    }
+
+    /// The unshaped paragraph; call [`Paragraph::layout`] before querying or
+    /// painting it.
+    pub fn build(&mut self) -> Paragraph {
+        let text = std::mem::take(&mut self.text);
+        let offsets = Offsets::new(&text);
+        let fonts = self.fonts.clone();
+
+        let runs: Vec<Run> = std::mem::take(&mut self.runs)
+            .into_iter()
+            .enumerate()
+            .map(|(index, (range, style))| Run {
+                range: offsets.to_utf16(range.start)..offsets.to_utf16(range.end),
+                font: fonts.resolve(&style),
+                style,
+                effect: render::run_effect(index as u32),
+            })
+            .collect();
+
+        let placeholders = std::mem::take(&mut self.placeholders)
+            .into_iter()
+            .map(|(start, style)| {
+                let position = offsets.to_utf16(start);
+                let run = runs
+                    .iter()
+                    .find(|run| run.range.contains(&position))
+                    .expect("every placeholder has a run");
+                let baseline = placeholder_baseline(&style, run);
+                let object: IDWriteInlineObject = InlineBox(DWRITE_INLINE_OBJECT_METRICS {
+                    width: style.width,
+                    height: style.height,
+                    baseline,
+                    supportsSideways: false.into(),
+                })
+                .into();
+                Placeholder {
+                    position,
+                    style,
+                    baseline,
+                    object,
+                }
+            })
+            .collect();
+
+        let default_font = fonts.resolve(&self.style.text_style);
+        Paragraph {
+            utf16: text.encode_utf16().collect(),
+            text,
+            offsets,
+            runs,
+            placeholders,
+            default_font,
+            style: self.style.clone(),
+            fonts,
+            layout: None,
+        }
+    }
+}
+
+/// Where a placeholder's baseline lies below its top, from its alignment and
+/// the surrounding text's font, as SkParagraph positions placeholders.
+fn placeholder_baseline(style: &PlaceholderStyle, run: &Run) -> f32 {
+    let size = run.style.font_size;
+    let (ascent, descent) = (run.font.ascent * size, run.font.descent * size);
+    match style.alignment {
+        PlaceholderAlignment::Baseline => style.baseline_offset,
+        PlaceholderAlignment::AboveBaseline => style.height,
+        PlaceholderAlignment::BelowBaseline => 0.0,
+        PlaceholderAlignment::Top => ascent,
+        PlaceholderAlignment::Bottom => style.height - descent,
+        PlaceholderAlignment::Middle => {
+            // Center the box on the middle of the text's ascent and descent.
+            style.height / 2.0 + (ascent - descent) / 2.0
+        }
+    }
+}
+
+/// UTF-8 ↔ UTF-16 offset translation for one text.
+struct Offsets {
+    /// The UTF-8 and UTF-16 start of every character, then the text's end.
+    starts: Vec<(usize, u32)>,
+}
+
+impl Offsets {
+    fn new(text: &str) -> Self {
+        let mut starts = Vec::with_capacity(text.len() + 1);
+        let mut utf16 = 0;
+        for (index, character) in text.char_indices() {
+            starts.push((index, utf16));
+            utf16 += character.len_utf16() as u32;
+        }
+        starts.push((text.len(), utf16));
+        Self { starts }
+    }
+
+    /// The UTF-16 offset of the character containing UTF-8 offset `index`.
+    fn to_utf16(&self, index: usize) -> u32 {
+        let position = self.starts.partition_point(|(utf8, _)| *utf8 <= index);
+        self.starts[position.saturating_sub(1)].1
+    }
+
+    /// The UTF-8 offset of the character containing UTF-16 offset `index`.
+    fn to_utf8(&self, index: u32) -> usize {
+        let position = self.starts.partition_point(|(_, utf16)| *utf16 <= index);
+        self.starts[position.saturating_sub(1)].0
+    }
+}
+
+struct Run {
+    /// UTF-16 range.
+    range: Range<u32>,
+    style: TextStyle,
+    font: ResolvedFont,
+    effect: IUnknown,
+}
+
+struct Placeholder {
+    position: u32,
+    style: PlaceholderStyle,
+    baseline: f32,
+    object: IDWriteInlineObject,
+}
+
+/// Shaped, line-broken text.
+///
+/// Offsets: range queries, hit tests, word boundaries and [`LineMetrics`]
+/// use UTF-16 code units; [`Paragraph::get_line_number_at`] takes UTF-8 bytes
+/// (see [`crate::graphics::text`]).
+pub struct Paragraph {
+    text: String,
+    utf16: Vec<u16>,
+    offsets: Offsets,
+    runs: Vec<Run>,
+    placeholders: Vec<Placeholder>,
+    default_font: ResolvedFont,
+    style: ParagraphStyle,
+    fonts: FontCollection,
+    layout: Option<Layout>,
+}
+
+struct Layout {
+    native: IDWriteTextLayout,
+    width: f32,
+    lines: Vec<Line>,
+    height: f32,
+    longest_line: f32,
+    glyph_runs: OnceCell<Vec<GlyphRun>>,
+}
+
+struct Line {
+    metrics: DWRITE_LINE_METRICS,
+    /// UTF-16 start.
+    start: u32,
+    top: f32,
+    /// The widest ascent and descent of the line's runs.
+    ascent: f32,
+    descent: f32,
+    left: f32,
+    width: f32,
+}
+
+impl Line {
+    fn end_including_newline(&self) -> u32 {
+        self.start + self.metrics.length
+    }
+}
+
+/// A glyph run as DirectWrite reported it while drawing at the origin.
+pub(super) struct GlyphRun {
+    text_position: u32,
+    origin: Point,
+    face: Option<IDWriteFontFace>,
+    size: f32,
+    glyphs: Vec<u16>,
+    advances: Vec<f32>,
+    offsets: Vec<DWRITE_GLYPH_OFFSET>,
+    sideways: bool,
+    right_to_left: bool,
+}
+
+impl GlyphRun {
+    pub(super) fn copy(run: &DWRITE_GLYPH_RUN, text_position: u32, origin: Point) -> Self {
+        let count = run.glyphCount as usize;
+        // SAFETY: DirectWrite's run arrays hold `glyphCount` entries (or are
+        // null when absent) for the duration of the callback, which outlasts
+        // these copies.
+        let (glyphs, advances, offsets) = unsafe {
+            (
+                copy_array(run.glyphIndices, count),
+                copy_array(run.glyphAdvances, count),
+                copy_array(run.glyphOffsets, count),
+            )
+        };
+        Self {
+            text_position,
+            origin,
+            face: (*run.fontFace).clone(),
+            size: run.fontEmSize,
+            glyphs,
+            advances,
+            offsets,
+            sideways: run.isSideways.as_bool(),
+            right_to_left: run.bidiLevel % 2 == 1,
+        }
+    }
+
+    /// The vertical extent of the outlines of glyphs `glyphs`, relative to
+    /// the run's baseline, or `None` without any outline.
+    fn outline_bounds(&self, glyphs: Range<usize>) -> Option<Rect> {
+        let face = self.face.as_ref()?;
+        let glyph_count = glyphs.len();
+        if glyph_count == 0 {
+            return None;
+        }
+
+        // SAFETY: Creating a geometry has no preconditions.
+        let geometry = unsafe { factories().d2d.CreatePathGeometry() }.ok()?;
+        // SAFETY: A new geometry can be opened once; the arrays hold the
+        // selected glyphs and outlive the call, which writes into the sink.
+        unsafe {
+            let sink = geometry.Open().ok()?;
+            face.GetGlyphRunOutline(
+                self.size,
+                self.glyphs[glyphs.clone()].as_ptr(),
+                (!self.advances.is_empty()).then(|| self.advances[glyphs.clone()].as_ptr()),
+                (!self.offsets.is_empty()).then(|| self.offsets[glyphs.clone()].as_ptr()),
+                glyph_count as u32,
+                self.sideways,
+                self.right_to_left,
+                &sink,
+            )
+            .ok()?;
+            sink.Close().ok()?;
+        }
+
+        // SAFETY: The geometry is closed and live.
+        let bounds = unsafe { geometry.GetBounds(None) }.ok()?;
+        let bounds = Rect::new(bounds.left, bounds.top, bounds.right, bounds.bottom);
+        (!bounds.is_empty() && bounds.is_finite()).then_some(bounds)
+    }
+}
+
+/// Copy a native array of `count` elements; empty for a null pointer.
+///
+/// # Safety
+/// A non-null `pointer` must point to `count` initialized elements.
+unsafe fn copy_array<T: Clone>(pointer: *const T, count: usize) -> Vec<T> {
+    if pointer.is_null() || count == 0 {
+        Vec::new()
+    } else {
+        // SAFETY: Guaranteed by the caller.
+        unsafe { std::slice::from_raw_parts(pointer, count) }.to_vec()
+    }
+}
+
+impl Paragraph {
+    fn layout_ref(&self) -> Option<&Layout> {
+        self.layout.as_ref()
+    }
+
+    /// Shape and break lines to fit `width`.
+    pub fn layout(&mut self, width: f32) {
+        self.layout = match self.create_layout(width) {
+            Ok(layout) => Some(layout),
+            Err(error) => {
+                // DirectWrite only fails here for invalid fonts or memory
+                // exhaustion; an unlaid paragraph reports empty metrics.
+                crate::diagnostics::report(format_args!(
+                    "[rendering] Cannot lay out text: {error}"
+                ));
+                None
+            }
+        };
+    }
+
+    fn create_layout(&self, width: f32) -> Result<Layout> {
+        let dwrite = &factories().dwrite;
+        let default = &self.default_font;
+        let finite = width.is_finite();
+        // SAFETY: Every argument is live for the call.
+        let format = unsafe {
+            dwrite.CreateTextFormat(
+                &default.family,
+                default.collection.as_deref(),
+                default.weight,
+                default.style,
+                default.stretch,
+                self.style.text_style.font_size,
+                &HSTRING::from(LOCALE),
+            )?
+        };
+        let single_line = self.style.max_lines == Some(1);
+        // SAFETY: The format is live; these only set options.
+        unsafe {
+            format.SetWordWrapping(if single_line {
+                DWRITE_WORD_WRAPPING_NO_WRAP
+            } else {
+                DWRITE_WORD_WRAPPING_WRAP
+            })?;
+            // An unbounded layout box has no edge to align to; Skia then
+            // lays lines out from the left as well.
+            format.SetTextAlignment(if finite {
+                alignment(self.style.align)
+            } else {
+                DWRITE_TEXT_ALIGNMENT_LEADING
+            })?;
+        }
+
+        let layout_width = if finite { width.max(0.0) } else { f32::MAX };
+        // SAFETY: The text and format are live for the call.
+        let native =
+            unsafe { dwrite.CreateTextLayout(&self.utf16, &format, layout_width, f32::MAX)? };
+        self.apply_line_spacing(&native)?;
+        for run in &self.runs {
+            apply_run(&native, run)?;
+        }
+
+        for placeholder in &self.placeholders {
+            // SAFETY: The layout and inline object are live.
+            unsafe {
+                native.SetInlineObject(
+                    &placeholder.object,
+                    DWRITE_TEXT_RANGE {
+                        startPosition: placeholder.position,
+                        length: 1,
+                    },
+                )?;
+            }
+        }
+
+        if self.style.ellipsis.is_some() {
+            // SAFETY: The layout is live and serves as the sign's format.
+            unsafe {
+                let sign = dwrite.CreateEllipsisTrimmingSign(&native)?;
+                native.SetTrimming(
+                    &DWRITE_TRIMMING {
+                        granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+                        delimiter: 0,
+                        delimiterCount: 0,
+                    },
+                    &sign,
+                )?;
+            }
+        }
+
+        let mut native_lines = line_metrics(&native)?;
+        if let Some(max_lines) = self.style.max_lines
+            && native_lines.len() > max_lines
+        {
+            // Cut the box below the last allowed line, so the trimming sign
+            // (if any) ends that line, then keep only those lines.
+            let height: f32 = native_lines[..max_lines.max(1)]
+                .iter()
+                .map(|line| line.height)
+                .sum();
+            // SAFETY: The layout is live.
+            unsafe { native.SetMaxHeight(height)? };
+            native_lines = line_metrics(&native)?;
+            native_lines.truncate(max_lines.max(1));
+        }
+
+        let mut lines = Vec::with_capacity(native_lines.len());
+        let (mut start, mut top) = (0, 0.0);
+        for metrics in native_lines {
+            let end = start + metrics.length;
+            let (ascent, descent) = self.line_font_extent(start..end);
+            let content_end = end - metrics.trailingWhitespaceLength;
+            let (left, width) = horizontal_extent(&native, start, content_end)?;
+            lines.push(Line {
+                metrics,
+                start,
+                top,
+                ascent,
+                descent,
+                left,
+                width,
+            });
+            start = end;
+            top += metrics.height;
+        }
+
+        let longest_line = lines.iter().map(|line| line.width).fold(0.0, f32::max);
+        Ok(Layout {
+            native,
+            width,
+            height: top,
+            longest_line,
+            lines,
+            glyph_runs: OnceCell::new(),
+        })
+    }
+
+    /// Reproduce SkParagraph's line heights (see the module documentation).
+    fn apply_line_spacing(&self, native: &IDWriteTextLayout) -> Result<()> {
+        let layout: IDWriteTextLayout3 = native.cast()?;
+        if self.placeholders.is_empty() {
+            let (ascent, descent) = self.line_font_extent(0..u32::MAX);
+            let height = (ascent + descent).round();
+            if height > 0.0 {
+                // SAFETY: The layout is live; uniform spacing takes a height
+                // and baseline.
+                return unsafe {
+                    native.SetLineSpacing(
+                        DWRITE_LINE_SPACING_METHOD_UNIFORM,
+                        height,
+                        height - descent,
+                    )
+                };
+            }
+        }
+
+        // SAFETY: The options are a plain value valid for the call.
+        unsafe {
+            layout.SetLineSpacing(&DWRITE_LINE_SPACING {
+                method: DWRITE_LINE_SPACING_METHOD_PROPORTIONAL,
+                height: 1.0,
+                baseline: 1.0,
+                leadingBefore: 0.0,
+                fontLineGapUsage: DWRITE_FONT_LINE_GAP_USAGE_DISABLED,
+            })
+        }
+    }
+
+    /// The widest ascent and descent of the runs overlapping `range` (all
+    /// runs for an unbounded range), or of the default style when none does,
+    /// as for an empty line.
+    fn line_font_extent(&self, range: Range<u32>) -> (f32, f32) {
+        let extent = |font: &ResolvedFont, size: f32| (font.ascent * size, font.descent * size);
+        self.runs
+            .iter()
+            .filter(|run| {
+                run.range.start < range.end.max(range.start + 1) && range.start < run.range.end
+            })
+            .map(|run| extent(&run.font, run.style.font_size))
+            .reduce(|(a1, d1), (a2, d2)| (a1.max(a2), d1.max(d2)))
+            .unwrap_or_else(|| extent(&self.default_font, self.style.text_style.font_size))
+    }
+
+    /// Draw with the top-left corner of the layout box at `origin`.
+    pub fn paint(&self, canvas: &Canvas, origin: impl Into<Point>) {
+        let Some(layout) = self.layout_ref() else {
+            return;
+        };
+
+        let origin = origin.into();
+        let styles: Vec<&TextStyle> = self.runs.iter().map(|run| &run.style).collect();
+        let target = DrawTarget::Paint {
+            canvas,
+            origin_y: origin.y,
+            styles: &styles,
+        };
+        // SAFETY: The target outlives the synchronous Draw call, which only
+        // hands its pointer back to the renderer.
+        let result = unsafe {
+            layout.native.Draw(
+                Some(target.as_context()),
+                self.fonts.renderer(),
+                origin.x,
+                origin.y,
+            )
+        };
+        if let Err(error) = result {
+            crate::diagnostics::report(format_args!("[rendering] Cannot draw text: {error}"));
+        }
+    }
+
+    pub fn max_width(&self) -> f32 {
+        self.layout_ref().map_or(0.0, |layout| layout.width)
+    }
+
+    pub fn height(&self) -> f32 {
+        self.layout_ref().map_or(0.0, |layout| layout.height)
+    }
+
+    /// The width of the widest line.
+    pub fn longest_line(&self) -> f32 {
+        self.layout_ref().map_or(0.0, |layout| layout.longest_line)
+    }
+
+    /// The first line's alphabetic baseline, from the paragraph top. Like
+    /// SkParagraph, this is the first line's font ascent, which differs from
+    /// its painted baseline by the line height's rounding.
+    pub fn alphabetic_baseline(&self) -> f32 {
+        self.layout_ref()
+            .and_then(|layout| layout.lines.first())
+            .map_or(0.0, |line| line.ascent)
+    }
+
+    /// Boxes covering the UTF-16 `range`, one or more per line it touches.
+    pub fn get_rects_for_range(
+        &self,
+        range: Range<usize>,
+        height_style: RectHeightStyle,
+        width_style: RectWidthStyle,
+    ) -> Vec<TextBox> {
+        let Some(layout) = self.layout_ref() else {
+            return Vec::new();
+        };
+
+        let end = range.end.min(self.utf16.len()) as u32;
+        let start = (range.start as u32).min(end);
+        if start == end {
+            return Vec::new();
+        }
+
+        let Ok(hits) = hit_test_range(&layout.native, start, end - start) else {
+            return Vec::new();
+        };
+
+        let mut boxes: Vec<TextBox> = hits
+            .iter()
+            .filter_map(|hit| {
+                let line = layout.line_at(hit.textPosition)?;
+                let (top, bottom) = match height_style {
+                    // The run's own font box around the line's baseline.
+                    RectHeightStyle::Tight => {
+                        let (ascent, descent) =
+                            self.line_font_extent(hit.textPosition..hit.textPosition + hit.length);
+                        let baseline = line.top + line.metrics.baseline;
+                        (baseline - ascent, baseline + descent)
+                    }
+                    _ => (line.top, line.top + line.metrics.height),
+                };
+                Some(TextBox {
+                    rect: Rect::new(hit.left, top, hit.left + hit.width, bottom),
+                    direct: if hit.bidiLevel % 2 == 1 {
+                        TextDirection::RTL
+                    } else {
+                        TextDirection::LTR
+                    },
+                })
+            })
+            .collect();
+
+        if width_style == RectWidthStyle::Max {
+            // Extend each line's last box to the widest box's right edge.
+            let right = boxes
+                .iter()
+                .map(|text_box| text_box.rect.right)
+                .fold(f32::MIN, f32::max);
+            for index in 0..boxes.len() {
+                let last_on_line = boxes
+                    .get(index + 1)
+                    .is_none_or(|next| next.rect.top != boxes[index].rect.top);
+                if last_on_line {
+                    boxes[index].rect.right = right;
+                }
+            }
+        }
+
+        boxes
+    }
+
+    /// The boxes of every placeholder, in the order they were added.
+    pub fn get_rects_for_placeholders(&self) -> Vec<TextBox> {
+        let Some(layout) = self.layout_ref() else {
+            return Vec::new();
+        };
+
+        self.placeholders
+            .iter()
+            .filter_map(|placeholder| {
+                let line = layout.line_at(placeholder.position)?;
+                let (x, _) = hit_test_position(&layout.native, placeholder.position).ok()?;
+                let top = line.top + line.metrics.baseline - placeholder.baseline;
+                Some(TextBox {
+                    rect: Rect::from_xywh(
+                        x,
+                        top,
+                        placeholder.style.width,
+                        placeholder.style.height,
+                    ),
+                    direct: TextDirection::LTR,
+                })
+            })
+            .collect()
+    }
+
+    /// The UTF-16 offset nearest to `point`, in paragraph coordinates.
+    pub fn get_glyph_position_at_coordinate(
+        &self,
+        point: impl Into<Point>,
+    ) -> PositionWithAffinity {
+        let downstream = |position: u32| PositionWithAffinity {
+            position: position as i32,
+            affinity: Affinity::Downstream,
+        };
+        let Some(layout) = self.layout_ref() else {
+            return downstream(0);
+        };
+
+        let point = point.into();
+        let (mut trailing, mut inside) = (false.into(), false.into());
+        let mut hit = DWRITE_HIT_TEST_METRICS::default();
+        // SAFETY: The layout is live and the out parameters valid.
+        if unsafe {
+            layout
+                .native
+                .HitTestPoint(point.x, point.y, &mut trailing, &mut inside, &mut hit)
+        }
+        .is_err()
+        {
+            return downstream(0);
+        }
+
+        let hit_newline = matches!(self.utf16.get(hit.textPosition as usize), Some(0x0A | 0x0D));
+        if trailing.as_bool() && !hit_newline {
+            // Past a glyph's middle: the boundary after it, attached to the
+            // text before (upstream), as SkParagraph reports it.
+            PositionWithAffinity {
+                position: (hit.textPosition + hit.length) as i32,
+                affinity: Affinity::Upstream,
+            }
+        } else {
+            // A point beyond a hard-broken line ends before its newline.
+            downstream(hit.textPosition)
+        }
+    }
+
+    /// The UTF-16 range of the word containing UTF-16 `offset`.
+    pub fn get_word_boundary(&self, offset: u32) -> Range<usize> {
+        let index = self.offsets.to_utf8(offset);
+        let Some((start, word)) = self
+            .text
+            .split_word_bound_indices()
+            .find(|(start, word)| index < start + word.len())
+        else {
+            let end = self.utf16.len();
+            return end..end;
+        };
+
+        self.offsets.to_utf16(start) as usize..self.offsets.to_utf16(start + word.len()) as usize
+    }
+
+    pub fn get_line_metrics(&self) -> Vec<LineMetrics> {
+        let Some(layout) = self.layout_ref() else {
+            return Vec::new();
+        };
+
+        (0..layout.lines.len())
+            .map(|index| layout.line_metrics(index))
+            .collect()
+    }
+
+    pub fn get_line_metrics_at(&self, line_number: usize) -> Option<LineMetrics> {
+        let layout = self.layout_ref()?;
+        (line_number < layout.lines.len()).then(|| layout.line_metrics(line_number))
+    }
+
+    /// The number of lines.
+    pub fn line_number(&self) -> usize {
+        self.layout_ref().map_or(0, |layout| layout.lines.len())
+    }
+
+    /// The line containing UTF-8 byte offset `index`, or `None` past the end.
+    pub fn get_line_number_at(&self, index: usize) -> Option<usize> {
+        if index >= self.text.len() {
+            return None;
+        }
+
+        let position = self.offsets.to_utf16(index);
+        let layout = self.layout_ref()?;
+        layout
+            .lines
+            .iter()
+            .position(|line| position < line.end_including_newline())
+    }
+
+    fn glyph_runs(&self) -> &[GlyphRun] {
+        let Some(layout) = self.layout_ref() else {
+            return &[];
+        };
+
+        layout.glyph_runs.get_or_init(|| {
+            let target = DrawTarget::Collect(RefCell::default());
+            // SAFETY: As in `paint`.
+            let result = unsafe {
+                layout
+                    .native
+                    .Draw(Some(target.as_context()), self.fonts.renderer(), 0.0, 0.0)
+            };
+            if let Err(error) = result {
+                crate::diagnostics::report(format_args!(
+                    "[rendering] Cannot read glyph runs: {error}"
+                ));
+            }
+            match target {
+                DrawTarget::Collect(runs) => runs.into_inner(),
+                DrawTarget::Paint { .. } => unreachable!("the target was created to collect"),
+            }
+        })
+    }
+
+    fn first_line_runs(&self) -> impl Iterator<Item = &GlyphRun> {
+        let first_line_end = self
+            .layout_ref()
+            .and_then(|layout| layout.lines.first())
+            .map_or(0, Line::end_including_newline);
+        self.glyph_runs()
+            .iter()
+            .filter(move |run| run.text_position < first_line_end)
+    }
+
+    /// The ink bounds of the first glyph on the first line, in paragraph
+    /// coordinates, or `None` when that line paints no glyph with ink.
+    ///
+    /// Reads the shaped runs, so it reflects the fallback font shaping chose.
+    pub fn first_glyph_ink_bounds(&mut self) -> Option<Rect> {
+        let run = self.first_line_runs().find(|run| !run.glyphs.is_empty())?;
+        let bounds = run.outline_bounds(0..1)?;
+        let y = render::painted_baseline(0.0, run.origin.y);
+        Some(bounds.with_offset((run.origin.x, y)))
+    }
+
+    /// The y coordinate at which the first line's first glyph run is actually
+    /// painted, or `None` when that line paints no glyphs.
+    ///
+    /// Runs are painted at their baseline rounded within the paragraph, like
+    /// SkParagraph's, while [`Paragraph::alphabetic_baseline`] and the line
+    /// metrics keep the unrounded value. Unit-sized timer labels amplify that
+    /// difference when scaled, so they position text by this painted
+    /// baseline instead.
+    pub fn painted_baseline(&mut self) -> Option<f32> {
+        let run = self.first_line_runs().find(|run| !run.glyphs.is_empty())?;
+        run.origin
+            .y
+            .is_finite()
+            .then(|| render::painted_baseline(0.0, run.origin.y))
+    }
+
+    /// The topmost and bottommost extent of every glyph outline, in paragraph
+    /// coordinates, or `None` without outlines.
+    ///
+    /// Uses the unrounded outlines rather than raster glyph bounds, which are
+    /// rounded to whole pixels and useless at the timer's unit font size. It
+    /// extracts outlines, so cache the result.
+    pub fn glyph_outline_vertical_bounds(&mut self) -> Option<[f32; 2]> {
+        let mut bounds: Option<[f32; 2]> = None;
+        for run in self.glyph_runs() {
+            for glyph in 0..run.glyphs.len() {
+                let Some(outline) = run.outline_bounds(glyph..glyph + 1) else {
+                    continue;
+                };
+                let y = render::painted_baseline(0.0, run.origin.y);
+                let (top, bottom) = (outline.top + y, outline.bottom + y);
+                bounds = Some(match bounds {
+                    Some([old_top, old_bottom]) => [old_top.min(top), old_bottom.max(bottom)],
+                    None => [top, bottom],
+                });
+            }
+        }
+        bounds
+    }
+}
+
+impl Layout {
+    fn line_at(&self, position: u32) -> Option<&Line> {
+        self.lines
+            .iter()
+            .find(|line| position < line.end_including_newline())
+            .or(self.lines.last())
+    }
+
+    fn line_metrics(&self, index: usize) -> LineMetrics {
+        let line = &self.lines[index];
+        let end_including_newline = line.end_including_newline();
+        LineMetrics {
+            start_index: line.start as usize,
+            end_index: (end_including_newline - line.metrics.newlineLength) as usize,
+            end_excluding_whitespaces: (end_including_newline
+                - line.metrics.trailingWhitespaceLength)
+                as usize,
+            end_including_newline: end_including_newline as usize,
+            // Like SkParagraph, the last line counts as hard broken.
+            hard_break: line.metrics.newlineLength > 0 || index + 1 == self.lines.len(),
+            ascent: f64::from(line.ascent),
+            descent: f64::from(line.descent),
+            unscaled_ascent: f64::from(line.ascent),
+            height: f64::from(line.metrics.height),
+            width: f64::from(line.width),
+            left: f64::from(line.left),
+            baseline: f64::from(line.top + line.metrics.baseline),
+            line_number: index,
+        }
+    }
+}
+
+fn alignment(align: TextAlign) -> DWRITE_TEXT_ALIGNMENT {
+    match align {
+        TextAlign::Left | TextAlign::Start => DWRITE_TEXT_ALIGNMENT_LEADING,
+        TextAlign::Right | TextAlign::End => DWRITE_TEXT_ALIGNMENT_TRAILING,
+        TextAlign::Center => DWRITE_TEXT_ALIGNMENT_CENTER,
+        TextAlign::Justify => DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
+    }
+}
+
+fn apply_run(native: &IDWriteTextLayout, run: &Run) -> Result<()> {
+    let range = DWRITE_TEXT_RANGE {
+        startPosition: run.range.start,
+        length: run.range.end - run.range.start,
+    };
+    let font = &run.font;
+    let style = &run.style;
+    // SAFETY: The layout and every object passed are live for the calls.
+    unsafe {
+        if let Some(collection) = &font.collection {
+            native.SetFontCollection(collection, range)?;
+        }
+        native.SetFontFamilyName(&font.family, range)?;
+        native.SetFontWeight(font.weight, range)?;
+        native.SetFontStyle(font.style, range)?;
+        native.SetFontStretch(font.stretch, range)?;
+        native.SetFontSize(style.font_size, range)?;
+        native.SetUnderline(style.decoration.contains(TextDecoration::UNDERLINE), range)?;
+        native.SetStrikethrough(
+            style.decoration.contains(TextDecoration::LINE_THROUGH),
+            range,
+        )?;
+        native.SetDrawingEffect(&run.effect, range)?;
+
+        if !style.features.is_empty() {
+            let typography = factories().dwrite.CreateTypography()?;
+            for &(tag, value) in &style.features {
+                typography.AddFontFeature(DWRITE_FONT_FEATURE {
+                    nameTag: DWRITE_FONT_FEATURE_TAG(u32::from_le_bytes(tag)),
+                    parameter: value,
+                })?;
+            }
+            native.SetTypography(&typography, range)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn line_metrics(native: &IDWriteTextLayout) -> Result<Vec<DWRITE_LINE_METRICS>> {
+    let mut count = 0;
+    // SAFETY: Asking for the count with no buffer fails with
+    // ERROR_INSUFFICIENT_BUFFER (as an HRESULT) and sets `count`.
+    match unsafe { native.GetLineMetrics(None, &mut count) } {
+        Ok(()) => return Ok(Vec::new()),
+        Err(error) if error.code() == ERROR_INSUFFICIENT_BUFFER.to_hresult() => {}
+        Err(error) => return Err(error),
+    }
+
+    let mut lines = vec![DWRITE_LINE_METRICS::default(); count as usize];
+    // SAFETY: The buffer holds `count` entries.
+    unsafe { native.GetLineMetrics(Some(&mut lines), &mut count)? };
+    lines.truncate(count as usize);
+    Ok(lines)
+}
+
+fn hit_test_range(
+    native: &IDWriteTextLayout,
+    start: u32,
+    length: u32,
+) -> Result<Vec<DWRITE_HIT_TEST_METRICS>> {
+    let mut count = 0;
+    // SAFETY: As in `line_metrics`.
+    match unsafe { native.HitTestTextRange(start, length, 0.0, 0.0, None, &mut count) } {
+        Ok(()) => return Ok(Vec::new()),
+        Err(error) if error.code() == ERROR_INSUFFICIENT_BUFFER.to_hresult() => {}
+        Err(error) => return Err(error),
+    }
+
+    let mut hits = vec![DWRITE_HIT_TEST_METRICS::default(); count as usize];
+    // SAFETY: The buffer holds `count` entries.
+    unsafe { native.HitTestTextRange(start, length, 0.0, 0.0, Some(&mut hits), &mut count)? };
+    hits.truncate(count as usize);
+    Ok(hits)
+}
+
+/// The x and y of the caret before UTF-16 `position`.
+fn hit_test_position(native: &IDWriteTextLayout, position: u32) -> Result<(f32, f32)> {
+    let (mut x, mut y) = (0.0, 0.0);
+    let mut metrics = DWRITE_HIT_TEST_METRICS::default();
+    // SAFETY: The layout is live and the out parameters valid.
+    unsafe { native.HitTestTextPosition(position, false, &mut x, &mut y, &mut metrics)? };
+    Ok((x, y))
+}
+
+/// The left edge and width of a line's content (UTF-16 `start..end`,
+/// excluding trailing whitespace). An empty line reports its caret position.
+fn horizontal_extent(native: &IDWriteTextLayout, start: u32, end: u32) -> Result<(f32, f32)> {
+    if end <= start {
+        return Ok((hit_test_position(native, start)?.0, 0.0));
+    }
+
+    let hits = hit_test_range(native, start, end - start)?;
+    let left = hits.iter().map(|hit| hit.left).fold(f32::MAX, f32::min);
+    let right = hits
+        .iter()
+        .map(|hit| hit.left + hit.width)
+        .fold(f32::MIN, f32::max);
+    Ok(if hits.is_empty() {
+        (0.0, 0.0)
+    } else {
+        (left, right - left)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Offsets;
+
+    #[test]
+    fn offsets_translate_between_utf8_and_utf16() {
+        // "é" is two UTF-8 bytes and one UTF-16 unit; "𝄞" is four and two.
+        let offsets = Offsets::new("aé𝄞b");
+        assert_eq!(offsets.to_utf16(0), 0);
+        assert_eq!(offsets.to_utf16(1), 1);
+        assert_eq!(offsets.to_utf16(3), 2);
+        assert_eq!(offsets.to_utf16(7), 4);
+        assert_eq!(offsets.to_utf16(8), 5);
+        assert_eq!(offsets.to_utf8(2), 3);
+        assert_eq!(offsets.to_utf8(4), 7);
+        assert_eq!(offsets.to_utf8(5), 8);
+    }
+}

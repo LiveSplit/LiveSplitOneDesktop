@@ -9,7 +9,7 @@
 use crate::{
     GuiResult, diagnostics,
     graphics::Canvas,
-    platform::windows::present::{compositor_clock, d3d, software},
+    platform::windows::present::{compositor_clock, gpu, software},
     presentation::{ContextBackend, PresenterBackend, backend_replacement, gpu_recovery},
     render_primitives::size::validate_size,
     wake::WakeHandle,
@@ -30,7 +30,7 @@ pub(crate) struct RenderContext {
     // Lazy initialization lets a working GPU renderer run without requiring a
     // software display connection or allocating GDI resources for every window.
     software_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
-    gpu: Option<Rc<RefCell<d3d::Device>>>,
+    gpu: Option<Rc<RefCell<gpu::Device>>>,
     // Retain the originating loop for every later window and fallback worker.
     wake: WakeHandle,
 }
@@ -48,11 +48,11 @@ impl ContextBackend for RenderContext {
             ));
             None
         } else {
-            match d3d::Device::new() {
+            match gpu::Device::new() {
                 Ok(device) => Some(Rc::new(RefCell::new(device))),
                 Err(error) => {
                     diagnostics::report(format_args!(
-                        "[rendering] D3D12 initialization failed; using software: {error}"
+                        "[rendering] GPU initialization failed; using software: {error}"
                     ));
                     None
                 }
@@ -104,7 +104,7 @@ impl ContextBackend for RenderContext {
         };
 
         if let Some(device) = &self.gpu {
-            match d3d::Presenter::new(
+            match gpu::Presenter::new(
                 device.clone(),
                 presenter.window.clone(),
                 transparent,
@@ -112,7 +112,7 @@ impl ContextBackend for RenderContext {
             ) {
                 Ok(gpu) => {
                     diagnostics::report(format_args!(
-                        "[rendering] {:?}: D3D12 / DirectComposition (alpha={transparent})",
+                        "[rendering] {:?}: GPU / DirectComposition (alpha={transparent})",
                         presenter.window.id()
                     ));
                     presenter.backend = Some(Backend::Gpu(gpu));
@@ -133,7 +133,7 @@ impl ContextBackend for RenderContext {
 }
 
 enum Backend {
-    Gpu(d3d::Presenter),
+    Gpu(gpu::Presenter),
     Software(software::Presenter),
 }
 

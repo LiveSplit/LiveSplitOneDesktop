@@ -14,7 +14,7 @@
 use crate::graphics::Rect;
 use std::ops::{BitOr, BitOrAssign};
 
-pub use crate::graphics::skia::text::{
+pub use crate::graphics::backend::text::{
     FontCollection, FontContext, FontMgr, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle,
     Typeface,
 };
@@ -328,6 +328,167 @@ impl PlaceholderStyle {
             alignment,
             baseline,
             baseline_offset: offset,
+        }
+    }
+}
+
+/// Paragraph contracts every backend must keep, checked through the shared
+/// API with the bundled fonts, so they need no installed fonts or display.
+#[cfg(test)]
+mod tests {
+    use crate::graphics::{
+        Canvas, surfaces,
+        text::{
+            FontContext, FontMgr, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle,
+            RectWidthStyle, TextStyle,
+        },
+    };
+
+    /// Values reported by SkParagraph, which layout code was written against,
+    /// match to this precision (logical units).
+    const METRIC_TOLERANCE: f32 = 0.01;
+
+    #[track_caller]
+    fn paragraph(fonts: &FontContext, family: &str, size: f32, text: &str) -> Paragraph {
+        let mut text_style = TextStyle::new();
+        text_style.set_font_families(&[family]).set_font_size(size);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&text_style);
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.add_text(text);
+        let mut paragraph = builder.build();
+        paragraph.layout(1000.0);
+        paragraph
+    }
+
+    #[track_caller]
+    fn assert_near(actual: f32, expected: f32, what: &str) {
+        assert!(
+            (actual - expected).abs() <= METRIC_TOLERANCE,
+            "{what}: {actual} instead of {expected}"
+        );
+    }
+
+    #[test]
+    fn line_metric_indices_are_utf16_while_line_lookup_takes_utf8() {
+        // "é" is two UTF-8 bytes but one UTF-16 unit, so the units differ on
+        // the second line. Text navigation converts each accordingly.
+        let fonts = FontContext::new(FontMgr::new());
+        let paragraph = paragraph(&fonts, "Fira Sans", 14.0, "é\nb");
+        let lines = paragraph.get_line_metrics();
+        let indices: Vec<_> = lines
+            .iter()
+            .map(|line| {
+                (
+                    line.start_index,
+                    line.end_index,
+                    line.end_excluding_whitespaces,
+                    line.end_including_newline,
+                    line.hard_break,
+                )
+            })
+            .collect();
+        assert_eq!(indices, [(0, 1, 1, 2, true), (2, 3, 3, 3, true)]);
+
+        let lookups: Vec<_> = (0..5)
+            .map(|index| paragraph.get_line_number_at(index))
+            .collect();
+        assert_eq!(lookups, [Some(0), Some(0), Some(0), Some(1), None]);
+    }
+
+    #[test]
+    fn lines_are_as_tall_as_rounded_font_extents() {
+        // Fira Sans at 14 units: ascent 13.09 and descent 3.71 round to a
+        // 17-unit line whose baseline sits 3.71 above its bottom, while the
+        // paragraph's alphabetic baseline stays at the raw ascent.
+        let fonts = FontContext::new(FontMgr::new());
+        let paragraph = paragraph(&fonts, "Fira Sans", 14.0, "Hg\nx");
+        assert_near(paragraph.height(), 34.0, "paragraph height");
+        assert_near(
+            paragraph.alphabetic_baseline(),
+            13.09,
+            "alphabetic baseline",
+        );
+        assert_near(paragraph.longest_line(), 16.8, "longest line");
+
+        let lines = paragraph.get_line_metrics();
+        assert_eq!(lines.len(), 2);
+        assert_near(lines[0].height as f32, 17.0, "line height");
+        assert_near(lines[0].baseline as f32, 13.29, "first baseline");
+        assert_near(lines[1].baseline as f32, 30.29, "second baseline");
+        assert_near(lines[0].ascent as f32, 13.09, "line ascent");
+        assert_near(lines[0].descent as f32, 3.71, "line descent");
+
+        let boxes =
+            paragraph.get_rects_for_range(0..2, RectHeightStyle::Tight, RectWidthStyle::Tight);
+        assert_eq!(boxes.len(), 1);
+        assert_near(boxes[0].rect.top, 0.2, "tight top");
+        assert_near(boxes[0].rect.bottom, 17.0, "tight bottom");
+        assert_near(boxes[0].rect.width(), 16.8, "tight width");
+    }
+
+    /// Rows (first and last, inclusive) with any painted pixel after `draw`
+    /// runs under a transform that puts the origin at row 350 and scales by
+    /// `scale`.
+    #[track_caller]
+    fn painted_rows(scale: f32, draw: impl FnOnce(&Canvas)) -> (usize, usize) {
+        const WIDTH: usize = 256;
+        const ORIGIN_ROW: f32 = 350.0;
+        let mut surface = surfaces::raster_n32_premul((WIDTH as i32, 512)).unwrap();
+        let canvas = surface.canvas();
+        canvas.translate((16.0, ORIGIN_ROW));
+        canvas.scale((scale, scale));
+        draw(canvas);
+
+        let pixels = surface.peek_pixels().unwrap();
+        let bytes = pixels.bytes().unwrap();
+        let mut rows = bytes
+            .chunks_exact(pixels.row_bytes())
+            .enumerate()
+            .filter_map(|(y, row)| {
+                row[..WIDTH * 4]
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|pixel| pixel[3] != 0)
+                    .then_some(y)
+            });
+        let top = rows.next().expect("the glyph must be visible");
+        (top, rows.next_back().unwrap_or(top))
+    }
+
+    #[test]
+    fn glyphs_paint_at_the_painted_baseline() {
+        // Unit-sized timer labels position text by `painted_baseline` and size
+        // it by the glyph outlines, which differ from the unrounded alphabetic
+        // baseline (0.8125 versus a painted 1.0 for the timer font). Painting
+        // at minus the painted baseline must therefore put ink exactly where
+        // the outlines say, at large scales where any offset shows.
+        const ORIGIN_ROW: f32 = 350.0;
+        let fonts = FontContext::new(FontMgr::new());
+
+        for family in ["Fira Sans", "LiveSplit Timer"] {
+            for text in ["0", "8", ".", "g"] {
+                let mut paragraph = paragraph(&fonts, family, 1.0, text);
+                let baseline = paragraph.painted_baseline().unwrap();
+                let [top, bottom] = paragraph.glyph_outline_vertical_bounds().unwrap();
+
+                for scale in [24.0, 63.5, 100.0] {
+                    let actual =
+                        painted_rows(scale, |canvas| paragraph.paint(canvas, (0.0, -baseline)));
+                    let expected = (
+                        (ORIGIN_ROW + scale * (top - baseline)).floor() as usize,
+                        (ORIGIN_ROW + scale * (bottom - baseline)).ceil() as usize - 1,
+                    );
+
+                    // Allow one pixel for antialiased coverage at the edges.
+                    assert!(
+                        actual.0.abs_diff(expected.0) <= 1 && actual.1.abs_diff(expected.1) <= 1,
+                        "{family} {text:?} at scale {scale}: painted rows {actual:?}, \
+                         outline rows {expected:?}",
+                    );
+                }
+            }
         }
     }
 }

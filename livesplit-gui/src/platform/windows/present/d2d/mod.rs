@@ -1,0 +1,445 @@
+//! Direct2D renders straight into DXGI buffers owned by DirectComposition.
+//!
+//! One Direct3D 11 device, Direct2D device context and composition device are
+//! shared by all windows on the event-loop thread. Sharing the context shares
+//! its brushes and the bitmaps images upload for it, and avoids creating a
+//! device for each short-lived popup. There is no GPU readback in the
+//! presentation path.
+//!
+//! Direct3D 11 synchronizes the swap chain's buffers itself, so unlike the
+//! Direct3D 12 presenter there is no fence: resizing only has to release the
+//! Direct2D bitmap that targets the back buffer.
+
+use crate::{
+    GuiResult, diagnostics,
+    graphics::{Canvas, factories},
+    platform::windows::{
+        self,
+        present::{frame_admission, frame_wait::FrameWaiter, styles},
+    },
+    render_primitives::size::validate_size,
+    wake::WakeHandle,
+};
+use ::windows::{
+    Win32::{
+        Foundation::{HMODULE, HWND},
+        Graphics::{
+            Direct2D::{
+                Common::{D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_PIXEL_FORMAT},
+                D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_TARGET,
+                D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+                D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, ID2D1Bitmap1, ID2D1Device,
+            },
+            Direct3D::{
+                D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_10_0,
+                D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
+            },
+            Direct3D11::{
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
+                ID3D11Device,
+            },
+            DirectComposition::{
+                DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget,
+                IDCompositionVisual,
+            },
+            Dxgi::{
+                Common::{
+                    DXGI_ALPHA_MODE_IGNORE, DXGI_ALPHA_MODE_PREMULTIPLIED,
+                    DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
+                },
+                DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1,
+                DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
+                DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice,
+                IDXGIFactory2, IDXGISurface, IDXGISwapChain2,
+            },
+        },
+    },
+    core::Interface,
+};
+use std::{cell::RefCell, io, rc::Rc};
+use winit::window::Window;
+
+#[cfg(test)]
+pub(crate) mod teardown_tests;
+
+const BUFFER_COUNT: u32 = 2;
+
+/// Direct2D runs on any of these; it only needs BGRA render targets.
+const FEATURE_LEVELS: [D3D_FEATURE_LEVEL; 4] = [
+    D3D_FEATURE_LEVEL_11_1,
+    D3D_FEATURE_LEVEL_11_0,
+    D3D_FEATURE_LEVEL_10_1,
+    D3D_FEATURE_LEVEL_10_0,
+];
+
+pub(crate) struct Device {
+    // The canvas's context and cached brushes belong to the Direct2D device,
+    // which uses the Direct3D device; drop them in that order.
+    canvas: Canvas,
+    _d2d: ID2D1Device,
+    d3d: ID3D11Device,
+    factory: IDXGIFactory2,
+    composition: IDCompositionDevice,
+    /// Set by tests to simulate a lost device without disturbing the driver.
+    #[cfg(test)]
+    abandoned: bool,
+}
+
+impl Device {
+    pub(crate) fn new() -> GuiResult<Self> {
+        let mut d3d = None;
+        // SAFETY: The out parameter is valid; a null adapter selects the
+        // default hardware adapter. BGRA support is what Direct2D requires.
+        unsafe {
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_HARDWARE,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                Some(&FEATURE_LEVELS),
+                D3D11_SDK_VERSION,
+                Some(&mut d3d),
+                None,
+                None,
+            )?;
+        }
+        let d3d: ID3D11Device = d3d.ok_or_else(|| io::Error::other("no Direct3D 11 device"))?;
+        let dxgi: IDXGIDevice = d3d.cast()?;
+
+        // SAFETY: The DXGI device is live; these are plain queries.
+        let adapter = unsafe { dxgi.GetAdapter()? };
+        // SAFETY: As above.
+        let description = unsafe { adapter.GetDesc()? };
+        let name = String::from_utf16_lossy(&description.Description);
+        diagnostics::report(format_args!(
+            "[rendering] Direct3D 11 adapter: {}",
+            name.trim_end_matches('\0')
+        ));
+        // SAFETY: Every adapter's parent is the factory that created it.
+        let factory: IDXGIFactory2 = unsafe { adapter.GetParent()? };
+
+        // SAFETY: The DXGI device is live and supports BGRA targets.
+        let d2d = unsafe { factories().d2d.CreateDevice(&dxgi)? };
+        // SAFETY: The Direct2D device is live.
+        let context = unsafe { d2d.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)? };
+        // SAFETY: The context is live; these only set drawing state. One
+        // unit per pixel, and grayscale text like Skia's (ClearType cannot
+        // blend onto transparent windows).
+        unsafe {
+            context.SetDpi(96.0, 96.0);
+            context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        }
+        // SAFETY: The DXGI device is live.
+        let composition = unsafe { DCompositionCreateDevice(&dxgi)? };
+
+        Ok(Self {
+            canvas: Canvas::new(context, None),
+            _d2d: d2d,
+            d3d,
+            factory,
+            composition,
+            #[cfg(test)]
+            abandoned: false,
+        })
+    }
+
+    fn check(&self) -> GuiResult<()> {
+        #[cfg(test)]
+        if self.abandoned {
+            return Err(io::Error::other("the test abandoned the GPU device").into());
+        }
+
+        // SAFETY: The device is live; this only queries its removal status.
+        unsafe { self.d3d.GetDeviceRemovedReason()? };
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn abandon_for_test(&mut self) {
+        // Exercise real failure handling and backend recovery without
+        // disrupting the user's display driver or removing a physical device.
+        self.abandoned = true;
+    }
+}
+
+pub(crate) struct Presenter {
+    frame_waiter: Option<FrameWaiter>,
+    frame_acquired: bool,
+    // Release the back-buffer bitmap before its swap chain, shared device and
+    // HWND.
+    target_bitmap: Option<ID2D1Bitmap1>,
+    target: IDCompositionTarget,
+    _visual: IDCompositionVisual,
+    swap_chain: IDXGISwapChain2,
+    device: Rc<RefCell<Device>>,
+    window: Rc<dyn Window>,
+    size: (u32, u32),
+}
+
+impl Presenter {
+    pub(crate) fn new(
+        device: Rc<RefCell<Device>>,
+        window: Rc<dyn Window>,
+        transparent: bool,
+        wake: WakeHandle,
+    ) -> GuiResult<Self> {
+        let shared = device.borrow();
+        shared.check()?;
+
+        let hwnd = HWND(
+            windows::present::window_hwnd(window.as_ref())
+                .ok_or_else(|| io::Error::other("window has no HWND"))?,
+        );
+
+        let size = window.surface_size();
+        // DXGI cannot create zero-sized composition buffers. A minimized window
+        // uses a placeholder until its first nonzero resize; it is never drawn.
+        let size = (size.width.max(1), size.height.max(1));
+        validate_size(size.0, size.1)?;
+        // SAFETY: The device and description are live for the call.
+        let swap_chain: IDXGISwapChain2 = unsafe {
+            shared.factory.CreateSwapChainForComposition(
+                &shared.d3d,
+                &DXGI_SWAP_CHAIN_DESC1 {
+                    Width: size.0,
+                    Height: size.1,
+                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    SampleDesc: DXGI_SAMPLE_DESC {
+                        Count: 1,
+                        Quality: 0,
+                    },
+                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                    BufferCount: BUFFER_COUNT,
+                    Flags: DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32,
+                    Scaling: DXGI_SCALING_STRETCH,
+                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                    AlphaMode: if transparent {
+                        DXGI_ALPHA_MODE_PREMULTIPLIED
+                    } else {
+                        DXGI_ALPHA_MODE_IGNORE
+                    },
+                    ..Default::default()
+                },
+                None,
+            )?
+        }
+        .cast()?;
+        // SAFETY: The swap chain is live.
+        unsafe { swap_chain.SetMaximumFrameLatency(1)? };
+
+        let frame_waiter = FrameWaiter::new(
+            // SAFETY: This UI-thread-owned swap chain stays live for the call.
+            // FrameWaiter takes ownership of the returned waitable handle.
+            unsafe { swap_chain.GetFrameLatencyWaitableObject() },
+            wake,
+        )?;
+        // SAFETY: The composition device, HWND and swap chain are live; the
+        // target and visual are released before the window.
+        let (target, visual) = unsafe {
+            let target = shared.composition.CreateTargetForHwnd(hwnd, true)?;
+            let visual = shared.composition.CreateVisual()?;
+            visual.SetContent(&swap_chain)?;
+            target.SetRoot(&visual)?;
+            shared.composition.Commit()?;
+            (target, visual)
+        };
+
+        drop(shared);
+
+        let mut presenter = Self {
+            frame_waiter: Some(frame_waiter),
+            frame_acquired: false,
+            target_bitmap: None,
+            target,
+            _visual: visual,
+            swap_chain,
+            device,
+            window,
+            size,
+        };
+
+        presenter.wrap_back_buffer()?;
+        styles::set_gpu_composition_style(presenter.window.as_ref())?;
+        Ok(presenter)
+    }
+
+    /// Wrap the back buffer as a Direct2D target. With Direct3D 11 flip
+    /// chains, buffer 0 always names the current back buffer, so one bitmap
+    /// serves every frame until the next resize.
+    fn wrap_back_buffer(&mut self) -> GuiResult<()> {
+        let device = self.device.borrow();
+        // SAFETY: The swap chain is live and buffer 0 exists.
+        let surface: IDXGISurface = unsafe { self.swap_chain.GetBuffer(0)? };
+        // Draw premultiplied pixels even for opaque windows, whose swap chain
+        // tells DWM to ignore alpha: every buffer then holds what Skia's
+        // would, including transparent clears.
+        let properties = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+            ..Default::default()
+        };
+        // SAFETY: The surface belongs to the context's device and outlives
+        // the bitmap, which the presenter releases before resizing.
+        let bitmap = unsafe {
+            device
+                .canvas
+                .context()
+                .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?
+        };
+        self.target_bitmap = Some(bitmap);
+        Ok(())
+    }
+
+    pub(crate) fn resize(&mut self, width: u32, height: u32) -> GuiResult<()> {
+        if width == 0 || height == 0 || self.size == (width, height) {
+            return Ok(());
+        }
+
+        self.device.borrow().check()?;
+        // ResizeBuffers requires every reference to the old buffers to be
+        // gone, including the context's current target.
+        self.target_bitmap = None;
+        // SAFETY: The context is live; clearing its target releases the
+        // back buffer. No drawing session is open between frames.
+        unsafe { self.device.borrow().canvas.context().SetTarget(None) };
+        // SAFETY: No references to the buffers remain.
+        unsafe {
+            self.swap_chain.ResizeBuffers(
+                BUFFER_COUNT,
+                width,
+                height,
+                DXGI_FORMAT_B8G8R8A8_UNORM,
+                DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
+            )?;
+        }
+
+        self.size = (width, height);
+        self.wrap_back_buffer()
+    }
+
+    pub(crate) fn frame_ready(&mut self) -> GuiResult<bool> {
+        let Self {
+            frame_acquired,
+            device,
+            frame_waiter,
+            ..
+        } = self;
+        frame_admission::acquire(
+            frame_acquired,
+            || device.borrow().check(),
+            || frame_waiter.as_ref().unwrap().try_acquire(),
+        )
+    }
+
+    pub(crate) fn draw<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+        debug_assert!(
+            self.frame_acquired,
+            "every GPU frame must wait for DXGI admission"
+        );
+
+        // A lost device is not checked here: drawing on it is harmless, and
+        // reporting the loss from `present` lets recovery keep this frame's
+        // result instead of treating the loss as an application error.
+        let device = self.device.borrow();
+        let canvas = &device.canvas;
+        let bitmap = self
+            .target_bitmap
+            .as_ref()
+            .ok_or_else(|| io::Error::other("missing Direct2D back-buffer target"))?;
+        // A window that failed before presenting may have left the shared
+        // context mid-frame; close that session before retargeting it.
+        if let Err(error) = canvas.end_draw() {
+            diagnostics::report(format_args!(
+                "[rendering] Cannot end a previous Direct2D frame: {error}"
+            ));
+        }
+
+        // SAFETY: The bitmap is a target of this context's device, and no
+        // drawing session is open.
+        unsafe { canvas.context().SetTarget(bitmap) };
+        canvas.reset();
+        let result = draw(canvas);
+        if result.is_err() {
+            // The frame will not be presented, but the shared context must
+            // be ready for the next window. Errors here are Direct2D's (a
+            // lost device) and resurface when this window next presents; the
+            // application's error is the one to return.
+            if let Err(error) = canvas.end_draw() {
+                diagnostics::report(format_args!(
+                    "[rendering] Cannot end an abandoned Direct2D frame: {error}"
+                ));
+            }
+        }
+
+        // A successful frame's session stays open until `present`, so a lost
+        // device reported by EndDraw counts as a presentation failure (which
+        // selects the software backend), not as an application drawing error.
+        result
+    }
+
+    pub(crate) fn present(&mut self) -> GuiResult<()> {
+        let Self {
+            frame_acquired,
+            window,
+            swap_chain,
+            device,
+            ..
+        } = self;
+        frame_admission::present(frame_acquired, || {
+            let device = device.borrow();
+            // End the session before anything can fail, so the shared context
+            // never stays mid-frame for the next window.
+            let ended = device.canvas.end_draw();
+            device.check()?;
+            ended?;
+            styles::set_gpu_composition_style(window.as_ref())?;
+            window.pre_present_notify();
+            // DWM presents this flip-model chain at vblank. CPU and GPU work
+            // remain asynchronous; there is no per-frame CPU wait or readback.
+            // SAFETY: The owned swap chain is live and the frame's drawing
+            // session has ended.
+            unsafe { swap_chain.Present(1, DXGI_PRESENT(0)).ok()? };
+            Ok(())
+        })
+    }
+}
+
+impl Drop for Presenter {
+    fn drop(&mut self) {
+        self.frame_waiter.take();
+        let device = self.device.borrow();
+        // SAFETY: The target and composition device remain owned on this UI
+        // thread. Detach before releasing the swap chain; even a failed
+        // detach must still release the buffers below.
+        unsafe {
+            if let Err(error) = self.target.SetRoot(None::<&IDCompositionVisual>) {
+                diagnostics::report(format_args!(
+                    "[rendering] Cannot detach composition target: {error}"
+                ));
+            }
+
+            if let Err(error) = device.composition.Commit() {
+                diagnostics::report(format_args!(
+                    "[rendering] Cannot commit composition teardown: {error}"
+                ));
+            }
+        }
+
+        // The shared context may still target this window's back buffer, and
+        // a frame this window drew but never presented may still be open.
+        if let Err(error) = device.canvas.end_draw() {
+            diagnostics::report(format_args!(
+                "[rendering] Cannot end an unpresented Direct2D frame: {error}"
+            ));
+        }
+
+        // SAFETY: The session has ended, so the target can be released.
+        unsafe { device.canvas.context().SetTarget(None) };
+        self.target_bitmap = None;
+    }
+}
