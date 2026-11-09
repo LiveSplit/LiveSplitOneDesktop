@@ -722,6 +722,7 @@ impl Paragraph {
             canvas,
             origin_y: origin.y,
             styles: &styles,
+            inherited: None,
         };
         // SAFETY: The target outlives the synchronous Draw call, which only
         // hands its pointer back to the renderer.

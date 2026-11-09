@@ -35,7 +35,9 @@ use windows::{
             },
         },
     },
-    core::{BOOL, IUnknown, IUnknown_Vtbl, Interface, Ref, Result, implement, interface},
+    core::{
+        BOOL, IUnknown, IUnknown_Vtbl, IUnknownImpl, Interface, Ref, Result, implement, interface,
+    },
 };
 use windows_numerics::Vector2;
 
@@ -75,6 +77,10 @@ pub(super) enum DrawTarget<'a> {
         canvas: &'a Canvas,
         origin_y: f32,
         styles: &'a [&'a TextStyle],
+        /// The run whose style applies to glyphs drawn without an effect.
+        /// DirectWrite's ellipsis sign draws its glyphs that way; it is set
+        /// while an inline object draws on behalf of a run.
+        inherited: Option<usize>,
     },
     /// Record every glyph run for analysis.
     Collect(RefCell<Vec<GlyphRun>>),
@@ -168,8 +174,12 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
                 canvas,
                 origin_y,
                 styles,
+                inherited,
             } => {
-                let Some(style) = run_index(&effect).and_then(|index| styles.get(index)) else {
+                let Some(style) = run_index(&effect)
+                    .or(*inherited)
+                    .and_then(|index| styles.get(index))
+                else {
                     return Ok(());
                 };
                 let y = painted_baseline(*origin_y, baseline_y);
@@ -236,16 +246,56 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
 
     fn DrawInlineObject(
         &self,
-        _context: *const c_void,
-        _x: f32,
-        _y: f32,
-        _object: Ref<IDWriteInlineObject>,
-        _sideways: BOOL,
-        _right_to_left: BOOL,
-        _effect: Ref<IUnknown>,
+        context: *const c_void,
+        x: f32,
+        y: f32,
+        object: Ref<IDWriteInlineObject>,
+        sideways: BOOL,
+        right_to_left: BOOL,
+        effect: Ref<IUnknown>,
     ) -> Result<()> {
-        // Placeholders reserve space; their owners paint into it.
-        Ok(())
+        // Inline objects draw themselves through the renderer. That is how
+        // DirectWrite's ellipsis trimming sign reaches DrawGlyphRun (with the
+        // trimmed run's effect, so it takes that run's paint); placeholder
+        // boxes draw nothing, leaving their space to their owners.
+        let Some(object) = object.as_ref() else {
+            return Ok(());
+        };
+
+        // SAFETY: DirectWrite calls back during `Draw` with our context.
+        let target = unsafe { DrawTarget::from_context(context)? };
+        // The sign draws its glyphs without an effect; let them inherit the
+        // style of the run the object stands in.
+        let nested = match target {
+            DrawTarget::Paint {
+                canvas,
+                origin_y,
+                styles,
+                inherited,
+            } => Some(DrawTarget::Paint {
+                canvas,
+                origin_y: *origin_y,
+                styles,
+                inherited: run_index(&effect).or(*inherited),
+            }),
+            DrawTarget::Collect(_) => None,
+        };
+        let context = nested.as_ref().map_or(context, DrawTarget::as_context);
+
+        let renderer: IDWriteTextRenderer = self.to_interface();
+        // SAFETY: The context (ours, or the nested target that outlives this
+        // synchronous call) and the effect stay valid while the object draws.
+        unsafe {
+            object.Draw(
+                Some(context),
+                &renderer,
+                x,
+                y,
+                sideways.as_bool(),
+                right_to_left.as_bool(),
+                effect.as_ref(),
+            )
+        }
     }
 }
 
@@ -334,12 +384,16 @@ fn fill_line(
         canvas,
         origin_y,
         styles,
+        inherited,
     } = target
     else {
         return;
     };
 
-    let Some(style) = run_index(effect).and_then(|index| styles.get(index)) else {
+    let Some(style) = run_index(effect)
+        .or(*inherited)
+        .and_then(|index| styles.get(index))
+    else {
         return;
     };
 

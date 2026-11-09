@@ -463,7 +463,51 @@ mod tests {
             "an ellipsized line {width} wide for a limit of {limit} (full width {full})"
         );
         assert_eq!(ellipsized.line_number(), 1);
-        assert!(ellipsized.painted_baseline().is_some());
+        let baseline = ellipsized.painted_baseline().unwrap();
+
+        // The ellipsis itself must be painted at the end of the line: ink
+        // reaches into its last fraction of an em. Without it, the ink
+        // would stop a whole ellipsis advance earlier.
+        const SCALE: f32 = 40.0;
+        const ELLIPSIS_INK_REACH: f32 = 0.3;
+        let rightmost = painted_columns(SCALE, |canvas| {
+            ellipsized.paint(canvas, (0.0, -baseline));
+        })
+        .1 as f32;
+        let expected = INK_ORIGIN_COLUMN + SCALE * (width - ELLIPSIS_INK_REACH);
+        assert!(
+            rightmost >= expected,
+            "ink ends at column {rightmost}, before the ellipsis at {expected}"
+        );
+    }
+
+    /// The first column of [`painted_columns`]'s layout origin.
+    const INK_ORIGIN_COLUMN: f32 = 16.0;
+
+    /// Columns (first and last, inclusive) with any painted pixel after
+    /// `draw` runs under a transform that puts the origin at column
+    /// [`INK_ORIGIN_COLUMN`], row 350, and scales by `scale`.
+    #[track_caller]
+    fn painted_columns(scale: f32, draw: impl FnOnce(&Canvas)) -> (usize, usize) {
+        const WIDTH: usize = 512;
+        let mut surface = surfaces::raster_n32_premul((WIDTH as i32, 512)).unwrap();
+        let canvas = surface.canvas();
+        canvas.translate((INK_ORIGIN_COLUMN, 350.0));
+        canvas.scale((scale, scale));
+        draw(canvas);
+
+        let pixels = surface.peek_pixels().unwrap();
+        let bytes = pixels.bytes().unwrap();
+        let inked = |x: usize| {
+            bytes
+                .chunks_exact(pixels.row_bytes())
+                .any(|row| row[x * 4 + 3] != 0)
+        };
+        let first = (0..WIDTH)
+            .find(|&x| inked(x))
+            .expect("the text must be visible");
+        let last = (0..WIDTH).rev().find(|&x| inked(x)).unwrap_or(first);
+        (first, last)
     }
 
     /// Rows (first and last, inclusive) with any painted pixel after `draw`
