@@ -140,6 +140,8 @@ impl Canvas {
     /// raster target, which makes the canvas readable. The context's units
     /// must be device pixels (96 DPI).
     pub(crate) fn new(context: ID2D1DeviceContext, raster: Option<IWICBitmap>) -> Self {
+        // SAFETY: The context is live; this only sets drawing state.
+        unsafe { context.SetTextRenderingParams(&factories().text_rendering) };
         Self {
             context,
             raster,

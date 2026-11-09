@@ -427,6 +427,45 @@ mod tests {
         assert_near(boxes[0].rect.width(), 16.8, "tight width");
     }
 
+    #[test]
+    fn ellipsized_lines_keep_text_in_the_style_they_end_with() {
+        // Timer labels push a unit-sized style onto a default paragraph and
+        // ellipsize a single line. The ellipsis must take that style's size:
+        // one in the paragraph's 14-unit default would not fit, and the line
+        // would lose every character instead of ending in an ellipsis.
+        let fonts = FontContext::new(FontMgr::new());
+        let mut text_style = TextStyle::new();
+        text_style
+            .set_font_families(&["Fira Sans"])
+            .set_font_size(1.0);
+        let layout = |width: Option<f32>| {
+            let mut paragraph_style = ParagraphStyle::new();
+            if width.is_some() {
+                paragraph_style
+                    .set_max_lines(Some(1))
+                    .set_ellipsis("\u{2026}");
+            }
+            let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+            builder.push_style(&text_style);
+            builder.add_text("Sum of Best Segments");
+            builder.pop();
+            let mut paragraph = builder.build();
+            paragraph.layout(width.unwrap_or(f32::INFINITY));
+            paragraph
+        };
+
+        let full = layout(None).longest_line();
+        let limit = full / 2.0;
+        let mut ellipsized = layout(Some(limit));
+        let width = ellipsized.longest_line();
+        assert!(
+            width > limit / 2.0 && width <= limit + METRIC_TOLERANCE,
+            "an ellipsized line {width} wide for a limit of {limit} (full width {full})"
+        );
+        assert_eq!(ellipsized.line_number(), 1);
+        assert!(ellipsized.painted_baseline().is_some());
+    }
+
     /// Rows (first and last, inclusive) with any painted pixel after `draw`
     /// runs under a transform that puts the origin at row 350 and scales by
     /// `scale`.

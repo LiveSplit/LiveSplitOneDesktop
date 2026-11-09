@@ -27,6 +27,7 @@ use crate::graphics::{
         factories,
         text::{
             FontCollection, LOCALE, ParagraphStyle, ResolvedFont, TextStyle,
+            layout_cache::LayoutCache,
             render::{self, DrawTarget, InlineBox},
         },
     },
@@ -37,7 +38,9 @@ use crate::graphics::{
 };
 use std::{
     cell::{OnceCell, RefCell},
+    hash::{DefaultHasher, Hash, Hasher},
     ops::Range,
+    rc::Rc,
 };
 use unicode_segmentation::UnicodeSegmentation;
 use windows::{
@@ -51,8 +54,8 @@ use windows::{
             DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_RANGE,
             DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
-            DWRITE_WORD_WRAPPING_WRAP, IDWriteFontFace, IDWriteInlineObject, IDWriteTextLayout,
-            IDWriteTextLayout3,
+            DWRITE_WORD_WRAPPING_WRAP, IDWriteFontFace, IDWriteInlineObject, IDWriteTextFormat,
+            IDWriteTextLayout, IDWriteTextLayout3,
         },
     },
     core::{HSTRING, IUnknown, Interface, Result},
@@ -131,12 +134,10 @@ impl ParagraphBuilder {
 
         let runs: Vec<Run> = std::mem::take(&mut self.runs)
             .into_iter()
-            .enumerate()
-            .map(|(index, (range, style))| Run {
+            .map(|(range, style)| Run {
                 range: offsets.to_utf16(range.start)..offsets.to_utf16(range.end),
                 font: fonts.resolve(&style),
                 style,
-                effect: render::run_effect(index as u32),
             })
             .collect();
 
@@ -149,18 +150,10 @@ impl ParagraphBuilder {
                     .find(|run| run.range.contains(&position))
                     .expect("every placeholder has a run");
                 let baseline = placeholder_baseline(&style, run);
-                let object: IDWriteInlineObject = InlineBox(DWRITE_INLINE_OBJECT_METRICS {
-                    width: style.width,
-                    height: style.height,
-                    baseline,
-                    supportsSideways: false.into(),
-                })
-                .into();
                 Placeholder {
                     position,
                     style,
                     baseline,
-                    object,
                 }
             })
             .collect();
@@ -234,14 +227,67 @@ struct Run {
     range: Range<u32>,
     style: TextStyle,
     font: ResolvedFont,
-    effect: IUnknown,
 }
 
 struct Placeholder {
     position: u32,
     style: PlaceholderStyle,
     baseline: f32,
-    object: IDWriteInlineObject,
+}
+
+/// The layouts a font collection shares between equal paragraphs.
+pub(super) type Layouts = LayoutCache<LayoutKey, Layout>;
+
+/// Everything a DirectWrite layout depends on. Paints are not part of it:
+/// runs draw with the painting paragraph's own styles, looked up by index.
+pub(super) struct LayoutKey {
+    utf16: Box<[u16]>,
+    runs: Box<[RunKey]>,
+    /// Position and the box's width, height and baseline bits.
+    placeholders: Box<[(u32, [u32; 3])]>,
+    default_font: FontKey,
+    default_size: u32,
+    align: TextAlign,
+    max_lines: Option<usize>,
+    ellipsis: bool,
+    width: u32,
+}
+
+struct RunKey {
+    range: Range<u32>,
+    font: FontKey,
+    size: u32,
+    decoration: TextDecoration,
+    features: Box<[([u8; 4], u32)]>,
+}
+
+/// A resolved font's identity. It keeps the collection alive, so comparing
+/// collection pointers stays meaningful while the key exists.
+struct FontKey {
+    font: ResolvedFont,
+}
+
+impl FontKey {
+    fn matches(&self, font: &ResolvedFont) -> bool {
+        let own = &self.font;
+        own.family == font.family
+            && collection_identity(own) == collection_identity(font)
+            && own.weight == font.weight
+            && own.stretch == font.stretch
+            && own.style == font.style
+    }
+}
+
+fn collection_identity(font: &ResolvedFont) -> usize {
+    font.collection
+        .as_ref()
+        .map_or(0, |collection| collection.as_raw() as usize)
+}
+
+fn hash_font(font: &ResolvedFont, hasher: &mut impl Hasher) {
+    font.family[..].hash(hasher);
+    collection_identity(font).hash(hasher);
+    (font.weight.0, font.stretch.0, font.style.0).hash(hasher);
 }
 
 /// Shaped, line-broken text.
@@ -258,10 +304,12 @@ pub struct Paragraph {
     default_font: ResolvedFont,
     style: ParagraphStyle,
     fonts: FontCollection,
-    layout: Option<Layout>,
+    layout: Option<Rc<Layout>>,
 }
 
-struct Layout {
+/// An immutable shaped layout, shared through the collection's cache by all
+/// paragraphs with the same [`LayoutKey`].
+pub(super) struct Layout {
     native: IDWriteTextLayout,
     width: f32,
     lines: Vec<Line>,
@@ -378,13 +426,35 @@ unsafe fn copy_array<T: Clone>(pointer: *const T, count: usize) -> Vec<T> {
 
 impl Paragraph {
     fn layout_ref(&self) -> Option<&Layout> {
-        self.layout.as_ref()
+        self.layout.as_deref()
     }
 
-    /// Shape and break lines to fit `width`.
+    /// Shape and break lines to fit `width`. An equal paragraph laid out at
+    /// the same width before shares its layout.
     pub fn layout(&mut self, width: f32) {
+        let hash = self.layout_hash(width);
+        let cached = self
+            .fonts
+            .0
+            .layouts
+            .borrow()
+            .get(hash, |key| self.matches(key, width));
+        if let Some(layout) = cached {
+            self.layout = Some(layout);
+            return;
+        }
+
         self.layout = match self.create_layout(width) {
-            Ok(layout) => Some(layout),
+            Ok(layout) => {
+                let layout = Rc::new(layout);
+                let key = self.layout_key(width);
+                self.fonts
+                    .0
+                    .layouts
+                    .borrow_mut()
+                    .insert(hash, key, layout.clone());
+                Some(layout)
+            }
             Err(error) => {
                 // DirectWrite only fails here for invalid fonts or memory
                 // exhaustion; an unlaid paragraph reports empty metrics.
@@ -396,22 +466,87 @@ impl Paragraph {
         };
     }
 
+    fn layout_hash(&self, width: f32) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.utf16.hash(&mut hasher);
+        for run in &self.runs {
+            run.range.hash(&mut hasher);
+            hash_font(&run.font, &mut hasher);
+            run.style.font_size.to_bits().hash(&mut hasher);
+            run.style.decoration.hash(&mut hasher);
+            run.style.features.hash(&mut hasher);
+        }
+        for placeholder in &self.placeholders {
+            placeholder_key(placeholder).hash(&mut hasher);
+        }
+        hash_font(&self.default_font, &mut hasher);
+        self.style.text_style.font_size.to_bits().hash(&mut hasher);
+        self.style.align.hash(&mut hasher);
+        self.style.max_lines.hash(&mut hasher);
+        self.style.ellipsis.is_some().hash(&mut hasher);
+        width.to_bits().hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Whether `key` describes this paragraph laid out at `width`, compared
+    /// field by field so a cache hit allocates nothing.
+    fn matches(&self, key: &LayoutKey, width: f32) -> bool {
+        *key.utf16 == *self.utf16
+            && key.runs.len() == self.runs.len()
+            && key.runs.iter().zip(&self.runs).all(|(key, run)| {
+                key.range == run.range
+                    && key.font.matches(&run.font)
+                    && key.size == run.style.font_size.to_bits()
+                    && key.decoration == run.style.decoration
+                    && *key.features == *run.style.features
+            })
+            && key.placeholders.len() == self.placeholders.len()
+            && key
+                .placeholders
+                .iter()
+                .zip(&self.placeholders)
+                .all(|(key, placeholder)| *key == placeholder_key(placeholder))
+            && key.default_font.matches(&self.default_font)
+            && key.default_size == self.style.text_style.font_size.to_bits()
+            && key.align == self.style.align
+            && key.max_lines == self.style.max_lines
+            && key.ellipsis == self.style.ellipsis.is_some()
+            && key.width == width.to_bits()
+    }
+
+    fn layout_key(&self, width: f32) -> LayoutKey {
+        LayoutKey {
+            utf16: self.utf16.as_slice().into(),
+            runs: self
+                .runs
+                .iter()
+                .map(|run| RunKey {
+                    range: run.range.clone(),
+                    font: FontKey {
+                        font: run.font.clone(),
+                    },
+                    size: run.style.font_size.to_bits(),
+                    decoration: run.style.decoration,
+                    features: run.style.features.as_slice().into(),
+                })
+                .collect(),
+            placeholders: self.placeholders.iter().map(placeholder_key).collect(),
+            default_font: FontKey {
+                font: self.default_font.clone(),
+            },
+            default_size: self.style.text_style.font_size.to_bits(),
+            align: self.style.align,
+            max_lines: self.style.max_lines,
+            ellipsis: self.style.ellipsis.is_some(),
+            width: width.to_bits(),
+        }
+    }
+
     fn create_layout(&self, width: f32) -> Result<Layout> {
         let dwrite = &factories().dwrite;
         let default = &self.default_font;
         let finite = width.is_finite();
-        // SAFETY: Every argument is live for the call.
-        let format = unsafe {
-            dwrite.CreateTextFormat(
-                &default.family,
-                default.collection.as_deref(),
-                default.weight,
-                default.style,
-                default.stretch,
-                self.style.text_style.font_size,
-                &HSTRING::from(LOCALE),
-            )?
-        };
+        let format = text_format(default, self.style.text_style.font_size)?;
         let single_line = self.style.max_lines == Some(1);
         // SAFETY: The format is live; these only set options.
         unsafe {
@@ -434,15 +569,22 @@ impl Paragraph {
         let native =
             unsafe { dwrite.CreateTextLayout(&self.utf16, &format, layout_width, f32::MAX)? };
         self.apply_line_spacing(&native)?;
-        for run in &self.runs {
-            apply_run(&native, run)?;
+        for (index, run) in self.runs.iter().enumerate() {
+            apply_run(&native, run, &render::run_effect(index as u32))?;
         }
 
         for placeholder in &self.placeholders {
+            let object: IDWriteInlineObject = InlineBox(DWRITE_INLINE_OBJECT_METRICS {
+                width: placeholder.style.width,
+                height: placeholder.style.height,
+                baseline: placeholder.baseline,
+                supportsSideways: false.into(),
+            })
+            .into();
             // SAFETY: The layout and inline object are live.
             unsafe {
                 native.SetInlineObject(
-                    &placeholder.object,
+                    &object,
                     DWRITE_TEXT_RANGE {
                         startPosition: placeholder.position,
                         length: 1,
@@ -452,9 +594,18 @@ impl Paragraph {
         }
 
         if self.style.ellipsis.is_some() {
-            // SAFETY: The layout is live and serves as the sign's format.
+            // The sign takes its font from a text format. Like Skia's, the
+            // ellipsis uses the style of the text it ends, not the paragraph's
+            // default: labels push a unit-sized style onto a default 14-unit
+            // paragraph, whose ellipsis would not fit at all and would make
+            // DirectWrite trim every character.
+            let sign_format = match self.runs.last() {
+                Some(run) => text_format(&run.font, run.style.font_size)?,
+                None => format.clone(),
+            };
+            // SAFETY: The layout and format are live.
             unsafe {
-                let sign = dwrite.CreateEllipsisTrimmingSign(&native)?;
+                let sign = dwrite.CreateEllipsisTrimmingSign(&sign_format)?;
                 native.SetTrimming(
                     &DWRITE_TRIMMING {
                         granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
@@ -908,6 +1059,22 @@ impl Layout {
     }
 }
 
+/// A DirectWrite text format for `font` at `size`.
+fn text_format(font: &ResolvedFont, size: f32) -> Result<IDWriteTextFormat> {
+    // SAFETY: Every argument is live for the call.
+    unsafe {
+        factories().dwrite.CreateTextFormat(
+            &font.family,
+            font.collection.as_deref(),
+            font.weight,
+            font.style,
+            font.stretch,
+            size,
+            &HSTRING::from(LOCALE),
+        )
+    }
+}
+
 fn alignment(align: TextAlign) -> DWRITE_TEXT_ALIGNMENT {
     match align {
         TextAlign::Left | TextAlign::Start => DWRITE_TEXT_ALIGNMENT_LEADING,
@@ -917,7 +1084,19 @@ fn alignment(align: TextAlign) -> DWRITE_TEXT_ALIGNMENT {
     }
 }
 
-fn apply_run(native: &IDWriteTextLayout, run: &Run) -> Result<()> {
+/// A placeholder's position and box, as compared by layout keys.
+fn placeholder_key(placeholder: &Placeholder) -> (u32, [u32; 3]) {
+    (
+        placeholder.position,
+        [
+            placeholder.style.width.to_bits(),
+            placeholder.style.height.to_bits(),
+            placeholder.baseline.to_bits(),
+        ],
+    )
+}
+
+fn apply_run(native: &IDWriteTextLayout, run: &Run, effect: &IUnknown) -> Result<()> {
     let range = DWRITE_TEXT_RANGE {
         startPosition: run.range.start,
         length: run.range.end - run.range.start,
@@ -939,7 +1118,7 @@ fn apply_run(native: &IDWriteTextLayout, run: &Run) -> Result<()> {
             style.decoration.contains(TextDecoration::LINE_THROUGH),
             range,
         )?;
-        native.SetDrawingEffect(&run.effect, range)?;
+        native.SetDrawingEffect(effect, range)?;
 
         if !style.features.is_empty() {
             let typography = factories().dwrite.CreateTypography()?;

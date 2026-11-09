@@ -13,6 +13,7 @@
 //! platform one. Generic CSS family names map to the Windows fonts Skia's
 //! DirectWrite font manager picks for them.
 
+mod layout_cache;
 mod paragraph;
 mod render;
 
@@ -22,7 +23,10 @@ use crate::graphics::{
     text::{FontEdging, FontMetrics, FontStyle, Slant, TextAlign, TextDecoration},
 };
 use livesplit_core::rendering::{TEXT_FONT, TIMER_FONT};
-use std::{cell::OnceCell, rc::Rc};
+use std::{
+    cell::{OnceCell, RefCell},
+    rc::Rc,
+};
 use windows::{
     Win32::Graphics::DirectWrite::{
         DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE, DWRITE_FONT_STYLE_ITALIC,
@@ -320,6 +324,8 @@ struct Collections {
     system: Option<IDWriteFontCollection1>,
     /// One stateless renderer serves every paragraph of the collection.
     renderer: IDWriteTextRenderer,
+    /// Shaped layouts shared by equal paragraphs; see [`layout_cache`].
+    layouts: RefCell<paragraph::Layouts>,
 }
 
 /// A family resolved to a DirectWrite collection, name and face style.
@@ -493,6 +499,7 @@ impl FontContext {
                     bundled,
                     system: manager.0.clone(),
                     renderer: render::renderer(),
+                    layouts: RefCell::default(),
                 }))
             })
             .clone()
