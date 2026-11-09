@@ -57,11 +57,16 @@ const ACCENT_FLAG_DRAW_ALL: u32 = 2;
 /// draws around rounded Windows 11 windows.
 const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
 
-/// Tints over the blur, as `0xAABBGGRR`: Windows 11's menu flyout grays,
-/// opaque enough that rows stay legible over any background while the
-/// blurred colors behind still show through.
-const DARK_TINT: u32 = 0xCC2C_2C2C;
-const LIGHT_TINT: u32 = 0xD9F9_F9F9;
+/// Tints over the blur, as `0xAABBGGRR`. The accent sets the material's
+/// brightness from the tint's lightness and keeps the hue of what lies
+/// behind, much like the luminosity layer of Windows 11's own acrylic, so the
+/// tint's color matters far more than its alpha. Measured against Explorer's
+/// dark context menu, `#404040` at a low alpha lifts a dark wallpaper by the
+/// same ~15 levels while keeping its color, and caps a white window behind
+/// at a gray dark enough for white text (about 7:1). Light popups keep a
+/// near-white tint; a quarter alpha lets the backdrop's hue through.
+const DARK_TINT: u32 = 0x2040_4040;
+const LIGHT_TINT: u32 = 0x40F9_F9F9;
 
 #[repr(C)]
 struct AccentPolicy {
