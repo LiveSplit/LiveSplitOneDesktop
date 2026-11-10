@@ -51,10 +51,10 @@ use windows::{
         Foundation::ERROR_INSUFFICIENT_BUFFER,
         Graphics::DirectWrite::{
             DWRITE_FONT_FEATURE, DWRITE_FONT_FEATURE_TAG, DWRITE_FONT_LINE_GAP_USAGE_DISABLED,
-            DWRITE_FONT_METRICS, DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN,
-            DWRITE_GLYPH_RUN_DESCRIPTION, DWRITE_HIT_TEST_METRICS, DWRITE_INLINE_OBJECT_METRICS,
-            DWRITE_LINE_METRICS, DWRITE_LINE_SPACING, DWRITE_LINE_SPACING_METHOD_PROPORTIONAL,
-            DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
+            DWRITE_FONT_METRICS, DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN, DWRITE_HIT_TEST_METRICS,
+            DWRITE_INLINE_OBJECT_METRICS, DWRITE_LINE_METRICS, DWRITE_LINE_SPACING,
+            DWRITE_LINE_SPACING_METHOD_PROPORTIONAL, DWRITE_TEXT_ALIGNMENT,
+            DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_RANGE,
             DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
             DWRITE_WORD_WRAPPING_WRAP, IDWriteFontFace, IDWriteInlineObject, IDWriteTextFormat,
@@ -327,6 +327,17 @@ pub(crate) struct Layout {
     height: f32,
     longest_line: f32,
     glyph_runs: OnceCell<Vec<GlyphRun>>,
+    /// The paragraph text's glyph runs as text ranges and font extents,
+    /// ordered by text, so a range finds the fonts that shaped it by binary
+    /// search. Built from `glyph_runs` on first use.
+    shaped_extents: OnceCell<Vec<ShapedExtent>>,
+}
+
+/// The UTF-16 text one glyph run shapes, with its font's ascent and descent.
+struct ShapedExtent {
+    text: Range<u32>,
+    ascent: f32,
+    descent: f32,
 }
 
 struct Line {
@@ -361,8 +372,11 @@ impl Line {
 
 /// A glyph run as DirectWrite reported it while drawing at the origin.
 pub(crate) struct GlyphRun {
-    /// The UTF-16 text the run shapes.
-    text: Range<u32>,
+    /// The UTF-16 paragraph text the run shapes, or `None` for the runs of
+    /// an inline object (the ellipsis sign), which shape the object's text.
+    text: Option<Range<u32>>,
+    /// The index of the line the run lies on.
+    line: usize,
     origin: Point,
     face: Option<IDWriteFontFace>,
     size: f32,
@@ -376,7 +390,8 @@ pub(crate) struct GlyphRun {
 impl GlyphRun {
     pub(crate) fn copy(
         run: &DWRITE_GLYPH_RUN,
-        description: &DWRITE_GLYPH_RUN_DESCRIPTION,
+        text: Option<Range<u32>>,
+        line: usize,
         origin: Point,
     ) -> Self {
         let count = run.glyphCount as usize;
@@ -390,9 +405,9 @@ impl GlyphRun {
                 copy_array(run.glyphOffsets, count),
             )
         };
-        let start = description.textPosition;
         Self {
-            text: start..start + description.stringLength,
+            text,
+            line,
             origin,
             face: (*run.fontFace).clone(),
             size: run.fontEmSize,
@@ -724,28 +739,54 @@ impl Paragraph {
             lines,
             baselines,
             glyph_runs: OnceCell::new(),
+            shaped_extents: OnceCell::new(),
         })
     }
 
-    /// The widest ascent and descent of the fonts that shaped UTF-16 `range`
-    /// on `line`, as SkParagraph boxes a run by its own font: a fallback font
-    /// where one shaped the text. Text no glyph run covers (a placeholder, a
-    /// line break) takes its requested fonts instead.
-    fn shaped_extent(&self, line: &Line, range: Range<u32>) -> (f32, f32) {
-        // DirectWrite draws line by line, so the collected runs' baselines
-        // ascend: a binary search finds the queried line's runs, keeping a
-        // selection across many lines from scanning every run per box. Only
-        // that line's runs count anyway, because the ellipsis sign's run
-        // reports positions in its own text.
-        let runs = self.glyph_runs();
-        let first = runs.partition_point(|run| run.origin.y < line.top);
-        runs[first..]
+    /// The widest ascent and descent of the fonts that shaped UTF-16 `range`,
+    /// as SkParagraph boxes a run by its own font: a fallback font where one
+    /// shaped the text. Text no glyph run covers (a placeholder, a line
+    /// break, text an ellipsis trimmed) takes its requested fonts instead.
+    fn shaped_extent(&self, range: Range<u32>) -> (f32, f32) {
+        // Every character is shaped by exactly one run, so the runs' ranges
+        // are disjoint and, ordered by start, their ends ascend as well. A
+        // binary search then finds the first run reaching into the range,
+        // and every box inspects only the runs it overlaps.
+        let extents = self.shaped_extents();
+        let first = extents.partition_point(|extent| extent.text.end <= range.start);
+        extents[first..]
             .iter()
-            .take_while(|run| run.origin.y <= line.top + line.height)
-            .filter(|run| run.text.start < range.end && range.start < run.text.end)
-            .filter_map(GlyphRun::font_extent)
+            .take_while(|extent| extent.text.start < range.end)
+            .map(|extent| (extent.ascent, extent.descent))
             .reduce(|(a1, d1), (a2, d2)| (a1.max(a2), d1.max(d2)))
             .unwrap_or_else(|| self.line_font_extent(range))
+    }
+
+    fn shaped_extents(&self) -> &[ShapedExtent] {
+        let Some(layout) = self.layout_ref() else {
+            return &[];
+        };
+
+        layout.shaped_extents.get_or_init(|| {
+            // Runs arrive in drawing order, which is visual order within a
+            // line and puts an ellipsis line's own runs after the text runs of
+            // later lines, so they are sorted by text. The ellipsis sign's
+            // runs shape the sign's own text and are left out.
+            let mut extents: Vec<_> = self
+                .glyph_runs()
+                .iter()
+                .filter_map(|run| {
+                    let (ascent, descent) = run.font_extent()?;
+                    Some(ShapedExtent {
+                        text: run.text.clone()?,
+                        ascent,
+                        descent,
+                    })
+                })
+                .collect();
+            extents.sort_unstable_by_key(|extent| extent.text.start);
+            extents
+        })
     }
 
     /// The widest ascent and descent of the requested fonts of the runs
@@ -845,8 +886,8 @@ impl Paragraph {
                 let (top, bottom) = match height_style {
                     // The run's own font box around the line's baseline.
                     RectHeightStyle::Tight => {
-                        let (ascent, descent) = self
-                            .shaped_extent(line, hit.textPosition..hit.textPosition + hit.length);
+                        let (ascent, descent) =
+                            self.shaped_extent(hit.textPosition..hit.textPosition + hit.length);
                         let baseline = line.top + line.baseline;
                         (baseline - ascent, baseline + descent)
                     }
@@ -1012,9 +1053,11 @@ impl Paragraph {
         };
 
         layout.glyph_runs.get_or_init(|| {
+            let runs = RefCell::default();
             let target = DrawTarget::Collect {
-                runs: RefCell::default(),
+                runs: &runs,
                 baselines: &layout.baselines,
+                inline_object: false,
             };
             // SAFETY: As in `paint`.
             let result = unsafe {
@@ -1027,21 +1070,12 @@ impl Paragraph {
                     "[rendering] Cannot read glyph runs: {error}"
                 ));
             }
-            match target {
-                DrawTarget::Collect { runs, .. } => runs.into_inner(),
-                DrawTarget::Paint { .. } => unreachable!("the target was created to collect"),
-            }
+            runs.into_inner()
         })
     }
 
     fn first_line_runs(&self) -> impl Iterator<Item = &GlyphRun> {
-        let first_line_end = self
-            .layout_ref()
-            .and_then(|layout| layout.lines.first())
-            .map_or(0, Line::end_including_newline);
-        self.glyph_runs()
-            .iter()
-            .filter(move |run| run.text.start < first_line_end)
+        self.glyph_runs().iter().filter(|run| run.line == 0)
     }
 
     /// The ink bounds of the first glyph on the first line, in paragraph
@@ -1324,7 +1358,7 @@ mod tests {
             TextBaseline, TextDecoration, TextStyle,
         },
     };
-    use std::rc::Rc;
+    use std::{ops::Range, rc::Rc};
 
     /// What a cache test paragraph varies from the shared base: "Hello" in
     /// 14-unit Fira Sans, bold from byte `bold_from` on, before an optional
@@ -1609,6 +1643,139 @@ mod tests {
             reddish > 0 && bluish == 0,
             "{reddish} red and {bluish} blue pixels"
         );
+    }
+
+    /// `text` in 14-unit Fira Sans (or `size`), laid out `width` wide, with
+    /// an ellipsis when `trimmed`.
+    #[track_caller]
+    fn fira_paragraph(
+        fonts: &FontContext,
+        text: &str,
+        size: f32,
+        width: f32,
+        trimmed: bool,
+    ) -> Paragraph {
+        let mut text_style = TextStyle::new();
+        text_style
+            .set_font_families(&["Fira Sans"])
+            .set_font_size(size);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&text_style);
+        if trimmed {
+            paragraph_style.set_ellipsis("\u{2026}");
+        }
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.add_text(text);
+        let mut paragraph = builder.build();
+        paragraph.layout(width);
+        paragraph
+    }
+
+    /// Assert that the tight box of UTF-16 `range` on line `line` is the
+    /// box of a font with `ascent` and `descent` around that line's
+    /// baseline.
+    #[track_caller]
+    fn assert_boxed_by(
+        paragraph: &Paragraph,
+        range: Range<usize>,
+        line: usize,
+        (ascent, descent): (f64, f64),
+    ) {
+        let baseline = paragraph.get_line_metrics()[line].baseline;
+        let boxes =
+            paragraph.get_rects_for_range(range, RectHeightStyle::Tight, RectWidthStyle::Tight);
+        assert!(!boxes.is_empty(), "the range has a box");
+        let near = |actual: f32, expected: f64| (f64::from(actual) - expected).abs() < 0.01;
+        for text_box in boxes {
+            assert!(
+                near(text_box.rect.top, baseline - ascent)
+                    && near(text_box.rect.bottom, baseline + descent),
+                "box {:?} is not the box of ascent {ascent} and descent {descent} around baseline {baseline}",
+                text_box.rect,
+            );
+        }
+    }
+
+    /// The ascent and descent of the font that shapes `text` on its own.
+    #[track_caller]
+    fn shaping_font_extent(fonts: &FontContext, text: &str, size: f32) -> (f64, f64) {
+        let lines = fira_paragraph(fonts, text, size, 1000.0, false).get_line_metrics();
+        (lines[0].ascent, lines[0].descent)
+    }
+
+    #[test]
+    fn the_ellipsis_does_not_box_the_text_it_follows() {
+        // The ellipsis sign's glyph run reports positions in the sign's own
+        // text, which overlap the line's first character. A 28-unit sign
+        // after 14-unit text must not make that character's box 28 units
+        // tall.
+        let fonts = FontContext::new(FontMgr::new());
+        let mut small = TextStyle::new();
+        small.set_font_families(&["Fira Sans"]).set_font_size(14.0);
+        let mut large = small.clone();
+        large.set_font_size(28.0);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style
+            .set_text_style(&small)
+            .set_max_lines(1)
+            .set_ellipsis("\u{2026}");
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.push_style(&small).add_text("abcdefghij").pop();
+        builder
+            .push_style(&large)
+            .add_text("klmnopqrstuvwxyz")
+            .pop();
+        let mut paragraph = builder.build();
+        paragraph.layout(150.0);
+
+        for range in [0..1, 1..2] {
+            let boxes = paragraph.get_rects_for_range(
+                range.clone(),
+                RectHeightStyle::Tight,
+                RectWidthStyle::Tight,
+            );
+            assert_eq!(boxes.len(), 1);
+            let height = boxes[0].rect.height();
+            assert!(
+                (height - 16.8).abs() < 0.01,
+                "character {range:?} is boxed {height} tall instead of its 14-unit font's 16.8",
+            );
+        }
+    }
+
+    #[test]
+    fn trimmed_lines_box_their_text_by_its_own_fallback_font() {
+        // With an ellipsis on every overflowing line, DirectWrite draws the
+        // lines' text runs first and their signs after them, so runs do not
+        // arrive in line order. Each line's text must still find the
+        // fallback font that shaped it.
+        let fonts = FontContext::new(FontMgr::new());
+        // The trimmed lines also hold the Fira Sans ellipsis, so the fallback
+        // font's extents come from the text shaped on its own.
+        let line = "\u{5D0}".repeat(30);
+        let fallback = shaping_font_extent(&fonts, &line, 14.0);
+        let text = [line.as_str(); 4].join("\n");
+        let paragraph = fira_paragraph(&fonts, &text, 14.0, 100.0, true);
+        assert_eq!(paragraph.get_line_metrics().len(), 4);
+        for index in 0..4 {
+            let start = index * 31;
+            assert_boxed_by(&paragraph, start..start + 1, index, fallback);
+        }
+    }
+
+    #[test]
+    fn lines_rounding_to_no_height_still_box_by_their_fonts() {
+        // At a quarter unit, lines round to no height, which puts their
+        // baselines above their tops. Their text is still boxed by the
+        // fallback font that shaped it.
+        let fonts = FontContext::new(FontMgr::new());
+        let paragraph = fira_paragraph(&fonts, "\u{6F22}\n\u{6F22}", 0.25, 100.0, false);
+        let lines = paragraph.get_line_metrics();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].height, 0.0, "the line rounds to no height");
+        let fallback = shaping_font_extent(&fonts, "\u{6F22}", 0.25);
+        assert_boxed_by(&paragraph, 0..1, 0, fallback);
+        assert_boxed_by(&paragraph, 2..3, 1, fallback);
     }
 
     #[test]

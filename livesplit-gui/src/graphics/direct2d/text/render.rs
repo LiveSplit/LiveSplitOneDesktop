@@ -110,16 +110,23 @@ impl BaselineShifts {
     /// Where a baseline DirectWrite reports at `y`, relative to the layout's
     /// top, lies in the paragraph.
     fn baseline(&self, y: f32) -> f32 {
-        // A baseline lies below its line's top, since every line has an
-        // ascent, and at most at its bottom, which is the next line's top:
-        // its line is the last one starting above it. Tops ascend, so a
-        // binary search finds it; DirectWrite reports a run per line or more,
-        // and a linear scan would make painting long text quadratic.
-        let above = self.0.partition_point(|line| line.native_top < y);
-        let line = above
-            .checked_sub(1)
-            .map_or(self.0.first(), |index| self.0.get(index));
-        y + line.map_or(0.0, |line| line.offset)
+        y + self.0.get(self.line(y)).map_or(0.0, |line| line.offset)
+    }
+
+    /// The index of the line a baseline DirectWrite reports at `y`, relative
+    /// to the layout's top, lies on.
+    ///
+    /// A baseline lies below its line's top, since every line has an ascent,
+    /// and at most at its bottom, which is the next line's top: its line is
+    /// the last one starting above it. DirectWrite's own lines are used, so a
+    /// line that rounds to no height (a tiny font) still holds its baseline.
+    /// Tops ascend, so a binary search finds it; DirectWrite reports a run per
+    /// line or more, and a linear scan would make painting long text
+    /// quadratic.
+    fn line(&self, y: f32) -> usize {
+        self.0
+            .partition_point(|line| line.native_top < y)
+            .saturating_sub(1)
     }
 }
 
@@ -143,8 +150,12 @@ pub(crate) enum DrawTarget<'a> {
     },
     /// Record every glyph run for analysis, drawn at the layout's origin.
     Collect {
-        runs: RefCell<Vec<GlyphRun>>,
+        runs: &'a RefCell<Vec<GlyphRun>>,
         baselines: &'a BaselineShifts,
+        /// Whether an inline object (the ellipsis sign) draws these runs.
+        /// Their text positions are in the object's own text, not the
+        /// paragraph's.
+        inline_object: bool,
     },
 }
 
@@ -235,13 +246,20 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
         // SAFETY: DirectWrite passes valid run and description pointers for
         // the duration of the callback.
         let (run, description) = unsafe { (&*glyph_run, &*description) };
+        let native_baseline_y = baseline_y;
         let baseline_y = target.baseline(baseline_y);
 
         match target {
-            DrawTarget::Collect { runs, .. } => {
+            DrawTarget::Collect {
+                runs,
+                baselines,
+                inline_object,
+            } => {
+                let start = description.textPosition;
                 runs.borrow_mut().push(GlyphRun::copy(
                     run,
-                    description,
+                    (!inline_object).then(|| start..start + description.stringLength),
+                    baselines.line(native_baseline_y),
                     Point::new(baseline_x, baseline_y),
                 ));
             }
@@ -354,7 +372,13 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
                 inherited: run_index(&effect).or(*inherited),
                 baselines,
             }),
-            DrawTarget::Collect { .. } => None,
+            DrawTarget::Collect {
+                runs, baselines, ..
+            } => Some(DrawTarget::Collect {
+                runs,
+                baselines,
+                inline_object: true,
+            }),
         };
         let context = nested.as_ref().map_or(context, DrawTarget::as_context);
 
