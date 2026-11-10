@@ -1329,13 +1329,17 @@ mod tests {
 
     /// What a cache test paragraph varies from the shared base: "Hello" in
     /// 14-unit Fira Sans, bold from byte `bold_from` on, before an optional
-    /// placeholder, laid out 200 units wide.
+    /// placeholder, laid out 200 units wide. `runs` changes only the styles
+    /// of the text runs and `default` only the paragraph's default style, so
+    /// each key field is tested on its own: a change to both would still
+    /// pass if either field were missing from the key.
     struct Variant {
         text: &'static str,
         bold_from: usize,
         width: f32,
         placeholder_width: Option<f32>,
-        style: fn(&mut TextStyle),
+        runs: fn(&mut TextStyle),
+        default: fn(&mut TextStyle),
         paragraph: fn(&mut ParagraphStyle),
     }
 
@@ -1344,18 +1348,23 @@ mod tests {
         bold_from: 2,
         width: 200.0,
         placeholder_width: None,
-        style: |_| {},
+        runs: |_| {},
+        default: |_| {},
         paragraph: |_| {},
     };
 
+    #[track_caller]
     fn build(fonts: &FontContext, variant: &Variant) -> Paragraph {
-        let mut style = TextStyle::new();
-        style.set_font_families(&["Fira Sans"]).set_font_size(14.0);
-        (variant.style)(&mut style);
+        let mut base = TextStyle::new();
+        base.set_font_families(&["Fira Sans"]).set_font_size(14.0);
+        let mut default = base.clone();
+        (variant.default)(&mut default);
+        let mut style = base;
+        (variant.runs)(&mut style);
         let mut bold = style.clone();
         bold.set_font_style(FontStyle::bold());
         let mut paragraph_style = ParagraphStyle::new();
-        paragraph_style.set_text_style(&style);
+        paragraph_style.set_text_style(&default);
         (variant.paragraph)(&mut paragraph_style);
 
         let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
@@ -1378,6 +1387,7 @@ mod tests {
         paragraph
     }
 
+    #[track_caller]
     fn shares_layout(a: &Paragraph, b: &Paragraph) -> bool {
         Rc::ptr_eq(
             a.layout.as_ref().expect("the base paragraph is laid out"),
@@ -1395,14 +1405,14 @@ mod tests {
         let fonts = FontContext::new(FontMgr::new());
         let base = build(&fonts, &BASE);
         let repaint = Variant {
-            style: |style| {
+            runs: |style| {
                 style.set_color(Color::RED);
             },
             ..BASE
         };
         assert!(shares_layout(&base, &build(&fonts, &repaint)));
 
-        let different: [(&str, Variant); 12] = [
+        let different: &[(&str, Variant)] = &[
             (
                 "text",
                 Variant {
@@ -1420,7 +1430,7 @@ mod tests {
             (
                 "font size",
                 Variant {
-                    style: |style| {
+                    runs: |style| {
                         style.set_font_size(15.0);
                     },
                     ..BASE
@@ -1429,7 +1439,7 @@ mod tests {
             (
                 "font family",
                 Variant {
-                    style: |style| {
+                    runs: |style| {
                         style.set_font_families(&["LiveSplit Timer"]);
                     },
                     ..BASE
@@ -1438,14 +1448,14 @@ mod tests {
             (
                 "font feature",
                 Variant {
-                    style: |style| style.add_font_feature("kern", 0),
+                    runs: |style| style.add_font_feature("kern", 0),
                     ..BASE
                 },
             ),
             (
                 "decoration",
                 Variant {
-                    style: |style| {
+                    runs: |style| {
                         style.set_decoration_type(TextDecoration::UNDERLINE);
                     },
                     ..BASE
@@ -1493,16 +1503,43 @@ mod tests {
                 },
             ),
             (
+                "default font size",
+                Variant {
+                    default: |style| {
+                        style.set_font_size(15.0);
+                    },
+                    ..BASE
+                },
+            ),
+            (
+                "default font family",
+                Variant {
+                    default: |style| {
+                        style.set_font_families(&["LiveSplit Timer"]);
+                    },
+                    ..BASE
+                },
+            ),
+            (
+                "default font weight",
+                Variant {
+                    default: |style| {
+                        style.set_font_style(FontStyle::bold());
+                    },
+                    ..BASE
+                },
+            ),
+            (
                 "font weight",
                 Variant {
-                    style: |style| {
+                    runs: |style| {
                         style.set_font_style(FontStyle::bold());
                     },
                     ..BASE
                 },
             ),
         ];
-        for (what, variant) in &different {
+        for (what, variant) in different {
             assert!(
                 !shares_layout(&base, &build(&fonts, variant)),
                 "paragraphs differing in {what} share a layout",
@@ -1538,7 +1575,7 @@ mod tests {
         let blue = build(
             &fonts,
             &Variant {
-                style: |style| {
+                runs: |style| {
                     style.set_color(Color::BLUE);
                 },
                 ..BASE
@@ -1547,7 +1584,7 @@ mod tests {
         let red = build(
             &fonts,
             &Variant {
-                style: |style| {
+                runs: |style| {
                     style.set_color(Color::RED);
                 },
                 ..BASE
