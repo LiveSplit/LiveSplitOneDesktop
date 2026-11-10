@@ -898,7 +898,9 @@ impl Appearance {
         SegmentedControlStyle {
             font_size: FONT_SIZE_CONTROL,
             font_families: FONT_FAMILIES,
-            padding_x: 14.0,
+            // Segments are drawn like the buttons they take their colors from,
+            // so their labels keep the same distance from the edges.
+            padding_x: button.padding_x,
             border_radius: COMPACT_CONTROL_RADIUS,
             bottom_border_radius: COMPACT_CONTROL_RADIUS,
             draw_bottom_border: true,
