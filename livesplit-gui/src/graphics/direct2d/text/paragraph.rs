@@ -27,7 +27,7 @@
 use crate::graphics::{
     Canvas, Point, Rect,
     direct2d::{
-        factories,
+        self, factories,
         text::{
             FontCollection, LOCALE, ParagraphStyle, ResolvedFont, TextStyle,
             layout_cache::LayoutCache,
@@ -408,28 +408,36 @@ impl GlyphRun {
         }
 
         // SAFETY: Creating a geometry has no preconditions.
-        let geometry = unsafe { factories().d2d.CreatePathGeometry() }.ok()?;
+        let geometry = direct2d::reported(
+            unsafe { factories().d2d.CreatePathGeometry() },
+            "create a glyph outline",
+        )?;
         // SAFETY: A new geometry can be opened once; the arrays hold the
         // selected glyphs and outlive the call, which writes into the sink.
-        unsafe {
-            let sink = geometry.Open().ok()?;
-            face.GetGlyphRunOutline(
-                self.size,
-                self.glyphs[glyphs.clone()].as_ptr(),
-                (!self.advances.is_empty()).then(|| self.advances[glyphs.clone()].as_ptr()),
-                (!self.offsets.is_empty()).then(|| self.offsets[glyphs.clone()].as_ptr()),
-                glyph_count as u32,
-                self.sideways,
-                self.right_to_left,
-                &sink,
-            )
-            .ok()?;
-            sink.Close().ok()?;
-        }
+        let outlined = unsafe {
+            geometry.Open().and_then(|sink| {
+                face.GetGlyphRunOutline(
+                    self.size,
+                    self.glyphs[glyphs.clone()].as_ptr(),
+                    (!self.advances.is_empty()).then(|| self.advances[glyphs.clone()].as_ptr()),
+                    (!self.offsets.is_empty()).then(|| self.offsets[glyphs.clone()].as_ptr()),
+                    glyph_count as u32,
+                    self.sideways,
+                    self.right_to_left,
+                    &sink,
+                )?;
+                sink.Close()
+            })
+        };
+        direct2d::reported(outlined, "outline glyphs")?;
 
         // SAFETY: The geometry is closed and live.
-        let bounds = unsafe { geometry.GetBounds(None) }.ok()?;
+        let bounds = direct2d::reported(
+            unsafe { geometry.GetBounds(None) },
+            "measure glyph outlines",
+        )?;
         let bounds = Rect::new(bounds.left, bounds.top, bounds.right, bounds.bottom);
+        // Glyphs without ink (spaces) have no outline: a legitimate absence.
         (!bounds.is_empty() && bounds.is_finite()).then_some(bounds)
     }
 }
@@ -783,7 +791,10 @@ impl Paragraph {
             return Vec::new();
         }
 
-        let Ok(hits) = hit_test_range(&layout.native, start, end - start) else {
+        let Some(hits) = direct2d::reported(
+            hit_test_range(&layout.native, start, end - start),
+            "hit test a text range",
+        ) else {
             return Vec::new();
         };
 
@@ -847,7 +858,10 @@ impl Paragraph {
             .iter()
             .filter_map(|placeholder| {
                 let line = layout.line_at(placeholder.position)?;
-                let (x, _) = hit_test_position(&layout.native, placeholder.position).ok()?;
+                let (x, _) = direct2d::reported(
+                    hit_test_position(&layout.native, placeholder.position),
+                    "hit test a placeholder",
+                )?;
                 let top = line.top + line.baseline - placeholder.baseline;
                 Some(TextBox {
                     rect: Rect::from_xywh(

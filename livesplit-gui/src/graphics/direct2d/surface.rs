@@ -198,19 +198,23 @@ pub(crate) fn read_wic_pixels(
     origin: (i32, i32),
 ) -> bool {
     // SAFETY: The bitmap is live.
-    let Ok((width, height)) = (unsafe {
+    let size = unsafe {
         let (mut width, mut height) = (0, 0);
         bitmap
             .GetSize(&mut width, &mut height)
             .map(|()| (width as i32, height as i32))
-    }) else {
+    };
+    let Some((width, height)) = direct2d::reported(size, "measure a raster surface") else {
         return false;
     };
 
-    let Ok(lock) = lock(bitmap, width, height) else {
+    let Some(lock) = direct2d::reported(lock(bitmap, width, height), "read a raster surface")
+    else {
         return false;
     };
-    let Ok((source, stride)) = locked_bytes(&lock) else {
+    let Some((source, stride)) =
+        direct2d::reported(locked_bytes(&lock), "read raster surface pixels")
+    else {
         return false;
     };
 
@@ -238,10 +242,12 @@ pub(crate) fn read_target_pixels(
     // SAFETY: The context is live and outside a drawing session; every
     // object created here belongs to its device and is released on return.
     unsafe {
-        let Ok(target) = context
-            .GetTarget()
-            .and_then(|target| target.cast::<ID2D1Bitmap1>())
-        else {
+        let Some(target) = direct2d::reported(
+            context
+                .GetTarget()
+                .and_then(|target| target.cast::<ID2D1Bitmap1>()),
+            "read a canvas's target",
+        ) else {
             return false;
         };
 
@@ -253,15 +259,25 @@ pub(crate) fn read_target_pixels(
             bitmapOptions: D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
             ..Default::default()
         };
-        let Ok(staging) = context.CreateBitmap(size, None, 0, &properties) else {
+        let Some(staging) = direct2d::reported(
+            context.CreateBitmap(size, None, 0, &properties),
+            "create a readback bitmap",
+        ) else {
             return false;
         };
 
-        if staging.CopyFromBitmap(None, &target, None).is_err() {
+        if direct2d::reported(
+            staging.CopyFromBitmap(None, &target, None),
+            "copy a canvas's target",
+        )
+        .is_none()
+        {
             return false;
         }
 
-        let Ok(mapped) = staging.Map(D2D1_MAP_OPTIONS_READ) else {
+        let Some(mapped) =
+            direct2d::reported(staging.Map(D2D1_MAP_OPTIONS_READ), "map a readback bitmap")
+        else {
             return false;
         };
         let stride = mapped.pitch as usize;

@@ -322,7 +322,10 @@ impl PathBuilder {
             return Path::default();
         }
 
-        let Ok(path) = write_geometry(|sink| write_verbs(sink, &verbs)) else {
+        let Some(path) = direct2d::reported(
+            write_geometry(|sink| write_verbs(sink, &verbs)),
+            "build a path",
+        ) else {
             return Path::default();
         };
 

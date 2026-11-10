@@ -19,7 +19,7 @@ mod render;
 
 use crate::graphics::{
     Color, Paint,
-    direct2d::factories,
+    direct2d::{self, factories},
     text::{FontEdging, FontMetrics, FontStyle, Slant, TextAlign, TextDecoration},
 };
 use livesplit_core::rendering::{TEXT_FONT, TIMER_FONT};
@@ -66,7 +66,7 @@ impl FontMgr {
                 .dwrite
                 .GetSystemFontCollection(false, &mut collection, false)
         };
-        Self(result.ok().and(collection))
+        Self(direct2d::reported(result, "read the system fonts").and(collection))
     }
 
     /// A manager without any fonts, for tests that must not depend on the
@@ -85,7 +85,10 @@ impl FontMgr {
         (0..count).filter_map(move |index| {
             let collection = self.0.as_ref()?;
             // SAFETY: The index is below the family count.
-            let family = unsafe { collection.GetFontFamily(index) }.ok()?;
+            let family = direct2d::reported(
+                unsafe { collection.GetFontFamily(index) },
+                "read a system font family",
+            )?;
             family_name(&family)
         })
     }
@@ -96,9 +99,12 @@ impl FontMgr {
         let family = find_family(collection, family)?;
         let (weight, stretch, slant) = native_style(style);
         // SAFETY: The family is live; the style values are plain enums.
-        let font = unsafe { family.GetFirstMatchingFont(weight, stretch, slant) }.ok()?;
+        let font = direct2d::reported(
+            unsafe { family.GetFirstMatchingFont(weight, stretch, slant) },
+            "match a font",
+        )?;
         // SAFETY: The font is live.
-        let face = unsafe { font.CreateFontFace() }.ok()?;
+        let face = direct2d::reported(unsafe { font.CreateFontFace() }, "open a font face")?;
         Typeface::new(&face, collection.clone())
     }
 
@@ -200,11 +206,11 @@ impl Typeface {
     ) -> Option<Self> {
         use windows::core::Interface;
 
-        let face: IDWriteFontFace3 = face.cast().ok()?;
+        let face: IDWriteFontFace3 = direct2d::reported(face.cast(), "read a font face")?;
         // SAFETY: The face is live; these are plain queries.
         let (names, weight, stretch, style) = unsafe {
             (
-                face.GetFamilyNames().ok()?,
+                direct2d::reported(face.GetFamilyNames(), "read a font's family names")?,
                 face.GetWeight(),
                 face.GetStretch(),
                 face.GetStyle(),
@@ -253,38 +259,46 @@ fn localized_string(strings: &IDWriteLocalizedStrings) -> Option<String> {
     let mut index = 0;
     let mut exists = false.into();
     // SAFETY: The strings are live; the locale name is a valid C string.
-    unsafe {
+    let len = unsafe {
         strings
             .FindLocaleName(&HSTRING::from(LOCALE), &mut index, &mut exists)
-            .ok()?;
-        if !exists.as_bool() {
-            index = 0;
-        }
-        let len = strings.GetStringLength(index).ok()?;
-        let mut buffer = vec![0; len as usize + 1];
-        strings.GetString(index, &mut buffer).ok()?;
-        Some(String::from_utf16_lossy(&buffer[..len as usize]))
-    }
+            .and_then(|()| {
+                if !exists.as_bool() {
+                    index = 0;
+                }
+                strings.GetStringLength(index)
+            })
+    };
+    let len = direct2d::reported(len, "read a font name")? as usize;
+    let mut buffer = vec![0; len + 1];
+    // SAFETY: The buffer holds the string and its terminator.
+    let read = unsafe { strings.GetString(index, &mut buffer) };
+    direct2d::reported(read, "read a font name")?;
+    Some(String::from_utf16_lossy(&buffer[..len]))
 }
 
 fn family_name(family: &IDWriteFontFamily) -> Option<String> {
     // SAFETY: The family is live.
-    localized_string(&unsafe { family.GetFamilyNames() }.ok()?)
+    localized_string(&direct2d::reported(
+        unsafe { family.GetFamilyNames() },
+        "read a font's family names",
+    )?)
 }
 
 fn find_family(collection: &IDWriteFontCollection1, name: &str) -> Option<IDWriteFontFamily> {
     let mut index = 0;
     let mut exists = false.into();
     // SAFETY: The collection is live; the name is a valid C string.
-    unsafe {
-        collection
-            .FindFamilyName(&HSTRING::from(name), &mut index, &mut exists)
-            .ok()?;
-        if !exists.as_bool() {
-            return None;
-        }
-        collection.GetFontFamily(index).ok().map(Into::into)
+    let found = unsafe { collection.FindFamilyName(&HSTRING::from(name), &mut index, &mut exists) };
+    direct2d::reported(found, "look up a font family")?;
+    // A family the collection lacks is a legitimate absence.
+    if !exists.as_bool() {
+        return None;
     }
+
+    // SAFETY: The index is the one the collection just reported.
+    let family = unsafe { collection.GetFontFamily(index) };
+    direct2d::reported(family, "read a font family").map(Into::into)
 }
 
 fn native_style(style: FontStyle) -> (DWRITE_FONT_WEIGHT, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE) {
@@ -389,8 +403,8 @@ impl FontCollection {
         // SAFETY: The family is live; the style values are plain enums.
         let face = unsafe { family.GetFirstMatchingFont(weight, stretch, style) }
             .and_then(|font| unsafe { font.CreateFontFace() })
-            .ok()
-            .and_then(|face| windows::core::Interface::cast::<IDWriteFontFace3>(&face).ok());
+            .and_then(|face| windows::core::Interface::cast::<IDWriteFontFace3>(&face));
+        let face = direct2d::reported(face, "open a matched font");
         let metrics = face.map(|face| face_metrics(&face, 1.0));
         ResolvedFont {
             collection: Some(system.clone()),

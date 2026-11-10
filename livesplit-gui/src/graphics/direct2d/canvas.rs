@@ -653,7 +653,10 @@ impl Canvas {
             Some(flood) => flood.clone(),
             None => {
                 // SAFETY: The context is live; the effect belongs to it.
-                let Ok(flood) = (unsafe { self.context.CreateEffect(&CLSID_D2D1Flood) }) else {
+                let Some(flood) = direct2d::reported(
+                    unsafe { self.context.CreateEffect(&CLSID_D2D1Flood) },
+                    "create a flood effect",
+                ) else {
                     return;
                 };
                 state.flood = Some(flood.clone());
@@ -679,11 +682,13 @@ impl Canvas {
                 ),
             )
         };
-        let Ok(output) = (unsafe { flood.GetOutput() }) else {
+        // SAFETY: The effect is live.
+        let Some(output) = direct2d::reported(unsafe { flood.GetOutput() }, "read a flood image")
+        else {
             return;
         };
 
-        if set.is_err() {
+        if direct2d::reported(set, "set a flood color").is_none() {
             return;
         }
 
