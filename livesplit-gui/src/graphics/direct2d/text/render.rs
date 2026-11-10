@@ -111,13 +111,14 @@ impl BaselineShifts {
     /// top, lies in the paragraph.
     fn baseline(&self, y: f32) -> f32 {
         // A baseline lies below its line's top, since every line has an
-        // ascent, and at most at its bottom, which is the next line's top.
-        let line = self
-            .0
-            .iter()
-            .rev()
-            .find(|line| line.native_top < y)
-            .or(self.0.first());
+        // ascent, and at most at its bottom, which is the next line's top:
+        // its line is the last one starting above it. Tops ascend, so a
+        // binary search finds it; DirectWrite reports a run per line or more,
+        // and a linear scan would make painting long text quadratic.
+        let above = self.0.partition_point(|line| line.native_top < y);
+        let line = above
+            .checked_sub(1)
+            .map_or(self.0.first(), |index| self.0.get(index));
         y + line.map_or(0.0, |line| line.offset)
     }
 }
@@ -535,5 +536,30 @@ impl IDWriteInlineObject_Impl for InlineBox_Impl {
             after.write(DWRITE_BREAK_CONDITION_NEUTRAL);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::graphics::direct2d::text::render::BaselineShifts;
+
+    #[test]
+    fn baselines_move_with_the_line_they_lie_on() {
+        // Lines start 0, 17 and 51 units down in DirectWrite's layout.
+        let shifts = BaselineShifts::new([(0.0, 0.25), (17.0, 0.5), (51.0, 1.0)]);
+        // A baseline at a line's bottom (a line without descent) belongs to
+        // that line, though the next line starts there.
+        for (y, offset) in [
+            (13.0, 0.25),
+            (17.0, 0.25),
+            (17.5, 0.5),
+            (51.0, 0.5),
+            (60.0, 1.0),
+            (500.0, 1.0),
+            (-3.0, 0.25),
+        ] {
+            assert_eq!(shifts.baseline(y), y + offset, "baseline at {y}");
+        }
+        assert_eq!(BaselineShifts::new([]).baseline(4.0), 4.0);
     }
 }
