@@ -241,7 +241,7 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
             DrawTarget::Collect { runs, .. } => {
                 runs.borrow_mut().push(GlyphRun::copy(
                     run,
-                    description.textPosition,
+                    description,
                     Point::new(baseline_x, baseline_y),
                 ));
             }

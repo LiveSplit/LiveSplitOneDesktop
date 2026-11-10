@@ -51,10 +51,10 @@ use windows::{
         Foundation::ERROR_INSUFFICIENT_BUFFER,
         Graphics::DirectWrite::{
             DWRITE_FONT_FEATURE, DWRITE_FONT_FEATURE_TAG, DWRITE_FONT_LINE_GAP_USAGE_DISABLED,
-            DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN, DWRITE_HIT_TEST_METRICS,
-            DWRITE_INLINE_OBJECT_METRICS, DWRITE_LINE_METRICS, DWRITE_LINE_SPACING,
-            DWRITE_LINE_SPACING_METHOD_PROPORTIONAL, DWRITE_TEXT_ALIGNMENT,
-            DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
+            DWRITE_FONT_METRICS, DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN,
+            DWRITE_GLYPH_RUN_DESCRIPTION, DWRITE_HIT_TEST_METRICS, DWRITE_INLINE_OBJECT_METRICS,
+            DWRITE_LINE_METRICS, DWRITE_LINE_SPACING, DWRITE_LINE_SPACING_METHOD_PROPORTIONAL,
+            DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_RANGE,
             DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
             DWRITE_WORD_WRAPPING_WRAP, IDWriteFontFace, IDWriteInlineObject, IDWriteTextFormat,
@@ -361,7 +361,8 @@ impl Line {
 
 /// A glyph run as DirectWrite reported it while drawing at the origin.
 pub(crate) struct GlyphRun {
-    text_position: u32,
+    /// The UTF-16 text the run shapes.
+    text: Range<u32>,
     origin: Point,
     face: Option<IDWriteFontFace>,
     size: f32,
@@ -373,7 +374,11 @@ pub(crate) struct GlyphRun {
 }
 
 impl GlyphRun {
-    pub(crate) fn copy(run: &DWRITE_GLYPH_RUN, text_position: u32, origin: Point) -> Self {
+    pub(crate) fn copy(
+        run: &DWRITE_GLYPH_RUN,
+        description: &DWRITE_GLYPH_RUN_DESCRIPTION,
+        origin: Point,
+    ) -> Self {
         let count = run.glyphCount as usize;
         // SAFETY: DirectWrite's run arrays hold `glyphCount` entries (or are
         // null when absent) for the duration of the callback, which outlasts
@@ -385,8 +390,9 @@ impl GlyphRun {
                 copy_array(run.glyphOffsets, count),
             )
         };
+        let start = description.textPosition;
         Self {
-            text_position,
+            text: start..start + description.stringLength,
             origin,
             face: (*run.fontFace).clone(),
             size: run.fontEmSize,
@@ -396,6 +402,19 @@ impl GlyphRun {
             sideways: run.isSideways.as_bool(),
             right_to_left: run.bidiLevel % 2 == 1,
         }
+    }
+
+    /// The ascent and descent of the font that shaped the run, at its size.
+    fn font_extent(&self) -> Option<(f32, f32)> {
+        let face = self.face.as_ref()?;
+        let mut metrics = DWRITE_FONT_METRICS::default();
+        // SAFETY: The face is live and the out parameter valid.
+        unsafe { face.GetMetrics(&mut metrics) };
+        let scale = self.size / f32::from(metrics.designUnitsPerEm.max(1));
+        Some((
+            f32::from(metrics.ascent) * scale,
+            f32::from(metrics.descent) * scale,
+        ))
     }
 
     /// The vertical extent of the outlines of glyphs `glyphs`, relative to
@@ -708,6 +727,27 @@ impl Paragraph {
         })
     }
 
+    /// The widest ascent and descent of the fonts that shaped UTF-16 `range`
+    /// on `line`, as SkParagraph boxes a run by its own font: a fallback font
+    /// where one shaped the text. Text no glyph run covers (a placeholder, a
+    /// line break) takes its requested fonts instead.
+    fn shaped_extent(&self, line: &Line, range: Range<u32>) -> (f32, f32) {
+        // DirectWrite draws line by line, so the collected runs' baselines
+        // ascend: a binary search finds the queried line's runs, keeping a
+        // selection across many lines from scanning every run per box. Only
+        // that line's runs count anyway, because the ellipsis sign's run
+        // reports positions in its own text.
+        let runs = self.glyph_runs();
+        let first = runs.partition_point(|run| run.origin.y < line.top);
+        runs[first..]
+            .iter()
+            .take_while(|run| run.origin.y <= line.top + line.height)
+            .filter(|run| run.text.start < range.end && range.start < run.text.end)
+            .filter_map(GlyphRun::font_extent)
+            .reduce(|(a1, d1), (a2, d2)| (a1.max(a2), d1.max(d2)))
+            .unwrap_or_else(|| self.line_font_extent(range))
+    }
+
     /// The widest ascent and descent of the requested fonts of the runs
     /// overlapping `range`, or of the default style when none does, as for
     /// an empty line.
@@ -805,8 +845,8 @@ impl Paragraph {
                 let (top, bottom) = match height_style {
                     // The run's own font box around the line's baseline.
                     RectHeightStyle::Tight => {
-                        let (ascent, descent) =
-                            self.line_font_extent(hit.textPosition..hit.textPosition + hit.length);
+                        let (ascent, descent) = self
+                            .shaped_extent(line, hit.textPosition..hit.textPosition + hit.length);
                         let baseline = line.top + line.baseline;
                         (baseline - ascent, baseline + descent)
                     }
@@ -1002,7 +1042,7 @@ impl Paragraph {
             .map_or(0, Line::end_including_newline);
         self.glyph_runs()
             .iter()
-            .filter(move |run| run.text_position < first_line_end)
+            .filter(move |run| run.text.start < first_line_end)
     }
 
     /// The ink bounds of the first glyph on the first line, in paragraph
@@ -1281,8 +1321,8 @@ mod tests {
         surfaces,
         text::{
             FontContext, FontMgr, FontStyle, ParagraphBuilder, ParagraphStyle,
-            PlaceholderAlignment, PlaceholderStyle, TextAlign, TextBaseline, TextDecoration,
-            TextStyle,
+            PlaceholderAlignment, PlaceholderStyle, RectHeightStyle, RectWidthStyle, TextAlign,
+            TextBaseline, TextDecoration, TextStyle,
         },
     };
     use std::rc::Rc;
@@ -1568,6 +1608,20 @@ mod tests {
         assert_eq!(
             f64::from(paragraph.height()),
             lines.iter().map(|line| line.height).sum::<f64>(),
+        );
+
+        // Selections and carets box the CJK text by the fallback font too.
+        let boxes =
+            paragraph.get_rects_for_range(4..6, RectHeightStyle::Tight, RectWidthStyle::Tight);
+        assert_eq!(boxes.len(), 1);
+        let near = |actual: f32, expected: f64| (f64::from(actual) - expected).abs() < 0.01;
+        let line = &lines[1];
+        assert!(
+            near(boxes[0].rect.top, line.baseline - line.ascent)
+                && near(boxes[0].rect.bottom, line.baseline + line.descent),
+            "the fallback text's box {:?} is not its font's box around baseline {}",
+            boxes[0].rect,
+            line.baseline,
         );
     }
 
