@@ -441,6 +441,63 @@ mod tests {
     }
 
     #[test]
+    fn each_line_is_as_tall_as_its_own_fonts() {
+        // A 14-unit line above a 28-unit one: each line takes its own fonts'
+        // rounded extents (17, then 26.18 + 7.42 rounded to 34), not the
+        // tallest font of the whole paragraph, and hit tests, baselines and
+        // painting follow those lines.
+        let fonts = FontContext::new(FontMgr::new());
+        let mut small = TextStyle::new();
+        small.set_font_families(&["Fira Sans"]).set_font_size(14.0);
+        let mut large = small.clone();
+        large.set_font_size(28.0);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&small);
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.push_style(&small).add_text("Hg\n").pop();
+        builder.push_style(&large).add_text("Hg").pop();
+        let mut paragraph = builder.build();
+        paragraph.layout(1000.0);
+
+        let lines = paragraph.get_line_metrics();
+        assert_eq!(lines.len(), 2);
+        assert_near(lines[0].height as f32, 17.0, "small line height");
+        assert_near(lines[1].height as f32, 34.0, "large line height");
+        assert_near(lines[0].baseline as f32, 13.29, "small baseline");
+        assert_near(lines[1].baseline as f32, 43.58, "large baseline");
+        assert_near(lines[1].ascent as f32, 26.18, "large ascent");
+        assert_near(lines[1].descent as f32, 7.42, "large descent");
+        assert_near(paragraph.height(), 51.0, "paragraph height");
+
+        // Just below the small line lies the large one.
+        let hit = paragraph.get_glyph_position_at_coordinate((1.0, 20.0));
+        assert_eq!(hit.position, 3, "hit below the small line");
+
+        let boxes =
+            paragraph.get_rects_for_range(3..5, RectHeightStyle::Max, RectWidthStyle::Tight);
+        assert_eq!(boxes.len(), 1);
+        // The tallest run's box around the baseline, not the rounded line.
+        assert_near(boxes[0].rect.top, 17.4, "large line box top");
+        assert_near(boxes[0].rect.bottom, 51.0, "large line box bottom");
+
+        // The large line's glyphs paint on its own baseline: "H" reaches
+        // from about its cap height above the baseline down to it.
+        let (top, bottom) = painted_rows(1.0, |canvas| {
+            let mut large_only = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+            large_only.push_style(&small).add_text("\n").pop();
+            large_only.push_style(&large).add_text("H").pop();
+            let mut large_only = large_only.build();
+            large_only.layout(1000.0);
+            large_only.paint(canvas, (0.0, 0.0));
+        });
+        let baseline = 350 + 44;
+        assert!(
+            bottom.abs_diff(baseline - 1) <= 1 && top > 350 + 17,
+            "the large line painted rows {top}..={bottom}, its baseline is row {baseline}",
+        );
+    }
+
+    #[test]
     fn ellipsized_lines_keep_text_in_the_style_they_end_with() {
         // Timer labels push a unit-sized style onto a default paragraph and
         // ellipsize a single line. The ellipsis must take that style's size:

@@ -11,12 +11,15 @@
 //! Layout, scrolling and caret placement were written against SkParagraph's
 //! numbers, so the layout reproduces them where DirectWrite differs:
 //!
-//! - A line is as tall as its fonts' ascent plus descent, rounded to a whole
-//!   unit, with the baseline at that height minus the descent. Paragraphs
-//!   without placeholders use DirectWrite's uniform spacing with exactly
-//!   these values (from the tallest font in the paragraph); placeholders need
-//!   per-line heights, so such paragraphs use proportional spacing without
-//!   the fonts' line gaps, which is the same without the rounding.
+//! - A line is as tall as its own fonts' ascent plus descent, rounded to a
+//!   whole unit, with the baseline at that height minus the descent. The
+//!   fonts are the ones shaping actually used on that line, fallback fonts
+//!   and placeholders included. DirectWrite's proportional spacing without
+//!   the fonts' line gaps gives exactly these lines without the rounding, so
+//!   layouts use it and the paragraph rounds each line itself. Baselines
+//!   DirectWrite reports while drawing, and points given to its hit tests,
+//!   are moved between its lines and the rounded ones (see
+//!   [`render::BaselineShifts`]).
 //! - `alphabetic_baseline` is the first line's font ascent, not its baseline.
 //! - Run baselines are rounded when painted (see the renderer).
 //! - The last line reports a hard break.
@@ -28,7 +31,7 @@ use crate::graphics::{
         text::{
             FontCollection, LOCALE, ParagraphStyle, ResolvedFont, TextStyle,
             layout_cache::LayoutCache,
-            render::{self, DrawTarget, InlineBox},
+            render::{self, BaselineShifts, DrawTarget, InlineBox},
         },
     },
     text::{
@@ -50,8 +53,8 @@ use windows::{
             DWRITE_FONT_FEATURE, DWRITE_FONT_FEATURE_TAG, DWRITE_FONT_LINE_GAP_USAGE_DISABLED,
             DWRITE_GLYPH_OFFSET, DWRITE_GLYPH_RUN, DWRITE_HIT_TEST_METRICS,
             DWRITE_INLINE_OBJECT_METRICS, DWRITE_LINE_METRICS, DWRITE_LINE_SPACING,
-            DWRITE_LINE_SPACING_METHOD_PROPORTIONAL, DWRITE_LINE_SPACING_METHOD_UNIFORM,
-            DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
+            DWRITE_LINE_SPACING_METHOD_PROPORTIONAL, DWRITE_TEXT_ALIGNMENT,
+            DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_JUSTIFIED,
             DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_RANGE,
             DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
             DWRITE_WORD_WRAPPING_WRAP, IDWriteFontFace, IDWriteInlineObject, IDWriteTextFormat,
@@ -320,6 +323,7 @@ pub(crate) struct Layout {
     native: IDWriteTextLayout,
     width: f32,
     lines: Vec<Line>,
+    baselines: BaselineShifts,
     height: f32,
     longest_line: f32,
     glyph_runs: OnceCell<Vec<GlyphRun>>,
@@ -329,8 +333,15 @@ struct Line {
     metrics: DWRITE_LINE_METRICS,
     /// UTF-16 start.
     start: u32,
+    /// The line's top in the paragraph, and DirectWrite's top of the same
+    /// line, which drifts from it as rounded lines add up.
     top: f32,
-    /// The widest ascent and descent of the line's runs.
+    native_top: f32,
+    /// SkParagraph's rounded line height, and the baseline's distance below
+    /// the top.
+    height: f32,
+    baseline: f32,
+    /// The ascent and descent of the fonts and placeholders on the line.
     ascent: f32,
     descent: f32,
     left: f32,
@@ -340,6 +351,11 @@ struct Line {
 impl Line {
     fn end_including_newline(&self) -> u32 {
         self.start + self.metrics.length
+    }
+
+    /// How far the line's baseline lies below DirectWrite's.
+    fn baseline_offset(&self) -> f32 {
+        self.top + self.baseline - (self.native_top + self.metrics.baseline)
     }
 }
 
@@ -575,7 +591,7 @@ impl Paragraph {
         // SAFETY: The text and format are live for the call.
         let native =
             unsafe { dwrite.CreateTextLayout(&self.utf16, &format, layout_width, f32::MAX)? };
-        self.apply_line_spacing(&native)?;
+        apply_line_spacing(&native)?;
         for (index, run) in self.runs.iter().enumerate() {
             apply_run(&native, run, &render::run_effect(index as u32))?;
         }
@@ -641,70 +657,52 @@ impl Paragraph {
         }
 
         let mut lines = Vec::with_capacity(native_lines.len());
-        let (mut start, mut top) = (0, 0.0);
+        let (mut start, mut top, mut native_top) = (0, 0.0, 0.0);
         for metrics in native_lines {
             let end = start + metrics.length;
-            let (ascent, descent) = self.line_font_extent(start..end);
             let content_end = end - metrics.trailingWhitespaceLength;
             let (left, width) = horizontal_extent(&native, start, content_end)?;
+            // Without line gaps, DirectWrite's line is exactly as tall as its
+            // ascent and descent, with the baseline at the ascent.
+            let (ascent, descent) = (metrics.baseline, metrics.height - metrics.baseline);
+            let height = metrics.height.round();
             lines.push(Line {
                 metrics,
                 start,
                 top,
+                native_top,
+                height,
+                baseline: height - descent,
                 ascent,
                 descent,
                 left,
                 width,
             });
             start = end;
-            top += metrics.height;
+            top += height;
+            native_top += metrics.height;
         }
 
         let longest_line = lines.iter().map(|line| line.width).fold(0.0, f32::max);
+        let baselines = BaselineShifts::new(
+            lines
+                .iter()
+                .map(|line| (line.native_top, line.baseline_offset())),
+        );
         Ok(Layout {
             native,
             width,
             height: top,
             longest_line,
             lines,
+            baselines,
             glyph_runs: OnceCell::new(),
         })
     }
 
-    /// Reproduce SkParagraph's line heights (see the module documentation).
-    fn apply_line_spacing(&self, native: &IDWriteTextLayout) -> Result<()> {
-        let layout: IDWriteTextLayout3 = native.cast()?;
-        if self.placeholders.is_empty() {
-            let (ascent, descent) = self.line_font_extent(0..u32::MAX);
-            let height = (ascent + descent).round();
-            if height > 0.0 {
-                // SAFETY: The layout is live; uniform spacing takes a height
-                // and baseline.
-                return unsafe {
-                    native.SetLineSpacing(
-                        DWRITE_LINE_SPACING_METHOD_UNIFORM,
-                        height,
-                        height - descent,
-                    )
-                };
-            }
-        }
-
-        // SAFETY: The options are a plain value valid for the call.
-        unsafe {
-            layout.SetLineSpacing(&DWRITE_LINE_SPACING {
-                method: DWRITE_LINE_SPACING_METHOD_PROPORTIONAL,
-                height: 1.0,
-                baseline: 1.0,
-                leadingBefore: 0.0,
-                fontLineGapUsage: DWRITE_FONT_LINE_GAP_USAGE_DISABLED,
-            })
-        }
-    }
-
-    /// The widest ascent and descent of the runs overlapping `range` (all
-    /// runs for an unbounded range), or of the default style when none does,
-    /// as for an empty line.
+    /// The widest ascent and descent of the requested fonts of the runs
+    /// overlapping `range`, or of the default style when none does, as for
+    /// an empty line.
     fn line_font_extent(&self, range: Range<u32>) -> (f32, f32) {
         let extent = |font: &ResolvedFont, size: f32| (font.ascent * size, font.descent * size);
         self.runs
@@ -729,6 +727,7 @@ impl Paragraph {
             origin_y: origin.y,
             runs: &self.runs,
             inherited: None,
+            baselines: &layout.baselines,
         };
         // SAFETY: The target outlives the synchronous Draw call, which only
         // hands its pointer back to the renderer.
@@ -797,10 +796,16 @@ impl Paragraph {
                     RectHeightStyle::Tight => {
                         let (ascent, descent) =
                             self.line_font_extent(hit.textPosition..hit.textPosition + hit.length);
-                        let baseline = line.top + line.metrics.baseline;
+                        let baseline = line.top + line.baseline;
                         (baseline - ascent, baseline + descent)
                     }
-                    _ => (line.top, line.top + line.metrics.height),
+                    // The line's tallest extent around its baseline, without
+                    // the rounding the line height adds.
+                    RectHeightStyle::Max => {
+                        let baseline = line.top + line.baseline;
+                        (baseline - line.ascent, baseline + line.descent)
+                    }
+                    _ => (line.top, line.top + line.height),
                 };
                 Some(TextBox {
                     rect: Rect::new(hit.left, top, hit.left + hit.width, bottom),
@@ -843,7 +848,7 @@ impl Paragraph {
             .filter_map(|placeholder| {
                 let line = layout.line_at(placeholder.position)?;
                 let (x, _) = hit_test_position(&layout.native, placeholder.position).ok()?;
-                let top = line.top + line.metrics.baseline - placeholder.baseline;
+                let top = line.top + line.baseline - placeholder.baseline;
                 Some(TextBox {
                     rect: Rect::from_xywh(
                         x,
@@ -871,13 +876,14 @@ impl Paragraph {
         };
 
         let point = point.into();
+        let y = layout.native_y(point.y);
         let (mut trailing, mut inside) = (false.into(), false.into());
         let mut hit = DWRITE_HIT_TEST_METRICS::default();
         // SAFETY: The layout is live and the out parameters valid.
         if unsafe {
             layout
                 .native
-                .HitTestPoint(point.x, point.y, &mut trailing, &mut inside, &mut hit)
+                .HitTestPoint(point.x, y, &mut trailing, &mut inside, &mut hit)
         }
         .is_err()
         {
@@ -953,7 +959,10 @@ impl Paragraph {
         };
 
         layout.glyph_runs.get_or_init(|| {
-            let target = DrawTarget::Collect(RefCell::default());
+            let target = DrawTarget::Collect {
+                runs: RefCell::default(),
+                baselines: &layout.baselines,
+            };
             // SAFETY: As in `paint`.
             let result = unsafe {
                 layout
@@ -966,7 +975,7 @@ impl Paragraph {
                 ));
             }
             match target {
-                DrawTarget::Collect(runs) => runs.into_inner(),
+                DrawTarget::Collect { runs, .. } => runs.into_inner(),
                 DrawTarget::Paint { .. } => unreachable!("the target was created to collect"),
             }
         })
@@ -1035,6 +1044,31 @@ impl Paragraph {
 }
 
 impl Layout {
+    /// The y coordinate in DirectWrite's layout of the point at paragraph
+    /// coordinate `y`, so its hit tests find the line drawn there.
+    fn native_y(&self, y: f32) -> f32 {
+        let Some(line) = self
+            .lines
+            .iter()
+            .rev()
+            .find(|line| line.top <= y)
+            .or(self.lines.first())
+        else {
+            return y;
+        };
+
+        let native = y - line.baseline_offset();
+        let native_bottom = line.native_top + line.metrics.height;
+        let within_line = y >= line.top && y < line.top + line.height;
+        if within_line && !(line.native_top..native_bottom).contains(&native) {
+            // The rounded line reaches up to half a unit past DirectWrite's;
+            // the line's baseline is a point on the same line.
+            line.native_top + line.metrics.baseline
+        } else {
+            native
+        }
+    }
+
     fn line_at(&self, position: u32) -> Option<&Line> {
         self.lines
             .iter()
@@ -1057,12 +1091,29 @@ impl Layout {
             ascent: f64::from(line.ascent),
             descent: f64::from(line.descent),
             unscaled_ascent: f64::from(line.ascent),
-            height: f64::from(line.metrics.height),
+            height: f64::from(line.height),
             width: f64::from(line.width),
             left: f64::from(line.left),
-            baseline: f64::from(line.top + line.metrics.baseline),
+            baseline: f64::from(line.top + line.baseline),
             line_number: index,
         }
+    }
+}
+
+/// Lay lines out as tall as the fonts each one uses, without their line
+/// gaps; the paragraph rounds them like SkParagraph (see the module
+/// documentation).
+fn apply_line_spacing(native: &IDWriteTextLayout) -> Result<()> {
+    let layout: IDWriteTextLayout3 = native.cast()?;
+    // SAFETY: The options are a plain value valid for the call.
+    unsafe {
+        layout.SetLineSpacing(&DWRITE_LINE_SPACING {
+            method: DWRITE_LINE_SPACING_METHOD_PROPORTIONAL,
+            height: 1.0,
+            baseline: 1.0,
+            leadingBefore: 0.0,
+            fontLineGapUsage: DWRITE_FONT_LINE_GAP_USAGE_DISABLED,
+        })
     }
 }
 
@@ -1210,7 +1261,46 @@ fn horizontal_extent(native: &IDWriteTextLayout, start: u32, end: u32) -> Result
 
 #[cfg(test)]
 mod tests {
-    use super::Offsets;
+    use crate::graphics::{
+        direct2d::text::paragraph::Offsets,
+        text::{FontContext, FontMgr, ParagraphBuilder, ParagraphStyle, TextStyle},
+    };
+
+    #[test]
+    fn fallback_lines_take_the_extents_of_the_fonts_that_shaped_them() {
+        // Fira Sans has no CJK glyphs, so Windows' fallback font shapes the
+        // second line. Like SkParagraph's, that line is as tall as the
+        // fallback font, which is taller than Fira Sans, instead of reusing
+        // the requested font's extents and clipping the glyphs.
+        let fonts = FontContext::new(FontMgr::new());
+        let mut text_style = TextStyle::new();
+        text_style
+            .set_font_families(&["Fira Sans"])
+            .set_font_size(14.0);
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&text_style);
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        builder.add_text("abc\n\u{6F22}\u{5B57}");
+        let mut paragraph = builder.build();
+        paragraph.layout(1000.0);
+
+        let lines = paragraph.get_line_metrics();
+        assert_eq!(lines.len(), 2);
+        let extent = |index: usize| lines[index].ascent + lines[index].descent;
+        assert!(
+            extent(1) > extent(0),
+            "the fallback line's extent {} is not above Fira Sans's {}",
+            extent(1),
+            extent(0),
+        );
+        for line in &lines {
+            assert_eq!(line.height, (line.ascent + line.descent).round());
+        }
+        assert_eq!(
+            f64::from(paragraph.height()),
+            lines.iter().map(|line| line.height).sum::<f64>(),
+        );
+    }
 
     #[test]
     fn offsets_translate_between_utf8_and_utf16() {

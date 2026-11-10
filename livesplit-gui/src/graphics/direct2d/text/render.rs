@@ -80,6 +80,48 @@ fn run_style<'a>(
     runs.get(index).map(Run::style)
 }
 
+/// Moves the baselines DirectWrite reports onto the paragraph's own lines.
+///
+/// Layouts use DirectWrite's natural line heights, which follow the fonts
+/// each line actually uses (fallback fonts included), and the paragraph then
+/// rounds every line's height like SkParagraph (see the paragraph module).
+/// A line's content therefore sits a little off where DirectWrite placed it,
+/// by an amount that accumulates down the paragraph. This holds each line's
+/// offset, keyed by DirectWrite's top of that line.
+pub(crate) struct BaselineShifts(Vec<BaselineShift>);
+
+struct BaselineShift {
+    native_top: f32,
+    offset: f32,
+}
+
+impl BaselineShifts {
+    /// Shifts for lines given as DirectWrite's top and the offset of their
+    /// baseline, in order.
+    pub(crate) fn new(lines: impl IntoIterator<Item = (f32, f32)>) -> Self {
+        Self(
+            lines
+                .into_iter()
+                .map(|(native_top, offset)| BaselineShift { native_top, offset })
+                .collect(),
+        )
+    }
+
+    /// Where a baseline DirectWrite reports at `y`, relative to the layout's
+    /// top, lies in the paragraph.
+    fn baseline(&self, y: f32) -> f32 {
+        // A baseline lies below its line's top, since every line has an
+        // ascent, and at most at its bottom, which is the next line's top.
+        let line = self
+            .0
+            .iter()
+            .rev()
+            .find(|line| line.native_top < y)
+            .or(self.0.first());
+        y + line.map_or(0.0, |line| line.offset)
+    }
+}
+
 /// What a `Draw` call does with the runs DirectWrite reports.
 pub(crate) enum DrawTarget<'a> {
     /// Paint on `canvas`. Run baselines are rounded within the paragraph,
@@ -96,9 +138,13 @@ pub(crate) enum DrawTarget<'a> {
         /// DirectWrite's ellipsis sign draws its glyphs that way; it is set
         /// while an inline object draws on behalf of a run.
         inherited: Option<usize>,
+        baselines: &'a BaselineShifts,
     },
-    /// Record every glyph run for analysis.
-    Collect(RefCell<Vec<GlyphRun>>),
+    /// Record every glyph run for analysis, drawn at the layout's origin.
+    Collect {
+        runs: RefCell<Vec<GlyphRun>>,
+        baselines: &'a BaselineShifts,
+    },
 }
 
 impl DrawTarget<'_> {
@@ -114,6 +160,18 @@ impl DrawTarget<'_> {
     unsafe fn from_context<'a>(context: *const c_void) -> Result<&'a Self> {
         // SAFETY: Guaranteed by the caller.
         unsafe { context.cast::<Self>().as_ref() }.ok_or_else(|| E_INVALIDARG.into())
+    }
+
+    /// Where a baseline DirectWrite reports at `y` lies on this target.
+    fn baseline(&self, y: f32) -> f32 {
+        match self {
+            Self::Paint {
+                origin_y,
+                baselines,
+                ..
+            } => origin_y + baselines.baseline(y - origin_y),
+            Self::Collect { baselines, .. } => baselines.baseline(y),
+        }
     }
 }
 
@@ -176,9 +234,10 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
         // SAFETY: DirectWrite passes valid run and description pointers for
         // the duration of the callback.
         let (run, description) = unsafe { (&*glyph_run, &*description) };
+        let baseline_y = target.baseline(baseline_y);
 
         match target {
-            DrawTarget::Collect(runs) => {
+            DrawTarget::Collect { runs, .. } => {
                 runs.borrow_mut().push(GlyphRun::copy(
                     run,
                     description.textPosition,
@@ -190,6 +249,7 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
                 origin_y,
                 runs,
                 inherited,
+                ..
             } => {
                 let Some(style) = run_style(runs, &effect, *inherited) else {
                     return Ok(());
@@ -277,20 +337,23 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
         // SAFETY: DirectWrite calls back during `Draw` with our context.
         let target = unsafe { DrawTarget::from_context(context)? };
         // The sign draws its glyphs without an effect; let them inherit the
-        // style of the run the object stands in.
+        // style of the run the object stands in. Its position stays as
+        // DirectWrite placed it: the glyphs it draws move with their baseline.
         let nested = match target {
             DrawTarget::Paint {
                 canvas,
                 origin_y,
                 runs,
                 inherited,
+                baselines,
             } => Some(DrawTarget::Paint {
                 canvas,
                 origin_y: *origin_y,
                 runs,
                 inherited: run_index(&effect).or(*inherited),
+                baselines,
             }),
-            DrawTarget::Collect(_) => None,
+            DrawTarget::Collect { .. } => None,
         };
         let context = nested.as_ref().map_or(context, DrawTarget::as_context);
 
@@ -397,6 +460,7 @@ fn fill_line(
         origin_y,
         runs,
         inherited,
+        ..
     } = target
     else {
         return;
@@ -408,7 +472,7 @@ fn fill_line(
 
     // Lines follow their run's snapped baseline, so they stay where the
     // glyphs above them were painted.
-    let origin = glyph_origin(canvas, *origin_y, x, baseline_y);
+    let origin = glyph_origin(canvas, *origin_y, x, target.baseline(baseline_y));
     fill(canvas, style, origin.x, origin.y + offset, width, thickness);
 }
 
