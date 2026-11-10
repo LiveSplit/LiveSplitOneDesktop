@@ -12,7 +12,9 @@ use crate::{
         action::{SplitsEditorAction, SplitsEditorCommand},
         comparisons::{ComparisonsCommand, build_comparison_header_menu_entries},
         layout::FixedSize,
-        segments_table::SegmentsTableData,
+        segments_table::{
+            SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SegmentsTableData, segments_table_columns_rect,
+        },
     },
 };
 use livesplit_gui::{
@@ -201,8 +203,10 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        // The background spans `rect`; the cells end before the scrollbar.
         self.rect = rect;
-        self.content.layout(fonts, rect)
+        self.content
+            .layout(fonts, segments_table_columns_rect(rect))
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
@@ -231,24 +235,29 @@ impl Widget<SplitsEditorAction> for SegmentsTableHeaderWidget {
 
 impl SegmentsTableHeaderWidget {
     fn comparison_index_at_position(&self, position: Point) -> Option<usize> {
-        const COMPARISON_START_X: f32 = 52.0 + 180.0 + 110.0 + 110.0 + 110.0;
-        const COMPARISON_WIDTH: f32 = 120.0;
+        // The comparisons are the trailing columns. Counting them back from
+        // the columns' end stays right when the name column grows to fill a
+        // table wider than its columns need.
+        let columns = segments_table_columns_rect(self.rect);
 
-        if position.x < self.rect.left
-            || position.x >= self.rect.right
-            || position.y < self.rect.top
-            || position.y >= self.rect.bottom
+        if position.x < columns.left
+            || position.x >= columns.right
+            || position.y < columns.top
+            || position.y >= columns.bottom
         {
             return None;
         }
 
-        let comparison_x = position.x - self.rect.left - COMPARISON_START_X;
+        let comparisons_left =
+            columns.right - SEGMENT_TABLE_COMPARISON_CELL_WIDTH * self.comparison_count as f32;
+        let comparison_x = position.x - comparisons_left;
 
         if comparison_x < 0.0 {
             return None;
         }
 
-        let comparison_index = (comparison_x / COMPARISON_WIDTH).floor() as usize;
+        let comparison_index =
+            (comparison_x / SEGMENT_TABLE_COMPARISON_CELL_WIDTH).floor() as usize;
         (comparison_index < self.comparison_count).then_some(comparison_index)
     }
 }
@@ -380,7 +389,7 @@ fn segments_table_custom_comparison_header_cell(
             appearance,
             popups,
         ),
-        120.0,
+        SEGMENT_TABLE_COMPARISON_CELL_WIDTH,
         32.0,
     )
 }

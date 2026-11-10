@@ -5,6 +5,19 @@
 //! layout, in that order, without introducing extra steady-state work.
 //! Scrollbars retain the supplied style; fill/divider/border paint uses the supplied
 //! caller's live color callback, independently of scrolling and focus state.
+//!
+//! The scrollbars float over the header and body, which span the table's full
+//! inner width. Reserving a lane beside the rows instead left a strip their
+//! backgrounds never reached, also when no vertical scrollbar was shown, and
+//! making that lane depend on the vertical scrollbar would let it change the
+//! width and with it the horizontal overflow. Callers keep content that must
+//! stay readable out of the vertical scrollbar's lane, `scrollbar_margin +
+//! scrollbar_width` wide at the trailing edge, while row backgrounds run under it.
+//!
+//! The horizontal scrollbar does get a lane of its own below the body: the
+//! last row cannot extend under it, and the bar would otherwise cover that
+//! row's bottom when scrolled to the end. The lane holds the bar with its
+//! margin on both sides.
 
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
@@ -35,7 +48,6 @@ mod focus_tests;
 
 const HORIZONTAL_SCROLL_CLIP_BLEED: f32 = 2.0;
 const TABLE_SCROLL_BORDER_INSET: f32 = 1.0;
-const SCROLLBAR_GUTTER_CLIP_BLEED: f32 = 10.0;
 
 /// Live viewport paint roles, independent of captured scrollbar chrome.
 #[derive(Clone, Copy)]
@@ -513,7 +525,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let child_width = self
             .content_width
-            .max((available_width - self.style.scrollbar_width).max(0.0));
+            .max((available_width - TABLE_SCROLL_BORDER_INSET * 2.0).max(0.0));
         let header = self.header.measure(fonts, child_width)?;
         let body = self.body.measure(fonts, child_width)?;
         Ok(Measure {
@@ -532,7 +544,9 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             (rect.height() - TABLE_SCROLL_BORDER_INSET * 2.0).max(0.0),
         );
 
-        let base_content_width = (self.inner_rect.width() - self.style.scrollbar_width).max(0.0);
+        // The scrollbars overlay the children (see the module documentation),
+        // so the children fill the whole inner width.
+        let base_content_width = self.inner_rect.width();
         self.child_width = self.content_width.max(base_content_width);
         let header_measure = self.header.measure(fonts, self.child_width)?;
         self.header_height = header_measure.height;
@@ -543,7 +557,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         let body_available_height = (self.inner_rect.height() - self.header_height).max(0.0);
         let content_height = (body_available_height
             - if has_horizontal {
-                self.style.scrollbar_width
+                self.style.scrollbar_margin * 2.0 + self.style.scrollbar_width
             } else {
                 0.0
             })
@@ -625,12 +639,12 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
         let header_save_count = canvas.save();
 
-        // Outlines can extend into the table's gutter. Keep that extra
-        // drawing space inside the table, away from the surrounding layout.
+        // Header outlines may reach a little above and below the header, but
+        // never past the table, away from the surrounding layout.
         let header_clip_rect = Rect::new(
             self.header_rect.left,
             (self.header_rect.top - HORIZONTAL_SCROLL_CLIP_BLEED).max(self.rect.top),
-            (self.header_rect.right + SCROLLBAR_GUTTER_CLIP_BLEED).min(self.rect.right),
+            self.header_rect.right,
             (self.header_rect.bottom + HORIZONTAL_SCROLL_CLIP_BLEED).min(self.rect.bottom),
         );
 
@@ -641,22 +655,11 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
 
         let save_count = canvas.save();
 
-        // The gutter is horizontal. Extending the clip vertically exposes
-        // the next row below the viewport and can paint into the footer.
-        // While AppKit scrolls the body, elastic overscroll moves its rows
-        // past every edge, so the native case clips to the content exactly.
-        let clip_rect = if self.native.is_native() {
-            self.content_rect
-        } else {
-            Rect::new(
-                self.content_rect.left,
-                self.content_rect.top,
-                (self.content_rect.right + SCROLLBAR_GUTTER_CLIP_BLEED).min(self.rect.right),
-                self.content_rect.bottom,
-            )
-        };
-
-        canvas.clip_rect(clip_rect, false);
+        // Extending the clip vertically exposes the next row below the
+        // viewport and can paint into the footer, and AppKit's elastic
+        // overscroll moves the rows past every edge, so the body clips to
+        // the content exactly.
+        canvas.clip_rect(self.content_rect, false);
         let draw_result = self.body.draw(canvas, fonts, caret_visible);
         canvas.restore_to_count(save_count);
         draw_result?;

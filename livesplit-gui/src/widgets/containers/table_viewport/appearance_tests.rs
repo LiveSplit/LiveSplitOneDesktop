@@ -285,15 +285,89 @@ fn long_body_stops_painting_at_the_bottom_of_its_viewport() {
         let bottom = panel.content_rect.bottom as usize;
         let pixels = draw(&mut panel, &fonts);
 
-        // Sample left of the horizontal scrollbar, which overlaps the
-        // bottom few points of the body when both axes overflow.
-        assert_color(&pixels, (x, bottom - 3), body_fill);
+        // The horizontal scrollbar has its own lane below the body, its
+        // margin clear of the last row instead of covering its bottom.
+        if let Some(track) = panel.horizontal_scrollbar_track_rect() {
+            assert_eq!(
+                track.top,
+                panel.content_rect.bottom + panel.style.scrollbar_margin
+            );
+        }
+
+        assert_color(&pixels, (x, bottom - 1), body_fill);
         assert_color(&pixels, (x, HEIGHT as usize + 2), Color::TRANSPARENT);
         let offset = (bottom + 2) * ROW_BYTES + x * PIXEL_BYTES;
         assert_ne!(
             &pixels[offset..offset + PIXEL_BYTES],
             &[body_fill.r(), body_fill.g(), body_fill.b(), body_fill.a()],
         );
+    }
+}
+
+#[test]
+fn rows_reach_the_border_under_a_floating_vertical_scrollbar() {
+    // The body used to stop a scrollbar width short of the border, leaving a
+    // strip of table fill beside every row, scrollbar or not.
+    let appearance = Appearance::Dark;
+    let fonts = FontContext::new(FontMgr::new());
+    let body_fill = Color::MAGENTA;
+    let style = fixture_style(appearance);
+
+    for body_height in [HEIGHT / 4.0, HEIGHT * 3.0] {
+        let body_rect = Rc::new(Cell::new(Rect::new_empty()));
+        let header_rect = Rc::new(Cell::new(Rect::new_empty()));
+        let mut panel = TableViewport::new(
+            style.clone(),
+            WIDTH / 2.0,
+            Content {
+                height: HEADER_HEIGHT,
+                rect: header_rect.clone(),
+                focused: false,
+                fill: Color::TRANSPARENT,
+            },
+            Content {
+                height: body_height,
+                rect: body_rect.clone(),
+                focused: false,
+                fill: body_fill,
+            },
+            || TableViewportColors {
+                fill: Color::TRANSPARENT,
+                border: Color::TRANSPARENT,
+            },
+        );
+        layout(&mut panel, &fonts, Rect::from_wh(WIDTH, HEIGHT));
+
+        // Both children span the inner width, whether the body overflows
+        // vertically or not, so the scrollbar cannot change their width.
+        assert_eq!(header_rect.get().right, panel.inner_rect.right);
+        assert_eq!(body_rect.get().right, panel.inner_rect.right);
+        assert_eq!(panel.content_rect.right, panel.inner_rect.right);
+        assert_eq!(panel.horizontal_scrollbar_track_rect(), None);
+
+        // The row paints right up to the border, beside the scrollbar's lane.
+        let pixels = draw(&mut panel, &fonts);
+        let y = panel.content_rect.top as usize + 2;
+        let border_x = panel.inner_rect.right as usize - 1;
+        assert_color(&pixels, (border_x, y), body_fill);
+
+        // A vertical scrollbar floats over the rows, its margin inside the
+        // border, as before.
+        let track = panel.vertical_scrollbar_track_rect();
+        assert_eq!(track.is_some(), body_height > HEIGHT);
+
+        if let Some(track) = track {
+            assert_eq!(track.right, panel.inner_rect.right - style.scrollbar_margin);
+            let thumb = panel
+                .vertical_scrollbar_painted_thumb_rect()
+                .expect("an overflowing body has a thumb");
+            let center = thumb.center();
+            assert_color(
+                &pixels,
+                (center.x as usize, center.y as usize),
+                style.scrollbar_thumb,
+            );
+        }
     }
 }
 
@@ -336,20 +410,17 @@ impl Widget<()> for Spill {
 
 #[test]
 fn header_and_body_paint_stays_inside_the_table() {
-    // Logical points. The spill exceeds both clip bleeds, so any clip reaching
-    // past the table would let paint reach the sampled pixels beside it.
+    // Logical points. The spill exceeds the header's vertical clip bleed, so
+    // any clip reaching past the table would let paint reach the sampled
+    // pixels beside it.
     const SPILL: f32 = 30.0;
     const INSET: f32 = 20.0;
     let appearance = Appearance::Dark;
     let fonts = FontContext::new(FontMgr::new());
     let (header_fill, body_fill) = (Color::CYAN, Color::MAGENTA);
 
-    // A scrollbar narrower than the gutter bleed lets the header and body
-    // clips reach the table's right edge, where they must stop.
-    let mut style = fixture_style(appearance);
-    style.scrollbar_width = 2.0;
     let mut panel = TableViewport::new(
-        style,
+        fixture_style(appearance),
         WIDTH * 2.0,
         Spill {
             height: HEADER_HEIGHT,

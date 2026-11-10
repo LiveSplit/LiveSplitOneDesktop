@@ -12,8 +12,9 @@ use crate::{
         layout::FixedSize,
         segments::{EditorRowTarget, SegmentCellChrome, SegmentCommand, SelectedSegmentHandle},
         segments_table::{
-            SEGMENT_TABLE_ICON_CELL_WIDTH, SegmentIconMenuHandles, SegmentsTableRowData,
-            TableRowInputs, icon::segments_table_icon_cell,
+            SEGMENT_TABLE_COMPARISON_CELL_WIDTH, SEGMENT_TABLE_ICON_CELL_WIDTH,
+            SegmentIconMenuHandles, SegmentsTableRowData, TableRowInputs,
+            icon::segments_table_icon_cell, segments_table_columns_rect,
         },
     },
 };
@@ -342,8 +343,10 @@ impl Widget<SplitsEditorAction> for SegmentsTableRowWidget {
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+        // The background spans `rect`; the cells end before the scrollbar.
         self.rect = rect;
-        self.content.layout(fonts, rect)
+        self.content
+            .layout(fonts, segments_table_columns_rect(rect))
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
@@ -462,7 +465,14 @@ fn segments_table_comparison_input_cell(
     SlotHandle<SplitsEditorAction>,
 ) {
     let slot = SlotHandle::new(TextInput::retained(handle, popups));
-    (FixedSize::new(Slot::new(slot.clone()), 120.0, 30.0), slot)
+    (
+        FixedSize::new(
+            Slot::new(slot.clone()),
+            SEGMENT_TABLE_COMPARISON_CELL_WIDTH,
+            30.0,
+        ),
+        slot,
+    )
 }
 
 #[cfg(test)]

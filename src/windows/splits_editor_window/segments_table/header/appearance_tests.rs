@@ -10,7 +10,7 @@ use crate::{
         action::SplitsEditorAction,
         layout::FixedSize,
         segments_table::{
-            SegmentsTableData,
+            SEGMENT_TABLE_TRAILING_INSET, SegmentsTableData,
             appearance_tests::{assert_color, draw, layout, rasterize},
             header::segments_table_header,
         },
@@ -31,7 +31,9 @@ use std::{cell::RefCell, rc::Rc};
 
 // Minimum width of five fixed headings plus one flexible name and two comparisons.
 // Using that width keeps the comparison hit-test coordinates unambiguous.
-const HEADER_WIDTH: f32 = 52.0 + 180.0 + 110.0 * 3.0 + 120.0 * 2.0;
+const COLUMNS_WIDTH: f32 = 52.0 + 180.0 + 110.0 * 3.0 + 120.0 * 2.0;
+// The header also spans the trailing inset under the vertical scrollbar.
+const HEADER_WIDTH: f32 = COLUMNS_WIDTH + SEGMENT_TABLE_TRAILING_INSET;
 const HEADER_HEIGHT: f32 = 32.0;
 const COMPARISONS: [&str; 2] = ["  authored.比較 <tag>  ", "second.comparison"];
 
@@ -103,7 +105,7 @@ fn reference(
     }
 
     let bounds = Rect::from_wh(HEADER_WIDTH, HEADER_HEIGHT);
-    layout(&mut row, fonts, bounds);
+    layout(&mut row, fonts, Rect::from_wh(COLUMNS_WIDTH, HEADER_HEIGHT));
     rasterize(|canvas| {
         let mut background = Paint::default();
         background.set_anti_alias(true);
@@ -214,5 +216,46 @@ fn header_captures_text_but_paints_live_owner_without_resetting_drag_or_menu_tar
     assert_eq!(
         independent_pixels,
         reference(&fonts, Appearance::Light, Appearance::Dark, language.get())
+    );
+}
+
+#[test]
+fn comparison_headings_are_hit_where_they_are_laid_out_in_a_wide_table() {
+    // A table wider than its columns grows the name column, which moves the
+    // comparisons right; they used to be hit as if the name column kept its
+    // minimum width, so drags and menus picked the wrong comparison.
+    const EXTRA: f32 = 100.0;
+    let fonts = FontContext::new(FontMgr::new());
+    let language = LiveLanguage::new(Lang::English);
+    let appearance = LiveAppearance::new(Appearance::Dark);
+    let data = SegmentsTableData {
+        comparison_names: COMPARISONS.map(str::to_owned).to_vec(),
+        rows: Vec::new(),
+    };
+    let mut header = segments_table_header(
+        &data,
+        PopupMenuHandle::new(Vec::new()),
+        PopupSourceId::new(),
+        Rc::new(RefCell::new(None)),
+        language.reader(),
+        appearance.reader(),
+        &PopupCommandQueue::new().producer(),
+    );
+    layout(
+        &mut header,
+        &fonts,
+        Rect::from_wh(HEADER_WIDTH + EXTRA, HEADER_HEIGHT),
+    );
+
+    let first = 52.0 + 180.0 + 110.0 * 3.0 + EXTRA;
+    let hit = |x: f32| header.comparison_index_at_position(Point::new(x, HEADER_HEIGHT / 2.0));
+    assert_eq!(hit(first - 1.0), None, "best segment heading");
+    assert_eq!(hit(first + 1.0), Some(0));
+    assert_eq!(hit(first + 121.0), Some(1));
+    assert_eq!(hit(first + 239.0), Some(1));
+    assert_eq!(
+        hit(first + 241.0),
+        None,
+        "trailing inset under the scrollbar"
     );
 }
