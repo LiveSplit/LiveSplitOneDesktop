@@ -28,7 +28,7 @@ pub use controller::{
     TextInputController,
 };
 pub use field::{
-    SelectionAppearance, TextInput, TextInputCaret, TextInputColors, TextInputField,
+    NumberSpacing, SelectionAppearance, TextInput, TextInputCaret, TextInputColors, TextInputField,
     TextInputProps, TextInputSingleLineAlign, TextInputSpinButtons, TextInputSpinDirection,
     TextInputStyle, TextInputSuggestion,
 };

@@ -35,6 +35,8 @@ pub use segmented_control::{SegmentedControlColors, SegmentedControlStyle};
 pub use selectable_list::{SelectableListColors, SelectableListStyle};
 pub use table::TableStyle;
 pub use text_block::{TextBlockAlign, TextBlockStyle};
-pub use text_input::{TextInputCaret, TextInputColors, TextInputSingleLineAlign, TextInputStyle};
+pub use text_input::{
+    NumberSpacing, TextInputCaret, TextInputColors, TextInputSingleLineAlign, TextInputStyle,
+};
 pub use toggle::{ToggleColors, ToggleStyle};
 pub use tooltip::{TooltipDelay, TooltipStyle};

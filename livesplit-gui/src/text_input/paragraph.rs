@@ -10,7 +10,7 @@ use crate::{
         Color,
         text::{FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle},
     },
-    text_input::{TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP},
+    text_input::{NumberSpacing, TextInput, TextInputStyle, geometry::LABEL_TO_TEXT_GAP},
 };
 
 /// Measure label and displayed-text/placeholder height, including vertical padding.
@@ -121,5 +121,51 @@ pub(crate) fn make_text_style(font_size: f32, color: Color, style: &TextInputSty
     text_style.set_font_size(font_size);
     text_style.set_color(color);
     text_style.set_font_families(style.font_families);
+
+    if style.number_spacing == NumberSpacing::Tabular {
+        text_style.add_font_feature(TABULAR_NUMBERS_FEATURE, FONT_FEATURE_ON);
+    }
+
     text_style
+}
+
+/// The OpenType feature that gives every digit the same advance.
+const TABULAR_NUMBERS_FEATURE: &str = "tnum";
+/// The value that turns an OpenType feature on.
+const FONT_FEATURE_ON: i32 = 1;
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        FontContext,
+        graphics::{Color, text::FontMgr},
+        text_input::{NumberSpacing, TextInputStyle, paragraph::build_paragraph},
+        theme::{Appearance, FONT_SIZE_TEXT_BOX},
+    };
+
+    #[test]
+    fn tabular_fields_give_every_digit_the_same_width() {
+        // The UI font's digits are proportional by default: a 1 is much
+        // narrower than a 0, so right-aligned times did not line up and
+        // shifted while they were edited.
+        const UNBOUNDED_WIDTH: f32 = 1_000.0;
+        let fonts = FontContext::new(FontMgr::new());
+        let mut style = Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX);
+        let width = |text: &str, style: &TextInputStyle| {
+            build_paragraph(
+                &fonts,
+                text,
+                FONT_SIZE_TEXT_BOX,
+                Color::WHITE,
+                UNBOUNDED_WIDTH,
+                false,
+                style,
+            )
+            .longest_line()
+        };
+
+        assert!(width("1111", &style) < width("0000", &style));
+        style.number_spacing = NumberSpacing::Tabular;
+        assert_eq!(width("1111", &style), width("0000", &style));
+    }
 }

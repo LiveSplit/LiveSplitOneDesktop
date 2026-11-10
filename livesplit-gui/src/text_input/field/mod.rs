@@ -10,7 +10,7 @@
 //! the editing engine, whose state and operations live in `editing`.
 
 pub use crate::style_model::{
-    TextInputCaret, TextInputColors, TextInputSingleLineAlign, TextInputStyle,
+    NumberSpacing, TextInputCaret, TextInputColors, TextInputSingleLineAlign, TextInputStyle,
 };
 use crate::{
     graphics::Rect,

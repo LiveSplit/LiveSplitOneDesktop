@@ -121,6 +121,7 @@ impl NativeBody {
             advance: layout.text_advance(),
             caret_width: style.caret_width,
             fonts: style.font_families,
+            number_spacing: style.number_spacing,
             alignment: style.single_line_text_align,
             multiline: input.is_multiline(),
             secret: input.is_secret() && !input.is_secret_visible(),

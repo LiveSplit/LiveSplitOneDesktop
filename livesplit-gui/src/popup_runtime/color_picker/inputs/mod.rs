@@ -243,6 +243,7 @@ pub(crate) fn color_picker_text_input_style(
         reserve_trailing_text_space: false,
         trailing_text_gap: 3.0,
         font_families: FONT_FAMILIES,
+        number_spacing: base_style.number_spacing,
         invalid,
         caret: base_style.caret,
         colors: TextInputColors {

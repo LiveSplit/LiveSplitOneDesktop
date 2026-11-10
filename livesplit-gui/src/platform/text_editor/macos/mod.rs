@@ -10,11 +10,16 @@ mod field;
 mod font;
 mod secure;
 
-use self::{clip::Clip, editor::Editor, font::Face};
+use self::{
+    clip::Clip,
+    editor::Editor,
+    font::{Face, with_tabular_numbers},
+};
 use crate::{
     GuiResult, WakeHandle,
     platform::macos::view::frame_in,
     text_input::{
+        NumberSpacing,
         editing::Token,
         native::{Activity, Candidate, Edit, Geometry, Value},
     },
@@ -40,7 +45,7 @@ pub(crate) struct Host {
     // Decode the bundled Skia face once for this native window, without global
     // registration. Each point size is reused across visible textbox bodies.
     face: Option<Face>,
-    fonts: HashMap<(u32, &'static [&'static str]), Retained<NSFont>>,
+    fonts: HashMap<(u32, &'static [&'static str], NumberSpacing), Retained<NSFont>>,
 }
 
 impl Host {
@@ -97,7 +102,11 @@ impl Host {
     }
 
     fn font(&mut self, geometry: Geometry) -> GuiResult<Retained<NSFont>> {
-        let key = (geometry.font_size.to_bits(), geometry.fonts);
+        let key = (
+            geometry.font_size.to_bits(),
+            geometry.fonts,
+            geometry.number_spacing,
+        );
         if let Some(font) = self.fonts.get(&key) {
             return Ok(font.clone());
         }
@@ -121,6 +130,10 @@ impl Host {
             }
         }
         let font = font.unwrap_or_else(|| NSFont::systemFontOfSize(size));
+        let font = match geometry.number_spacing {
+            NumberSpacing::Proportional => font,
+            NumberSpacing::Tabular => with_tabular_numbers(&font),
+        };
         self.fonts.insert(key, font.clone());
         Ok(font)
     }
@@ -376,10 +389,11 @@ impl Mounted {
         if self.geometry == Some(geometry) {
             return;
         }
-        if self
-            .geometry
-            .is_none_or(|old| old.font_size != geometry.font_size || old.fonts != geometry.fonts)
-        {
+        if self.geometry.is_none_or(|old| {
+            old.font_size != geometry.font_size
+                || old.fonts != geometry.fonts
+                || old.number_spacing != geometry.number_spacing
+        }) {
             self.editor.set_font(font);
         }
         if self

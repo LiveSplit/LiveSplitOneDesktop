@@ -47,6 +47,18 @@ pub enum TextInputCaret {
     Text,
 }
 
+/// How wide a field's digits are.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub enum NumberSpacing {
+    /// Each digit as wide as its shape, as in running text. The UI font's
+    /// default: a 1 is much narrower than a 0.
+    #[default]
+    Proportional,
+    /// Every digit equally wide (OpenType `tnum`), so numbers and times line
+    /// up in columns and right-aligned values do not shift while they change.
+    Tabular,
+}
+
 #[derive(Clone)]
 pub struct TextInputStyle {
     pub label_font_size: f32,
@@ -64,6 +76,7 @@ pub struct TextInputStyle {
     pub reserve_trailing_text_space: bool,
     pub trailing_text_gap: f32,
     pub font_families: &'static [&'static str],
+    pub number_spacing: NumberSpacing,
     pub invalid: bool,
     /// The caret color outside the error state; an invalid value always
     /// draws its caret in the error color with the text.

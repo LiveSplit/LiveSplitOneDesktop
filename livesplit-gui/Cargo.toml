@@ -79,8 +79,8 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # AppKit's text matches the Skia text around it. objc2-core-foundation is
 # already in the tree through winit; objc2-core-text is the same family's
 # CoreText binding. AppKit's toll-free bridge retains the CTFont as an NSFont.
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData"] }
-objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont", "CTFontDescriptor", "CTFontManager", "objc2"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData", "CFNumber"] }
+objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont", "CTFontDescriptor", "CTFontManager", "SFNTLayoutTypes", "objc2"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

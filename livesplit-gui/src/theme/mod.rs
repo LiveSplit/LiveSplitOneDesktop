@@ -28,7 +28,7 @@ use crate::{
     platform,
     style_model::{
         ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
-        DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, PanelStyle,
+        DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, NumberSpacing, PanelStyle,
         SegmentedControlColors, SegmentedControlStyle, SelectableListColors, SelectableListStyle,
         TableStyle, TextBlockAlign, TextBlockStyle, TextInputCaret, TextInputColors,
         TextInputSingleLineAlign, TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay,
@@ -835,6 +835,7 @@ impl Appearance {
             reserve_trailing_text_space: true,
             trailing_text_gap: 6.0,
             font_families: FONT_FAMILIES,
+            number_spacing: NumberSpacing::Proportional,
             invalid: false,
             caret: TextInputCaret::Platform,
             colors: TextInputColors {

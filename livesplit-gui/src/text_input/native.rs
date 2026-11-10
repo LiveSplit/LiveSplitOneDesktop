@@ -6,7 +6,10 @@
 
 use crate::{
     graphics::{Color, Rect},
-    text_input::{EditCommand, Movement, TextInputCaret, TextInputSingleLineAlign, editing::Token},
+    text_input::{
+        EditCommand, Movement, NumberSpacing, TextInputCaret, TextInputSingleLineAlign,
+        editing::Token,
+    },
 };
 use std::{
     cell::{Cell, RefCell},
@@ -59,6 +62,9 @@ pub(crate) struct Geometry {
     pub(crate) advance: f32,
     pub(crate) caret_width: f32,
     pub(crate) fonts: &'static [&'static str],
+    /// The digits' widths, which the native font must match so a focused
+    /// field's numbers do not change width when the platform takes over.
+    pub(crate) number_spacing: NumberSpacing,
     pub(crate) alignment: TextInputSingleLineAlign,
     /// Wrapping text that fills `text` from its top, rather than one line
     /// aligned to `baseline`. Multi-line fields grow with their content, so
