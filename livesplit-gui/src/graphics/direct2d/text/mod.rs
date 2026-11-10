@@ -348,13 +348,13 @@ impl FontCollection {
     /// default family.
     fn resolve(&self, style: &TextStyle) -> ResolvedFont {
         if let Some(typeface) = &style.typeface {
-            return resolved_typeface(typeface);
+            return resolved_typeface(typeface, style.font_style);
         }
 
         let (weight, stretch, slant) = native_style(style.font_style);
         for family in &style.families {
             if let Some((_, typeface)) = self.0.bundled.iter().find(|(name, _)| name == family) {
-                return resolved_typeface(typeface);
+                return resolved_typeface(typeface, style.font_style);
             }
 
             let family = generic_family(family);
@@ -408,15 +408,44 @@ impl FontCollection {
     }
 }
 
-fn resolved_typeface(typeface: &Typeface) -> ResolvedFont {
+/// `typeface` as `requested` asks for it.
+///
+/// The face's own style is requested, so DirectWrite selects exactly it,
+/// except where SkParagraph would fake the requested style on it: emboldening
+/// a face at least 200 weight units lighter than a semibold or heavier
+/// request, and slanting an upright face for an italic or oblique one. Text
+/// asks for bold of the regular bundled faces (the layout's times, Markdown's
+/// strong text), so the requested weight or slant is passed on there and
+/// DirectWrite's matching applies its bold or oblique simulation to the face.
+/// In a system collection the request may instead select the family's real
+/// bold or italic face, which is the better rendering of the same request.
+fn resolved_typeface(typeface: &Typeface, requested: FontStyle) -> ResolvedFont {
+    /// SkParagraph's thresholds for faking bold (`OneLineShaper`).
+    const FAKE_BOLD_MIN_WEIGHT: i32 = 600;
+    const FAKE_BOLD_MIN_DIFFERENCE: i32 = 200;
+
     let data = &typeface.0;
+    let (wanted_weight, _, wanted_style) = native_style(requested);
+    let weight = if wanted_weight.0 >= FAKE_BOLD_MIN_WEIGHT
+        && wanted_weight.0 - data.weight.0 >= FAKE_BOLD_MIN_DIFFERENCE
+    {
+        wanted_weight
+    } else {
+        data.weight
+    };
+    let style = if data.style == DWRITE_FONT_STYLE_NORMAL {
+        wanted_style
+    } else {
+        data.style
+    };
+
     let metrics = typeface.metrics(1.0);
     ResolvedFont {
         collection: Some(data.collection.clone()),
         family: HSTRING::from(data.family.as_str()),
-        weight: data.weight,
+        weight,
         stretch: data.stretch,
-        style: data.style,
+        style,
         ascent: -metrics.ascent,
         descent: metrics.descent,
     }

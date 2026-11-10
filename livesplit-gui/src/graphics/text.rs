@@ -352,8 +352,8 @@ mod tests {
     use crate::graphics::{
         Canvas, surfaces,
         text::{
-            FontContext, FontMgr, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle,
-            RectWidthStyle, TextStyle,
+            FontContext, FontMgr, FontStyle, Paragraph, ParagraphBuilder, ParagraphStyle,
+            RectHeightStyle, RectWidthStyle, Slant, TextStyle, Typeface, Weight, Width,
         },
     };
 
@@ -540,6 +540,53 @@ mod tests {
         };
 
         assert_eq!(render(10.0), render(10.2));
+    }
+
+    #[test]
+    fn bold_requests_embolden_the_regular_bundled_faces() {
+        // Only regular faces are bundled, yet layout times and Markdown's
+        // strong text ask for bold of them, by family or by typeface. Bold
+        // must then be synthesized, painting clearly more ink than regular.
+        let fonts = FontContext::new(FontMgr::new());
+        let typeface = fonts
+            .manager()
+            .new_from_bytes(livesplit_core::rendering::TEXT_FONT, None)
+            .unwrap();
+        let ink = |weight: Weight, typeface: Option<&Typeface>| {
+            let mut text_style = TextStyle::new();
+            text_style
+                .set_font_families(&["Fira Sans"])
+                .set_font_size(20.0)
+                .set_font_style(FontStyle::new(weight, Width::NORMAL, Slant::Upright))
+                .set_typeface(typeface.cloned());
+            let mut paragraph_style = ParagraphStyle::new();
+            paragraph_style.set_text_style(&text_style);
+            let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+            builder.add_text("Rules 1:23.45");
+            let mut paragraph = builder.build();
+            paragraph.layout(1000.0);
+
+            let mut surface = surfaces::raster_n32_premul((200, 40)).unwrap();
+            paragraph.paint(surface.canvas(), (5.0, 5.0));
+            let pixels = surface.peek_pixels().unwrap();
+            let bytes = pixels.bytes().unwrap();
+            bytes
+                .iter()
+                .skip(3)
+                .step_by(4)
+                .map(|&alpha| u32::from(alpha))
+                .sum::<u32>()
+        };
+
+        for typeface in [None, Some(&typeface)] {
+            let regular = ink(Weight::NORMAL, typeface);
+            let bold = ink(Weight::BOLD, typeface);
+            assert!(
+                bold > regular + regular / 10,
+                "bold ink {bold} is not clearly above regular {regular}                  (typeface given: {})",
+                typeface.is_some(),
+            );
+        }
     }
 
     /// Rows (first and last, inclusive) with any painted pixel after `draw`
