@@ -130,6 +130,13 @@ impl View {
         self.downloads.retry();
     }
 
+    /// Fail an image of the rules as a download or decode would.
+    #[cfg(test)]
+    pub fn reject_image(&mut self, url: &str) {
+        self.downloads.sync(std::iter::once(url), |_| None);
+        self.downloads.reject(url);
+    }
+
     pub fn open_link(&mut self, url: String) -> bool {
         let Some(executor) = &self.executor else {
             return false;

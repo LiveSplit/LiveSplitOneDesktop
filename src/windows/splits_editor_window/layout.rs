@@ -34,8 +34,8 @@ use livesplit_gui::{
     theme::Appearance,
     widgets::{
         ActionButton, Align, Button, ButtonEnabledHandle, Card, Column, Event, FlexProperties,
-        Flexible, Insets, Measure, Padding, PopupMenuHandle, Row, ScrollViewport, SegmentedControl,
-        SegmentedControlHandle, Slot, SlotHandle, Update, VerticalAlign, Widget,
+        Flexible, HorizontalAlign, Insets, Measure, Padding, PopupMenuHandle, Row, ScrollViewport,
+        SegmentedControl, SegmentedControlHandle, Slot, SlotHandle, Update, VerticalAlign, Widget,
     },
     winit::{cursor::CursorIcon, keyboard::ModifiersState},
 };
@@ -65,13 +65,11 @@ pub const SPLITS_EDITOR_MIN_HEIGHT: f32 = 660.0;
 
 // These independent retained handles are supplied only at shell construction;
 // grouping their owners into a broad context would obscure their lifetimes.
-#[allow(clippy::too_many_arguments)]
 pub fn splits_editor_root(
     action_panel: SlotHandle<SplitsEditorAction>,
     editor_panel: SlotHandle<SplitsEditorAction>,
     metadata_panel: SlotHandle<SplitsEditorAction>,
     timing_tabs: SegmentedControlHandle,
-    network_status: SlotHandle<SplitsEditorAction>,
     confirm_enabled: ButtonEnabledHandle,
     language: &LanguageHandle,
     appearance: Appearance,
@@ -99,12 +97,7 @@ pub fn splits_editor_root(
             .shrink(1.0)
             .min_height(0.0),
         )
-        .push(splits_editor_footer(
-            confirm_enabled,
-            network_status,
-            language,
-            appearance,
-        ))
+        .push(splits_editor_footer(confirm_enabled, language, appearance))
 }
 
 fn splits_editor_main_area(
@@ -185,37 +178,24 @@ pub fn build_active_side_panel(
 
 fn splits_editor_footer(
     confirm_enabled: ButtonEnabledHandle,
-    network_status: SlotHandle<SplitsEditorAction>,
     language: &LanguageHandle,
     appearance: Appearance,
 ) -> Card<SplitsEditorAction> {
+    // Speedrun.com's status shows where it matters instead: on the game name
+    // field whose suggestions it loads, and on the Rules tab for its images.
     Card::with_style(
-        Row::new()
-            .spacing(SPLITS_EDITOR_COLUMN_GAP)
-            .vertical_align(VerticalAlign::Center)
-            .push(
-                Flexible::new(Slot::new(network_status))
-                    .grow(1.0)
-                    .shrink(1.0)
-                    .min_width(0.0),
+        Align::new(confirmation_row(
+            Button::with_style(
+                SplitsEditorCommand::ConfirmClose.with_language(language),
+                appearance.dialog_button_style(),
             )
-            .push(
-                // Status rows grow to their available width during measurement.
-                // Reserve the actions' intrinsic width before shrinking that
-                // status area, or even a short message can compress button text.
-                Flexible::new(confirmation_row(
-                    Button::with_style(
-                        SplitsEditorCommand::ConfirmClose.with_language(language),
-                        appearance.dialog_button_style(),
-                    )
-                    .with_enabled_handle(confirm_enabled),
-                    Button::with_style(
-                        SplitsEditorCommand::CancelClose.with_language(language),
-                        appearance.dialog_button_style(),
-                    ),
-                ))
-                .shrink(0.0),
+            .with_enabled_handle(confirm_enabled),
+            Button::with_style(
+                SplitsEditorCommand::CancelClose.with_language(language),
+                appearance.dialog_button_style(),
             ),
+        ))
+        .horizontal(HorizontalAlign::End),
         // The shared factory provides the footer's padding and flat chrome.
         // Keep this ordinary Card/Column routing; dialog arrow policy is separate.
         appearance.dialog_footer_style(),
@@ -501,7 +481,6 @@ pub struct EditorShell {
     pub action_panel: SlotHandle<SplitsEditorAction>,
     pub editor_panel: SlotHandle<SplitsEditorAction>,
     pub metadata_panel: SlotHandle<SplitsEditorAction>,
-    pub network_status: SlotHandle<SplitsEditorAction>,
     pub timing_tabs: SegmentedControlHandle,
 }
 

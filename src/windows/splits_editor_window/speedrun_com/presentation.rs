@@ -1,6 +1,7 @@
-//! Rules-tab visibility, localized footer status and explicit retry/link actions.
+//! Rules-tab visibility, localized status and explicit retry/link actions.
 //! Metadata jobs and document/image state stay in their respective services;
-//! this boundary only projects them into the editor's retained slots.
+//! this boundary only projects them into the editor's retained slots and the
+//! game name field's status, whose suggestions the metadata jobs load.
 
 use crate::{
     localization::{Label, resolve},
@@ -10,6 +11,7 @@ use crate::{
         SplitsEditorWindow,
         action::{SplitsEditorAction, SplitsEditorCommand, SplitsEditorTab},
         layout::build_scrollable_splits_editor_tab,
+        metadata::MetadataFieldStatus,
         speedrun_com::Command,
     },
 };
@@ -17,14 +19,16 @@ use livesplit_gui::{
     accesskit::Live,
     markdown::Document,
     widgets::{
-        Card, Column, Flexible, Insets, Link, Markdown, MarkdownLabels, Padding, Row, SlotHandle,
-        TextBlock, Update, VerticalAlign,
+        Card, Column, Flexible, Insets, Link, Markdown, MarkdownLabels, Padding, Row, Slot,
+        SlotHandle, TextBlock, Update, VerticalAlign,
     },
 };
 use std::sync::Arc;
 
 // Logical pixels separating site fields from the custom-variable controls.
 const VARIABLE_SECTION_GAP: f32 = 12.0;
+// Logical pixels separating the rule images' status from the rules.
+const RULES_STATUS_GAP: f32 = 12.0;
 
 enum RulesContent {
     Document(Arc<Document>),
@@ -36,6 +40,9 @@ enum RulesContent {
 pub struct Presentation {
     pub variables: SlotHandle<SplitsEditorAction>,
     rules: Option<RulesContent>,
+    /// Above the mounted rules: whether their images are loading or failed.
+    /// Retained so images finishing update it without remounting the rules.
+    rules_status: SlotHandle<SplitsEditorAction>,
 }
 
 impl Default for Presentation {
@@ -43,6 +50,7 @@ impl Default for Presentation {
         Self {
             variables: SlotHandle::new(Column::new()),
             rules: None,
+            rules_status: SlotHandle::new(Column::new()),
         }
     }
 }
@@ -132,21 +140,38 @@ impl SplitsEditorWindow {
             self.shell.active_tab == SplitsEditorTab::Rules,
         );
 
-        let (label, retry) = match self.speedrun_com.status() {
-            Status::LoadingCatalogue => (Some(Label::LoadingSpeedrunCatalogue), false),
-            Status::LoadingGame => (Some(Label::LoadingSpeedrunGame), false),
-            Status::CatalogueFailed | Status::GameFailed => {
-                (Some(Label::SpeedrunComLoadError), true)
+        // The metadata loads the game name's suggestions, so the field shows
+        // its progress where the suggestion button would be, with the text as
+        // hover help, and retries from there when it failed.
+        let status = self.speedrun_com.status();
+        let game_status = match status {
+            Status::LoadingCatalogue => Some(MetadataFieldStatus::Busy {
+                description: self.resolve(Label::LoadingSpeedrunCatalogue).into(),
+            }),
+            Status::LoadingGame => Some(MetadataFieldStatus::Busy {
+                description: self.resolve(Label::LoadingSpeedrunGame).into(),
+            }),
+            Status::CatalogueFailed | Status::GameFailed => Some(MetadataFieldStatus::Failed {
+                description: self.resolve(Label::SpeedrunComLoadError).into(),
+                retry: self.resolve(Label::RetrySpeedrunCom).into(),
+            }),
+            Status::Disabled | Status::Ready | Status::UnknownGame | Status::ChooseGame => None,
+        };
+        self.metadata.game_name.with_field_mut(|field| {
+            if field.data.status != game_status {
+                field.data.status = game_status;
             }
+        });
+
+        // Rule images report above the rules they belong to.
+        let (label, retry) = match status {
             Status::Ready if self.speedrun_rules.failed_images() => {
                 (Some(Label::RuleImagesError), true)
             }
             Status::Ready if self.speedrun_rules.loading_images() => {
                 (Some(Label::LoadingRuleImages), false)
             }
-            Status::Disabled | Status::Ready | Status::UnknownGame | Status::ChooseGame => {
-                (None, false)
-            }
+            _ => (None, false),
         };
 
         let mut content = Column::new();
@@ -173,10 +198,24 @@ impl SplitsEditorWindow {
                 ));
             }
 
-            content = content.push(row);
+            content = content.push(Padding::new(
+                Insets {
+                    bottom: RULES_STATUS_GAP,
+                    ..Insets::default()
+                },
+                row,
+            ));
         }
 
-        self.shell.network_status.set_child(content);
+        self.speedrun_presentation.rules_status.set_child(content);
+    }
+
+    /// Retry failed speedrun.com work: the metadata and the rules' images.
+    pub fn retry_speedrun_com(&mut self) {
+        self.speedrun_com.retry(self.editor.run().game_name());
+        self.speedrun_rules.retry_images();
+        self.refresh_speedrun_com();
+        self.refresh_speedrun_content();
     }
 
     pub fn rules_content(&mut self) -> Card<SplitsEditorAction> {
@@ -187,6 +226,7 @@ impl SplitsEditorWindow {
             self.speedrun_presentation.rules =
                 Some(RulesContent::Document(self.speedrun_rules.document.clone()));
             let language = self.language.clone();
+            content = content.push(Slot::new(self.speedrun_presentation.rules_status.clone()));
             content = content.push(Markdown::new(
                 self.speedrun_rules.document.clone(),
                 self.speedrun_rules.image_handle.clone(),
@@ -242,10 +282,7 @@ impl SplitsEditorWindow {
     ) -> Update<SplitsEditorWindowCommand> {
         match command {
             Command::Retry => {
-                self.speedrun_com.retry(self.editor.run().game_name());
-                self.speedrun_rules.retry_images();
-                self.refresh_speedrun_com();
-                self.refresh_speedrun_content();
+                self.retry_speedrun_com();
                 Update::redraw()
             }
             Command::OpenLink { url, .. } => {

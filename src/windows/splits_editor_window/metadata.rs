@@ -27,7 +27,9 @@ use livesplit_gui::{
     PopupValue,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Image as RasterImage, Point, Rect},
-    text_input::{TextInput as TextInputModel, TextInputStyle, TextInputSuggestion},
+    text_input::{
+        TextInput as TextInputModel, TextInputStatus, TextInputStyle, TextInputSuggestion,
+    },
     theme::Appearance,
     widgets::{
         Align, Card, Column, Event, FlexProperties, Flexible, HorizontalAlign, Image, ImageStyle,
@@ -47,6 +49,19 @@ pub struct MetadataFieldChrome {
     pub stored_value: Rc<RefCell<String>>,
     pub suggestions: Rc<RefCell<Vec<String>>>,
     pub suggestion_order: SuggestionOrder,
+    /// Background work shown in the suggestion button's place, in the
+    /// editor's language.
+    pub status: Option<MetadataFieldStatus>,
+    /// Set when the user activates a failed status's retry button. The
+    /// window takes it after the event and restarts the work.
+    pub retry_requested: bool,
+}
+
+/// Localized text for a metadata field's status (see [`TextInputStatus`]).
+#[derive(Clone, PartialEq, Eq)]
+pub enum MetadataFieldStatus {
+    Busy { description: String },
+    Failed { description: String, retry: String },
 }
 
 impl TextInputChrome for MetadataFieldChrome {
@@ -76,6 +91,20 @@ impl TextInputChrome for MetadataFieldChrome {
         self.invalid = false;
         input.set_text_and_reset_history(self.stored_value.borrow().clone());
         true
+    }
+
+    fn status(&self, _input: &TextInputModel) -> Option<TextInputStatus<'_>> {
+        self.status.as_ref().map(|status| match status {
+            MetadataFieldStatus::Busy { description } => TextInputStatus::Busy { description },
+            MetadataFieldStatus::Failed { description, retry } => {
+                TextInputStatus::Failed { description, retry }
+            }
+        })
+    }
+
+    fn retry_status(&mut self, _input: &mut TextInputModel) -> bool {
+        self.retry_requested = true;
+        false
     }
 
     fn suggestions(&self, _input: &TextInputModel) -> Option<Vec<TextInputSuggestion>> {
@@ -403,6 +432,8 @@ pub fn metadata_text_input_handle_with_style(
             stored_value: Rc::new(RefCell::new(text.clone())),
             suggestions: Rc::new(RefCell::new(Vec::new())),
             suggestion_order: SuggestionOrder::Similarity,
+            status: None,
+            retry_requested: false,
         },
         text,
         false,

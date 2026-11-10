@@ -1,4 +1,4 @@
-//! Windowless loading/error footer, stable rules tabs and localized rule content.
+//! Windowless loading/error status, stable rules tabs and localized rule content.
 
 use super::*;
 use crate::{
@@ -11,13 +11,15 @@ use crate::{
 };
 use livesplit_core::run::RunMetadata;
 use livesplit_gui::{
-    accesskit::{Live, Rect as AccessibilityRect, Role},
+    accesskit::{
+        Action, ActionRequest, Live, Node, NodeId, Rect as AccessibilityRect, Role, TreeId,
+    },
     widgets::{ButtonData, PopupMenuEntry, Slot, SuggestionOrder},
 };
 use std::collections::BTreeMap;
 
 // Logical client dimensions cover the supported minimum, ordinary editor width
-// and a roomy window. Status wrapping must never change the action geometry.
+// and a roomy window. Speedrun.com's status must never change the action geometry.
 const FOOTER_WIDTHS: [f32; 3] = [SPLITS_EDITOR_MIN_WIDTH, 800.0, 1200.0];
 const FOOTER_TEST_HEIGHT: f32 = 700.0;
 
@@ -183,7 +185,7 @@ fn loading_and_retry_status_preserve_localized_footer_button_geometry() {
             let baseline = FOOTER_WIDTHS.map(|width| footer_bounds(&mut editor, &fonts, width));
 
             // Reuse the mounted footer across absent, loading and error/retry
-            // states so cached geometry also responds to status replacement.
+            // states: none of them may move the actions.
             editor.configure_speedrun_com(true);
 
             for failed in [false, true] {
@@ -196,9 +198,6 @@ fn loading_and_retry_status_preserve_localized_footer_button_geometry() {
                     let actual = footer_bounds(&mut editor, &fonts, width);
 
                     for (actual, expected) in actual.into_iter().zip(expected) {
-                        // A narrow status may wrap and make the footer taller.
-                        // The actions keep their size and right alignment while
-                        // their vertical centering follows that taller row.
                         assert_eq!(
                             (actual.x0, actual.x1, actual.height()),
                             (expected.x0, expected.x1, expected.height()),
@@ -295,8 +294,25 @@ fn game_icon_menu_keeps_manual_actions_with_or_without_speedrun_com() {
     }
 }
 
+/// Whether `inner` lies within `outer`, as laid-out accessibility bounds.
+fn contains(outer: AccessibilityRect, inner: AccessibilityRect) -> bool {
+    inner.x0 >= outer.x0 && inner.x1 <= outer.x1 && inner.y0 >= outer.y0 && inner.y1 <= outer.y1
+}
+
+/// The game name field's laid-out bounds.
+#[track_caller]
+fn game_name_bounds(nodes: &[(NodeId, Node)], lang: Lang) -> AccessibilityRect {
+    nodes
+        .iter()
+        .find(|(_, node)| {
+            node.role() == Role::TextInput && node.label() == Some(resolve(Label::Game, lang))
+        })
+        .and_then(|(_, node)| node.bounds())
+        .expect("the game name field exposes its bounds")
+}
+
 #[test]
-fn loading_status_stays_in_the_footer_and_rules_stay_beside_variables() {
+fn loading_status_spins_on_the_game_name_and_rules_stay_beside_variables() {
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
@@ -320,25 +336,21 @@ fn loading_status_stays_in_the_footer_and_rules_stay_beside_variables() {
             .accessibility_tree("fixture", &fonts, 800.0, 700.0)
             .unwrap()
             .into_parts();
-        let loading = tree
+        // Loading the games the field suggests spins on the field itself,
+        // announced politely, and nowhere else.
+        let label = resolve(Label::LoadingSpeedrunCatalogue, lang);
+        let mut loading = tree
             .nodes
             .iter()
-            .find(|(_, node)| node.label() == Some(resolve(Label::LoadingSpeedrunCatalogue, lang)))
-            .unwrap()
-            .1
-            .clone();
-        let confirm = tree
-            .nodes
-            .iter()
-            .find(|(_, node)| node.label() == Some(resolve(Label::Ok, lang)))
-            .unwrap()
-            .1
-            .bounds()
-            .unwrap();
-        let bounds = loading.bounds().unwrap();
-
-        assert_eq!(loading.live(), Some(Live::Polite));
-        assert!(bounds.y0 > 350.0 && bounds.x1 <= confirm.x0);
+            .filter(|(_, node)| node.label() == Some(label));
+        let (_, spinner) = loading.next().expect("loading is announced");
+        assert!(loading.next().is_none(), "loading shows only once");
+        assert_eq!(spinner.role(), Role::ProgressIndicator);
+        assert_eq!(spinner.live(), Some(Live::Polite));
+        assert!(contains(
+            game_name_bounds(&tree.nodes, lang),
+            spinner.bounds().unwrap()
+        ));
 
         editor
             .editor
@@ -362,29 +374,62 @@ fn loading_status_stays_in_the_footer_and_rules_stay_beside_variables() {
 }
 
 #[test]
-fn failed_downloads_offer_a_localized_retry_without_hiding_rules() {
+fn failed_downloads_retry_from_the_game_name_without_hiding_rules() {
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
         let language = LiveLanguage::new(lang);
         let mut editor = window_with_language(&language);
         editor.speedrun_com = failed_integration();
+        editor.sync_speedrun_presentation();
         let state = editor.editor_state();
         editor.rebuild_content(&state);
 
-        let (tree, _) = editor
+        let (tree, paths) = editor
             .accessibility_tree("fixture", &fonts, 800.0, 700.0)
             .unwrap()
             .into_parts();
 
+        // The game name field's warning sign is a localized retry button
+        // explaining the failure; no other control reports it.
+        let error = resolve(Label::SpeedrunComLoadError, lang);
+        let (retry_id, retry) = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == Role::Button
+                    && node.label() == Some(resolve(Label::RetrySpeedrunCom, lang))
+            })
+            .expect("a failure offers its retry");
+        assert_eq!(retry.description(), Some(error));
+        assert!(contains(
+            game_name_bounds(&tree.nodes, lang),
+            retry.bounds().unwrap()
+        ));
         assert!(
-            tree.nodes
+            !tree
+                .nodes
                 .iter()
-                .any(|(_, node)| node.label() == Some(resolve(Label::SpeedrunComLoadError, lang)))
+                .any(|(_, node)| node.label() == Some(error))
         );
 
-        assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Link
-            && node.label() == Some(resolve(Label::RetrySpeedrunCom, lang))));
+        // Activating it reaches the window, which takes the request.
+        let update = editor.handle_accessibility_action(
+            &paths[retry_id],
+            &ActionRequest {
+                action: Action::Click,
+                target_tree: TreeId::ROOT,
+                target_node: *retry_id,
+                data: None,
+            },
+        );
+        assert!(update.needs_redraw);
+        assert!(
+            !editor
+                .metadata
+                .game_name
+                .with_field_mut(|field| field.data.retry_requested)
+        );
 
         assert_eq!(
             editor.shell.timing_tabs.items()[3],
@@ -395,6 +440,57 @@ fn failed_downloads_offer_a_localized_retry_without_hiding_rules() {
             SplitsEditorCommand::SpeedrunCom(Command::Retry).with_language(&language.reader());
         assert_eq!(action.label(), resolve(Label::RetrySpeedrunCom, lang));
     }
+}
+
+#[test]
+fn rule_image_failures_report_above_the_rules_with_a_retry() {
+    const IMAGE: &str = "https://example.org/rule.png";
+    let fonts = FontContext::new(FontMgr::new());
+    // Without a background executor the rules' image stays queued until the
+    // test fails it, as a download or decode would.
+    let mut info = info();
+    info.categories[0].rules = Some(format!(
+        "Category rules
+
+![Rule]({IMAGE})"
+    ));
+    let mut editor = window().with_speedrun_com_service(cached_service(info));
+    editor.editor.set_game_name("Game");
+    editor.editor.set_category_name("Any%");
+    editor.configure_speedrun_com(true);
+    editor
+        .shell
+        .timing_tabs
+        .set_selected(SplitsEditorTab::Rules.index(true));
+    editor.apply_non_action_update(Update::none());
+    editor.speedrun_rules.reject_image(IMAGE);
+    editor.sync_speedrun_presentation();
+
+    let (tree, _) = editor
+        .accessibility_tree("fixture", &fonts, 800.0, 700.0)
+        .unwrap()
+        .into_parts();
+    let bounds = |label| {
+        tree.nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .and_then(|(_, node)| node.bounds())
+            .unwrap_or_else(|| panic!("{label:?} is laid out"))
+    };
+
+    // The failure sits above the rules it concerns, offering a retry, and
+    // nothing reports speedrun.com work on the game name field.
+    let error = bounds(resolve(Label::RuleImagesError, Lang::English));
+    let rules = bounds("Category rules");
+    assert!(error.y1 <= rules.y0);
+    assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Link
+        && node.label() == Some(resolve(Label::RetrySpeedrunCom, Lang::English))));
+    assert!(
+        !tree
+            .nodes
+            .iter()
+            .any(|(_, node)| node.role() == Role::ProgressIndicator)
+    );
 }
 
 #[test]

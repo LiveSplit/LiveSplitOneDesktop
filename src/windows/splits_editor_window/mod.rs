@@ -56,6 +56,7 @@ use livesplit_gui::{
 };
 use std::{
     cell::RefCell,
+    mem,
     path::PathBuf,
     rc::Rc,
     sync::Arc,
@@ -141,7 +142,6 @@ impl SplitsEditorWindow {
         let action_panel = SlotHandle::new(Column::new());
         let editor_panel = SlotHandle::new(Column::new());
         let metadata_panel = SlotHandle::new(Column::new());
-        let network_status = SlotHandle::new(Column::new());
         let game_icon_menu = PopupMenuHandle::new(build_game_icon_menu_entries(
             decode_cached_icon(&image_cache, &initial_state.icon).is_some(),
             language.get(),
@@ -244,7 +244,6 @@ impl SplitsEditorWindow {
             editor_panel.clone(),
             metadata_panel.clone(),
             timing_tabs.clone(),
-            network_status.clone(),
             catalog.confirm_enabled.clone(),
             &language,
             appearance.get(),
@@ -317,7 +316,6 @@ impl SplitsEditorWindow {
                 action_panel,
                 editor_panel,
                 metadata_panel,
-                network_status,
                 timing_tabs,
             },
         };
@@ -639,6 +637,17 @@ impl SplitsEditorWindow {
             self.refresh_speedrun_com();
         }
 
+        // The game name field's warning sign asks for the retry through its
+        // chrome, which only records it; the integration lives here.
+        let retry_requested = self
+            .metadata
+            .game_name
+            .with_field_mut(|field| mem::take(&mut field.data.retry_requested));
+
+        if retry_requested {
+            self.retry_speedrun_com();
+        }
+
         let game = self.metadata.game_name.text();
         let catalog_changed = self.auto_splitter_edit().sync_catalog_controls(game);
         let auto_splitter_selection_changed =
@@ -713,6 +722,7 @@ impl SplitsEditorWindow {
                 || metadata_changed
                 || segment_changed
                 || variable_changed
+                || retry_requested
                 || auto_splitter_selection_changed
                 || auto_splitter_settings_changed,
             message: if catalog_changed {
