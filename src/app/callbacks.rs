@@ -105,6 +105,11 @@ impl Application for LiveSplitOne {
     fn take_global_redraw_request(&mut self) -> bool {
         let mut needs_redraw = mem::take(&mut self.global_redraw_requested);
         needs_redraw |= self.pending_main_window_commands.take_timer_changed();
+        // Layout editor changes show in the timer window, which a stopped
+        // timer repaints only on request. The application can only request
+        // every window, which also repaints the editor that already redraws
+        // for the change; edits are user-paced, so that stays cheap.
+        needs_redraw |= self.shared_layout.take_preview_changed();
 
         for command in self.pending_main_window_commands.drain() {
             needs_redraw = true;

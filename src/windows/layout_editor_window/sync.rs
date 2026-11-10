@@ -114,6 +114,7 @@ impl LayoutEditorWindow {
         }
 
         self.with_open_editor(|editor| editor.select(selected_component));
+        self.shared_layout.mark_editor_selection_changed();
         self.active_settings_tab = SettingsTab::Component;
         // This successful selection change already returns true for the whole view.
         let _ = self

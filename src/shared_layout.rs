@@ -14,6 +14,12 @@ struct SharedLayoutState {
     session: LayoutSession,
     is_modified: bool,
     editor_modified: bool,
+    // Whether the timer window's rendering of the session is stale. A stopped
+    // timer repaints only on request, and the editor's changes arrive in
+    // another window (or one of its popups, like a color picker held open
+    // while dragging), so they are recorded here for the application to turn
+    // into a repaint instead of each input path having to remember it.
+    preview_changed: bool,
     window_size: LogicalSize<f64>,
     saved_window_size: LogicalSize<f64>,
 }
@@ -171,6 +177,7 @@ impl SharedLayout {
             session: LayoutSession::new(layout),
             is_modified: false,
             editor_modified: false,
+            preview_changed: false,
             window_size,
             saved_window_size: window_size,
         })))
@@ -182,6 +189,8 @@ impl SharedLayout {
         if !state.session.has_editor() {
             state.session.open();
             state.editor_modified = false;
+            // The preview now outlines the editor's selected component.
+            state.preview_changed = true;
         }
     }
 
@@ -193,12 +202,16 @@ impl SharedLayout {
         }
 
         state.editor_modified = false;
+        // The selection outline disappears with the editor.
+        state.preview_changed = true;
     }
 
     pub fn close_editor_and_discard(&self) {
         let mut state = self.0.borrow_mut();
         state.session.close_and_discard();
         state.editor_modified = false;
+        // The committed layout replaces every edit, and the outline goes.
+        state.preview_changed = true;
     }
 
     pub fn replace(&self, layout: Layout, window_size: LogicalSize<f64>) {
@@ -219,12 +232,31 @@ impl SharedLayout {
         state.session.try_with_editor_mut(f)
     }
 
+    /// Record an edit made through [`Self::try_with_editor_mut`]: the layout
+    /// now differs from the saved one, and the timer must show it.
     pub fn mark_editor_modified(&self) {
         let mut state = self.0.borrow_mut();
 
         if state.session.has_editor() {
             state.editor_modified = true;
+            state.preview_changed = true;
         }
+    }
+
+    /// Record a selection change made through [`Self::try_with_editor_mut`].
+    /// The layout is unchanged, but the timer outlines the selected component.
+    pub fn mark_editor_selection_changed(&self) {
+        let mut state = self.0.borrow_mut();
+
+        if state.session.has_editor() {
+            state.preview_changed = true;
+        }
+    }
+
+    /// Whether the editor changed what the timer window shows since the last
+    /// call, clearing the record.
+    pub fn take_preview_changed(&self) -> bool {
+        mem::take(&mut self.0.borrow_mut().preview_changed)
     }
 
     pub fn is_modified(&self) -> bool {
@@ -341,5 +373,36 @@ mod tests {
 
         shared.close_editor_and_discard();
         assert_eq!(shared.settings().components.len(), original_count);
+    }
+
+    #[test]
+    fn editor_changes_are_recorded_once_for_the_timer_preview() {
+        let shared = SharedLayout::new(
+            Layout::default_layout(Lang::English),
+            LogicalSize::new(300.0, 500.0),
+        );
+        assert!(!shared.take_preview_changed());
+
+        // Without an editor there is nothing to record.
+        shared.mark_editor_modified();
+        shared.mark_editor_selection_changed();
+        assert!(!shared.take_preview_changed());
+
+        shared.open_editor();
+        assert!(shared.take_preview_changed());
+        assert!(!shared.take_preview_changed());
+
+        shared.try_with_editor_mut(|editor| editor.select(1));
+        shared.mark_editor_selection_changed();
+        assert!(shared.take_preview_changed());
+        assert!(!shared.is_modified());
+
+        shared.try_with_editor_mut(LayoutEditor::duplicate_component);
+        shared.mark_editor_modified();
+        assert!(shared.take_preview_changed());
+        assert!(!shared.take_preview_changed());
+
+        shared.close_editor_and_discard();
+        assert!(shared.take_preview_changed());
     }
 }

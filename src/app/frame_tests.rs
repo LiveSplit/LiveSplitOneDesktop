@@ -162,7 +162,7 @@ fn layout_editor_selection_does_not_keep_a_stopped_timer_animating() {
 
     // Editor selection adds an outline to core's top drawing layer. Its
     // stacking order does not make it time-dependent: selection and settings
-    // changes already invalidate the preview through application commands.
+    // changes request one repaint instead (see the test after this one).
     for selected in [0, 1] {
         app.shared_layout
             .try_with_editor_mut(|editor| editor.select(selected))
@@ -182,6 +182,32 @@ fn layout_editor_selection_does_not_keep_a_stopped_timer_animating() {
 
     app.shared_layout.close_editor_and_discard();
     assert_eq!(paint(&mut app), FrameRequest::default());
+}
+
+#[test]
+fn layout_editor_changes_repaint_a_stopped_timer_once() {
+    // A stopped timer repaints only on request. Edits reach the shared layout
+    // from the editor window or its popups (a color picker held open while
+    // dragging), and each must repaint the timer, without leaving a request
+    // behind that keeps repainting it.
+    let (mut app, _) = application();
+    app.take_global_redraw_request();
+    app.shared_layout.open_editor();
+    assert!(app.take_global_redraw_request());
+    assert!(!app.take_global_redraw_request());
+
+    app.shared_layout
+        .try_with_editor_mut(|editor| editor.select(1))
+        .unwrap();
+    app.shared_layout.mark_editor_selection_changed();
+    assert!(app.take_global_redraw_request());
+
+    app.shared_layout
+        .try_with_editor_mut(|editor| editor.duplicate_component())
+        .unwrap();
+    app.shared_layout.mark_editor_modified();
+    assert!(app.take_global_redraw_request());
+    assert!(!app.take_global_redraw_request());
 }
 
 #[test]
