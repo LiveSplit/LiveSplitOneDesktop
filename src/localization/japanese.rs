@@ -18,6 +18,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LoadingSpeedrunCatalogue => "Speedrun.com のゲームを読み込み中…",
         Label::LoadingSpeedrunGame => "Speedrun.com のゲーム情報を読み込み中…",
         Label::SpeedrunComLoadError => "Speedrun.com のデータを読み込めませんでした。",
+        Label::SpeedrunComLoadErrorRetry => {
+            "Speedrun.com のデータを読み込めませんでした。クリックして再試行します。"
+        }
         Label::RetrySpeedrunCom => "再試行",
         Label::ChooseSpeedrunGame => "ルールを表示するゲームを選択してください。",
         Label::SpeedrunGameNotFound => "このゲームは Speedrun.com で見つかりませんでした。",

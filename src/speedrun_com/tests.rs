@@ -348,6 +348,16 @@ pub fn failed_integration() -> Integration {
     }
 }
 
+/// Enabled, with the game list loaded but the chosen game's details failed.
+pub fn failed_game_integration() -> Integration {
+    Integration {
+        enabled: true,
+        service: cached_service(info()),
+        game_task: Request::Failed,
+        ..Integration::default()
+    }
+}
+
 #[test]
 fn metadata_status_distinguishes_missing_data_and_latches_catalogue_failures() {
     let mut integration = failed_integration();

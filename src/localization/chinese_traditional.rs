@@ -14,6 +14,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LoadingSpeedrunCatalogue => "正在載入 Speedrun.com 遊戲…",
         Label::LoadingSpeedrunGame => "正在載入 Speedrun.com 遊戲詳情…",
         Label::SpeedrunComLoadError => "無法載入 Speedrun.com 資料。",
+        Label::SpeedrunComLoadErrorRetry => "無法載入 Speedrun.com 資料。點擊以重試。",
         Label::RetrySpeedrunCom => "重試",
         Label::ChooseSpeedrunGame => "選擇遊戲以檢視規則。",
         Label::SpeedrunGameNotFound => "在 Speedrun.com 上找不到此遊戲。",

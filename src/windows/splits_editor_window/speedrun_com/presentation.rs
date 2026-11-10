@@ -15,6 +15,7 @@ use crate::{
         speedrun_com::Command,
     },
 };
+use livesplit_core::Lang;
 use livesplit_gui::{
     accesskit::Live,
     markdown::Document,
@@ -62,6 +63,32 @@ impl Presentation {
             Some(RulesContent::Empty(current)) => !document.blocks.is_empty() || *current != status,
             None => true,
         }
+    }
+}
+
+/// The statuses of the game name and category fields while speedrun.com's
+/// metadata loads, in `lang`. Each field shows the work its suggestions come
+/// from where its suggestion button would be: the game list for the game
+/// name, the chosen game's details for the category. A failure there is a
+/// retry button whose help says so.
+fn field_statuses(
+    status: Status,
+    lang: Lang,
+) -> (Option<MetadataFieldStatus>, Option<MetadataFieldStatus>) {
+    let busy = |label| MetadataFieldStatus::Busy {
+        description: resolve(label, lang).into(),
+    };
+    let failed = || MetadataFieldStatus::Failed {
+        description: resolve(Label::SpeedrunComLoadErrorRetry, lang).into(),
+        retry: resolve(Label::RetrySpeedrunCom, lang).into(),
+    };
+
+    match status {
+        Status::LoadingCatalogue => (Some(busy(Label::LoadingSpeedrunCatalogue)), None),
+        Status::CatalogueFailed => (Some(failed()), None),
+        Status::LoadingGame => (None, Some(busy(Label::LoadingSpeedrunGame))),
+        Status::GameFailed => (None, Some(failed())),
+        Status::Disabled | Status::Ready | Status::UnknownGame | Status::ChooseGame => (None, None),
     }
 }
 
@@ -140,28 +167,19 @@ impl SplitsEditorWindow {
             self.shell.active_tab == SplitsEditorTab::Rules,
         );
 
-        // The metadata loads the game name's suggestions, so the field shows
-        // its progress where the suggestion button would be, with the text as
-        // hover help, and retries from there when it failed.
         let status = self.speedrun_com.status();
-        let game_status = match status {
-            Status::LoadingCatalogue => Some(MetadataFieldStatus::Busy {
-                description: self.resolve(Label::LoadingSpeedrunCatalogue).into(),
-            }),
-            Status::LoadingGame => Some(MetadataFieldStatus::Busy {
-                description: self.resolve(Label::LoadingSpeedrunGame).into(),
-            }),
-            Status::CatalogueFailed | Status::GameFailed => Some(MetadataFieldStatus::Failed {
-                description: self.resolve(Label::SpeedrunComLoadError).into(),
-                retry: self.resolve(Label::RetrySpeedrunCom).into(),
-            }),
-            Status::Disabled | Status::Ready | Status::UnknownGame | Status::ChooseGame => None,
-        };
-        self.metadata.game_name.with_field_mut(|field| {
-            if field.data.status != game_status {
-                field.data.status = game_status;
-            }
-        });
+        let (game_status, category_status) = field_statuses(status, self.language.get());
+
+        for (field, status) in [
+            (&self.metadata.game_name, game_status),
+            (&self.metadata.category_name, category_status),
+        ] {
+            field.with_field_mut(|field| {
+                if field.data.status != status {
+                    field.data.status = status;
+                }
+            });
+        }
 
         // Rule images report above the rules they belong to.
         let (label, retry) = match status {
@@ -291,6 +309,46 @@ impl SplitsEditorWindow {
                 } else {
                     self.rules_link_error()
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::localization::SUPPORTED_LANGUAGES;
+
+    #[test]
+    fn each_field_shows_the_work_its_suggestions_come_from() {
+        for &lang in SUPPORTED_LANGUAGES {
+            let busy = |label| {
+                Some(MetadataFieldStatus::Busy {
+                    description: resolve(label, lang).into(),
+                })
+            };
+            let failed = Some(MetadataFieldStatus::Failed {
+                description: resolve(Label::SpeedrunComLoadErrorRetry, lang).into(),
+                retry: resolve(Label::RetrySpeedrunCom, lang).into(),
+            });
+
+            for (status, expected) in [
+                (
+                    Status::LoadingCatalogue,
+                    (busy(Label::LoadingSpeedrunCatalogue), None),
+                ),
+                (Status::CatalogueFailed, (failed.clone(), None)),
+                (
+                    Status::LoadingGame,
+                    (None, busy(Label::LoadingSpeedrunGame)),
+                ),
+                (Status::GameFailed, (None, failed.clone())),
+                (Status::Disabled, (None, None)),
+                (Status::ChooseGame, (None, None)),
+                (Status::UnknownGame, (None, None)),
+                (Status::Ready, (None, None)),
+            ] {
+                assert!(field_statuses(status, lang) == expected);
             }
         }
     }

@@ -18,6 +18,9 @@ pub fn resolve(label: Label) -> &'static str {
         Label::LoadingSpeedrunCatalogue => "Spiele von Speedrun.com werden geladen…",
         Label::LoadingSpeedrunGame => "Spieldetails von Speedrun.com werden geladen…",
         Label::SpeedrunComLoadError => "Daten von Speedrun.com konnten nicht geladen werden.",
+        Label::SpeedrunComLoadErrorRetry => {
+            "Daten von Speedrun.com konnten nicht geladen werden. Klicken, um es erneut zu versuchen."
+        }
         Label::RetrySpeedrunCom => "Erneut versuchen",
         Label::ChooseSpeedrunGame => "Wähle ein Spiel aus, um seine Regeln anzuzeigen.",
         Label::SpeedrunGameNotFound => "Dieses Spiel wurde auf Speedrun.com nicht gefunden.",

@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     localization::SUPPORTED_LANGUAGES,
-    speedrun_com::tests::{cached_service, failed_integration, info},
+    speedrun_com::tests::{cached_service, failed_game_integration, failed_integration, info},
     windows::splits_editor_window::{
         action::SplitsEditorAction, layout::SPLITS_EDITOR_MIN_WIDTH, metadata::GameIconMenuAction,
         speedrun_com::Command,
@@ -299,16 +299,16 @@ fn contains(outer: AccessibilityRect, inner: AccessibilityRect) -> bool {
     inner.x0 >= outer.x0 && inner.x1 <= outer.x1 && inner.y0 >= outer.y0 && inner.y1 <= outer.y1
 }
 
-/// The game name field's laid-out bounds.
+/// The laid-out bounds of the metadata field labeled `field`.
 #[track_caller]
-fn game_name_bounds(nodes: &[(NodeId, Node)], lang: Lang) -> AccessibilityRect {
+fn field_bounds(nodes: &[(NodeId, Node)], field: Label, lang: Lang) -> AccessibilityRect {
     nodes
         .iter()
         .find(|(_, node)| {
-            node.role() == Role::TextInput && node.label() == Some(resolve(Label::Game, lang))
+            node.role() == Role::TextInput && node.label() == Some(resolve(field, lang))
         })
         .and_then(|(_, node)| node.bounds())
-        .expect("the game name field exposes its bounds")
+        .expect("the metadata field exposes its bounds")
 }
 
 #[test]
@@ -348,7 +348,7 @@ fn loading_status_spins_on_the_game_name_and_rules_stay_beside_variables() {
         assert_eq!(spinner.role(), Role::ProgressIndicator);
         assert_eq!(spinner.live(), Some(Live::Polite));
         assert!(contains(
-            game_name_bounds(&tree.nodes, lang),
+            field_bounds(&tree.nodes, Label::Game, lang),
             spinner.bounds().unwrap()
         ));
 
@@ -374,68 +374,70 @@ fn loading_status_spins_on_the_game_name_and_rules_stay_beside_variables() {
 }
 
 #[test]
-fn failed_downloads_retry_from_the_game_name_without_hiding_rules() {
+fn failed_downloads_retry_from_the_field_they_load_suggestions_for() {
     let fonts = FontContext::new(FontMgr::new());
 
     for &lang in SUPPORTED_LANGUAGES {
+        // The game list fails on the game name, the game's details on the
+        // category.
+        for (integration, field) in [
+            (failed_integration as fn() -> _, Label::Game),
+            (failed_game_integration, Label::Category),
+        ] {
+            let language = LiveLanguage::new(lang);
+            let mut editor = window_with_language(&language);
+            editor.speedrun_com = integration();
+            editor.sync_speedrun_presentation();
+            let state = editor.editor_state();
+            editor.rebuild_content(&state);
+
+            let (tree, paths) = editor
+                .accessibility_tree("fixture", &fonts, 800.0, 700.0)
+                .unwrap()
+                .into_parts();
+
+            // The field's warning sign is a localized retry button whose
+            // description says what failed and that it retries. Only that
+            // field has one.
+            let retry_label = resolve(Label::RetrySpeedrunCom, lang);
+            let mut retries = tree.nodes.iter().filter(|(_, node)| {
+                node.role() == Role::Button && node.label() == Some(retry_label)
+            });
+            let (retry_id, retry) = retries.next().expect("a failure offers its retry");
+            assert!(retries.next().is_none(), "one field retries");
+            assert_eq!(
+                retry.description(),
+                Some(resolve(Label::SpeedrunComLoadErrorRetry, lang))
+            );
+            assert!(contains(
+                field_bounds(&tree.nodes, field, lang),
+                retry.bounds().unwrap()
+            ));
+
+            // Activating it reaches the window, which takes the request.
+            let update = editor.handle_accessibility_action(
+                &paths[retry_id],
+                &ActionRequest {
+                    action: Action::Click,
+                    target_tree: TreeId::ROOT,
+                    target_node: *retry_id,
+                    data: None,
+                },
+            );
+            assert!(update.needs_redraw);
+
+            for field in [&editor.metadata.game_name, &editor.metadata.category_name] {
+                assert!(!field.with_field_mut(|field| field.data.retry_requested));
+            }
+
+            // A failure does not hide the rules.
+            assert_eq!(
+                editor.shell.timing_tabs.items()[3],
+                resolve(Label::Rules, lang)
+            );
+        }
+
         let language = LiveLanguage::new(lang);
-        let mut editor = window_with_language(&language);
-        editor.speedrun_com = failed_integration();
-        editor.sync_speedrun_presentation();
-        let state = editor.editor_state();
-        editor.rebuild_content(&state);
-
-        let (tree, paths) = editor
-            .accessibility_tree("fixture", &fonts, 800.0, 700.0)
-            .unwrap()
-            .into_parts();
-
-        // The game name field's warning sign is a localized retry button
-        // explaining the failure; no other control reports it.
-        let error = resolve(Label::SpeedrunComLoadError, lang);
-        let (retry_id, retry) = tree
-            .nodes
-            .iter()
-            .find(|(_, node)| {
-                node.role() == Role::Button
-                    && node.label() == Some(resolve(Label::RetrySpeedrunCom, lang))
-            })
-            .expect("a failure offers its retry");
-        assert_eq!(retry.description(), Some(error));
-        assert!(contains(
-            game_name_bounds(&tree.nodes, lang),
-            retry.bounds().unwrap()
-        ));
-        assert!(
-            !tree
-                .nodes
-                .iter()
-                .any(|(_, node)| node.label() == Some(error))
-        );
-
-        // Activating it reaches the window, which takes the request.
-        let update = editor.handle_accessibility_action(
-            &paths[retry_id],
-            &ActionRequest {
-                action: Action::Click,
-                target_tree: TreeId::ROOT,
-                target_node: *retry_id,
-                data: None,
-            },
-        );
-        assert!(update.needs_redraw);
-        assert!(
-            !editor
-                .metadata
-                .game_name
-                .with_field_mut(|field| field.data.retry_requested)
-        );
-
-        assert_eq!(
-            editor.shell.timing_tabs.items()[3],
-            resolve(Label::Rules, lang)
-        );
-
         let action =
             SplitsEditorCommand::SpeedrunCom(Command::Retry).with_language(&language.reader());
         assert_eq!(action.label(), resolve(Label::RetrySpeedrunCom, lang));

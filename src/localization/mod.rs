@@ -121,6 +121,7 @@ pub enum Label {
     SpeedrunComVariableTooltip,
     SpeedrunComIntegrationDescription,
     SpeedrunComLoadError,
+    SpeedrunComLoadErrorRetry,
     Rules,
     // Complete sentence templates: each language owns conjunction, punctuation
     // and clause order for the entire combination, never translated fragments.

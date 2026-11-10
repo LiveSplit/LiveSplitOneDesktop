@@ -637,12 +637,11 @@ impl SplitsEditorWindow {
             self.refresh_speedrun_com();
         }
 
-        // The game name field's warning sign asks for the retry through its
-        // chrome, which only records it; the integration lives here.
-        let retry_requested = self
-            .metadata
-            .game_name
-            .with_field_mut(|field| mem::take(&mut field.data.retry_requested));
+        // A field's warning sign asks for the retry through its chrome, which
+        // only records it; the integration lives here. Take both requests.
+        let retry_requested = [&self.metadata.game_name, &self.metadata.category_name]
+            .map(|field| field.with_field_mut(|field| mem::take(&mut field.data.retry_requested)))
+            .contains(&true);
 
         if retry_requested {
             self.retry_speedrun_com();
