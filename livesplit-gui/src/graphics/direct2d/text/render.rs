@@ -12,7 +12,10 @@
 
 use crate::graphics::{
     Canvas, Point,
-    direct2d::text::{TextStyle, paragraph::GlyphRun},
+    direct2d::text::{
+        TextStyle,
+        paragraph::{GlyphRun, Run},
+    },
     text::{FontEdging, TextDecoration},
 };
 use std::{cell::RefCell, ffi::c_void};
@@ -67,6 +70,16 @@ fn run_index(effect: &Ref<IUnknown>) -> Option<usize> {
     Some(unsafe { effect.index() } as usize)
 }
 
+/// The style of the run `effect` names, else of the `inherited` run.
+fn run_style<'a>(
+    runs: &'a [Run],
+    effect: &Ref<IUnknown>,
+    inherited: Option<usize>,
+) -> Option<&'a TextStyle> {
+    let index = run_index(effect).or(inherited)?;
+    runs.get(index).map(Run::style)
+}
+
 /// What a `Draw` call does with the runs DirectWrite reports.
 pub(crate) enum DrawTarget<'a> {
     /// Paint on `canvas`. Run baselines are rounded within the paragraph,
@@ -75,7 +88,10 @@ pub(crate) enum DrawTarget<'a> {
     Paint {
         canvas: &'a Canvas,
         origin_y: f32,
-        styles: &'a [&'a TextStyle],
+        /// The painting paragraph's runs, whose styles the run indices
+        /// name. Borrowed rather than collected, so painting an unchanged
+        /// paragraph allocates nothing.
+        runs: &'a [Run],
         /// The run whose style applies to glyphs drawn without an effect.
         /// DirectWrite's ellipsis sign draws its glyphs that way; it is set
         /// while an inline object draws on behalf of a run.
@@ -172,13 +188,10 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
             DrawTarget::Paint {
                 canvas,
                 origin_y,
-                styles,
+                runs,
                 inherited,
             } => {
-                let Some(style) = run_index(&effect)
-                    .or(*inherited)
-                    .and_then(|index| styles.get(index))
-                else {
+                let Some(style) = run_style(runs, &effect, *inherited) else {
                     return Ok(());
                 };
                 let origin = glyph_origin(canvas, *origin_y, baseline_x, baseline_y);
@@ -269,12 +282,12 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
             DrawTarget::Paint {
                 canvas,
                 origin_y,
-                styles,
+                runs,
                 inherited,
             } => Some(DrawTarget::Paint {
                 canvas,
                 origin_y: *origin_y,
-                styles,
+                runs,
                 inherited: run_index(&effect).or(*inherited),
             }),
             DrawTarget::Collect(_) => None,
@@ -382,17 +395,14 @@ fn fill_line(
     let DrawTarget::Paint {
         canvas,
         origin_y,
-        styles,
+        runs,
         inherited,
     } = target
     else {
         return;
     };
 
-    let Some(style) = run_index(effect)
-        .or(*inherited)
-        .and_then(|index| styles.get(index))
-    else {
+    let Some(style) = run_style(runs, effect, *inherited) else {
         return;
     };
 

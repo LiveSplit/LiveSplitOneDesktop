@@ -222,11 +222,18 @@ impl Offsets {
     }
 }
 
-struct Run {
+pub(crate) struct Run {
     /// UTF-16 range.
     range: Range<u32>,
     style: TextStyle,
     font: ResolvedFont,
+}
+
+impl Run {
+    /// The style the renderer paints this run's glyphs and lines with.
+    pub(crate) fn style(&self) -> &TextStyle {
+        &self.style
+    }
 }
 
 struct Placeholder {
@@ -717,11 +724,10 @@ impl Paragraph {
         };
 
         let origin = origin.into();
-        let styles: Vec<&TextStyle> = self.runs.iter().map(|run| &run.style).collect();
         let target = DrawTarget::Paint {
             canvas,
             origin_y: origin.y,
-            styles: &styles,
+            runs: &self.runs,
             inherited: None,
         };
         // SAFETY: The target outlives the synchronous Draw call, which only
