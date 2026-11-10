@@ -794,11 +794,18 @@ impl Paragraph {
     /// an empty line.
     fn line_font_extent(&self, range: Range<u32>) -> (f32, f32) {
         let extent = |font: &ResolvedFont, size: f32| (font.ascent * size, font.descent * size);
-        self.runs
+        // The builder appends runs in text order without overlaps, so their
+        // ends ascend too and a binary search finds the first one reaching
+        // into the range. Boxes of text no glyph run shapes (a line of
+        // placeholders) come here one by one, so a scan of every run per box
+        // would be quadratic. An empty range counts as its next character.
+        let end = range.end.max(range.start + 1);
+        let first = self
+            .runs
+            .partition_point(|run| run.range.end <= range.start);
+        self.runs[first..]
             .iter()
-            .filter(|run| {
-                run.range.start < range.end.max(range.start + 1) && range.start < run.range.end
-            })
+            .take_while(|run| run.range.start < end)
             .map(|run| extent(&run.font, run.style.font_size))
             .reduce(|(a1, d1), (a2, d2)| (a1.max(a2), d1.max(d2)))
             .unwrap_or_else(|| extent(&self.default_font, self.style.text_style.font_size))
