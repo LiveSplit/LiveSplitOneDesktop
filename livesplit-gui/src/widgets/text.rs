@@ -78,6 +78,45 @@ pub(crate) fn build_paragraph_aligned(
     paragraph
 }
 
+/// The ellipsis that ends a single-line label cut short by
+/// [`build_ellipsized_line`]: one typographic character, so it is shaped and
+/// measured as one glyph instead of three periods.
+const ELLIPSIS: &str = "\u{2026}";
+
+/// Lays `text` out as one line no wider than `width`, ending in an ellipsis
+/// when it does not fit, for labels whose box has no room for further lines.
+///
+/// Text that fits keeps its full width. A width too narrow for even the
+/// ellipsis leaves the line empty or lets the ellipsis overhang, depending on
+/// the backend, so callers that cannot spare the overhang clip to their box.
+pub(crate) fn build_ellipsized_line(
+    fonts: &FontContext,
+    text: &str,
+    font_size: f32,
+    font_families: &[&str],
+    color: Color,
+    width: f32,
+) -> Paragraph {
+    let mut paragraph_style = ParagraphStyle::new();
+    let text_style = make_text_style(font_size, font_families, color);
+    paragraph_style
+        .set_text_style(&text_style)
+        .set_max_lines(Some(1))
+        .set_ellipsis(ELLIPSIS);
+
+    // Lines take their font from the pushed style rather than the paragraph
+    // default, as `build_paragraph_aligned` does, so both helpers shape a label
+    // with the same fonts and its unconstrained widths agree.
+    let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+    builder.push_style(&text_style);
+    builder.add_text(text);
+    builder.pop();
+
+    let mut paragraph = builder.build();
+    paragraph.layout(width.max(0.0));
+    paragraph
+}
+
 pub(crate) fn measure_text(
     fonts: &FontContext,
     text: &str,

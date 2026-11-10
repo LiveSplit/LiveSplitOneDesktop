@@ -1,5 +1,11 @@
 //! Segmented-control state, event routing, layout and painting.
 //!
+//! Each segment is as wide as its label plus the style's padding on both
+//! sides. Surplus width first widens the narrowest segments, so labels that
+//! fit side by side get equal segments, and missing width first narrows the
+//! widest, whose labels then end in an ellipsis on their single line. A short
+//! label is cut only once every longer one has shrunk to its width.
+//!
 //! Callers supply content and style data. Palette policy and the shared style
 //! vocabulary live elsewhere; callers keep mutable control state on the UI thread.
 //! Construction captures caller-supplied styles and does not own preference policy.
@@ -11,7 +17,7 @@ use crate::{
     graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint},
     widgets::{
         Event, Measure, Update, Widget,
-        text::{build_paragraph, measure_text},
+        text::{build_ellipsized_line, measure_text},
     },
 };
 use std::{cell::RefCell, rc::Rc};
@@ -25,6 +31,9 @@ use winit::{
 struct SegmentedControlState {
     items: Vec<String>,
     selected: usize,
+    /// Advances whenever `items` is replaced, so controls sharing this state
+    /// know their measured label widths are stale without comparing labels.
+    revision: u64,
 }
 
 pub struct SegmentedControlHandle(Rc<RefCell<SegmentedControlState>>);
@@ -51,6 +60,7 @@ impl SegmentedControlHandle {
         Self(Rc::new(RefCell::new(SegmentedControlState {
             items,
             selected,
+            revision: 0,
         })))
     }
 
@@ -68,6 +78,7 @@ impl SegmentedControlHandle {
         let mut state = self.0.borrow_mut();
         state.items = items.into_iter().map(Into::into).collect();
         state.selected = state.selected.min(state.items.len().saturating_sub(1));
+        state.revision = state.revision.wrapping_add(1);
     }
 
     pub fn selected(&self) -> usize {
@@ -92,9 +103,27 @@ impl SegmentedControlHandle {
     }
 }
 
+/// Segment geometry derived from the labels' measured widths. It is kept
+/// between frames so that hit testing and steady-state painting do not
+/// reshape every label; it is rebuilt when the labels or the style change, and
+/// redistributed when the control's width changes.
+#[derive(Default)]
+struct SegmentLayout {
+    /// The label revision `natural_widths` were measured for; `None` before
+    /// the first measurement and after a style change.
+    revision: Option<u64>,
+    /// Each label's single-line width plus the padding on both of its sides.
+    natural_widths: Vec<f32>,
+    /// The control width `right_edges` divide; `None` until distributed.
+    distributed_width: Option<f32>,
+    /// Each segment's right edge as an offset from the control's left edge.
+    right_edges: Vec<f32>,
+}
+
 pub struct SegmentedControl {
     handle: SegmentedControlHandle,
     style: SegmentedControlStyle,
+    segments: SegmentLayout,
     rect: Rect,
     cursor_position: Point,
     hovered_index: Option<usize>,
@@ -110,6 +139,7 @@ impl SegmentedControl {
         Self {
             handle,
             style,
+            segments: SegmentLayout::default(),
             rect: Rect::new_empty(),
             cursor_position: Point::new(0.0, 0.0),
             hovered_index: None,
@@ -120,21 +150,86 @@ impl SegmentedControl {
 
     pub fn with_style(mut self, style: SegmentedControlStyle) -> Self {
         self.style = style;
+        // The font and padding the widths were measured with may have changed.
+        self.segments.revision = None;
         self
     }
 
+    /// Measures the labels again if they or the style changed since the last
+    /// measurement. Only label and style changes shape text here; resizing
+    /// merely redistributes the cached widths.
+    fn measure_labels(&mut self, fonts: &FontContext) {
+        let state = self.handle.0.borrow();
+
+        if self.segments.revision == Some(state.revision) {
+            return;
+        }
+
+        let style = &self.style;
+        self.segments.natural_widths.clear();
+        self.segments
+            .natural_widths
+            .extend(state.items.iter().map(|label| {
+                // The measured width is rounded up and a pixel wider than the
+                // text, so a segment given exactly this width still fits its
+                // label despite the float error of summing segment edges.
+                measure_text(
+                    fonts,
+                    label,
+                    style.font_size,
+                    style.font_families,
+                    f32::INFINITY,
+                    false,
+                    false,
+                )
+                .width
+                    + style.padding_x * 2.0
+            }));
+        self.segments.revision = Some(state.revision);
+        self.segments.distributed_width = None;
+    }
+
+    /// Measures the labels if needed and divides the current width among them.
+    fn update_segments(&mut self, fonts: &FontContext) {
+        self.measure_labels(fonts);
+        let width = self.rect.width();
+
+        if self.segments.distributed_width != Some(width) {
+            distribute_widths(
+                &self.segments.natural_widths,
+                width,
+                &mut self.segments.right_edges,
+            );
+            self.segments.distributed_width = Some(width);
+        }
+    }
+
+    /// The segment edges for the current labels and width, if they have been
+    /// computed since either last changed.
+    fn current_right_edges(&self) -> Option<&[f32]> {
+        let segments = &self.segments;
+        (segments.revision == Some(self.handle.0.borrow().revision)
+            && segments.distributed_width == Some(self.rect.width()))
+        .then_some(&segments.right_edges)
+    }
+
     fn segment_rect(&self, index: usize, count: usize) -> Rect {
-        let count = count.max(1);
-        let width = self.rect.width() / count as f32;
-        let left = self.rect.left + width * index as f32;
-        let right = if index + 1 == count {
-            self.rect.right
-        } else {
-            self.rect.left + width * (index as f32 + 1.0)
+        let (left, right) = match self.current_right_edges() {
+            Some(right_edges) if right_edges.len() == count => (
+                index.checked_sub(1).map_or(0.0, |left| right_edges[left]),
+                right_edges[index],
+            ),
+            // Event handling has no fonts to measure with. Labels replaced
+            // since the last layout or paint are split evenly until the next
+            // paint measures them, which the replacement's redraw brings.
+            _ => {
+                let width = self.rect.width() / count.max(1) as f32;
+                (width * index as f32, width * (index + 1) as f32)
+            }
         };
 
         Rect::from_xywh(
-            left,
+            self.rect.left + left,
             self.rect.top,
             (right - left).max(0.0),
             self.rect.height(),
@@ -142,16 +237,89 @@ impl SegmentedControl {
     }
 
     fn hit_index(&self, point: Point) -> Option<usize> {
-        let items = self.handle.items();
-        items.iter().enumerate().find_map(|(index, _)| {
-            let rect = self.segment_rect(index, items.len());
-            (point.x >= rect.left
+        let count = self.handle.0.borrow().items.len();
+        (0..count).find(|&index| {
+            let rect = self.segment_rect(index, count);
+            point.x >= rect.left
                 && point.x <= rect.right
                 && point.y >= rect.top
-                && point.y <= rect.bottom)
-                .then_some(index)
+                && point.y <= rect.bottom
         })
     }
+}
+
+/// Divides `width` among segments whose labels need `natural_widths`, writing
+/// each segment's right edge, as an offset from the control's left edge, to
+/// `right_edges`; the last edge is exactly `width`.
+///
+/// When the labels fit, the narrowest segments widen to a common width until
+/// the surplus is used up, so the control looks evenly divided wherever the
+/// longest label allows it. When they do not fit, the widest segments narrow
+/// to a common width instead, so the longest labels are cut first and short
+/// ones stay whole as long as possible. Both directions meet at the natural
+/// widths, so resizing never makes a segment jump.
+fn distribute_widths(natural_widths: &[f32], width: f32, right_edges: &mut Vec<f32>) {
+    right_edges.clear();
+    let width = width.max(0.0);
+    let grow = natural_widths.iter().sum::<f32>() <= width;
+    let level = common_width(natural_widths, width, grow);
+    let mut right = 0.0;
+
+    for (index, &natural) in natural_widths.iter().enumerate() {
+        right += if grow {
+            natural.max(level)
+        } else {
+            natural.min(level)
+        };
+
+        right_edges.push(if index + 1 == natural_widths.len() {
+            width
+        } else {
+            f32::min(right, width)
+        });
+    }
+}
+
+/// The common width that segments grow (or shrink) to while the others keep
+/// their natural width, such that all of them add up to `width`: the level
+/// solving `Σ max(natural, level) = width` when growing and
+/// `Σ min(natural, level) = width` when shrinking.
+///
+/// Starting from an even split, every segment that would not reach the level
+/// keeps its natural width, and the rest share what remains. Fixing segments
+/// only moves the level further away from them, so the fixed set only grows
+/// and at most one round per segment settles it; the round limit merely
+/// guards against float rounding undoing that monotony.
+fn common_width(natural_widths: &[f32], width: f32, grow: bool) -> f32 {
+    let mut level = width / natural_widths.len().max(1) as f32;
+
+    for _ in 0..natural_widths.len() {
+        let (kept_width, kept) = natural_widths
+            .iter()
+            .filter(|&&natural| {
+                if grow {
+                    natural > level
+                } else {
+                    natural < level
+                }
+            })
+            .fold((0.0, 0), |(sum, count), natural| (sum + natural, count + 1));
+        let leveled = natural_widths.len() - kept;
+
+        if leveled == 0 {
+            break;
+        }
+
+        let next = (width - kept_width) / leveled as f32;
+
+        if next == level {
+            break;
+        }
+
+        level = next;
+    }
+
+    level
 }
 
 impl<Message> Widget<Message> for SegmentedControl {
@@ -242,27 +410,8 @@ impl<Message> Widget<Message> for SegmentedControl {
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
-        let items = self.handle.items();
-        let width = if items.is_empty() {
-            0.0
-        } else {
-            items
-                .iter()
-                .map(|item| {
-                    measure_text(
-                        fonts,
-                        item,
-                        self.style.font_size,
-                        self.style.font_families,
-                        100_000.0,
-                        false,
-                        false,
-                    )
-                    .width
-                        + self.style.padding_x * 2.0
-                })
-                .sum()
-        };
+        self.measure_labels(fonts);
+        let width = self.segments.natural_widths.iter().sum::<f32>();
 
         Ok(Measure {
             width: width.min(available_width.max(0.0)),
@@ -270,8 +419,9 @@ impl<Message> Widget<Message> for SegmentedControl {
         })
     }
 
-    fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> GuiResult<()> {
+    fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         self.rect = rect;
+        self.update_segments(fonts);
         Ok(())
     }
 
@@ -281,7 +431,10 @@ impl<Message> Widget<Message> for SegmentedControl {
         fonts: &FontContext,
         _caret_visible: bool,
     ) -> GuiResult<()> {
-        let items = self.handle.items();
+        // The labels may have been replaced since the last layout.
+        self.update_segments(fonts);
+        let state = self.handle.0.borrow();
+        let items = &state.items;
 
         if items.is_empty() {
             return Ok(());
@@ -305,7 +458,7 @@ impl<Message> Widget<Message> for SegmentedControl {
         let save_count = canvas.save();
         canvas.clip_rrect(clip_rrect, true);
 
-        let selected = self.handle.selected();
+        let selected = state.selected;
 
         for (index, item) in items.iter().enumerate() {
             let segment_rect = self.segment_rect(index, items.len());
@@ -339,7 +492,11 @@ impl<Message> Widget<Message> for SegmentedControl {
                 );
             }
 
-            let paragraph = build_paragraph(
+            // The label keeps the padding clear on both sides; one that does
+            // not fit ends in an ellipsis rather than wrapping onto lines the
+            // control has no height for.
+            let label_width = (segment_rect.width() - self.style.padding_x * 2.0).max(0.0);
+            let paragraph = build_ellipsized_line(
                 fonts,
                 item,
                 self.style.font_size,
@@ -349,23 +506,27 @@ impl<Message> Widget<Message> for SegmentedControl {
                 } else {
                     self.style.colors.text
                 },
-                segment_rect.width(),
-                false,
-                false,
+                label_width,
+            );
+            let origin = Point::new(
+                segment_rect.left + (segment_rect.width() - paragraph.longest_line()) * 0.5,
+                segment_rect.top + ((segment_rect.height() - paragraph.height()) * 0.5).max(0.0),
             );
 
-            paragraph.paint(
-                canvas,
-                Point::new(
-                    segment_rect.left
-                        + ((segment_rect.width() - paragraph.longest_line()) * 0.5).max(0.0),
-                    segment_rect.top
-                        + ((segment_rect.height() - paragraph.height()) * 0.5).max(0.0),
-                ),
-            );
+            // A segment too narrow for even the ellipsis may see it overhang;
+            // keep that inside the segment instead of over its neighbours.
+            if paragraph.longest_line() > label_width {
+                let save_count = canvas.save();
+                canvas.clip_rect(segment_rect, true);
+                paragraph.paint(canvas, origin);
+                canvas.restore_to_count(save_count);
+            } else {
+                paragraph.paint(canvas, origin);
+            }
         }
 
         canvas.restore_to_count(save_count);
+        drop(state);
 
         let mut border = Paint::default();
         border.set_anti_alias(true);

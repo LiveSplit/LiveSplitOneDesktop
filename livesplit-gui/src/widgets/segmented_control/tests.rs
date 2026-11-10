@@ -272,3 +272,164 @@ fn constructors_and_fluent_replacement_preserve_model_identity_and_mounted_state
         );
     }
 }
+
+/// Distributes `natural` over `width` and returns each segment's width.
+#[track_caller]
+fn distributed(natural: &[f32], width: f32) -> Vec<f32> {
+    let mut right_edges = vec![f32::NAN];
+    distribute_widths(natural, width, &mut right_edges);
+    assert_eq!(right_edges.len(), natural.len());
+    assert!(natural.is_empty() || right_edges.last() == Some(&width.max(0.0)));
+
+    let mut left = 0.0;
+    right_edges
+        .into_iter()
+        .map(|right| {
+            let width = right - left;
+            left = right;
+            width
+        })
+        .collect()
+}
+
+#[track_caller]
+fn assert_widths(actual: &[f32], expected: &[f32]) {
+    // The levels are sums and quotients of a few widths; anything beyond
+    // float rounding is a distribution error.
+    const TOLERANCE: f32 = 1e-3;
+
+    assert!(
+        actual.len() == expected.len()
+            && actual
+                .iter()
+                .zip(expected)
+                .all(|(actual, expected)| (actual - expected).abs() <= TOLERANCE),
+        "segment widths {actual:?}, expected {expected:?}"
+    );
+}
+
+#[test]
+fn surplus_width_evens_out_the_narrowest_segments_first() {
+    // Room for four equal segments as wide as the longest label.
+    assert_widths(&distributed(&[60.0, 80.0, 100.0, 70.0], 480.0), &[120.0; 4]);
+
+    // Less room: the longest label keeps its width and the others share the
+    // rest equally, wider than their own labels.
+    assert_widths(
+        &distributed(&[60.0, 80.0, 150.0, 70.0], 390.0),
+        &[80.0, 80.0, 150.0, 80.0],
+    );
+
+    // Exactly the labels' widths leaves every segment at its natural width.
+    assert_widths(
+        &distributed(&[60.0, 80.0, 150.0, 70.0], 360.0),
+        &[60.0, 80.0, 150.0, 70.0],
+    );
+}
+
+#[test]
+fn missing_width_narrows_the_widest_segments_first() {
+    // The longest label alone gives up the missing width.
+    assert_widths(
+        &distributed(&[60.0, 80.0, 150.0, 70.0], 330.0),
+        &[60.0, 80.0, 120.0, 70.0],
+    );
+
+    // Once it is as narrow as the next one, both shrink together, and the
+    // short labels stay whole.
+    assert_widths(
+        &distributed(&[60.0, 80.0, 150.0, 70.0], 270.0),
+        &[60.0, 70.0, 70.0, 70.0],
+    );
+
+    // Without room for even the shortest label, all segments are equal.
+    assert_widths(&distributed(&[60.0, 80.0, 150.0, 70.0], 200.0), &[50.0; 4]);
+
+    assert_widths(&distributed(&[60.0, 80.0], 0.0), &[0.0, 0.0]);
+    assert_widths(&distributed(&[60.0, 80.0], -10.0), &[0.0, 0.0]);
+    assert_widths(&distributed(&[], 100.0), &[]);
+}
+
+#[test]
+fn narrow_controls_keep_labels_on_one_padded_line() {
+    // Paint only the labels, in opaque white, so every painted pixel is text.
+    let mut style = style(Appearance::Dark, false);
+    style.colors = SegmentedControlColors {
+        fill_top: Color::TRANSPARENT,
+        fill_bottom: Color::TRANSPARENT,
+        hover_fill_top: Color::TRANSPARENT,
+        hover_fill_bottom: Color::TRANSPARENT,
+        selected_fill_top: Color::TRANSPARENT,
+        selected_fill_bottom: Color::TRANSPARENT,
+        border: Color::TRANSPARENT,
+        focused_border: Color::TRANSPARENT,
+        text: Color::WHITE,
+        selected_text: Color::WHITE,
+    };
+    let padding = style.padding_x;
+    let fonts = FontContext::new(FontMgr::new());
+    let labels = ["Real", "A considerably longer label", "Rules"];
+    let mut widget =
+        SegmentedControl::new_with_style(SegmentedControlHandle::new(labels, 0), style);
+    let natural = Widget::<()>::measure(&mut widget, &fonts, f32::INFINITY)
+        .expect("the segmented control measures")
+        .width;
+
+    // Two thirds of the labels' width cuts the long label, which used to wrap
+    // over the full segment width into lines the control has no room for.
+    let bounds = Rect::from_xywh(INSET, INSET, (natural / 1.5).floor(), CONTROL_HEIGHT);
+    assert!(bounds.right < WIDTH as f32);
+    Widget::<()>::layout(&mut widget, &fonts, bounds).expect("the segmented control lays out");
+    let segments = (0..labels.len())
+        .map(|index| widget.segment_rect(index, labels.len()))
+        .collect::<Vec<_>>();
+    let pixels = paint(&mut widget, &fonts);
+
+    // The short labels keep their natural width; only the long one shrinks.
+    let widths = segments.iter().map(Rect::width).collect::<Vec<_>>();
+    let natural_widths = &widget.segments.natural_widths;
+    let whole = |index: usize| (widths[index] - natural_widths[index]).abs() <= 1e-3;
+    assert!(
+        whole(0) && whole(2) && widths[1] < natural_widths[1],
+        "segment widths {widths:?} for labels {natural_widths:?} wide"
+    );
+
+    // Antialiasing and glyph side bearings may reach a pixel past the box
+    // the text is laid out in.
+    const INK_TOLERANCE: f32 = 1.0;
+    let painted = |x: usize, y: usize| pixels[y * ROW_BYTES + x * 4 + 3] != 0;
+
+    for (index, segment) in segments.iter().enumerate() {
+        let columns = segment.left.floor() as usize..segment.right.ceil() as usize;
+        let rows = 0..HEIGHT as usize;
+        let ink = columns
+            .clone()
+            .filter(|&x| rows.clone().any(|y| painted(x, y)))
+            .collect::<Vec<_>>();
+        let (first, last) = (
+            *ink.first().expect("every label paints") as f32,
+            *ink.last().expect("every label paints") as f32 + 1.0,
+        );
+
+        assert!(
+            first >= segment.left + padding - INK_TOLERANCE
+                && last <= segment.right - padding + INK_TOLERANCE,
+            "label {index} paints columns {first}..{last} in segment {segment:?}"
+        );
+
+        // One line, vertically centered: no ink in the control's top or
+        // bottom quarter, where a second line or an overflow would start.
+        let quarter = CONTROL_HEIGHT / 4.0;
+        let outer_rows = (0..HEIGHT as usize).filter(|&y| {
+            let y = y as f32 + 0.5;
+            y < segment.top + quarter || y > segment.bottom - quarter
+        });
+
+        for y in outer_rows {
+            assert!(
+                !columns.clone().any(|x| painted(x, y)),
+                "label {index} paints row {y} outside its centered line"
+            );
+        }
+    }
+}
