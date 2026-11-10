@@ -497,7 +497,15 @@ impl<T> Widget<T> for ParagraphView<T> {
             let rect = picture.rect.with_offset(origin);
 
             if let Some(image) = &picture.image {
-                canvas.draw_image_rect(image, None, rect, Sampling::Nearest, &Paint::default());
+                // Images scaled to fit the text width average their detail,
+                // like every other image the UI shows.
+                canvas.draw_image_rect(
+                    image,
+                    None,
+                    rect,
+                    Sampling::LinearMipmapLinear,
+                    &Paint::default(),
+                );
             } else {
                 picture
                     .alternative

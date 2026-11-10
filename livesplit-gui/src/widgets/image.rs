@@ -162,14 +162,49 @@ impl<Message> Widget<Message> for Image {
 
         let paint = Paint::default();
 
+        // Images are usually shown smaller than they are, as icons are;
+        // mipmap sampling averages their detail instead of picking scattered
+        // pixels, the way the timer's own icons are drawn.
         canvas.draw_image_rect(
             &self.image,
             None,
             self.image_rect,
-            Sampling::Nearest,
+            Sampling::LinearMipmapLinear,
             &paint,
         );
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        FontContext,
+        graphics::{
+            canvas::tests::{AVERAGE_TOLERANCE, AVERAGED_GRAY, drawn_gray, stripes},
+            text::FontMgr,
+        },
+        widgets::{Image, Widget},
+    };
+
+    #[test]
+    fn images_shown_smaller_average_their_detail() {
+        // Segment and game icons in the splits editor are drawn by this
+        // widget far below their size. They used to sample the nearest
+        // pixel, which made them look coarser than the timer's own icons.
+        let fonts = FontContext::new(FontMgr::new());
+        // Contain-fitted into a surface an eighth of its size.
+        let mut image = Image::new(stripes());
+
+        let gray = drawn_gray(|canvas, bounds| {
+            Widget::<()>::layout(&mut image, &fonts, bounds).expect("the image lays out");
+            Widget::<()>::draw(&mut image, canvas, &fonts, false).expect("the image draws");
+        });
+
+        assert!(
+            (gray - AVERAGED_GRAY).abs() <= AVERAGE_TOLERANCE,
+            "the image reduced to gray {gray}, not about {AVERAGED_GRAY}"
+        );
     }
 }
