@@ -42,7 +42,7 @@ use windows_numerics::Vector2;
 
 /// Identifies the paragraph run a text range belongs to.
 #[interface("5c0f4f8e-58f6-4b4e-9d0b-5f3c1a7e2b64")]
-pub(super) unsafe trait IRunIndex: IUnknown {
+pub(crate) unsafe trait IRunIndex: IUnknown {
     fn index(&self) -> u32;
 }
 
@@ -56,7 +56,7 @@ impl IRunIndex_Impl for RunIndex_Impl {
 }
 
 /// The drawing effect marking text of run `index`.
-pub(super) fn run_effect(index: u32) -> IUnknown {
+pub(crate) fn run_effect(index: u32) -> IUnknown {
     let effect: IRunIndex = RunIndex(index).into();
     effect.cast().expect("every COM object implements IUnknown")
 }
@@ -68,7 +68,7 @@ fn run_index(effect: &Ref<IUnknown>) -> Option<usize> {
 }
 
 /// What a `Draw` call does with the runs DirectWrite reports.
-pub(super) enum DrawTarget<'a> {
+pub(crate) enum DrawTarget<'a> {
     /// Paint on `canvas`. Run baselines are rounded within the paragraph,
     /// relative to `origin_y`, as SkParagraph rounds them when it builds its
     /// paint data; the paragraph's painted baseline query reports the same.
@@ -87,7 +87,7 @@ pub(super) enum DrawTarget<'a> {
 
 impl DrawTarget<'_> {
     /// The client drawing context pointer for `IDWriteTextLayout::Draw`.
-    pub(super) fn as_context(&self) -> *const c_void {
+    pub(crate) fn as_context(&self) -> *const c_void {
         (self as *const Self).cast()
     }
 
@@ -102,7 +102,7 @@ impl DrawTarget<'_> {
 }
 
 /// The rounded baseline Skia paints a run at, given its layout baseline.
-pub(super) fn painted_baseline(origin_y: f32, baseline_y: f32) -> f32 {
+pub(crate) fn painted_baseline(origin_y: f32, baseline_y: f32) -> f32 {
     origin_y + (baseline_y - origin_y).round()
 }
 
@@ -110,7 +110,7 @@ pub(super) fn painted_baseline(origin_y: f32, baseline_y: f32) -> f32 {
 struct Renderer;
 
 /// The renderer shared by a collection's paragraphs.
-pub(super) fn renderer() -> IDWriteTextRenderer {
+pub(crate) fn renderer() -> IDWriteTextRenderer {
     Renderer.into()
 }
 
@@ -426,7 +426,7 @@ fn fill(canvas: &Canvas, style: &TextStyle, x: f32, y: f32, width: f32, height: 
 
 /// A placeholder's reserved box.
 #[implement(IDWriteInlineObject)]
-pub(super) struct InlineBox(pub(super) DWRITE_INLINE_OBJECT_METRICS);
+pub(crate) struct InlineBox(pub(crate) DWRITE_INLINE_OBJECT_METRICS);
 
 impl IDWriteInlineObject_Impl for InlineBox_Impl {
     fn Draw(

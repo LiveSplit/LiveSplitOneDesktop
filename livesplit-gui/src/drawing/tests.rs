@@ -46,16 +46,16 @@ const GRADIENT_ROUNDING_TOLERANCE: u8 = 1;
 /// The selected graphics backend's goldens (see the module documentation).
 #[cfg(not(all(target_os = "windows", feature = "direct2d")))]
 mod goldens {
-    pub(super) const GRADIENT_AA: &[u8] = include_bytes!("test_data/gradient_aa.rgba");
-    pub(super) const GRADIENT_HARD: &[u8] = include_bytes!("test_data/gradient_hard.rgba");
-    pub(super) const STROKE: &[u8] = include_bytes!("test_data/stroke.rgba");
+    pub(crate) const GRADIENT_AA: &[u8] = include_bytes!("test_data/gradient_aa.rgba");
+    pub(crate) const GRADIENT_HARD: &[u8] = include_bytes!("test_data/gradient_hard.rgba");
+    pub(crate) const STROKE: &[u8] = include_bytes!("test_data/stroke.rgba");
 }
 
 #[cfg(all(target_os = "windows", feature = "direct2d"))]
 mod goldens {
-    pub(super) const GRADIENT_AA: &[u8] = include_bytes!("test_data/direct2d/gradient_aa.rgba");
-    pub(super) const GRADIENT_HARD: &[u8] = include_bytes!("test_data/direct2d/gradient_hard.rgba");
-    pub(super) const STROKE: &[u8] = include_bytes!("test_data/direct2d/stroke.rgba");
+    pub(crate) const GRADIENT_AA: &[u8] = include_bytes!("test_data/direct2d/gradient_aa.rgba");
+    pub(crate) const GRADIENT_HARD: &[u8] = include_bytes!("test_data/direct2d/gradient_hard.rgba");
+    pub(crate) const STROKE: &[u8] = include_bytes!("test_data/direct2d/stroke.rgba");
 }
 
 #[test]

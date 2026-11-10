@@ -28,14 +28,14 @@ const GRADIENT_COLOR_ROUNDING_TOLERANCE: u8 = 1;
 /// The selected graphics backend's goldens (see the module documentation).
 #[cfg(not(all(target_os = "windows", feature = "direct2d")))]
 mod goldens {
-    pub(super) const GRADIENT: &[u8] = include_bytes!("test_data/gradient.rgba");
-    pub(super) const STROKE: &[u8] = include_bytes!("test_data/stroke.rgba");
+    pub const GRADIENT: &[u8] = include_bytes!("test_data/gradient.rgba");
+    pub const STROKE: &[u8] = include_bytes!("test_data/stroke.rgba");
 }
 
 #[cfg(all(target_os = "windows", feature = "direct2d"))]
 mod goldens {
-    pub(super) const GRADIENT: &[u8] = include_bytes!("test_data/direct2d/gradient.rgba");
-    pub(super) const STROKE: &[u8] = include_bytes!("test_data/direct2d/stroke.rgba");
+    pub const GRADIENT: &[u8] = include_bytes!("test_data/direct2d/gradient.rgba");
+    pub const STROKE: &[u8] = include_bytes!("test_data/direct2d/stroke.rgba");
 }
 
 #[track_caller]

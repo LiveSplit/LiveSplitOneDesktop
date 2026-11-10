@@ -236,11 +236,11 @@ struct Placeholder {
 }
 
 /// The layouts a font collection shares between equal paragraphs.
-pub(super) type Layouts = LayoutCache<LayoutKey, Layout>;
+pub(crate) type Layouts = LayoutCache<LayoutKey, Layout>;
 
 /// Everything a DirectWrite layout depends on. Paints are not part of it:
 /// runs draw with the painting paragraph's own styles, looked up by index.
-pub(super) struct LayoutKey {
+pub(crate) struct LayoutKey {
     utf16: Box<[u16]>,
     runs: Box<[RunKey]>,
     /// Position and the box's width, height and baseline bits.
@@ -309,7 +309,7 @@ pub struct Paragraph {
 
 /// An immutable shaped layout, shared through the collection's cache by all
 /// paragraphs with the same [`LayoutKey`].
-pub(super) struct Layout {
+pub(crate) struct Layout {
     native: IDWriteTextLayout,
     width: f32,
     lines: Vec<Line>,
@@ -337,7 +337,7 @@ impl Line {
 }
 
 /// A glyph run as DirectWrite reported it while drawing at the origin.
-pub(super) struct GlyphRun {
+pub(crate) struct GlyphRun {
     text_position: u32,
     origin: Point,
     face: Option<IDWriteFontFace>,
@@ -350,7 +350,7 @@ pub(super) struct GlyphRun {
 }
 
 impl GlyphRun {
-    pub(super) fn copy(run: &DWRITE_GLYPH_RUN, text_position: u32, origin: Point) -> Self {
+    pub(crate) fn copy(run: &DWRITE_GLYPH_RUN, text_position: u32, origin: Point) -> Self {
         let count = run.glyphCount as usize;
         // SAFETY: DirectWrite's run arrays hold `glyphCount` entries (or are
         // null when absent) for the duration of the callback, which outlasts

@@ -23,7 +23,7 @@ use std::{
 /// changing text (a running timer) from growing the cache without limit.
 const CAPACITY: usize = 256;
 
-pub(super) struct LayoutCache<K, V> {
+pub(crate) struct LayoutCache<K, V> {
     /// Entries by hash; colliding entries share a bucket.
     entries: HashMap<u64, Vec<(K, Rc<V>)>>,
     /// Hashes in insertion order, for eviction.
@@ -41,7 +41,7 @@ impl<K, V> Default for LayoutCache<K, V> {
 
 impl<K, V> LayoutCache<K, V> {
     /// The cached value whose key satisfies `matches` among those with `hash`.
-    pub(super) fn get(&self, hash: u64, matches: impl Fn(&K) -> bool) -> Option<Rc<V>> {
+    pub(crate) fn get(&self, hash: u64, matches: impl Fn(&K) -> bool) -> Option<Rc<V>> {
         self.entries
             .get(&hash)?
             .iter()
@@ -50,7 +50,7 @@ impl<K, V> LayoutCache<K, V> {
     }
 
     /// Remember `value` under `key`, evicting the oldest entry when full.
-    pub(super) fn insert(&mut self, hash: u64, key: K, value: Rc<V>) {
+    pub(crate) fn insert(&mut self, hash: u64, key: K, value: Rc<V>) {
         if self.order.len() == CAPACITY
             && let Some(oldest) = self.order.pop_front()
             && let Some(bucket) = self.entries.get_mut(&oldest)

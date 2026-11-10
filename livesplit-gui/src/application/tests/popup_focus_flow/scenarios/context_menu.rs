@@ -5,8 +5,7 @@
 use crate::{
     FrameRequest, PopupValue,
     application::tests::popup_focus_flow::scenarios::*,
-    graphics::Rect,
-    graphics::surfaces,
+    graphics::{Rect, surfaces},
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
