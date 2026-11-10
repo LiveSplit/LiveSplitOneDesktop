@@ -603,7 +603,14 @@ mod tests {
     fn bold_requests_embolden_the_regular_bundled_faces() {
         // Only regular faces are bundled, yet layout times and Markdown's
         // strong text ask for bold of them, by family or by typeface. Bold
-        // must then be synthesized, painting clearly more ink than regular.
+        // must then be synthesized, painting more ink than regular.
+        //
+        // Without synthesis both paint the same face, exactly the same ink.
+        // Synthetic bold strength differs by rasterizer: here it adds about
+        // 39% (Skia on Windows), 31% (Direct2D) and 8% (Skia on macOS), so a
+        // 3% gain separates the two cases on every platform.
+        const MIN_BOLD_INK_RATIO: f64 = 1.03;
+
         let fonts = FontContext::new(FontMgr::new());
         let typeface = fonts
             .manager()
@@ -638,9 +645,10 @@ mod tests {
         for typeface in [None, Some(&typeface)] {
             let regular = ink(Weight::NORMAL, typeface);
             let bold = ink(Weight::BOLD, typeface);
+            let ratio = f64::from(bold) / f64::from(regular);
             assert!(
-                bold > regular + regular / 10,
-                "bold ink {bold} is not clearly above regular {regular}                  (typeface given: {})",
+                ratio >= MIN_BOLD_INK_RATIO,
+                "bold paints {ratio:.3} times regular's ink (typeface given: {})",
                 typeface.is_some(),
             );
         }
