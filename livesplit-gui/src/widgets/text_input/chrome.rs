@@ -6,8 +6,8 @@
 //! semantics when overriding hooks. No ambient defaults or services are introduced.
 
 use crate::text_input::{
-    SuggestionOrder, TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStyle,
-    TextInputSuggestion,
+    SuggestionOrder, TextInput, TextInputSpinButtons, TextInputSpinDirection, TextInputStatus,
+    TextInputStyle, TextInputSuggestion,
 };
 
 pub trait TextInputChrome {
@@ -47,6 +47,19 @@ pub trait TextInputChrome {
 
     fn suggestions(&self, _input: &TextInput) -> Option<Vec<TextInputSuggestion>> {
         None
+    }
+
+    /// Background work to show in the suggestion button's place. Single-line
+    /// fields only; it is read on every frame, so it must not allocate.
+    fn status(&self, _input: &TextInput) -> Option<TextInputStatus<'_>> {
+        None
+    }
+
+    /// Retry the work behind a failed status, when the user activates its
+    /// sign. The caller starts the work and replaces the status; returning
+    /// whether the field itself changed.
+    fn retry_status(&mut self, _input: &mut TextInput) -> bool {
+        false
     }
 
     /// Popup ordering only; inline prefix completion keeps its existing policy.

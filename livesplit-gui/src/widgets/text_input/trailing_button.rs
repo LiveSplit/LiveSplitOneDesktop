@@ -69,7 +69,18 @@ impl ButtonData for Activate {
 /// What a trailing button does, and the icons it draws for it.
 pub(crate) enum TrailingButtonKind {
     /// Shows or hides a secret field's text.
-    Visibility { eye: Icon, eye_off: Icon },
+    Visibility(Box<EyeIcons>),
+    /// Retries the failed work the field reports (see
+    /// [`TextInputChrome::status`]). It covers the status slot, where the
+    /// field's renderer draws the warning sign; the button adds only its
+    /// keyboard focus outline.
+    Retry,
+}
+
+/// The eye's two states. Boxed: they are far larger than the other kinds.
+pub(crate) struct EyeIcons {
+    eye: Icon,
+    eye_off: Icon,
 }
 
 pub(crate) struct TrailingButton {
@@ -81,16 +92,26 @@ pub(crate) struct TrailingButton {
 
 impl TrailingButton {
     pub fn visibility() -> GuiResult<Self> {
-        Ok(Self {
-            button: Button::with_style(Activate, INTERACTION_STYLE),
-            rect: Rect::new_empty(),
-            pointer_pressed: false,
-            // Parse each icon once per secret field, never on the redraw path.
-            kind: TrailingButtonKind::Visibility {
+        // Parse each icon once per secret field, never on the redraw path.
+        Ok(Self::new(TrailingButtonKind::Visibility(Box::new(
+            EyeIcons {
                 eye: Icon::from_definition(&EYE_ICON)?,
                 eye_off: Icon::from_definition(&EYE_OFF_ICON)?,
             },
-        })
+        ))))
+    }
+
+    pub fn retry() -> Self {
+        Self::new(TrailingButtonKind::Retry)
+    }
+
+    fn new(kind: TrailingButtonKind) -> Self {
+        Self {
+            button: Button::with_style(Activate, INTERACTION_STYLE),
+            rect: Rect::new_empty(),
+            pointer_pressed: false,
+            kind,
+        }
     }
 
     pub fn draw(
@@ -140,13 +161,14 @@ impl TrailingButton {
         // original stroke width relative to the 24-unit view box.
         let side = 16.0_f32.min(rect.width()).min(rect.height()).max(0.0);
         let icon = match &mut self.kind {
-            TrailingButtonKind::Visibility { eye, eye_off } => {
+            TrailingButtonKind::Visibility(icons) => {
                 if visible {
-                    eye_off
+                    &mut icons.eye_off
                 } else {
-                    eye
+                    &mut icons.eye
                 }
             }
+            TrailingButtonKind::Retry => return Ok(()),
         };
 
         icon.set_style(IconStyle {

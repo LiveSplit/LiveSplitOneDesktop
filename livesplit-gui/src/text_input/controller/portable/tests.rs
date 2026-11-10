@@ -452,6 +452,7 @@ fn context_menu_tracks_visibility_while_preserving_delete_and_select_all() {
                 trailing_text: "",
                 spin_buttons: None,
                 suggestion_button: false,
+                status: None,
                 trailing_button_width: 0.0,
                 outer_rect: Rect::from_xywh(0.0, 0.0, 320.0, 40.0),
                 selection: SelectionAppearance::new(true, true),

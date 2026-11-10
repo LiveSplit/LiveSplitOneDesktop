@@ -9,10 +9,10 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Point, Rect},
-    text_input::TextInputSpinDirection,
+    text_input::{TextInputSpinDirection, TextInputStatus},
     widgets::{
         Event, TooltipStyle, Update,
-        text_input::{TextInput, TextInputChrome},
+        text_input::{TextInput, TextInputChrome, trailing_button::TrailingButtonKind},
         tooltip::state::State as TooltipState,
     },
 };
@@ -28,13 +28,16 @@ pub struct TextInputActionLabels {
     pub suggestions: &'static str,
 }
 
-// Zero remains the existing secret-visibility accessibility path.
+// Zero remains the existing trailing button accessibility path.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Visibility = 0,
     Increment = 1,
     Decrement = 2,
     Suggestions = 3,
+    /// The field's status mark: hover help for busy work and, through the
+    /// retry trailing button over it, for failed work.
+    Status = 4,
 }
 
 pub(crate) struct State {
@@ -70,12 +73,18 @@ impl State {
             Action::Increment => Some(labels.increment),
             Action::Decrement => Some(labels.decrement),
             Action::Suggestions => Some(labels.suggestions),
-            Action::Visibility => None,
+            Action::Visibility | Action::Status => None,
         }
     }
 
     pub(crate) fn frame_request(&self) -> FrameRequest {
         self.help.frame_request()
+    }
+
+    /// The hover help currently prepared for the pointer's target.
+    #[cfg(test)]
+    pub(crate) fn help_text(&self) -> &str {
+        &self.help.text
     }
 }
 
@@ -87,7 +96,9 @@ impl<T: TextInputChrome> TextInput<T> {
             Action::Visibility => self
                 .trailing_button
                 .as_ref()
+                .filter(|toggle| matches!(toggle.kind, TrailingButtonKind::Visibility(_)))
                 .map(|toggle| (toggle.rect, true)),
+            Action::Status => layout?.status_rect().map(|rect| (rect, true)),
             Action::Suggestions => layout?.suggestion_button_rect().map(|rect| (rect, true)),
             Action::Increment | Action::Decrement => {
                 let buttons = layout?.spin_button_layout()?;
@@ -101,13 +112,18 @@ impl<T: TextInputChrome> TextInput<T> {
     }
 
     fn refresh_inline_help(&mut self, position: Point) {
-        let target = [Action::Visibility, Action::Increment, Action::Decrement]
-            .into_iter()
-            .find_map(|action| {
-                self.inline_action_rect(action)
-                    .filter(|(rect, _)| rect.contains(position))
-                    .map(|(rect, _)| (action, rect))
-            });
+        let target = [
+            Action::Visibility,
+            Action::Increment,
+            Action::Decrement,
+            Action::Status,
+        ]
+        .into_iter()
+        .find_map(|action| {
+            self.inline_action_rect(action)
+                .filter(|(rect, _)| rect.contains(position))
+                .map(|(rect, _)| (action, rect))
+        });
         let Some(state) = &mut self.inline_actions else {
             return;
         };
@@ -128,6 +144,10 @@ impl<T: TextInputChrome> TextInput<T> {
                 .secret_visibility_label(field.input.is_secret_visible()),
             Some(Action::Increment) => state.labels.map(|labels| labels.increment),
             Some(Action::Decrement) => state.labels.map(|labels| labels.decrement),
+            Some(Action::Status) => field.data.status(&field.input).map(|status| match status {
+                TextInputStatus::Busy { description }
+                | TextInputStatus::Failed { description, .. } => description,
+            }),
             // A dropdown arrow is a standard affordance. Its localized name
             // belongs to accessibility, without an additional hover popup.
             Some(Action::Suggestions) | None => None,
@@ -276,7 +296,7 @@ impl<T: TextInputChrome> TextInput<T> {
                 self.pending_suggestions.get_or_insert_with(Instant::now);
                 true
             }
-            Action::Visibility => false,
+            Action::Visibility | Action::Status => false,
         };
 
         if let Some(state) = &mut self.inline_actions {

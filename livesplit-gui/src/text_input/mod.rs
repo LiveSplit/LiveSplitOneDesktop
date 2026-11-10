@@ -30,7 +30,7 @@ pub use controller::{
 pub use field::{
     NumberSpacing, SelectionAppearance, TextInput, TextInputCaret, TextInputColors, TextInputField,
     TextInputProps, TextInputSingleLineAlign, TextInputSpinButtons, TextInputSpinDirection,
-    TextInputStyle, TextInputSuggestion,
+    TextInputStatus, TextInputStatusMark, TextInputStyle, TextInputSuggestion,
 };
 pub(crate) use geometry::caret_rect_for_display;
 #[cfg(not(native_text))]

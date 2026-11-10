@@ -12,21 +12,47 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Rect},
     platform::text_editor,
-    text_input::{SelectionAppearance, TextInputProps, draw_text_input, measure_text_input_height},
+    text_input::{
+        SelectionAppearance, TextInputProps, TextInputStatus, TextInputStatusMark, draw_text_input,
+        measure_text_input_height,
+    },
     widgets::{
         Event, Measure, Update, Widget,
-        text_input::{TextInput, TextInputChrome, TrailingButton, trailing_button::BUTTON_WIDTH},
+        text_input::{
+            TextInput, TextInputChrome, TrailingButton,
+            trailing_button::{BUTTON_WIDTH, TrailingButtonKind},
+        },
     },
 };
-use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role};
-use std::slice;
+use accesskit::{Action, ActionData, ActionRequest, Live, Node, NodeId, Role};
+use std::{
+    slice,
+    time::{Duration, Instant},
+};
 use winit::cursor::CursorIcon;
+
+/// One revolution of the busy spinner.
+const SPINNER_PERIOD: Duration = Duration::from_millis(900);
+/// The accessibility path of a busy status, after the inline actions'
+/// (see `actions`), which a busy field does not otherwise use.
+const BUSY_STATUS_PATH: usize = 4;
+
+/// The trailing button a field needs, without the button's state.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    Visibility,
+    Retry,
+}
 
 impl<T, Message> Widget<Message> for TextInput<T>
 where
     T: TextInputChrome,
 {
     fn handle_event(&mut self, event: Event<'_>) -> Update<Message> {
+        if let Event::Frame { now, .. } = event {
+            self.frame_time = Some(now);
+        }
+
         let opened = self.open_pending_suggestions(&event);
         let mut update = self.handle_input_event(event.clone());
         update.needs_redraw |= self.handle_inline_help(event) || opened;
@@ -77,14 +103,48 @@ where
 
         self.append_inline_actions(builder, path, nodes);
 
-        if let Some(toggle) = self.trailing_button.as_ref()
-            && let Some(label) = field
-                .data
-                .secret_visibility_label(field.input.is_secret_visible())
+        let status = field.data.status(&field.input);
+
+        if let Some(TextInputStatus::Busy { description }) = status
+            && let rect = self.status_rect()
+            && is_accessible_rect(rect)
+        {
+            let mut node = Node::new(Role::ProgressIndicator);
+            node.set_label(description);
+            // Announced when it appears or changes, without interrupting.
+            node.set_live(Live::Polite);
+            node.set_bounds(rect_to_accesskit(rect));
+            path.push(BUSY_STATUS_PATH);
+            nodes.push(builder.push_node(path, node, Vec::new()));
+            path.pop();
+        }
+
+        let trailing = self.trailing_button.as_ref().and_then(|toggle| {
+            let (label, description) = match &toggle.kind {
+                TrailingButtonKind::Visibility(_) => (
+                    field
+                        .data
+                        .secret_visibility_label(field.input.is_secret_visible())?,
+                    None,
+                ),
+                TrailingButtonKind::Retry => match status? {
+                    TextInputStatus::Failed { description, retry } => (retry, Some(description)),
+                    TextInputStatus::Busy { .. } => return None,
+                },
+            };
+            Some((toggle, label, description))
+        });
+
+        if let Some((toggle, label, description)) = trailing
             && is_accessible_rect(toggle.rect)
         {
             let mut node = Node::new(Role::Button);
             node.set_label(label);
+
+            if let Some(description) = description {
+                node.set_description(description);
+            }
+
             node.set_bounds(rect_to_accesskit(toggle.rect));
             node.add_action(Action::Click);
             node.add_action(Action::Focus);
@@ -281,25 +341,60 @@ where
             .as_ref()
             .map_or(FrameRequest::default(), |actions| actions.frame_request())
             .merge(FrameRequest::deadline(self.pending_suggestions))
+            // The busy spinner animates while it is shown.
+            .merge(FrameRequest::new(self.spinner_started.is_some(), None))
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         let bounds_changed = self.rect != rect;
         self.rect = rect;
-        let has_visibility_button = self.model.with_field_mut(|field| {
-            field.input.is_secret()
-                && !field.input.is_multiline()
-                && field
+        let wanted = self.model.with_field_mut(|field| {
+            if field.input.is_multiline() {
+                None
+            } else if field.input.is_secret() {
+                field
                     .data
                     .secret_visibility_label(field.input.is_secret_visible())
-                    .is_some()
+                    .map(|_| Wanted::Visibility)
+            } else {
+                matches!(
+                    field.data.status(&field.input),
+                    Some(TextInputStatus::Failed { .. })
+                )
+                .then_some(Wanted::Retry)
+            }
         });
+        let current = self
+            .trailing_button
+            .as_ref()
+            .map(|toggle| match toggle.kind {
+                TrailingButtonKind::Visibility(_) => Wanted::Visibility,
+                TrailingButtonKind::Retry => Wanted::Retry,
+            });
 
-        if has_visibility_button && self.trailing_button.is_none() {
-            self.trailing_button = Some(Box::new(TrailingButton::visibility()?));
-        } else if !has_visibility_button {
-            self.trailing_button = None;
+        if wanted != current {
+            // A retry button disappears once its work restarts, usually right
+            // after it was activated. Focus returns to the text rather than
+            // leaving the window without a focused control.
+            let had_focus = self
+                .trailing_button
+                .as_ref()
+                .is_some_and(|toggle| toggle.button.has_focus());
+            self.trailing_button = match wanted {
+                Some(Wanted::Visibility) => Some(Box::new(TrailingButton::visibility()?)),
+                Some(Wanted::Retry) => Some(Box::new(TrailingButton::retry())),
+                None => None,
+            };
+
+            if had_focus {
+                self.model.with_field_mut(|field| {
+                    self.controller
+                        .set_focused_field(slice::from_mut(field), Some(0));
+                });
+            }
         }
+
+        let status_rect = self.status_rect();
 
         if let Some(toggle) = self.trailing_button.as_mut() {
             // Accessibility and tab navigation must see the button before the
@@ -309,12 +404,15 @@ where
             // every frame makes passive pointer refresh close a visible tooltip
             // before its popup can paint, then drawing restores the same target.
             if bounds_changed || toggle.rect.is_empty() {
-                toggle.rect = Rect::new(
-                    (rect.right - BUTTON_WIDTH).max(rect.left),
-                    rect.top,
-                    rect.right,
-                    rect.bottom,
-                );
+                toggle.rect = match toggle.kind {
+                    TrailingButtonKind::Retry => status_rect,
+                    TrailingButtonKind::Visibility(_) => Rect::new(
+                        (rect.right - BUTTON_WIDTH).max(rect.left),
+                        rect.top,
+                        rect.right,
+                        rect.bottom,
+                    ),
+                };
             }
 
             toggle.button.layout(fonts, toggle.rect)?;
@@ -337,7 +435,14 @@ where
         } else {
             self.inline_suggestion_preview()
         };
-        let has_visibility_button = self.trailing_button.is_some();
+        // Only the eye takes width of its own; a retry button covers the
+        // status slot.
+        let has_visibility_button = self
+            .trailing_button
+            .as_ref()
+            .is_some_and(|toggle| matches!(toggle.kind, TrailingButtonKind::Visibility(_)));
+        let frame_time = self.frame_time;
+        let spinner_started = &mut self.spinner_started;
         let (layout, publication) = self.model.with_field_mut(|field| {
             let style = field.data.style(&field.input);
             let spin_buttons = field.data.spin_buttons(&field.input);
@@ -346,6 +451,30 @@ where
                     .data
                     .suggestions(&field.input)
                     .is_some_and(|suggestions| !suggestions.is_empty());
+            let status = if field.input.is_multiline() {
+                None
+            } else {
+                field.data.status(&field.input)
+            };
+            let status = match status {
+                Some(TextInputStatus::Busy { .. }) => {
+                    // Turn from when the spinner first showed, at the time of
+                    // the frame being drawn, so every frame advances it evenly.
+                    let now = frame_time.unwrap_or_else(Instant::now);
+                    let started = *spinner_started.get_or_insert(now);
+                    let turn = now.saturating_duration_since(started).as_secs_f32()
+                        / SPINNER_PERIOD.as_secs_f32();
+                    Some(TextInputStatusMark::Busy { turn })
+                }
+                Some(TextInputStatus::Failed { .. }) => {
+                    *spinner_started = None;
+                    Some(TextInputStatusMark::Failed)
+                }
+                None => {
+                    *spinner_started = None;
+                    None
+                }
+            };
             let props = TextInputProps {
                 label: field.data.label(),
                 placeholder: if composing {
@@ -357,6 +486,7 @@ where
                 trailing_text: "",
                 spin_buttons,
                 suggestion_button,
+                status,
                 trailing_button_width: if has_visibility_button {
                     BUTTON_WIDTH
                 } else {
@@ -394,12 +524,16 @@ where
             let bounds = layout.text_bounds();
             let inset = style.focused_border_width.max(style.border_width);
 
-            let rect = Rect::new(
-                (self.rect.right - BUTTON_WIDTH).max(self.rect.left),
-                (bounds.top - style.padding_y + inset).max(self.rect.top),
-                self.rect.right - inset,
-                self.rect.bottom - inset,
-            );
+            let rect = match toggle.kind {
+                // The retry button is the warning sign the renderer drew.
+                TrailingButtonKind::Retry if let Some(rect) = layout.status_rect() => rect,
+                _ => Rect::new(
+                    (self.rect.right - BUTTON_WIDTH).max(self.rect.left),
+                    (bounds.top - style.padding_y + inset).max(self.rect.top),
+                    self.rect.right - inset,
+                    self.rect.bottom - inset,
+                ),
+            };
 
             toggle.draw(
                 canvas,
@@ -486,6 +620,15 @@ where
             .any(|layout| layout.suggestion_button_hit_test(self.cursor_position))
         {
             return CursorIcon::Pointer;
+        }
+
+        // A busy spinner is no text and no control.
+        if self.layouts.iter().any(|layout| {
+            layout
+                .status_rect()
+                .is_some_and(|rect| rect.contains(self.cursor_position))
+        }) {
+            return CursorIcon::Default;
         }
 
         if self

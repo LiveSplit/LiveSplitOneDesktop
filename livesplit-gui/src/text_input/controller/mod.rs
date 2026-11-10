@@ -326,6 +326,7 @@ pub(crate) mod fixtures {
             trailing_text: "",
             spin_buttons: None,
             suggestion_button: false,
+            status: None,
             trailing_button_width: 0.0,
             outer_rect: Rect::from_xywh(0.0, 0.0, 320.0, 80.0),
             selection: SelectionAppearance::new(true, true),

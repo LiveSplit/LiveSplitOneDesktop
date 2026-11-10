@@ -37,6 +37,8 @@ mod native;
 #[cfg(all(test, not(native_text)))]
 mod page_tests;
 mod retained;
+#[cfg(test)]
+mod status_tests;
 mod suggestions;
 #[cfg(test)]
 mod tests;
@@ -111,6 +113,10 @@ pub struct TextInput<T> {
     // Context/suggestion menus share this weak originating producer.
     popups: PopupCommandProducer,
     inline_actions: Option<Box<actions::State>>,
+    // When the busy spinner first showed and the latest frame's time, which
+    // together turn it. Both stay unset while no spinner is shown.
+    spinner_started: Option<Instant>,
+    frame_time: Option<Instant>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -178,6 +184,8 @@ where
             trailing_button: None,
             popups: popups.clone(),
             inline_actions: None,
+            spinner_started: None,
+            frame_time: None,
         }
     }
 
@@ -244,10 +252,31 @@ where
         })
     }
 
+    /// Where the status mark is: its slot in the last paint, or before the
+    /// first paint shows it, a provisional square at the trailing edge, so
+    /// accessibility and Tab navigation see the status before it is drawn.
+    fn status_rect(&self) -> Rect {
+        self.layouts
+            .first()
+            .and_then(|layout| layout.status_rect())
+            .unwrap_or_else(|| {
+                Rect::new(
+                    (self.rect.right - trailing_button::BUTTON_WIDTH).max(self.rect.left),
+                    self.rect.top,
+                    self.rect.right,
+                    self.rect.bottom,
+                )
+            })
+    }
+
     /// Perform what the trailing button's kind stands for.
     fn activate_trailing_button(&mut self) {
         match self.trailing_button.as_ref().map(|button| &button.kind) {
-            Some(TrailingButtonKind::Visibility { .. }) => self.toggle_secret_visibility(),
+            Some(TrailingButtonKind::Visibility(_)) => self.toggle_secret_visibility(),
+            Some(TrailingButtonKind::Retry) => {
+                self.model
+                    .with_field_mut(|field| field.data.retry_status(&mut field.input));
+            }
             None => {}
         }
     }

@@ -13,13 +13,13 @@ use crate::{
         text::{Paragraph, ParagraphBuilder, ParagraphStyle},
     },
     text_input::{
-        TextInput, TextInputLayout, TextInputProps, TextInputStyle,
+        TextInput, TextInputLayout, TextInputProps, TextInputStatusMark, TextInputStyle,
         geometry::{
             LABEL_TO_TEXT_GAP, align_secret_editing_rect, aligned_single_line_text_x,
             caret_rect_for_display, caret_rect_for_range, offset_rect, sanitized_paragraph_width,
             secret_text_origin_y, snap_caret_rect_horizontally,
         },
-        layout::{TextInputContentLayout, TextInputSpinButtonLayout},
+        layout::{TextInputContentLayout, TextInputControlsLayout, TextInputSpinButtonLayout},
         paragraph::{build_paragraph, make_text_style},
         render::glyphs,
         text::adjust_single_line_scroll,
@@ -59,6 +59,8 @@ pub(crate) struct Adornments {
     pub(crate) trailing_text: Option<PositionedParagraph>,
     pub(crate) spin_buttons: Option<TextInputSpinButtonLayout>,
     pub(crate) suggestion_button: Option<Rect>,
+    /// The status mark drawn in the suggestion button's slot instead.
+    pub(crate) status: Option<(Rect, TextInputStatusMark)>,
     /// The part of the field where a press belongs to the text body rather
     /// than to one of its controls (spin sections, the suggestion button or a
     /// caller-owned trailing button). It includes the label and padding, so a
@@ -118,9 +120,12 @@ impl PreparedTextInput {
             },
             style.line_height(),
             style.caret_width,
-            self.adornments.spin_buttons,
-            self.adornments.suggestion_button,
-            self.adornments.pointer_area,
+            TextInputControlsLayout {
+                spin_buttons: self.adornments.spin_buttons,
+                suggestion_button: self.adornments.suggestion_button,
+                status: self.adornments.status.map(|(rect, _)| rect),
+                pointer_area: self.adornments.pointer_area,
+            },
         )
     }
 }
@@ -217,7 +222,10 @@ fn prepare_adornments(
         0.0
     };
 
-    let suggestion_button_width = if props.suggestion_button && !input.is_multiline() {
+    // A status mark takes the suggestion button's slot, so the text keeps its
+    // place when one replaces the other.
+    let suggestion_slot = props.suggestion_button || props.status.is_some();
+    let suggestion_button_width = if suggestion_slot && !input.is_multiline() {
         (style.text_font_size + style.padding_y * 2.0).max(MIN_CONTROL_WIDTH)
     } else {
         0.0
@@ -306,7 +314,7 @@ fn prepare_adornments(
         increment_enabled: buttons.increment_enabled,
         decrement_enabled: buttons.decrement_enabled,
     });
-    let suggestion_button = props.suggestion_button.then(|| {
+    let suggestion_slot = (suggestion_section_width > 0.0).then(|| {
         Rect::from_xywh(
             (props.outer_rect.right - suggestion_section_width).round(),
             button_top,
@@ -314,6 +322,10 @@ fn prepare_adornments(
             button_height,
         )
     });
+    let (suggestion_button, status) = match props.status {
+        Some(mark) => (None, suggestion_slot.map(|rect| (rect, mark))),
+        None => (suggestion_slot.filter(|_| props.suggestion_button), None),
+    };
     // The same sections the text insets reserve: the decrement section on the
     // left, then the caller's button and the suggestion or increment section
     // on the right. Suffix text stays part of the body, as it is not a control.
@@ -338,6 +350,7 @@ fn prepare_adornments(
             trailing_text,
             spin_buttons,
             suggestion_button,
+            status,
             pointer_area,
         },
     }

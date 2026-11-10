@@ -356,6 +356,7 @@ mod tests {
                 trailing_text: "",
                 spin_buttons: None,
                 suggestion_button: false,
+                status: None,
                 trailing_button_width: 0.0,
                 outer_rect: Rect::from_wh(WIDTH as f32, HEIGHT as f32),
                 selection: SelectionAppearance::new(true, true),

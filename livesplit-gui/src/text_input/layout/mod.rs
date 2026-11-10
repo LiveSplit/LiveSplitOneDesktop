@@ -54,7 +54,18 @@ pub struct TextInputLayout {
     caret_width: f32,
     spin_buttons: Option<TextInputSpinButtonLayout>,
     suggestion_button: Option<TextInputSuggestionButtonLayout>,
+    status: Option<Rect>,
     pointer_area: Rect,
+}
+
+/// Where a field's controls are, beside its text.
+pub(crate) struct TextInputControlsLayout {
+    pub spin_buttons: Option<TextInputSpinButtonLayout>,
+    pub suggestion_button: Option<Rect>,
+    /// The status mark, in the suggestion button's slot instead of it.
+    pub status: Option<Rect>,
+    /// Where a press belongs to the text body (see [`TextInputLayout::pointer_area`]).
+    pub pointer_area: Rect,
 }
 
 impl TextInputLayout {
@@ -63,9 +74,7 @@ impl TextInputLayout {
         content: TextInputContentLayout,
         line_height: f32,
         caret_width: f32,
-        spin_buttons: Option<TextInputSpinButtonLayout>,
-        suggestion_button: Option<Rect>,
-        pointer_area: Rect,
+        controls: TextInputControlsLayout,
     ) -> Self {
         let TextInputContentLayout {
             bounds: text_bounds,
@@ -73,6 +82,12 @@ impl TextInputLayout {
             paragraph,
             ime_cursor_area,
         } = content;
+        let TextInputControlsLayout {
+            spin_buttons,
+            suggestion_button,
+            status,
+            pointer_area,
+        } = controls;
         Self {
             outer_rect,
             text_bounds,
@@ -84,6 +99,7 @@ impl TextInputLayout {
             spin_buttons,
             suggestion_button: suggestion_button
                 .map(|rect| TextInputSuggestionButtonLayout { rect }),
+            status,
             pointer_area,
         }
     }
@@ -158,6 +174,11 @@ impl TextInputLayout {
 
     pub(crate) fn suggestion_button_rect(&self) -> Option<Rect> {
         self.suggestion_button.map(|button| button.rect)
+    }
+
+    /// Where the status mark is drawn in place of the suggestion button.
+    pub(crate) fn status_rect(&self) -> Option<Rect> {
+        self.status
     }
     /// Current caret geometry from the retained paragraph, before another paint.
     /// Page movement changes selection only, so this layout still matches text.

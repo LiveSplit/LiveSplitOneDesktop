@@ -34,6 +34,22 @@ pub struct TextInputSpinButtons {
     pub decrement_enabled: bool,
 }
 
+/// Background work a field reports in its suggestion button's place, such as
+/// loading the suggestions themselves. Callers supply localized text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextInputStatus<'a> {
+    /// Work in progress, shown as a spinner. The description is its hover help
+    /// and what assistive technology announces.
+    Busy { description: &'a str },
+    /// Work that failed, shown as a warning sign. The sign is a button after
+    /// the text that retries the work: `retry` is its accessible name and the
+    /// description its hover help.
+    Failed {
+        description: &'a str,
+        retry: &'a str,
+    },
+}
+
 #[derive(Clone)]
 pub struct TextInputSuggestion {
     pub value: String,
@@ -66,6 +82,16 @@ impl SelectionAppearance {
     }
 }
 
+/// What a single-line field draws in its suggestion button's place, instead
+/// of the button, while it reports background work.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TextInputStatusMark {
+    /// Work in progress: a spinner, turned this fraction of a revolution.
+    Busy { turn: f32 },
+    /// Work that failed: a warning sign.
+    Failed,
+}
+
 #[derive(Clone, Copy)]
 pub struct TextInputProps<'a> {
     pub label: &'a str,
@@ -74,6 +100,9 @@ pub struct TextInputProps<'a> {
     pub trailing_text: &'a str,
     pub spin_buttons: Option<TextInputSpinButtons>,
     pub suggestion_button: bool,
+    /// Replaces the suggestion button, whose slot it takes even when there is
+    /// nothing to suggest. Suggestions still open from the keyboard.
+    pub status: Option<TextInputStatusMark>,
     /// Space for caller-owned inline controls. Reserve this before shaping so
     /// scrolling, selection, and the IME caret cannot overlap the control.
     pub trailing_button_width: f32,

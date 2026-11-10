@@ -206,6 +206,7 @@ impl ColorPickerInputs {
                     trailing_text: field.data.unit(),
                     spin_buttons: None,
                     suggestion_button: false,
+                    status: None,
                     trailing_button_width: 0.0,
                     outer_rect: geometry.input_rect(index, size.width, size.height),
                     selection: SelectionAppearance::new(focused == Some(index), true),

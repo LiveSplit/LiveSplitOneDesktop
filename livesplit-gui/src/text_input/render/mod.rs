@@ -11,12 +11,13 @@ use crate::{
     FontContext,
     drawing::draw_control_outline,
     graphics::{
-        Canvas, Color, Paint, PaintStyle, Point, Rect,
+        Canvas, Color, Paint, PaintStyle, PathBuilder, Point, Rect,
         paint::{Cap, Join},
     },
-    text_input::{TextInput, TextInputLayout, TextInputProps, TextInputStyle},
+    text_input::{TextInput, TextInputLayout, TextInputProps, TextInputStatusMark, TextInputStyle},
 };
 use prepare::{PreparedTextInput, TextPaint};
+use std::f32::consts::TAU;
 
 #[cfg(test)]
 mod geometry_tests;
@@ -179,6 +180,109 @@ fn draw_controls(canvas: &Canvas, style: &TextInputStyle, prepared: &PreparedTex
 
         draw_suggestion_symbol(canvas, rect, style.colors.text);
     }
+
+    if let Some((rect, mark)) = prepared.adornments.status {
+        // The same divider the suggestion button has, so replacing one with
+        // the other changes only the symbol.
+        let mut divider = Paint::default();
+        divider.set_anti_alias(false);
+        divider.set_color(style.colors.border);
+
+        canvas.draw_rect(
+            Rect::from_xywh(rect.left.round(), rect.top, 1.0, rect.height()),
+            &divider,
+        );
+
+        match mark {
+            TextInputStatusMark::Busy { turn } => {
+                draw_spinner(canvas, rect, turn, style.colors.text);
+            }
+            TextInputStatusMark::Failed => {
+                draw_warning_sign(canvas, rect, style.colors.invalid_text);
+            }
+        }
+    }
+}
+
+/// The radius of a status mark's circle, as a fraction of its slot's smaller
+/// side: about the suggestion arrow's size.
+const STATUS_MARK_RADIUS: f32 = 0.24;
+/// The smallest status mark radius in logical pixels, which keeps it legible
+/// in fields with small fonts.
+const MIN_STATUS_MARK_RADIUS: f32 = 4.0;
+/// Logical stroke width of the status marks, the suggestion arrow's.
+const STATUS_MARK_STROKE: f32 = 2.0;
+/// The part of a revolution the spinner's arc covers. The gap shows it turn.
+const SPINNER_SWEEP: f32 = 0.75;
+/// Straight segments approximating the spinner's arc; the graphics facade has
+/// no arc primitive, and at this size more segments are indistinguishable.
+const SPINNER_SEGMENTS: usize = 24;
+
+fn status_mark_radius(rect: Rect) -> f32 {
+    (rect.width().min(rect.height()) * STATUS_MARK_RADIUS).max(MIN_STATUS_MARK_RADIUS)
+}
+
+fn status_mark_paint(color: Color) -> Paint {
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_color(color);
+    paint.set_style(PaintStyle::Stroke);
+    paint.set_stroke_width(STATUS_MARK_STROKE);
+    paint.set_stroke_cap(Cap::Round);
+    paint.set_stroke_join(Join::Round);
+    paint
+}
+
+/// An open arc turned `turn` of a revolution clockwise from the top.
+fn draw_spinner(canvas: &Canvas, rect: Rect, turn: f32, color: Color) {
+    let center = rect.center();
+    let radius = status_mark_radius(rect);
+    let start = turn.rem_euclid(1.0) * TAU;
+    let point = |step: usize| {
+        let angle = start + SPINNER_SWEEP * TAU * step as f32 / SPINNER_SEGMENTS as f32;
+        // Clockwise on screen from the top: y grows downward.
+        Point::new(
+            center.x + radius * angle.sin(),
+            center.y - radius * angle.cos(),
+        )
+    };
+
+    let mut builder = PathBuilder::new();
+    builder.move_to(point(0));
+
+    for step in 1..=SPINNER_SEGMENTS {
+        builder.line_to(point(step));
+    }
+
+    canvas.draw_path(&builder.detach(), &status_mark_paint(color));
+}
+
+/// A circled exclamation mark.
+fn draw_warning_sign(canvas: &Canvas, rect: Rect, color: Color) {
+    /// The exclamation mark's stroke from above the center to its gap, and
+    /// its dot below the center, as fractions of the radius.
+    const STROKE_TOP: f32 = 0.5;
+    const STROKE_BOTTOM: f32 = 0.05;
+    const DOT: f32 = 0.45;
+
+    let center = rect.center();
+    let radius = status_mark_radius(rect);
+    let paint = status_mark_paint(color);
+    canvas.draw_circle(center, radius, &paint);
+    canvas.draw_line(
+        Point::new(center.x, center.y - radius * STROKE_TOP),
+        Point::new(center.x, center.y + radius * STROKE_BOTTOM),
+        &paint,
+    );
+
+    // A round-capped point: a zero-length line draws one cap-sized dot.
+    let mut dot = paint;
+    dot.set_style(PaintStyle::Fill);
+    canvas.draw_circle(
+        Point::new(center.x, center.y + radius * DOT),
+        STATUS_MARK_STROKE * 0.5,
+        &dot,
+    );
 }
 
 fn draw_suggestion_symbol(canvas: &Canvas, rect: Rect, color: Color) {

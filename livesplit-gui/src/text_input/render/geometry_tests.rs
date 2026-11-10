@@ -8,7 +8,7 @@ use crate::{
     graphics::{surfaces, text::FontMgr},
     text_input::{
         SelectionAppearance, TextInputSingleLineAlign, TextInputSpinButtons,
-        TextInputSpinDirection, render::*,
+        TextInputSpinDirection, TextInputStatusMark, render::*,
     },
     theme::Appearance,
 };
@@ -34,6 +34,7 @@ fn props() -> TextInputProps<'static> {
         trailing_text: "",
         spin_buttons: None,
         suggestion_button: false,
+        status: None,
         trailing_button_width: 0.0,
         outer_rect: Rect::from_xywh(OUTER.0, OUTER.1, OUTER.2, OUTER.3),
         selection: SelectionAppearance::new(false, true),
@@ -200,6 +201,7 @@ fn focus_border_width_preserves_spinner_suggestion_and_inline_control_geometry()
 
     let suggestion = TextInputProps {
         suggestion_button: true,
+        status: None,
         trailing_button_width: 24.0,
         ..props()
     };
@@ -263,6 +265,7 @@ fn the_pointer_area_is_the_field_without_its_controls() {
         (
             TextInputProps {
                 suggestion_button: true,
+                status: None,
                 trailing_button_width: 24.0,
                 ..props()
             },
@@ -417,6 +420,7 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
                     selection: SelectionAppearance::new(true, true),
                     focused: true,
                     suggestion_button: true,
+                    status: None,
                     outer_rect: Rect::from_xywh(10.0, 10.0, width, 100.0),
                     ..props()
                 };
@@ -472,4 +476,54 @@ fn labels_place_the_text_row_while_placeholder_and_preview_leave_hit_geometry_un
             }
         }
     }
+}
+
+#[test]
+fn a_status_mark_takes_the_suggestion_buttons_slot_and_leaves_the_text() {
+    let fonts = FontContext::new(FontMgr::new());
+    let mut input = TextInput::new("short".to_owned(), false);
+    let style = style();
+    let (arrow, arrow_pixels) = rasterize(
+        &fonts,
+        &mut input,
+        &style,
+        TextInputProps {
+            suggestion_button: true,
+            ..props()
+        },
+    );
+    let slot = arrow.suggestion_button_rect().unwrap();
+    let mut marks = Vec::new();
+
+    for mark in [
+        TextInputStatusMark::Busy { turn: 0.0 },
+        TextInputStatusMark::Busy { turn: 0.25 },
+        TextInputStatusMark::Failed,
+    ] {
+        // With or without suggestions to open, the mark replaces the arrow.
+        for suggestion_button in [false, true] {
+            let (layout, pixels) = rasterize(
+                &fonts,
+                &mut input,
+                &style,
+                TextInputProps {
+                    suggestion_button,
+                    status: Some(mark),
+                    ..props()
+                },
+            );
+
+            assert_eq!(layout.status_rect(), Some(slot));
+            assert_eq!(layout.suggestion_button_rect(), None);
+            assert!(!layout.suggestion_button_hit_test(slot.center()));
+            assert_eq!(layout.text_bounds(), arrow.text_bounds());
+            assert_eq!(layout.pointer_area(), arrow.pointer_area());
+            assert_ne!(pixels, arrow_pixels, "{mark:?} draws instead of the arrow");
+            marks.push(pixels);
+        }
+    }
+
+    // A turned spinner and the warning sign each draw differently.
+    assert_ne!(marks[0], marks[2]);
+    assert_ne!(marks[0], marks[4]);
 }
