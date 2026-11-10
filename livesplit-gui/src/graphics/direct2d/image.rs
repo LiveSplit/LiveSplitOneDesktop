@@ -48,7 +48,6 @@ struct ImageData {
     height: i32,
     /// Shared by the mipmapped copy, so it never copies pixels.
     pixels: Arc<Pixels>,
-    mipmaps: bool,
     bitmap: Mutex<Option<CachedBitmap>>,
 }
 
@@ -70,17 +69,16 @@ struct Pixels {
 }
 
 impl Image {
-    fn new(width: i32, height: i32, pixels: Pixels, mipmaps: bool) -> Self {
-        Self::share(width, height, Arc::new(pixels), mipmaps)
+    fn new(width: i32, height: i32, pixels: Pixels) -> Self {
+        Self::share(width, height, Arc::new(pixels))
     }
 
-    fn share(width: i32, height: i32, pixels: Arc<Pixels>, mipmaps: bool) -> Self {
+    fn share(width: i32, height: i32, pixels: Arc<Pixels>) -> Self {
         Self(Arc::new(ImageData {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             width,
             height,
             pixels,
-            mipmaps,
             bitmap: Mutex::new(None),
         }))
     }
@@ -97,7 +95,7 @@ impl Image {
             encoded: Some((bytes.into(), format)),
             decoded: OnceLock::new(),
         };
-        Some(Self::new(width, height, pixels, false))
+        Some(Self::new(width, height, pixels))
     }
 
     /// Copy decoded pixels described by `info`, with `row_bytes` per row.
@@ -143,20 +141,19 @@ impl Image {
             encoded: None,
             decoded: OnceLock::from(Some(converted)),
         };
-        Some(Self::new(width, height, pixels, false))
+        Some(Self::new(width, height, pixels))
     }
 
-    /// The same image with a cached pyramid of filtered reductions, so
-    /// mipmap sampling can average detail when it is drawn much smaller. When
-    /// the levels cannot be built, the image is returned unchanged.
+    /// The same image with a precomputed pyramid of filtered reductions for
+    /// mipmap sampling, which Skia otherwise builds on demand.
     ///
-    /// Direct2D filters reductions itself when an image is drawn with mipmap
-    /// sampling, so this shares the pixels and records that the caller asked
-    /// for it. Like Skia's, the result is a new image with its own ID.
+    /// Direct2D prefilters reductions itself whenever an image is drawn with
+    /// mipmap sampling, so there is nothing to precompute: this only shares
+    /// the pixels. Like Skia's, the result is a new image with its own ID.
     #[must_use]
     pub fn with_default_mipmaps(self) -> Self {
         let data = &self.0;
-        Self::share(data.width, data.height, data.pixels.clone(), true)
+        Self::share(data.width, data.height, data.pixels.clone())
     }
 
     /// An identifier unique to this image's pixels among all live images, so
@@ -191,11 +188,6 @@ impl Image {
         );
         direct2d::reported(encoded, "encode an image as PNG")?;
         Some(png)
-    }
-
-    /// Whether the caller asked for mipmapped reductions.
-    pub(crate) fn has_mipmaps(&self) -> bool {
-        self.0.mipmaps
     }
 
     /// The premultiplied BGRA pixels, decoding them on first use.

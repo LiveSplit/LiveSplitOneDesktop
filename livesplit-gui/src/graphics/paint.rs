@@ -269,8 +269,11 @@ pub enum Sampling {
     Nearest,
     /// Bilinear filtering at the source resolution.
     Linear,
-    /// Bilinear filtering between the two nearest mipmap levels. Images
-    /// without mipmaps sample as [`Sampling::Linear`].
+    /// Bilinear filtering between the two nearest mipmap levels, so an image
+    /// drawn smaller averages its detail instead of skipping most of it.
+    /// Images need no precomputed levels for this: Skia builds and caches
+    /// them on demand, and Direct2D prefilters reductions itself. Images
+    /// shown in the UI are drawn this way, so they all scale alike.
     LinearMipmapLinear,
 }
 

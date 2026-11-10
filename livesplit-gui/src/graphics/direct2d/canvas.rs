@@ -731,7 +731,7 @@ impl Canvas {
                 &bitmap,
                 Some(&dst),
                 paint.color4f().a,
-                interpolation(sampling, image.has_mipmaps()),
+                interpolation(sampling),
                 src.as_ref().map(|src| src as *const D2D_RECT_F),
                 None,
             );
@@ -941,14 +941,14 @@ fn antialias_mode(anti_alias: bool) -> D2D1_ANTIALIAS_MODE {
     }
 }
 
-fn interpolation(sampling: Sampling, mipmaps: bool) -> D2D1_INTERPOLATION_MODE {
+fn interpolation(sampling: Sampling) -> D2D1_INTERPOLATION_MODE {
     match sampling {
         Sampling::Nearest => D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
         Sampling::Linear => D2D1_INTERPOLATION_MODE_LINEAR,
         // High-quality cubic prefilters reductions, the role Skia's mip
-        // levels play; without requested mipmaps Skia samples bilinearly.
-        Sampling::LinearMipmapLinear if mipmaps => D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
-        Sampling::LinearMipmapLinear => D2D1_INTERPOLATION_MODE_LINEAR,
+        // levels play. Skia builds those levels on demand for images without
+        // precomputed ones, so every image gets it, not only mipmapped ones.
+        Sampling::LinearMipmapLinear => D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
     }
 }
 

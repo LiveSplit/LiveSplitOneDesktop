@@ -29,9 +29,11 @@ impl Image {
             .map(Self)
     }
 
-    /// The same image with a cached pyramid of filtered reductions, so
-    /// mipmap sampling can average detail when it is drawn much smaller. When
-    /// the levels cannot be built, the image is returned unchanged.
+    /// The same image with a precomputed pyramid of filtered reductions for
+    /// mipmap sampling. Skia builds the levels on demand for such draws
+    /// anyway, but keeps those in a purgeable cache; these stay with the
+    /// image, so an image drawn every frame never rebuilds them. When the
+    /// levels cannot be built, the image is returned unchanged.
     #[must_use]
     pub fn with_default_mipmaps(self) -> Self {
         match self.0.with_default_mipmaps() {
