@@ -152,8 +152,8 @@ impl Path {
             // SAFETY: The geometry, stroke style and sink are live; the sink
             // receives the widened outline and is closed by `write_geometry`.
             unsafe { native.Widen(paint.stroke_width(), stroke, None, tolerance, sink) }
-        })
-        .ok()?;
+        });
+        let outline = direct2d::reported(outline, "outline a stroked path")?;
 
         match paint.style() {
             PaintStyle::StrokeAndFill => Self::union([self, &outline]),
@@ -182,7 +182,7 @@ impl Path {
 }
 
 fn combine(a: &ID2D1Geometry, b: &ID2D1Geometry) -> Option<ID2D1Geometry> {
-    write_geometry(|sink| {
+    let union = write_geometry(|sink| {
         // SAFETY: Both geometries and the sink are live factory resources.
         unsafe {
             a.CombineWithGeometry(
@@ -193,9 +193,8 @@ fn combine(a: &ID2D1Geometry, b: &ID2D1Geometry) -> Option<ID2D1Geometry> {
                 sink,
             )
         }
-    })
-    .ok()
-    .and_then(|path| path.native().cloned())
+    });
+    direct2d::reported(union, "unite paths").and_then(|path| path.native().cloned())
 }
 
 /// A new path geometry filled by `write`, which receives an open sink.

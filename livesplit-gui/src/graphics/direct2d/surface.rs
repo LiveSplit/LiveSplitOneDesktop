@@ -10,7 +10,7 @@ use crate::{
     error::GuiResult,
     graphics::{
         AlphaType, Canvas, Color, ColorType, Image, ImageInfo,
-        direct2d::{factories, image},
+        direct2d::{self, factories, image},
     },
 };
 use windows::{
@@ -46,10 +46,12 @@ pub struct Surface {
 pub mod surfaces {
     //! Constructors for raster [`Surface`]s.
 
-    use super::{Surface, raster_canvas};
     use crate::graphics::{
         Color,
-        direct2d::{factories, surface::WIC_FORMAT},
+        direct2d::{
+            self, factories,
+            surface::{Surface, WIC_FORMAT, raster_canvas},
+        },
     };
     use windows::Win32::Graphics::Imaging::WICBitmapCacheOnDemand;
 
@@ -62,13 +64,15 @@ pub mod surfaces {
         }
 
         // SAFETY: Creating a bitmap from plain dimensions has no preconditions.
-        let bitmap = unsafe {
-            factories()
-                .wic
-                .CreateBitmap(columns, rows, &WIC_FORMAT, WICBitmapCacheOnDemand)
-        }
-        .ok()?;
-        let canvas = raster_canvas(&bitmap).ok()?;
+        let bitmap = direct2d::reported(
+            unsafe {
+                factories()
+                    .wic
+                    .CreateBitmap(columns, rows, &WIC_FORMAT, WICBitmapCacheOnDemand)
+            },
+            "create a raster surface",
+        )?;
+        let canvas = direct2d::reported(raster_canvas(&bitmap), "draw on a raster surface")?;
         // WIC does not promise zeroed memory; Skia's raster surfaces start
         // transparent.
         canvas.clear(Color::TRANSPARENT);
@@ -127,8 +131,11 @@ impl Surface {
 
     /// Direct read access to the pixels drawn so far.
     pub fn peek_pixels(&mut self) -> Option<Pixmap<'_>> {
-        self.canvas.end_draw().ok()?;
-        let lock = lock(&self.bitmap, self.width, self.height).ok()?;
+        direct2d::reported(self.canvas.end_draw(), "finish drawing a raster surface")?;
+        let lock = direct2d::reported(
+            lock(&self.bitmap, self.width, self.height),
+            "read a raster surface",
+        )?;
         Pixmap::new(lock, self.width, self.height)
     }
 
@@ -344,7 +351,8 @@ pub struct Pixmap<'a> {
 
 impl Pixmap<'_> {
     fn new(lock: IWICBitmapLock, width: i32, height: i32) -> Option<Self> {
-        let (bytes, row_bytes) = locked_bytes(&lock).ok()?;
+        let (bytes, row_bytes) =
+            direct2d::reported(locked_bytes(&lock), "read raster surface pixels")?;
         // SAFETY: The bytes stay valid while the lock lives, and the pixmap
         // owns the lock; the lifetime is tied to the borrowed surface, which
         // cannot draw (and so cannot unlock or reallocate) meanwhile.

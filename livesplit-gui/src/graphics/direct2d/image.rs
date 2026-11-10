@@ -8,7 +8,7 @@
 //! as Skia defers decoding to the first draw, using the `image` crate the
 //! application already links.
 
-use crate::graphics::{AlphaType, ColorType, ImageInfo};
+use crate::graphics::{AlphaType, ColorType, ImageInfo, direct2d};
 use image::{ImageFormat, ImageReader, codecs::png::PngEncoder};
 use std::{
     io::Cursor,
@@ -182,14 +182,14 @@ impl Image {
         }
 
         let mut png = Vec::new();
-        image::ImageEncoder::write_image(
+        let encoded = image::ImageEncoder::write_image(
             PngEncoder::new(&mut png),
             &rgba,
             self.0.width as u32,
             self.0.height as u32,
             image::ExtendedColorType::Rgba8,
-        )
-        .ok()?;
+        );
+        direct2d::reported(encoded, "encode an image as PNG")?;
         Some(png)
     }
 
@@ -205,9 +205,13 @@ impl Image {
             .decoded
             .get_or_init(|| {
                 let (encoded, format) = pixels.encoded.as_ref()?;
-                let decoded = image::load_from_memory_with_format(encoded, *format)
-                    .ok()?
-                    .into_rgba8();
+                // The header was valid when the image was created, so a
+                // failure here means corrupt data after it.
+                let decoded = direct2d::reported(
+                    image::load_from_memory_with_format(encoded, *format),
+                    "decode an image",
+                )?
+                .into_rgba8();
                 let mut pixels = decoded.into_raw();
                 for pixel in pixels.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
                     let [r, g, b, a] = *pixel;
@@ -223,7 +227,7 @@ impl Image {
     /// be decoded or the device refuses the bitmap.
     pub(crate) fn bitmap(&self, context: &ID2D1DeviceContext) -> Option<ID2D1Bitmap1> {
         // SAFETY: The device context is live for the call.
-        let device = unsafe { context.GetDevice() }.ok()?;
+        let device = direct2d::reported(unsafe { context.GetDevice() }, "read a context's device")?;
         let mut cache = self
             .0
             .bitmap
@@ -258,8 +262,8 @@ impl Image {
                 self.0.width as u32 * BYTES_PER_PIXEL as u32,
                 &properties,
             )
-        }
-        .ok()?;
+        };
+        let bitmap = direct2d::reported(bitmap, "upload an image")?;
 
         *cache = Some(CachedBitmap {
             device,

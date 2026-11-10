@@ -371,7 +371,10 @@ impl Canvas {
         }
 
         // SAFETY: The context is live; the brush is a resource of its device.
-        let brush = unsafe { self.context.CreateSolidColorBrush(&color, None) }.ok()?;
+        let brush = direct2d::reported(
+            unsafe { self.context.CreateSolidColorBrush(&color, None) },
+            "create a solid brush",
+        )?;
         state.solid = Some(brush.clone());
         Some(brush)
     }
@@ -399,29 +402,33 @@ impl Canvas {
             .collect();
         // Skia interpolates unpremultiplied sRGB values by default.
         // SAFETY: The stops outlive the call, which copies them.
-        let collection = unsafe {
-            self.context.CreateGradientStopCollection(
-                &stops,
-                D2D1_COLOR_SPACE_SRGB,
-                D2D1_COLOR_SPACE_SRGB,
-                D2D1_BUFFER_PRECISION_8BPC_UNORM,
-                D2D1_EXTEND_MODE_CLAMP,
-                D2D1_COLOR_INTERPOLATION_MODE_STRAIGHT,
-            )
-        }
-        .ok()?;
+        let collection = direct2d::reported(
+            unsafe {
+                self.context.CreateGradientStopCollection(
+                    &stops,
+                    D2D1_COLOR_SPACE_SRGB,
+                    D2D1_COLOR_SPACE_SRGB,
+                    D2D1_BUFFER_PRECISION_8BPC_UNORM,
+                    D2D1_EXTEND_MODE_CLAMP,
+                    D2D1_COLOR_INTERPOLATION_MODE_STRAIGHT,
+                )
+            },
+            "create gradient stops",
+        )?;
         // SAFETY: The collection belongs to this context's device.
-        let brush = unsafe {
-            self.context.CreateLinearGradientBrush(
-                &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
-                    startPoint: direct2d::vector(gradient.start()),
-                    endPoint: direct2d::vector(gradient.end()),
-                },
-                None,
-                &collection,
-            )
-        }
-        .ok()?;
+        let brush = direct2d::reported(
+            unsafe {
+                self.context.CreateLinearGradientBrush(
+                    &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                        startPoint: direct2d::vector(gradient.start()),
+                        endPoint: direct2d::vector(gradient.end()),
+                    },
+                    None,
+                    &collection,
+                )
+            },
+            "create a gradient brush",
+        )?;
 
         if state.gradients.len() == GRADIENT_CACHE_SIZE {
             state.gradients.remove(0);
@@ -898,9 +905,15 @@ fn rrect_geometry(rrect: &RRect) -> Option<ID2D1Geometry> {
             radiusY: first.y,
         };
         // SAFETY: Creating a geometry from a plain value has no preconditions.
-        return unsafe { factories().d2d.CreateRoundedRectangleGeometry(&native) }
-            .ok()
-            .and_then(|geometry| geometry.cast().ok());
+        let geometry = direct2d::reported(
+            unsafe { factories().d2d.CreateRoundedRectangleGeometry(&native) },
+            "create a rounded rectangle",
+        )?;
+        return Some(
+            geometry
+                .cast()
+                .expect("every rounded rectangle geometry is a geometry"),
+        );
     }
 
     Path::rrect(rrect).native().cloned()

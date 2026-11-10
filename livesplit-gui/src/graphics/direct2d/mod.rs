@@ -28,11 +28,14 @@ mod path;
 mod surface;
 pub(crate) mod text;
 
-use crate::graphics::{
-    Color4f, Matrix, Point, Rect,
-    paint::{Cap, Join},
+use crate::{
+    diagnostics,
+    graphics::{
+        Color4f, Matrix, Point, Rect,
+        paint::{Cap, Join},
+    },
 };
-use std::sync::OnceLock;
+use std::{fmt, sync::OnceLock};
 use windows::{
     Win32::{
         Graphics::{
@@ -241,6 +244,22 @@ fn cleartype_rendering_params(dwrite: &IDWriteFactory5) -> Result<IDWriteRenderi
 
 const STROKE_STYLE_COUNT: usize = 2 * 3 * 3;
 
+/// `result`'s value, or `None` after reporting why `operation` failed.
+///
+/// The graphics API keeps Skia's signatures, which answer a failed resource
+/// with `None`: a skipped draw, a missing surface or missing pixels. A native
+/// failure there means a lost device, exhausted memory or undecodable data,
+/// never a legitimate absence, so it is reported before the caller degrades.
+/// Absences the API defines (an unsupported format, empty dimensions) stay
+/// silent `None`s at their call sites.
+fn reported<T, E: fmt::Display>(result: std::result::Result<T, E>, operation: &str) -> Option<T> {
+    result
+        .inspect_err(|error| {
+            diagnostics::report(format_args!("[rendering] Cannot {operation}: {error}"));
+        })
+        .ok()
+}
+
 fn stroke_style_index(cap: Cap, join: Join, hairline: bool) -> usize {
     let cap = match cap {
         Cap::Butt => 0,
@@ -320,5 +339,19 @@ fn matrix(matrix: &Matrix) -> Matrix3x2 {
         M22: matrix.scale_y,
         M31: matrix.translate_x,
         M32: matrix.translate_y,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::graphics::direct2d::reported;
+
+    #[test]
+    fn reported_results_keep_values_and_turn_failures_into_none() {
+        assert_eq!(reported(Ok::<_, &str>(7), "keep a value"), Some(7));
+        assert_eq!(
+            reported(Err::<u8, _>("device removed"), "fail on purpose"),
+            None
+        );
     }
 }
