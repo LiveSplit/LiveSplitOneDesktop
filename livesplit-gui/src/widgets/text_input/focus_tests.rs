@@ -15,7 +15,7 @@ use crate::{
         CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Column, Event, IconStyle,
         Insets, Row, TableViewport, TableViewportColors, TextBlock, TextInputActionLabels, Widget,
         text_input::{
-            TextInput, TextInputChrome, TextInputHandle, secret_visibility::SecretVisibilityToggle,
+            TextInput, TextInputChrome, TextInputHandle, trailing_button::TrailingButton,
         },
     },
 };
@@ -259,12 +259,12 @@ fn deactivation_cancels_secret_button_release_without_blurring_the_text() {
     );
 
     assert!(Widget::<()>::focus_first(&mut input));
-    let mut toggle = SecretVisibilityToggle::new().unwrap();
+    let mut toggle = TrailingButton::visibility().unwrap();
     toggle.pointer_pressed = true;
-    input.secret_visibility = Some(Box::new(toggle));
+    input.trailing_button = Some(Box::new(toggle));
 
     Widget::<()>::handle_event(&mut input, Event::WindowFocused(false));
-    assert!(!input.secret_visibility.as_ref().unwrap().pointer_pressed);
+    assert!(!input.trailing_button.as_ref().unwrap().pointer_pressed);
     assert!(Widget::<()>::ime_allowed(&input));
     model.with_field_mut(|field| {
         assert!(!field.input.is_secret_visible());

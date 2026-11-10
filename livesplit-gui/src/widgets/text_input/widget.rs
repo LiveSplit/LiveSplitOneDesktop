@@ -15,9 +15,7 @@ use crate::{
     text_input::{SelectionAppearance, TextInputProps, draw_text_input, measure_text_input_height},
     widgets::{
         Event, Measure, Update, Widget,
-        text_input::{
-            SecretVisibilityToggle, TextInput, TextInputChrome, secret_visibility::BUTTON_WIDTH,
-        },
+        text_input::{TextInput, TextInputChrome, TrailingButton, trailing_button::BUTTON_WIDTH},
     },
 };
 use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role};
@@ -79,7 +77,7 @@ where
 
         self.append_inline_actions(builder, path, nodes);
 
-        if let Some(toggle) = self.secret_visibility.as_ref()
+        if let Some(toggle) = self.trailing_button.as_ref()
             && let Some(label) = field
                 .data
                 .secret_visibility_label(field.input.is_secret_visible())
@@ -113,15 +111,15 @@ where
             return update;
         }
 
-        if path == [0] && self.secret_visibility.is_some() {
+        if path == [0] && self.trailing_button.is_some() {
             return match request.action {
                 Action::Click => {
-                    self.toggle_secret_visibility();
+                    self.activate_trailing_button();
                     Update::redraw()
                 }
-                Action::Focus => Update::redraw_if(self.focus_visibility_button()),
+                Action::Focus => Update::redraw_if(self.focus_trailing_button()),
                 Action::Blur => Update::redraw_if(
-                    self.secret_visibility
+                    self.trailing_button
                         .as_mut()
                         .is_some_and(|toggle| toggle.button.clear_focus()),
                 ),
@@ -135,7 +133,7 @@ where
 
         match (&request.action, &request.data) {
             (Action::Focus, _) => {
-                if let Some(toggle) = self.secret_visibility.as_mut() {
+                if let Some(toggle) = self.trailing_button.as_mut() {
                     toggle.button.clear_focus();
                 }
 
@@ -185,24 +183,24 @@ where
     fn has_focus(&self) -> bool {
         self.controller.focused_field().is_some()
             || self
-                .secret_visibility
+                .trailing_button
                 .as_ref()
                 .is_some_and(|toggle| toggle.button.has_focus())
     }
 
     fn clear_focus(&mut self) -> bool {
         // Containers clear their children's focus before dispatching a pointer
-        // press. Preserve the selection when that press targets the inline eye;
-        // waiting until MouseInput would already have discarded it.
+        // press. Preserve the selection when that press targets the trailing
+        // button; waiting until MouseInput would already have discarded it.
         self.preserve_selection_on_next_blur |= self
-            .secret_visibility
+            .trailing_button
             .as_ref()
             .is_some_and(|toggle| toggle.rect.contains(self.cursor_position));
         self.clear_focus_state()
     }
 
     fn focus_first(&mut self) -> bool {
-        if let Some(toggle) = self.secret_visibility.as_mut() {
+        if let Some(toggle) = self.trailing_button.as_mut() {
             toggle.button.clear_focus();
         }
 
@@ -219,8 +217,8 @@ where
     }
 
     fn focus_last(&mut self) -> bool {
-        if self.secret_visibility.is_some() {
-            return self.focus_visibility_button();
+        if self.trailing_button.is_some() {
+            return self.focus_trailing_button();
         }
 
         let was_focused = self.controller.focused_field().is_some();
@@ -238,11 +236,11 @@ where
     fn advance_focus_within(&mut self, backwards: bool) -> bool {
         if backwards
             && self
-                .secret_visibility
+                .trailing_button
                 .as_ref()
                 .is_some_and(|toggle| toggle.button.has_focus())
         {
-            if let Some(toggle) = self.secret_visibility.as_mut() {
+            if let Some(toggle) = self.trailing_button.as_mut() {
                 toggle.button.clear_focus();
             }
 
@@ -253,11 +251,9 @@ where
             return true;
         }
 
-        if !backwards
-            && self.controller.focused_field().is_some()
-            && self.secret_visibility.is_some()
+        if !backwards && self.controller.focused_field().is_some() && self.trailing_button.is_some()
         {
-            return self.focus_visibility_button();
+            return self.focus_trailing_button();
         }
 
         self.clear_focus_state();
@@ -299,13 +295,13 @@ where
                     .is_some()
         });
 
-        if has_visibility_button && self.secret_visibility.is_none() {
-            self.secret_visibility = Some(Box::new(SecretVisibilityToggle::new()?));
+        if has_visibility_button && self.trailing_button.is_none() {
+            self.trailing_button = Some(Box::new(TrailingButton::visibility()?));
         } else if !has_visibility_button {
-            self.secret_visibility = None;
+            self.trailing_button = None;
         }
 
-        if let Some(toggle) = self.secret_visibility.as_mut() {
+        if let Some(toggle) = self.trailing_button.as_mut() {
             // Accessibility and tab navigation must see the button before the
             // first paint. Drawing refines its bounds to the actual text row
             // when the field also contains an internal label. Retain those final
@@ -341,7 +337,7 @@ where
         } else {
             self.inline_suggestion_preview()
         };
-        let has_visibility_button = self.secret_visibility.is_some();
+        let has_visibility_button = self.trailing_button.is_some();
         let (layout, publication) = self.model.with_field_mut(|field| {
             let style = field.data.style(&field.input);
             let spin_buttons = field.data.spin_buttons(&field.input);
@@ -390,7 +386,7 @@ where
             self.publish_native_area(&layout, &style, inline, choices);
         }
 
-        if let Some(toggle) = self.secret_visibility.as_mut() {
+        if let Some(toggle) = self.trailing_button.as_mut() {
             let field = self.model.0.field.borrow();
             let style = field.data.style(&field.input);
             // The renderer exposes the shaped text bounds so labels and font
@@ -426,10 +422,11 @@ where
     }
 
     fn editing(&self) -> Option<EditingContext> {
-        // The eye is a separate keyboard control. A retained field selection
-        // must not advertise text actions while that button owns focus.
+        // The trailing button is a separate keyboard control. A retained field
+        // selection must not advertise text actions while that button owns
+        // focus.
         if self
-            .secret_visibility
+            .trailing_button
             .as_ref()
             .is_some_and(|toggle| toggle.button.has_focus())
         {
@@ -454,7 +451,7 @@ where
     }
 
     fn focused_rect(&self) -> Option<Rect> {
-        self.secret_visibility
+        self.trailing_button
             .as_ref()
             .and_then(|toggle| toggle.button.focused_rect())
             .or_else(|| self.controller.focused_field().map(|_| self.rect))
@@ -468,7 +465,7 @@ where
 
     fn cursor_icon(&self) -> CursorIcon {
         if self
-            .secret_visibility
+            .trailing_button
             .as_ref()
             .is_some_and(|toggle| toggle.rect.contains(self.cursor_position))
         {

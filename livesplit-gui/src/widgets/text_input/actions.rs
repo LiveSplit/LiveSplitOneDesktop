@@ -85,7 +85,7 @@ impl<T: TextInputChrome> TextInput<T> {
 
         match action {
             Action::Visibility => self
-                .secret_visibility
+                .trailing_button
                 .as_ref()
                 .map(|toggle| (toggle.rect, true)),
             Action::Suggestions => layout?.suggestion_button_rect().map(|rect| (rect, true)),
@@ -552,7 +552,7 @@ mod tests {
         let mut input = TextInput::new(model, &commands.producer())
             .with_secret_tooltip(Appearance::Dark.tooltip_style());
         draw(&mut input, &fonts);
-        let position = input.secret_visibility.as_ref().unwrap().rect.center();
+        let position = input.trailing_button.as_ref().unwrap().rect.center();
         let _: Update<()> = input.handle_event(Event::PointerPosition { position });
 
         assert_eq!(
@@ -591,7 +591,7 @@ mod tests {
             RenderState::default(),
         )
         .unwrap();
-        let position = input.secret_visibility.as_ref().unwrap().rect.center();
+        let position = input.trailing_button.as_ref().unwrap().rect.center();
 
         let state = RenderState {
             pointer_position: Some(position),

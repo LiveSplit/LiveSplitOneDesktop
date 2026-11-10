@@ -18,13 +18,13 @@ use crate::{
     },
     widgets::{PopupMenuActionMap, PopupMenuHandle, TooltipStyle, Widget},
 };
-use secret_visibility::SecretVisibilityToggle;
 use std::{
     cell::RefCell,
     rc::{Rc, Weak},
     slice,
     time::Instant,
 };
+use trailing_button::{TrailingButton, TrailingButtonKind};
 
 mod actions;
 mod chrome;
@@ -37,10 +37,10 @@ mod native;
 #[cfg(all(test, not(native_text)))]
 mod page_tests;
 mod retained;
-mod secret_visibility;
 mod suggestions;
 #[cfg(test)]
 mod tests;
+mod trailing_button;
 mod widget;
 
 pub use crate::text_input::SuggestionOrder;
@@ -107,7 +107,7 @@ pub struct TextInput<T> {
     window_active: bool,
     selection_active: bool,
     // Ordinary inputs do not need to carry two compiled icons and button state.
-    secret_visibility: Option<Box<SecretVisibilityToggle>>,
+    trailing_button: Option<Box<TrailingButton>>,
     // Context/suggestion menus share this weak originating producer.
     popups: PopupCommandProducer,
     inline_actions: Option<Box<actions::State>>,
@@ -175,7 +175,7 @@ where
             preserve_selection_on_next_blur: false,
             window_active: true,
             selection_active: true,
-            secret_visibility: None,
+            trailing_button: None,
             popups: popups.clone(),
             inline_actions: None,
         }
@@ -225,7 +225,7 @@ where
             .inline_actions
             .as_mut()
             .is_some_and(|actions| actions.cancel());
-        let button_changed = self.secret_visibility.as_mut().is_some_and(|toggle| {
+        let button_changed = self.trailing_button.as_mut().is_some_and(|toggle| {
             toggle.pointer_pressed = false;
             toggle.button.clear_focus()
         });
@@ -244,6 +244,14 @@ where
         })
     }
 
+    /// Perform what the trailing button's kind stands for.
+    fn activate_trailing_button(&mut self) {
+        match self.trailing_button.as_ref().map(|button| &button.kind) {
+            Some(TrailingButtonKind::Visibility { .. }) => self.toggle_secret_visibility(),
+            None => {}
+        }
+    }
+
     fn toggle_secret_visibility(&mut self) {
         self.model.with_field_mut(|field| {
             field
@@ -252,8 +260,8 @@ where
         });
     }
 
-    fn focus_visibility_button(&mut self) -> bool {
-        let Some(toggle) = self.secret_visibility.as_mut() else {
+    fn focus_trailing_button(&mut self) -> bool {
+        let Some(toggle) = self.trailing_button.as_mut() else {
             return false;
         };
         // Moving within the field must retain its selection. The controller is

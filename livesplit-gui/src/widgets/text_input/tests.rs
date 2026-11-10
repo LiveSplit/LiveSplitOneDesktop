@@ -511,7 +511,7 @@ fn revealing_preserves_unicode_selection_undo_and_accessibility() {
         field.input.set_selection(2, 6);
     });
     let hidden = render(&mut widget);
-    let toggle = widget.secret_visibility.as_ref().unwrap();
+    let toggle = widget.trailing_button.as_ref().unwrap();
     assert!(toggle.button.visual_state().hovered);
     assert!(widget.layouts[0].text_bounds().right <= toggle.rect.left);
 
@@ -660,14 +660,7 @@ fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
         false
     ));
 
-    assert!(
-        widget
-            .secret_visibility
-            .as_ref()
-            .unwrap()
-            .button
-            .has_focus()
-    );
+    assert!(widget.trailing_button.as_ref().unwrap().button.has_focus());
 
     assert!(!<TextInput<Chrome> as Widget>::ime_allowed(&widget));
     assert!(<TextInput<Chrome> as Widget>::advance_focus_within(
@@ -687,18 +680,11 @@ fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
     assert!(!<TextInput<Chrome> as Widget>::has_focus(&widget));
     assert!(<TextInput<Chrome> as Widget>::focus_last(&mut widget));
 
-    assert!(
-        widget
-            .secret_visibility
-            .as_ref()
-            .unwrap()
-            .button
-            .has_focus()
-    );
+    assert!(widget.trailing_button.as_ref().unwrap().button.has_focus());
 
     model.with_field_mut(|field| field.input.set_secret(false));
     render(&mut widget);
-    assert!(widget.secret_visibility.is_none());
+    assert!(widget.trailing_button.is_none());
 }
 
 #[test]
@@ -765,7 +751,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 
     let retained = ptr::from_ref(
         widget
-            .secret_visibility
+            .trailing_button
             .as_deref()
             .expect("the secret field has its eye control"),
     );
@@ -785,7 +771,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
         retained,
         ptr::from_ref(
             widget
-                .secret_visibility
+                .trailing_button
                 .as_deref()
                 .expect("layout retains the eye control")
         )
@@ -793,7 +779,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 
     assert!(
         widget
-            .secret_visibility
+            .trailing_button
             .as_ref()
             .expect("the eye control remains mounted")
             .button

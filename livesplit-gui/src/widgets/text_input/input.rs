@@ -22,7 +22,7 @@ use winit::{
 
 impl<T: TextInputChrome> TextInput<T> {
     pub(crate) fn handle_input_event<Message>(&mut self, event: Event<'_>) -> Update<Message> {
-        let visibility_redraw = match self.handle_secret_visibility_event(&event) {
+        let visibility_redraw = match self.handle_trailing_button_event(&event) {
             ControlFlow::Break(()) => return Update::redraw(),
             ControlFlow::Continue(redraw) => redraw,
         };
