@@ -10,7 +10,7 @@ use crate::windows::settings_table::{
     Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInputChrome, TextInputHandle,
     TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value,
 };
-use livesplit_gui::text_input::{TextInput, TextInputSingleLineAlign};
+use livesplit_gui::text_input::{NumberSpacing, TextInput, TextInputSingleLineAlign};
 
 #[derive(Clone)]
 pub struct SettingTextChrome {
@@ -163,9 +163,13 @@ fn setting_text_input_style(kind: TextSettingKind, appearance: Appearance) -> Te
     style.padding_x = 10.0;
     style.padding_y = 4.0;
 
-    style.single_line_text_align = match kind {
-        TextSettingKind::String => TextInputSingleLineAlign::Start,
-        TextSettingKind::UInt | TextSettingKind::Int => TextInputSingleLineAlign::End,
+    // Numbers are right-aligned with equally wide digits, so a value keeps
+    // its place while it is typed or spun.
+    (style.single_line_text_align, style.number_spacing) = match kind {
+        TextSettingKind::String => (TextInputSingleLineAlign::Start, NumberSpacing::Proportional),
+        TextSettingKind::UInt | TextSettingKind::Int => {
+            (TextInputSingleLineAlign::End, NumberSpacing::Tabular)
+        }
     };
 
     style

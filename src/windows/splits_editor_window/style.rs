@@ -7,7 +7,7 @@
 use crate::windows::splits_editor_window::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
 use livesplit_gui::{
     graphics::{Color, Point},
-    text_input::{TextInputSingleLineAlign, TextInputStyle},
+    text_input::{NumberSpacing, TextInputSingleLineAlign, TextInputStyle},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, FONT_SIZE_TEXT_BOX},
     widgets::{
         ButtonStyle, CardStyle, CollapsibleSectionStyle, IconStyle, Insets, PanelStyle, TableStyle,
@@ -203,6 +203,13 @@ pub fn segment_cell_input_style(align_end: bool, appearance: Appearance) -> Text
     } else {
         TextInputSingleLineAlign::Start
     };
+    // End-aligned cells hold times. Equally wide digits line them up down
+    // their column and keep them from shifting while they are edited.
+    style.number_spacing = if align_end {
+        NumberSpacing::Tabular
+    } else {
+        NumberSpacing::Proportional
+    };
     style
 }
 
@@ -212,6 +219,13 @@ pub fn metadata_text_input_style(align_end: bool, appearance: Appearance) -> Tex
         TextInputSingleLineAlign::End
     } else {
         TextInputSingleLineAlign::Start
+    };
+    // End-aligned fields hold the start time and the attempt count, whose
+    // digits should not shift the right-aligned value while it is edited.
+    style.number_spacing = if align_end {
+        NumberSpacing::Tabular
+    } else {
+        NumberSpacing::Proportional
     };
     style
 }
