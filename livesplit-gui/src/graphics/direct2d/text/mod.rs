@@ -28,11 +28,14 @@ use std::{
     rc::Rc,
 };
 use windows::{
-    Win32::Graphics::DirectWrite::{
-        DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE, DWRITE_FONT_STYLE_ITALIC,
-        DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STYLE_OBLIQUE, DWRITE_FONT_WEIGHT,
-        IDWriteFontCollection1, IDWriteFontFace3, IDWriteFontFamily, IDWriteLocalizedStrings,
-        IDWriteTextRenderer,
+    Win32::{
+        Foundation::DWRITE_E_FILEFORMAT,
+        Graphics::DirectWrite::{
+            DWRITE_FONT_METRICS, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE, DWRITE_FONT_STYLE_ITALIC,
+            DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STYLE_OBLIQUE, DWRITE_FONT_WEIGHT,
+            IDWriteFontCollection1, IDWriteFontFace3, IDWriteFontFamily, IDWriteLocalizedStrings,
+            IDWriteTextRenderer,
+        },
     },
     core::HSTRING,
 };
@@ -111,14 +114,17 @@ impl FontMgr {
     /// Decode a font file (TrueType, OpenType or a collection, picking face
     /// `index`). `None` when the data is not a font this manager can decode.
     pub fn new_from_bytes(&self, bytes: &[u8], index: Option<u32>) -> Option<Typeface> {
-        // Like Skia's empty manager, an empty one decodes nothing.
+        // Like Skia's empty manager, an empty one decodes nothing. Empty data
+        // is no font either; DirectWrite would reject it as an invalid
+        // argument, which reads like a native failure.
         self.0.as_ref()?;
+        if bytes.is_empty() {
+            return None;
+        }
+
         let fonts = factories();
         // A null owner makes DirectWrite copy the data, so the typeface does
         // not borrow `bytes`.
-        // Copying the data and building the font set do not parse it, so
-        // their failures are reported; the font file's analysis and its faces
-        // reject data that is not a font, the documented `None`.
         // SAFETY: `bytes` is valid for its length during the call.
         let file = unsafe {
             fonts.font_loader.CreateInMemoryFontFileReference(
@@ -134,7 +140,7 @@ impl FontMgr {
         let set = unsafe {
             let builder =
                 direct2d::reported(fonts.dwrite.CreateFontSetBuilder(), "build a font set")?;
-            builder.AddFontFile(&file).ok()?;
+            decoded(builder.AddFontFile(&file), "analyze font data")?;
             direct2d::reported(builder.CreateFontSet(), "build a font set")?
         };
         // SAFETY: The set is live and the index is checked against its count.
@@ -143,10 +149,8 @@ impl FontMgr {
             if index >= set.GetFontCount() {
                 return None;
             }
-            set.GetFontFaceReference(index)
-                .ok()?
-                .CreateFontFace()
-                .ok()?
+            let reference = direct2d::reported(set.GetFontFaceReference(index), "read a font")?;
+            decoded(reference.CreateFontFace(), "open a decoded font")?
         };
         // SAFETY: The set is live.
         let collection = direct2d::reported(
@@ -160,6 +164,17 @@ impl FontMgr {
     /// when the manager has no usable fonts at all.
     pub fn default_typeface(&self, style: FontStyle) -> Option<Typeface> {
         self.match_family_style(&message_font_family(), style)
+    }
+}
+
+/// `result`'s value, or `None` without a report when DirectWrite rejected
+/// the data as no font it can decode (the documented `None` of
+/// [`FontMgr::new_from_bytes`]); any other failure is reported as a native
+/// one (see [`direct2d::reported`]).
+fn decoded<T>(result: windows::core::Result<T>, operation: &str) -> Option<T> {
+    match result {
+        Err(error) if error.code() == DWRITE_E_FILEFORMAT => None,
+        result => direct2d::reported(result, operation),
     }
 }
 
@@ -730,5 +745,26 @@ impl ParagraphStyle {
         let ellipsis = ellipsis.as_ref();
         self.ellipsis = (!ellipsis.is_empty()).then(|| ellipsis.to_owned());
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::graphics::text::FontMgr;
+    use livesplit_core::rendering::TEXT_FONT;
+
+    #[test]
+    fn data_that_is_no_font_decodes_to_nothing() {
+        // Empty, arbitrary and truncated data are no font: `None`, as with
+        // Skia, and DirectWrite's format rejection is not reported as a
+        // native failure. A valid font decodes, and an index past its faces
+        // is no face either.
+        let manager = FontMgr::new();
+        let truncated = &TEXT_FONT[..TEXT_FONT.len() / 2];
+        for data in [&[][..], b"definitely not a font", truncated] {
+            assert!(manager.new_from_bytes(data, None).is_none());
+        }
+        assert!(manager.new_from_bytes(TEXT_FONT, None).is_some());
+        assert!(manager.new_from_bytes(TEXT_FONT, Some(1)).is_none());
     }
 }
