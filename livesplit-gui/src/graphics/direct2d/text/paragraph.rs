@@ -1262,9 +1262,264 @@ fn horizontal_extent(native: &IDWriteTextLayout, start: u32, end: u32) -> Result
 #[cfg(test)]
 mod tests {
     use crate::graphics::{
-        direct2d::text::paragraph::Offsets,
-        text::{FontContext, FontMgr, ParagraphBuilder, ParagraphStyle, TextStyle},
+        Color,
+        direct2d::text::paragraph::{Offsets, Paragraph},
+        surfaces,
+        text::{
+            FontContext, FontMgr, FontStyle, ParagraphBuilder, ParagraphStyle,
+            PlaceholderAlignment, PlaceholderStyle, TextAlign, TextBaseline, TextDecoration,
+            TextStyle,
+        },
     };
+    use std::rc::Rc;
+
+    /// What a cache test paragraph varies from the shared base: "Hello" in
+    /// 14-unit Fira Sans, bold from byte `bold_from` on, before an optional
+    /// placeholder, laid out 200 units wide.
+    struct Variant {
+        text: &'static str,
+        bold_from: usize,
+        width: f32,
+        placeholder_width: Option<f32>,
+        style: fn(&mut TextStyle),
+        paragraph: fn(&mut ParagraphStyle),
+    }
+
+    const BASE: Variant = Variant {
+        text: "Hello",
+        bold_from: 2,
+        width: 200.0,
+        placeholder_width: None,
+        style: |_| {},
+        paragraph: |_| {},
+    };
+
+    fn build(fonts: &FontContext, variant: &Variant) -> Paragraph {
+        let mut style = TextStyle::new();
+        style.set_font_families(&["Fira Sans"]).set_font_size(14.0);
+        (variant.style)(&mut style);
+        let mut bold = style.clone();
+        bold.set_font_style(FontStyle::bold());
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&style);
+        (variant.paragraph)(&mut paragraph_style);
+
+        let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+        let (regular, emphasized) = variant.text.split_at(variant.bold_from);
+        builder.push_style(&style).add_text(regular).pop();
+        builder.push_style(&bold).add_text(emphasized).pop();
+        if let Some(width) = variant.placeholder_width {
+            builder.push_style(&style);
+            builder.add_placeholder(&PlaceholderStyle::new(
+                width,
+                10.0,
+                PlaceholderAlignment::Baseline,
+                TextBaseline::Alphabetic,
+                8.0,
+            ));
+            builder.pop();
+        }
+        let mut paragraph = builder.build();
+        paragraph.layout(variant.width);
+        paragraph
+    }
+
+    fn shares_layout(a: &Paragraph, b: &Paragraph) -> bool {
+        Rc::ptr_eq(
+            a.layout.as_ref().expect("the base paragraph is laid out"),
+            b.layout
+                .as_ref()
+                .expect("the variant paragraph is laid out"),
+        )
+    }
+
+    #[test]
+    fn paragraphs_share_a_cached_layout_only_when_shaping_is_equal() {
+        // Labels rebuild their paragraphs every frame, so equal paragraphs
+        // share one shaped layout. Every input to shaping or line breaking
+        // must keep layouts apart; paints must not.
+        let fonts = FontContext::new(FontMgr::new());
+        let base = build(&fonts, &BASE);
+        let repaint = Variant {
+            style: |style| {
+                style.set_color(Color::RED);
+            },
+            ..BASE
+        };
+        assert!(shares_layout(&base, &build(&fonts, &repaint)));
+
+        let different: [(&str, Variant); 12] = [
+            (
+                "text",
+                Variant {
+                    text: "Hellp",
+                    ..BASE
+                },
+            ),
+            (
+                "run boundary",
+                Variant {
+                    bold_from: 3,
+                    ..BASE
+                },
+            ),
+            (
+                "font size",
+                Variant {
+                    style: |style| {
+                        style.set_font_size(15.0);
+                    },
+                    ..BASE
+                },
+            ),
+            (
+                "font family",
+                Variant {
+                    style: |style| {
+                        style.set_font_families(&["LiveSplit Timer"]);
+                    },
+                    ..BASE
+                },
+            ),
+            (
+                "font feature",
+                Variant {
+                    style: |style| style.add_font_feature("kern", 0),
+                    ..BASE
+                },
+            ),
+            (
+                "decoration",
+                Variant {
+                    style: |style| {
+                        style.set_decoration_type(TextDecoration::UNDERLINE);
+                    },
+                    ..BASE
+                },
+            ),
+            (
+                "placeholder",
+                Variant {
+                    placeholder_width: Some(10.0),
+                    ..BASE
+                },
+            ),
+            (
+                "alignment",
+                Variant {
+                    paragraph: |paragraph| {
+                        paragraph.set_text_align(TextAlign::Center);
+                    },
+                    ..BASE
+                },
+            ),
+            (
+                "line limit",
+                Variant {
+                    paragraph: |paragraph| {
+                        paragraph.set_max_lines(1);
+                    },
+                    ..BASE
+                },
+            ),
+            (
+                "ellipsis",
+                Variant {
+                    paragraph: |paragraph| {
+                        paragraph.set_ellipsis("\u{2026}");
+                    },
+                    ..BASE
+                },
+            ),
+            (
+                "width",
+                Variant {
+                    width: 201.0,
+                    ..BASE
+                },
+            ),
+            (
+                "font weight",
+                Variant {
+                    style: |style| {
+                        style.set_font_style(FontStyle::bold());
+                    },
+                    ..BASE
+                },
+            ),
+        ];
+        for (what, variant) in &different {
+            assert!(
+                !shares_layout(&base, &build(&fonts, variant)),
+                "paragraphs differing in {what} share a layout",
+            );
+        }
+
+        // Placeholders of different sizes shape differently too.
+        let narrow = build(
+            &fonts,
+            &Variant {
+                placeholder_width: Some(10.0),
+                ..BASE
+            },
+        );
+        let wide = build(
+            &fonts,
+            &Variant {
+                placeholder_width: Some(12.0),
+                ..BASE
+            },
+        );
+        assert!(
+            !shares_layout(&narrow, &wide),
+            "placeholder sizes share a layout"
+        );
+    }
+
+    #[test]
+    fn a_cached_layout_paints_with_the_painting_paragraphs_colors() {
+        // The second paragraph reuses the first one's layout, but its runs
+        // draw with its own paint.
+        let fonts = FontContext::new(FontMgr::new());
+        let blue = build(
+            &fonts,
+            &Variant {
+                style: |style| {
+                    style.set_color(Color::BLUE);
+                },
+                ..BASE
+            },
+        );
+        let red = build(
+            &fonts,
+            &Variant {
+                style: |style| {
+                    style.set_color(Color::RED);
+                },
+                ..BASE
+            },
+        );
+        assert!(shares_layout(&blue, &red));
+
+        let mut surface = surfaces::raster_n32_premul((80, 30)).unwrap();
+        red.paint(surface.canvas(), (2.0, 2.0));
+        let pixels = surface.peek_pixels().unwrap();
+        // Premultiplied BGRA: count opaque-ish pixels by their dominant channel.
+        let (mut reddish, mut bluish) = (0, 0);
+        for &[b, _, r, a] in pixels.bytes().unwrap().as_chunks::<4>().0 {
+            if a > 128 {
+                if r > b {
+                    reddish += 1;
+                } else {
+                    bluish += 1;
+                }
+            }
+        }
+        assert!(
+            reddish > 0 && bluish == 0,
+            "{reddish} red and {bluish} blue pixels"
+        );
+    }
 
     #[test]
     fn fallback_lines_take_the_extents_of_the_fonts_that_shaped_them() {
