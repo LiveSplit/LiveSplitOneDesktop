@@ -934,13 +934,12 @@ impl Paragraph {
         let (mut trailing, mut inside) = (false.into(), false.into());
         let mut hit = DWRITE_HIT_TEST_METRICS::default();
         // SAFETY: The layout is live and the out parameters valid.
-        if unsafe {
+        let tested = unsafe {
             layout
                 .native
                 .HitTestPoint(point.x, y, &mut trailing, &mut inside, &mut hit)
-        }
-        .is_err()
-        {
+        };
+        if direct2d::reported(tested, "hit test a point").is_none() {
             return downstream(0);
         }
 

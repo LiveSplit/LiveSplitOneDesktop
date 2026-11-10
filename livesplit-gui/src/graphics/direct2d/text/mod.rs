@@ -116,6 +116,9 @@ impl FontMgr {
         let fonts = factories();
         // A null owner makes DirectWrite copy the data, so the typeface does
         // not borrow `bytes`.
+        // Copying the data and building the font set do not parse it, so
+        // their failures are reported; the font file's analysis and its faces
+        // reject data that is not a font, the documented `None`.
         // SAFETY: `bytes` is valid for its length during the call.
         let file = unsafe {
             fonts.font_loader.CreateInMemoryFontFileReference(
@@ -124,14 +127,15 @@ impl FontMgr {
                 u32::try_from(bytes.len()).ok()?,
                 None,
             )
-        }
-        .ok()?;
+        };
+        let file = direct2d::reported(file, "load font data")?;
 
         // SAFETY: The builder and file are live; an unsupported file fails.
         let set = unsafe {
-            let builder = fonts.dwrite.CreateFontSetBuilder().ok()?;
+            let builder =
+                direct2d::reported(fonts.dwrite.CreateFontSetBuilder(), "build a font set")?;
             builder.AddFontFile(&file).ok()?;
-            builder.CreateFontSet().ok()?
+            direct2d::reported(builder.CreateFontSet(), "build a font set")?
         };
         // SAFETY: The set is live and the index is checked against its count.
         let face = unsafe {
@@ -145,7 +149,10 @@ impl FontMgr {
                 .ok()?
         };
         // SAFETY: The set is live.
-        let collection = unsafe { fonts.dwrite.CreateFontCollectionFromFontSet(&set) }.ok()?;
+        let collection = direct2d::reported(
+            unsafe { fonts.dwrite.CreateFontCollectionFromFontSet(&set) },
+            "collect decoded fonts",
+        )?;
         Typeface::new(&face.into(), collection)
     }
 

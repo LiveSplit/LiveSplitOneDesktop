@@ -872,7 +872,9 @@ impl Canvas {
         origin: (i32, i32),
     ) -> bool {
         // Finish pending drawing; the next draw resumes with the same clips.
-        if self.end_draw().is_err() {
+        // The session is closed even when this fails, so nothing later would
+        // see the error.
+        if direct2d::reported(self.end_draw(), "finish drawing before a readback").is_none() {
             return false;
         }
 
