@@ -6,6 +6,7 @@
 //! backend does not establish that lifetime safety. Content, placement and focus
 //! policy remain with callers; this backend owns no windows or popup hierarchy.
 
+use crate::platform::backend::NativeWindow;
 use crate::{
     WindowTheme, diagnostics,
     platform::{
@@ -25,9 +26,8 @@ use windows_sys::Win32::{
     },
 };
 use winit::{
-    platform::windows::WindowAttributesWindows,
-    raw_window_handle::RawWindowHandle,
-    window::{Window, WindowAttributes},
+    platform::windows::WindowAttributesWindows, raw_window_handle::RawWindowHandle,
+    window::WindowAttributes,
 };
 
 /// Finish native styles before the runner explicitly shows the popup.
@@ -54,7 +54,7 @@ pub(crate) fn popup_material_needs_transparency() -> bool {
 }
 
 /// Retint the acrylic behind a popup that has it for `theme`.
-pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: WindowTheme) {
+pub(crate) fn apply_popup_window_theme(window: &NativeWindow, theme: WindowTheme) {
     if let Some(handle) = popup_window_handle(window)
         && !acrylic::install(handle, theme)
     {
@@ -100,7 +100,7 @@ const DWM_WINDOW_CORNER_PREFERENCE_ROUNDSMALL: u32 = 3;
 /// returning whether the material is there. DWM then also draws the popup's
 /// border and shadow around the rounded window, as for the system's menus.
 pub(crate) fn apply_popup_window_appearance(
-    window: &dyn Window,
+    window: &NativeWindow,
     radius: f32,
     theme: WindowTheme,
 ) -> bool {
@@ -150,12 +150,12 @@ pub(crate) fn apply_popup_window_appearance(
     installed
 }
 
-pub(crate) fn popup_window_handle(window: &dyn Window) -> Option<PopupHandle> {
+pub(crate) fn popup_window_handle(window: &NativeWindow) -> Option<PopupHandle> {
     borrowed_window_handle(window)
 }
 
 pub(crate) fn show_popup_window(
-    _window: &dyn Window,
+    _window: &NativeWindow,
     handle: Option<PopupHandle>,
     focusable: bool,
 ) {
@@ -200,7 +200,7 @@ fn sanitize_popup_window_style(hwnd: isize) {
     }
 }
 
-pub(crate) fn hide_popup_window(_window: &dyn Window, handle: Option<PopupHandle>) {
+pub(crate) fn hide_popup_window(_window: &NativeWindow, handle: Option<PopupHandle>) {
     let Some(handle) = handle else {
         return;
     };

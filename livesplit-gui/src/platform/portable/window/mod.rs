@@ -5,11 +5,9 @@
 //! on the UI thread and
 //! keep application modal/creation/visibility sequencing outside this backend.
 
+use crate::platform::backend::NativeWindow;
 use crate::platform::window_geometry::fallback_surface_screen_position;
-use winit::{
-    dpi::PhysicalPosition,
-    window::{Window, WindowAttributes},
-};
+use winit::{dpi::PhysicalPosition, window::WindowAttributes};
 
 #[cfg(test)]
 mod tests;
@@ -25,7 +23,7 @@ pub(crate) fn presenter_uses_transparency(_requested: bool) -> bool {
     false
 }
 
-pub(crate) fn native_owner_window(_window: &dyn Window) -> Option<WindowOwner> {
+pub(crate) fn native_owner_window(_window: &NativeWindow) -> Option<WindowOwner> {
     None
 }
 
@@ -55,10 +53,10 @@ pub(crate) fn sync_modal_window_states<'window, K, I>(
     _windows: impl FnOnce() -> I,
     _enabled: impl FnMut(K) -> bool,
 ) where
-    I: IntoIterator<Item = (K, &'window dyn Window)>,
+    I: IntoIterator<Item = (K, &'window NativeWindow)>,
 {
 }
 
-pub(crate) fn window_surface_screen_position(window: &dyn Window) -> PhysicalPosition<i32> {
+pub(crate) fn window_surface_screen_position(window: &NativeWindow) -> PhysicalPosition<i32> {
     fallback_surface_screen_position(window)
 }

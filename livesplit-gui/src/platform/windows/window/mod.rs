@@ -5,6 +5,7 @@
 //! on their UI thread and apply attributes before creation; native ownership does
 //! not retain Rust owners.
 
+use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::platform::{
     window_geometry::fallback_surface_screen_position, windows::handle::window_hwnd,
 };
@@ -13,9 +14,7 @@ use windows_sys::Win32::{
     Graphics::Gdi::ClientToScreen,
 };
 use winit::{
-    dpi::PhysicalPosition,
-    platform::windows::{WindowAttributesWindows, WindowExtWindows},
-    window::{Window, WindowAttributes},
+    dpi::PhysicalPosition, platform::windows::WindowAttributesWindows, window::WindowAttributes,
 };
 
 #[cfg(test)]
@@ -40,7 +39,7 @@ pub(crate) fn presenter_uses_transparency(requested: bool) -> bool {
     requested
 }
 
-pub(crate) fn native_owner_window(window: &dyn Window) -> Option<WindowOwner> {
+pub(crate) fn native_owner_window(window: &NativeWindow) -> Option<WindowOwner> {
     window_hwnd(window).map(WindowOwner)
 }
 
@@ -68,16 +67,16 @@ pub(crate) fn sync_modal_window_states<'window, K, I>(
     windows: impl FnOnce() -> I,
     mut enabled: impl FnMut(K) -> bool,
 ) where
-    I: IntoIterator<Item = (K, &'window dyn Window)>,
+    I: IntoIterator<Item = (K, &'window NativeWindow)>,
 {
     for (key, window) in windows() {
         // Native disabling keeps the owner from receiving accidental input while
         // a modal child dialog is open and matches normal desktop dialog behavior.
-        window.set_enable(enabled(key));
+        window.set_input_enabled(enabled(key));
     }
 }
 
-pub(crate) fn window_surface_screen_position(window: &dyn Window) -> PhysicalPosition<i32> {
+pub(crate) fn window_surface_screen_position(window: &NativeWindow) -> PhysicalPosition<i32> {
     // Popup anchors are relative to the drawable surface, not the window frame.
     // Using the outer origin shifts menus and tooltips by the decoration size.
     // On Windows, ask the native client area directly to avoid depending on the

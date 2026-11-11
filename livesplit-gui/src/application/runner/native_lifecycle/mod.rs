@@ -11,7 +11,10 @@ use crate::{
         Application, GuiResult, PendingQuit, QuitDecision, QuitReason, QuitResponse, Runner,
         WindowKey,
     },
-    platform::application::{Request, closing},
+    platform::{
+        application::{Request, closing},
+        windowing::NativeWindowOps,
+    },
 };
 use winit::event_loop::ActiveEventLoop;
 

@@ -5,6 +5,7 @@
 //! queries AppKit or borrows UI state. Close publication before unregistering so
 //! an in-flight callback cannot revive preferences after runtime teardown.
 
+use crate::platform::backend::NativeWindow;
 use crate::{
     BackgroundExecutor,
     platform::macos::preferences,
@@ -15,14 +16,10 @@ use block2::RcBlock;
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_app_kit::{NSWorkspace, NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification};
 use objc2_foundation::{NSNotificationCenter, NSObjectProtocol, NSString};
-use std::{
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicU8, Ordering},
-    },
+use std::sync::{
+    Arc,
+    atomic::{AtomicU8, Ordering},
 };
-use winit::window::Window;
 
 #[repr(u8)]
 enum State {
@@ -149,7 +146,7 @@ impl Changes {
 
     pub(crate) fn observe_window(
         &self,
-        _window: Rc<dyn Window>,
+        _window: NativeWindow,
     ) -> Option<preferences::WindowObserver> {
         // One workspace subscription covers all windows without hidden windows
         // or per-window resources. Existing focus/resume refresh also samples

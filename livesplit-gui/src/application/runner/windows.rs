@@ -17,13 +17,15 @@ use crate::{
     input::ImeHint,
     platform::{
         application::Session as NativeApplication,
+        backend::NativeWindow,
         input, text_editor,
         window::{
             WindowOwner, activates_on_show, apply_platform_window_attributes, center_owned_window,
             native_owner_window, presenter_uses_transparency, preserve_window_alpha,
             sync_modal_window_states,
         },
-        winit::{definition as winit_definition, input as winit_input, window as winit_window},
+        windowing::NativeWindowOps,
+        winit::{definition as winit_definition, input as winit_input},
     },
     widgets::Event,
 };
@@ -32,14 +34,12 @@ use dpi::LogicalSize;
 use std::{
     collections::{HashMap, HashSet},
     io,
-    rc::Rc,
     sync::Arc,
 };
 use winit::{
     event::{ButtonSource, WindowEvent},
     event_loop::ActiveEventLoop,
     raw_window_handle::{HasDisplayHandle, HasWindowHandle},
-    window::Window,
 };
 
 impl<A: Application> Runner<A> {
@@ -86,10 +86,7 @@ impl<A: Application> Runner<A> {
                 }
 
                 if existing.current_theme != definition.theme {
-                    existing
-                        .window
-                        .native()
-                        .set_theme(definition.theme.map(winit_definition::native_theme));
+                    existing.window.native().set_theme(definition.theme);
                     existing.current_theme = definition.theme;
                 }
 
@@ -97,7 +94,7 @@ impl<A: Application> Runner<A> {
                     existing
                         .window
                         .native()
-                        .set_window_level(winit_definition::window_level(definition.window_level));
+                        .set_window_level(definition.window_level);
                     existing.current_window_level = definition.window_level;
                 }
 
@@ -107,7 +104,7 @@ impl<A: Application> Runner<A> {
             let native_owner: Option<WindowOwner> = definition.owner.and_then(|owner| {
                 self.windows
                     .get(&owner)
-                    .and_then(|window| native_owner_window(window.window.native().as_ref()))
+                    .and_then(|window| native_owner_window(window.window.native()))
             });
             let title = definition.title.clone();
             let theme = definition.theme;
@@ -129,16 +126,18 @@ impl<A: Application> Runner<A> {
                 definition.show_in_taskbar,
             );
 
-            let window: Rc<dyn Window> = event_loop
-                .create_window(self.context.window_attributes(window_attributes))?
-                .into();
+            let window = NativeWindow::new(
+                event_loop
+                    .create_window(self.context.window_attributes(window_attributes))?
+                    .into(),
+            );
 
             let accessibility = AccessibilityWindowState {
                 adapter: AccessKitAdapter::with_combined_handler(
                     window.window_handle()?.as_raw(),
                     Arc::new(AccessibilityHandler {
                         key: definition.key,
-                        window_id: winit_window::window_id(window.id()),
+                        window_id: window.id(),
                         proxy: event_loop.create_proxy(),
                         events: self.accessibility_events.clone(),
                     }),
@@ -177,7 +176,7 @@ impl<A: Application> Runner<A> {
                 // accesskit_xplat does not observe winit events itself. Seed
                 // native bounds before showing the window; window events keep
                 // bounds and focus current after creation.
-                accessibility.sync_window_bounds(state.window.native().as_ref());
+                accessibility.sync_window_bounds(state.window.native());
             }
 
             content_dispatch::resized(
@@ -205,10 +204,7 @@ impl<A: Application> Runner<A> {
                 // placement, which is often the top-left corner. Centering them on the
                 // owner matches expected desktop dialog behavior and keeps the policy in
                 // the shared window runner instead of per-dialog widgets.
-                center_owned_window(
-                    state.window.native().as_ref(),
-                    owner.window.native().as_ref(),
-                );
+                center_owned_window(state.window.native(), owner.window.native());
             }
 
             state.window.native().set_visible(true);
@@ -237,8 +233,7 @@ impl<A: Application> Runner<A> {
             let key = self.deepest_modal_blocker(key).unwrap_or(key);
 
             if let Some(window) = self.windows.get(&key) {
-                self.native_application
-                    .activate(window.window.native().as_ref());
+                self.native_application.activate(window.window.native());
             }
         }
 
@@ -292,7 +287,7 @@ impl<A: Application> Runner<A> {
             || {
                 self.windows
                     .iter()
-                    .map(|(key, window)| (*key, window.window.native().as_ref()))
+                    .map(|(key, window)| (*key, window.window.native()))
             },
             |key| self.deepest_modal_blocker(key).is_none(),
         );
@@ -323,7 +318,7 @@ impl<A: Application> Runner<A> {
         }
     }
 
-    pub(crate) fn blocked_dialog_target(&self, key: WindowKey) -> Option<Rc<dyn Window>> {
+    pub(crate) fn blocked_dialog_target(&self, key: WindowKey) -> Option<NativeWindow> {
         let blocker = self.deepest_modal_blocker(key)?;
         self.windows
             .get(&blocker)

@@ -6,12 +6,12 @@
 
 use crate::{
     WindowTheme,
-    platform::{portable::popup, win32::WindowHandle as PopupHandle},
+    platform::{
+        backend::NativeWindow, portable::popup, win32::WindowHandle as PopupHandle,
+        windowing::NativeWindowOps,
+    },
 };
-use winit::{
-    raw_window_handle::RawWindowHandle,
-    window::{Window, WindowAttributes},
-};
+use winit::{raw_window_handle::RawWindowHandle, window::WindowAttributes};
 
 pub(crate) use crate::platform::portable::popup::{
     popup_border_enabled, popup_initially_visible, popup_panel_radius, popup_shadow_enabled,
@@ -26,7 +26,7 @@ pub(crate) fn popup_material_needs_transparency() -> bool {
 /// Neither X11 nor Wayland offers a portable menu material behind a client
 /// surface (blur is compositor-specific), so every popup paints its panel.
 pub(crate) fn apply_popup_window_appearance(
-    _window: &dyn Window,
+    _window: &NativeWindow,
     _radius: f32,
     _theme: WindowTheme,
 ) -> bool {
@@ -34,7 +34,7 @@ pub(crate) fn apply_popup_window_appearance(
 }
 
 /// Popups paint their whole panel, so no native surface follows the theme.
-pub(crate) fn apply_popup_window_theme(_window: &dyn Window, _theme: WindowTheme) {}
+pub(crate) fn apply_popup_window_theme(_window: &NativeWindow, _theme: WindowTheme) {}
 
 pub(crate) fn apply_platform_popup_attributes(
     attributes: WindowAttributes,
@@ -51,7 +51,7 @@ pub(crate) fn apply_platform_popup_attributes(
     }
 }
 
-pub(crate) fn hide_popup_window(window: &dyn Window, _handle: Option<PopupHandle>) {
+pub(crate) fn hide_popup_window(window: &NativeWindow, _handle: Option<PopupHandle>) {
     popup::with_closing_popup_handle(window, |handle| {
         hide_x11_popup(handle, || window.set_visible(false));
     });

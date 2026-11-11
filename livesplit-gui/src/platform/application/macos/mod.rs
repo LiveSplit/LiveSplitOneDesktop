@@ -8,12 +8,16 @@
 
 use crate::{
     GuiResult, WakeHandle, diagnostics, menu_bar,
-    platform::application::{
-        Requests,
-        activity::Lease,
-        editing as edit_state,
-        macos::activity::Activity,
-        queue::{Producer, Queue},
+    platform::{
+        application::{
+            Requests,
+            activity::Lease,
+            editing as edit_state,
+            macos::activity::Activity,
+            queue::{Producer, Queue},
+        },
+        backend::NativeWindow,
+        windowing::NativeWindowOps,
     },
 };
 use dispatch2::{DispatchQueue, MainThreadBound};
@@ -24,9 +28,7 @@ use objc2::{
 use objc2_app_kit::{NSApplication, NSApplicationDelegate, NSApplicationTerminateReply};
 use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSURL};
 use std::{cell::RefCell, io, ptr, rc::Rc};
-use winit::{
-    event_loop::EventLoopBuilder, platform::macos::EventLoopBuilderExtMacOS, window::Window,
-};
+use winit::{event_loop::EventLoopBuilder, platform::macos::EventLoopBuilderExtMacOS};
 
 mod activity;
 mod editing;
@@ -142,7 +144,7 @@ impl Session {
 
     /// Own an insertion in this winit view's otherwise unmodified responder
     /// chain. The guard must release before its native window is destroyed.
-    pub fn observe_window(&self, window: &dyn Window) -> GuiResult<Option<WindowObserver>> {
+    pub fn observe_window(&self, window: &NativeWindow) -> GuiResult<Option<WindowObserver>> {
         WindowObserver::new(
             window,
             self.editing.clone(),
@@ -219,8 +221,8 @@ impl Session {
     }
 
     /// Restore the caller-selected live window; the runner selects modal blockers.
-    pub fn activate(&self, window: &dyn Window) {
-        window.set_minimized(false);
+    pub fn activate(&self, window: &NativeWindow) {
+        window.winit().set_minimized(false);
         window.set_visible(true);
         window.focus_window();
     }

@@ -12,9 +12,8 @@ use crate::{
     },
     input::KeyEvent,
     platform::{
-        application::editing,
-        input::KeyInterpretation,
-        winit::window::{self as winit_window},
+        application::editing, input::KeyInterpretation, windowing::NativeWindowOps,
+        winit::window as winit_window,
     },
     text_input::EditCommand,
     widgets::Event,

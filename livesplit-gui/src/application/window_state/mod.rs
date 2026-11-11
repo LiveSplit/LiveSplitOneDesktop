@@ -16,9 +16,11 @@ use crate::{
     input::{CursorIcon, ElementState, ImeHint, ModifiersState, MouseButton},
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
+        backend::NativeWindow,
         input::{KeyInterpretation, PointerButtons},
         preferences::{Monitor as PreferencesMonitor, WindowObserver},
         scroll, switch, text_editor,
+        windowing::NativeWindowOps,
     },
     presentation::SurfaceOptions,
     rendering::{Presenter, RenderContext},
@@ -27,13 +29,7 @@ use crate::{
     wake::WakeHandle,
 };
 use dpi::{LogicalPosition, LogicalSize};
-use std::{cell::Cell, rc::Rc, time::Instant};
-use winit::{
-    cursor::Cursor,
-    // The runner creates and drives winit's windows; content receives the
-    // GUI's handle around the same window, so the alias keeps them apart.
-    window::Window as NativeWindow,
-};
+use std::{cell::Cell, time::Instant};
 
 mod frame_admission;
 mod ime;
@@ -110,7 +106,7 @@ impl RegisteredWindow for WindowState {
 impl WindowState {
     pub(crate) fn new(
         context: &RenderContext,
-        window: Rc<dyn NativeWindow>,
+        window: NativeWindow,
         options: WindowStateOptions,
         accessibility: Option<AccessibilityWindowState>,
         preferences: &PreferencesMonitor,
@@ -165,7 +161,7 @@ impl WindowState {
     /// alpha, so a native material behind the window can show through.
     pub(crate) fn for_popup(
         context: &RenderContext,
-        window: Rc<dyn NativeWindow>,
+        window: NativeWindow,
         transparent: bool,
         preferences: &PreferencesMonitor,
         scroll_input: &scroll::Input,
@@ -206,7 +202,7 @@ impl WindowState {
 
     pub(crate) fn observe_editing(&mut self, application: &NativeApplication) -> GuiResult<()> {
         if self.editing_observer.is_none() {
-            self.editing_observer = application.observe_window(self.window.native().as_ref())?;
+            self.editing_observer = application.observe_window(self.window.native())?;
         }
 
         Ok(())
@@ -351,14 +347,16 @@ impl WindowState {
             return;
         }
 
-        self.window.native().set_cursor(Cursor::Icon(cursor_icon));
+        self.window.native().set_cursor(cursor_icon);
         self.current_cursor_icon = cursor_icon;
     }
 
     pub(crate) fn sync_ime_allowed(&mut self, allowed: bool, hint: ImeHint) {
         let window = &self.window;
+        // IME requests still use winit's protocol; they move behind the
+        // backend contract with the rest of the event-loop services.
         self.ime.sync_allowed(allowed, hint, |request| {
-            window.native().request_ime_update(request)
+            window.native().winit().request_ime_update(request)
         });
     }
 
@@ -385,7 +383,7 @@ impl WindowState {
             self.sync_ime_allowed(false, ImeHint::NONE);
             if self.ime.is_disabled() {
                 match self.text_editor.sync(
-                    self.window.native().as_ref(),
+                    self.window.native(),
                     &editing.target,
                     &candidate,
                     &self.wake,
@@ -415,9 +413,9 @@ impl WindowState {
     /// painted, mounting or moving their native views.
     pub(crate) fn present_native_text(&mut self) {
         let projections = self.native_text_frame.projections();
-        let result =
-            self.text_editor
-                .present(self.window.native().as_ref(), &self.wake, projections);
+        let result = self
+            .text_editor
+            .present(self.window.native(), &self.wake, projections);
         projections.clear();
 
         match result {
@@ -440,8 +438,9 @@ impl WindowState {
         }
 
         let window = &self.window;
-        self.ime
-            .sync_cursor_area(area, |request| window.native().request_ime_update(request));
+        self.ime.sync_cursor_area(area, |request| {
+            window.native().winit().request_ime_update(request)
+        });
     }
 }
 

@@ -1,11 +1,10 @@
 //! Retained scrolling on platforms without a native viewport host.
 
+use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult,
     graphics::{Point, Rect},
 };
-use std::rc::Rc;
-use winit::window::Window;
 
 pub(crate) const SUPPORTED: bool = false;
 
@@ -22,7 +21,7 @@ impl Input {
 pub(crate) struct Host;
 
 impl Host {
-    pub(crate) fn new(_: &Input, _: &Rc<dyn Window>) -> Self {
+    pub(crate) fn new(_: &Input, _: &NativeWindow) -> Self {
         Self
     }
 

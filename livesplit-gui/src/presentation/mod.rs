@@ -6,16 +6,13 @@
 //! platform-specific recovery policy.
 //! Keeping these contracts below both callers avoids a backend-to-facade dependency.
 
+use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult,
     graphics::{Canvas, text::TextAntialiasing},
     wake::WakeHandle,
 };
-use std::rc::Rc;
-use winit::{
-    event_loop::OwnedDisplayHandle,
-    window::{Window, WindowAttributes},
-};
+use winit::{event_loop::OwnedDisplayHandle, window::WindowAttributes};
 
 pub(crate) mod backend_replacement;
 #[cfg(target_os = "windows")]
@@ -41,7 +38,7 @@ pub(crate) trait ContextBackend: Sized {
     /// platform-specific meanings and fallback policy belong to the backend.
     fn create_presenter(
         &self,
-        window: Rc<dyn Window>,
+        window: NativeWindow,
         options: SurfaceOptions,
     ) -> GuiResult<Self::Presenter>;
 }

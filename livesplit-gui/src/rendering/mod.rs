@@ -6,17 +6,14 @@
 //! layout and destruction order without a wrapper, vtable or callback allocation.
 //! Callers keep operations on the window's UI thread and honor frame admission.
 
+use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult,
     graphics::Canvas,
     presentation::{ContextBackend, PresenterBackend, SurfaceOptions},
     wake::WakeHandle,
 };
-use std::rc::Rc;
-use winit::{
-    event_loop::OwnedDisplayHandle,
-    window::{Window, WindowAttributes},
-};
+use winit::{event_loop::OwnedDisplayHandle, window::WindowAttributes};
 
 pub(crate) use crate::platform::{Presenter, RenderContext};
 
@@ -40,7 +37,7 @@ impl RenderContext {
     /// after this context drops. Alpha/composition capabilities belong to the backend.
     pub(crate) fn create_presenter(
         &self,
-        window: Rc<dyn Window>,
+        window: NativeWindow,
         options: SurfaceOptions,
     ) -> GuiResult<Presenter> {
         <Self as ContextBackend>::create_presenter(self, window, options)

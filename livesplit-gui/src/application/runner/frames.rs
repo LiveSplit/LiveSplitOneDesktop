@@ -10,6 +10,7 @@ use crate::{
         Application, GuiResult, PopupState, Runner, WindowKey, content_dispatch,
         frame_clock::FrameClock,
     },
+    platform::windowing::NativeWindowOps,
     popup_runtime::PopupPaintInputs,
     scroll, switch,
     widgets::{Event, RenderState},

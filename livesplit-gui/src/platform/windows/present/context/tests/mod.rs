@@ -6,7 +6,10 @@
 use crate::{
     application::tests,
     graphics::text::TextAntialiasing,
-    platform::windows::present::{context::*, window_hwnd},
+    platform::{
+        backend::NativeWindow,
+        windows::present::{context::*, window_hwnd},
+    },
     presentation::SurfaceOptions,
 };
 use std::{
@@ -43,7 +46,7 @@ fn windows_presentation_lifecycle() {
         event::WindowEvent,
         event_loop::{ActiveEventLoop, EventLoop},
         platform::windows::EventLoopBuilderExtWindows,
-        window::{WindowId, WindowLevel},
+        window::{Window, WindowId, WindowLevel},
     };
 
     fn draw_and_verify(canvas: &Canvas) -> GuiResult<()> {
@@ -112,7 +115,7 @@ fn windows_presentation_lifecycle() {
                     .into();
                 let mut presenter = self
                     .context
-                    .create_presenter(window, surface_options(transparent))
+                    .create_presenter(NativeWindow::new(window), surface_options(transparent))
                     .unwrap();
                 presenter.resize(64, 48).unwrap();
 
@@ -175,10 +178,21 @@ fn windows_presentation_lifecycle() {
                 // Winit rewrites cached styles, including the original GPU-only
                 // flag. Check BEFORE drawing again: a next-frame repair would
                 // pass a render-only test while still flashing/losing the DIB.
-                presenter.window.set_window_level(WindowLevel::AlwaysOnTop);
-                assert_software_styles(presenter.window.as_ref(), presenter.transparent, true);
-                presenter.window.set_resizable(false);
-                assert_software_styles(presenter.window.as_ref(), presenter.transparent, true);
+                presenter
+                    .window
+                    .winit()
+                    .set_window_level(WindowLevel::AlwaysOnTop);
+                assert_software_styles(
+                    presenter.window.winit().as_ref(),
+                    presenter.transparent,
+                    true,
+                );
+                presenter.window.winit().set_resizable(false);
+                assert_software_styles(
+                    presenter.window.winit().as_ref(),
+                    presenter.transparent,
+                    true,
+                );
                 presenter.render_ready(draw_and_verify).unwrap();
                 presenter.resize(80, 52).unwrap();
                 presenter.render_ready(draw_and_verify).unwrap();
@@ -216,25 +230,37 @@ fn windows_presentation_lifecycle() {
                     .into();
                 let mut presenter = self
                     .context
-                    .create_presenter(window, surface_options(transparent))
+                    .create_presenter(NativeWindow::new(window), surface_options(transparent))
                     .unwrap();
                 presenter.resize(64, 48).unwrap();
                 presenter.render_ready(draw_and_verify).unwrap();
                 assert!(matches!(presenter.backend, Some(Backend::Software(_))));
 
                 for level in [WindowLevel::AlwaysOnTop, WindowLevel::Normal] {
-                    presenter.window.set_window_level(level);
-                    assert_software_styles(presenter.window.as_ref(), transparent, transparent);
+                    presenter.window.winit().set_window_level(level);
+                    assert_software_styles(
+                        presenter.window.winit().as_ref(),
+                        transparent,
+                        transparent,
+                    );
                 }
 
                 for resizable in [false, true] {
-                    presenter.window.set_resizable(resizable);
-                    assert_software_styles(presenter.window.as_ref(), transparent, transparent);
+                    presenter.window.winit().set_resizable(resizable);
+                    assert_software_styles(
+                        presenter.window.winit().as_ref(),
+                        transparent,
+                        transparent,
+                    );
                 }
 
                 for visible in [true, false] {
-                    presenter.window.set_visible(visible);
-                    assert_software_styles(presenter.window.as_ref(), transparent, transparent);
+                    presenter.window.winit().set_visible(visible);
+                    assert_software_styles(
+                        presenter.window.winit().as_ref(),
+                        transparent,
+                        transparent,
+                    );
                 }
             }
 

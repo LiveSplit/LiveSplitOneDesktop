@@ -23,7 +23,11 @@
 use crate::{
     GuiResult,
     graphics::{Rect, Size},
-    platform::macos::view::frame_in,
+    platform::{
+        backend::{NativeWindow, WeakNativeWindow},
+        macos::view::frame_in,
+        windowing::NativeWindowOps,
+    },
     switch::{Candidate, Geometry, Slot},
 };
 use objc2::{
@@ -40,10 +44,7 @@ use std::{
     rc::{Rc, Weak},
     sync::OnceLock,
 };
-use winit::{
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::Window,
-};
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub(crate) const SUPPORTED: bool = true;
 
@@ -74,7 +75,7 @@ pub(crate) fn track_size() -> Option<Size> {
 type SlotId = *const Slot;
 
 pub(crate) struct Host {
-    window: Weak<dyn Window>,
+    window: WeakNativeWindow,
     views: HashMap<SlotId, Mounted>,
     // Shared with every mounted switch's container, which stops taking hits
     // while a modal dialog blocks this window.
@@ -82,9 +83,9 @@ pub(crate) struct Host {
 }
 
 impl Host {
-    pub(crate) fn new(window: &Rc<dyn Window>) -> Self {
+    pub(crate) fn new(window: &NativeWindow) -> Self {
         Self {
-            window: Rc::downgrade(window),
+            window: window.downgrade(),
             views: HashMap::new(),
             blocked: Rc::default(),
         }
@@ -144,7 +145,7 @@ impl Host {
 
 struct Action {
     slot: Weak<Slot>,
-    window: Weak<dyn Window>,
+    window: WeakNativeWindow,
 }
 
 define_class!(
@@ -217,7 +218,7 @@ struct Mounted {
 
 impl Mounted {
     fn new(
-        window: &Weak<dyn Window>,
+        window: &WeakNativeWindow,
         candidate: &Candidate,
         blocked: &Rc<Cell<bool>>,
     ) -> GuiResult<Option<Self>> {

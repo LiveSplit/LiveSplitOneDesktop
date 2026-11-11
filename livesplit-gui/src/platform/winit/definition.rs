@@ -7,8 +7,8 @@
 //! nor popup attributes, which the popup runtime still builds itself.
 
 use crate::{
-    WindowButtons, WindowIcon, WindowLevel, WindowTheme, application::WindowDefinition,
-    diagnostics, window::IconSource,
+    ResizeDirection, WindowButtons, WindowIcon, WindowLevel, WindowTheme,
+    application::WindowDefinition, diagnostics, window::IconSource,
 };
 use winit::{
     icon::{Icon, RgbaIcon},
@@ -34,6 +34,19 @@ pub(crate) fn window_attributes(definition: &WindowDefinition) -> WindowAttribut
     }
 
     attributes
+}
+
+pub(crate) fn resize_direction(direction: ResizeDirection) -> native::ResizeDirection {
+    match direction {
+        ResizeDirection::East => native::ResizeDirection::East,
+        ResizeDirection::North => native::ResizeDirection::North,
+        ResizeDirection::NorthEast => native::ResizeDirection::NorthEast,
+        ResizeDirection::NorthWest => native::ResizeDirection::NorthWest,
+        ResizeDirection::South => native::ResizeDirection::South,
+        ResizeDirection::SouthEast => native::ResizeDirection::SouthEast,
+        ResizeDirection::SouthWest => native::ResizeDirection::SouthWest,
+        ResizeDirection::West => native::ResizeDirection::West,
+    }
 }
 
 pub(crate) fn window_level(level: WindowLevel) -> native::WindowLevel {

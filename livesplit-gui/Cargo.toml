@@ -42,6 +42,9 @@ keyboard-types = "0.8.3"
 smol_str = "0.3.6"
 # Modifier state is a set of flags, as in winit and keyboard-types.
 bitflags = "2.13.2"
+# Platform services reach native windows through their raw handles, whichever
+# windowing backend created them; the same version winit implements.
+raw-window-handle = "0.6.2"
 # `dpi` lives in the winit repository. It must come from exactly the same
 # source as winit's own dependency, or its sizes and positions become distinct
 # types; keep this revision identical to the `winit` revision below.

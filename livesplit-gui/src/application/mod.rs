@@ -20,6 +20,7 @@ use crate::{
     menu_bar,
     platform::{
         application::Session as NativeApplication,
+        backend::NativeWindow,
         pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
         preferences::Monitor as PreferencesMonitor,
         scroll,
@@ -41,12 +42,7 @@ pub use quit::{PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitRespon
 use std::{path::PathBuf, sync::Arc};
 pub use window_content::{WindowContent, WindowPresentation};
 use window_state::WindowState;
-use winit::{
-    event_loop::{ControlFlow, EventLoop},
-    // The runner still holds winit's own windows; the alias keeps them apart
-    // from the handle content receives.
-    window::Window as NativeWindow,
-};
+use winit::event_loop::{ControlFlow, EventLoop};
 mod runner;
 mod window_lifetime;
 mod window_registry;
@@ -434,7 +430,7 @@ struct PopupState {
     window_state: WindowState,
     // Keep the entire native ancestry alive until this popup's presenter and
     // own window references have been released, including failed construction.
-    lifetime: window_lifetime::WindowLifetime<dyn NativeWindow>,
+    lifetime: window_lifetime::WindowLifetime<NativeWindow>,
 }
 
 impl PopupState {

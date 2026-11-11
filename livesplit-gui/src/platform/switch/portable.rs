@@ -1,12 +1,12 @@
 //! Retained toggle tracks on platforms without a native switch host.
 
+use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult,
     graphics::Size,
     switch::{Candidate, Slot},
 };
 use std::rc::Rc;
-use winit::window::Window;
 
 pub(crate) const SUPPORTED: bool = false;
 
@@ -18,7 +18,7 @@ pub(crate) fn track_size() -> Option<Size> {
 pub(crate) struct Host;
 
 impl Host {
-    pub(crate) fn new(_: &Rc<dyn Window>) -> Self {
+    pub(crate) fn new(_: &NativeWindow) -> Self {
         Self
     }
 

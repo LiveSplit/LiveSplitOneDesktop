@@ -14,8 +14,10 @@ use crate::{
     GuiResult,
     graphics::{Point, Rect},
     platform::{
+        backend::{NativeWindow, WeakNativeWindow},
         macos::view::{flipped_document, frame_in},
         scroll::routing::{Phase, Route, Router, Sample},
+        windowing::NativeWindowOps,
     },
 };
 use block2::RcBlock;
@@ -35,10 +37,7 @@ use std::{
     ptr::{self, NonNull},
     rc::{Rc, Weak},
 };
-use winit::{
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::Window,
-};
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub(crate) const SUPPORTED: bool = true;
 
@@ -68,7 +67,7 @@ pub(crate) struct Host(Rc<Owner>);
 
 struct Owner {
     input: Rc<Shared>,
-    window: Weak<dyn Window>,
+    window: WeakNativeWindow,
     // The AppKit window number, known once the first region registers.
     number: Cell<Option<isize>>,
     regions: RefCell<Vec<Weak<Surface>>>,
@@ -88,10 +87,10 @@ impl PartialEq for Target {
 }
 
 impl Host {
-    pub(crate) fn new(input: &Input, window: &Rc<dyn Window>) -> Self {
+    pub(crate) fn new(input: &Input, window: &NativeWindow) -> Self {
         Self(Rc::new(Owner {
             input: input.0.clone(),
-            window: Rc::downgrade(window),
+            window: window.downgrade(),
             number: Cell::new(None),
             regions: RefCell::default(),
             blocked: Cell::new(false),
@@ -145,7 +144,7 @@ impl Host {
             windows.push(Rc::downgrade(&self.0));
         }
 
-        let region = Region::new(mtm, root, Rc::downgrade(&window), depth);
+        let region = Region::new(mtm, root, window.downgrade(), depth);
         let mut regions = self.0.regions.borrow_mut();
         regions.retain(|entry| entry.strong_count() != 0);
         regions.push(Rc::downgrade(&region.surface));
@@ -344,7 +343,7 @@ impl Region {
     fn new(
         mtm: MainThreadMarker,
         root: Retained<NSView>,
-        window: Weak<dyn Window>,
+        window: WeakNativeWindow,
         depth: usize,
     ) -> Self {
         // SAFETY: Initialize the pass-through subclass on the AppKit thread.

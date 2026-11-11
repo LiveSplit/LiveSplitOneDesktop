@@ -2290,6 +2290,7 @@ dependencies = [
  "objc2-core-text",
  "objc2-foundation 0.3.2",
  "pulldown-cmark",
+ "raw-window-handle",
  "skia-safe",
  "smol_str 0.3.6",
  "softbuffer",

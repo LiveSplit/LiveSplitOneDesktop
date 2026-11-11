@@ -1,5 +1,6 @@
 //! Retained input on platforms that use the GUI's own text editor.
 
+use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult, WakeHandle,
     text_input::{
@@ -7,7 +8,6 @@ use crate::{
         native::{Candidate, Edit},
     },
 };
-use winit::window::Window;
 
 pub(crate) const SUPPORTED: bool = false;
 
@@ -24,7 +24,7 @@ impl Host {
 
     pub(crate) fn present(
         &mut self,
-        _: &dyn Window,
+        _: &NativeWindow,
         _: &WakeHandle,
         _: &[Candidate],
     ) -> GuiResult<bool> {
@@ -33,7 +33,7 @@ impl Host {
 
     pub(crate) fn sync(
         &mut self,
-        _: &dyn Window,
+        _: &NativeWindow,
         _: &Token,
         _: &Candidate,
         _: &WakeHandle,

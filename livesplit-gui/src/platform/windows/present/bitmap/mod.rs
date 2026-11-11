@@ -3,6 +3,7 @@
 //! Presenters choose when to draw/present; this module owns GDI bitmap/DC cleanup.
 //! Callers keep all access on the UI thread and finish exclusive pixel borrows
 //! before presentation or dropping the bitmap storage.
+use crate::platform::backend::NativeWindow;
 use crate::{GuiResult, platform::windows::present::window_hwnd};
 use std::{error::Error, io, mem, ptr, slice};
 use windows_sys::Win32::{
@@ -14,7 +15,6 @@ use windows_sys::Win32::{
     },
     UI::WindowsAndMessaging::{GetWindowRect, ULW_ALPHA, UpdateLayeredWindow},
 };
-use winit::window::Window;
 
 #[cfg(test)]
 mod tests;
@@ -113,7 +113,7 @@ impl WindowBitmap {
         })
     }
 
-    pub(crate) fn present_opaque(&self, window: &dyn Window) -> GuiResult<()> {
+    pub(crate) fn present_opaque(&self, window: &NativeWindow) -> GuiResult<()> {
         let hwnd = window_hwnd(window).ok_or_else(|| io::Error::other("window has no HWND"))?;
         unsafe {
             let target = GetDC(hwnd);
@@ -177,7 +177,7 @@ impl Drop for WindowBitmap {
 }
 
 pub(crate) fn present_layered_window(
-    window: &dyn Window,
+    window: &NativeWindow,
     layered_buffer: &WindowBitmap,
     width: usize,
     height: usize,

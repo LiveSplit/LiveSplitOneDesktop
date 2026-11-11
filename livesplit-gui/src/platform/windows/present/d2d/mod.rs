@@ -10,6 +10,7 @@
 //! Direct3D 12 presenter there is no fence: resizing only has to release the
 //! Direct2D bitmap that targets the back buffer.
 
+use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::{
     GuiResult, diagnostics,
     graphics::{Canvas, factories, text::TextAntialiasing},
@@ -60,7 +61,6 @@ use ::windows::{
     core::Interface,
 };
 use std::{cell::RefCell, io, rc::Rc};
-use winit::window::Window;
 
 #[cfg(test)]
 pub(crate) mod teardown_tests;
@@ -171,7 +171,7 @@ pub(crate) struct Presenter {
     _visual: IDCompositionVisual,
     swap_chain: IDXGISwapChain2,
     device: Rc<RefCell<Device>>,
-    window: Rc<dyn Window>,
+    window: NativeWindow,
     subpixel_text: bool,
     size: (u32, u32),
 }
@@ -179,7 +179,7 @@ pub(crate) struct Presenter {
 impl Presenter {
     pub(crate) fn new(
         device: Rc<RefCell<Device>>,
-        window: Rc<dyn Window>,
+        window: NativeWindow,
         options: SurfaceOptions,
         wake: WakeHandle,
     ) -> GuiResult<Self> {
@@ -191,7 +191,7 @@ impl Presenter {
         shared.check()?;
 
         let hwnd = HWND(
-            windows::present::window_hwnd(window.as_ref())
+            windows::present::window_hwnd(&window)
                 .ok_or_else(|| io::Error::other("window has no HWND"))?,
         );
 
@@ -264,7 +264,7 @@ impl Presenter {
         };
 
         presenter.wrap_back_buffer()?;
-        styles::set_gpu_composition_style(presenter.window.as_ref())?;
+        styles::set_gpu_composition_style(&presenter.window)?;
         Ok(presenter)
     }
 
@@ -414,7 +414,7 @@ impl Presenter {
             let ended = device.canvas.end_draw();
             device.check()?;
             ended?;
-            styles::set_gpu_composition_style(window.as_ref())?;
+            styles::set_gpu_composition_style(window)?;
             window.pre_present_notify();
             // DWM composes this flip-model chain; CPU and GPU work remain
             // asynchronous, with no per-frame CPU wait or readback.

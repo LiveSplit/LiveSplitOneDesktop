@@ -5,11 +5,13 @@
 //! through child resource release; backend role destruction can be deferred until
 //! the event loop processes closure, independently of Rust ownership release.
 
-use crate::{diagnostics, platform::win32::WindowHandle as PopupHandle};
-use winit::{
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::Window,
+use crate::{
+    diagnostics,
+    platform::{
+        backend::NativeWindow, win32::WindowHandle as PopupHandle, windowing::NativeWindowOps,
+    },
 };
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 /// Preserve configure-driven mapping rather than Windows' explicit-show policy.
 pub(crate) fn popup_initially_visible() -> bool {
@@ -28,12 +30,12 @@ pub(crate) fn popup_shadow_enabled(_focusable: bool) -> bool {
     true
 }
 
-pub(crate) fn popup_window_handle(_window: &dyn Window) -> Option<PopupHandle> {
+pub(crate) fn popup_window_handle(_window: &NativeWindow) -> Option<PopupHandle> {
     None
 }
 
 pub(crate) fn show_popup_window(
-    window: &dyn Window,
+    window: &NativeWindow,
     _handle: Option<PopupHandle>,
     _focusable: bool,
 ) {
@@ -43,7 +45,10 @@ pub(crate) fn show_popup_window(
 /// Validate the native closing handle before invoking a backend's visibility policy.
 /// The caller retains the window throughout this synchronous callback; no handle
 /// escapes into a deferred operation. Failed observation retains its diagnostic.
-pub(crate) fn with_closing_popup_handle(window: &dyn Window, apply: impl FnOnce(RawWindowHandle)) {
+pub(crate) fn with_closing_popup_handle(
+    window: &NativeWindow,
+    apply: impl FnOnce(RawWindowHandle),
+) {
     match window.window_handle() {
         Ok(handle) => apply(handle.as_raw()),
         Err(error) => diagnostics::report(format_args!(

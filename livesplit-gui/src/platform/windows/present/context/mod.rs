@@ -6,6 +6,7 @@
 //! the UI thread and skip drawing minimized surfaces. Field order preserves native
 //! resources before their retained window; this does not resolve parent teardown.
 
+use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::{
     GuiResult, diagnostics,
     graphics::Canvas,
@@ -20,10 +21,7 @@ use std::{
     cell::{OnceCell, RefCell},
     rc::Rc,
 };
-use winit::{
-    event_loop::OwnedDisplayHandle,
-    window::{Window, WindowAttributes},
-};
+use winit::{event_loop::OwnedDisplayHandle, window::WindowAttributes};
 
 #[cfg(test)]
 mod tests;
@@ -90,7 +88,7 @@ impl ContextBackend for RenderContext {
 
     fn create_presenter(
         &self,
-        window: Rc<dyn Window>,
+        window: NativeWindow,
         options: SurfaceOptions,
     ) -> GuiResult<Presenter> {
         // Windows selects alpha handling from its native transparent-window contract.
@@ -161,10 +159,10 @@ enum Backend {
 }
 
 pub(crate) struct Presenter {
-    // Drop presentation resources before the final Rc<dyn Window>: DXGI/DComp/GDI
+    // Drop presentation resources before the final NativeWindow: DXGI/DComp/GDI
     // resources must never outlive the HWND to which they are attached.
     backend: Option<Backend>,
-    window: Rc<dyn Window>,
+    window: NativeWindow,
     compositor_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
     /// The compositor tick the next GPU frame waits for, once one was asked
     /// for; cleared when that frame renders.

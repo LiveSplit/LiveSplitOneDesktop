@@ -17,7 +17,7 @@ use self::{
 };
 use crate::{
     GuiResult, WakeHandle,
-    platform::macos::view::frame_in,
+    platform::{backend::NativeWindow, macos::view::frame_in},
     text_input::{
         NumberSpacing,
         editing::Token,
@@ -28,10 +28,7 @@ use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{NSFont, NSView};
 use objc2_foundation::{NSRange, NSString};
 use std::{cell::Cell, collections::HashMap, io, rc::Rc};
-use winit::{
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::Window,
-};
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 pub(crate) const SUPPORTED: bool = true;
 
@@ -55,7 +52,7 @@ impl Host {
 
     pub(crate) fn present(
         &mut self,
-        window: &dyn Window,
+        window: &NativeWindow,
         wake: &WakeHandle,
         projections: &[Candidate],
     ) -> GuiResult<bool> {
@@ -140,7 +137,7 @@ impl Host {
 
     fn attach(
         &mut self,
-        window: &dyn Window,
+        window: &NativeWindow,
         candidate: &Candidate,
         wake: &WakeHandle,
     ) -> GuiResult<bool> {
@@ -158,7 +155,7 @@ impl Host {
 
     pub(crate) fn sync(
         &mut self,
-        window: &dyn Window,
+        window: &NativeWindow,
         target: &Token,
         candidate: &Candidate,
         wake: &WakeHandle,
@@ -254,7 +251,7 @@ struct Mounted {
 
 impl Mounted {
     fn new(
-        window: &dyn Window,
+        window: &NativeWindow,
         candidate: &Candidate,
         wake: &WakeHandle,
         font: &NSFont,

@@ -4,6 +4,7 @@
 //! WM_NCDESTROY. Callbacks only mark a shared dirty bit and wake the owning loop;
 //! they never call application code. No hidden window or global registry exists.
 
+use crate::platform::backend::NativeWindow;
 use crate::{diagnostics, platform::windows::handle::window_hwnd, wake::WakeHandle};
 use std::{cell::Cell, rc::Rc};
 use windows_sys::Win32::{
@@ -13,7 +14,6 @@ use windows_sys::Win32::{
         WindowsAndMessaging::{WM_NCDESTROY, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED},
     },
 };
-use winit::window::Window;
 
 struct Pending {
     dirty: Cell<bool>,
@@ -46,8 +46,8 @@ impl Changes {
         self.0.dirty.replace(false)
     }
 
-    pub(crate) fn observe_window(&self, window: Rc<dyn Window>) -> Option<WindowObserver> {
-        let Some(hwnd) = window_hwnd(window.as_ref()) else {
+    pub(crate) fn observe_window(&self, window: NativeWindow) -> Option<WindowObserver> {
+        let Some(hwnd) = window_hwnd(&window) else {
             diagnostics::report(format_args!("Cannot observe Windows preferences: no HWND"));
             return None;
         };
@@ -89,7 +89,7 @@ struct Registration {
 }
 
 pub(crate) struct WindowObserver {
-    window: Rc<dyn Window>,
+    window: NativeWindow,
     registration: Rc<Registration>,
 }
 
@@ -100,7 +100,7 @@ impl Drop for WindowObserver {
         }
 
         let native = Rc::as_ptr(&self.registration);
-        let removed = window_hwnd(self.window.as_ref()).is_some_and(|hwnd| {
+        let removed = window_hwnd(&self.window).is_some_and(|hwnd| {
             // SAFETY: the retained window and registration are still alive on
             // their UI thread. This is the exact procedure/ID used to register.
             unsafe { RemoveWindowSubclass(hwnd, Some(observe_preferences), native as usize) != 0 }
@@ -205,12 +205,14 @@ mod tests {
 
         impl ApplicationHandler for Harness {
             fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-                let window: Rc<dyn Window> = event_loop
-                    .create_window(WindowAttributes::default().with_visible(false))
-                    .unwrap()
-                    .into();
-                let hwnd = window_hwnd(window.as_ref()).unwrap();
-                let weak = Rc::downgrade(&window);
+                let window = NativeWindow::new(
+                    event_loop
+                        .create_window(WindowAttributes::default().with_visible(false))
+                        .unwrap()
+                        .into(),
+                );
+                let hwnd = window_hwnd(&window).unwrap();
+                let weak = Rc::downgrade(window.winit());
                 let wakes = Arc::new(AtomicUsize::new(0));
                 let counted = wakes.clone();
                 let changes = Changes::new(WakeHandle::from_callback(move || {

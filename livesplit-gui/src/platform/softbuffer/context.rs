@@ -9,16 +9,14 @@ use super as software;
 use crate::{
     GuiResult,
     graphics::Canvas,
+    platform::backend::NativeWindow,
     presentation::{ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement},
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
 use softbuffer::Context;
 use std::{cell::RefCell, rc::Rc};
-use winit::{
-    event_loop::OwnedDisplayHandle,
-    window::{Window, WindowAttributes},
-};
+use winit::{event_loop::OwnedDisplayHandle, window::WindowAttributes};
 
 pub(crate) struct RenderContext {
     display: OwnedDisplayHandle,
@@ -45,7 +43,7 @@ impl ContextBackend for RenderContext {
 
     fn create_presenter(
         &self,
-        window: Rc<dyn Window>,
+        window: NativeWindow,
         options: SurfaceOptions,
     ) -> GuiResult<Presenter> {
         // Skia draws grayscale text here, so the text preference has no effect.
@@ -78,10 +76,10 @@ enum Backend {
 }
 
 pub(crate) struct Presenter {
-    // Drop presentation resources before the final Rc<dyn Window>: the native
+    // Drop presentation resources before the final NativeWindow: the native
     // surface must not outlive the window to which it is attached.
     backend: Option<Backend>,
-    window: Rc<dyn Window>,
+    window: NativeWindow,
     display: OwnedDisplayHandle,
     software: Rc<RefCell<Option<Context<OwnedDisplayHandle>>>>,
     transparent: bool,

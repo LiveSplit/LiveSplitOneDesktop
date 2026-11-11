@@ -3,6 +3,7 @@
 //!
 //! The facade chooses fallback; callers retain the UI-thread window and release
 //! borrowed pixel memory before presentation, resize or native resource teardown.
+use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::{
     GuiResult,
     graphics::{self, Canvas},
@@ -13,12 +14,11 @@ use crate::{
     },
 };
 use std::{io, rc::Rc};
-use winit::window::Window;
 
 pub(crate) struct Presenter {
     _style: SoftwareWindowStyle,
     bitmap: Option<WindowBitmap>,
-    window: Rc<dyn Window>,
+    window: NativeWindow,
     transparent: bool,
     size: (u32, u32),
     clock: Option<Rc<CompositorClock>>,
@@ -27,7 +27,7 @@ pub(crate) struct Presenter {
 
 impl Presenter {
     pub(crate) fn new(
-        window: Rc<dyn Window>,
+        window: NativeWindow,
         transparent: bool,
         clock: Option<Rc<CompositorClock>>,
     ) -> GuiResult<Self> {
@@ -91,13 +91,13 @@ impl Presenter {
 
         if self.transparent {
             present_layered_window(
-                self.window.as_ref(),
+                &self.window,
                 bitmap,
                 self.size.0 as usize,
                 self.size.1 as usize,
             )?;
         } else {
-            bitmap.present_opaque(self.window.as_ref())?;
+            bitmap.present_opaque(&self.window)?;
         }
 
         self.ticket = None;

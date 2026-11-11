@@ -6,6 +6,7 @@
 
 mod caret;
 
+use crate::platform::backend::NativeWindow;
 pub(crate) use crate::platform::preferences_backend::{
     ClickPreferences, DEFAULT_TOOLTIP_DELAY, WindowObserver,
 };
@@ -16,8 +17,7 @@ use crate::{
     wake::WakeHandle,
 };
 pub(crate) use caret::CaretBlink;
-use std::{rc::Rc, time::Duration};
-use winit::window::Window;
+use std::time::Duration;
 
 /// Own the last successful observation, independently of paint and frame rate.
 pub(crate) struct Monitor {
@@ -90,7 +90,7 @@ impl Monitor {
         self.contrast
     }
 
-    pub(crate) fn observe_window(&self, window: Rc<dyn Window>) -> Option<WindowObserver> {
+    pub(crate) fn observe_window(&self, window: NativeWindow) -> Option<WindowObserver> {
         self.changes.observe_window(window)
     }
 

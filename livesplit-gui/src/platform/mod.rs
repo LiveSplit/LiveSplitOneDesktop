@@ -26,9 +26,14 @@ mod win32;
 pub(crate) mod window;
 mod window_alpha;
 mod window_geometry;
+pub(crate) mod windowing;
 #[cfg(target_os = "windows")]
 pub(crate) mod windows;
 pub(crate) mod winit;
+
+// The windowing backend, selected at compile time (see `windowing`). winit is
+// the only backend today.
+pub(crate) use self::winit as backend;
 
 #[cfg(target_os = "linux")]
 use linux::{

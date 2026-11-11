@@ -3,8 +3,9 @@
 //! This owns presentation-specific style guards and uses the shared handle bridge,
 //! not application window policy. Callers retain the UI-thread window while
 //! applying styles; the guard removes its callback before releasing that owner.
+use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::{GuiResult, platform::windows::handle::window_hwnd};
-use std::{io, ptr, rc::Rc};
+use std::{io, ptr};
 use windows_sys::Win32::{
     Foundation::{GetLastError, HWND, LPARAM, LRESULT, SetLastError, WPARAM},
     UI::{
@@ -18,9 +19,8 @@ use windows_sys::Win32::{
         },
     },
 };
-use winit::window::Window;
 
-pub(crate) fn set_gpu_composition_style(window: &dyn Window) -> GuiResult<()> {
+pub(crate) fn set_gpu_composition_style(window: &NativeWindow) -> GuiResult<()> {
     let hwnd = window_hwnd(window).ok_or_else(|| io::Error::other("window has no HWND"))?;
     // DirectComposition provides alpha without layered-window hit testing.
     // GPU HWNDs are created with NOREDIRECTIONBITMAP; retain it when winit
@@ -68,14 +68,13 @@ const SOFTWARE_STYLE_SUBCLASS: usize = 1;
 pub(crate) struct SoftwareWindowStyle {
     // The window remains alive until the callback has been removed. Both this
     // guard and all HWND operations stay on the UI thread (Rc is not Send).
-    window: Rc<dyn Window>,
+    window: NativeWindow,
     installed: bool,
 }
 
 impl SoftwareWindowStyle {
-    pub(crate) fn new(window: Rc<dyn Window>, transparent: bool) -> GuiResult<Self> {
-        let hwnd =
-            window_hwnd(window.as_ref()).ok_or_else(|| io::Error::other("window has no HWND"))?;
+    pub(crate) fn new(window: NativeWindow, transparent: bool) -> GuiResult<Self> {
+        let hwnd = window_hwnd(&window).ok_or_else(|| io::Error::other("window has no HWND"))?;
         let old_style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
         let old_ex_style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
         let recovery = old_ex_style & WS_EX_NOREDIRECTIONBITMAP != 0;
@@ -218,7 +217,7 @@ unsafe extern "system" fn software_style_proc(
 impl Drop for SoftwareWindowStyle {
     fn drop(&mut self) {
         if self.installed
-            && let Some(hwnd) = window_hwnd(self.window.as_ref())
+            && let Some(hwnd) = window_hwnd(&self.window)
         {
             unsafe {
                 RemoveWindowSubclass(hwnd, Some(software_style_proc), SOFTWARE_STYLE_SUBCLASS);

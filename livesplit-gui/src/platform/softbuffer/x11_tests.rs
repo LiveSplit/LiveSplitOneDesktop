@@ -6,10 +6,11 @@
 
 use crate::{
     graphics::{Color, Paint, Rect},
-    platform::softbuffer::*,
+    platform::{backend::NativeWindow, softbuffer::*},
 };
 use std::{
     cell::Cell,
+    rc::Rc,
     time::{Duration, Instant},
 };
 use winit::{
@@ -18,7 +19,7 @@ use winit::{
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     platform::x11::EventLoopBuilderExtX11,
-    window::{WindowAttributes, WindowId},
+    window::{Window, WindowAttributes, WindowId},
 };
 
 // Native readback is the oracle here: an in-memory test of prepare_pixels alone
@@ -58,8 +59,13 @@ fn x11_argb_and_xrgb_native_pixels() {
                     )
                     .unwrap()
                     .into();
-                let mut presenter =
-                    Presenter::new(&self.context, window, false, preserve_alpha).unwrap();
+                let mut presenter = Presenter::new(
+                    &self.context,
+                    NativeWindow::new(window),
+                    false,
+                    preserve_alpha,
+                )
+                .unwrap();
 
                 assert_eq!(
                     presenter.surface.uses_alpha(),
@@ -87,9 +93,9 @@ fn x11_argb_and_xrgb_native_pixels() {
             }
 
             let Some(case) = self.cases.iter_mut().find(|case| {
-                case.presenter.window.id() == id
+                case.presenter.window.winit().id() == id
                     && !case.done
-                    && case.presenter.window.is_visible() == Some(true)
+                    && case.presenter.window.winit().is_visible() == Some(true)
             }) else {
                 return;
             };
@@ -141,7 +147,7 @@ fn x11_argb_and_xrgb_native_pixels() {
             );
 
             for case in &self.cases {
-                if !case.done && case.presenter.window.is_visible() == Some(true) {
+                if !case.done && case.presenter.window.winit().is_visible() == Some(true) {
                     case.presenter.window.request_redraw();
                 }
             }

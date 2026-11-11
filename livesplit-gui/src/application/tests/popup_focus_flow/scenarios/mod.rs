@@ -18,7 +18,7 @@ use crate::{
     graphics::Point,
     icons::PLUS_ICON,
     input::{Ime, Key, KeyLocation, ModifiersState, NamedKey},
-    platform::winit::window as winit_window,
+    platform::{windowing::NativeWindowOps, winit::window as winit_window},
     popup_runtime::{PopupClose, PopupSourceId},
     theme::Appearance,
     widgets::{
@@ -279,7 +279,7 @@ pub(crate) fn open_menu(
     runner.sync_popup(event_loop)?;
     let root = source_popup(runner, &source)?;
     require(
-        root.window_state.window.native().is_visible() == Some(true),
+        root.window_state.window.native().winit().is_visible() == Some(true),
         "opening did not show the real menu",
     )?;
     require(
@@ -295,7 +295,7 @@ pub(crate) fn open_menu(
         "opening rendered before returning to the event pump",
     )?;
     let root_id = root.id();
-    let root_window = Rc::downgrade(root.window_state.window.native());
+    let root_window = Rc::downgrade(root.window_state.window.native().winit());
     runner.app.effects.clear();
 
     // Winit buffers native callbacks during this surface-creation callback. These
@@ -329,7 +329,7 @@ pub(crate) fn open_menu(
         source,
         window: root_window,
         child: child.id(),
-        child_window: Rc::downgrade(child.window_state.window.native()),
+        child_window: Rc::downgrade(child.window_state.window.native().winit()),
     })
 }
 
@@ -391,7 +391,13 @@ fn replace_and_commit(
     )?;
     key(runner, event_loop, session.root, NamedKey::ArrowRight)?;
     callbacks(runner, &[])?;
-    let reopened = Rc::downgrade(child(runner, session.root)?.window_state.window.native());
+    let reopened = Rc::downgrade(
+        child(runner, session.root)?
+            .window_state
+            .window
+            .native()
+            .winit(),
+    );
     key(runner, event_loop, session.root, NamedKey::ArrowDown)?;
     callbacks(runner, &[])?;
     require(
@@ -405,7 +411,7 @@ fn replace_and_commit(
     key(runner, event_loop, session.root, NamedKey::ArrowRight)?;
     callbacks(runner, &[])?;
     let replacement = child(runner, session.root)?;
-    let replacement_window = Rc::downgrade(replacement.window_state.window.native());
+    let replacement_window = Rc::downgrade(replacement.window_state.window.native().winit());
     require(
         replacement
             .window_state
@@ -512,7 +518,7 @@ fn grid_commit_with_tooltip(
     )?;
     runner.sync_popup(event_loop)?;
     let root = source_popup(runner, &source)?;
-    let root_window = Rc::downgrade(root.window_state.window.native());
+    let root_window = Rc::downgrade(root.window_state.window.native().winit());
     let root_id = root.id();
     key(runner, event_loop, owner, NamedKey::ArrowDown)?;
     let tooltip = runner
@@ -524,7 +530,7 @@ fn grid_commit_with_tooltip(
         !tooltip.popup.wants_focus(),
         "control tooltip unexpectedly takes keyboard focus",
     )?;
-    let tooltip_window = Rc::downgrade(tooltip.window_state.window.native());
+    let tooltip_window = Rc::downgrade(tooltip.window_state.window.native().winit());
     key(runner, event_loop, owner, NamedKey::ArrowRight)?;
     key(runner, event_loop, owner, NamedKey::ArrowDown)?;
     require(
@@ -596,7 +602,7 @@ pub(crate) fn complete_menu_and_open_color(
         !color.popup.ime_allowed(),
         "new color popup unexpectedly focused a field",
     )?;
-    let window = Rc::downgrade(color.window_state.window.native());
+    let window = Rc::downgrade(color.window_state.window.native().winit());
     key(runner, event_loop, owner, NamedKey::Tab)?;
     callbacks(runner, &[])?;
     key(runner, event_loop, owner, NamedKey::ContextMenu)?;

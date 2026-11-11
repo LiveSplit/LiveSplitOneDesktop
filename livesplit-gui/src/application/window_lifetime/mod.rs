@@ -10,21 +10,23 @@ use std::rc::Rc;
 #[cfg(test)]
 mod tests;
 
-pub(crate) struct WindowLifetime<W: ?Sized> {
+/// `W` is a shared window handle (the backend's reference-counted native
+/// window); the guard keeps one handle alive with its ancestry.
+pub(crate) struct WindowLifetime<W> {
     retained: Rc<RetainedWindow<W>>,
 }
 
-struct RetainedWindow<W: ?Sized> {
+struct RetainedWindow<W> {
     // Rust drops fields in declaration order. Release this window before the
     // ancestry it depends on, including when the last descendant holds the guard.
-    window: Rc<W>,
+    window: W,
     _parent: Option<WindowLifetime<W>>,
 }
 
-impl<W: ?Sized> WindowLifetime<W> {
+impl<W> WindowLifetime<W> {
     /// Allocate once at actual window creation/parent acquisition, never while
     /// drawing or querying focus. Child acquisition clones an existing guard.
-    pub(crate) fn new(window: Rc<W>, parent: Option<Self>) -> Self {
+    pub(crate) fn new(window: W, parent: Option<Self>) -> Self {
         Self {
             retained: Rc::new(RetainedWindow {
                 window,
@@ -34,11 +36,11 @@ impl<W: ?Sized> WindowLifetime<W> {
     }
 
     pub(crate) fn window(&self) -> &W {
-        self.retained.window.as_ref()
+        &self.retained.window
     }
 }
 
-impl<W: ?Sized> Clone for WindowLifetime<W> {
+impl<W> Clone for WindowLifetime<W> {
     fn clone(&self) -> Self {
         // Only the guard is shared; neither the native window nor its ancestry
         // is copied, and no child reference is ever stored back into a parent.

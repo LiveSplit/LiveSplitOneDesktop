@@ -4,6 +4,7 @@
 //! This shares Skia's glyph/texture caches and avoids creating a D3D device for
 //! each short-lived popup. There is no GPU readback in the presentation path.
 
+use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::{
     GuiResult, diagnostics,
     graphics::{Canvas, from_skia_canvas},
@@ -53,7 +54,6 @@ use skia_safe::{
     surfaces::BackendSurfaceAccess,
 };
 use std::{cell::RefCell, io, rc::Rc};
-use winit::window::Window;
 
 #[cfg(test)]
 pub(crate) mod teardown_tests;
@@ -201,14 +201,14 @@ pub(crate) struct Presenter {
     _visual: IDCompositionVisual,
     swap_chain: IDXGISwapChain3,
     device: Rc<RefCell<Device>>,
-    window: Rc<dyn Window>,
+    window: NativeWindow,
     size: (u32, u32),
 }
 
 impl Presenter {
     pub(crate) fn new(
         device: Rc<RefCell<Device>>,
-        window: Rc<dyn Window>,
+        window: NativeWindow,
         options: SurfaceOptions,
         wake: WakeHandle,
     ) -> GuiResult<Self> {
@@ -221,7 +221,7 @@ impl Presenter {
         }
 
         let hwnd = HWND(
-            windows::present::window_hwnd(window.as_ref())
+            windows::present::window_hwnd(&window)
                 .ok_or_else(|| io::Error::other("window has no HWND"))?,
         );
 
@@ -290,7 +290,7 @@ impl Presenter {
         };
 
         presenter.wrap_buffers()?;
-        styles::set_gpu_composition_style(presenter.window.as_ref())?;
+        styles::set_gpu_composition_style(&presenter.window)?;
         Ok(presenter)
     }
 
@@ -404,7 +404,7 @@ impl Presenter {
             ..
         } = self;
         frame_admission::present(frame_acquired, || {
-            styles::set_gpu_composition_style(window.as_ref())?;
+            styles::set_gpu_composition_style(window)?;
             // SAFETY: The presenter owns this live swap-chain COM reference;
             // buffer wrapping and resizing use the same UI thread.
             let index = unsafe { swap_chain.GetCurrentBackBufferIndex() } as usize;

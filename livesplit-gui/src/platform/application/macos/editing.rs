@@ -17,8 +17,9 @@ use crate::{
             editing::{self, State},
             queue::Producer,
         },
+        backend::NativeWindow,
         macos::window::configure_view,
-        winit::window as winit_window,
+        windowing::NativeWindowOps,
     },
     text_input::editing::Action,
 };
@@ -33,10 +34,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSObjectProtocol, NSString};
 use std::{cell::RefCell, io, rc::Rc};
-use winit::{
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::Window,
-};
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 struct Actions {
     source: WindowId,
@@ -171,7 +169,7 @@ impl WindowObserver {
     /// A wrong/unavailable native handle fails without altering the old chain.
     /// Keep the owning window alive and its view hierarchy unchanged until Drop.
     pub fn new(
-        window: &dyn Window,
+        window: &NativeWindow,
         state: Rc<RefCell<State>>,
         producer: Producer,
         mtm: MainThreadMarker,
@@ -185,7 +183,7 @@ impl WindowObserver {
             .ok_or_else(|| io::Error::other("Cannot retain the AppKit input view"))?;
         configure_view(&view)?;
         // Requests name windows by the GUI's identifier, as the runner does.
-        let source = winit_window::window_id(window.id());
+        let source = window.id();
         let close_source = closing::Source::new(source);
 
         let responder = Responder::new(

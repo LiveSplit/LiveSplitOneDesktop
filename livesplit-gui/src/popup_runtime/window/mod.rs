@@ -255,11 +255,8 @@ impl PopupWindow {
         );
         let theme = material::theme_of(self.kind.content().panel_fill(appearance));
         self.window_theme = Some(theme);
-        self.material = apply_popup_window_appearance(
-            window.native().as_ref(),
-            self.kind.border_radius(),
-            theme,
-        );
+        self.material =
+            apply_popup_window_appearance(window.native(), self.kind.border_radius(), theme);
         self.native_handle = window.popup_window_handle();
         self.kind.on_window_opened(window, self.native_handle);
     }
@@ -271,7 +268,7 @@ impl PopupWindow {
         if let Some(theme) = self.window_theme_change(live)
             && self.material
         {
-            apply_popup_window_theme(window.native().as_ref(), theme);
+            apply_popup_window_theme(window.native(), theme);
         }
     }
 
@@ -292,7 +289,7 @@ impl PopupWindow {
 
     pub(crate) fn show(&self, window: &Window) {
         show_popup_window(
-            window.native().as_ref(),
+            window.native(),
             self.native_handle,
             self.focus.wants_focus(),
         );
@@ -325,7 +322,7 @@ impl PopupWindow {
     }
 
     pub(crate) fn before_close(&self, window: &Window) {
-        hide_popup_window(window.native().as_ref(), self.native_handle);
+        hide_popup_window(window.native(), self.native_handle);
     }
 
     pub(crate) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {

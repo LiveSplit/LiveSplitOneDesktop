@@ -338,7 +338,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         if let Some(window) = self.windows.get_mut(&key)
             && let Some(accessibility) = window.accessibility.as_mut()
         {
-            accessibility.process_window_event(window.window.native().as_ref(), &event);
+            accessibility.process_window_event(window.window.native(), &event);
         }
 
         if let Err(error) = self.handle_window_event(event_loop, key, event) {

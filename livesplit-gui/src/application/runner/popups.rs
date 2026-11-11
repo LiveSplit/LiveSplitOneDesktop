@@ -16,19 +16,18 @@ use crate::{
     diagnostics,
     input::{Ime, ImeHint, KeyEvent, ModifiersState},
     platform::{
-        application::Session as NativeApplication, popup::popup_material_needs_transparency,
+        application::Session as NativeApplication, backend::NativeWindow,
+        popup::popup_material_needs_transparency, windowing::NativeWindowOps,
         winit::input as winit_input,
     },
     popup_runtime::{PopupClose, PopupCommand},
     widgets::Event,
 };
-use std::{mem, ops::ControlFlow, rc::Rc, time::Instant};
+use std::{mem, ops::ControlFlow, time::Instant};
 use winit::{
     event::{ButtonSource, WindowEvent},
     event_loop::ActiveEventLoop,
     raw_window_handle::HasWindowHandle,
-    // The runner creates winit's windows and lends content the GUI's handle.
-    window::Window as NativeWindow,
 };
 
 // The close protocol owns collection/traversal order; native IDs, content-specific
@@ -153,12 +152,14 @@ impl<A: Application> Runner<A> {
                         }
                     };
 
-                    let window: Rc<dyn NativeWindow> = event_loop
-                        .create_window(
-                            self.context
-                                .window_attributes(popup.definition(parent_window_handle)),
-                        )?
-                        .into();
+                    let window = NativeWindow::new(
+                        event_loop
+                            .create_window(
+                                self.context
+                                    .window_attributes(popup.definition(parent_window_handle)),
+                            )?
+                            .into(),
+                    );
                     // Acquire before presentation can fail. On error/unwind this
                     // guard releases the new window before its retained ancestry.
                     let lifetime = WindowLifetime::new(window.clone(), Some(parent));
@@ -205,10 +206,7 @@ impl<A: Application> Runner<A> {
         Ok(())
     }
 
-    fn parent_window_for_id(
-        &self,
-        window_id: WindowId,
-    ) -> Option<WindowLifetime<dyn NativeWindow>> {
+    fn parent_window_for_id(&self, window_id: WindowId) -> Option<WindowLifetime<NativeWindow>> {
         self.windows
             .values()
             .find(|window| window.id() == window_id)

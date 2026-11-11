@@ -7,6 +7,7 @@
 mod cache;
 mod portal;
 
+use crate::platform::backend::NativeWindow;
 pub(crate) use crate::platform::portable::preferences::{
     ClickPreferences, DEFAULT_CLICKS, DEFAULT_MOTION, DEFAULT_TOOLTIP_DELAY, WindowObserver,
     caret_blink, caret_width, clicks, tooltip_delay,
@@ -17,9 +18,8 @@ use crate::{
     theme::{Contrast, Motion},
     wake::WakeHandle,
 };
-use std::{rc::Rc, sync::Arc};
+use std::sync::Arc;
 use tokio::sync::mpsc::{self, error::TrySendError};
-use winit::window::Window;
 
 // Focus/resume requests ask for the same snapshot. One pending invalidation is
 // enough even if native focus bounces repeatedly while a portal call is pending.
@@ -105,7 +105,7 @@ impl Changes {
         self.cache.visual()
     }
 
-    pub(crate) fn observe_window(&self, _window: Rc<dyn Window>) -> Option<WindowObserver> {
+    pub(crate) fn observe_window(&self, _window: NativeWindow) -> Option<WindowObserver> {
         // The session-bus subscription covers the desktop independently of native
         // window lifetime and display protocol. No hidden observer window is used.
         None

@@ -10,10 +10,93 @@
 //! the event or callback that lent it. Backends translate the descriptive types
 //! (level, buttons, theme, icon) when they create or update a native window.
 
-pub use crate::platform::winit::window::Window;
-
-use crate::{GuiResult, input::CursorIcon};
+use crate::{
+    GuiResult,
+    input::CursorIcon,
+    platform::{
+        backend::NativeWindow,
+        popup::{PopupHandle, popup_owner, popup_window_handle},
+        window::window_surface_screen_position,
+        windowing::NativeWindowOps,
+    },
+};
+use dpi::{PhysicalPosition, PhysicalSize};
 use std::{io, sync::Arc};
+
+/// A native window lent to content for one event or callback.
+///
+/// It holds a strong reference to the backend's window but no other state;
+/// the runner's window state owns the window's lifetime, and every clone must
+/// be dropped before the runner tears the window down.
+#[derive(Clone)]
+pub struct Window {
+    native: NativeWindow,
+}
+
+impl Window {
+    pub(crate) fn new(native: NativeWindow) -> Self {
+        Self { native }
+    }
+
+    /// The backend's window, for the runner and the platform layer only.
+    /// Content uses the methods below instead.
+    pub(crate) fn native(&self) -> &NativeWindow {
+        &self.native
+    }
+
+    /// The title, for accessibility. Content sets titles through its window
+    /// definition rather than here.
+    pub(crate) fn title(&self) -> String {
+        self.native.title()
+    }
+
+    pub fn id(&self) -> WindowId {
+        self.native.id()
+    }
+
+    /// Physical pixels per logical pixel.
+    pub fn scale_factor(&self) -> f64 {
+        self.native.scale_factor()
+    }
+
+    /// The drawable area's size in physical pixels, excluding decorations.
+    pub fn surface_size(&self) -> PhysicalSize<u32> {
+        self.native.surface_size()
+    }
+
+    /// Let the user move the window with the pointer button that is pressed
+    /// right now. Call it only while handling that press.
+    pub fn drag_window(&self) -> GuiResult<()> {
+        self.native.drag_window()
+    }
+
+    /// Let the user resize the window from `direction` with the pointer button
+    /// that is pressed right now. Call it only while handling that press.
+    pub fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()> {
+        self.native.drag_resize_window(direction)
+    }
+
+    /// The screen position of the drawable area's origin, where popup anchors
+    /// are measured from.
+    pub(crate) fn surface_screen_position(&self) -> PhysicalPosition<i32> {
+        window_surface_screen_position(&self.native)
+    }
+
+    /// The position and size of the monitor showing the window, if known.
+    pub(crate) fn monitor_bounds(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+        self.native.monitor_bounds()
+    }
+
+    /// The native owner token popups opened from this window carry.
+    pub(crate) fn popup_owner(&self) -> Option<PopupHandle> {
+        popup_owner(&self.native)
+    }
+
+    /// The backend-selected owner token for menus; see `platform::popup`.
+    pub(crate) fn popup_window_handle(&self) -> Option<PopupHandle> {
+        popup_window_handle(&self.native)
+    }
+}
 
 /// Identifies one native window, including popups, for as long as it exists.
 ///

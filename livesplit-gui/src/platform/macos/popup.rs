@@ -9,15 +9,15 @@
 use crate::{
     WindowTheme, diagnostics,
     platform::{
-        macos::backdrop, portable::popup, win32::WindowHandle as PopupHandle,
-        winit::definition as winit_definition,
+        backend::NativeWindow, macos::backdrop, portable::popup,
+        win32::WindowHandle as PopupHandle, windowing::NativeWindowOps,
     },
 };
 use objc2_app_kit::{NSPanel, NSView};
 use winit::{
     platform::macos::WindowExtMacOS,
     raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::{Window, WindowAttributes},
+    window::WindowAttributes,
 };
 
 pub(crate) use crate::platform::portable::popup::{
@@ -35,8 +35,8 @@ pub(crate) fn popup_material_needs_transparency() -> bool {
 /// its content follows. The popup runtime calls this when the popup opens and
 /// again whenever the theme its rows paint with changes while it is open, so
 /// the glass never shows the other theme's shade beneath them.
-pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: WindowTheme) {
-    window.set_theme(Some(winit_definition::native_theme(theme)));
+pub(crate) fn apply_popup_window_theme(window: &NativeWindow, theme: WindowTheme) {
+    window.set_theme(Some(theme));
 }
 
 /// Install the native menu material before the presenter attaches its layer,
@@ -45,7 +45,7 @@ pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: WindowTheme) 
 /// paints only its rows and controls. A failure is reported, and the content
 /// paints its own panel instead.
 pub(crate) fn apply_popup_window_appearance(
-    window: &dyn Window,
+    window: &NativeWindow,
     radius: f32,
     theme: WindowTheme,
 ) -> bool {
@@ -91,7 +91,11 @@ pub(crate) fn apply_platform_popup_attributes(
     }
 }
 
-pub(crate) fn show_popup_window(window: &dyn Window, handle: Option<PopupHandle>, focusable: bool) {
+pub(crate) fn show_popup_window(
+    window: &NativeWindow,
+    handle: Option<PopupHandle>,
+    focusable: bool,
+) {
     // Non-activating panels can still become key on a mouse press. A completion
     // list must keep the owner's IME client even while its scrollbar is used.
     // Ordinary text/editing popups retain their existing key-window behavior.
@@ -110,7 +114,7 @@ pub(crate) fn show_popup_window(window: &dyn Window, handle: Option<PopupHandle>
                     // rather than the plain contentView wrapping it. A passive
                     // list opts out at that view while editable panels retain
                     // their keyboard requirement and explicit focus capability.
-                    window.set_needs_panel_to_become_key(focusable);
+                    window.winit().set_needs_panel_to_become_key(focusable);
                     panel.setBecomesKeyOnlyIfNeeded(!focusable);
                 }
             }
@@ -132,7 +136,7 @@ pub(crate) fn show_popup_window(window: &dyn Window, handle: Option<PopupHandle>
     }
 }
 
-pub(crate) fn hide_popup_window(window: &dyn Window, _handle: Option<PopupHandle>) {
+pub(crate) fn hide_popup_window(window: &NativeWindow, _handle: Option<PopupHandle>) {
     // AppKit never used the X11 unmap barrier. Preserve native-handle diagnostics
     // while leaving visibility/destruction to the existing window teardown.
     popup::with_closing_popup_handle(window, |_| {});

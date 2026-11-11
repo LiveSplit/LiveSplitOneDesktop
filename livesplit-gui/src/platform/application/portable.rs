@@ -4,11 +4,12 @@
 //! retain their existing close/activation behavior; the shared runner can use
 //! the same lifecycle boundary without introducing wakes or idle work.
 
+use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult, WakeHandle, menu_bar,
     platform::application::{Requests, editing},
 };
-use winit::{event_loop::EventLoopBuilder, window::Window};
+use winit::event_loop::EventLoopBuilder;
 
 /// Eventless backend with no native ownership or scheduling side effects.
 pub struct Session;
@@ -34,7 +35,7 @@ impl Session {
     /// not sample application timer state or acquire its lock on an idle path.
     pub fn sync_background_activity(&mut self, _needed: impl FnOnce() -> bool) {}
 
-    pub fn observe_window(&self, _window: &dyn Window) -> GuiResult<Option<WindowObserver>> {
+    pub fn observe_window(&self, _window: &NativeWindow) -> GuiResult<Option<WindowObserver>> {
         Ok(None)
     }
 
@@ -57,7 +58,7 @@ impl Session {
     }
 
     /// No reopen request is produced here; preserve existing activation policy.
-    pub fn activate(&self, _window: &dyn Window) {}
+    pub fn activate(&self, _window: &NativeWindow) {}
 
     /// No native resources or queued callbacks need detaching.
     pub fn shutdown(&mut self) {}

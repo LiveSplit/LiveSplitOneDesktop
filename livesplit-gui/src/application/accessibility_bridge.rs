@@ -5,7 +5,11 @@
 //! and release its mutex before invoking application callbacks. The adapter must
 //! be dropped before its window, as recorded in WindowState's field order.
 
-use crate::{WindowId, application::WindowKey};
+use crate::{
+    WindowId,
+    application::WindowKey,
+    platform::{backend::NativeWindow, windowing::NativeWindowOps},
+};
 use accesskit::{NodeId, Rect as AccessKitRect};
 use accesskit_xplat::{
     Adapter as AccessKitAdapter, EventHandler as AccessKitEventHandler,
@@ -16,7 +20,7 @@ use std::{
     mem,
     sync::{Arc, Mutex},
 };
-use winit::{event::WindowEvent, event_loop::EventLoopProxy, window::Window};
+use winit::{event::WindowEvent, event_loop::EventLoopProxy};
 
 pub(crate) struct AccessibilityWindowState {
     pub(crate) adapter: AccessKitAdapter,
@@ -70,7 +74,7 @@ impl AccessKitEventHandler for AccessibilityHandler {
 }
 
 impl AccessibilityWindowState {
-    pub(crate) fn process_window_event(&mut self, window: &dyn Window, event: &WindowEvent) {
+    pub(crate) fn process_window_event(&mut self, window: &NativeWindow, event: &WindowEvent) {
         match event {
             WindowEvent::Focused(is_focused) => self.adapter.set_focus(*is_focused),
             WindowEvent::Moved(_)
@@ -80,12 +84,12 @@ impl AccessibilityWindowState {
         }
     }
 
-    pub(crate) fn sync_window_bounds(&mut self, window: &dyn Window) {
+    pub(crate) fn sync_window_bounds(&mut self, window: &NativeWindow) {
         // Wayland does not expose global window coordinates. Leave the adapter's
         // bounds alone there instead of inventing a desktop position. On other
-        // backends surface_position is relative to the outer window in winit
-        // 0.31, so translate it before passing screen coordinates to AccessKit.
-        let Ok(outer_position) = window.outer_position() else {
+        // backends surface_position is relative to the outer window, so
+        // translate it before passing screen coordinates to AccessKit.
+        let Some(outer_position) = window.outer_position() else {
             return;
         };
 

@@ -866,12 +866,12 @@ fn secret_toggle_pointer_clicks() {
     struct Harness(Rc<Cell<bool>>);
     impl ApplicationHandler for Harness {
         fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-            let window = crate::Window::new(
+            let window = crate::Window::new(crate::platform::backend::NativeWindow::new(
                 event_loop
                     .create_window(WindowAttributes::default().with_visible(false))
                     .unwrap()
                     .into(),
-            );
+            ));
             let (widget, model) = secret_widget();
             let mut root: Column<()> = Column::new().push(widget);
             let mut surface = surfaces::raster_n32_premul((320, 40)).unwrap();

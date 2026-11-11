@@ -210,7 +210,7 @@ impl Harness {
             .get(&OWNER_KEY)
             .ok_or_else(|| io::Error::other("native fixture owner missing"))?;
         let owner_id = owner.id();
-        let owner_window = Rc::downgrade(owner.window.native());
+        let owner_window = Rc::downgrade(owner.window.native().winit());
         self.phase = Phase::PresentingOwners(Box::new(Opening {
             runner,
             owner: owner_id,
@@ -236,7 +236,7 @@ impl Harness {
                 .popups
                 .iter()
                 .find(|entry| entry.id() == id)
-                .map(|entry| Rc::downgrade(entry.window_state.window.native()))
+                .map(|entry| Rc::downgrade(entry.window_state.window.native().winit()))
                 .ok_or_else(|| io::Error::other("native fixture popup missing"))
         };
 
