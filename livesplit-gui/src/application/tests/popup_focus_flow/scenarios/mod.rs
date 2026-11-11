@@ -18,7 +18,10 @@ use crate::{
     graphics::Point,
     icons::PLUS_ICON,
     input::{Ime, Key, KeyLocation, ModifiersState, NamedKey},
-    platform::{windowing::NativeWindowOps, winit::window as winit_window},
+    platform::{
+        windowing::{EventHandler, NativeWindowOps},
+        winit::{handler as winit_handler, window as winit_window},
+    },
     popup_runtime::{PopupClose, PopupSourceId},
     theme::Appearance,
     widgets::{
@@ -162,7 +165,12 @@ fn route(
     id: WindowId,
     event: WindowEvent,
 ) -> GuiResult<()> {
-    runner.window_event(event_loop, winit_window::native_window_id(id), event);
+    winit_handler::window_event(
+        runner,
+        event_loop,
+        winit_window::native_window_id(id),
+        event,
+    );
     require(
         !event_loop.exiting(),
         "Runner exited during controlled input dispatch",

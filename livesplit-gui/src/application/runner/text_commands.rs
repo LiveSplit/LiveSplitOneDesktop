@@ -11,18 +11,12 @@ use crate::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowKey, content_dispatch,
     },
     input::KeyEvent,
-    platform::{
-        application::editing, input::KeyInterpretation, windowing::NativeWindowOps,
-        winit::window as winit_window,
-    },
+    platform::{application::editing, input::KeyInterpretation, windowing::NativeWindowOps},
     text_input::EditCommand,
     widgets::Event,
 };
 
-use winit::{
-    application::macos::ApplicationHandlerExtMacOS, event_loop::ActiveEventLoop,
-    window::WindowId as NativeWindowId,
-};
+use winit::event_loop::ActiveEventLoop;
 
 #[derive(Clone, Copy)]
 enum Target {
@@ -30,22 +24,16 @@ enum Target {
     Popup(WindowId),
 }
 
-impl<A: Application + 'static> ApplicationHandlerExtMacOS for Runner<A> {
-    fn standard_key_binding(
-        &mut self,
-        _event_loop: &dyn ActiveEventLoop,
-        window_id: NativeWindowId,
-        action: &str,
-    ) {
-        // Do not execute during the native callback. The companion press carries
-        // repeat state, and winit publishes any changed modifiers before it.
-        if let Some(input) = self.key_interpretation(winit_window::window_id(window_id)) {
+impl<A: Application> Runner<A> {
+    /// AppKit named a standard editing action for the key it is interpreting.
+    /// Do not execute during the native callback: the companion press carries
+    /// repeat state, and the backend publishes any changed modifiers before it.
+    pub(crate) fn record_key_binding(&mut self, window_id: WindowId, action: &str) {
+        if let Some(input) = self.key_interpretation(window_id) {
             input.record(action);
         }
     }
-}
 
-impl<A: Application> Runner<A> {
     /// Walk only the focused branch. Tokens clone weak metadata, not field text;
     /// unchanged frames allocate nothing and never query the native pasteboard.
     /// Deliver the values one window's native text editor committed, as input

@@ -12,8 +12,6 @@ use crate::{
 };
 
 use crate::input::NamedKey;
-#[cfg(target_os = "macos")]
-use winit::application::macos::ApplicationHandlerExtMacOS;
 
 mod interpretation;
 mod pointer;
@@ -22,15 +20,6 @@ pub(crate) use pointer::PointerButtons;
 
 #[cfg(target_os = "macos")]
 pub(crate) use interpretation::KeyInterpretation;
-
-/// Only AppKit produces standard key-binding callbacks. Register its bridge
-/// through the backend rather than conditioning the shared runner on the OS.
-#[cfg(target_os = "macos")]
-pub(crate) fn native_handler<T: ApplicationHandlerExtMacOS>(
-    handler: &mut T,
-) -> Option<&mut dyn ApplicationHandlerExtMacOS> {
-    Some(handler)
-}
 
 /// Report Command (Meta), independently of Control, Shift and Alt.
 pub fn command_modifier_active(modifiers: ModifiersState) -> bool {

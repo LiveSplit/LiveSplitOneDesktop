@@ -8,7 +8,6 @@ use crate::{
     text_input::EditCommand,
 };
 use std::ops::ControlFlow;
-use winit::application::macos::ApplicationHandlerExtMacOS;
 
 /// Preserve physical button identities, including Control-click for selection.
 /// Unlike macOS, this backend needs no state or per-window allocation.
@@ -48,12 +47,6 @@ impl KeyInterpretation {
     pub(crate) fn pop_command(&mut self) -> Option<EditCommand> {
         None
     }
-}
-
-pub(crate) fn native_handler<T: ApplicationHandlerExtMacOS>(
-    _handler: &mut T,
-) -> Option<&mut dyn ApplicationHandlerExtMacOS> {
-    None
 }
 
 pub(crate) fn standard_edit_command(_selector: &str) -> Option<EditCommand> {

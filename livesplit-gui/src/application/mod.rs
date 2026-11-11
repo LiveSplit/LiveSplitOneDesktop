@@ -24,6 +24,7 @@ use crate::{
         pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
         preferences::Monitor as PreferencesMonitor,
         scroll,
+        winit::handler::Adapter as WinitAdapter,
     },
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
@@ -389,7 +390,7 @@ pub fn run_application<A: Application + 'static>(
         preferences,
     )?;
 
-    event_loop.run_app(runner)?;
+    event_loop.run_app(WinitAdapter(runner))?;
 
     Ok(())
 }

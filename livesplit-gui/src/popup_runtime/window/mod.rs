@@ -18,10 +18,13 @@ use crate::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
         ScrollSource, TouchPhase,
     },
-    platform::popup::{
-        PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
-        apply_popup_window_theme, clears_owner_blur_suppression, hide_popup_window,
-        popup_definition_attributes, show_popup_window,
+    platform::{
+        popup::{
+            PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
+            apply_popup_window_theme, clears_owner_blur_suppression, hide_popup_window,
+            popup_definition_attributes, show_popup_window,
+        },
+        windowing::WindowEvent,
     },
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
@@ -46,7 +49,6 @@ use crate::{
 use dpi::{LogicalPosition, PhysicalPosition};
 use std::time::Instant;
 use winit::{
-    event::{self, ButtonSource, WindowEvent},
     raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
     window::WindowAttributes,
 };
@@ -422,20 +424,15 @@ impl PopupWindow {
         self.focus.handle_owner_input(OwnerInput::TextComposition)
     }
 
-    /// Classify the owner's native window event for the dismissal policy.
-    /// This still reads winit's own event because the runner hands over the
-    /// owner's events before translating them.
+    /// Classify the owner's window event for the dismissal policy.
     pub(crate) fn handle_owner_event(&mut self, event: &WindowEvent) -> PopupUpdate {
         let input = match event {
-            WindowEvent::Ime(event::Ime::Preedit(text, _) | event::Ime::Commit(text))
-                if !text.is_empty() =>
-            {
+            WindowEvent::Ime(Ime::Preedit(text, _) | Ime::Commit(text)) if !text.is_empty() => {
                 OwnerInput::TextComposition
             }
             WindowEvent::Focused(false) => OwnerInput::FocusLost,
-            WindowEvent::PointerButton {
-                state: event::ElementState::Pressed,
-                button: ButtonSource::Mouse(_),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
                 ..
             } => OwnerInput::MousePress,
             _ => return PopupUpdate::none(),

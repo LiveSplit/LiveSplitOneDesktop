@@ -11,10 +11,12 @@
 pub(crate) mod definition;
 #[cfg(target_os = "windows")]
 pub(crate) mod desktop_test;
+pub(crate) mod handler;
 pub(crate) mod input;
 pub(crate) mod native_window;
 pub(crate) mod window;
 
+pub(crate) use handler::EventLoop;
 pub(crate) use native_window::NativeWindow;
 #[cfg(target_os = "macos")]
 pub(crate) use native_window::WeakNativeWindow;

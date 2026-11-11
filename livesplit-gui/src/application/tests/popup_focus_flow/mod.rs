@@ -16,6 +16,7 @@ use crate::{
     application::{FrameWakeScheduler, GuiResult, Runner},
     platform::{
         application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
+        windowing::EventHandler, winit::handler as winit_handler,
     },
     rendering::RenderContext,
     text_input,
@@ -284,7 +285,7 @@ impl ApplicationHandler for Harness {
             return;
         }
 
-        self.runner.can_create_surfaces(event_loop);
+        self.runner.surfaces_ready(event_loop);
 
         if self.check_exit(event_loop) {
             return;
@@ -322,7 +323,7 @@ impl ApplicationHandler for Harness {
             }
         }
 
-        self.runner.window_event(event_loop, id, event);
+        winit_handler::window_event(&mut self.runner, event_loop, id, event);
         self.check_exit(event_loop);
     }
 
@@ -331,7 +332,7 @@ impl ApplicationHandler for Harness {
             return;
         }
 
-        self.runner.proxy_wake_up(event_loop);
+        self.runner.wake(event_loop);
         self.check_exit(event_loop);
     }
 

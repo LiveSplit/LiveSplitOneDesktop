@@ -20,8 +20,11 @@ use crate::{
     application::{GuiResult, PopupUpdate, Runner},
     graphics::Point,
     platform::{
-        application::Session as NativeApplication, pacing::start_frame_wake_scheduler,
-        preferences::Monitor as PreferencesMonitor, winit::window as winit_window,
+        application::Session as NativeApplication,
+        pacing::start_frame_wake_scheduler,
+        preferences::Monitor as PreferencesMonitor,
+        windowing::EventHandler,
+        winit::{handler as winit_handler, window as winit_window},
     },
     popup_runtime::{PopupSourceId, PopupWindow},
     rendering::RenderContext,
@@ -296,7 +299,8 @@ impl Harness {
 
         match session.mode {
             Mode::OwnerClose => {
-                session.runner.window_event(
+                winit_handler::window_event(
+                    &mut session.runner,
                     event_loop,
                     winit_window::native_window_id(ids[0]),
                     WindowEvent::CloseRequested,
@@ -306,8 +310,8 @@ impl Harness {
                 queue_popup(&session.runner, ids[0])?;
                 session.runner.sync_popup(event_loop)?;
             }
-            Mode::Suspended => session.runner.suspended(event_loop),
-            Mode::DestroySurfaces => session.runner.destroy_surfaces(event_loop),
+            Mode::Suspended => session.runner.surfaces_lost(),
+            Mode::DestroySurfaces => session.runner.surfaces_lost(),
             Mode::RetainedParent => {
                 // Deliberately bypass normal owner removal to exercise the owning
                 // guard itself. Dropping the owner state must leave its native

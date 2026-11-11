@@ -8,7 +8,10 @@
 use crate::{
     WindowId,
     application::WindowKey,
-    platform::{backend::NativeWindow, windowing::NativeWindowOps},
+    platform::{
+        backend::NativeWindow,
+        windowing::{NativeWindowOps, WindowEvent},
+    },
 };
 use accesskit::{NodeId, Rect as AccessKitRect};
 use accesskit_xplat::{
@@ -20,7 +23,7 @@ use std::{
     mem,
     sync::{Arc, Mutex},
 };
-use winit::{event::WindowEvent, event_loop::EventLoopProxy};
+use winit::event_loop::EventLoopProxy;
 
 pub(crate) struct AccessibilityWindowState {
     pub(crate) adapter: AccessKitAdapter,
@@ -77,9 +80,9 @@ impl AccessibilityWindowState {
     pub(crate) fn process_window_event(&mut self, window: &NativeWindow, event: &WindowEvent) {
         match event {
             WindowEvent::Focused(is_focused) => self.adapter.set_focus(*is_focused),
-            WindowEvent::Moved(_)
-            | WindowEvent::SurfaceResized(_)
-            | WindowEvent::ScaleFactorChanged { .. } => self.sync_window_bounds(window),
+            WindowEvent::Moved | WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged(_) => {
+                self.sync_window_bounds(window)
+            }
             _ => {}
         }
     }

@@ -17,8 +17,9 @@ use crate::{
         preferences::Monitor as PreferencesMonitor,
         scroll,
         window::{apply_platform_window_attributes, center_owned_window, native_owner_window},
-        windowing::NativeWindowOps,
+        windowing::{EventHandler, NativeWindowOps, WindowEvent as GuiWindowEvent},
         windows::present::window_hwnd,
+        winit::handler as winit_handler,
     },
     text_input,
     theme::{Appearance, LiveAppearance},
@@ -176,7 +177,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         }
 
         fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner.can_create_surfaces(event_loop);
+            self.runner.surfaces_ready(event_loop);
             let owner = &self
                 .runner
                 .windows
@@ -319,11 +320,11 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             id: NativeWindowId,
             event: WindowEvent,
         ) {
-            self.runner.window_event(event_loop, id, event);
+            winit_handler::window_event(&mut self.runner, event_loop, id, event);
         }
 
         fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner.proxy_wake_up(event_loop);
+            self.runner.wake(event_loop);
         }
 
         fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
@@ -812,7 +813,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         }
 
         fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.can_create_surfaces(el);
+            self.runner.surfaces_ready(el);
 
             if self.submenu {
                 let owner = &self
@@ -848,11 +849,11 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
             id: NativeWindowId,
             event: WindowEvent,
         ) {
-            self.runner.window_event(el, id, event);
+            winit_handler::window_event(&mut self.runner, el, id, event);
         }
 
         fn proxy_wake_up(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.proxy_wake_up(el);
+            self.runner.wake(el);
 
             if self.finished.load(Ordering::Acquire) {
                 el.exit();
@@ -893,7 +894,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     // must then be able to open a fresh child again.
                     let child = self.runner.popups.entries()[1].id();
                     self.runner
-                        .handle_popup_event(el, child, WindowEvent::CloseRequested)
+                        .handle_popup_event(el, child, GuiWindowEvent::CloseRequested)
                         .unwrap();
                     self.child.set(None);
                 }

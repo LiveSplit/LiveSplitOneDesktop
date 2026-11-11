@@ -1,4 +1,4 @@
-//! Runner initialization and winit lifecycle/event callbacks.
+//! Runner initialization and the event-loop callbacks the windowing backend drives.
 //!
 //! Window, popup and frame methods are grouped in child modules, while storage
 //! stays in application. Callbacks coordinate wake publication and event dispatch.
@@ -6,19 +6,20 @@
 //! the same resource-only operation as implicit runner destruction.
 
 use crate::{
-    FontContext,
+    FontContext, WindowId,
     application::{
         Application, FrameClock, FrameWakeScheduler, GuiResult, PopupState, PopupUpdate, Runner,
         content_dispatch, window_registry::WindowRegistry,
     },
     diagnostics,
     graphics::text::{FontMgr, FontStyle},
+    input::ElementState,
     platform::{
         application::Session as NativeApplication,
-        input,
         preferences::Monitor as PreferencesMonitor,
         scroll,
-        winit::{definition as winit_definition, input as winit_input, window as winit_window},
+        windowing::{EventHandler, WindowEvent},
+        winit::definition as winit_definition,
     },
     rendering::RenderContext,
     text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
@@ -26,12 +27,7 @@ use crate::{
 };
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use std::{error::Error, io, sync::Arc, time::Instant};
-use winit::{
-    application::{ApplicationHandler, macos::ApplicationHandlerExtMacOS},
-    event::{ElementState, WindowEvent},
-    event_loop::ActiveEventLoop,
-    window::WindowId as NativeWindowId,
-};
+use winit::event_loop::ActiveEventLoop;
 
 mod frames;
 pub mod native_lifecycle;
@@ -176,11 +172,7 @@ impl<A: Application> Runner<A> {
     }
 }
 
-impl<A: Application + 'static> ApplicationHandler for Runner<A> {
-    fn macos_handler(&mut self) -> Option<&mut dyn ApplicationHandlerExtMacOS> {
-        input::native_handler(self)
-    }
-
+impl<A: Application + 'static> EventHandler for Runner<A> {
     fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.refresh_preferences(true);
         self.app.on_system_theme_changed(
@@ -190,7 +182,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         );
     }
 
-    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+    fn surfaces_ready(&mut self, event_loop: &dyn ActiveEventLoop) {
         if let Err(error) = self.sync_windows(event_loop) {
             self.handle_error(event_loop, error);
             return;
@@ -201,11 +193,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         self.sync_control_flow(event_loop, Instant::now());
     }
 
-    fn suspended(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        self.release_surfaces();
-    }
-
-    fn destroy_surfaces(&mut self, _event_loop: &dyn ActiveEventLoop) {
+    fn surfaces_lost(&mut self) {
         self.release_surfaces();
     }
 
@@ -234,20 +222,15 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
     fn window_event(
         &mut self,
         event_loop: &dyn ActiveEventLoop,
-        window_id: NativeWindowId,
+        window_id: WindowId,
         event: WindowEvent,
     ) {
-        let Some(event) = input::for_dispatch(event) else {
-            return;
-        };
-        let window_id = winit_window::window_id(window_id);
-
         // A press or a close commits an input method composition first, so its
         // text applies before the event. Native switch clicks and text edits
         // happened before this event, so they apply first too.
         if matches!(
             event,
-            WindowEvent::PointerButton {
+            WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 ..
             } | WindowEvent::CloseRequested
@@ -256,12 +239,11 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         }
         self.deliver_native_input();
 
-        // Translate a key once for both the popup handoff and interpretation.
         let key_event = match &event {
-            WindowEvent::KeyboardInput { event, .. } => Some(winit_input::key_event(event)),
+            WindowEvent::Keyboard(event) => Some(event),
             _ => None,
         };
-        let window_id = if let Some(event) = &key_event {
+        let window_id = if let Some(event) = key_event {
             self.return_popup_key_to_owner(window_id, event)
                 .unwrap_or(window_id)
         } else {
@@ -283,7 +265,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             }
         }
 
-        if let Some(event) = &key_event {
+        if let Some(event) = key_event {
             match self.dispatch_interpreted_key(event_loop, window_id, event) {
                 Ok(true) => return,
                 Ok(false) => {}
@@ -346,7 +328,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         }
     }
 
-    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+    fn wake(&mut self, event_loop: &dyn ActiveEventLoop) {
         // Delivers pending native switch clicks first, so neither a
         // preference rebuild nor the accessibility actions below overtake them.
         self.refresh_preferences(false);
@@ -414,8 +396,8 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             }
         }
 
-        // Winit 0.31 coalesces proxy wakes instead of carrying typed user
-        // events. Results are published before the wake, so drain ready work
+        // Wakes carry no payload, and the backend coalesces them (winit 0.31
+        // has no typed user events). Results are published before the wake, so drain ready work
         // here before syncing windows/redraws, including while input is idle.
         // take_result is nonblocking; frame-only wakes simply find no result.
         self.app.on_background_work();
@@ -433,5 +415,14 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         }
 
         self.sync_control_flow(event_loop, Instant::now());
+    }
+
+    fn key_binding(
+        &mut self,
+        _event_loop: &dyn ActiveEventLoop,
+        window_id: WindowId,
+        action: &str,
+    ) {
+        self.record_key_binding(window_id, action);
     }
 }

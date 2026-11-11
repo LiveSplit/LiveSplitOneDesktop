@@ -1,8 +1,7 @@
 //! Native input admission and command, context-menu and dialog bindings.
 //!
 //! Callers supply the GUI's modifier state; widgets retain shortcut/selection
-//! routing. Only admission (`for_dispatch`) still sees winit's own events, before
-//! the runner translates them.
+//! routing. Admission of native events belongs to the windowing backend.
 //! Backends retain per-window native interpretation state; widgets and the runner
 //! own editing and focus. No process-wide input state or native window is retained.
 
@@ -10,30 +9,6 @@ use crate::{
     input::{ElementState, Key, KeyEvent, ModifiersState, MouseButton},
     text_input::EditCommand,
 };
-use winit::event::WindowEvent;
-
-/// Admit native events before popup handoff, shortcuts or text interpretation.
-/// Other window events retain their ordering and payload unchanged.
-pub(crate) fn for_dispatch(event: WindowEvent) -> Option<WindowEvent> {
-    // Winit synthesizes presses/releases for held keys on focus changes on
-    // Windows and X11. These reconcile physical key state, not user actions:
-    // closing a suggestion popup while a letter is held would otherwise insert
-    // it again in the owner. Filter before routing so synthetic Down/Enter/Tab
-    // cannot reopen a popup, activate a control or traverse focus either.
-    // Modifier state continues through the separate ModifiersChanged event.
-    // https://rust-windowing.github.io/winit/winit/event/enum.WindowEvent.html#variant.KeyboardInput
-    if matches!(
-        event,
-        WindowEvent::KeyboardInput {
-            is_synthetic: true,
-            ..
-        }
-    ) {
-        return None;
-    }
-
-    Some(event)
-}
 
 /// The backend's secondary-click transition for opening a context menu. Logical
 /// secondary buttons include macOS Control-click, translated by its backend.
@@ -95,10 +70,10 @@ pub use dialog::DialogKeyAction;
 pub use macos::dialog_key_action;
 
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{KeyInterpretation, PointerButtons, native_handler};
+pub(crate) use macos::{KeyInterpretation, PointerButtons};
 #[cfg(not(target_os = "macos"))]
 pub(crate) use uninterpreted::{
-    KeyInterpretation, PointerButtons, native_handler, standard_edit_command, text_input_allowed,
+    KeyInterpretation, PointerButtons, standard_edit_command, text_input_allowed,
 };
 
 // Shortcut handling and additive-selection gestures should follow the

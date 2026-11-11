@@ -24,8 +24,8 @@ use crate::{
             native_owner_window, presenter_uses_transparency, preserve_window_alpha,
             sync_modal_window_states,
         },
-        windowing::NativeWindowOps,
-        winit::{definition as winit_definition, input as winit_input},
+        windowing::{NativeWindowOps, WindowEvent},
+        winit::definition as winit_definition,
     },
     widgets::Event,
 };
@@ -37,7 +37,6 @@ use std::{
     sync::Arc,
 };
 use winit::{
-    event::{ButtonSource, WindowEvent},
     event_loop::ActiveEventLoop,
     raw_window_handle::{HasDisplayHandle, HasWindowHandle},
 };
@@ -433,7 +432,6 @@ impl<A: Application> Runner<A> {
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
-                let modifiers = winit_input::modifiers(modifiers.state());
                 if let Some(window) = self.windows.get_mut(&key) {
                     window.modifiers = modifiers;
                 }
@@ -453,42 +451,27 @@ impl<A: Application> Runner<A> {
                     Event::ModifiersChanged(modifiers),
                 );
             }
-            WindowEvent::PointerMoved { position, .. } => {
+            WindowEvent::PointerMoved(position) => {
                 self.window_pointer_moved(key, position);
             }
-            WindowEvent::PointerLeft { .. } => {
+            WindowEvent::PointerLeft => {
                 self.window_pointer_left(key);
             }
-            WindowEvent::PointerButton {
+            WindowEvent::MouseInput {
                 state,
                 button,
                 position,
-                ..
             } => {
-                let ButtonSource::Mouse(button) = button else {
-                    self.sync_windows(event_loop)?;
-                    return Ok(());
-                };
-
-                self.window_mouse_input(
-                    key,
-                    winit_input::element_state(state),
-                    winit_input::mouse_button(button),
-                    position,
-                );
+                self.window_mouse_input(key, state, button, position);
             }
-            WindowEvent::MouseWheel { delta, phase, .. } => {
-                if let Some(delta) = winit_input::scroll_delta(delta) {
-                    self.window_mouse_wheel(
-                        key,
-                        delta,
-                        winit_input::touch_phase(phase),
-                        winit_input::SCROLL_SOURCE,
-                    );
-                }
+            WindowEvent::MouseWheel {
+                delta,
+                phase,
+                source,
+            } => {
+                self.window_mouse_wheel(key, delta, phase, source);
             }
-            WindowEvent::KeyboardInput { event, .. } => {
-                let event = winit_input::key_event(&event);
+            WindowEvent::Keyboard(event) => {
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
 
                 if popup_owner_id.is_some_and(|window_id| {
@@ -523,7 +506,6 @@ impl<A: Application> Runner<A> {
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::Ime(event) => {
-                let event = winit_input::ime(event);
                 // The native field is the input client while it edits; root
                 // view composition events belong to no retained field then.
                 if self
@@ -552,7 +534,7 @@ impl<A: Application> Runner<A> {
 
                 self.sync_cursor_icon_for(key);
             }
-            WindowEvent::SurfaceResized(size) => {
+            WindowEvent::Resized(size) => {
                 if let Some(window) = self.windows.get_mut(&key) {
                     window.resize_render_targets(size.width, size.height)?;
                 }
@@ -575,7 +557,7 @@ impl<A: Application> Runner<A> {
                 self.sync_cursor_icon_for(key);
                 self.request_window_redraw(key);
             }
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+            WindowEvent::ScaleFactorChanged(scale_factor) => {
                 if let Some(window) = self.windows.get_mut(&key) {
                     window.scale_factor = scale_factor;
                 }
@@ -609,8 +591,7 @@ impl<A: Application> Runner<A> {
                 self.render_window(key)?;
             }
             WindowEvent::ThemeChanged(theme) => {
-                self.app
-                    .on_system_theme_changed(Some(winit_definition::window_theme(theme)));
+                self.app.on_system_theme_changed(Some(theme));
                 self.apply_global_redraw_requests();
             }
             _ => {}
@@ -627,11 +608,11 @@ fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
         event,
         WindowEvent::Focused(true)
             | WindowEvent::ModifiersChanged(_)
-            | WindowEvent::PointerMoved { .. }
-            | WindowEvent::PointerLeft { .. }
-            | WindowEvent::PointerButton { .. }
+            | WindowEvent::PointerMoved(_)
+            | WindowEvent::PointerLeft
+            | WindowEvent::MouseInput { .. }
             | WindowEvent::MouseWheel { .. }
-            | WindowEvent::KeyboardInput { .. }
+            | WindowEvent::Keyboard(_)
             | WindowEvent::Ime(_)
     )
 }

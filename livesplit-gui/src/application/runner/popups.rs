@@ -16,19 +16,16 @@ use crate::{
     diagnostics,
     input::{Ime, ImeHint, KeyEvent, ModifiersState},
     platform::{
-        application::Session as NativeApplication, backend::NativeWindow,
-        popup::popup_material_needs_transparency, windowing::NativeWindowOps,
-        winit::input as winit_input,
+        application::Session as NativeApplication,
+        backend::NativeWindow,
+        popup::popup_material_needs_transparency,
+        windowing::{NativeWindowOps, WindowEvent},
     },
     popup_runtime::{PopupClose, PopupCommand},
     widgets::Event,
 };
 use std::{mem, ops::ControlFlow, time::Instant};
-use winit::{
-    event::{ButtonSource, WindowEvent},
-    event_loop::ActiveEventLoop,
-    raw_window_handle::HasWindowHandle,
-};
+use winit::{event_loop::ActiveEventLoop, raw_window_handle::HasWindowHandle};
 
 // The close protocol owns collection/traversal order; native IDs, content-specific
 // child notification and hiding stay on the UI-thread PopupState.
@@ -525,48 +522,30 @@ impl<A: Application> Runner<A> {
                 self.sync_popup_cursor_icon(popup_window_id);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
-                let update = self.popup_modifiers_changed(
-                    popup_window_id,
-                    winit_input::modifiers(modifiers.state()),
-                );
+                let update = self.popup_modifiers_changed(popup_window_id, modifiers);
                 self.apply_popup_update(popup_window_id, update);
             }
-            WindowEvent::PointerMoved { position, .. } => {
+            WindowEvent::PointerMoved(position) => {
                 self.popup_pointer_moved(popup_window_id, position);
             }
-            WindowEvent::PointerLeft { .. } => {
+            WindowEvent::PointerLeft => {
                 self.popup_pointer_left(popup_window_id);
             }
-            WindowEvent::PointerButton {
+            WindowEvent::MouseInput {
                 state,
                 button,
                 position,
-                ..
             } => {
-                let ButtonSource::Mouse(button) = button else {
-                    self.sync_windows(event_loop)?;
-                    return Ok(());
-                };
-
-                self.popup_mouse_input(
-                    popup_window_id,
-                    winit_input::element_state(state),
-                    winit_input::mouse_button(button),
-                    position,
-                );
+                self.popup_mouse_input(popup_window_id, state, button, position);
             }
-            WindowEvent::MouseWheel { delta, phase, .. } => {
-                if let Some(delta) = winit_input::scroll_delta(delta) {
-                    self.popup_mouse_wheel(
-                        popup_window_id,
-                        delta,
-                        winit_input::touch_phase(phase),
-                        winit_input::SCROLL_SOURCE,
-                    );
-                }
+            WindowEvent::MouseWheel {
+                delta,
+                phase,
+                source,
+            } => {
+                self.popup_mouse_wheel(popup_window_id, delta, phase, source);
             }
-            WindowEvent::KeyboardInput { event, .. } => {
-                let event = winit_input::key_event(&event);
+            WindowEvent::Keyboard(event) => {
                 let update = self
                     .popups
                     .iter_mut()
@@ -576,7 +555,6 @@ impl<A: Application> Runner<A> {
                 self.finish_popup_input_update(popup_window_id, update);
             }
             WindowEvent::Ime(event) => {
-                let event = winit_input::ime(event);
                 let update = self
                     .popups
                     .iter_mut()
@@ -585,7 +563,7 @@ impl<A: Application> Runner<A> {
                     .unwrap_or_else(PopupUpdate::none);
                 self.finish_popup_input_update(popup_window_id, update);
             }
-            WindowEvent::SurfaceResized(size) => {
+            WindowEvent::Resized(size) => {
                 if let Some(popup) = self
                     .popups
                     .iter_mut()
@@ -598,7 +576,7 @@ impl<A: Application> Runner<A> {
 
                 self.request_popup_redraw(popup_window_id);
             }
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+            WindowEvent::ScaleFactorChanged(scale_factor) => {
                 if let Some(popup) = self
                     .popups
                     .iter_mut()
