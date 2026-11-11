@@ -603,6 +603,96 @@ mod tests {
     }
 
     #[test]
+    fn copy_suffix_separates_the_copy_from_the_original_name() {
+        // The suffix is appended directly to a comparison name such as
+        // "Personal Best", so it must carry its own separating space.
+        for &lang in SUPPORTED_LANGUAGES {
+            let suffix = resolve(Label::CopySuffix, lang);
+            assert!(
+                suffix.starts_with(' ') && suffix.trim() == &suffix[1..],
+                "{}: {suffix:?}",
+                locale(lang)
+            );
+        }
+    }
+
+    #[test]
+    fn labels_offered_side_by_side_stay_distinguishable() {
+        // Each group is shown together in one dropdown, table header or
+        // context: identical translations would make the choices ambiguous.
+        let groups: &[&[Label]] = &[
+            &[Label::SplitTime, Label::SegmentTime],
+            &[Label::SetIcon, Label::SetSegmentIcon],
+            &[Label::RemoveIcon, Label::RemoveSegmentIcon],
+            &[Label::Normal, Label::Italic, Label::Oblique],
+            &[
+                Label::Thin,
+                Label::ExtraLight,
+                Label::Light,
+                Label::SemiLight,
+                Label::Normal,
+                Label::Medium,
+                Label::SemiBold,
+                Label::Bold,
+                Label::ExtraBold,
+                Label::Black,
+                Label::ExtraBlack,
+            ],
+            &[
+                Label::UltraCondensed,
+                Label::ExtraCondensed,
+                Label::Condensed,
+                Label::SemiCondensed,
+                Label::Normal,
+                Label::SemiExpanded,
+                Label::Expanded,
+                Label::ExtraExpanded,
+                Label::UltraExpanded,
+            ],
+        ];
+
+        for &lang in SUPPORTED_LANGUAGES {
+            for group in groups {
+                let texts: Vec<_> = group.iter().map(|&label| resolve(label, lang)).collect();
+
+                for (index, text) in texts.iter().enumerate() {
+                    assert!(
+                        !texts[..index].contains(text),
+                        "{}: {text:?} is used twice in {texts:?}",
+                        locale(lang)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn labels_that_open_a_dialog_end_with_one_typographic_ellipsis() {
+        // Mixing "..." and "…" made menus look inconsistent; keep the single
+        // ellipsis character everywhere, as the macOS and Windows menus do.
+        for &lang in SUPPORTED_LANGUAGES {
+            for label in [
+                Label::MenuSettings,
+                Label::EnableGlobalHotkeys,
+                Label::Edit,
+                Label::Open,
+                Label::SaveAs,
+                Label::ComparisonsMenu,
+                Label::CleaningMenu,
+                Label::ChooseImage,
+                Label::ChangeImage,
+            ] {
+                let text = resolve(label, lang);
+                assert!(
+                    text.ends_with('…') && !text.contains("..."),
+                    "{}: {text:?}",
+                    locale(lang)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn automatic_test_locale_is_english() {
         let automatic = AutomaticLanguage::new(|| language_from_locale(Some("en")));
         assert_eq!(locale(automatic.resolve(None)), "en");

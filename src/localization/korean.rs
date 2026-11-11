@@ -35,9 +35,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PlatformDescription => "게임을 플레이하는 플랫폼입니다.",
         Label::UsesEmulator => "에뮬레이터 사용",
         Label::UsesEmulatorDescription => "에뮬레이터 사용 여부입니다.",
-        Label::SpeedrunComVariableTooltip => "게임에 대한 speedrun.com 변수입니다.",
+        Label::SpeedrunComVariableTooltip => "게임에 대한 Speedrun.com 변수입니다.",
         Label::SpeedrunComIntegrationDescription => {
-            "speedrun.com에서 게임 이름, 카테고리, 변수, 플랫폼, 지역 및 규칙을 조회합니다."
+            "Speedrun.com에서 게임 이름, 카테고리, 변수, 플랫폼, 지역 및 규칙을 조회합니다."
         }
 
         Label::MenuFile => "파일",
@@ -61,7 +61,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TheRunGgUploadKey => "업로드 키",
         Label::ShowText => "텍스트 표시",
         Label::HideText => "텍스트 숨기기",
-        Label::TheRunGgIntegration => "TheRun.gg 통합",
+        Label::TheRunGgIntegration => "therun.gg 통합",
         Label::TheRunGgIntegrationDescription => {
             "therun.gg와 통합하여 런 실시간 추적과 통계 자동 업로드를 제공합니다. 이 기능을 사용하려면 therun.gg 업로드 키가 필요합니다."
         }
@@ -96,22 +96,20 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::InvalidAutoSplitterCatalog => "자동 스플리터 목록이 불완전하거나 유효하지 않습니다.",
         Label::AutoSplitterCatalogFailed => "자동 스플리터 목록을 불러오지 못했습니다.",
-        Label::AutoSplitter => "자동 스플릿",
-        Label::ChooseAutoSplitterTitle => "자동 스플릿 모듈 선택",
+        Label::AutoSplitter => "자동 스플리터",
+        Label::ChooseAutoSplitterTitle => "자동 스플리터 선택",
         Label::WebAssemblyModules => "WebAssembly 모듈",
         Label::AutoSplitterPathPlaceholder => "비워서 비활성화하거나 .wasm 파일을 선택하세요",
-        Label::AutoSplitterDefaultPlaceholder => {
-            "자동 스플릿 모듈의 기본값을 사용하려면 비워 두세요"
-        }
+        Label::AutoSplitterDefaultPlaceholder => "자동 스플리터의 기본값을 사용하려면 비워 두세요",
         Label::ResetToDefaults => "기본값으로 초기화",
         Label::ApplySplitsFailedTitle => "스플릿 적용 실패",
-        Label::AutoSplitterFailedTitle => "자동 스플릿 실패",
+        Label::AutoSplitterFailedTitle => "자동 스플리터 실패",
         Label::LoadConfiguredAutoSplitterFailed => {
-            "현재 스플릿에 설정된 자동 스플릿 모듈을 불러오지 못했습니다."
+            "현재 스플릿에 설정된 자동 스플리터를 불러오지 못했습니다."
         }
-        Label::LoadSelectedAutoSplitterFailed => "선택한 자동 스플릿 모듈을 불러오지 못했습니다.",
-        Label::UnloadAutoSplitterFailed => "현재 자동 스플릿 모듈을 언로드하지 못했습니다.",
-        Label::EmptySplitsError => "스플릿에 구간이 없습니다.",
+        Label::LoadSelectedAutoSplitterFailed => "선택한 자동 스플리터를 불러오지 못했습니다.",
+        Label::UnloadAutoSplitterFailed => "현재 자동 스플리터를 언로드하지 못했습니다.",
+        Label::EmptySplitsError => "스플릿에 세그먼트가 없습니다.",
         Label::SelectOption => "옵션 선택",
         Label::FileTypePattern => "{type} 파일",
         Label::AudioFiles => "오디오 파일",
@@ -158,7 +156,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "단축키",
         Label::InvalidHotkeyTitle => "잘못된 단축키",
         Label::InvalidHotkeyDescription => "하나 이상의 단축키를 해석할 수 없습니다.",
-        Label::EnableGlobalHotkeys => "전역 단축키 활성화...",
+        Label::EnableGlobalHotkeys => "전역 단축키 활성화…",
         Label::HotkeyInputMonitoringRequired => {
             "전역 단축키를 활성화하려면 macOS 시스템 설정에서 키보드 입력 모니터링을 허용하세요. 타이머의 컨트롤은 계속 사용할 수 있습니다."
         }
@@ -173,16 +171,16 @@ pub const fn resolve(label: Label) -> &'static str {
             "전역 단축키를 사용할 수 없습니다. 타이머의 컨트롤은 계속 사용할 수 있습니다."
         }
         Label::ApplyHotkeysFailedTitle => "단축키 적용 실패",
-        Label::SaveSettingsFailedTitle => "설정을 저장할 수 없습니다",
+        Label::SaveSettingsFailedTitle => "설정 저장 실패",
         Label::SaveSettingsFailedDescription => {
             "변경 사항이 현재 세션에 적용되었지만 저장하지 못했습니다. 아래 문제를 해결한 후 다시 시도하세요."
         }
-        Label::LoadSettingsFailedTitle => "설정을 불러올 수 없음",
+        Label::LoadSettingsFailedTitle => "설정 불러오기 실패",
         Label::LoadSettingsFailedDescription => {
             "이번 세션에서는 타이머가 기본 설정을 사용합니다. 원래 설정 파일은 보존되며 덮어쓰지 않습니다."
         }
         Label::SettingsRecoveryRequired => {
-            "아래 설정 파일을 복구하거나 이동한 후, 앱을 다시 시작한 다음 설정을 저장하세요."
+            "아래 설정 파일을 복구하거나 이동한 후, 애플리케이션을 다시 시작한 다음 설정을 저장하세요."
         }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "정보",
@@ -190,7 +188,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AboutDescription => {
             "LiveSplit One은 LiveSplit의 멀티플랫폼 버전으로, 스피드러너를 위한 세련되고 높은 사용자 지정이 가능한 타이머입니다."
         }
-        Label::OpenBrowserFailedTitle => "브라우저를 열지 못했습니다",
+        Label::OpenBrowserFailedTitle => "브라우저 열기 실패",
         Label::AboutViewSource => "GitHub에서 소스 코드 보기",
         Label::SettingsWindowTitle => "설정",
         Label::LayoutEditorTitle => "레이아웃 편집기",
@@ -212,23 +210,23 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::NoVariables => "이 게임에는 현재 사용자 지정 변수가 없습니다.",
         Label::AddVariablePrompt => "추가할 사용자 지정 변수 이름을 입력하세요:",
         Label::CustomVariableTooltip => {
-            "사용자가 지정한 변수입니다. 텍스트 구성 요소로 표시할 수 있습니다."
+            "사용자가 지정한 변수입니다. 텍스트 컴포넌트로 표시할 수 있습니다."
         }
         Label::Splits => "스플릿",
         Label::Layout => "레이아웃",
-        Label::Edit => "편집...",
+        Label::Edit => "편집…",
         Label::New => "새로 만들기",
-        Label::Open => "열기...",
+        Label::Open => "열기…",
         Label::Save => "저장",
-        Label::SaveAs => "다른 이름으로 저장...",
+        Label::SaveAs => "다른 이름으로 저장…",
         Label::OpenSplitsTitle => "스플릿 열기",
         Label::OpenLayoutTitle => "레이아웃 열기",
         Label::SaveSplitsTitle => "스플릿 저장",
         Label::SaveLayoutTitle => "레이아웃 저장",
-        Label::OpenSplitsFailedTitle => "스플릿을(를) 열 수 없습니다",
-        Label::OpenLayoutFailedTitle => "레이아웃을(를) 열 수 없습니다",
-        Label::SaveSplitsFailedTitle => "스플릿을(를) 저장할 수 없습니다",
-        Label::SaveLayoutFailedTitle => "레이아웃을(를) 저장할 수 없습니다",
+        Label::OpenSplitsFailedTitle => "스플릿 열기 실패",
+        Label::OpenLayoutFailedTitle => "레이아웃 열기 실패",
+        Label::SaveSplitsFailedTitle => "스플릿 저장 실패",
+        Label::SaveLayoutFailedTitle => "레이아웃 저장 실패",
         Label::UpdateTimesQuestionTitle => "기록을 업데이트할까요?",
         Label::UpdateTimesQuestionDescription => {
             "최고 기록 중 일부를 갱신했습니다. 지금 업데이트할까요?"
@@ -257,7 +255,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::CurrentComparison => "현재 비교",
         Label::CustomVariableNoneAvailable => "사용 가능한 변수가 없습니다",
         Label::CustomVariableNoneAvailableTooltip => {
-            "스플릿 편집의 변수 탭에서 사용자 지정 변수를 정의할 수 있습니다. 추가 사용자 지정 변수는 자동 분할기가 자동으로 제공할 수 있습니다."
+            "스플릿 편집의 변수 탭에서 사용자 지정 변수를 정의할 수 있습니다. 추가 사용자 지정 변수는 자동 스플리터가 자동으로 제공할 수 있습니다."
         }
         Label::Text => "텍스트",
         Label::Timer => "타이머",
@@ -283,13 +281,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::RemoveSegment => "세그먼트 삭제",
         Label::MoveUp => "위로",
         Label::MoveDown => "아래로",
-        Label::SetSegmentIcon => "아이콘 설정",
-        Label::RemoveSegmentIcon => "아이콘 제거",
+        Label::SetSegmentIcon => "세그먼트 아이콘 설정",
+        Label::RemoveSegmentIcon => "세그먼트 아이콘 제거",
         Label::SetIcon => "아이콘 설정",
         Label::RemoveIcon => "아이콘 제거",
         Label::ChooseGameIconTitle => "게임 아이콘 선택",
         Label::ChooseSegmentIconTitle => "세그먼트 아이콘 선택",
-        Label::NoGameIcon => "이 게임에는 아이콘이 없습니다.",
+        Label::NoGameIcon => "게임 아이콘 없음",
         Label::Current => "현재:",
         Label::ComparisonNameInvalidOrExists => "비교 이름이 잘못되었거나 이미 존재합니다.",
         Label::Game => "게임",
@@ -333,9 +331,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Contextual => "상황에 따라",
         Label::OnEndingSegment => "세그먼트 종료 시",
         Label::FontFamilyPlaceholder => "글꼴 패밀리",
-        Label::ChooseImage => "이미지 선택...",
-        Label::ChangeImage => "이미지 변경...",
-        Label::FailedToOpenImageTitle => "이미지를 열 수 없습니다",
+        Label::ChooseImage => "이미지 선택…",
+        Label::ChangeImage => "이미지 변경…",
+        Label::FailedToOpenImageTitle => "이미지 열기 실패",
         Label::ChooseBackgroundImageTitle => "배경 이미지 선택",
         Label::SplitTime => "스플릿 시간",
         Label::BestSegment => "최고 세그먼트",
@@ -344,9 +342,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::IconDisplayModeHidden => "숨김",
         Label::IconDisplayModeBothRows => "두 행 모두",
         Label::IconDisplayModeFirstRow => "첫 번째 행",
-        Label::CopySuffix => "복사본",
+        Label::CopySuffix => " 복사본",
         Label::HotkeyAlreadyInUseDescription => "해당 단축키는 이미 다른 동작에 할당되어 있습니다.",
-        Label::MoveComponent => "구성 요소 이동",
+        Label::MoveComponent => "컴포넌트 이동",
         Label::ApplySettingsControls => "설정 컨트롤 적용",
         Label::Primary => "기본",
         Label::Timers => "타이머",
@@ -365,12 +363,12 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ExtraLight => "매우 가늘게",
         Label::Light => "가늘게",
         Label::SemiLight => "약간 가늘게",
-        Label::Medium => "보통",
+        Label::Medium => "중간",
         Label::SemiBold => "약간 굵게",
         Label::Bold => "굵게",
         Label::ExtraBold => "매우 굵게",
-        Label::Black => "검정",
-        Label::ExtraBlack => "매우 진하게",
+        Label::Black => "아주 굵게",
+        Label::ExtraBlack => "가장 굵게",
         Label::UltraCondensed => "매우 좁게",
         Label::ExtraCondensed => "더 좁게",
         Label::Condensed => "좁게",
@@ -380,8 +378,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ExtraExpanded => "더 넓게",
         Label::UltraExpanded => "매우 넓게",
         Label::DeltaOrSplitTime => "델타 또는 스플릿 시간",
-        Label::SegmentDelta => "구간 델타",
-        Label::SegmentDeltaOrSegmentTime => "구간 델타 또는 구간 시간",
+        Label::SegmentDelta => "세그먼트 델타",
+        Label::SegmentDeltaOrSegmentTime => "세그먼트 델타 또는 세그먼트 시간",
         Label::GradientColor => "그라데이션 색상",
         Label::GradientSecondaryColor => "보조 그라데이션 색상",
         Label::ListGradientPrimaryColor => "목록 그라데이션 기본 색상",
@@ -393,29 +391,35 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaPlain => "단색 델타",
         Label::DeltaVertical => "세로 델타",
         Label::DeltaHorizontal => "가로 델타",
-        Label::ComparisonsMenu => "비교...",
+        Label::ComparisonsMenu => "비교…",
         Label::CleaningMenu => "정리…",
         Label::ClearOnlyHistory => "기록만 지우기",
         Label::ClearOnlyHistoryDescription => {
-            "모든 런의 기록을 지웁니다. PB, 최고 세그먼트, 비교에는 영향이 없습니다."
+            "스플릿에는 모든 세그먼트 시간을 포함하여 모든 런의 전체 기록이 저장됩니다. 이 정보는 여러 컴포넌트에서 사용됩니다. 이 기능으로 기록을 지울 수 있습니다. 개인 최고 기록, 최고 세그먼트 시간, 비교는 영향을 받지 않습니다."
         }
         Label::ClearAllTimes => "모든 시간 지우기",
         Label::ClearAllTimesDescription => {
-            "모든 시간과 기록을 제거하여 스플릿을 초기 상태로 만듭니다."
+            "모든 기록을 포함하여 스플릿의 모든 시간을 제거해, 방금 만든 것처럼 스플릿을 완전히 비웁니다."
         }
-        Label::CleanSumOfBest => "베스트 합계 정리",
+        Label::CleanSumOfBest => "최고 합계 정리",
         Label::CleanSumOfBestDescription => {
-            "세그먼트 기록의 문제를 제거해 베스트 세그먼트 합계의 정확성을 개선합니다."
+            "베스트 세그먼트 합계를 부정확하게 만드는 세그먼트 기록의 잠재적인 문제를 대화형으로 제거할 수 있습니다. 스플릿을 건너뛰면 다음 스플릿에서 합쳐진 세그먼트 시간이 개별 최고 세그먼트의 합보다 빨라질 수 있습니다. 이 기능은 이러한 경우를 모두 찾아 보여 주며, 잘못된 것으로 보이는 항목을 하나씩 삭제할 수 있게 해 줍니다."
         }
         Label::AddComparison => "비교 추가",
         Label::AddComparisonDescription => {
             "임의의 시간을 저장할 수 있는 새 사용자 지정 비교를 추가합니다."
         }
         Label::ImportComparison => "비교 가져오기",
-        Label::ImportComparisonDescription => "스플릿 파일의 개인 최고 기록을 비교로 가져옵니다.",
+        Label::ImportComparisonDescription => {
+            "지정한 스플릿 파일의 개인 최고 기록을 비교로 가져옵니다."
+        }
         Label::GenerateGoalComparison => "목표 비교 생성",
-        Label::GenerateGoalComparisonDescription => "목표 시간에 기반한 비교를 생성합니다.",
-        Label::CopyComparisonDescription => "기존 비교를 새 사용자 지정 비교로 복사합니다.",
+        Label::GenerateGoalComparisonDescription => {
+            "지정한 목표 시간을 바탕으로 사용자 지정 목표 비교를 생성합니다. 비교의 시간은 세그먼트 기록을 바탕으로 자동으로 배분되어, 목표 시간을 달성할 때의 스플릿 시간을 대략적으로 나타냅니다. 세그먼트 기록을 바탕으로 계산되므로 목표 시간은 베스트 세그먼트 합계와 워스트 세그먼트 합계 사이의 범위로 제한됩니다. 비교는 선택한 타이밍 방법에 대해서만 생성됩니다. 다른 타이밍 방법의 비교 시간은 변경되지 않으므로, 다른 타이밍 방법으로 다시 생성하면 두 타이밍 방법 모두의 비교 시간을 만들 수 있습니다."
+        }
+        Label::CopyComparisonDescription => {
+            "개인 최고 기록이나 자동으로 제공되는 다른 비교를 포함하여 기존 비교를 새 사용자 지정 비교로 복사합니다. 예를 들어 최근 런을 원하는 기간 동안 비교로 유지할 수 있습니다."
+        }
         Label::AddComparisonPrompt => "추가할 비교의 이름을 입력하세요:",
         Label::ComparisonAddError => {
             "비교를 추가할 수 없습니다. 중복이거나 예약된 이름일 수 있습니다."

@@ -7,13 +7,13 @@ pub const fn resolve(label: Label) -> &'static str {
     match label {
         Label::Rules => "Zasady",
         Label::RulesTimedWithoutLoads => "Biegi tej gry są mierzone bez czasów ładowania.",
-        Label::RulesTimedWithGameTime => "Biegi tej gry są mierzone z Czasem gry.",
+        Label::RulesTimedWithGameTime => "Biegi tej gry są mierzone według czasu gry.",
         Label::RulesRequireVideo => "Biegi tej gry wymagają wideo jako dowodu.",
         Label::RulesTimedWithoutLoadsVideo => {
             "Biegi tej gry są mierzone bez czasów ładowania i wymagają wideo jako dowodu."
         }
         Label::RulesTimedWithGameTimeVideo => {
-            "Biegi tej gry są mierzone z Czasem gry i wymagają wideo jako dowodu."
+            "Biegi tej gry są mierzone według czasu gry i wymagają wideo jako dowodu."
         }
         Label::LoadingSpeedrunCatalogue => "Wczytywanie gier ze Speedrun.com…",
         Label::LoadingSpeedrunGame => "Wczytywanie szczegółów gry ze Speedrun.com…",
@@ -27,17 +27,17 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::NoSpeedrunRules => "Brak zasad dla tej kategorii.",
         Label::LoadingRuleImages => "Wczytywanie obrazów w zasadach…",
         Label::RuleImagesError => "Nie udało się wczytać niektórych obrazów w zasadach.",
-        Label::OpenRulesLinkError => "Nie udało się otworzyć odnośnika.",
-        Label::SpeedrunComIntegration => "Integracja ze speedrun.com",
+        Label::OpenRulesLinkError => "Nie udało się otworzyć łącza.",
+        Label::SpeedrunComIntegration => "Integracja ze Speedrun.com",
         Label::Region => "Region",
         Label::RegionDescription => "Region gry, która jest rozgrywana.",
         Label::Platform => "Platforma",
         Label::PlatformDescription => "Platforma, na której grana jest gra.",
         Label::UsesEmulator => "Używa emulatora",
         Label::UsesEmulatorDescription => "Czy do grania używany jest emulator.",
-        Label::SpeedrunComVariableTooltip => "Zmienna speedrun.com specyficzna dla gry.",
+        Label::SpeedrunComVariableTooltip => "Zmienna Speedrun.com specyficzna dla gry.",
         Label::SpeedrunComIntegrationDescription => {
-            "Pobiera nazwy gier, kategorie, zmienne, platformy, regiony i zasady ze speedrun.com."
+            "Pobiera nazwy gier, kategorie, zmienne, platformy, regiony i zasady ze Speedrun.com."
         }
 
         Label::MenuFile => "Plik",
@@ -56,12 +56,12 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::MenuBringAllToFront => "Wszystko na wierzch",
 
         Label::TheRunGgUploadKeyDescription => {
-            "Klucz przesyłania pozwala LiveSplit One wysyłać dane runów na Twoje konto therun.gg. Użyj łącza obok tego pola, aby uzyskać klucz."
+            "Klucz przesyłania pozwala LiveSplit One wysyłać dane biegów na Twoje konto therun.gg. Użyj łącza obok tego pola, aby uzyskać klucz."
         }
         Label::TheRunGgUploadKey => "Klucz przesyłania",
         Label::ShowText => "Pokaż tekst",
         Label::HideText => "Ukryj tekst",
-        Label::TheRunGgIntegration => "Integracja z TheRun.gg",
+        Label::TheRunGgIntegration => "Integracja z therun.gg",
         Label::TheRunGgIntegrationDescription => {
             "Integruje z therun.gg, zapewniając śledzenie biegu na żywo oraz automatyczne przesyłanie statystyk. Aby korzystać z tej funkcji, potrzebujesz klucza przesyłania z therun.gg."
         }
@@ -98,27 +98,23 @@ pub const fn resolve(label: Label) -> &'static str {
             "Lista auto splitterów jest niepełna lub nieprawidłowa."
         }
         Label::AutoSplitterCatalogFailed => "Nie udało się wczytać listy auto splitterów.",
-        Label::AutoSplitter => "Automatyczne dzielenie",
-        Label::ChooseAutoSplitterTitle => "Wybierz moduł automatycznego dzielenia",
+        Label::AutoSplitter => "Auto splitter",
+        Label::ChooseAutoSplitterTitle => "Wybierz auto splitter",
         Label::WebAssemblyModules => "Moduły WebAssembly",
         Label::AutoSplitterPathPlaceholder => {
             "Pozostaw puste, aby wyłączyć, lub wybierz plik .wasm"
         }
         Label::AutoSplitterDefaultPlaceholder => {
-            "Pozostaw puste, aby użyć wartości domyślnej modułu"
+            "Pozostaw puste, aby użyć wartości domyślnej auto splittera"
         }
         Label::ResetToDefaults => "Przywróć wartości domyślne",
         Label::ApplySplitsFailedTitle => "Nie udało się zastosować splitów",
-        Label::AutoSplitterFailedTitle => "Błąd automatycznego dzielenia",
+        Label::AutoSplitterFailedTitle => "Błąd auto splittera",
         Label::LoadConfiguredAutoSplitterFailed => {
-            "Nie udało się wczytać modułu automatycznego dzielenia skonfigurowanego w bieżących splitach."
+            "Nie udało się wczytać auto splittera skonfigurowanego w bieżących splitach."
         }
-        Label::LoadSelectedAutoSplitterFailed => {
-            "Nie udało się wczytać wybranego modułu automatycznego dzielenia."
-        }
-        Label::UnloadAutoSplitterFailed => {
-            "Nie udało się wyładować bieżącego modułu automatycznego dzielenia."
-        }
+        Label::LoadSelectedAutoSplitterFailed => "Nie udało się wczytać wybranego auto splittera.",
+        Label::UnloadAutoSplitterFailed => "Nie udało się wyładować bieżącego auto splittera.",
         Label::EmptySplitsError => "Splity nie zawierają żadnych segmentów.",
         Label::SelectOption => "Wybierz opcję",
         Label::FileTypePattern => "Pliki {type}",
@@ -166,7 +162,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Skróty klawiszowe",
         Label::InvalidHotkeyTitle => "Nieprawidłowy skrót",
         Label::InvalidHotkeyDescription => "Nie udało się odczytać co najmniej jednego skrótu.",
-        Label::EnableGlobalHotkeys => "Włącz globalne skróty klawiszowe...",
+        Label::EnableGlobalHotkeys => "Włącz globalne skróty klawiszowe…",
         Label::HotkeyInputMonitoringRequired => {
             "Zezwól na monitorowanie klawiatury w ustawieniach systemowych macOS, aby włączyć globalne skróty klawiszowe. Nadal możesz korzystać z przycisków timera."
         }
@@ -187,7 +183,7 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::LoadSettingsFailedTitle => "Nie udało się wczytać ustawień",
         Label::LoadSettingsFailedDescription => {
-            "W tej sesji licznik używa ustawień domyślnych. Oryginalny plik ustawień został zachowany i nie zostanie nadpisany."
+            "W tej sesji timer używa ustawień domyślnych. Oryginalny plik ustawień został zachowany i nie zostanie nadpisany."
         }
         Label::SettingsRecoveryRequired => {
             "Napraw lub przenieś wskazany poniżej plik ustawień, a następnie uruchom aplikację ponownie, zanim zapiszesz preferencje."
@@ -204,7 +200,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LayoutEditorTitle => "Edytor układu",
         Label::SplitsEditorTitle => "Edytor splitów",
         Label::EditWhileRunningError => "Nie możesz edytować splitów, gdy timer działa.",
-        Label::StartTimer => "Uruchom stoper",
+        Label::StartTimer => "Uruchom timer",
         Label::Split => "Split",
         Label::Pause => "Pauza",
         Label::Resume => "Wznów",
@@ -220,26 +216,26 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::NoVariables => "Obecnie brak niestandardowych zmiennych dla tej gry.",
         Label::AddVariablePrompt => "Podaj nazwę niestandardowej zmiennej, którą chcesz dodać:",
         Label::CustomVariableTooltip => {
-            "Niestandardowa zmienna określona przez ciebie. Można ją wyświetlać za pomocą komponentu tekstowego."
+            "Niestandardowa zmienna określona przez Ciebie. Można ją wyświetlać za pomocą komponentu Tekst."
         }
         Label::Splits => "Splity",
         Label::Layout => "Układ",
-        Label::Edit => "Edytuj...",
+        Label::Edit => "Edytuj…",
         Label::New => "Nowy",
-        Label::Open => "Otwórz...",
+        Label::Open => "Otwórz…",
         Label::Save => "Zapisz",
-        Label::SaveAs => "Zapisz jako...",
+        Label::SaveAs => "Zapisz jako…",
         Label::OpenSplitsTitle => "Otwórz splity",
-        Label::OpenLayoutTitle => "Otwórz Układ",
-        Label::SaveSplitsTitle => "Zapisz Splity",
-        Label::SaveLayoutTitle => "Zapisz Układ",
-        Label::OpenSplitsFailedTitle => "Nie udało się otworzyć Splity",
-        Label::OpenLayoutFailedTitle => "Nie udało się otworzyć Układ",
-        Label::SaveSplitsFailedTitle => "Nie udało się zapisać Splity",
-        Label::SaveLayoutFailedTitle => "Nie udało się zapisać Układ",
+        Label::OpenLayoutTitle => "Otwórz układ",
+        Label::SaveSplitsTitle => "Zapisz splity",
+        Label::SaveLayoutTitle => "Zapisz układ",
+        Label::OpenSplitsFailedTitle => "Nie udało się otworzyć splitów",
+        Label::OpenLayoutFailedTitle => "Nie udało się otworzyć układu",
+        Label::SaveSplitsFailedTitle => "Nie udało się zapisać splitów",
+        Label::SaveLayoutFailedTitle => "Nie udało się zapisać układu",
         Label::UpdateTimesQuestionTitle => "Zaktualizować czasy?",
         Label::UpdateTimesQuestionDescription => {
-            "Pobiłeś niektóre ze swoich najlepszych czasów. Czy chcesz je zaktualizować?"
+            "Niektóre z Twoich najlepszych czasów zostały pobite. Czy chcesz je zaktualizować?"
         }
         Label::SaveSplitsQuestionTitle => "Zapisać splity?",
         Label::SaveSplitsQuestionDescription => {
@@ -249,9 +245,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutQuestionDescription => {
             "Twój układ został zaktualizowany, ale nie został jeszcze zapisany. Czy chcesz go teraz zapisać?"
         }
-        Label::LiveSplitSplits => "LiveSplit Splity",
-        Label::LiveSplitLayouts => "LiveSplit Układ",
-        Label::LiveSplitOneLayouts => "LiveSplit One Układ",
+        Label::LiveSplitSplits => "Splity LiveSplit",
+        Label::LiveSplitLayouts => "Układy LiveSplit",
+        Label::LiveSplitOneLayouts => "Układy LiveSplit One",
         Label::AllFiles => "Wszystkie pliki",
         Label::Exit => "Wyjdź",
         Label::AddComponent => "Dodaj komponent",
@@ -265,7 +261,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::CurrentComparison => "Bieżące porównanie",
         Label::CustomVariableNoneAvailable => "Brak dostępnych zmiennych",
         Label::CustomVariableNoneAvailableTooltip => {
-            "Zmienne niestandardowe można zdefiniować na karcie Zmienne podczas edycji splitów. Dodatkowe zmienne niestandardowe mogą być dostarczane automatycznie przez autosplity."
+            "Zmienne niestandardowe można zdefiniować na karcie Zmienne podczas edycji splitów. Dodatkowe zmienne niestandardowe mogą być dostarczane automatycznie przez auto splittery."
         }
         Label::Text => "Tekst",
         Label::Timer => "Timer",
@@ -291,13 +287,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::RemoveSegment => "Usuń segment",
         Label::MoveUp => "Przenieś w górę",
         Label::MoveDown => "Przenieś w dół",
-        Label::SetSegmentIcon => "Ustaw ikonę",
-        Label::RemoveSegmentIcon => "Usuń ikonę",
+        Label::SetSegmentIcon => "Ustaw ikonę segmentu",
+        Label::RemoveSegmentIcon => "Usuń ikonę segmentu",
         Label::SetIcon => "Ustaw ikonę",
         Label::RemoveIcon => "Usuń ikonę",
         Label::ChooseGameIconTitle => "Wybierz ikonę gry",
         Label::ChooseSegmentIconTitle => "Wybierz ikonę segmentu",
-        Label::NoGameIcon => "Gra nie ma ikony.",
+        Label::NoGameIcon => "Brak ikony gry",
         Label::Current => "Bieżący:",
         Label::ComparisonNameInvalidOrExists => {
             "Nazwa porównania jest nieprawidłowa lub już istnieje."
@@ -343,8 +339,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Contextual => "Kontekstowo",
         Label::OnEndingSegment => "Przy zakończeniu segmentu",
         Label::FontFamilyPlaceholder => "Rodzina czcionek",
-        Label::ChooseImage => "Wybierz obraz...",
-        Label::ChangeImage => "Zmień obraz...",
+        Label::ChooseImage => "Wybierz obraz…",
+        Label::ChangeImage => "Zmień obraz…",
         Label::FailedToOpenImageTitle => "Nie udało się otworzyć obrazu",
         Label::ChooseBackgroundImageTitle => "Wybierz obraz tła",
         Label::SplitTime => "Czas splitu",
@@ -354,7 +350,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::IconDisplayModeHidden => "Ukryta",
         Label::IconDisplayModeBothRows => "Oba wiersze",
         Label::IconDisplayModeFirstRow => "Pierwszy wiersz",
-        Label::CopySuffix => "Kopia",
+        Label::CopySuffix => " Kopia",
         Label::HotkeyAlreadyInUseDescription => {
             "Ten skrót klawiszowy jest już przypisany do innej akcji."
         }
@@ -405,11 +401,11 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaPlain => "Jednolita delta",
         Label::DeltaVertical => "Pionowa delta",
         Label::DeltaHorizontal => "Pozioma delta",
-        Label::ComparisonsMenu => "Porównania...",
+        Label::ComparisonsMenu => "Porównania…",
         Label::CleaningMenu => "Czyszczenie…",
         Label::ClearOnlyHistory => "Wyczyść tylko historię",
         Label::ClearOnlyHistoryDescription => {
-            "Splity przechowują pełną historię wszystkich biegów, w tym każdy czas segmentu. Te informacje są używane przez różne komponenty. Możesz je wyczyścić. Rekord osobisty, najlepsze czasy segmentów i porównania nie zostaną zmienione."
+            "Splity przechowują pełną historię wszystkich biegów, w tym każdy czas segmentu. Te informacje są używane przez różne komponenty. Za pomocą tej opcji możesz wyczyścić historię. Rekord osobisty, najlepsze czasy segmentów i porównania nie zostaną zmienione."
         }
         Label::ClearAllTimes => "Wyczyść wszystkie czasy",
         Label::ClearAllTimesDescription => {
@@ -429,10 +425,10 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::GenerateGoalComparison => "Wygeneruj porównanie celu",
         Label::GenerateGoalComparisonDescription => {
-            "Generuje niestandardowe porównanie celu na podstawie docelowego czasu, który możesz podać."
+            "Generuje niestandardowe porównanie celu na podstawie podanego przez Ciebie czasu docelowego. Czasy porównania są automatycznie rozkładane na podstawie historii segmentów, tak aby w przybliżeniu odpowiadały czasom splitów dla czasu docelowego. Ponieważ porównanie jest obliczane na podstawie historii segmentów, czas docelowy jest ograniczony do zakresu między sumą najlepszych a sumą najgorszych segmentów. Porównanie jest generowane tylko dla wybranej metody pomiaru czasu. Czasy porównania drugiej metody nie są zmieniane, więc możesz wygenerować je ponownie z drugą metodą, aby uzyskać czasy porównania dla obu metod pomiaru czasu."
         }
         Label::CopyComparisonDescription => {
-            "Kopiuje dowolne istniejące porównanie jako nowe niestandardowe porównanie."
+            "Kopiuje dowolne istniejące porównanie, w tym rekord osobisty lub inne automatycznie dostarczane porównanie, jako nowe niestandardowe porównanie. Możesz w ten sposób na przykład zachować ostatni bieg jako porównanie tak długo, jak chcesz."
         }
         Label::AddComparisonPrompt => "Podaj nazwę porównania, które chcesz dodać:",
         Label::ComparisonAddError => {

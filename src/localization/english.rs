@@ -33,9 +33,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PlatformDescription => "The platform that the game is being played on.",
         Label::UsesEmulator => "Uses Emulator",
         Label::UsesEmulatorDescription => "Whether an emulator is being used to play the game.",
-        Label::SpeedrunComVariableTooltip => "A variable on speedrun.com specific to the game.",
+        Label::SpeedrunComVariableTooltip => "A variable on Speedrun.com specific to the game.",
         Label::SpeedrunComIntegrationDescription => {
-            "Queries game names, categories, variables, platforms, regions, and rules from speedrun.com."
+            "Queries game names, categories, variables, platforms, regions, and rules from Speedrun.com."
         }
 
         Label::MenuFile => "File",
@@ -59,7 +59,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TheRunGgUploadKey => "Upload Key",
         Label::ShowText => "Show text",
         Label::HideText => "Hide text",
-        Label::TheRunGgIntegration => "TheRun.gg Integration",
+        Label::TheRunGgIntegration => "therun.gg Integration",
         Label::TheRunGgIntegrationDescription => {
             "Integrates with therun.gg for live run tracking and automatic stats uploading. You need an upload key from therun.gg to use this feature."
         }
@@ -76,7 +76,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ActivateAutoSplitter => "Activate",
         Label::DeactivateAutoSplitter => "Deactivate",
         Label::AutoSplitterWebsite => "Website",
-        Label::UseLocalAutoSplitter => "Use a local auto splitter",
+        Label::UseLocalAutoSplitter => "Use Local Auto Splitter",
         Label::LocalAutoSplitterDescription => {
             "Choose your own WebAssembly file. Local files are never updated automatically."
         }
@@ -105,10 +105,10 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ApplySplitsFailedTitle => "Apply Splits Failed",
         Label::AutoSplitterFailedTitle => "Auto Splitter Failed",
         Label::LoadConfiguredAutoSplitterFailed => {
-            "Failed to load the auto splitter configured in the current splits."
+            "Could not load the auto splitter configured in the current splits."
         }
-        Label::LoadSelectedAutoSplitterFailed => "Failed to load the selected auto splitter.",
-        Label::UnloadAutoSplitterFailed => "Failed to unload the current auto splitter.",
+        Label::LoadSelectedAutoSplitterFailed => "Could not load the selected auto splitter.",
+        Label::UnloadAutoSplitterFailed => "Could not unload the current auto splitter.",
         Label::EmptySplitsError => "The splits do not contain any segments.",
         Label::SelectOption => "Select an option",
         Label::FileTypePattern => "{type} files",
@@ -155,11 +155,11 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::GeneralHeading => "General",
         Label::HotkeysHeading => "Hotkeys",
         Label::InvalidHotkeyTitle => "Invalid Hotkey",
-        Label::InvalidHotkeyDescription => "One or more hotkeys couldn't be parsed.",
+        Label::InvalidHotkeyDescription => "One or more hotkeys could not be parsed.",
         Label::HotkeyAlreadyInUseDescription => {
             "That hotkey is already assigned to another action."
         }
-        Label::EnableGlobalHotkeys => "Enable Global Hotkeys...",
+        Label::EnableGlobalHotkeys => "Enable Global Hotkeys…",
         Label::HotkeyInputMonitoringRequired => {
             "Allow keyboard input monitoring in macOS System Settings to enable global hotkeys. You can still use the timer's controls."
         }
@@ -178,7 +178,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSettingsFailedDescription => {
             "Your changes are active for this session, but could not be saved. Fix the problem below and try again."
         }
-        Label::LoadSettingsFailedTitle => "Settings Could Not Be Loaded",
+        Label::LoadSettingsFailedTitle => "Load Settings Failed",
         Label::LoadSettingsFailedDescription => {
             "The timer is using default settings for this session. The original settings file has been preserved and will not be overwritten."
         }
@@ -191,12 +191,12 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AboutDescription => {
             "LiveSplit One is a multiplatform version of LiveSplit, the sleek, highly-customizable timer for speedrunners."
         }
-        Label::OpenBrowserFailedTitle => "Failed to Open Browser",
+        Label::OpenBrowserFailedTitle => "Open Browser Failed",
         Label::AboutViewSource => "View Source Code on GitHub",
         Label::SettingsWindowTitle => "Settings",
         Label::LayoutEditorTitle => "Layout Editor",
         Label::SplitsEditorTitle => "Splits Editor",
-        Label::EditWhileRunningError => "You can't edit your splits while the timer is running.",
+        Label::EditWhileRunningError => "You cannot edit your splits while the timer is running.",
         Label::StartTimer => "Start Timer",
         Label::Split => "Split",
         Label::Pause => "Pause",
@@ -217,11 +217,11 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "Splits",
         Label::Layout => "Layout",
-        Label::Edit => "Edit...",
+        Label::Edit => "Edit…",
         Label::New => "New",
-        Label::Open => "Open...",
+        Label::Open => "Open…",
         Label::Save => "Save",
-        Label::SaveAs => "Save As...",
+        Label::SaveAs => "Save As…",
         Label::OpenSplitsTitle => "Open Splits",
         Label::OpenLayoutTitle => "Open Layout",
         Label::SaveSplitsTitle => "Save Splits",
@@ -291,7 +291,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::RemoveSegment => "Remove Segment",
         Label::MoveUp => "Move Up",
         Label::MoveDown => "Move Down",
-        Label::ComparisonsMenu => "Comparisons...",
+        Label::ComparisonsMenu => "Comparisons…",
         Label::CleaningMenu => "Cleaning…",
         Label::ClearOnlyHistory => "Clear Only History",
         Label::ClearOnlyHistoryDescription => {
@@ -331,11 +331,11 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::ImportComparisonPrompt => "Specify the name of the comparison you want to import:",
         Label::GenerateGoalComparisonPrompt => "Specify the time you want to achieve:",
         Label::GenerateGoalComparisonError => {
-            "Failed generating the goal comparison. Make sure to specify a valid time."
+            "Could not generate the goal comparison. Make sure to specify a valid time."
         }
         Label::CopyComparisonPrompt => "Specify the name of the comparison you want to copy:",
         Label::CopyComparisonError => {
-            "Failed copying the comparison. The comparison may not exist."
+            "Could not copy the comparison. The comparison may not exist."
         }
         Label::NothingToCleanUp => "There is nothing to clean up.",
         Label::CleanPrompt => "Clean?",
@@ -426,9 +426,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaGradientSecondaryColor => "Delta gradient secondary color",
         Label::BackgroundPrimaryColor => "Background primary color",
         Label::BackgroundSecondaryColor => "Background secondary color",
-        Label::ChooseImage => "Choose Image...",
-        Label::ChangeImage => "Change Image...",
-        Label::FailedToOpenImageTitle => "Failed to Open Image",
+        Label::ChooseImage => "Choose Image…",
+        Label::ChangeImage => "Change Image…",
+        Label::FailedToOpenImageTitle => "Open Image Failed",
         Label::ChooseBackgroundImageTitle => "Choose Background Image",
         Label::DeltaPlain => "Delta Plain",
         Label::DeltaVertical => "Delta Vertical",
@@ -438,8 +438,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SegmentName => "Segment Name",
         Label::Icon => "Icon",
         Label::IconDisplayModeHidden => "Hidden",
-        Label::IconDisplayModeBothRows => "Both rows",
-        Label::IconDisplayModeFirstRow => "First row",
+        Label::IconDisplayModeBothRows => "Both Rows",
+        Label::IconDisplayModeFirstRow => "First Row",
         Label::CopySuffix => " Copy",
     }
 }

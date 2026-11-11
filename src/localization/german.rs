@@ -28,16 +28,16 @@ pub fn resolve(label: Label) -> &'static str {
         Label::LoadingRuleImages => "Bilder der Regeln werden geladen…",
         Label::RuleImagesError => "Einige Bilder der Regeln konnten nicht geladen werden.",
         Label::OpenRulesLinkError => "Der Link konnte nicht geöffnet werden.",
-        Label::SpeedrunComIntegration => "Speedrun.com‑Integration",
+        Label::SpeedrunComIntegration => "Speedrun.com-Integration",
         Label::Region => "Region",
         Label::RegionDescription => "Die Region des gespielten Spiels.",
         Label::Platform => "Plattform",
         Label::PlatformDescription => "Die Plattform, auf der das Spiel gespielt wird.",
         Label::UsesEmulator => "Emulator verwenden",
         Label::UsesEmulatorDescription => "Ob ein Emulator zum Spielen verwendet wird.",
-        Label::SpeedrunComVariableTooltip => "Eine speedrun.com‑Variable, die zum Spiel gehört.",
+        Label::SpeedrunComVariableTooltip => "Eine Speedrun.com-Variable, die zum Spiel gehört.",
         Label::SpeedrunComIntegrationDescription => {
-            "Ruft Spielnamen, Kategorien, Variablen, Plattformen, Regionen und Regeln von speedrun.com ab."
+            "Ruft Spielnamen, Kategorien, Variablen, Plattformen, Regionen und Regeln von Speedrun.com ab."
         }
 
         Label::MenuFile => "Ablage",
@@ -61,7 +61,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::TheRunGgUploadKey => "Upload-Schlüssel",
         Label::ShowText => "Text anzeigen",
         Label::HideText => "Text verbergen",
-        Label::TheRunGgIntegration => "TheRun.gg-Integration",
+        Label::TheRunGgIntegration => "therun.gg-Integration",
         Label::TheRunGgIntegrationDescription => {
             "Integriert sich mit therun.gg für Live-Run-Tracking und automatisches Hochladen von Statistiken. Für diese Funktion benötigst du einen Upload-Schlüssel von therun.gg."
         }
@@ -79,7 +79,7 @@ pub fn resolve(label: Label) -> &'static str {
         }
         Label::ActivateAutoSplitter => "Aktivieren",
         Label::DeactivateAutoSplitter => "Deaktivieren",
-        Label::AutoSplitterWebsite => "Webseite",
+        Label::AutoSplitterWebsite => "Website",
         Label::UseLocalAutoSplitter => "Lokalen Auto-Splitter verwenden",
         Label::LocalAutoSplitterDescription => {
             "Wähle eine eigene WebAssembly-Datei. Lokale Dateien werden nie automatisch aktualisiert."
@@ -88,7 +88,7 @@ pub fn resolve(label: Label) -> &'static str {
             "Die Aktualisierung ist fehlgeschlagen. Der zuvor installierte Auto-Splitter wird verwendet."
         }
         Label::AutoSplitterWebsiteFailed => {
-            "Die Webseite des Auto-Splitters konnte nicht geöffnet werden."
+            "Die Website des Auto-Splitters konnte nicht geöffnet werden."
         }
         Label::NoCompatibleAutoSplitters => {
             "Für dieses Spiel ist kein kompatibler Auto-Splitter verfügbar."
@@ -173,13 +173,13 @@ pub fn resolve(label: Label) -> &'static str {
         }
         Label::RestartRequired => "Neustart erforderlich",
         Label::GeneralHeading => "Allgemein",
-        Label::HotkeysHeading => "Tastenkürzel",
+        Label::HotkeysHeading => "Hotkeys",
         Label::InvalidHotkeyTitle => "Ungültiger Hotkey",
-        Label::InvalidHotkeyDescription => "Mindestens ein Hotkey konnte nicht geparst werden.",
+        Label::InvalidHotkeyDescription => "Mindestens ein Hotkey konnte nicht verarbeitet werden.",
         Label::HotkeyAlreadyInUseDescription => {
             "Dieser Hotkey ist bereits einer anderen Aktion zugewiesen."
         }
-        Label::EnableGlobalHotkeys => "Globale Hotkeys aktivieren...",
+        Label::EnableGlobalHotkeys => "Globale Hotkeys aktivieren…",
         Label::HotkeyInputMonitoringRequired => {
             "Erlaube in den macOS-Systemeinstellungen die Überwachung von Tastatureingaben, um globale Hotkeys zu aktivieren. Die Bedienelemente des Timers können weiterhin verwendet werden."
         }
@@ -225,7 +225,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::Resume => "Fortsetzen",
         Label::UndoSplit => "Split rückgängig",
         Label::Reset => "Zurücksetzen",
-        Label::UndoAllPauses => "Alle Pausen rückgängig machen",
+        Label::UndoAllPauses => "Alle Pausen rückgängig",
         Label::SkipSplit => "Split überspringen",
         Label::CompareAgainst => "Vergleichen mit",
         Label::RealTime => "Echtzeit",
@@ -239,15 +239,15 @@ pub fn resolve(label: Label) -> &'static str {
             "Gib den Namen der benutzerdefinierten Variable an, die du hinzufügen möchtest:"
         }
         Label::CustomVariableTooltip => {
-            "Eine von dir definierte Variable. Diese kann in der Text‑Komponente angezeigt werden."
+            "Eine benutzerdefinierte Variable, die du festgelegt hast. Diese kann mit der Text-Komponente angezeigt werden."
         }
         Label::Splits => "Splits",
         Label::Layout => "Layout",
-        Label::Edit => "Bearbeiten...",
+        Label::Edit => "Bearbeiten…",
         Label::New => "Neu",
-        Label::Open => "Öffnen...",
+        Label::Open => "Öffnen…",
         Label::Save => "Speichern",
-        Label::SaveAs => "Speichern unter...",
+        Label::SaveAs => "Speichern unter…",
         Label::OpenSplitsTitle => "Splits öffnen",
         Label::OpenLayoutTitle => "Layout öffnen",
         Label::SaveSplitsTitle => "Splits speichern",
@@ -290,7 +290,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::CurrentComparison => "Aktueller Vergleich",
         Label::CustomVariableNoneAvailable => "Keine Variablen verfügbar",
         Label::CustomVariableNoneAvailableTooltip => {
-            "Benutzerdefinierte Variablen können im Tab Variablen beim Bearbeiten der Splits definiert werden. Zusätzliche benutzerdefinierte Variablen können automatisch durch Auto‑Splitter bereitgestellt werden."
+            "Benutzerdefinierte Variablen können beim Bearbeiten der Splits im Tab „Variablen“ definiert werden. Zusätzliche benutzerdefinierte Variablen können automatisch durch Auto-Splitter bereitgestellt werden."
         }
         Label::Text => "Text",
         Label::Timer => "Timer",
@@ -323,7 +323,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::RemoveIcon => "Symbol entfernen",
         Label::ChooseGameIconTitle => "Spielsymbol auswählen",
         Label::ChooseSegmentIconTitle => "Segmentsymbol auswählen",
-        Label::NoGameIcon => "Das Spiel hat kein Symbol.",
+        Label::NoGameIcon => "Kein Spielsymbol",
         Label::Current => "Aktuell:",
         Label::ComparisonNameInvalidOrExists => {
             "Der Vergleichsname ist ungültig oder existiert bereits."
@@ -342,7 +342,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::IncreaseValue => "Wert erhöhen",
         Label::DecreaseValue => "Wert verringern",
         Label::ShowSuggestions => "Vorschläge anzeigen",
-        Label::ClearHotkey => "Tastenkürzel entfernen",
+        Label::ClearHotkey => "Hotkey entfernen",
         Label::HotkeyButtonTooltip => {
             "Klicken, um einen Hotkey aufzuzeichnen. Globale Hotkeys werden unterstützt. Das Aufzeichnen von Gamepad-Tasten ist noch nicht implementiert."
         }
@@ -360,7 +360,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::Italic => "Kursiv",
         Label::Oblique => "Schräg",
         Label::Thin => "Dünn",
-        Label::ExtraLight => "Extra Leicht",
+        Label::ExtraLight => "Extraleicht",
         Label::Light => "Leicht",
         Label::SemiLight => "Halbleicht",
         Label::Medium => "Mittel",
@@ -391,7 +391,7 @@ pub fn resolve(label: Label) -> &'static str {
         Label::Variable => "Variable",
         Label::Empty => "Leer",
         Label::ComparisonTime => "Vergleichszeit",
-        Label::ComparisonSegmentTime => "Vergleichs-Segmentzeit",
+        Label::ComparisonSegmentTime => "Segmentzeit des Vergleichs",
         Label::DontUpdate => "Nicht aktualisieren",
         Label::DeltaOrSplitTime => "Zeit voraus / zurück oder Splitzeit, falls leer",
         Label::SegmentDelta => "Zeit gewonnen / verloren",
@@ -408,8 +408,8 @@ pub fn resolve(label: Label) -> &'static str {
         Label::DeltaGradientSecondaryColor => "Sekundäre Delta-Verlaufsfarbe",
         Label::BackgroundPrimaryColor => "Primäre Hintergrundfarbe",
         Label::BackgroundSecondaryColor => "Sekundäre Hintergrundfarbe",
-        Label::ChooseImage => "Bild auswählen...",
-        Label::ChangeImage => "Bild ändern...",
+        Label::ChooseImage => "Bild auswählen…",
+        Label::ChangeImage => "Bild ändern…",
         Label::FailedToOpenImageTitle => "Bild konnte nicht geöffnet werden",
         Label::ChooseBackgroundImageTitle => "Hintergrundbild auswählen",
         Label::DeltaPlain => "Einfarbiges Delta",
@@ -423,51 +423,51 @@ pub fn resolve(label: Label) -> &'static str {
         Label::IconDisplayModeBothRows => "Beide Zeilen",
         Label::IconDisplayModeFirstRow => "Erste Zeile",
         Label::CopySuffix => " Kopie",
-        Label::ComparisonsMenu => "Vergleiche...",
+        Label::ComparisonsMenu => "Vergleiche…",
         Label::CleaningMenu => "Bereinigen…",
         Label::ClearOnlyHistory => "Nur Verlauf löschen",
         Label::ClearOnlyHistoryDescription => {
-            "Splits speichern den gesamten Verlauf aller Runs. Damit kannst du den Verlauf löschen, ohne PB, beste Segmente oder Vergleiche zu beeinflussen."
+            "Splits speichern den gesamten Verlauf aller Runs, einschließlich jeder Segmentzeit. Diese Informationen werden von verschiedenen Komponenten verwendet. Hiermit kannst du den Verlauf löschen. Die persönliche Bestzeit, die besten Segmentzeiten und die Vergleiche bleiben davon unberührt."
         }
         Label::ClearAllTimes => "Alle Zeiten löschen",
         Label::ClearAllTimesDescription => {
-            "Entfernt alle Zeiten inklusive Verlauf, sodass die Splits komplett leer sind."
+            "Entfernt alle Zeiten aus den Splits, einschließlich des gesamten Verlaufs, sodass die Splits komplett leer sind, als wären sie gerade erst erstellt worden."
         }
         Label::CleanSumOfBest => "Summe der Besten bereinigen",
         Label::CleanSumOfBestDescription => {
-            "Ermöglicht das interaktive Entfernen von Problemen in der Segmenthistorie, die eine ungenaue Summe der besten Segmente verursachen."
+            "Ermöglicht es dir, mögliche Probleme im Segmentverlauf interaktiv zu entfernen, die zu einer ungenauen Summe der besten Segmente führen. Wenn du einen Split überspringst, kann die kombinierte Segmentzeit beim nächsten Split schneller sein als die Summe der einzelnen besten Segmente. Alle solchen Fälle werden aufgezeigt, sodass du sie einzeln löschen kannst, falls sie falsch erscheinen."
         }
         Label::AddComparison => "Vergleich hinzufügen",
         Label::AddComparisonDescription => {
-            "Fügt einen benutzerdefinierten Vergleich hinzu, in dem du Zeiten speichern kannst."
+            "Fügt einen neuen benutzerdefinierten Vergleich hinzu, in dem du beliebige Zeiten speichern kannst."
         }
         Label::ImportComparison => "Vergleich importieren",
         Label::ImportComparisonDescription => {
-            "Importiert die Personal Best aus einer Splits-Datei als Vergleich."
+            "Importiert die persönliche Bestzeit einer von dir angegebenen Splits-Datei als Vergleich."
         }
         Label::GenerateGoalComparison => "Zielvergleich erzeugen",
         Label::GenerateGoalComparisonDescription => {
-            "Erzeugt einen Zielvergleich basierend auf einer Zielzeit."
+            "Erzeugt einen benutzerdefinierten Zielvergleich auf Basis einer Zielzeit, die du angeben kannst. Die Zeiten des Vergleichs werden anhand des Segmentverlaufs automatisch so verteilt, dass sie ungefähr den Splitzeiten für die Zielzeit entsprechen. Da der Vergleich aus dem Segmentverlauf berechnet wird, ist die Zielzeit auf den Bereich zwischen der Summe der besten und der Summe der schlechtesten Segmente begrenzt. Der Vergleich wird nur für die ausgewählte Zeitmessmethode erzeugt. Die Vergleichszeiten der anderen Zeitmessmethode bleiben unverändert, sodass du ihn mit der anderen Zeitmessmethode erneut erzeugen kannst, um Vergleichszeiten für beide Zeitmessmethoden zu erhalten."
         }
         Label::CopyComparisonDescription => {
-            "Kopiert einen vorhandenen Vergleich als neuen benutzerdefinierten Vergleich."
+            "Kopiert einen vorhandenen Vergleich, auch die persönliche Bestzeit oder einen anderen automatisch bereitgestellten Vergleich, als neuen benutzerdefinierten Vergleich. So kannst du zum Beispiel den letzten Run so lange als Vergleich behalten, wie du möchtest."
         }
         Label::AddComparisonPrompt => {
             "Gib den Namen des Vergleichs an, den du hinzufügen möchtest:"
         }
         Label::ComparisonAddError => {
-            "Der Vergleich konnte nicht hinzugefügt werden. Möglicherweise Duplikat oder reservierter Name."
+            "Der Vergleich konnte nicht hinzugefügt werden. Möglicherweise ist der Name doppelt vergeben oder reserviert."
         }
         Label::ImportComparisonPrompt => {
             "Gib den Namen des Vergleichs an, den du importieren möchtest:"
         }
         Label::GenerateGoalComparisonPrompt => "Gib die Zeit an, die du erreichen möchtest:",
         Label::GenerateGoalComparisonError => {
-            "Zielvergleich konnte nicht erzeugt werden. Bitte eine gültige Zeit angeben."
+            "Der Zielvergleich konnte nicht erzeugt werden. Gib eine gültige Zeit an."
         }
         Label::CopyComparisonPrompt => "Gib den Namen des Vergleichs an, den du kopieren möchtest:",
         Label::CopyComparisonError => {
-            "Vergleich konnte nicht kopiert werden. Er existiert möglicherweise nicht."
+            "Der Vergleich konnte nicht kopiert werden. Möglicherweise existiert er nicht."
         }
         Label::NothingToCleanUp => "Es gibt nichts zu bereinigen.",
         Label::CleanPrompt => "Bereinigen?",

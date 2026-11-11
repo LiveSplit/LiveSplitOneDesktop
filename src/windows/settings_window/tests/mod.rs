@@ -322,10 +322,11 @@ fn integration_controls_survive_previews_and_mask_the_accessibility_value() {
         .iter()
         .position(|(_, node)| node.label() == Some("Hotkeys"))
         .unwrap();
+    let integration_label = localization::resolve(Label::TheRunGgIntegration, Lang::English);
     let integration_heading = tree
         .nodes
         .iter()
-        .position(|(_, node)| node.label() == Some("TheRun.gg Integration"))
+        .position(|(_, node)| node.label() == Some(integration_label))
         .unwrap();
     assert!(integration_heading > hotkeys_heading);
     let (link_id, link) = tree

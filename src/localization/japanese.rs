@@ -35,9 +35,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PlatformDescription => "ゲームをプレイするプラットフォーム。",
         Label::UsesEmulator => "エミュレーター使用",
         Label::UsesEmulatorDescription => "エミュレーターを使用しているかどうか。",
-        Label::SpeedrunComVariableTooltip => "speedrun.com のゲーム固有の変数。",
+        Label::SpeedrunComVariableTooltip => "Speedrun.com のゲーム固有の変数。",
         Label::SpeedrunComIntegrationDescription => {
-            "speedrun.com からゲーム名、カテゴリー、変数、プラットフォーム、地域、ルールを取得します。"
+            "Speedrun.com からゲーム名、カテゴリー、変数、プラットフォーム、地域、ルールを取得します。"
         }
 
         Label::MenuFile => "ファイル",
@@ -61,7 +61,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TheRunGgUploadKey => "アップロードキー",
         Label::ShowText => "テキストを表示",
         Label::HideText => "テキストを非表示",
-        Label::TheRunGgIntegration => "TheRun.gg 連携",
+        Label::TheRunGgIntegration => "therun.gg 連携",
         Label::TheRunGgIntegrationDescription => {
             "therun.gg と連携し、ランのライブ追跡と統計情報の自動アップロードを行います。この機能を使うには therun.gg のアップロードキーが必要です。"
         }
@@ -98,27 +98,25 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::InvalidAutoSplitterCatalog => "オートスプリッターの一覧が不完全か無効です。",
         Label::AutoSplitterCatalogFailed => "オートスプリッターの一覧を読み込めませんでした。",
-        Label::AutoSplitter => "自動スプリット",
-        Label::ChooseAutoSplitterTitle => "自動スプリットモジュールを選択",
+        Label::AutoSplitter => "オートスプリッター",
+        Label::ChooseAutoSplitterTitle => "オートスプリッターを選択",
         Label::WebAssemblyModules => "WebAssembly モジュール",
         Label::AutoSplitterPathPlaceholder => {
             "空欄にすると無効になります。または .wasm ファイルを選択してください"
         }
         Label::AutoSplitterDefaultPlaceholder => {
-            "空欄にすると自動スプリットモジュールの既定値を使用します"
+            "空欄にするとオートスプリッターの既定値を使用します"
         }
         Label::ResetToDefaults => "既定値に戻す",
         Label::ApplySplitsFailedTitle => "スプリットの適用に失敗しました",
-        Label::AutoSplitterFailedTitle => "自動スプリットに失敗しました",
+        Label::AutoSplitterFailedTitle => "オートスプリッターでエラーが発生しました",
         Label::LoadConfiguredAutoSplitterFailed => {
-            "現在のスプリットに設定されている自動スプリットモジュールを読み込めませんでした。"
+            "現在のスプリットに設定されているオートスプリッターを読み込めませんでした。"
         }
         Label::LoadSelectedAutoSplitterFailed => {
-            "選択した自動スプリットモジュールを読み込めませんでした。"
+            "選択したオートスプリッターを読み込めませんでした。"
         }
-        Label::UnloadAutoSplitterFailed => {
-            "現在の自動スプリットモジュールをアンロードできませんでした。"
-        }
+        Label::UnloadAutoSplitterFailed => "現在のオートスプリッターをアンロードできませんでした。",
         Label::EmptySplitsError => "スプリットに区間が含まれていません。",
         Label::SelectOption => "項目を選択",
         Label::FileTypePattern => "{type} ファイル",
@@ -136,7 +134,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Yes => "はい",
         Label::No => "いいえ",
         Label::Ok => "OK",
-        Label::Cancel => "取消",
+        Label::Cancel => "キャンセル",
         Label::Undo => "取り消す",
         Label::Redo => "やり直す",
         Label::Cut => "切り取り",
@@ -161,19 +159,19 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::HardwareAcceleration => "ハードウェアアクセラレーションを使用",
         Label::HardwareAccelerationDescription => {
-            "描画にGPUを使用します。メモリ使用量を減らす場合やグラフィックスの問題を解決する場合は無効にしてください。"
+            "描画に GPU を使用します。メモリ使用量を減らす場合やグラフィックスの問題を解決する場合は無効にしてください。"
         }
         Label::RestartRequired => "再起動が必要です",
         Label::GeneralHeading => "一般",
         Label::HotkeysHeading => "ホットキー",
         Label::InvalidHotkeyTitle => "無効なホットキー",
         Label::InvalidHotkeyDescription => "1 つ以上のホットキーを解析できませんでした。",
-        Label::EnableGlobalHotkeys => "グローバルホットキーを有効にする...",
+        Label::EnableGlobalHotkeys => "グローバルホットキーを有効にする…",
         Label::HotkeyInputMonitoringRequired => {
-            "グローバルホットキーを有効にするには、macOSのシステム設定でキーボード入力の監視を許可してください。タイマーの操作ボタンは引き続き使用できます。"
+            "グローバルホットキーを有効にするには、macOS のシステム設定でキーボード入力の監視を許可してください。タイマーの操作ボタンは引き続き使用できます。"
         }
         Label::HotkeyAccessibilityRequired => {
-            "グローバルホットキーを有効にするには、macOSのシステム設定でアクセシビリティへのアクセスを許可してください。タイマーの操作ボタンは引き続き使用できます。"
+            "グローバルホットキーを有効にするには、macOS のシステム設定でアクセシビリティへのアクセスを許可してください。タイマーの操作ボタンは引き続き使用できます。"
         }
         Label::HotkeyPermissionRetryHelp => {
             "グローバルホットキーを使用できません。下のボタンでアクセスを許可するか、再試行してください。他の設定は引き続き保存できます。"
@@ -226,11 +224,11 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Splits => "スプリット",
         Label::Layout => "レイアウト",
-        Label::Edit => "編集...",
+        Label::Edit => "編集…",
         Label::New => "新規",
-        Label::Open => "開く...",
+        Label::Open => "開く…",
         Label::Save => "保存",
-        Label::SaveAs => "名前を付けて保存...",
+        Label::SaveAs => "名前を付けて保存…",
         Label::OpenSplitsTitle => "スプリットを開く",
         Label::OpenLayoutTitle => "レイアウトを開く",
         Label::SaveSplitsTitle => "スプリットを保存",
@@ -256,9 +254,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LiveSplitOneLayouts => "LiveSplit One レイアウト",
         Label::AllFiles => "すべてのファイル",
         Label::Exit => "終了",
-        Label::AddComponent => "コンポーネント追加",
-        Label::RemoveComponent => "コンポーネント削除",
-        Label::DuplicateComponent => "コンポーネント複製",
+        Label::AddComponent => "コンポーネントを追加",
+        Label::RemoveComponent => "コンポーネントを削除",
+        Label::DuplicateComponent => "コンポーネントを複製",
         Label::MoveComponentUp => "コンポーネントを上へ",
         Label::MoveComponentDown => "コンポーネントを下へ",
         Label::Component => "コンポーネント",
@@ -285,31 +283,31 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Carousel => "カルーセル",
         Label::BlankSpace => "余白",
         Label::Separator => "区切り",
-        Label::Rename => "名前変更",
+        Label::Rename => "名前を変更",
         Label::RenameComparison => "比較対象名を変更",
         Label::CopyComparison => "比較対象をコピー",
         Label::InsertAbove => "上に挿入",
         Label::InsertBelow => "下に挿入",
-        Label::RemoveSegment => "区間削除",
+        Label::RemoveSegment => "区間を削除",
         Label::MoveUp => "上へ移動",
         Label::MoveDown => "下へ移動",
-        Label::SetSegmentIcon => "アイコン設定",
-        Label::RemoveSegmentIcon => "アイコン削除",
-        Label::SetIcon => "アイコン設定",
-        Label::RemoveIcon => "アイコン削除",
+        Label::SetSegmentIcon => "区間アイコンを設定",
+        Label::RemoveSegmentIcon => "区間アイコンを削除",
+        Label::SetIcon => "アイコンを設定",
+        Label::RemoveIcon => "アイコンを削除",
         Label::ChooseGameIconTitle => "ゲームアイコンを選択",
-        Label::ChooseSegmentIconTitle => "セグメントアイコンを選択",
-        Label::NoGameIcon => "このゲームにはアイコンがありません。",
-        Label::Current => "現在:",
-        Label::ComparisonNameInvalidOrExists => "比較名が無効であるか、既に存在します。",
+        Label::ChooseSegmentIconTitle => "区間アイコンを選択",
+        Label::NoGameIcon => "ゲームアイコンなし",
+        Label::Current => "現在：",
+        Label::ComparisonNameInvalidOrExists => "比較対象名が無効か、すでに存在します。",
         Label::Game => "ゲーム",
         Label::GameName => "ゲーム名",
         Label::Category => "カテゴリー",
-        Label::CategoryName => "カテゴリ名",
+        Label::CategoryName => "カテゴリー名",
         Label::StartTimerAt => "開始タイム",
         Label::Attempts => "試行回数",
         Label::NewName => "新しい名前",
-        Label::ComparisonName => "比較名",
+        Label::ComparisonName => "比較対象名",
         Label::NoSettingsAvailable => "現在の選択に利用できる設定はありません。",
         Label::Automatic => "自動",
         Label::Auto => "自動",
@@ -322,7 +320,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Opacity => "不透明度",
         Label::Blur => "ぼかし",
         Label::Normal => "標準",
-        Label::Italic => "斜体",
+        Label::Italic => "イタリック",
         Label::Transparent => "透明",
         Label::Plain => "単色",
         Label::Vertical => "垂直",
@@ -343,18 +341,18 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Contextual => "状況に応じて",
         Label::OnEndingSegment => "区間終了時",
         Label::FontFamilyPlaceholder => "フォントファミリー",
-        Label::ChooseImage => "画像を選択...",
-        Label::ChangeImage => "画像を変更...",
+        Label::ChooseImage => "画像を選択…",
+        Label::ChangeImage => "画像を変更…",
         Label::FailedToOpenImageTitle => "画像を開けませんでした",
         Label::ChooseBackgroundImageTitle => "背景画像を選択",
         Label::SplitTime => "スプリットタイム",
-        Label::BestSegment => "区間ベスト",
+        Label::BestSegment => "最速区間",
         Label::SegmentName => "区間名",
         Label::Icon => "アイコン",
         Label::IconDisplayModeHidden => "非表示",
         Label::IconDisplayModeBothRows => "両方の行",
         Label::IconDisplayModeFirstRow => "最初の行",
-        Label::CopySuffix => "コピー",
+        Label::CopySuffix => " コピー",
         Label::HotkeyAlreadyInUseDescription => {
             "そのホットキーはすでに別の操作に割り当てられています。"
         }
@@ -372,17 +370,17 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeyButtonTooltip => {
             "クリックしてホットキーを記録します。グローバルホットキーに対応しています。ゲームパッドボタンの記録はまだ実装されていません。"
         }
-        Label::Oblique => "斜体",
-        Label::Thin => "細字",
-        Label::ExtraLight => "極細",
-        Label::Light => "細字",
-        Label::SemiLight => "やや細字",
-        Label::Medium => "標準",
-        Label::SemiBold => "やや太字",
-        Label::Bold => "太字",
-        Label::ExtraBold => "極太",
-        Label::Black => "黒",
-        Label::ExtraBlack => "超極太",
+        Label::Oblique => "オブリーク",
+        Label::Thin => "シン",
+        Label::ExtraLight => "エクストラライト",
+        Label::Light => "ライト",
+        Label::SemiLight => "セミライト",
+        Label::Medium => "ミディアム",
+        Label::SemiBold => "セミボールド",
+        Label::Bold => "ボールド",
+        Label::ExtraBold => "エクストラボールド",
+        Label::Black => "ブラック",
+        Label::ExtraBlack => "エクストラブラック",
         Label::UltraCondensed => "超狭幅",
         Label::ExtraCondensed => "極狭幅",
         Label::Condensed => "狭幅",
@@ -405,19 +403,19 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaPlain => "単色差分",
         Label::DeltaVertical => "縦方向差分",
         Label::DeltaHorizontal => "横方向差分",
-        Label::ComparisonsMenu => "比較対象...",
+        Label::ComparisonsMenu => "比較対象…",
         Label::CleaningMenu => "クリーンアップ…",
         Label::ClearOnlyHistory => "履歴のみ削除",
         Label::ClearOnlyHistoryDescription => {
-            "すべての履歴（各区間タイム）を削除します。自己ベスト、区間ベスト、比較対象には影響しません。"
+            "スプリットには、各区間タイムを含むすべてのランの履歴が保存されています。この情報はさまざまなコンポーネントで使用されます。この操作で履歴を削除できます。自己ベスト、最速区間タイム、比較対象には影響しません。"
         }
-        Label::ClearAllTimes => "全てのタイムを削除",
+        Label::ClearAllTimes => "すべてのタイムを削除",
         Label::ClearAllTimesDescription => {
-            "履歴を含むすべてのタイムを削除し、スプリットを初期状態に戻します。"
+            "履歴を含むすべてのタイムをスプリットから削除し、作成したばかりのような完全に空の状態にします。"
         }
-        Label::CleanSumOfBest => "区間ベストの合計をクリーニング",
+        Label::CleanSumOfBest => "合計区間ベストをクリーンアップ",
         Label::CleanSumOfBestDescription => {
-            "区間の履歴の問題を対話的に修正し、区間ベストの合計が不正確になるのを解消します。（スプリットをスキップした場合に、次に行うスプリットでは複数区間のタイムが結合されて記録され、区間ベストの合計が正しい合計よりも速くなってしまう可能性があります）"
+            "区間の履歴にある、合計区間ベストを不正確にする問題を対話的に取り除けます。スプリットをスキップすると、次のスプリットで記録される結合された区間タイムが、個々の最速区間の合計よりも速くなることがあります。この機能はそのような箇所をすべて示し、誤っていると思われるものを個別に削除できるようにします。"
         }
         Label::AddComparison => "比較対象を追加",
         Label::AddComparisonDescription => {
@@ -425,12 +423,14 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::ImportComparison => "比較対象をインポート",
         Label::ImportComparisonDescription => {
-            "スプリットファイルの自己ベストを比較対象としてインポートします。"
+            "指定したスプリットファイルの自己ベストを比較対象としてインポートします。"
         }
         Label::GenerateGoalComparison => "目標比較対象を生成",
-        Label::GenerateGoalComparisonDescription => "目標タイムに基づく比較対象を生成します。",
+        Label::GenerateGoalComparisonDescription => {
+            "指定した目標タイムに基づいて、カスタムの目標比較対象を生成します。比較対象のタイムは区間の履歴に基づいて自動的に配分され、目標タイムを達成する場合のおおよそのスプリットタイムを表します。区間の履歴から算出されるため、目標タイムは合計区間ベストから最遅区間の合計までの範囲に制限されます。比較対象は選択中の計測方法についてのみ生成されます。もう一方の計測方法の比較対象タイムは変更されないため、もう一方の計測方法で再度生成すると、両方の計測方法の比較対象タイムを作成できます。"
+        }
         Label::CopyComparisonDescription => {
-            "既存の比較対象を新しいカスタム比較対象としてコピーします。"
+            "自己ベストやその他の自動的に提供される比較対象を含め、既存の比較対象を新しいカスタム比較対象としてコピーします。たとえば、最新のランを好きなだけ比較対象として残しておくことができます。"
         }
         Label::AddComparisonPrompt => "追加する比較対象の名前を入力してください：",
         Label::ComparisonAddError => {

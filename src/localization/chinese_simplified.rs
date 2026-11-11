@@ -29,9 +29,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::PlatformDescription => "游玩的游戏平台。",
         Label::UsesEmulator => "使用模拟器",
         Label::UsesEmulatorDescription => "是否使用模拟器进行游戏。",
-        Label::SpeedrunComVariableTooltip => "speedrun.com 上与游戏相关的变量。",
+        Label::SpeedrunComVariableTooltip => "Speedrun.com 上与游戏相关的变量。",
         Label::SpeedrunComIntegrationDescription => {
-            "从 speedrun.com 查询游戏名称、类别、变量、平台、地区和规则。"
+            "从 Speedrun.com 查询游戏名称、类别、变量、平台、地区和规则。"
         }
 
         Label::MenuFile => "文件",
@@ -55,7 +55,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TheRunGgUploadKey => "上传密钥",
         Label::ShowText => "显示文本",
         Label::HideText => "隐藏文本",
-        Label::TheRunGgIntegration => "TheRun.gg 集成",
+        Label::TheRunGgIntegration => "therun.gg 集成",
         Label::TheRunGgIntegrationDescription => {
             "与 therun.gg 集成，用于实时追踪跑图并自动上传统计数据。使用此功能需要 therun.gg 的上传密钥。"
         }
@@ -86,17 +86,17 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AutoSplitterDataDirectoryUnavailable => "无法找到应用程序数据文件夹。",
         Label::InvalidAutoSplitterCatalog => "自动分段器列表不完整或无效。",
         Label::AutoSplitterCatalogFailed => "无法加载自动分段器列表。",
-        Label::AutoSplitter => "自动分段",
-        Label::ChooseAutoSplitterTitle => "选择自动分段模块",
+        Label::AutoSplitter => "自动分段器",
+        Label::ChooseAutoSplitterTitle => "选择自动分段器",
         Label::WebAssemblyModules => "WebAssembly 模块",
         Label::AutoSplitterPathPlaceholder => "留空以禁用，或选择 .wasm 文件",
-        Label::AutoSplitterDefaultPlaceholder => "留空以使用自动分段模块的默认值",
+        Label::AutoSplitterDefaultPlaceholder => "留空以使用自动分段器的默认值",
         Label::ResetToDefaults => "恢复默认值",
         Label::ApplySplitsFailedTitle => "应用分段失败",
-        Label::AutoSplitterFailedTitle => "自动分段失败",
-        Label::LoadConfiguredAutoSplitterFailed => "无法加载当前分段中配置的自动分段模块。",
-        Label::LoadSelectedAutoSplitterFailed => "无法加载所选的自动分段模块。",
-        Label::UnloadAutoSplitterFailed => "无法卸载当前自动分段模块。",
+        Label::AutoSplitterFailedTitle => "自动分段器出错",
+        Label::LoadConfiguredAutoSplitterFailed => "无法加载当前分段中配置的自动分段器。",
+        Label::LoadSelectedAutoSplitterFailed => "无法加载所选的自动分段器。",
+        Label::UnloadAutoSplitterFailed => "无法卸载当前的自动分段器。",
         Label::EmptySplitsError => "分段文件中没有任何分段。",
         Label::SelectOption => "请选择一个选项",
         Label::FileTypePattern => "{type} 文件",
@@ -139,22 +139,22 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::RestartRequired => "需要重启",
         Label::GeneralHeading => "常规",
-        Label::HotkeysHeading => "热键",
-        Label::InvalidHotkeyTitle => "无效热键",
-        Label::InvalidHotkeyDescription => "一个或多个热键无法解析。",
-        Label::EnableGlobalHotkeys => "启用全局热键...",
+        Label::HotkeysHeading => "快捷键",
+        Label::InvalidHotkeyTitle => "无效快捷键",
+        Label::InvalidHotkeyDescription => "一个或多个快捷键无法解析。",
+        Label::EnableGlobalHotkeys => "启用全局快捷键…",
         Label::HotkeyInputMonitoringRequired => {
-            "请在 macOS 系统设置中允许监控键盘输入，以启用全局热键。您仍然可以使用计时器的控件。"
+            "请在 macOS 系统设置中允许监控键盘输入，以启用全局快捷键。你仍然可以使用计时器的控件。"
         }
         Label::HotkeyAccessibilityRequired => {
-            "请在 macOS 系统设置中允许辅助功能访问，以启用全局热键。您仍然可以使用计时器的控件。"
+            "请在 macOS 系统设置中允许辅助功能访问，以启用全局快捷键。你仍然可以使用计时器的控件。"
         }
         Label::HotkeyPermissionRetryHelp => {
-            "全局热键不可用。请使用下方的按钮授予访问权限或重试；其他设置仍然可以保存。"
+            "全局快捷键不可用。请使用下方的按钮授予访问权限或重试；其他设置仍然可以保存。"
         }
-        Label::HotkeysUnavailableTitle => "全局热键不可用",
-        Label::HotkeysUnavailableDescription => "全局热键不可用。您仍然可以使用计时器的控件。",
-        Label::ApplyHotkeysFailedTitle => "应用热键失败",
+        Label::HotkeysUnavailableTitle => "全局快捷键不可用",
+        Label::HotkeysUnavailableDescription => "全局快捷键不可用。你仍然可以使用计时器的控件。",
+        Label::ApplyHotkeysFailedTitle => "应用快捷键失败",
         Label::SaveSettingsFailedTitle => "无法保存设置",
         Label::SaveSettingsFailedDescription => {
             "更改已在当前会话中生效，但无法保存。请解决下方问题后重试。"
@@ -186,21 +186,21 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Reset => "重置",
         Label::UndoAllPauses => "撤销全部暂停",
         Label::SkipSplit => "跳过分段",
-        Label::CompareAgainst => "对比对象",
+        Label::CompareAgainst => "比较对象",
         Label::RealTime => "实时时间",
         Label::GameTime => "游戏时间",
         Label::Variables => "变量",
         Label::AddVariable => "添加变量",
         Label::NoVariables => "当前没有此游戏的自定义变量。",
         Label::AddVariablePrompt => "请输入要添加的自定义变量名称：",
-        Label::CustomVariableTooltip => "你自定义的变量，可用于文本组件显示。",
-        Label::Splits => "分段",
+        Label::CustomVariableTooltip => "由你指定的自定义变量。可以通过文本组件显示。",
+        Label::Splits => "分段列表",
         Label::Layout => "布局",
-        Label::Edit => "编辑...",
+        Label::Edit => "编辑…",
         Label::New => "新建",
-        Label::Open => "打开...",
+        Label::Open => "打开…",
         Label::Save => "保存",
-        Label::SaveAs => "另存为...",
+        Label::SaveAs => "另存为…",
         Label::OpenSplitsTitle => "打开分段",
         Label::OpenLayoutTitle => "打开布局",
         Label::SaveSplitsTitle => "保存分段",
@@ -235,14 +235,14 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::Text => "文本",
         Label::Timer => "计时器",
-        Label::DetailedTimer => "详细计时",
+        Label::DetailedTimer => "详细计时器",
         Label::SegmentTime => "分段时间",
         Label::TotalPlaytime => "总游玩时间",
         Label::CurrentPace => "当前配速",
         Label::Delta => "差值",
-        Label::PbChance => "PB 概率",
+        Label::PbChance => "PB概率",
         Label::PossibleTimeSave => "可节省时间",
-        Label::PreviousSegment => "上一分段",
+        Label::PreviousSegment => "上一个分段",
         Label::SumOfBest => "最佳分段总和",
         Label::Row => "行",
         Label::Column => "列",
@@ -257,13 +257,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::RemoveSegment => "删除分段",
         Label::MoveUp => "上移",
         Label::MoveDown => "下移",
-        Label::SetSegmentIcon => "设置图标",
-        Label::RemoveSegmentIcon => "移除图标",
+        Label::SetSegmentIcon => "设置分段图标",
+        Label::RemoveSegmentIcon => "移除分段图标",
         Label::SetIcon => "设置图标",
         Label::RemoveIcon => "移除图标",
         Label::ChooseGameIconTitle => "选择游戏图标",
         Label::ChooseSegmentIconTitle => "选择分段图标",
-        Label::NoGameIcon => "该游戏没有图标。",
+        Label::NoGameIcon => "无游戏图标",
         Label::Current => "当前：",
         Label::ComparisonNameInvalidOrExists => "比较名称无效或已存在。",
         Label::Game => "游戏",
@@ -300,26 +300,26 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Time => "时间",
         Label::Variable => "变量",
         Label::Empty => "空",
-        Label::ComparisonTime => "对比时间",
-        Label::ComparisonSegmentTime => "对比区间时间",
+        Label::ComparisonTime => "比较时间",
+        Label::ComparisonSegmentTime => "比较分段时间",
         Label::DontUpdate => "不更新",
-        Label::OnStartingSegment => "开始区间时",
+        Label::OnStartingSegment => "分段开始时",
         Label::Contextual => "上下文",
-        Label::OnEndingSegment => "结束区间时",
+        Label::OnEndingSegment => "分段结束时",
         Label::FontFamilyPlaceholder => "字体族",
-        Label::ChooseImage => "选择图像...",
-        Label::ChangeImage => "更改图像...",
-        Label::FailedToOpenImageTitle => "无法打开图像",
-        Label::ChooseBackgroundImageTitle => "选择背景图像",
-        Label::SplitTime => "分段时间",
+        Label::ChooseImage => "选择图片…",
+        Label::ChangeImage => "更改图片…",
+        Label::FailedToOpenImageTitle => "无法打开图片",
+        Label::ChooseBackgroundImageTitle => "选择背景图片",
+        Label::SplitTime => "累计时间",
         Label::BestSegment => "最佳分段",
         Label::SegmentName => "分段名称",
         Label::Icon => "图标",
         Label::IconDisplayModeHidden => "隐藏",
         Label::IconDisplayModeBothRows => "两行",
         Label::IconDisplayModeFirstRow => "第一行",
-        Label::CopySuffix => "副本",
-        Label::HotkeyAlreadyInUseDescription => "该热键已分配给其他操作。",
+        Label::CopySuffix => " 副本",
+        Label::HotkeyAlreadyInUseDescription => "该快捷键已分配给其他操作。",
         Label::MoveComponent => "移动组件",
         Label::ApplySettingsControls => "应用设置控件",
         Label::Primary => "主要",
@@ -331,18 +331,20 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DecreaseValue => "减小数值",
         Label::ShowSuggestions => "显示建议",
         Label::ClearHotkey => "清除快捷键",
-        Label::HotkeyButtonTooltip => "点击以记录热键。支持全局热键。游戏手柄按钮记录尚未实现。",
+        Label::HotkeyButtonTooltip => {
+            "点击以录制快捷键。支持全局快捷键。尚未实现游戏手柄按钮的录制。"
+        }
         Label::Oblique => "倾斜",
-        Label::Thin => "细体",
+        Label::Thin => "极细",
         Label::ExtraLight => "特细",
-        Label::Light => "细",
+        Label::Light => "细体",
         Label::SemiLight => "偏细",
         Label::Medium => "中等",
         Label::SemiBold => "半粗",
         Label::Bold => "粗体",
         Label::ExtraBold => "特粗",
-        Label::Black => "黑体",
-        Label::ExtraBlack => "超黑",
+        Label::Black => "极粗",
+        Label::ExtraBlack => "超粗",
         Label::UltraCondensed => "超窄",
         Label::ExtraCondensed => "特窄",
         Label::Condensed => "窄体",
@@ -351,37 +353,45 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Expanded => "扩展",
         Label::ExtraExpanded => "特扩展",
         Label::UltraExpanded => "超扩展",
-        Label::DeltaOrSplitTime => "差值或分段时间",
+        Label::DeltaOrSplitTime => "差值或累计时间",
         Label::SegmentDelta => "分段差值",
         Label::SegmentDeltaOrSegmentTime => "分段差值或分段时间",
         Label::GradientColor => "渐变颜色",
         Label::GradientSecondaryColor => "渐变次要颜色",
-        Label::ListGradientPrimaryColor => "列表渐变主颜色",
-        Label::ListGradientSecondaryColor => "列表渐变次颜色",
-        Label::DeltaGradientPrimaryColor => "差值渐变主颜色",
-        Label::DeltaGradientSecondaryColor => "差值渐变次颜色",
-        Label::BackgroundPrimaryColor => "背景主颜色",
-        Label::BackgroundSecondaryColor => "背景次颜色",
+        Label::ListGradientPrimaryColor => "列表渐变主要颜色",
+        Label::ListGradientSecondaryColor => "列表渐变次要颜色",
+        Label::DeltaGradientPrimaryColor => "差值渐变主要颜色",
+        Label::DeltaGradientSecondaryColor => "差值渐变次要颜色",
+        Label::BackgroundPrimaryColor => "背景主要颜色",
+        Label::BackgroundSecondaryColor => "背景次要颜色",
         Label::DeltaPlain => "纯色差值",
         Label::DeltaVertical => "垂直差值",
         Label::DeltaHorizontal => "水平差值",
-        Label::ComparisonsMenu => "比较...",
+        Label::ComparisonsMenu => "比较…",
         Label::CleaningMenu => "清理…",
-        Label::ClearOnlyHistory => "仅清理历史",
+        Label::ClearOnlyHistory => "仅清除历史",
         Label::ClearOnlyHistoryDescription => {
-            "分段保存所有跑图历史（含每段时间）。此操作只清理历史，不影响个人最佳、最佳分段和比较。"
+            "分段会保存所有跑图的完整历史，包括每个分段时间。这些信息会被多个组件使用。你可以通过此操作清除历史。个人最佳、最佳分段时间和比较不会受到影响。"
         }
         Label::ClearAllTimes => "清除所有时间",
-        Label::ClearAllTimesDescription => "移除所有时间和历史，使分段如同刚创建。",
-        Label::CleanSumOfBest => "清理最优总和",
-        Label::CleanSumOfBestDescription => "允许交互式移除导致最佳分段总和不准确的分段历史问题。",
+        Label::ClearAllTimesDescription => {
+            "移除分段中的所有时间，包括全部历史，使分段完全清空，如同刚刚创建一样。"
+        }
+        Label::CleanSumOfBest => "清理最佳分段总和",
+        Label::CleanSumOfBestDescription => {
+            "以交互方式移除分段历史中可能导致最佳分段总和不准确的问题。如果你跳过了一个分段，那么在下一次分段时，合并后的分段时间可能会快于各个最佳分段之和。此功能会列出所有此类情况，并在其中某些看起来有误时让你逐个删除。"
+        }
         Label::AddComparison => "添加比较",
         Label::AddComparisonDescription => "添加新的自定义比较，可存放任意时间。",
         Label::ImportComparison => "导入比较",
-        Label::ImportComparisonDescription => "将分段文件的个人最佳作为比较导入。",
+        Label::ImportComparisonDescription => "将你提供的分段文件中的个人最佳作为比较导入。",
         Label::GenerateGoalComparison => "生成目标比较",
-        Label::GenerateGoalComparisonDescription => "根据目标时间生成自定义比较。",
-        Label::CopyComparisonDescription => "将现有比较复制为新的自定义比较。",
+        Label::GenerateGoalComparisonDescription => {
+            "根据你指定的目标时间生成自定义目标比较。比较中的时间会根据分段历史自动分配，大致反映达到目标时间时各分段的累计时间。由于它是根据分段历史计算的，目标时间被限制在最佳分段总和与最差分段总和之间。比较只会针对当前选择的计时方式生成。另一种计时方式的比较时间不会被修改，因此你可以使用另一种计时方式再次生成，以获得两种计时方式的比较时间。"
+        }
+        Label::CopyComparisonDescription => {
+            "将任何现有比较（包括个人最佳或任何其他自动提供的比较）复制为新的自定义比较。例如，你可以借此将最近一次跑图作为比较保留任意长的时间。"
+        }
         Label::AddComparisonPrompt => "请输入要添加的比较名称：",
         Label::ComparisonAddError => "无法添加比较，可能重复或为保留名称。",
         Label::ImportComparisonPrompt => "请输入要导入的比较名称：",

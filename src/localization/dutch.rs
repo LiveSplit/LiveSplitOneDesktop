@@ -6,14 +6,14 @@ use crate::localization::Label;
 pub const fn resolve(label: Label) -> &'static str {
     match label {
         Label::Rules => "Regels",
-        Label::RulesTimedWithoutLoads => "Runs van deze game worden getimed zonder laadtijden.",
-        Label::RulesTimedWithGameTime => "Runs van deze game worden getimed met Game Time.",
-        Label::RulesRequireVideo => "Runs van deze game vereisen videobewijs.",
+        Label::RulesTimedWithoutLoads => "Runs van dit spel worden getimed zonder laadtijden.",
+        Label::RulesTimedWithGameTime => "Runs van dit spel worden getimed met speltijd.",
+        Label::RulesRequireVideo => "Runs van dit spel vereisen videobewijs.",
         Label::RulesTimedWithoutLoadsVideo => {
-            "Runs van deze game worden getimed zonder laadtijden en vereisen videobewijs."
+            "Runs van dit spel worden getimed zonder laadtijden en vereisen videobewijs."
         }
         Label::RulesTimedWithGameTimeVideo => {
-            "Runs van deze game worden getimed met Game Time en vereisen videobewijs."
+            "Runs van dit spel worden getimed met speltijd en vereisen videobewijs."
         }
         Label::LoadingSpeedrunCatalogue => "Spellen van Speedrun.com laden…",
         Label::LoadingSpeedrunGame => "Spelgegevens van Speedrun.com laden…",
@@ -30,14 +30,14 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::OpenRulesLinkError => "De link kon niet worden geopend.",
         Label::SpeedrunComIntegration => "Speedrun.com-integratie",
         Label::Region => "Regio",
-        Label::RegionDescription => "De regio van de game die wordt gespeeld.",
+        Label::RegionDescription => "De regio van het spel dat wordt gespeeld.",
         Label::Platform => "Platform",
-        Label::PlatformDescription => "Het platform waarop de game wordt gespeeld.",
+        Label::PlatformDescription => "Het platform waarop het spel wordt gespeeld.",
         Label::UsesEmulator => "Emulator gebruikt",
         Label::UsesEmulatorDescription => "Of er een emulator wordt gebruikt om te spelen.",
-        Label::SpeedrunComVariableTooltip => "Een speedrun.com‑variabele specifiek voor de game.",
+        Label::SpeedrunComVariableTooltip => "Een Speedrun.com-variabele specifiek voor het spel.",
         Label::SpeedrunComIntegrationDescription => {
-            "Vraagt gamenamen, categorieën, variabelen, platforms, regio’s en regels op van speedrun.com."
+            "Vraagt spelnamen, categorieën, variabelen, platforms, regio’s en regels op van Speedrun.com."
         }
 
         Label::MenuFile => "Archief",
@@ -61,7 +61,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TheRunGgUploadKey => "Uploadsleutel",
         Label::ShowText => "Tekst tonen",
         Label::HideText => "Tekst verbergen",
-        Label::TheRunGgIntegration => "TheRun.gg-integratie",
+        Label::TheRunGgIntegration => "therun.gg-integratie",
         Label::TheRunGgIntegrationDescription => {
             "Integreert met therun.gg voor live run-tracking en automatisch uploaden van statistieken. Je hebt een uploadsleutel van therun.gg nodig om deze functie te gebruiken."
         }
@@ -96,33 +96,31 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InstallingAutoSplitter => "Auto splitter activeren…",
         Label::InvalidAutoSplitterDownload => "Het gedownloade bestand is geen WebAssembly-module.",
         Label::AutoSplitterDataDirectoryUnavailable => {
-            "De map met toepassingsgegevens kon niet worden gevonden."
+            "De map met applicatiegegevens kon niet worden gevonden."
         }
         Label::InvalidAutoSplitterCatalog => {
             "De lijst met auto splitters is onvolledig of ongeldig."
         }
         Label::AutoSplitterCatalogFailed => "De lijst met auto splitters kon niet worden geladen.",
-        Label::AutoSplitter => "Automatische splitter",
-        Label::ChooseAutoSplitterTitle => "Automatische splitter kiezen",
+        Label::AutoSplitter => "Auto splitter",
+        Label::ChooseAutoSplitterTitle => "Auto splitter kiezen",
         Label::WebAssemblyModules => "WebAssembly-modules",
         Label::AutoSplitterPathPlaceholder => {
             "Laat leeg om uit te schakelen of kies een .wasm-bestand"
         }
         Label::AutoSplitterDefaultPlaceholder => {
-            "Laat leeg om de standaardwaarde van de automatische splitter te gebruiken"
+            "Laat leeg om de standaardwaarde van de auto splitter te gebruiken"
         }
         Label::ResetToDefaults => "Standaardwaarden herstellen",
         Label::ApplySplitsFailedTitle => "Splits toepassen mislukt",
-        Label::AutoSplitterFailedTitle => "Automatische splitter mislukt",
+        Label::AutoSplitterFailedTitle => "Auto splitter mislukt",
         Label::LoadConfiguredAutoSplitterFailed => {
-            "De automatische splitter die in de huidige splits is ingesteld, kon niet worden geladen."
+            "De auto splitter die in de huidige splits is ingesteld, kon niet worden geladen."
         }
         Label::LoadSelectedAutoSplitterFailed => {
-            "De geselecteerde automatische splitter kon niet worden geladen."
+            "De geselecteerde auto splitter kon niet worden geladen."
         }
-        Label::UnloadAutoSplitterFailed => {
-            "De huidige automatische splitter kon niet worden ontladen."
-        }
+        Label::UnloadAutoSplitterFailed => "De huidige auto splitter kon niet worden ontladen.",
         Label::EmptySplitsError => "De splits bevatten geen segmenten.",
         Label::SelectOption => "Kies een optie",
         Label::FileTypePattern => "{type}-bestanden",
@@ -172,7 +170,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::HotkeysHeading => "Sneltoetsen",
         Label::InvalidHotkeyTitle => "Ongeldige sneltoets",
         Label::InvalidHotkeyDescription => "Een of meer sneltoetsen konden niet worden verwerkt.",
-        Label::EnableGlobalHotkeys => "Globale sneltoetsen inschakelen...",
+        Label::EnableGlobalHotkeys => "Globale sneltoetsen inschakelen…",
         Label::HotkeyInputMonitoringRequired => {
             "Sta het volgen van toetsenbordinvoer toe in de systeeminstellingen van macOS om globale sneltoetsen in te schakelen. Je kunt de bediening van de timer nog steeds gebruiken."
         }
@@ -196,7 +194,7 @@ pub const fn resolve(label: Label) -> &'static str {
             "De timer gebruikt de standaardinstellingen voor deze sessie. Het oorspronkelijke instellingenbestand is behouden en wordt niet overschreven."
         }
         Label::SettingsRecoveryRequired => {
-            "Herstel of verplaats het onderstaande instellingenbestand en start de toepassing opnieuw voordat je voorkeuren opslaat."
+            "Herstel of verplaats het onderstaande instellingenbestand en start de applicatie opnieuw voordat je voorkeuren opslaat."
         }
         Label::MainWindowTitle => "LiveSplit One",
         Label::About => "Over",
@@ -207,8 +205,8 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::OpenBrowserFailedTitle => "Browser openen mislukt",
         Label::AboutViewSource => "Bekijk de broncode op GitHub",
         Label::SettingsWindowTitle => "Instellingen",
-        Label::LayoutEditorTitle => "Lay‑outeditor",
-        Label::SplitsEditorTitle => "Splits‑editor",
+        Label::LayoutEditorTitle => "Lay-outeditor",
+        Label::SplitsEditorTitle => "Splits-editor",
         Label::EditWhileRunningError => "Je kunt je splits niet bewerken terwijl de timer loopt.",
         Label::StartTimer => "Timer starten",
         Label::Split => "Split",
@@ -219,32 +217,32 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::UndoAllPauses => "Alle pauzes ongedaan maken",
         Label::SkipSplit => "Split overslaan",
         Label::CompareAgainst => "Vergelijken met",
-        Label::RealTime => "Realtime",
+        Label::RealTime => "Echte tijd",
         Label::GameTime => "Speltijd",
         Label::Variables => "Variabelen",
         Label::AddVariable => "Variabele toevoegen",
-        Label::NoVariables => "Er zijn momenteel geen aangepaste variabelen voor deze game.",
+        Label::NoVariables => "Er zijn momenteel geen aangepaste variabelen voor dit spel.",
         Label::AddVariablePrompt => {
             "Geef de naam van de aangepaste variabele op die je wilt toevoegen:"
         }
         Label::CustomVariableTooltip => {
-            "Een door jou opgegeven variabele. Deze kan worden weergegeven met de tekstcomponent."
+            "Een door jou opgegeven variabele. Deze kan worden weergegeven met de component Tekst."
         }
         Label::Splits => "Splits",
-        Label::Layout => "Lay‑out",
-        Label::Edit => "Bewerken...",
+        Label::Layout => "Lay-out",
+        Label::Edit => "Bewerken…",
         Label::New => "Nieuw",
-        Label::Open => "Openen...",
+        Label::Open => "Openen…",
         Label::Save => "Opslaan",
-        Label::SaveAs => "Opslaan als...",
+        Label::SaveAs => "Opslaan als…",
         Label::OpenSplitsTitle => "Splits openen",
-        Label::OpenLayoutTitle => "Lay‑out openen",
+        Label::OpenLayoutTitle => "Lay-out openen",
         Label::SaveSplitsTitle => "Splits opslaan",
-        Label::SaveLayoutTitle => "Lay‑out opslaan",
+        Label::SaveLayoutTitle => "Lay-out opslaan",
         Label::OpenSplitsFailedTitle => "Splits openen mislukt",
-        Label::OpenLayoutFailedTitle => "Lay‑out openen mislukt",
+        Label::OpenLayoutFailedTitle => "Lay-out openen mislukt",
         Label::SaveSplitsFailedTitle => "Splits opslaan mislukt",
-        Label::SaveLayoutFailedTitle => "Lay‑out opslaan mislukt",
+        Label::SaveLayoutFailedTitle => "Lay-out opslaan mislukt",
         Label::UpdateTimesQuestionTitle => "Tijden bijwerken?",
         Label::UpdateTimesQuestionDescription => {
             "Je hebt enkele van je beste tijden verbeterd. Wil je ze bijwerken?"
@@ -257,9 +255,9 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveLayoutQuestionDescription => {
             "Je lay-out is bijgewerkt, maar nog niet opgeslagen. Wil je deze nu opslaan?"
         }
-        Label::LiveSplitSplits => "LiveSplit Splits",
-        Label::LiveSplitLayouts => "LiveSplit Lay‑out",
-        Label::LiveSplitOneLayouts => "LiveSplit One Lay‑out",
+        Label::LiveSplitSplits => "LiveSplit-splits",
+        Label::LiveSplitLayouts => "LiveSplit-lay-outs",
+        Label::LiveSplitOneLayouts => "LiveSplit One-lay-outs",
         Label::AllFiles => "Alle bestanden",
         Label::Exit => "Afsluiten",
         Label::AddComponent => "Component toevoegen",
@@ -282,7 +280,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TotalPlaytime => "Totale speeltijd",
         Label::CurrentPace => "Huidige pace",
         Label::Delta => "Delta",
-        Label::PbChance => "PB‑kans",
+        Label::PbChance => "PB-kans",
         Label::PossibleTimeSave => "Mogelijke tijdbesparing",
         Label::PreviousSegment => "Vorig segment",
         Label::SumOfBest => "Som van beste",
@@ -299,18 +297,18 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::RemoveSegment => "Segment verwijderen",
         Label::MoveUp => "Omhoog",
         Label::MoveDown => "Omlaag",
-        Label::SetSegmentIcon => "Pictogram instellen",
-        Label::RemoveSegmentIcon => "Pictogram verwijderen",
+        Label::SetSegmentIcon => "Segmentpictogram instellen",
+        Label::RemoveSegmentIcon => "Segmentpictogram verwijderen",
         Label::SetIcon => "Pictogram instellen",
         Label::RemoveIcon => "Pictogram verwijderen",
         Label::ChooseGameIconTitle => "Spelpictogram kiezen",
         Label::ChooseSegmentIconTitle => "Segmentpictogram kiezen",
-        Label::NoGameIcon => "De game heeft geen pictogram.",
+        Label::NoGameIcon => "Geen spelpictogram",
         Label::Current => "Huidig:",
         Label::ComparisonNameInvalidOrExists => {
             "De naam van de vergelijking is ongeldig of bestaat al."
         }
-        Label::Game => "Game",
+        Label::Game => "Spel",
         Label::GameName => "Spelnaam",
         Label::Category => "Categorie",
         Label::CategoryName => "Categorienaam",
@@ -345,24 +343,24 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Variable => "Variabele",
         Label::Empty => "Leeg",
         Label::ComparisonTime => "Vergelijkingstijd",
-        Label::ComparisonSegmentTime => "Vergelijking segmenttijd",
+        Label::ComparisonSegmentTime => "Segmenttijd van vergelijking",
         Label::DontUpdate => "Niet bijwerken",
-        Label::OnStartingSegment => "Bij starten segment",
+        Label::OnStartingSegment => "Bij start van segment",
         Label::Contextual => "Contextueel",
-        Label::OnEndingSegment => "Bij einde segment",
+        Label::OnEndingSegment => "Bij einde van segment",
         Label::FontFamilyPlaceholder => "Lettertypefamilie",
-        Label::ChooseImage => "Afbeelding kiezen...",
-        Label::ChangeImage => "Afbeelding wijzigen...",
+        Label::ChooseImage => "Afbeelding kiezen…",
+        Label::ChangeImage => "Afbeelding wijzigen…",
         Label::FailedToOpenImageTitle => "Afbeelding openen mislukt",
         Label::ChooseBackgroundImageTitle => "Achtergrondafbeelding kiezen",
-        Label::SplitTime => "Split‑tijd",
+        Label::SplitTime => "Splittijd",
         Label::BestSegment => "Beste segment",
         Label::SegmentName => "Segmentnaam",
         Label::Icon => "Pictogram",
         Label::HotkeyAlreadyInUseDescription => {
             "Die sneltoets is al aan een andere actie toegewezen."
         }
-        Label::MoveComponent => "Onderdeel verplaatsen",
+        Label::MoveComponent => "Component verplaatsen",
         Label::ApplySettingsControls => "Instellingsbediening toepassen",
         Label::Primary => "Primair",
         Label::Timers => "Timers",
@@ -412,20 +410,20 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::IconDisplayModeHidden => "Verborgen",
         Label::IconDisplayModeBothRows => "Beide rijen",
         Label::IconDisplayModeFirstRow => "Eerste rij",
-        Label::CopySuffix => "Kopie",
-        Label::ComparisonsMenu => "Vergelijkingen...",
+        Label::CopySuffix => " Kopie",
+        Label::ComparisonsMenu => "Vergelijkingen…",
         Label::CleaningMenu => "Opschonen…",
         Label::ClearOnlyHistory => "Alleen geschiedenis wissen",
         Label::ClearOnlyHistoryDescription => {
-            "Splits bewaren de volledige geschiedenis van alle runs, inclusief elke segmenttijd. Je kunt hiermee de geschiedenis wissen. Personal best, beste segmenttijden en vergelijkingen blijven intact."
+            "Splits bewaren de volledige geschiedenis van alle runs, inclusief elke segmenttijd. Deze informatie wordt door verschillende componenten gebruikt. Hiermee kun je de geschiedenis wissen. Het persoonlijk record, de beste segmenttijden en de vergelijkingen blijven ongewijzigd."
         }
         Label::ClearAllTimes => "Alle tijden wissen",
         Label::ClearAllTimesDescription => {
-            "Verwijdert alle tijden uit de splits, inclusief de geschiedenis, zodat de splits volledig leeg zijn."
+            "Verwijdert alle tijden uit de splits, inclusief de volledige geschiedenis, zodat de splits volledig leeg zijn, alsof ze net zijn aangemaakt."
         }
         Label::CleanSumOfBest => "Som van beste opschonen",
         Label::CleanSumOfBestDescription => {
-            "Laat je interactief problemen in de segmentgeschiedenis verwijderen die tot een onjuiste som van beste segmenten leiden."
+            "Laat je interactief mogelijke problemen in de segmentgeschiedenis verwijderen die tot een onjuiste som van beste segmenten leiden. Als je een split overslaat, kan de gecombineerde segmenttijd bij de volgende split sneller zijn dan de som van de afzonderlijke beste segmenten. Alle zulke gevallen worden aangewezen, zodat je ze afzonderlijk kunt verwijderen als ze onjuist lijken."
         }
         Label::AddComparison => "Vergelijking toevoegen",
         Label::AddComparisonDescription => {
@@ -433,16 +431,18 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::ImportComparison => "Vergelijking importeren",
         Label::ImportComparisonDescription => {
-            "Importeert de Personal Best van een splits-bestand als vergelijking."
+            "Importeert het persoonlijk record van een splitsbestand dat je opgeeft als vergelijking."
         }
         Label::GenerateGoalComparison => "Doelvergelijking genereren",
         Label::GenerateGoalComparisonDescription => {
-            "Genereert een aangepaste doelvergelijking op basis van een doel-tijd die je opgeeft."
+            "Genereert een aangepaste doelvergelijking op basis van een doeltijd die je kunt opgeven. De tijden van de vergelijking worden automatisch verdeeld op basis van de segmentgeschiedenis, zodat ze ongeveer weergeven hoe de splittijden voor de doeltijd eruit zouden zien. Omdat de vergelijking uit de segmentgeschiedenis wordt berekend, is de doeltijd beperkt tot het bereik tussen de som van de beste segmenten en de som van de slechtste segmenten. De vergelijking wordt alleen voor de geselecteerde timingmethode gegenereerd. De vergelijkingstijden van de andere timingmethode worden niet gewijzigd, dus je kunt hem opnieuw genereren met de andere timingmethode om vergelijkingstijden voor beide timingmethoden te krijgen."
         }
-        Label::CopyComparisonDescription => "Maakt een kopie van een bestaande vergelijking.",
+        Label::CopyComparisonDescription => {
+            "Kopieert een bestaande vergelijking, inclusief het persoonlijk record of een andere automatisch geleverde vergelijking, als nieuwe aangepaste vergelijking. Zo kun je bijvoorbeeld de laatste run als vergelijking bewaren zolang je wilt."
+        }
         Label::AddComparisonPrompt => "Geef de naam van de vergelijking op die je wilt toevoegen:",
         Label::ComparisonAddError => {
-            "De vergelijking kon niet worden toegevoegd. Mogelijk is de naam duplicaat of gereserveerd."
+            "De vergelijking kon niet worden toegevoegd. Mogelijk is de naam een duplicaat of gereserveerd."
         }
         Label::ImportComparisonPrompt => {
             "Geef de naam van de vergelijking op die je wilt importeren:"

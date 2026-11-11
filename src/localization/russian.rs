@@ -8,12 +8,12 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Rules => "Правила",
         Label::RulesTimedWithoutLoads => "Забеги этой игры измеряются без времени загрузок.",
         Label::RulesTimedWithGameTime => "Забеги этой игры измеряются по игровому времени.",
-        Label::RulesRequireVideo => "Забеги этой игры требуют видео‑доказательство.",
+        Label::RulesRequireVideo => "Забеги этой игры требуют видео-доказательство.",
         Label::RulesTimedWithoutLoadsVideo => {
-            "Забеги этой игры измеряются без времени загрузок и требуют видео‑доказательство."
+            "Забеги этой игры измеряются без времени загрузок и требуют видео-доказательство."
         }
         Label::RulesTimedWithGameTimeVideo => {
-            "Забеги этой игры измеряются по игровому времени и требуют видео‑доказательство."
+            "Забеги этой игры измеряются по игровому времени и требуют видео-доказательство."
         }
         Label::LoadingSpeedrunCatalogue => "Загрузка игр с Speedrun.com…",
         Label::LoadingSpeedrunGame => "Загрузка сведений об игре с Speedrun.com…",
@@ -28,16 +28,16 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::LoadingRuleImages => "Загрузка изображений в правилах…",
         Label::RuleImagesError => "Не удалось загрузить некоторые изображения в правилах.",
         Label::OpenRulesLinkError => "Не удалось открыть ссылку.",
-        Label::SpeedrunComIntegration => "Интеграция Speedrun.com",
+        Label::SpeedrunComIntegration => "Интеграция со Speedrun.com",
         Label::Region => "Регион",
         Label::RegionDescription => "Регион игры, в которую играют.",
         Label::Platform => "Платформа",
         Label::PlatformDescription => "Платформа, на которой играют.",
         Label::UsesEmulator => "Используется эмулятор",
         Label::UsesEmulatorDescription => "Используется ли эмулятор для игры.",
-        Label::SpeedrunComVariableTooltip => "Переменная speedrun.com, специфичная для игры.",
+        Label::SpeedrunComVariableTooltip => "Переменная Speedrun.com, специфичная для игры.",
         Label::SpeedrunComIntegrationDescription => {
-            "Загружает названия игр, категории, переменные, платформы, регионы и правила со speedrun.com."
+            "Загружает названия игр, категории, переменные, платформы, регионы и правила со Speedrun.com."
         }
 
         Label::MenuFile => "Файл",
@@ -61,7 +61,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::TheRunGgUploadKey => "Ключ загрузки",
         Label::ShowText => "Показать текст",
         Label::HideText => "Скрыть текст",
-        Label::TheRunGgIntegration => "Интеграция с TheRun.gg",
+        Label::TheRunGgIntegration => "Интеграция с therun.gg",
         Label::TheRunGgIntegrationDescription => {
             "Интегрируется с therun.gg для отслеживания забегов в реальном времени и автоматической загрузки статистики. Для использования этой функции нужен ключ загрузки из therun.gg."
         }
@@ -94,27 +94,23 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::AutoSplitterDataDirectoryUnavailable => "Не удалось найти папку данных приложения.",
         Label::InvalidAutoSplitterCatalog => "Список автосплиттеров неполон или некорректен.",
         Label::AutoSplitterCatalogFailed => "Не удалось загрузить список автосплиттеров.",
-        Label::AutoSplitter => "Автоматическое разделение",
-        Label::ChooseAutoSplitterTitle => "Выбрать модуль автоматического разделения",
+        Label::AutoSplitter => "Автосплиттер",
+        Label::ChooseAutoSplitterTitle => "Выбрать автосплиттер",
         Label::WebAssemblyModules => "Модули WebAssembly",
         Label::AutoSplitterPathPlaceholder => {
             "Оставьте пустым для отключения или выберите файл .wasm"
         }
         Label::AutoSplitterDefaultPlaceholder => {
-            "Оставьте пустым, чтобы использовать значение модуля по умолчанию"
+            "Оставьте пустым, чтобы использовать значение автосплиттера по умолчанию"
         }
         Label::ResetToDefaults => "Восстановить значения по умолчанию",
         Label::ApplySplitsFailedTitle => "Не удалось применить сплиты",
-        Label::AutoSplitterFailedTitle => "Ошибка автоматического разделения",
+        Label::AutoSplitterFailedTitle => "Ошибка автосплиттера",
         Label::LoadConfiguredAutoSplitterFailed => {
-            "Не удалось загрузить модуль автоматического разделения, указанный в текущих сплитах."
+            "Не удалось загрузить автосплиттер, указанный в текущих сплитах."
         }
-        Label::LoadSelectedAutoSplitterFailed => {
-            "Не удалось загрузить выбранный модуль автоматического разделения."
-        }
-        Label::UnloadAutoSplitterFailed => {
-            "Не удалось выгрузить текущий модуль автоматического разделения."
-        }
+        Label::LoadSelectedAutoSplitterFailed => "Не удалось загрузить выбранный автосплиттер.",
+        Label::UnloadAutoSplitterFailed => "Не удалось выгрузить текущий автосплиттер.",
         Label::EmptySplitsError => "Сплиты не содержат сегментов.",
         Label::SelectOption => "Выберите вариант",
         Label::FileTypePattern => "Файлы {type}",
@@ -164,7 +160,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::InvalidHotkeyDescription => {
             "Не удалось разобрать одну или несколько горячих клавиш."
         }
-        Label::EnableGlobalHotkeys => "Включить глобальные горячие клавиши...",
+        Label::EnableGlobalHotkeys => "Включить глобальные горячие клавиши…",
         Label::HotkeyInputMonitoringRequired => {
             "Разрешите мониторинг клавиатуры в системных настройках macOS, чтобы включить глобальные горячие клавиши. Вы по-прежнему можете использовать элементы управления таймером."
         }
@@ -218,23 +214,23 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::NoVariables => "Сейчас нет пользовательских переменных для этой игры.",
         Label::AddVariablePrompt => "Укажите имя пользовательской переменной для добавления:",
         Label::CustomVariableTooltip => {
-            "Пользовательская переменная, заданная вами. Можно отображать в текстовом компоненте."
+            "Пользовательская переменная, заданная вами. Её можно отображать в компоненте «Текст»."
         }
         Label::Splits => "Сплиты",
         Label::Layout => "Макет",
-        Label::Edit => "Редактировать...",
+        Label::Edit => "Редактировать…",
         Label::New => "Новый",
-        Label::Open => "Открыть...",
+        Label::Open => "Открыть…",
         Label::Save => "Сохранить",
-        Label::SaveAs => "Сохранить как...",
+        Label::SaveAs => "Сохранить как…",
         Label::OpenSplitsTitle => "Открыть сплиты",
-        Label::OpenLayoutTitle => "Открыть Макет",
-        Label::SaveSplitsTitle => "Сохранить Сплиты",
-        Label::SaveLayoutTitle => "Сохранить Макет",
-        Label::OpenSplitsFailedTitle => "Не удалось открыть Сплиты",
-        Label::OpenLayoutFailedTitle => "Не удалось открыть Макет",
-        Label::SaveSplitsFailedTitle => "Не удалось сохранить Сплиты",
-        Label::SaveLayoutFailedTitle => "Не удалось сохранить Макет",
+        Label::OpenLayoutTitle => "Открыть макет",
+        Label::SaveSplitsTitle => "Сохранить сплиты",
+        Label::SaveLayoutTitle => "Сохранить макет",
+        Label::OpenSplitsFailedTitle => "Не удалось открыть сплиты",
+        Label::OpenLayoutFailedTitle => "Не удалось открыть макет",
+        Label::SaveSplitsFailedTitle => "Не удалось сохранить сплиты",
+        Label::SaveLayoutFailedTitle => "Не удалось сохранить макет",
         Label::UpdateTimesQuestionTitle => "Обновить времена?",
         Label::UpdateTimesQuestionDescription => {
             "Вы побили некоторые из своих лучших времён. Хотите обновить их?"
@@ -243,13 +239,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SaveSplitsQuestionDescription => {
             "Ваши сплиты были обновлены, но ещё не сохранены. Хотите сохранить их сейчас?"
         }
-        Label::SaveLayoutQuestionTitle => "Сохранить раскладку?",
+        Label::SaveLayoutQuestionTitle => "Сохранить макет?",
         Label::SaveLayoutQuestionDescription => {
-            "Ваша раскладка была обновлена, но ещё не сохранена. Хотите сохранить её сейчас?"
+            "Ваш макет был обновлён, но ещё не сохранён. Хотите сохранить его сейчас?"
         }
-        Label::LiveSplitSplits => "LiveSplit Сплиты",
-        Label::LiveSplitLayouts => "LiveSplit Макет",
-        Label::LiveSplitOneLayouts => "LiveSplit One Макет",
+        Label::LiveSplitSplits => "Сплиты LiveSplit",
+        Label::LiveSplitLayouts => "Макеты LiveSplit",
+        Label::LiveSplitOneLayouts => "Макеты LiveSplit One",
         Label::AllFiles => "Все файлы",
         Label::Exit => "Выход",
         Label::AddComponent => "Добавить компонент",
@@ -263,7 +259,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::CurrentComparison => "Текущее сравнение",
         Label::CustomVariableNoneAvailable => "Нет доступных переменных",
         Label::CustomVariableNoneAvailableTooltip => {
-            "Пользовательские переменные можно определить на вкладке «Переменные» при редактировании сплитов. Дополнительные пользовательские переменные могут автоматически предоставляться авто‑сплиттерами."
+            "Пользовательские переменные можно определить на вкладке «Переменные» при редактировании сплитов. Дополнительные пользовательские переменные могут автоматически предоставляться автосплиттерами."
         }
         Label::Text => "Текст",
         Label::Timer => "Таймер",
@@ -289,13 +285,13 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::RemoveSegment => "Удалить сегмент",
         Label::MoveUp => "Вверх",
         Label::MoveDown => "Вниз",
-        Label::SetSegmentIcon => "Установить иконку",
-        Label::RemoveSegmentIcon => "Удалить иконку",
+        Label::SetSegmentIcon => "Установить иконку сегмента",
+        Label::RemoveSegmentIcon => "Удалить иконку сегмента",
         Label::SetIcon => "Установить иконку",
         Label::RemoveIcon => "Удалить иконку",
-        Label::ChooseGameIconTitle => "Выбрать значок игры",
-        Label::ChooseSegmentIconTitle => "Выбрать значок сегмента",
-        Label::NoGameIcon => "У игры нет иконки.",
+        Label::ChooseGameIconTitle => "Выбрать иконку игры",
+        Label::ChooseSegmentIconTitle => "Выбрать иконку сегмента",
+        Label::NoGameIcon => "Нет иконки игры",
         Label::Current => "Текущий:",
         Label::ComparisonNameInvalidOrExists => {
             "Название сравнения недопустимо или уже существует."
@@ -341,34 +337,34 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::Contextual => "Контекстно",
         Label::OnEndingSegment => "При завершении сегмента",
         Label::FontFamilyPlaceholder => "Семейство шрифтов",
-        Label::ChooseImage => "Выбрать изображение...",
-        Label::ChangeImage => "Изменить изображение...",
+        Label::ChooseImage => "Выбрать изображение…",
+        Label::ChangeImage => "Изменить изображение…",
         Label::FailedToOpenImageTitle => "Не удалось открыть изображение",
         Label::ChooseBackgroundImageTitle => "Выбрать фоновое изображение",
         Label::SplitTime => "Время сплита",
         Label::BestSegment => "Лучший сегмент",
         Label::SegmentName => "Название сегмента",
         Label::Icon => "Иконка",
-        Label::IconDisplayModeHidden => "Скрыт",
+        Label::IconDisplayModeHidden => "Скрыта",
         Label::IconDisplayModeBothRows => "Обе строки",
         Label::IconDisplayModeFirstRow => "Первая строка",
-        Label::CopySuffix => "Копия",
+        Label::CopySuffix => " Копия",
         Label::HotkeyAlreadyInUseDescription => {
-            "Это сочетание клавиш уже назначено другому действию."
+            "Эта горячая клавиша уже назначена другому действию."
         }
         Label::MoveComponent => "Переместить компонент",
         Label::ApplySettingsControls => "Применить элементы управления настройками",
         Label::Primary => "Основной",
         Label::Timers => "Таймеры",
         Label::TimeAnalysis => "Анализ времени",
-        Label::LayoutStructure => "Структура раскладки",
+        Label::LayoutStructure => "Структура макета",
         Label::RemoveComparison => "Удалить сравнение",
         Label::IncreaseValue => "Увеличить значение",
         Label::DecreaseValue => "Уменьшить значение",
         Label::ShowSuggestions => "Показать предложения",
         Label::ClearHotkey => "Удалить горячую клавишу",
         Label::HotkeyButtonTooltip => {
-            "Нажмите, чтобы записать сочетание клавиш. Глобальные сочетания клавиш поддерживаются. Запись кнопок геймпада пока не реализована."
+            "Нажмите, чтобы записать горячую клавишу. Глобальные горячие клавиши поддерживаются. Запись кнопок геймпада пока не реализована."
         }
         Label::Oblique => "Наклонный",
         Label::Thin => "Тонкий",
@@ -403,30 +399,34 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::DeltaPlain => "Однотонная дельта",
         Label::DeltaVertical => "Вертикальная дельта",
         Label::DeltaHorizontal => "Горизонтальная дельта",
-        Label::ComparisonsMenu => "Сравнения...",
+        Label::ComparisonsMenu => "Сравнения…",
         Label::CleaningMenu => "Очистка…",
         Label::ClearOnlyHistory => "Очистить только историю",
         Label::ClearOnlyHistoryDescription => {
-            "Сплиты хранят всю историю забегов. Эта операция очищает историю, не затрагивая PB, лучшие сегменты и сравнения."
+            "Сплиты хранят полную историю всех забегов, включая время каждого сегмента. Эти данные используются различными компонентами. С помощью этой функции можно очистить историю. Личный рекорд, лучшие времена сегментов и сравнения не будут затронуты."
         }
         Label::ClearAllTimes => "Очистить все времена",
-        Label::ClearAllTimesDescription => "Удаляет все времена и историю, делая сплиты пустыми.",
+        Label::ClearAllTimesDescription => {
+            "Удаляет из сплитов все времена, включая всю историю, так что сплиты становятся полностью пустыми, как будто их только что создали."
+        }
         Label::CleanSumOfBest => "Очистить сумму лучших",
         Label::CleanSumOfBestDescription => {
-            "Позволяет интерактивно удалять проблемы в истории сегментов, влияющие на точность суммы лучших сегментов."
+            "Позволяет интерактивно устранить возможные проблемы в истории сегментов, из-за которых сумма лучших сегментов становится неточной. Если пропустить сплит, то при следующем сплите общее время сегментов может оказаться быстрее суммы отдельных лучших сегментов. Эта функция находит все такие случаи и позволяет удалить их по отдельности, если какие-то из них выглядят неверными."
         }
         Label::AddComparison => "Добавить сравнение",
         Label::AddComparisonDescription => {
-            "Добавляет пользовательское сравнение для хранения времен."
+            "Добавляет новое пользовательское сравнение, в котором можно хранить любые времена."
         }
         Label::ImportComparison => "Импортировать сравнение",
         Label::ImportComparisonDescription => {
-            "Импортирует Personal Best из файла сплитов как сравнение."
+            "Импортирует в качестве сравнения личный рекорд из указанного файла сплитов."
         }
         Label::GenerateGoalComparison => "Сгенерировать сравнение цели",
-        Label::GenerateGoalComparisonDescription => "Создает сравнение на основе целевого времени.",
+        Label::GenerateGoalComparisonDescription => {
+            "Генерирует пользовательское сравнение цели на основе заданного целевого времени. Времена сравнения автоматически распределяются по истории сегментов так, чтобы примерно соответствовать временам сплитов для целевого времени. Поскольку сравнение рассчитывается по истории сегментов, целевое время ограничено диапазоном между суммой лучших и суммой худших сегментов. Сравнение генерируется только для выбранного метода тайминга. Времена сравнения для другого метода не изменяются, поэтому его можно сгенерировать повторно с другим методом, чтобы получить времена сравнения для обоих методов тайминга."
+        }
         Label::CopyComparisonDescription => {
-            "Копирует существующее сравнение в новое пользовательское сравнение."
+            "Копирует любое существующее сравнение, включая личный рекорд или любое другое автоматически предоставляемое сравнение, как новое пользовательское сравнение. Например, так можно сохранить последний забег в качестве сравнения на любой срок."
         }
         Label::AddComparisonPrompt => "Укажите имя сравнения, которое хотите добавить:",
         Label::ComparisonAddError => {
