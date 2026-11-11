@@ -8,7 +8,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Point, Rect},
     icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
-    input::{CursorIcon, NamedKey},
+    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         ButtonProps, ButtonStyle, ButtonVisualState, Event, Icon, IconDefinition, IconStyle,
         Insets, Measure, Update, Widget, draw_button, merge_updates,
@@ -16,10 +16,6 @@ use crate::{
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
 use std::{cell::RefCell, rc::Rc};
-use winit::{
-    event::{ElementState, MouseButton},
-    keyboard::Key,
-};
 
 #[derive(Clone)]
 pub struct CollapsibleHandle(Rc<RefCell<bool>>);

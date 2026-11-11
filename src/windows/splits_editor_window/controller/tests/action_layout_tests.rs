@@ -30,9 +30,9 @@ use livesplit_gui::{
     accesskit::{Action, ActionRequest, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate},
     dpi::PhysicalPosition,
     graphics::{AlphaType, Canvas, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr},
+    input::{MouseScrollDelta, ScrollSource, TouchPhase},
     theme::Appearance,
     widgets::{self, ButtonData, Column, Event, Measure, Update, Widget},
-    winit::event::{MouseScrollDelta, TouchPhase},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -472,6 +472,7 @@ fn forced_and_dynamic_overflow_keeps_alignment_and_reveals_every_focused_action(
                             direction * SCROLL_TO_END_PIXELS,
                         )),
                         phase: TouchPhase::Moved,
+                        source: ScrollSource::Unknown,
                     });
                     let (scrolled, _) = tree(&mut editor, &fonts, size).into_parts();
                     assert_alignment(&scrolled, panel.get(), lang);

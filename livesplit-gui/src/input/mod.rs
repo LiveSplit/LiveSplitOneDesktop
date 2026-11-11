@@ -1,17 +1,36 @@
 //! The GUI's input vocabulary, shared by widgets, applications and windowing
 //! backends.
 //!
-//! This module owns the names content uses for keys, key locations and pointer
-//! cursors. It deliberately does not own input policy (shortcut matching, wheel
-//! scaling, dialog keys), which lives with the widgets and in `platform::input`,
-//! nor translation from native events, which belongs to each windowing backend.
+//! This module owns the types content receives for keys, pointer buttons,
+//! scrolling and input-method composition, and the names it uses for key codes
+//! and pointer cursors. It deliberately does not own input policy (shortcut
+//! matching, wheel scaling, dialog keys), which lives with the widgets and in
+//! `platform::input`, nor translation from native events, which belongs to
+//! each windowing backend. A backend converts every event before dispatch, so
+//! nothing outside it depends on how the platform or winit represents input.
 //!
-//! The key and cursor types come from the standalone `keyboard-types` and
-//! `cursor-icon` crates, which winit also builds on and re-exports. Naming them
-//! here rather than through `winit` keeps content independent of the windowing
-//! backend while letting the winit backend pass them through unchanged.
+//! The key-code and cursor types come from the standalone `keyboard-types` and
+//! `cursor-icon` crates, which winit also builds on and re-exports, so the
+//! winit backend passes them through unchanged. The event types mirror the
+//! shape and names of winit's, which keeps the winit translation a field-by-
+//! field copy, but omit what nothing in the GUI reads, such as native scan
+//! codes, and add what winit cannot express, such as the scroll source.
+
+mod ime;
+mod keyboard;
+mod pointer;
 
 pub use cursor_icon::CursorIcon;
+pub use ime::Ime;
+pub use keyboard::{Key, KeyEvent, ModifiersState, PhysicalKey};
 // The aliases keep the names winit and our code have always used: `Code` and
 // `Location` alone would be ambiguous next to the GUI's other modules.
 pub use keyboard_types::{Code as KeyCode, Location as KeyLocation, NamedKey};
+pub use pointer::{MouseButton, MouseScrollDelta, ScrollSource, TouchPhase};
+
+/// Whether a key or button went down or up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ElementState {
+    Pressed,
+    Released,
+}

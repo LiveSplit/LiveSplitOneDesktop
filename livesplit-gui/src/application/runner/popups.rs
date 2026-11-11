@@ -14,17 +14,18 @@ use crate::{
         window_state::sanitize_ime_cursor_area,
     },
     diagnostics,
+    input::{Ime, KeyEvent, ModifiersState},
     platform::{
         application::Session as NativeApplication, popup::popup_material_needs_transparency,
+        winit::input as winit_input,
     },
     popup_runtime::{PopupClose, PopupCommand},
     widgets::Event,
 };
 use std::{mem, ops::ControlFlow, rc::Rc, time::Instant};
 use winit::{
-    event::{ButtonSource, Ime, KeyEvent, WindowEvent},
+    event::{ButtonSource, WindowEvent},
     event_loop::ActiveEventLoop,
-    keyboard::ModifiersState,
     raw_window_handle::HasWindowHandle,
     window::{ImeHint, Window, WindowId},
 };
@@ -520,7 +521,10 @@ impl<A: Application> Runner<A> {
                 self.sync_popup_cursor_icon(popup_window_id);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
-                let update = self.popup_modifiers_changed(popup_window_id, modifiers.state());
+                let update = self.popup_modifiers_changed(
+                    popup_window_id,
+                    winit_input::modifiers(modifiers.state()),
+                );
                 self.apply_popup_update(popup_window_id, update);
             }
             WindowEvent::PointerMoved { position, .. } => {
@@ -540,12 +544,25 @@ impl<A: Application> Runner<A> {
                     return Ok(());
                 };
 
-                self.popup_mouse_input(popup_window_id, state, button, position);
+                self.popup_mouse_input(
+                    popup_window_id,
+                    winit_input::element_state(state),
+                    winit_input::mouse_button(button),
+                    position,
+                );
             }
             WindowEvent::MouseWheel { delta, phase, .. } => {
-                self.popup_mouse_wheel(popup_window_id, delta, phase);
+                if let Some(delta) = winit_input::scroll_delta(delta) {
+                    self.popup_mouse_wheel(
+                        popup_window_id,
+                        delta,
+                        winit_input::touch_phase(phase),
+                        winit_input::SCROLL_SOURCE,
+                    );
+                }
             }
             WindowEvent::KeyboardInput { event, .. } => {
+                let event = winit_input::key_event(&event);
                 let update = self
                     .popups
                     .iter_mut()
@@ -555,6 +572,7 @@ impl<A: Application> Runner<A> {
                 self.finish_popup_input_update(popup_window_id, update);
             }
             WindowEvent::Ime(event) => {
+                let event = winit_input::ime(event);
                 let update = self
                     .popups
                     .iter_mut()

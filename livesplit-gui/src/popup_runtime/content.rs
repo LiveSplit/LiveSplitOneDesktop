@@ -8,7 +8,10 @@
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     graphics::{Canvas, Color, Point},
-    input::CursorIcon,
+    input::{
+        CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
+        ScrollSource, TouchPhase,
+    },
     popup_runtime::PopupUpdate,
     text_input::{
         EditCommand, KillBuffer, TextInputContextMenuLabelsHandle,
@@ -18,10 +21,6 @@ use crate::{
 };
 use dpi::LogicalSize;
 use std::time::Instant;
-use winit::{
-    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
-    keyboard::ModifiersState,
-};
 
 /// Read-only data for one popup paint. Fonts remain a separately borrowed service;
 /// these inputs cannot create windows, publish effects or schedule frames.
@@ -96,7 +95,12 @@ pub(crate) trait PopupContent {
         click_settings: ClickSettings,
     ) -> PopupUpdate;
 
-    fn handle_mouse_wheel(&mut self, _delta: &MouseScrollDelta, _phase: TouchPhase) -> PopupUpdate {
+    fn handle_mouse_wheel(
+        &mut self,
+        _delta: &MouseScrollDelta,
+        _phase: TouchPhase,
+        _source: ScrollSource,
+    ) -> PopupUpdate {
         PopupUpdate::none()
     }
 

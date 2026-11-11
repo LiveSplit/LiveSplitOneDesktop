@@ -12,7 +12,9 @@
 use crate::{
     ClickSettings, FontContext, GuiResult, PopupValue,
     graphics::{Canvas, Color, Paint, Point, Rect},
-    input::CursorIcon,
+    input::{
+        CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
+    },
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::{
         input::{popup, wheel},
@@ -39,10 +41,7 @@ use dpi::{LogicalSize, PhysicalPosition};
 #[cfg(test)]
 use std::cell::Cell;
 use std::{cell::Ref, time::Instant};
-use winit::{
-    event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
-    window::Window,
-};
+use winit::window::Window;
 
 mod cache;
 
@@ -171,8 +170,13 @@ impl PopupContent for DropdownPopup {
         Self::handle_mouse_input(self, state, button)
     }
 
-    fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta, phase: TouchPhase) -> PopupUpdate {
-        Self::handle_mouse_wheel(self, delta, phase)
+    fn handle_mouse_wheel(
+        &mut self,
+        delta: &MouseScrollDelta,
+        phase: TouchPhase,
+        source: ScrollSource,
+    ) -> PopupUpdate {
+        Self::handle_mouse_wheel(self, delta, phase, source)
     }
 
     fn animating(&self) -> bool {
@@ -349,19 +353,18 @@ impl DropdownPopup {
         &mut self,
         delta: &MouseScrollDelta,
         _phase: TouchPhase,
+        source: ScrollSource,
     ) -> PopupUpdate {
         let scroll_amount = match delta {
             // Even though rows may wrap to multiple lines, wheel "line" deltas
             // should still feel like advancing by roughly one nominal row.
             MouseScrollDelta::LineDelta(_, y) => *y * self.request.style.popup_item_height,
             MouseScrollDelta::PixelDelta(delta) => delta.y as f32,
-            // Future delta units need an explicit conversion before scrolling.
-            _ => 0.0,
         };
 
         // Whole notches glide on the following frames where the platform and
         // the motion preference allow it; everything else lands at once.
-        if self.request.style.wheel_glide && wheel::glides(delta) {
+        if self.request.style.wheel_glide && wheel::glides(delta, source) {
             self.glide
                 .push(-scroll_amount, self.scroll_offset, self.max_scroll_offset());
             return PopupUpdate::from(true);

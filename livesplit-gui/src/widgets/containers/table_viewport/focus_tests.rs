@@ -4,13 +4,13 @@
 
 use crate::{
     graphics::text::FontMgr,
+    input::{MouseScrollDelta, ScrollSource, TouchPhase},
     theme::Appearance,
     widgets::{Button, ButtonData, containers::table_viewport::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 use dpi::PhysicalPosition;
 use std::time::{Duration, Instant};
-use winit::event::{MouseScrollDelta, TouchPhase};
 
 #[derive(Clone)]
 struct Target(&'static str);
@@ -196,6 +196,7 @@ fn scrolled_cells() -> TableViewport<Target, impl Fn() -> TableViewportColors> {
     panel.handle_event(Event::MouseWheel {
         delta: &delta,
         phase: TouchPhase::Moved,
+        source: ScrollSource::Unknown,
     });
 
     panel.layout(&fonts, bounds).unwrap();

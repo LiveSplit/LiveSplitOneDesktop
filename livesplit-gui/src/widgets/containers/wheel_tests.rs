@@ -8,6 +8,7 @@
 use crate::{
     FontContext, GuiResult,
     graphics::{Point, Rect, text::FontMgr},
+    input::{MouseScrollDelta, ScrollSource, TouchPhase},
     theme::Appearance,
     widgets::{
         Event, Insets, Measure, Update, Widget,
@@ -16,7 +17,6 @@ use crate::{
 };
 use dpi::PhysicalPosition;
 use std::{cell::Cell, rc::Rc};
-use winit::event::{MouseScrollDelta, TouchPhase};
 
 // Logical pixels. Two 100-pixel bodies overflow their 60-pixel viewports;
 // six-pixel deltas stay away from both ends throughout the targeting checks.
@@ -113,6 +113,7 @@ fn wheel(phase: TouchPhase) -> Event<'static> {
     Event::MouseWheel {
         delta: &DELTA,
         phase,
+        source: ScrollSource::Unknown,
     }
 }
 

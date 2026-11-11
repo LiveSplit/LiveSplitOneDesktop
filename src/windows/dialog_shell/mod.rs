@@ -14,14 +14,10 @@ use livesplit_gui::{
     dialog_key_action,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
-    input::{CursorIcon, NamedKey},
+    input::{CursorIcon, ElementState, Key, ModifiersState, NamedKey},
     text_input::EditCommand,
     widgets::{DialogScaffold, Event, RenderState, Update, Widget},
-    winit::{
-        event::ElementState,
-        keyboard::{Key, ModifiersState},
-        window::{Theme, WindowAttributes},
-    },
+    winit::window::{Theme, WindowAttributes},
 };
 use std::{
     borrow::Cow,

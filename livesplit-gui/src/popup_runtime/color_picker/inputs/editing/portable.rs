@@ -3,10 +3,10 @@
 use crate::{
     ClickSettings,
     graphics::Point,
+    input::{ElementState, Ime, KeyEvent, MouseButton},
     popup_runtime::color_picker::inputs::ColorPickerInputs,
     text_input::{EditCommand, KillBuffer, TextInputContextMenuAction, TextInputContextMenuState},
 };
-use winit::event::{ElementState, Ime, KeyEvent, MouseButton};
 
 impl ColorPickerInputs {
     pub(crate) fn apply_context_menu_action(&mut self, action: TextInputContextMenuAction) -> bool {

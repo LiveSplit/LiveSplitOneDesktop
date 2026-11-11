@@ -13,12 +13,15 @@
 //! arrive as a stream of small steps, including the touchpad's inertia, and
 //! must not be smoothed a second time. macOS scrolls through AppKit.
 //!
+//! A backend that knows the device reports it as the event's scroll source,
+//! and touchpad scrolling never glides. winit cannot tell, so its events have
+//! an unknown source and the delta alone decides, as it does for wheels.
+//!
 //! The distance of a wheel line follows Chrome on Windows and Linux, so a
 //! notch scrolls as far as a browser page does; macOS keeps the application's
 //! own row-based distance for the consumers outside its AppKit scroll areas.
 
-#[cfg(any(not(target_os = "macos"), test))]
-use winit::event::MouseScrollDelta;
+use crate::input::{MouseScrollDelta, ScrollSource};
 
 #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
 mod linux;
@@ -28,11 +31,25 @@ mod macos;
 mod windows;
 
 #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-pub(crate) use linux::{GLIDES, LINE_DISTANCE, glides};
+use linux as backend;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{GLIDES, LINE_DISTANCE, glides};
+use macos as backend;
 #[cfg(target_os = "windows")]
-pub(crate) use windows::{GLIDES, LINE_DISTANCE, glides};
+use windows as backend;
+
+pub(crate) use backend::{GLIDES, LINE_DISTANCE};
+
+/// Whether a wheel delta glides on the following frames rather than landing at
+/// once. Callers also honor the style's resolved policy (`GLIDES` and the
+/// user's motion preference); this decides only for the event itself.
+pub(crate) fn glides(delta: &MouseScrollDelta, source: ScrollSource) -> bool {
+    match source {
+        // Touchpads scroll smoothly on their own, including their inertia,
+        // even when the platform reports their motion in whole lines.
+        ScrollSource::Touchpad => false,
+        ScrollSource::Wheel | ScrollSource::Unknown => backend::glides(delta),
+    }
+}
 
 /// Tolerance for recognizing a whole number of notches in a line delta. Winit
 /// divides the raw wheel delta by `WHEEL_DELTA` and multiplies by the lines
@@ -65,8 +82,9 @@ fn line_delta(delta: &MouseScrollDelta) -> Option<(f32, f32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{line_delta, whole_notches};
-    use winit::{dpi::PhysicalPosition, event::MouseScrollDelta};
+    use super::{GLIDES, glides, line_delta, whole_notches};
+    use crate::input::{MouseScrollDelta, ScrollSource};
+    use dpi::PhysicalPosition;
 
     #[test]
     fn whole_notches_glide_but_fine_steps_do_not() {
@@ -80,6 +98,17 @@ mod tests {
         }
         assert!(!whole_notches(0.0, 3.0));
         assert!(!whole_notches(3.0, 0.0));
+    }
+
+    #[test]
+    fn touchpads_never_glide_even_in_whole_notches() {
+        // Several notches at any common lines-per-notch setting.
+        let notches = MouseScrollDelta::LineDelta(0.0, -12.0);
+
+        assert!(!glides(&notches, ScrollSource::Touchpad));
+        // A wheel or an unknown device glides wherever the platform does.
+        assert_eq!(glides(&notches, ScrollSource::Wheel), GLIDES);
+        assert_eq!(glides(&notches, ScrollSource::Unknown), GLIDES);
     }
 
     #[test]

@@ -15,17 +15,13 @@ use crate::{
     FontContext, GuiResult,
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
     graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint},
-    input::{CursorIcon, NamedKey},
+    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_ellipsized_line, measure_text},
     },
 };
 use std::{cell::RefCell, rc::Rc};
-use winit::{
-    event::{ElementState, MouseButton},
-    keyboard::Key,
-};
 
 #[derive(Clone)]
 struct SegmentedControlState {

@@ -4,17 +4,13 @@
 //! focus, preedit and redraw results rather than a keymap's internal structure.
 
 use crate::{
-    input::{KeyLocation, NamedKey},
+    input::{ElementState, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     text_input::{
         TextInputController, TextInputField,
         controller::fixtures::{controller_without_clipboard, layout},
     },
 };
 use std::slice;
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, ModifiersState, NativeKeyCode, PhysicalKey},
-};
 
 fn controller(modifiers: ModifiersState) -> TextInputController {
     let mut controller = controller_without_clipboard();
@@ -24,7 +20,7 @@ fn controller(modifiers: ModifiersState) -> TextInputController {
 
 fn key(logical_key: Key) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         key_without_modifiers: logical_key.clone(),
         logical_key,
         text: None,

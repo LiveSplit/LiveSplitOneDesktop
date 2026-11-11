@@ -9,10 +9,12 @@
 //! the native editor is attached go to it directly, so the controller offers
 //! none of its own.
 
-use crate::text_input::{
-    EditCommand, TextInput, TextInputController, TextInputField, TextInputLayout, editing,
+use crate::{
+    input::{ElementState, MouseButton},
+    text_input::{
+        EditCommand, TextInput, TextInputController, TextInputField, TextInputLayout, editing,
+    },
 };
-use winit::event::{ElementState, MouseButton};
 
 /// The native engine keeps no state between events.
 pub(crate) struct Engine;
@@ -92,13 +94,13 @@ impl TextInputController {
 mod tests {
     use crate::{
         graphics::Point,
+        input::{ElementState, MouseButton},
         text_input::{
             EditCommand, TextInputField,
             controller::fixtures::{controller_without_clipboard, layout},
         },
     };
     use std::slice;
-    use winit::event::{ElementState, MouseButton};
 
     #[test]
     fn a_press_only_moves_focus() {

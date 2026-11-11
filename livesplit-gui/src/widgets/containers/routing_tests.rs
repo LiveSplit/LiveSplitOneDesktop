@@ -9,7 +9,10 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     PopupCommandQueue, RichClipboard,
     graphics::{Point, Rect, surfaces, text::FontMgr},
-    input::{CursorIcon, KeyLocation, NamedKey},
+    input::{
+        CursorIcon, ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey,
+        PhysicalKey,
+    },
     markdown::Document,
     text_input::{EditCommand, ScrollTarget, editing},
     theme::Appearance,
@@ -28,11 +31,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use winit::{
-    event::{ElementState, Ime, KeyEvent},
-    keyboard::{Key, ModifiersState, NativeKeyCode, PhysicalKey},
-    window::ImeHint,
-};
+use winit::window::ImeHint;
 
 // Logical pixels: two horizontal controls fit comfortably, while growing the
 // preceding row moves a later control away from a stationary pointer.
@@ -331,7 +330,7 @@ fn container(kind: Kind, controls: &[Control; 4]) -> Box<dyn Widget<usize>> {
 
 fn key(name: NamedKey, state: ElementState) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(name),
         text: None,
         location: KeyLocation::Standard,

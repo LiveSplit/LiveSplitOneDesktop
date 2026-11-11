@@ -12,15 +12,13 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
     graphics::{Canvas, Point, Rect},
+    input::{ElementState, MouseButton},
     platform::input::{self, popup},
     widgets::{self, ButtonStyle, Event, PopupMenuHandle, containers::geometry},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::time::Instant;
-use winit::{
-    event::{ElementState, MouseButton},
-    window::Window,
-};
+use winit::window::Window;
 
 #[cfg(test)]
 mod tests;

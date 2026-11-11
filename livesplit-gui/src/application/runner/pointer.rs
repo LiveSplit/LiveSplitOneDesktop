@@ -8,13 +8,11 @@
 use crate::{
     application::{Application, PopupUpdate, Runner, WindowKey, content_dispatch},
     graphics::Point,
+    input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
     widgets::Event,
 };
 use dpi::PhysicalPosition;
-use winit::{
-    event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase},
-    window::WindowId,
-};
+use winit::window::WindowId;
 
 impl<A: Application> Runner<A> {
     pub(crate) fn window_pointer_moved(&mut self, key: WindowKey, position: PhysicalPosition<f64>) {
@@ -114,6 +112,7 @@ impl<A: Application> Runner<A> {
         key: WindowKey,
         delta: MouseScrollDelta,
         phase: TouchPhase,
+        source: ScrollSource,
     ) {
         let scale_factor = self
             .windows
@@ -127,6 +126,7 @@ impl<A: Application> Runner<A> {
             Event::MouseWheel {
                 delta: &adjusted_delta,
                 phase,
+                source,
             },
         ) {
             self.request_window_redraw(key);
@@ -226,6 +226,7 @@ impl<A: Application> Runner<A> {
         popup_window_id: WindowId,
         delta: MouseScrollDelta,
         phase: TouchPhase,
+        source: ScrollSource,
     ) {
         let scale_factor = self
             .popups
@@ -238,7 +239,11 @@ impl<A: Application> Runner<A> {
             .popups
             .iter_mut()
             .find(|popup| popup.id() == popup_window_id)
-            .map(|popup| popup.popup.handle_mouse_wheel(&adjusted_delta, phase))
+            .map(|popup| {
+                popup
+                    .popup
+                    .handle_mouse_wheel(&adjusted_delta, phase, source)
+            })
             .unwrap_or_else(PopupUpdate::none);
         self.apply_popup_update(popup_window_id, update);
         self.sync_popup_cursor_icon(popup_window_id);

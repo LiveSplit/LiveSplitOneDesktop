@@ -1,14 +1,16 @@
 //! Native input admission and command, context-menu and dialog bindings.
 //!
-//! Callers supply winit modifier state; widgets retain shortcut/selection routing.
+//! Callers supply the GUI's modifier state; widgets retain shortcut/selection
+//! routing. Only admission (`for_dispatch`) still sees winit's own events, before
+//! the runner translates them.
 //! Backends retain per-window native interpretation state; widgets and the runner
 //! own editing and focus. No process-wide input state or native window is retained.
 
-use crate::text_input::EditCommand;
-use winit::{
-    event::{ElementState, KeyEvent, MouseButton, WindowEvent},
-    keyboard::{Key, ModifiersState},
+use crate::{
+    input::{ElementState, Key, KeyEvent, ModifiersState, MouseButton},
+    text_input::EditCommand,
 };
+use winit::event::WindowEvent;
 
 /// Admit native events before popup handoff, shortcuts or text interpretation.
 /// Other window events retain their ordering and payload unchanged.

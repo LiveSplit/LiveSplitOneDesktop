@@ -6,16 +6,14 @@
 //! the event bridge owns arbitration so one press is never executed twice.
 
 use crate::{
+    input::{ElementState, Key, KeyEvent, ModifiersState},
     platform::input::{DialogKeyAction, popup::Policy},
     text_input::{Boundary, Deletion, EditCommand, Movement, ScrollTarget},
 };
 
+use crate::input::NamedKey;
 #[cfg(target_os = "macos")]
 use winit::application::macos::ApplicationHandlerExtMacOS;
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, ModifiersState, NamedKey},
-};
 
 mod interpretation;
 mod pointer;
@@ -36,7 +34,7 @@ pub(crate) fn native_handler<T: ApplicationHandlerExtMacOS>(
 
 /// Report Command (Meta), independently of Control, Shift and Alt.
 pub fn command_modifier_active(modifiers: ModifiersState) -> bool {
-    // Winit's Meta modifier represents Command on macOS.
+    // The Meta modifier represents Command on macOS.
     modifiers.meta_key()
 }
 
@@ -288,8 +286,8 @@ mod tests {
         },
     };
 
+    use crate::input::{Key, ModifiersState, NamedKey};
     use std::slice;
-    use winit::keyboard::{Key, ModifiersState, NamedKey};
 
     #[track_caller]
     fn selector(

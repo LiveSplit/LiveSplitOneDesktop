@@ -11,7 +11,7 @@ use crate::{
     diagnostics,
     drawing::draw_control_outline,
     graphics::{Canvas, Paint, Point, Rect, paint},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, MouseButton},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::{
         input::popup,
@@ -27,10 +27,7 @@ use crate::{
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
 use dpi::PhysicalPosition;
 use std::{cell::RefCell, rc::Rc, time::Instant};
-use winit::{
-    event::{ElementState, MouseButton},
-    window::Window,
-};
+use winit::window::Window;
 
 struct DropdownState {
     items: Vec<String>,

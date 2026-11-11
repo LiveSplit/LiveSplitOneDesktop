@@ -12,15 +12,14 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Rect},
-    input::{CursorIcon, NamedKey},
+    input::{
+        CursorIcon, ElementState, Key, ModifiersState, MouseButton, MouseScrollDelta, NamedKey,
+        ScrollSource, TouchPhase,
+    },
     text_input::EditCommand,
     widgets::{Event, Update, Widget, merge_updates},
 };
 use accesskit::{ActionRequest, NodeId};
-use winit::{
-    event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase},
-    keyboard::{Key, ModifiersState},
-};
 
 #[derive(Default)]
 pub(crate) struct ChildEventRouter {
@@ -83,6 +82,9 @@ impl ChildEventRouter {
                         child.handle_event(Event::MouseWheel {
                             delta: &CANCELLED_WHEEL_DELTA,
                             phase: TouchPhase::Cancelled,
+                            // A cancellation moves nothing, so no policy
+                            // depends on where it came from.
+                            source: ScrollSource::Unknown,
                         })
                     }))
                 };

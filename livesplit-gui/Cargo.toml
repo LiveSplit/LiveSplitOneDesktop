@@ -37,6 +37,11 @@ unicode-segmentation = "1.13.3"
 # winit's copies.
 cursor-icon = "1.2.0"
 keyboard-types = "0.8.3"
+# Key events own their text as winit's do, so the winit backend moves it
+# without allocating; same major version as winit-core's.
+smol_str = "0.3.6"
+# Modifier state is a set of flags, as in winit and keyboard-types.
+bitflags = "2.13.2"
 # `dpi` lives in the winit repository. It must come from exactly the same
 # source as winit's own dependency, or its sizes and positions become distinct
 # types; keep this revision identical to the `winit` revision below.

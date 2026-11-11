@@ -6,7 +6,7 @@
 use crate::{
     ClickSettings, FontContext, GuiResult,
     graphics::{Canvas, Color, Paint, Point, Rect},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, KeyEvent, MouseButton},
     popup_runtime::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -20,7 +20,6 @@ use crate::{
     widgets::TooltipPopupRequest,
 };
 use dpi::LogicalSize;
-use winit::event::{ElementState, KeyEvent, MouseButton};
 
 pub(crate) struct TooltipPopup {
     pub(crate) request: TooltipPopupRequest,

@@ -12,7 +12,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Paint, Point, Rect},
-    input::{CursorIcon, NamedKey},
+    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     text_input::EditCommand,
     widgets::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
@@ -25,10 +25,6 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, NodeId};
-use winit::{
-    event::{ElementState, MouseButton},
-    keyboard::Key,
-};
 
 const SCROLL_VIEWPORT_CLIP_BLEED: f32 = 0.0;
 
@@ -472,14 +468,18 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
                     self.handle_child_event(event, button == MouseButton::Left)
                 }
             }
-            Event::MouseWheel { delta, phase } => {
+            Event::MouseWheel {
+                delta,
+                phase,
+                source,
+            } => {
                 match self.wheel_gesture.route(phase, self.cursor_in_bounds) {
                     Some(false) => Update::none(),
                     Some(true) => {
                         let mut update = self.handle_child_event(event, false);
-                        update.needs_redraw |= self
-                            .scroll
-                            .handle_mouse_wheel(delta, self.style.wheel_glide);
+                        update.needs_redraw |=
+                            self.scroll
+                                .handle_mouse_wheel(delta, source, self.style.wheel_glide);
                         update
                     }
                     // Cancellation must reach nested areas even when this

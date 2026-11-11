@@ -9,14 +9,14 @@ use crate::{
     application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowKey, content_dispatch,
     },
+    input::KeyEvent,
     platform::{application::editing, input::KeyInterpretation},
     text_input::EditCommand,
     widgets::Event,
 };
 
 use winit::{
-    application::macos::ApplicationHandlerExtMacOS, event::KeyEvent, event_loop::ActiveEventLoop,
-    window::WindowId,
+    application::macos::ApplicationHandlerExtMacOS, event_loop::ActiveEventLoop, window::WindowId,
 };
 
 #[derive(Clone, Copy)]

@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn scrolling_retargets_passive_hover_without_requiring_mouse_motion() {
-        use winit::event::{MouseScrollDelta, TouchPhase};
+        use crate::input::{MouseScrollDelta, ScrollSource, TouchPhase};
 
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
@@ -327,6 +327,7 @@ mod tests {
         old.handle_event(Event::MouseWheel {
             delta: &delta,
             phase: TouchPhase::Moved,
+            source: ScrollSource::Unknown,
         });
 
         // Wheel input alone may hit a scroll limit. Only moved geometry should
@@ -348,7 +349,7 @@ mod tests {
 
     #[test]
     fn wheel_without_geometry_change_preserves_pending_and_visible_help() {
-        use winit::event::{MouseScrollDelta, TouchPhase};
+        use crate::input::{MouseScrollDelta, ScrollSource, TouchPhase};
 
         let fonts = FontContext::new(FontMgr::new());
         let commands = PopupCommandQueue::new();
@@ -373,6 +374,7 @@ mod tests {
             assert!(!state.handle_event(Event::MouseWheel {
                 delta: &delta,
                 phase: TouchPhase::Moved,
+                source: ScrollSource::Unknown,
             }));
             assert!(state.hovered);
             assert_eq!(state.popup_visible, visible);

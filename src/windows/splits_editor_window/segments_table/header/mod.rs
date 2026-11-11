@@ -21,13 +21,12 @@ use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Paint, Point, Rect},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, MouseButton},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_BODY},
     widgets::{
         Align, Event, Flexible, HorizontalAlign, Insets, Measure, MenuTarget, Padding,
         PopupMenuHandle, Row, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
     },
-    winit::event::{ElementState, MouseButton},
 };
 use std::{cell::RefCell, rc::Rc};
 

@@ -9,13 +9,9 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Point, Rect},
-    input::{CursorIcon, NamedKey},
+    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     text_input::{EditCommand, Movement},
     widgets::{Column, Event, Measure, Slot, SlotHandle, Update, Widget},
-    winit::{
-        event::{ElementState, MouseButton},
-        keyboard::Key,
-    },
 };
 
 #[cfg(test)]

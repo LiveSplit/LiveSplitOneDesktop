@@ -5,7 +5,7 @@
 //! even when the pointer is outside. Phase-less wheels arrive as `Moved` and
 //! keep using current hit testing instead of acquiring an indefinite capture.
 
-use winit::event::TouchPhase;
+use crate::input::TouchPhase;
 
 pub(crate) struct WheelGesture<T> {
     target: Option<T>,

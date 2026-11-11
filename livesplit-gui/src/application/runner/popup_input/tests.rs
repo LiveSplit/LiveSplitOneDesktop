@@ -8,7 +8,7 @@
 
 use crate::{
     application::runner::popup_input::*,
-    input::{KeyLocation, NamedKey},
+    input::{ElementState, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     popup_runtime::PopupClose,
     theme::Appearance,
     widgets::{Button, ButtonData, Event, Row, Widget},
@@ -19,10 +19,6 @@ use Id::{Child, Deepest, Latest, Other, OtherOwner, Owner, Root, Tooltip, Toolti
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind, panic_any},
-};
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, ModifiersState, NativeKeyCode, PhysicalKey},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -46,7 +42,7 @@ impl ButtonData for Id {
 
 fn key(named: NamedKey) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(named),
         text: None,
         location: KeyLocation::Standard,

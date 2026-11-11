@@ -8,17 +8,16 @@ use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
     ImeCursorArea,
     graphics::{Canvas, Point, Rect},
-    input::CursorIcon,
+    input::{
+        CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
+        ScrollSource, TouchPhase,
+    },
     text_input::{EditCommand, KillBuffer, ScrollTarget},
     widgets::Measure,
 };
 use accesskit::{ActionRequest, NodeId};
 use std::time::Instant;
-use winit::{
-    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
-    keyboard::ModifiersState,
-    window::Window,
-};
+use winit::window::Window;
 
 // Widget updates carry the shared request unchanged. Its public widget path is
 // retained while the geometry depends only on the lower scrolling vocabulary.
@@ -66,10 +65,12 @@ pub enum Event<'a> {
     },
     /// Wheel pixels have already been converted to logical window units. Keep
     /// native gesture boundaries intact so scroll areas can retain their target
-    /// even when the pointer moves during a trackpad gesture.
+    /// even when the pointer moves during a trackpad gesture. The source tells
+    /// the wheel policy whether the delta may glide (`platform::input::wheel`).
     MouseWheel {
         delta: &'a MouseScrollDelta,
         phase: TouchPhase,
+        source: ScrollSource,
     },
     KeyboardInput(&'a KeyEvent),
     /// A value the platform text editor committed for one field. The field

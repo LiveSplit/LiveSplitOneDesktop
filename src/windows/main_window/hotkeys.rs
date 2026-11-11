@@ -24,7 +24,7 @@ use livesplit_core::{
     event::CommandSink,
     hotkey::{Hotkey, Result as HotkeyResult},
 };
-use livesplit_gui::{diagnostics, widgets::Update, winit::event::KeyEvent};
+use livesplit_gui::{diagnostics, input::KeyEvent, widgets::Update};
 use std::sync::{Arc, Mutex};
 
 /// A native file picker runs a nested OS loop outside the application's window

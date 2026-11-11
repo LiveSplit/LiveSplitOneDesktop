@@ -24,16 +24,12 @@ use crate::{
     accesskit::{Action, ActionRequest, NodeId},
     drawing::draw_rect_stroke,
     graphics::{Canvas, Color, Paint, Point, Rect, paint},
-    input::{CursorIcon, NamedKey},
+    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     scroll::{Binding, Glide},
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
         containers::{geometry, table_viewport::input::WheelTarget, wheel_gesture::WheelGesture},
         form::scroll_request_offset,
-    },
-    winit::{
-        event::{ElementState, MouseButton},
-        keyboard::Key,
     },
 };
 use std::time::Instant;
@@ -347,7 +343,11 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
                 button: MouseButton::Left,
                 ..
             } => self.handle_primary_button(event, state),
-            Event::MouseWheel { delta, phase } => self.handle_wheel(event, delta, phase),
+            Event::MouseWheel {
+                delta,
+                phase,
+                source,
+            } => self.handle_wheel(event, delta, phase, source),
             Event::KeyboardInput(key_event)
                 if key_event.state == ElementState::Pressed
                     && matches!(

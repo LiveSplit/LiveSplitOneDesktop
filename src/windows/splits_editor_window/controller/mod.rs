@@ -42,12 +42,9 @@ use livesplit_gui::{
     command_modifier_active, diagnostics,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, MouseButton},
     widgets::{Event, RenderState, Update, Widget},
-    winit::{
-        event::{ElementState, MouseButton},
-        window::{Theme, WindowAttributes},
-    },
+    winit::window::{Theme, WindowAttributes},
 };
 
 // This module owns the imperative controller side of the splits editor:

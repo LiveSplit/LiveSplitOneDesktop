@@ -21,13 +21,9 @@ use livesplit_gui::{
     PopupCommandQueue, WindowPresentation,
     accesskit::{Action, NodeId, Role, TreeId, TreeUpdate},
     graphics::{surfaces, text::FontMgr},
-    input::KeyLocation,
+    input::{KeyEvent, KeyLocation, PhysicalKey},
     theme::{Appearance, LiveAppearance},
     widgets::RenderState,
-    winit::{
-        event::KeyEvent,
-        keyboard::{NativeKeyCode, PhysicalKey},
-    },
 };
 use std::collections::HashMap;
 
@@ -41,7 +37,7 @@ const HEIGHT: f32 = 200.0;
 
 fn key(logical_key: Key) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         key_without_modifiers: logical_key.clone(),
         logical_key,
         text: None,

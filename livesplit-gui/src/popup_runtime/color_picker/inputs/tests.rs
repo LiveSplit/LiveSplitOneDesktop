@@ -6,11 +6,11 @@
 use crate::{
     ClickSettings,
     graphics::{surfaces, text::FontMgr},
+    input::{ElementState, Ime, MouseButton},
     popup_runtime::color_picker::inputs::*,
     text_input::TextInputContextMenuAction,
 };
 use std::{io, time::Duration};
-use winit::event::{ElementState, Ime, MouseButton};
 
 const ORIGINAL: ColorValue = ColorValue::new(0.25, 0.5, 0.75, 0.4);
 const REPLACEMENT: ColorValue = ColorValue::new(1.0, 0.5, 0.0, 0.8);

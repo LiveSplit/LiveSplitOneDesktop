@@ -1,0 +1,177 @@
+//! Conversions from winit's input events to the GUI's input types.
+//!
+//! The conversions are field-by-field copies: the GUI's types mirror winit's
+//! shape, so translating costs no more than the copy of a key event's short
+//! strings. Native scan codes are dropped because nothing reads them. Winit
+//! cannot tell a wheel from a touchpad, so every scroll is of an unknown
+//! source and the wheel policy keeps judging the delta itself.
+
+use crate::input::{
+    ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta, PhysicalKey,
+    ScrollSource, TouchPhase,
+};
+use winit::{event, keyboard};
+
+/// The source winit's scroll events are reported with; see the module docs.
+pub(crate) const SCROLL_SOURCE: ScrollSource = ScrollSource::Unknown;
+
+pub(crate) fn element_state(state: event::ElementState) -> ElementState {
+    match state {
+        event::ElementState::Pressed => ElementState::Pressed,
+        event::ElementState::Released => ElementState::Released,
+    }
+}
+
+pub(crate) fn mouse_button(button: event::MouseButton) -> MouseButton {
+    match button {
+        event::MouseButton::Left => MouseButton::Left,
+        event::MouseButton::Right => MouseButton::Right,
+        event::MouseButton::Middle => MouseButton::Middle,
+        event::MouseButton::Back => MouseButton::Back,
+        event::MouseButton::Forward => MouseButton::Forward,
+        // winit numbers its extra buttons from zero for Left; keep that
+        // number so distinct buttons stay distinct.
+        other => MouseButton::Other(u16::from(other as u8)),
+    }
+}
+
+/// None for a delta unit winit may add later: no consumer could know how far
+/// it scrolls, so the event is dropped as consumers previously ignored it.
+pub(crate) fn scroll_delta(delta: event::MouseScrollDelta) -> Option<MouseScrollDelta> {
+    match delta {
+        event::MouseScrollDelta::LineDelta(x, y) => Some(MouseScrollDelta::LineDelta(x, y)),
+        event::MouseScrollDelta::PixelDelta(position) => {
+            Some(MouseScrollDelta::PixelDelta(position))
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn touch_phase(phase: event::TouchPhase) -> TouchPhase {
+    match phase {
+        event::TouchPhase::Started => TouchPhase::Started,
+        event::TouchPhase::Moved => TouchPhase::Moved,
+        event::TouchPhase::Ended => TouchPhase::Ended,
+        event::TouchPhase::Cancelled => TouchPhase::Cancelled,
+    }
+}
+
+pub(crate) fn modifiers(state: keyboard::ModifiersState) -> ModifiersState {
+    let mut modifiers = ModifiersState::empty();
+    modifiers.set(ModifiersState::SHIFT, state.shift_key());
+    modifiers.set(ModifiersState::CONTROL, state.control_key());
+    modifiers.set(ModifiersState::ALT, state.alt_key());
+    modifiers.set(ModifiersState::META, state.meta_key());
+    modifiers
+}
+
+pub(crate) fn key(key: &keyboard::Key) -> Key {
+    match key {
+        keyboard::Key::Named(named) => Key::Named(*named),
+        keyboard::Key::Character(text) => Key::Character(text.clone()),
+        keyboard::Key::Unidentified(_) => Key::Unidentified,
+        keyboard::Key::Dead(character) => Key::Dead(*character),
+    }
+}
+
+pub(crate) fn physical_key(key: keyboard::PhysicalKey) -> PhysicalKey {
+    match key {
+        keyboard::PhysicalKey::Code(code) => PhysicalKey::Code(code),
+        keyboard::PhysicalKey::Unidentified(_) => PhysicalKey::Unidentified,
+    }
+}
+
+pub(crate) fn key_event(event: &event::KeyEvent) -> KeyEvent {
+    KeyEvent {
+        physical_key: physical_key(event.physical_key),
+        logical_key: key(&event.logical_key),
+        text: event.text.clone(),
+        location: event.location,
+        state: element_state(event.state),
+        repeat: event.repeat,
+        text_with_all_modifiers: event.text_with_all_modifiers.clone(),
+        key_without_modifiers: key(&event.key_without_modifiers),
+    }
+}
+
+pub(crate) fn ime(event: event::Ime) -> Ime {
+    match event {
+        event::Ime::Enabled => Ime::Enabled,
+        event::Ime::Preedit(text, cursor) => Ime::Preedit(text, cursor),
+        event::Ime::Commit(text) => Ime::Commit(text),
+        event::Ime::DeleteSurrounding {
+            before_bytes,
+            after_bytes,
+        } => Ime::DeleteSurrounding {
+            before_bytes,
+            after_bytes,
+        },
+        event::Ime::Disabled => Ime::Disabled,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{KeyCode, KeyLocation, NamedKey};
+    use winit::keyboard::{NativeKey, NativeKeyCode};
+
+    #[test]
+    fn key_events_keep_their_meaning_and_text_but_not_native_codes() {
+        let native = event::KeyEvent {
+            physical_key: keyboard::PhysicalKey::Unidentified(NativeKeyCode::Windows(0x1c)),
+            logical_key: keyboard::Key::Character("é".into()),
+            text: Some("é".into()),
+            location: KeyLocation::Standard,
+            state: event::ElementState::Pressed,
+            repeat: true,
+            text_with_all_modifiers: Some("É".into()),
+            key_without_modifiers: keyboard::Key::Unidentified(NativeKey::Windows(0x1c)),
+        };
+
+        assert_eq!(
+            key_event(&native),
+            KeyEvent {
+                physical_key: PhysicalKey::Unidentified,
+                logical_key: Key::Character("é".into()),
+                text: Some("é".into()),
+                location: KeyLocation::Standard,
+                state: ElementState::Pressed,
+                repeat: true,
+                text_with_all_modifiers: Some("É".into()),
+                key_without_modifiers: Key::Unidentified,
+            },
+        );
+        assert_eq!(
+            physical_key(keyboard::PhysicalKey::Code(KeyCode::KeyA)),
+            PhysicalKey::Code(KeyCode::KeyA),
+        );
+        assert_eq!(
+            key(&keyboard::Key::Named(NamedKey::Enter)),
+            Key::Named(NamedKey::Enter),
+        );
+    }
+
+    #[test]
+    fn modifiers_translate_flag_by_flag() {
+        let native = keyboard::ModifiersState::SHIFT | keyboard::ModifiersState::META;
+
+        assert_eq!(
+            modifiers(native),
+            ModifiersState::SHIFT | ModifiersState::META,
+        );
+        assert_eq!(
+            modifiers(keyboard::ModifiersState::empty()),
+            ModifiersState::empty(),
+        );
+    }
+
+    #[test]
+    fn extra_mouse_buttons_stay_distinct() {
+        assert_eq!(mouse_button(event::MouseButton::Left), MouseButton::Left);
+        assert_ne!(
+            mouse_button(event::MouseButton::Button6),
+            mouse_button(event::MouseButton::Button7),
+        );
+    }
+}

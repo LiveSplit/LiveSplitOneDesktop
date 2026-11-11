@@ -24,8 +24,9 @@ use livesplit_gui::{
     FontContext, PopupSourceId,
     dpi::LogicalSize,
     graphics::Point,
+    input::ModifiersState,
     widgets::{PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle},
-    winit::{keyboard::ModifiersState, window::ResizeDirection},
+    winit::window::ResizeDirection,
 };
 use std::{
     path::PathBuf,

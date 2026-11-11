@@ -5,7 +5,7 @@
 use crate::{
     EditingContext, FrameRequest, PopupValue,
     graphics::{Point, Rect},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, MouseButton},
     markdown::selection::{Position, Selection},
     platform::input,
     text_input::editing::Availability,
@@ -16,10 +16,7 @@ use crate::{
     },
 };
 use std::time::Instant;
-use winit::{
-    event::{ElementState, MouseButton},
-    window::Window,
-};
+use winit::window::Window;
 
 // Logical pixels: match the compact editing menus used by ordinary text fields.
 const MENU_WIDTH: f64 = 188.0;

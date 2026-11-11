@@ -4,10 +4,9 @@
 //! editing, geometry and native lifetime. An editing handoff must close the
 //! suggestion popup before the runner redispatches that same key to its owner.
 
-use crate::text_input::{EditCommand, Movement};
-use winit::{
-    event::{ElementState, KeyEvent, MouseButton},
-    keyboard::{Key, NamedKey},
+use crate::{
+    input::{ElementState, Key, KeyEvent, MouseButton, NamedKey},
+    text_input::{EditCommand, Movement},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,14 +233,13 @@ mod tests {
         text_input::{EditCommand, Movement},
     };
 
-    use winit::{
-        event::{ElementState, KeyEvent, MouseButton},
-        keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+    use crate::input::{
+        ElementState, Key, KeyEvent, KeyLocation, MouseButton, NamedKey, PhysicalKey,
     };
 
     fn key(logical_key: Key) -> KeyEvent {
         KeyEvent {
-            physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+            physical_key: PhysicalKey::Unidentified,
             key_without_modifiers: logical_key.clone(),
             logical_key,
             text: None,

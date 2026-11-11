@@ -13,7 +13,10 @@
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     graphics::{Canvas, Point},
-    input::CursorIcon,
+    input::{
+        CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
+        ScrollSource, TouchPhase,
+    },
     platform::popup::{
         PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
         apply_popup_window_theme, clears_owner_blur_suppression, hide_popup_window,
@@ -42,11 +45,7 @@ use crate::{
 use dpi::{LogicalPosition, PhysicalPosition};
 use std::time::Instant;
 use winit::{
-    event::{
-        ButtonSource, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase,
-        WindowEvent,
-    },
-    keyboard::ModifiersState,
+    event::{self, ButtonSource, WindowEvent},
     raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
     window::{Theme, Window, WindowAttributes, WindowId},
 };
@@ -363,8 +362,11 @@ impl PopupWindow {
         &mut self,
         delta: &MouseScrollDelta,
         phase: TouchPhase,
+        source: ScrollSource,
     ) -> PopupUpdate {
-        self.kind.content_mut().handle_mouse_wheel(delta, phase)
+        self.kind
+            .content_mut()
+            .handle_mouse_wheel(delta, phase, source)
     }
 
     pub(crate) fn handle_modifiers_changed(&mut self, modifiers: ModifiersState) -> PopupUpdate {
@@ -409,14 +411,19 @@ impl PopupWindow {
         self.focus.handle_owner_input(OwnerInput::TextComposition)
     }
 
+    /// Classify the owner's native window event for the dismissal policy.
+    /// This still reads winit's own event because the runner hands over the
+    /// owner's events before translating them.
     pub(crate) fn handle_owner_event(&mut self, event: &WindowEvent) -> PopupUpdate {
         let input = match event {
-            WindowEvent::Ime(Ime::Preedit(text, _) | Ime::Commit(text)) if !text.is_empty() => {
+            WindowEvent::Ime(event::Ime::Preedit(text, _) | event::Ime::Commit(text))
+                if !text.is_empty() =>
+            {
                 OwnerInput::TextComposition
             }
             WindowEvent::Focused(false) => OwnerInput::FocusLost,
             WindowEvent::PointerButton {
-                state: ElementState::Pressed,
+                state: event::ElementState::Pressed,
                 button: ButtonSource::Mouse(_),
                 ..
             } => OwnerInput::MousePress,

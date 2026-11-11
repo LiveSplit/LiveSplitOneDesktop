@@ -17,7 +17,7 @@ mod tests;
 use crate::{
     ClickSettings, diagnostics,
     graphics::Point,
-    input::NamedKey,
+    input::{ElementState, Ime, Key, KeyEvent, MouseButton, NamedKey},
     platform,
     text_input::{
         EditCommand, KillBuffer, TextInput, TextInputContextMenuAction, TextInputContextMenuState,
@@ -27,10 +27,6 @@ use crate::{
 };
 use arboard::{Clipboard, Error as ClipboardError};
 use std::time::Instant;
-use winit::{
-    event::{ElementState, Ime, KeyEvent, MouseButton},
-    keyboard::Key,
-};
 
 /// The engine's state between events.
 pub(crate) struct Engine {

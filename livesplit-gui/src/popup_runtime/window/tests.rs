@@ -8,7 +8,7 @@
 //! deferred closure and parent lifetime require separate runner/desktop coverage.
 
 use crate::{
-    input::{KeyLocation, NamedKey},
+    input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     platform::popup::{PopupRole as Role, x11_popup_role},
     popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
     text_input::EditCommand,
@@ -27,9 +27,9 @@ use std::{
     num::{NonZeroIsize, NonZeroU32},
     ptr::NonNull,
 };
+// Owner events reach popups before translation, so they are winit's own.
 use winit::{
-    event::{ElementState, Ime, KeyEvent, WindowEvent},
-    keyboard::{Key, ModifiersState, NativeKeyCode, PhysicalKey},
+    event::{self as winit_event, WindowEvent},
     raw_window_handle::{
         AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle,
         XlibWindowHandle,
@@ -347,9 +347,9 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
     // No composition has started yet. Empty preedit is also delivered when an
     // input method clears its marked range, so it must not dismiss the list.
     for event in [
-        Ime::Enabled,
-        Ime::Preedit(String::new(), None),
-        Ime::Disabled,
+        winit_event::Ime::Enabled,
+        winit_event::Ime::Preedit(String::new(), None),
+        winit_event::Ime::Disabled,
     ] {
         assert_eq!(
             effects(popup.handle_owner_event(&WindowEvent::Ime(event))),
@@ -362,8 +362,11 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
     }
 
     for event in [
-        WindowEvent::Ime(Ime::Preedit("入力".into(), Some((0, "入力".len())))),
-        WindowEvent::Ime(Ime::Commit("入力".into())),
+        WindowEvent::Ime(winit_event::Ime::Preedit(
+            "入力".into(),
+            Some((0, "入力".len())),
+        )),
+        WindowEvent::Ime(winit_event::Ime::Commit("入力".into())),
         WindowEvent::Focused(false),
     ] {
         assert_eq!(effects(make().handle_owner_event(&event)), CLOSE_HIERARCHY);
@@ -628,11 +631,11 @@ fn x11_roles_follow_popup_content_and_require_an_x11_parent() {
     }
 }
 
-// All fields are public in the locked winit revision. This is local content
-// input, not an OS event or a fabricated native keyboard handle/scancode.
+// The GUI's key events are plain values. This is local content input, not an
+// OS event or a fabricated native keyboard handle/scancode.
 fn key_event(logical_key: Key, state: ElementState) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         key_without_modifiers: logical_key.clone(),
         logical_key,
         text: None,

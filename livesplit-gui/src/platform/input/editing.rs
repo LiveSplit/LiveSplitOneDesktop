@@ -4,8 +4,10 @@
 //! retains Control word navigation and Shift extension, including extra modifiers;
 //! focus, preedit, clipboard and redraw admission remain with the controller.
 
-use crate::text_input::{Deletion, EditCommand, Movement};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use crate::{
+    input::{Key, ModifiersState, NamedKey},
+    text_input::{Deletion, EditCommand, Movement},
+};
 
 pub(crate) fn shortcut(
     key: Key<&str>,

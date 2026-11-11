@@ -15,7 +15,7 @@ use crate::{
         layout_background::LayoutBackgroundBinding, optional_text::OptionalTextBinding,
     },
 };
-use livesplit_gui::winit::event::KeyEvent;
+use livesplit_gui::input::KeyEvent;
 
 // Keep the closed setting vocabulary here, while compound controls own their
 // retained choices and extraction. Primitive handles need no additional controller

@@ -7,15 +7,11 @@
 use crate::{
     FrameRequest,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::KeyLocation,
+    input::{KeyEvent, KeyLocation, PhysicalKey},
     theme::Appearance,
     widgets::selectable_list::*,
 };
 use std::{cell::Cell, ptr};
-use winit::{
-    event::KeyEvent,
-    keyboard::{NativeKeyCode, PhysicalKey},
-};
 
 // Bounded logical viewport and fractional list bounds contain six custom-height
 // rows, exposing indentation and marker clipping without a native display.
@@ -166,7 +162,7 @@ fn assert_same(
 
 fn key(named: NamedKey) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(named),
         text: None,
         location: KeyLocation::Standard,

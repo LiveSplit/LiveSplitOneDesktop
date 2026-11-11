@@ -30,13 +30,9 @@ use livesplit_core::{
 use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupResult, PopupValue, RichClipboard, WindowPresentation,
     graphics::{Rect, surfaces, text::FontMgr},
-    input::{KeyLocation, NamedKey},
+    input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     theme::{self, Appearance, AppearanceHandle},
     widgets::{Event, TextInputChrome, TextInputHandle, ToggleHandle, Update, Widget},
-    winit::{
-        event::{ElementState, KeyEvent},
-        keyboard::{Key, NativeKeyCode, PhysicalKey},
-    },
 };
 use std::{env, fs, path::PathBuf, sync::Arc, time::Duration};
 
@@ -868,7 +864,7 @@ fn arrow_navigation_from_a_segment_icon_selects_the_next_semantic_row() {
     // Focus starts on the icon, which must participate in the same retained
     // column identities as text fields instead of trapping vertical movement.
     let event = KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(NamedKey::ArrowDown),
         key_without_modifiers: Key::Named(NamedKey::ArrowDown),
         text: None,

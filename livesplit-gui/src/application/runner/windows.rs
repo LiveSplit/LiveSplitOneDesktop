@@ -22,6 +22,7 @@ use crate::{
             native_owner_window, presenter_uses_transparency, preserve_window_alpha,
             sync_modal_window_states,
         },
+        winit::input as winit_input,
     },
     widgets::Event,
 };
@@ -426,15 +427,16 @@ impl<A: Application> Runner<A> {
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::ModifiersChanged(modifiers) => {
+                let modifiers = winit_input::modifiers(modifiers.state());
                 if let Some(window) = self.windows.get_mut(&key) {
-                    window.modifiers = modifiers.state();
+                    window.modifiers = modifiers;
                 }
 
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
 
-                if popup_owner_id.is_some_and(|window_id| {
-                    self.forward_modifiers_to_popup(window_id, modifiers.state())
-                }) {
+                if popup_owner_id
+                    .is_some_and(|window_id| self.forward_modifiers_to_popup(window_id, modifiers))
+                {
                     self.sync_windows(event_loop)?;
                     return Ok(());
                 }
@@ -442,7 +444,7 @@ impl<A: Application> Runner<A> {
                 content_dispatch::dispatch_window_event(
                     &mut self.app,
                     key,
-                    Event::ModifiersChanged(modifiers.state()),
+                    Event::ModifiersChanged(modifiers),
                 );
             }
             WindowEvent::PointerMoved { position, .. } => {
@@ -462,12 +464,25 @@ impl<A: Application> Runner<A> {
                     return Ok(());
                 };
 
-                self.window_mouse_input(key, state, button, position);
+                self.window_mouse_input(
+                    key,
+                    winit_input::element_state(state),
+                    winit_input::mouse_button(button),
+                    position,
+                );
             }
             WindowEvent::MouseWheel { delta, phase, .. } => {
-                self.window_mouse_wheel(key, delta, phase);
+                if let Some(delta) = winit_input::scroll_delta(delta) {
+                    self.window_mouse_wheel(
+                        key,
+                        delta,
+                        winit_input::touch_phase(phase),
+                        winit_input::SCROLL_SOURCE,
+                    );
+                }
             }
             WindowEvent::KeyboardInput { event, .. } => {
+                let event = winit_input::key_event(&event);
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
 
                 if popup_owner_id.is_some_and(|window_id| {
@@ -502,6 +517,7 @@ impl<A: Application> Runner<A> {
                 self.sync_cursor_icon_for(key);
             }
             WindowEvent::Ime(event) => {
+                let event = winit_input::ime(event);
                 // The native field is the input client while it edits; root
                 // view composition events belong to no retained field then.
                 if self

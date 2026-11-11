@@ -5,9 +5,12 @@
 //! that press supplies repeat state and modifiers; never execute both routes.
 //! Each native window owns this state, so teardown also discards queued commands.
 
-use crate::{platform::input::macos::standard_edit_command, text_input::EditCommand};
+use crate::{
+    input::{ElementState, KeyEvent},
+    platform::input::macos::standard_edit_command,
+    text_input::EditCommand,
+};
 use std::{collections::VecDeque, ops::ControlFlow};
-use winit::event::{ElementState, KeyEvent};
 
 #[derive(Default)]
 pub(crate) struct KeyInterpretation {
@@ -73,10 +76,7 @@ mod tests {
 
     use std::ops::ControlFlow;
 
-    use winit::{
-        event::{ElementState, KeyEvent},
-        keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
-    };
+    use crate::input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
 
     #[test]
     fn preview_preserves_native_noops_and_ordered_commands_until_the_press() {
@@ -114,7 +114,7 @@ mod tests {
 
     fn key(state: ElementState, repeat: bool) -> KeyEvent {
         KeyEvent {
-            physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+            physical_key: PhysicalKey::Unidentified,
             logical_key: Key::Named(NamedKey::Backspace),
             text: None,
             location: KeyLocation::Standard,

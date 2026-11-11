@@ -9,17 +9,13 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
     graphics::{Canvas, Paint, Point, Rect, paint},
-    input::{CursorIcon, NamedKey},
+    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         ButtonData, Event, Icon, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
-use winit::{
-    event::{ElementState, MouseButton},
-    keyboard::Key,
-};
 
 #[derive(Clone, Copy)]
 struct LinkLayout {

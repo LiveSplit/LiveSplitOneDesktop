@@ -9,7 +9,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::{draw_control_outline, draw_vertical_gradient_rect},
     graphics::{Canvas, Color, Point, RRect, Rect, text::TextAlign},
-    input::{CursorIcon, NamedKey},
+    input::{CursorIcon, ElementState, Key, MouseButton, NamedKey},
     widgets::{
         Event, IconDefinition, IconParseError, IconStyle, Measure, Update, Widget,
         button::content::Content,
@@ -18,10 +18,6 @@ use crate::{
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::{cell::RefCell, rc::Rc};
-use winit::{
-    event::{ElementState, MouseButton},
-    keyboard::Key,
-};
 
 mod content;
 

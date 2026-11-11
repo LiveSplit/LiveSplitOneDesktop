@@ -6,9 +6,9 @@
 
 use crate::{
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
+    input::{MouseScrollDelta, ScrollSource, TouchPhase},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Insets, SCROLL_LINE_DISTANCE, containers::table_viewport::*},
-    winit::event::{MouseScrollDelta, TouchPhase},
 };
 use dpi::PhysicalPosition;
 use std::{cell::Cell, rc::Rc};
@@ -152,6 +152,7 @@ fn viewport_keeps_captured_scrollbars_and_scroll_focus_drag_state_while_owner_pa
                     -f64::from(SCROLL_LINE_DISTANCE),
                 )),
                 phase: TouchPhase::Moved,
+                source: ScrollSource::Unknown,
             });
             assert!(update.needs_redraw);
             assert!(update.message.is_none());

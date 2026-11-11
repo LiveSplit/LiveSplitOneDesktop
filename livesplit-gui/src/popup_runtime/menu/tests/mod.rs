@@ -6,7 +6,7 @@
 use crate::{
     PopupCommandQueue, PopupValue,
     icons::PLUS_ICON,
-    input::{KeyLocation, NamedKey},
+    input::{Key, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime::{
         PopupClose,
         commands::{PopupCommand, PopupOpen},
@@ -15,13 +15,12 @@ use crate::{
     theme::{Appearance, LiveAppearance},
     widgets::PopupMenuInitialSelection,
 };
-use winit::keyboard::{Key, NativeKeyCode, PhysicalKey};
 
 mod grid;
 
 pub(crate) fn key(named: NamedKey) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(named),
         text: None,
         location: KeyLocation::Standard,

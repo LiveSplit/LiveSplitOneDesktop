@@ -30,16 +30,13 @@ use livesplit_gui::{
     accesskit::ActionRequest,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
-    input::CursorIcon,
+    input::{CursorIcon, ModifiersState},
     theme::AppearanceHandle,
     widgets::{
         ButtonData, Column, DropdownHandle, Event, RenderState, Slot, SlotHandle, ToggleHandle,
         Update, Widget,
     },
-    winit::{
-        keyboard::ModifiersState,
-        window::{Theme, WindowAttributes},
-    },
+    winit::window::{Theme, WindowAttributes},
 };
 use view::{
     GeneralPanelControls, build_general_panel, build_settings_sections, hotkey_permission_controls,

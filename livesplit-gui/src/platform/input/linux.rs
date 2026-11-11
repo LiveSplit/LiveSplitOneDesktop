@@ -2,10 +2,9 @@
 //! Callers provide window modifiers. X11 and Wayland use the same toolkit key
 //! bindings; focus, grabs and native placement remain with their popup backends.
 
-use crate::platform::input::{control, popup::Policy};
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::ModifiersState,
+use crate::{
+    input::{ElementState, KeyEvent, ModifiersState},
+    platform::input::{control, popup::Policy},
 };
 
 // X11 and Wayland share Chrome's menu-key policy. Protocol-specific grabs and

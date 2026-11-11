@@ -47,12 +47,12 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId, RichClipboard,
+    input::ModifiersState,
     theme::AppearanceHandle,
     widgets::{
         Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, Slot, SlotHandle,
         SuggestionOrder, Update,
     },
-    winit::keyboard::ModifiersState,
 };
 use std::{
     cell::RefCell,

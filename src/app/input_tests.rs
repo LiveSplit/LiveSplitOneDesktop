@@ -23,12 +23,8 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     Application, PopupCommandQueue, WindowKey,
-    input::{KeyCode, KeyLocation},
-    winit::{
-        event::{ElementState, KeyEvent},
-        keyboard::{Key, PhysicalKey},
-        window::WindowLevel,
-    },
+    input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, PhysicalKey},
+    winit::window::WindowLevel,
 };
 use std::{
     future::Future,

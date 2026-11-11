@@ -15,6 +15,7 @@ mod tests;
 use crate::{
     PopupCommandProducer, PopupSourceId, RichClipboard, diagnostics,
     graphics::{Point, Rect},
+    input::ModifiersState,
     markdown::{
         Document,
         selection::{Index, Selection},
@@ -27,7 +28,6 @@ use std::{
     sync::Arc,
     time::Instant,
 };
-use winit::keyboard::ModifiersState;
 
 pub(crate) use geometry::BlockLayout;
 pub(crate) use paint::Paint;

@@ -10,13 +10,9 @@ use livesplit_gui::{
     graphics::{
         AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr,
     },
-    input::{KeyLocation, NamedKey},
+    input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     theme::{COMPACT_ICON_SIZE, LiveAppearance},
     widgets::{Event, Icon, Link, RenderState},
-    winit::{
-        event::{ElementState, KeyEvent},
-        keyboard::{Key, NativeKeyCode, PhysicalKey},
-    },
 };
 
 // A roomy logical viewport keeps both editors' tabs visible without native sizing.
@@ -155,10 +151,10 @@ pub fn focus_tabs<Message>(
     assert_eq!(tabs.selected(), 0);
     assert!(root.focus_first());
 
-    // All keyboard fields are public in the locked winit revision. Probe the
+    // The GUI's key events are plain values. Probe the
     // actual forward focus order: only the tabs can change this shared selection.
     let right = KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         key_without_modifiers: Key::Named(NamedKey::ArrowRight),
         logical_key: Key::Named(NamedKey::ArrowRight),
         text: None,

@@ -27,9 +27,9 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupSourceId,
     drawing::draw_vertical_gradient_rect,
     graphics::{Color, Paint, Point, Rect, text::FontMgr},
+    input::ModifiersState,
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Event, PopupMenuHandle, TextInputHandle, Widget},
-    winit::keyboard::ModifiersState,
 };
 use std::{cell::RefCell, rc::Rc};
 

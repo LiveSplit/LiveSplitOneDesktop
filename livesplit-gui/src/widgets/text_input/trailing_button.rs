@@ -11,6 +11,7 @@ use crate::{
     drawing::draw_control_outline,
     graphics::{Canvas, Color, Point, Rect},
     icons::{EYE_ICON, EYE_OFF_ICON},
+    input::{ElementState, MouseButton},
     text_input::TextInputStyle,
     widgets::{
         Button, ButtonColors, ButtonData, ButtonStyle, Event, Icon, IconStyle, Update, Widget,
@@ -18,7 +19,6 @@ use crate::{
     },
 };
 use std::{mem, ops::ControlFlow, slice};
-use winit::event::{ElementState, MouseButton};
 
 pub(crate) const BUTTON_WIDTH: f32 = 28.0;
 

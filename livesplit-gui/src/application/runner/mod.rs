@@ -15,7 +15,7 @@ use crate::{
     graphics::text::{FontMgr, FontStyle},
     platform::{
         application::Session as NativeApplication, input,
-        preferences::Monitor as PreferencesMonitor, scroll,
+        preferences::Monitor as PreferencesMonitor, scroll, winit::input as winit_input,
     },
     rendering::RenderContext,
     text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
@@ -248,7 +248,12 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         }
         self.deliver_native_input();
 
-        let window_id = if let WindowEvent::KeyboardInput { event, .. } = &event {
+        // Translate a key once for both the popup handoff and interpretation.
+        let key_event = match &event {
+            WindowEvent::KeyboardInput { event, .. } => Some(winit_input::key_event(event)),
+            _ => None,
+        };
+        let window_id = if let Some(event) = &key_event {
             self.return_popup_key_to_owner(window_id, event)
                 .unwrap_or(window_id)
         } else {
@@ -270,7 +275,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
             }
         }
 
-        if let WindowEvent::KeyboardInput { event, .. } = &event {
+        if let Some(event) = &key_event {
             match self.dispatch_interpreted_key(event_loop, window_id, event) {
                 Ok(true) => return,
                 Ok(false) => {}

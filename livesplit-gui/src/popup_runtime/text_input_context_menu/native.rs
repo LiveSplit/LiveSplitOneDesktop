@@ -3,7 +3,7 @@
 use crate::{
     ClickSettings, FontContext, GuiResult,
     graphics::{Canvas, Color, Point},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, MouseButton},
     platform::popup::PopupHandle,
     popup_runtime::{
         PopupUpdate,
@@ -12,7 +12,6 @@ use crate::{
     theme::Appearance,
 };
 use dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, MouseButton};
 
 /// Has no values, so a popup of this kind cannot exist.
 pub(crate) enum TextInputContextMenuPopup {}

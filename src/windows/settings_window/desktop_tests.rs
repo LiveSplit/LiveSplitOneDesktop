@@ -17,9 +17,10 @@ use livesplit_gui::{
 fn settings_pointer_movement_only_redraws_visual_changes() {
     use livesplit_gui::{
         graphics::{Point, surfaces},
+        input::{MouseScrollDelta, ScrollSource, TouchPhase},
         winit::{
             application::ApplicationHandler,
-            event::{MouseScrollDelta, TouchPhase, WindowEvent},
+            event::WindowEvent,
             event_loop::{ActiveEventLoop, EventLoop},
             platform::windows::EventLoopBuilderExtWindows,
             window::WindowId,
@@ -87,7 +88,8 @@ fn settings_pointer_movement_only_redraws_visual_changes() {
                 settings
                     .handle_event(Event::MouseWheel {
                         delta: &MouseScrollDelta::LineDelta(0.0, -1.0),
-                        phase: TouchPhase::Moved
+                        phase: TouchPhase::Moved,
+                        source: ScrollSource::Unknown,
                     })
                     .needs_redraw,
                 "actual scrolling must still request a frame"

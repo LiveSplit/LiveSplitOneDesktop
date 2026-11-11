@@ -4,10 +4,10 @@
 use crate::{
     ClickSettings,
     graphics::Point,
+    input::{ElementState, Ime, KeyEvent, MouseButton},
     popup_runtime::color_picker::inputs::ColorPickerInputs,
     text_input::{EditCommand, KillBuffer},
 };
-use winit::event::{ElementState, Ime, KeyEvent, MouseButton};
 
 impl ColorPickerInputs {
     /// The native view tracks its own drags.

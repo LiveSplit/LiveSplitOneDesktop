@@ -1,7 +1,9 @@
 //! Linux wheel policy: Chrome's distance per wheel click, gliding whole clicks.
 
-use crate::platform::input::wheel::{line_delta, whole_notches};
-use winit::event::MouseScrollDelta;
+use crate::{
+    input::MouseScrollDelta,
+    platform::input::wheel::{line_delta, whole_notches},
+};
 
 /// Logical pixels per wheel line. Winit reports one X11 or Wayland wheel click
 /// as one line; Chrome scrolls 120 pixels per click on both: X11 clicks become

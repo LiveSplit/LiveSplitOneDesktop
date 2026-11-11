@@ -10,6 +10,7 @@ mod context_menu;
 use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue,
     graphics::{Point, Rect},
+    input::{ElementState, Ime, KeyEvent, MouseButton},
     text_input::{EditCommand, KillBuffer},
     widgets::{
         Update,
@@ -17,10 +18,7 @@ use crate::{
     },
 };
 use std::{ops::ControlFlow, slice};
-use winit::{
-    event::{ElementState, Ime, KeyEvent, MouseButton},
-    window::Window,
-};
+use winit::window::Window;
 
 /// Widget state the portable engine needs.
 pub(crate) struct State {

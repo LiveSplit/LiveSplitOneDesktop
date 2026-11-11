@@ -7,16 +7,12 @@
 use crate::{
     AccessibilityBuilder, NativeSwitch,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::KeyLocation,
+    input::{KeyEvent, KeyLocation, PhysicalKey},
     theme::{Appearance, Motion},
     widgets::toggle::*,
 };
 use accesskit::TreeId;
 use std::time::Duration;
-use winit::{
-    event::KeyEvent,
-    keyboard::{NativeKeyCode, PhysicalKey},
-};
 
 // Bounded logical viewport for a custom switch plus an authored Unicode label.
 const WIDTH: i32 = 480;
@@ -172,7 +168,7 @@ fn explicit_style_matches_original_paint_layout_keyboard_and_accessibility() {
             assert_same(&mut actual, &mut reference, &fonts);
 
             let key = KeyEvent {
-                physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+                physical_key: PhysicalKey::Unidentified,
                 logical_key: Key::Named(NamedKey::Enter),
                 text: None,
                 location: KeyLocation::Standard,

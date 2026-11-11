@@ -258,17 +258,11 @@ fn native_markdown_exposes_headings_and_activatable_links() {
 
     // Link activation must reach the embedded control rather than be swallowed
     // as the document's read-only InsertNewline editing intention.
-    use crate::{
-        input::{KeyLocation, NamedKey},
-        winit::{
-            event::{ElementState, KeyEvent},
-            keyboard::{Key, NativeKeyCode, PhysicalKey},
-        },
-    };
+    use crate::input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
 
     for logical_key in [Key::Named(NamedKey::Enter), Key::Character(" ".into())] {
         let key = KeyEvent {
-            physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+            physical_key: PhysicalKey::Unidentified,
             key_without_modifiers: logical_key.clone(),
             logical_key,
             text: None,

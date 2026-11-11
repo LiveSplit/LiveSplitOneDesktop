@@ -8,14 +8,11 @@ use crate::{
     FontContext, FrameRequest, GuiResult, PopupValue, WindowDefinition,
     application::{Application, WindowKey},
     graphics::Color,
+    input::{Ime, Key, ModifiersState},
     widgets::{ColorPickerHandle, Event, RenderState, Row, Update, Widget},
 };
 use dpi::{LogicalSize, PhysicalSize};
-use winit::{
-    event::Ime,
-    keyboard::{Key, ModifiersState},
-    window::{Theme, Window, WindowAttributes},
-};
+use winit::window::{Theme, Window, WindowAttributes};
 
 // One stable logical owner key; physical native IDs are always obtained from
 // actual windows. Its dimensions leave room for both scripted menu entries.

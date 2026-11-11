@@ -5,21 +5,17 @@
 
 use crate::{
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::{KeyLocation, NamedKey},
+    input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime::dropdown::*,
     theme::{Appearance, LiveAppearance},
     widgets::DropdownStyle,
 };
 use dpi::PhysicalPosition;
 use std::io;
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, NativeKeyCode, PhysicalKey},
-};
 
 fn key(logical_key: Key) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         key_without_modifiers: logical_key.clone(),
         logical_key,
         text: None,
@@ -535,6 +531,7 @@ fn unchanged_input_and_paint_do_not_reshape_the_catalog_or_visible_labels() -> G
             popup.handle_mouse_wheel(
                 &MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, 0.0)),
                 TouchPhase::Moved,
+                ScrollSource::Unknown,
             );
 
             pixels(&mut popup, &fonts)?;
@@ -609,7 +606,8 @@ fn suggestion_lists_reuse_scrolling_and_return_the_captured_action_index() -> Gu
         popup
             .handle_mouse_wheel(
                 &MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -90.0)),
-                TouchPhase::Moved
+                TouchPhase::Moved,
+                ScrollSource::Unknown,
             )
             .redraw_popup
     );

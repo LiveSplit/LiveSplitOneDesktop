@@ -6,7 +6,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue,
     graphics::{Point, Rect, surfaces, text::FontMgr},
-    input::{CursorIcon, KeyLocation, NamedKey},
+    input::{CursorIcon, ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     text_input::{TextInput as TextInputModel, TextInputStatus, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
@@ -18,10 +18,6 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, Live, NodeId, Role, TreeId};
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, NativeKeyCode, PhysicalKey},
-};
 
 // Logical pixels: a field wide enough for its text and its slot.
 const WIDTH: f32 = 320.0;
@@ -209,7 +205,7 @@ fn failed_work_retries_from_a_button_after_the_text() {
     assert!(Widget::<()>::editing(&widget).is_none());
 
     let enter = KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(NamedKey::Enter),
         text: None,
         location: KeyLocation::Standard,

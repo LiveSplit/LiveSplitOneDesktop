@@ -260,9 +260,8 @@ fn native_context_menu_handoff_preserves_copy_but_logical_blur_discards_the_rang
 
 #[test]
 fn shift_click_retains_its_origin_across_ancestor_pointer_focus_reconciliation() {
-    use crate::ClickSettings;
+    use crate::{ClickSettings, input::ModifiersState};
     use std::time::Instant;
-    use winit::keyboard::ModifiersState;
 
     let mut state = laid_out("first second third");
 

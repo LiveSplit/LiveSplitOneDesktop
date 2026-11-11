@@ -7,13 +7,9 @@
 use crate::{
     FrameRequest,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::KeyLocation,
+    input::{KeyEvent, KeyLocation, PhysicalKey},
     theme::Appearance,
     widgets::segmented_control::*,
-};
-use winit::{
-    event::KeyEvent,
-    keyboard::{NativeKeyCode, PhysicalKey},
 };
 
 // Bounded logical-pixel viewport and fractional control bounds expose clipping,
@@ -97,7 +93,7 @@ fn assert_same(
 
 fn key(named: NamedKey) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(named),
         text: None,
         location: KeyLocation::Standard,

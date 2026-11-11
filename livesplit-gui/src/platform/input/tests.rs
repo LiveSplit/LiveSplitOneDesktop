@@ -4,25 +4,42 @@
 //! builds. These tests certify no native mouse or keyboard event delivery.
 
 use crate::{
+    input::{
+        ElementState, Key, KeyEvent, KeyLocation, ModifiersState, MouseButton, NamedKey,
+        PhysicalKey,
+    },
     platform::input::{self, DialogKeyAction, control, editing, linux, macos, windows},
     text_input::{EditCommand, Movement},
 };
-// The focus-return case observes the portable engine's keyboard editing.
+// The focus-return case observes the portable engine's keyboard editing, which
+// receives the admitted key after the winit backend translates it.
 #[cfg(not(native_text))]
-use crate::text_input::{TextInputField, controller_without_clipboard};
+use crate::{
+    platform::winit::input as winit_input,
+    text_input::{TextInputField, controller_without_clipboard},
+};
+// Admission filters winit's own events before they are translated, so those
+// cases build winit's types; the aliases keep them apart from the GUI's.
 use winit::{
-    event::{ElementState, Ime, KeyEvent, MouseButton, WindowEvent},
-    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
+    event::{self as winit_event, WindowEvent},
+    keyboard as winit_keyboard,
 };
 
-fn character_event(text: &str, state: ElementState, repeat: bool, synthetic: bool) -> WindowEvent {
-    let logical_key = Key::Character(text.into());
-    let text = (state == ElementState::Pressed).then(|| text.into());
+fn character_event(
+    text: &str,
+    state: winit_event::ElementState,
+    repeat: bool,
+    synthetic: bool,
+) -> WindowEvent {
+    let logical_key = winit_keyboard::Key::Character(text.into());
+    let text = (state == winit_event::ElementState::Pressed).then(|| text.into());
 
     WindowEvent::KeyboardInput {
         device_id: None,
-        event: KeyEvent {
-            physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        event: winit_event::KeyEvent {
+            physical_key: winit_keyboard::PhysicalKey::Unidentified(
+                winit_keyboard::NativeKeyCode::Unidentified,
+            ),
             key_without_modifiers: logical_key.clone(),
             logical_key,
             text: text.clone(),
@@ -47,13 +64,14 @@ fn popup_focus_return_inserts_each_character_once_and_preserves_real_repeats() {
         // release/press reconciliation while focus moves back to the owner,
         // before the user's actual repeat or release arrives.
         for event in [
-            character_event(text, ElementState::Pressed, false, false),
-            character_event(text, ElementState::Released, false, true),
-            character_event(text, ElementState::Pressed, false, true),
-            character_event(text, ElementState::Pressed, true, false),
-            character_event(text, ElementState::Released, false, false),
+            character_event(text, winit_event::ElementState::Pressed, false, false),
+            character_event(text, winit_event::ElementState::Released, false, true),
+            character_event(text, winit_event::ElementState::Pressed, false, true),
+            character_event(text, winit_event::ElementState::Pressed, true, false),
+            character_event(text, winit_event::ElementState::Released, false, false),
         ] {
             if let Some(WindowEvent::KeyboardInput { event, .. }) = input::for_dispatch(event) {
+                let event = winit_input::key_event(&event);
                 controller.handle_keyboard_input(&mut fields, &[], &event);
             }
         }
@@ -70,12 +88,15 @@ fn focus_keys_never_reach_popup_navigation_or_shortcuts_but_native_events_surviv
         NamedKey::Tab,
         NamedKey::Backspace,
     ] {
-        for state in [ElementState::Pressed, ElementState::Released] {
+        for state in [
+            winit_event::ElementState::Pressed,
+            winit_event::ElementState::Released,
+        ] {
             let mut native = character_event("", state, false, false);
 
             if let WindowEvent::KeyboardInput { event, .. } = &mut native {
-                event.logical_key = Key::Named(key);
-                event.key_without_modifiers = Key::Named(key);
+                event.logical_key = winit_keyboard::Key::Named(key);
+                event.key_without_modifiers = winit_keyboard::Key::Named(key);
                 event.text = None;
                 event.text_with_all_modifiers = None;
             }
@@ -96,8 +117,8 @@ fn focus_keys_never_reach_popup_navigation_or_shortcuts_but_native_events_surviv
     for event in [
         WindowEvent::Focused(false),
         WindowEvent::Focused(true),
-        WindowEvent::ModifiersChanged(ModifiersState::CONTROL.into()),
-        WindowEvent::Ime(Ime::Commit("文字".into())),
+        WindowEvent::ModifiersChanged(winit_keyboard::ModifiersState::CONTROL.into()),
+        WindowEvent::Ime(winit_event::Ime::Commit("文字".into())),
     ] {
         assert_eq!(input::for_dispatch(event.clone()), Some(event));
     }
@@ -123,7 +144,7 @@ fn macos_control_click_uses_the_secondary_button_and_preserves_other_buttons() {
             MouseButton::Middle,
             MouseButton::Back,
             MouseButton::Forward,
-            MouseButton::try_from_u8(12).unwrap(),
+            MouseButton::Other(12),
         ] {
             let expected = if button == MouseButton::Left && modifiers.control_key() {
                 MouseButton::Right
@@ -421,8 +442,6 @@ fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {
 
 #[test]
 fn context_menu_bindings_are_platform_owned_and_require_exact_modifiers() {
-    use winit::keyboard::{Key, NamedKey};
-
     for bits in 0..16 {
         let modifiers = [
             ModifiersState::SHIFT,
@@ -451,13 +470,8 @@ fn context_menu_bindings_are_platform_owned_and_require_exact_modifiers() {
 
 #[test]
 fn context_menu_requests_use_each_platforms_transition_without_auto_repeat() {
-    use winit::{
-        event::{ElementState, KeyEvent},
-        keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
-    };
-
     let mut event = KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(NamedKey::ContextMenu),
         key_without_modifiers: Key::Named(NamedKey::ContextMenu),
         text: None,
@@ -580,13 +594,8 @@ fn secondary_click_opening_matches_each_platform_transition() {
 fn document_bindings_extend_windows_linux_navigation_without_changing_text_fields() {
     use crate::text_input::ScrollTarget;
 
-    use winit::{
-        event::KeyEvent,
-        keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
-    };
-
     let mut event = KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(NamedKey::Home),
         key_without_modifiers: Key::Named(NamedKey::Home),
         text: None,

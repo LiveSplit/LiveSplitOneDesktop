@@ -6,6 +6,7 @@ use crate::{
     FrameRequest, PopupValue,
     application::tests::popup_focus_flow::scenarios::*,
     graphics::{Rect, surfaces},
+    platform::winit::input as winit_input,
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
@@ -47,10 +48,7 @@ pub(crate) fn check(
         runner,
         event_loop,
         owner,
-        WindowEvent::ModifiersChanged(Modifiers::new(
-            ModifiersState::empty(),
-            ModifiersKeys::empty(),
-        )),
+        modifiers_changed(ModifiersState::empty()),
     )?;
     callbacks(runner, &[Effect::Modifiers(ModifiersState::empty())])?;
 
@@ -73,10 +71,7 @@ pub(crate) fn check(
         runner,
         event_loop,
         owner,
-        WindowEvent::ModifiersChanged(Modifiers::new(
-            ModifiersState::SHIFT,
-            ModifiersKeys::empty(),
-        )),
+        modifiers_changed(ModifiersState::SHIFT),
     )?;
     callbacks(runner, &[Effect::Modifiers(ModifiersState::SHIFT)])?;
     key(runner, event_loop, owner, NamedKey::F10)?;
@@ -85,10 +80,7 @@ pub(crate) fn check(
         runner,
         event_loop,
         owner,
-        WindowEvent::ModifiersChanged(Modifiers::new(
-            ModifiersState::empty(),
-            ModifiersKeys::empty(),
-        )),
+        modifiers_changed(ModifiersState::empty()),
     )?;
     callbacks(runner, &[Effect::Modifiers(ModifiersState::empty())])?;
     let window = runner
@@ -128,6 +120,7 @@ pub(crate) fn check(
     target.focus();
 
     if let WindowEvent::KeyboardInput { event: enter, .. } = keyboard(Key::Named(NamedKey::Enter)) {
+        let enter = winit_input::key_event(&enter);
         target.handle_event(&Event::KeyboardInput(&enter));
         require(
             target.frame_request().deadline.is_some(),

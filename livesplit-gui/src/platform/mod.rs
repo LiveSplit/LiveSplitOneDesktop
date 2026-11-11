@@ -28,6 +28,7 @@ mod window_alpha;
 mod window_geometry;
 #[cfg(target_os = "windows")]
 pub(crate) mod windows;
+pub(crate) mod winit;
 
 #[cfg(target_os = "linux")]
 use linux::{

@@ -35,10 +35,10 @@ use portable::Engine;
 use crate::{
     ImeCursorArea,
     graphics::Point,
+    input::{KeyEvent, ModifiersState},
     platform,
     text_input::{EditCommand, TextInputField, TextInputLayout, editing},
 };
-use winit::{event::KeyEvent, keyboard::ModifiersState};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TextInputContextMenuAction {

@@ -3,13 +3,12 @@
 //! This empty per-window adapter keeps AppKit interpretation out of other
 //! backends. It neither registers native callbacks nor changes raw-key ownership.
 
-use crate::text_input::EditCommand;
-use std::ops::ControlFlow;
-use winit::{
-    application::macos::ApplicationHandlerExtMacOS,
-    event::{ElementState, KeyEvent, MouseButton},
-    keyboard::ModifiersState,
+use crate::{
+    input::{ElementState, KeyEvent, ModifiersState, MouseButton},
+    text_input::EditCommand,
 };
+use std::ops::ControlFlow;
+use winit::application::macos::ApplicationHandlerExtMacOS;
 
 /// Preserve physical button identities, including Control-click for selection.
 /// Unlike macOS, this backend needs no state or per-window allocation.

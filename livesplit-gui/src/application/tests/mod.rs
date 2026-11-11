@@ -11,7 +11,7 @@ use crate::{
     ClickSettings, FrameRequest, PopupCommandQueue,
     application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
     graphics::{Color, Point, Rect, surfaces, text::FontMgr},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, MouseButton},
     platform::{
         application::Session as NativeApplication,
         preferences::Monitor as PreferencesMonitor,
@@ -35,11 +35,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{self, WM_MOUSEMOVE};
-use winit::{
-    application::ApplicationHandler,
-    event::{ElementState, MouseButton, WindowEvent},
-    event_loop::ActiveEventLoop,
-};
+use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop};
 
 // Called by the hardware lifecycle test, inside its existing event loop. Winit
 // allows only one event loop per process, so a separate native #[test] could

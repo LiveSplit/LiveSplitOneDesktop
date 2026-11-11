@@ -12,7 +12,7 @@ use crate::{
     PopupCommandQueue,
     color_model::ColorValue,
     graphics::{Color, Point},
-    input::{KeyLocation, NamedKey},
+    input::{ElementState, Ime, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime::{
         PopupClose,
         color_picker::{
@@ -27,10 +27,6 @@ use crate::{
     widgets::{ColorPickerPopupRequest, PopupMenuInitialSelection},
 };
 use dpi::PhysicalPosition;
-use winit::{
-    event::{ElementState, Ime, KeyEvent},
-    keyboard::{Key, NativeKeyCode, PhysicalKey},
-};
 
 fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
     let queue = PopupCommandQueue::new();
@@ -54,7 +50,7 @@ fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
 
 fn key(named: NamedKey) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(named),
         text: None,
         location: KeyLocation::Standard,

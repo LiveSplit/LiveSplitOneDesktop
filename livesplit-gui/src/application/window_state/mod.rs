@@ -12,7 +12,7 @@ use crate::{
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
     graphics::{Canvas, Color, Point, text::TextAntialiasing},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, ModifiersState, MouseButton},
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
         input::{KeyInterpretation, PointerButtons},
@@ -29,8 +29,6 @@ use dpi::{LogicalPosition, LogicalSize};
 use std::{cell::Cell, rc::Rc, time::Instant};
 use winit::{
     cursor::Cursor,
-    event::{ElementState, MouseButton},
-    keyboard::ModifiersState,
     window::{ImeHint, Theme, Window, WindowId, WindowLevel},
 };
 

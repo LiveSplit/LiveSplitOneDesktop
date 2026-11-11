@@ -696,11 +696,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 
     use std::{cell::Cell, rc::Rc};
 
-    use crate::input::KeyLocation;
-    use winit::{
-        event::{ElementState, KeyEvent},
-        keyboard::{Key, NativeKeyCode, PhysicalKey},
-    };
+    use crate::input::{ElementState, Key, KeyEvent, KeyLocation, PhysicalKey};
 
     struct ExplicitChrome {
         appearance: AppearanceHandle,
@@ -802,7 +798,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 
     for logical_key in [Key::Named(NamedKey::Enter), Key::Character(" ".into())] {
         let event = KeyEvent {
-            physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+            physical_key: PhysicalKey::Unidentified,
             logical_key: logical_key.clone(),
             text: None,
             location: KeyLocation::Standard,
@@ -858,9 +854,10 @@ fn secret_toggle_pointer_clicks() {
 
     use std::{cell::Cell, rc::Rc};
 
+    use crate::input::{ElementState, MouseButton};
     use winit::{
         application::ApplicationHandler,
-        event::{ElementState, MouseButton, WindowEvent},
+        event::WindowEvent,
         event_loop::{ActiveEventLoop, EventLoop},
         platform::windows::EventLoopBuilderExtWindows,
         window::{WindowAttributes, WindowId},

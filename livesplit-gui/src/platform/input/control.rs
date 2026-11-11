@@ -4,12 +4,9 @@
 //! other modifiers do not change whether the primary command modifier is active.
 
 use crate::{
+    input::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
     platform::input::{self, DialogKeyAction, editing},
     text_input::{EditCommand, Movement, ScrollTarget},
-};
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, ModifiersState, NamedKey},
 };
 
 /// Document navigation extends field bindings without changing editable fields'

@@ -5,7 +5,7 @@
 //! the timer's existing one-row-per-event behavior; trackpad event frequency must
 //! not determine how far a swipe scrolls.
 
-use livesplit_gui::winit::event::{MouseScrollDelta, TouchPhase};
+use livesplit_gui::input::{MouseScrollDelta, TouchPhase};
 
 // Logical pixels of trackpad movement per split step. This is the timer's own
 // step distance, independent of the GUI's wheel line distance, which follows

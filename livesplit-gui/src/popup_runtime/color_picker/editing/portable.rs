@@ -3,6 +3,7 @@
 use crate::{
     ClickSettings, PopupResult, PopupSourceId, PopupValue, diagnostics,
     graphics::Point,
+    input::{ElementState, KeyEvent, MouseButton},
     popup_runtime::{
         PopupCommandProducer, PopupUpdate, PopupWindow,
         color_picker::ColorPickerPopup,
@@ -12,10 +13,7 @@ use crate::{
     widgets::PopupMenuInitialSelection,
 };
 use dpi::PhysicalPosition;
-use winit::{
-    event::{ElementState, KeyEvent, MouseButton},
-    window::WindowId,
-};
+use winit::window::WindowId;
 
 /// Logical width of the nested text context menu.
 pub(crate) const TEXT_INPUT_CONTEXT_MENU_WIDTH: f64 = 188.0;

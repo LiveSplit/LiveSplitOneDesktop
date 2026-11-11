@@ -21,12 +21,9 @@ use livesplit_gui::{
     context_menu_mouse_requested, diagnostics,
     dpi::LogicalSize,
     graphics::{Canvas, Rect, text::TextAntialiasing},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, MouseButton},
     widgets::{Event, RenderState, Update},
-    winit::{
-        event::{ElementState, MouseButton},
-        window::{Theme, WindowAttributes, WindowLevel},
-    },
+    winit::window::{Theme, WindowAttributes, WindowLevel},
 };
 
 impl WindowContent for MainWindow {
@@ -241,7 +238,7 @@ impl WindowWidget for MainWindow {
             } if context_menu_mouse_requested(state, button) => {
                 Update::redraw_if(self.open_context_menu(window, position))
             }
-            Event::MouseWheel { delta, phase } => {
+            Event::MouseWheel { delta, phase, .. } => {
                 let steps = self.split_scroll.steps(delta, phase);
 
                 for _ in 0..steps.unsigned_abs() {

@@ -12,12 +12,8 @@ use livesplit_core::{
         display::Binding,
     },
 };
-use livesplit_gui::{
-    input::KeyCode as GuiKeyCode,
-    winit::{
-        event::{ElementState, KeyEvent},
-        keyboard::{ModifiersState, PhysicalKey},
-    },
+use livesplit_gui::input::{
+    ElementState, KeyCode as GuiKeyCode, KeyEvent, ModifiersState, PhysicalKey,
 };
 use std::sync::{Arc, Mutex};
 
@@ -31,7 +27,7 @@ pub fn hotkey_from_key_event(event: &KeyEvent, modifiers: ModifiersState) -> Opt
     };
 
     let key_code = convert_gui_key_code(code)?;
-    let mut modifiers = modifiers_from_winit(modifiers);
+    let mut modifiers = modifiers_from_gui(modifiers);
 
     match key_code {
         HotkeyKeyCode::ShiftLeft | HotkeyKeyCode::ShiftRight => {
@@ -82,7 +78,7 @@ impl HotkeyDisplayResolver {
     }
 }
 
-fn modifiers_from_winit(modifiers: ModifiersState) -> HotkeyModifiers {
+fn modifiers_from_gui(modifiers: ModifiersState) -> HotkeyModifiers {
     let mut result = HotkeyModifiers::empty();
 
     if modifiers.shift_key() {

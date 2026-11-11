@@ -6,17 +6,13 @@
 
 use crate::{
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::{KeyLocation, NamedKey},
+    input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime,
     theme::Appearance,
     widgets::{Spacer, Toggle, ToggleHandle, tooltip::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 use std::{cell::Cell, ptr, rc::Rc, time::Instant};
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, NativeKeyCode, PhysicalKey},
-};
 
 // Bounded logical viewport and child bounds keep paint fixtures small and avoid
 // platform-dependent preferred child sizes changing their placement.
@@ -154,7 +150,7 @@ fn explicit_style_matches_original_measurement_child_forwarding_and_hover_deadli
     let fonts = FontContext::new(FontMgr::new());
 
     let key = KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(NamedKey::Enter),
         text: None,
         location: KeyLocation::Standard,

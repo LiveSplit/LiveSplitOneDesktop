@@ -4,7 +4,7 @@ use crate::{
     FontContext, FrameRequest, PopupCommandQueue,
     graphics::{Point, Rect, text::FontMgr},
     icons::PLUS_ICON,
-    input::{KeyLocation, NamedKey},
+    input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     theme::Appearance,
     widgets::{
         ActionButton, Button, ButtonData, ButtonEnabledHandle, Event, IconStyle, PopupMenuEntry,
@@ -12,10 +12,6 @@ use crate::{
     },
 };
 use std::time::{Duration, Instant};
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, NativeKeyCode, PhysicalKey},
-};
 
 #[derive(Clone)]
 struct Action;
@@ -79,14 +75,14 @@ fn icons_identify_actions_immediately_while_text_buttons_keep_the_help_delay() {
 
 fn key(key: Key) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: key,
         text: None,
         location: KeyLocation::Standard,
         state: ElementState::Pressed,
         repeat: false,
         text_with_all_modifiers: None,
-        key_without_modifiers: Key::Unidentified(winit::keyboard::NativeKey::Unidentified),
+        key_without_modifiers: Key::Unidentified,
     }
 }
 

@@ -7,6 +7,7 @@
 use crate::{
     ClickSettings, PopupValue,
     graphics::{Point, Rect},
+    input::{ElementState, KeyEvent, MouseButton},
     platform::input,
     text_input::{EditCommand, KillBuffer, Movement},
     widgets::{
@@ -15,10 +16,7 @@ use crate::{
     },
 };
 use std::{ops::ControlFlow, slice};
-use winit::{
-    event::{ElementState, KeyEvent, MouseButton},
-    window::Window,
-};
+use winit::window::Window;
 
 impl<T: TextInputChrome> TextInput<T> {
     pub(crate) fn handle_input_event<Message>(&mut self, event: Event<'_>) -> Update<Message> {

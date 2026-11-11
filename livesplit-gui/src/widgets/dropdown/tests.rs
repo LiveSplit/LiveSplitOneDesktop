@@ -8,16 +8,12 @@
 use crate::{
     PopupResult, PopupSourceId, PopupValue,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
-    input::{KeyLocation, NamedKey},
+    input::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime,
     theme::Appearance,
     widgets::dropdown::*,
 };
 use accesskit::TreeId;
-use winit::{
-    event::KeyEvent,
-    keyboard::{Key, NativeKeyCode, PhysicalKey},
-};
 
 #[test]
 fn accessible_names_do_not_add_caption_space_and_unlisted_values_are_rejected() {
@@ -353,7 +349,7 @@ fn assert_same(actual: &mut Dropdown, reference: &mut Dropdown, fonts: &FontCont
 
 fn key(key: NamedKey) -> KeyEvent {
     KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(key),
         text: None,
         location: KeyLocation::Standard,

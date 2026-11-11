@@ -6,7 +6,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
     graphics::{Rect, surfaces, text::FontMgr},
-    input::{KeyCode, KeyLocation, NamedKey},
+    input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     popup_runtime::PopupCommand,
     text_input::{
         TextInput as Model, TextInputStyle, TextInputSuggestion, controller_without_clipboard,
@@ -24,10 +24,6 @@ use accesskit::{
     Action, ActionData, ActionRequest, NodeId, Role, TextPosition, TextSelection, TreeId,
 };
 use std::{cell::Cell, rc::Rc};
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, PhysicalKey},
-};
 
 struct Chrome;
 
@@ -66,7 +62,7 @@ fn letter() -> KeyEvent {
 #[cfg(not(native_text))]
 #[test]
 fn palette_commit_retains_target_selection_and_subsequent_typing_through_containers() {
-    use winit::{event::Ime, keyboard::ModifiersState};
+    use crate::input::{Ime, ModifiersState};
 
     let queue = PopupCommandQueue::new();
     let model = TextInputHandle::new(Chrome, "é old 中".into(), false);
@@ -406,7 +402,7 @@ fn accessible_suggestion_action_transfers_keyboard_and_ime_focus_through_contain
         // receives its keys itself, so only the portable engine can probe it.
         #[cfg(not(native_text))]
         {
-            use winit::event::Ime;
+            use crate::input::Ime;
 
             root.handle_event(Event::KeyboardInput(&letter()));
             root.handle_event(Event::Ime(Ime::Commit("한".into())));
@@ -502,7 +498,7 @@ fn accessible_section_content_focus_stops_header_keyboard_activation() {
     // As above, only the portable engine commits the composition here.
     #[cfg(not(native_text))]
     {
-        use winit::event::Ime;
+        use crate::input::Ime;
 
         section.handle_event(Event::Ime(Ime::Commit("한".into())));
         assert_eq!(model.text(), " 한");

@@ -21,14 +21,10 @@ const MENU_WIDTH: i32 = 188;
 
 #[test]
 fn keyboard_menu_navigation_skips_disabled_actions_and_commits_only_with_enter() {
-    use crate::input::{KeyLocation, NamedKey};
-    use winit::{
-        event::KeyEvent,
-        keyboard::{Key, NativeKeyCode, PhysicalKey},
-    };
+    use crate::input::{Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
 
     let key = |named| KeyEvent {
-        physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        physical_key: PhysicalKey::Unidentified,
         logical_key: Key::Named(named),
         key_without_modifiers: Key::Named(named),
         text: None,

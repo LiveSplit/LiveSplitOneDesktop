@@ -17,7 +17,7 @@ mod tests;
 use crate::{
     ClickSettings, FontContext, PopupValue,
     graphics::{Color, Point, Rect},
-    input::CursorIcon,
+    input::{CursorIcon, ElementState, KeyEvent, MouseButton},
     list_navigation::{RowDirection, wrapping_matching_row},
     platform::input::popup,
     popup_runtime::{
@@ -34,10 +34,7 @@ use crate::{
 };
 use dpi::{LogicalSize, PhysicalPosition};
 use std::time::Instant;
-use winit::{
-    event::{ElementState, KeyEvent, MouseButton},
-    window::{Window, WindowId},
-};
+use winit::window::{Window, WindowId};
 
 pub(crate) struct MenuPopup {
     pointer: popup::Pointer,

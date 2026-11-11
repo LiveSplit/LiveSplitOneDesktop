@@ -2,10 +2,9 @@
 //! Callers supply current window modifiers; owner selection and popup placement
 //! belong to the runner and focused content. No OS query or state is retained.
 
-use crate::platform::input::{control, popup::Policy};
-use winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{Key, ModifiersState, NamedKey},
+use crate::{
+    input::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
+    platform::input::{control, popup::Policy},
 };
 
 // Chrome's Windows menus accept Return; Alt/F10 leave menu mode. Space remains

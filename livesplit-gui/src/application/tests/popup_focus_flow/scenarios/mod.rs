@@ -17,7 +17,7 @@ use crate::{
     },
     graphics::Point,
     icons::PLUS_ICON,
-    input::{KeyLocation, NamedKey},
+    input::{Ime, Key, KeyLocation, ModifiersState, NamedKey},
     popup_runtime::{PopupClose, PopupSourceId},
     theme::Appearance,
     widgets::{
@@ -27,9 +27,12 @@ use crate::{
 };
 use dpi::PhysicalPosition;
 use std::{mem, rc::Weak};
+// Scenarios drive the runner through winit's events, as the real backend
+// does; the fixtures below build them from the GUI's types, which the trace
+// reports back. The aliases keep winit's types apart from the GUI's.
 use winit::{
-    event::{ElementState, Ime, KeyEvent, Modifiers},
-    keyboard::{Key, ModifiersKeys, ModifiersState, NativeKeyCode, PhysicalKey},
+    event::{self as winit_event, Modifiers},
+    keyboard::{self as winit_keyboard, ModifiersKeys},
     window::WindowAttributes,
 };
 
@@ -165,24 +168,59 @@ fn route(
     )
 }
 
+#[track_caller]
 fn keyboard(key: Key) -> WindowEvent {
+    let key = match key {
+        Key::Named(named) => winit_keyboard::Key::Named(named),
+        Key::Character(text) => winit_keyboard::Key::Character(text),
+        other => panic!("scenarios press only named and character keys, not {other:?}"),
+    };
+
     // These local events stand in for real user presses, not winit's synthetic
     // focus reconciliation (which the runner discards before routing). No OS
     // injection, fabricated scancode or physical keyboard delivery is involved.
     WindowEvent::KeyboardInput {
         device_id: None,
         is_synthetic: false,
-        event: KeyEvent {
-            physical_key: PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+        event: winit_event::KeyEvent {
+            physical_key: winit_keyboard::PhysicalKey::Unidentified(
+                winit_keyboard::NativeKeyCode::Unidentified,
+            ),
             key_without_modifiers: key.clone(),
             logical_key: key,
             text: None,
             location: KeyLocation::Standard,
-            state: ElementState::Pressed,
+            state: winit_event::ElementState::Pressed,
             repeat: false,
             text_with_all_modifiers: None,
         },
     }
+}
+
+fn modifiers_changed(state: ModifiersState) -> WindowEvent {
+    let mut native = winit_keyboard::ModifiersState::empty();
+    native.set(winit_keyboard::ModifiersState::SHIFT, state.shift_key());
+    native.set(winit_keyboard::ModifiersState::CONTROL, state.control_key());
+    native.set(winit_keyboard::ModifiersState::ALT, state.alt_key());
+    native.set(winit_keyboard::ModifiersState::META, state.meta_key());
+
+    WindowEvent::ModifiersChanged(Modifiers::new(native, ModifiersKeys::empty()))
+}
+
+fn ime(event: Ime) -> WindowEvent {
+    WindowEvent::Ime(match event {
+        Ime::Enabled => winit_event::Ime::Enabled,
+        Ime::Preedit(text, cursor) => winit_event::Ime::Preedit(text, cursor),
+        Ime::Commit(text) => winit_event::Ime::Commit(text),
+        Ime::DeleteSurrounding {
+            before_bytes,
+            after_bytes,
+        } => winit_event::Ime::DeleteSurrounding {
+            before_bytes,
+            after_bytes,
+        },
+        Ime::Disabled => winit_event::Ime::Disabled,
+    })
 }
 
 fn key(
@@ -199,7 +237,7 @@ fn key(
         && key == NamedKey::ContextMenu
         && let WindowEvent::KeyboardInput { event, .. } = &mut input
     {
-        event.state = ElementState::Released;
+        event.state = winit_event::ElementState::Released;
     }
 
     route(runner, event_loop, id, input)
@@ -381,12 +419,7 @@ fn replace_and_commit(
 
     key(runner, event_loop, owner, NamedKey::ArrowDown)?;
     callbacks(runner, &[])?;
-    route(
-        runner,
-        event_loop,
-        owner,
-        WindowEvent::Ime(Ime::Commit(RED_HEX.into())),
-    )?;
+    route(runner, event_loop, owner, ime(Ime::Commit(RED_HEX.into())))?;
     callbacks(runner, &[])?;
     key(runner, event_loop, owner, NamedKey::Enter)?;
     callbacks(runner, &[])?;
@@ -430,17 +463,9 @@ fn owner_fallback(
         runner,
         event_loop,
         owner,
-        WindowEvent::ModifiersChanged(Modifiers::new(
-            ModifiersState::CONTROL,
-            ModifiersKeys::empty(),
-        )),
+        modifiers_changed(ModifiersState::CONTROL),
     )?;
-    route(
-        runner,
-        event_loop,
-        owner,
-        WindowEvent::Ime(Ime::Commit(RED_HEX.into())),
-    )?;
+    route(runner, event_loop, owner, ime(Ime::Commit(RED_HEX.into())))?;
     callbacks(
         runner,
         &[
@@ -590,10 +615,7 @@ pub(crate) fn complete_menu_and_open_color(
         runner,
         event_loop,
         owner,
-        WindowEvent::ModifiersChanged(Modifiers::new(
-            ModifiersState::CONTROL,
-            ModifiersKeys::empty(),
-        )),
+        modifiers_changed(ModifiersState::CONTROL),
     )?;
     callbacks(runner, &[])?;
     route(
@@ -610,7 +632,7 @@ pub(crate) fn complete_menu_and_open_color(
         Ime::Commit(RED_HEX.into()),
         Ime::Disabled,
     ] {
-        route(runner, event_loop, owner, WindowEvent::Ime(event))?;
+        route(runner, event_loop, owner, ime(event))?;
         callbacks(runner, &[])?;
     }
 

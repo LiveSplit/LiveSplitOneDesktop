@@ -7,12 +7,12 @@
 use crate::{
     FrameRequest, ScrollFrame,
     graphics::{Point, Rect},
+    input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
     platform::input::wheel,
     scroll::{Axis, Binding, Glide, visible_offset},
     widgets::{ScrollRequest, ScrollablePanelLayout},
 };
 use std::time::Instant;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
 pub(crate) use crate::scroll::request_offset as scroll_request_offset;
 
@@ -310,7 +310,12 @@ impl ScrollState {
     /// Scroll for a wheel event. With `glide` set (the style's resolved
     /// policy), whole wheel notches glide on the following frames (see
     /// `platform::input::wheel`); everything else lands at once.
-    pub fn handle_mouse_wheel(&mut self, delta: &MouseScrollDelta, glide: bool) -> bool {
+    pub fn handle_mouse_wheel(
+        &mut self,
+        delta: &MouseScrollDelta,
+        source: ScrollSource,
+        glide: bool,
+    ) -> bool {
         if self.position.max_offset() <= 0.0 {
             return false;
         }
@@ -318,11 +323,9 @@ impl ScrollState {
         let scroll_amount = match delta {
             MouseScrollDelta::LineDelta(_, y) => *y * SCROLL_LINE_DISTANCE,
             MouseScrollDelta::PixelDelta(delta) => delta.y as f32,
-            // Future delta units need an explicit conversion before scrolling.
-            _ => 0.0,
         };
 
-        self.scroll_by_wheel(scroll_amount, glide && wheel::glides(delta))
+        self.scroll_by_wheel(scroll_amount, glide && wheel::glides(delta, source))
     }
 
     /// Move by a wheel's logical `amount` (positive scrolls toward the start),
@@ -349,11 +352,11 @@ mod tests {
 
     use crate::{
         graphics::Point,
+        input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource},
         widgets::form::{ScrollLayout, ScrollState},
     };
     use dpi::PhysicalPosition;
     use std::time::{Duration, Instant};
-    use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
     // Half EPSILON below one is representable, while remaining below the
     // existing logical-pixel threshold used by interaction redraw decisions.
@@ -444,7 +447,7 @@ mod tests {
             f64::from(SUBTHRESHOLD_CHANGE),
         ));
 
-        assert!(!state.handle_mouse_wheel(&delta, false));
+        assert!(!state.handle_mouse_wheel(&delta, ScrollSource::Unknown, false));
         assert_eq!(state.scroll_offset(), INITIAL_OFFSET);
     }
 

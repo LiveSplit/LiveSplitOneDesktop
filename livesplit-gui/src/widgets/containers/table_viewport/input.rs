@@ -6,10 +6,10 @@
 
 use crate::{
     graphics::Point,
+    input::{ElementState, MouseScrollDelta, ScrollSource, TouchPhase},
     platform::input::wheel,
     text_input::{EditCommand, Movement},
     widgets::{Event, SCROLL_LINE_DISTANCE, Update, containers::table_viewport::TableViewport},
-    winit::event::{ElementState, MouseScrollDelta, TouchPhase},
 };
 
 /// A table keeps the same child route as well as the same scroll owner. Moving
@@ -193,6 +193,7 @@ impl<Message, P> TableViewport<Message, P> {
         event: Event<'_>,
         delta: &MouseScrollDelta,
         phase: TouchPhase,
+        source: ScrollSource,
     ) -> Update<Message> {
         let hit = if !self.cursor_in_bounds {
             WheelTarget::Outside
@@ -220,7 +221,9 @@ impl<Message, P> TableViewport<Message, P> {
         // Whole notches glide on the following frames where the platform and
         // the motion preference allow it; everything else lands at once.
         let glide = match delta {
-            MouseScrollDelta::LineDelta(x, y) if self.style.wheel_glide && wheel::glides(delta) => {
+            MouseScrollDelta::LineDelta(x, y)
+                if self.style.wheel_glide && wheel::glides(delta, source) =>
+            {
                 Some((x, y))
             }
             _ => None,
@@ -280,8 +283,6 @@ impl<Message, P> TableViewport<Message, P> {
                 changed |= (next_scroll_x - self.scroll_offset_x).abs() > f32::EPSILON;
                 self.scroll_offset_x = next_scroll_x;
             }
-            // Ignore future delta units until we can convert them explicitly.
-            _ => {}
         }
 
         changed

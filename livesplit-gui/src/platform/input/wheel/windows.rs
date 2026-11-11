@@ -8,13 +8,13 @@
 
 use crate::{
     diagnostics,
+    input::MouseScrollDelta,
     platform::input::wheel::{line_delta, whole_notches},
 };
 use std::io;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES, SystemParametersInfoW,
 };
-use winit::event::MouseScrollDelta;
 
 /// Whole wheel notches glide (see `scroll::Glide`).
 pub(crate) const GLIDES: bool = true;

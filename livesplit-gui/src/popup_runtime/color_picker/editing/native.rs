@@ -3,9 +3,9 @@
 
 use crate::{
     ClickSettings, PopupResult,
+    input::{ElementState, KeyEvent, MouseButton},
     popup_runtime::{PopupCommandProducer, PopupUpdate, color_picker::ColorPickerPopup},
 };
-use winit::event::{ElementState, KeyEvent, MouseButton};
 
 /// Native editing keeps no popup state.
 pub(crate) struct State;
