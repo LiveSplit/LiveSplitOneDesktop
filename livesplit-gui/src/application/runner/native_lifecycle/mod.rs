@@ -6,10 +6,9 @@
 //! granted, release native surfaces before replying and never recreate them.
 
 use crate::{
-    WindowId,
+    WindowId, WindowKey,
     application::{
         Application, GuiResult, PendingQuit, QuitDecision, QuitReason, QuitResponse, Runner,
-        WindowKey,
     },
     platform::{
         application::{Request, closing},

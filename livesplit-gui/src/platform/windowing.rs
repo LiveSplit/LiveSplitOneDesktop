@@ -16,8 +16,7 @@
 //! theirs before the runner tears the window down.
 
 use crate::{
-    GuiResult, WakeHandle, WindowId, WindowLevel, WindowTheme,
-    application::WindowDefinition,
+    GuiResult, WakeHandle, WindowDefinition, WindowId, WindowLevel, WindowTheme,
     input::{
         CursorIcon, ElementState, Ime, ImeHint, KeyEvent, ModifiersState, MouseButton,
         MouseScrollDelta, ScrollSource, TouchPhase,

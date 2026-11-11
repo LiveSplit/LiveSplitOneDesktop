@@ -7,9 +7,9 @@
 //! IME synchronization sends geometry and hints without surrounding editor text.
 
 use crate::{
-    Window, WindowId, WindowLevel, WindowTheme,
+    Window, WindowId, WindowKey, WindowLevel, WindowTheme,
     application::{
-        GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
+        GuiResult, ImeCursorArea, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
     graphics::{Canvas, Color, Point, text::TextAntialiasing},

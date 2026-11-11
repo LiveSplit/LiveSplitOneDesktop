@@ -5,8 +5,8 @@
 //! owner lets failure/success cleanup use normal descendant-first removal.
 
 use crate::{
-    FontContext, FrameRequest, GuiResult, PopupValue, WindowDefinition, WindowTheme,
-    application::{Application, WindowKey},
+    FontContext, FrameRequest, GuiResult, PopupValue, WindowDefinition, WindowKey, WindowTheme,
+    application::Application,
     graphics::Color,
     input::{Ime, Key, ModifiersState},
     widgets::{ColorPickerHandle, Event, RenderState, Row, Update, Widget},

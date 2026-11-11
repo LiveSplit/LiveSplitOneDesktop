@@ -6,8 +6,7 @@
 //! be dropped before its window, as recorded in WindowState's field order.
 
 use crate::{
-    WakeHandle, WindowId,
-    application::WindowKey,
+    WakeHandle, WindowId, WindowKey,
     platform::{
         backend::NativeWindow,
         windowing::{NativeWindowOps, WindowEvent},

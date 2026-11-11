@@ -6,10 +6,8 @@
 //! Native window identity prevents a removed editor's commands reaching its replacement.
 
 use crate::{
-    WindowId,
-    application::{
-        Application, GuiResult, PopupState, PopupUpdate, Runner, WindowKey, content_dispatch,
-    },
+    WindowId, WindowKey,
+    application::{Application, GuiResult, PopupState, PopupUpdate, Runner, content_dispatch},
     input::KeyEvent,
     platform::{
         application::editing, backend::EventLoop, input::KeyInterpretation,

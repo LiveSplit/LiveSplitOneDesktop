@@ -6,8 +6,9 @@
 //! policy delegate through the lower window facade without changing call order.
 
 use crate::{
+    WindowKey,
     application::{
-        Application, GuiResult, Runner, WindowKey, WindowState,
+        Application, GuiResult, Runner, WindowState,
         accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
         content_dispatch,
         runner::window_removal,

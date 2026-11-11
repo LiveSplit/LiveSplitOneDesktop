@@ -5,11 +5,8 @@
 
 use crate::{
     FontContext, FrameRequest, GuiResult, ImeCursorArea, PopupResult, PopupSourceId, PopupValue,
-    WindowTheme,
-    application::{WindowDefinition, content_dispatch::*},
-    graphics::Canvas,
-    input::CursorIcon,
-    widgets::RenderState,
+    WindowDefinition, WindowTheme, application::content_dispatch::*, graphics::Canvas,
+    input::CursorIcon, widgets::RenderState,
 };
 use accesskit::{Action, NodeId, TreeId};
 use dpi::LogicalSize;

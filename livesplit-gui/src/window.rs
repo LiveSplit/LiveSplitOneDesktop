@@ -12,12 +12,13 @@
 
 use crate::{
     GuiResult,
+    graphics::text::TextAntialiasing,
     input::CursorIcon,
     platform::{
         backend::NativeWindow, window::window_surface_screen_position, windowing::NativeWindowOps,
     },
 };
-use dpi::{PhysicalPosition, PhysicalSize};
+use dpi::{PhysicalPosition, PhysicalSize, Size};
 use std::{io, sync::Arc};
 
 /// A native window lent to content for one event or callback.
@@ -82,6 +83,151 @@ impl Window {
     /// The position and size of the monitor showing the window, if known.
     pub(crate) fn monitor_bounds(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
         self.native.monitor_bounds()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct WindowKey(u64);
+
+impl WindowKey {
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+
+    pub const fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+/// How an application wants one of its windows to look and behave. The
+/// runner creates the native window from this and keeps it in sync with the
+/// title, theme and level of later definitions; the remaining fields apply
+/// only when the window is created.
+pub struct WindowDefinition {
+    pub key: WindowKey,
+    /// The title bar and task switcher text.
+    pub title: String,
+    /// The drawable area's initial size. None lets the platform choose.
+    pub surface_size: Option<Size>,
+    /// The smallest drawable area the user may resize the window to.
+    pub min_surface_size: Option<Size>,
+    pub resizable: bool,
+    /// Whether the platform draws a title bar and frame. Without them, content
+    /// draws its own chrome and starts moves and resizes through [`crate::Window`].
+    pub decorations: bool,
+    pub buttons: WindowButtons,
+    pub icon: Option<WindowIcon>,
+    /// Request per-pixel alpha on supported backends when creating the window.
+    /// The backend decides how: Windows presentation manages its own
+    /// composition styles rather than the native window's transparency hint.
+    pub transparent: bool,
+    /// The window's text antialiasing preference (subpixel by default, where
+    /// the backend and an opaque surface allow it).
+    pub text_antialiasing: TextAntialiasing,
+    pub theme: Option<WindowTheme>,
+    pub window_level: WindowLevel,
+    pub owner: Option<WindowKey>,
+    pub modal: bool,
+    pub show_in_taskbar: bool,
+}
+
+impl WindowDefinition {
+    /// A resizable, decorated window with every title bar button, no icon
+    /// and a platform-chosen size.
+    pub fn new(key: WindowKey, title: impl Into<String>) -> Self {
+        Self {
+            key,
+            title: title.into(),
+            surface_size: None,
+            min_surface_size: None,
+            resizable: true,
+            decorations: true,
+            buttons: WindowButtons::default(),
+            icon: None,
+            transparent: false,
+            text_antialiasing: TextAntialiasing::Subpixel,
+            theme: None,
+            window_level: WindowLevel::Normal,
+            owner: None,
+            modal: false,
+            show_in_taskbar: true,
+        }
+    }
+
+    pub fn surface_size(mut self, size: impl Into<Size>) -> Self {
+        self.surface_size = Some(size.into());
+        self
+    }
+
+    pub fn min_surface_size(mut self, size: impl Into<Size>) -> Self {
+        self.min_surface_size = Some(size.into());
+        self
+    }
+
+    pub const fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = resizable;
+        self
+    }
+
+    pub const fn decorations(mut self, decorations: bool) -> Self {
+        self.decorations = decorations;
+        self
+    }
+
+    pub fn icon(mut self, icon: Option<WindowIcon>) -> Self {
+        self.icon = icon;
+        self
+    }
+
+    pub const fn transparent(mut self, transparent: bool) -> Self {
+        self.transparent = transparent;
+        self
+    }
+
+    pub const fn text_antialiasing(mut self, text_antialiasing: TextAntialiasing) -> Self {
+        self.text_antialiasing = text_antialiasing;
+        self
+    }
+
+    pub const fn theme(mut self, theme: Option<WindowTheme>) -> Self {
+        self.theme = theme;
+        self
+    }
+
+    pub const fn window_level(mut self, window_level: WindowLevel) -> Self {
+        self.window_level = window_level;
+        self
+    }
+
+    pub const fn owner(mut self, owner: WindowKey) -> Self {
+        self.owner = Some(owner);
+        self
+    }
+
+    pub const fn modal(mut self, modal: bool) -> Self {
+        self.modal = modal;
+        self
+    }
+
+    pub const fn show_in_taskbar(mut self, show_in_taskbar: bool) -> Self {
+        self.show_in_taskbar = show_in_taskbar;
+        self
+    }
+
+    pub fn dialog(mut self, owner: WindowKey) -> Self {
+        self.owner = Some(owner);
+        self.modal = true;
+        self.show_in_taskbar = false;
+        // Modal dialogs are transient task-focused surfaces that should not
+        // become independent top-level windows in the window manager. Allowing
+        // maximize/minimize on modal children leads to surprising UX (for
+        // example: minimizing the dialog while the owner stays blocked, or
+        // maximizing tiny confirmation prompts into mostly empty windows).
+        // We normalize this here so every caller of `.dialog(...)` gets
+        // consistent behavior without duplicating platform-window attributes
+        // in each individual dialog implementation.
+        self.buttons = WindowButtons::CLOSE;
+        self
     }
 }
 

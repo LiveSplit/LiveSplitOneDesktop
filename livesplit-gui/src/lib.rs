@@ -50,18 +50,19 @@ mod window;
 #[doc(hidden)]
 pub use platform::winit::desktop_test::run_with_hidden_window;
 pub use window::{
-    ResizeDirection, Window, WindowButtons, WindowIcon, WindowId, WindowLevel, WindowTheme,
+    ResizeDirection, Window, WindowButtons, WindowDefinition, WindowIcon, WindowId, WindowKey,
+    WindowLevel, WindowTheme,
 };
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
-// Re-exported so applications name sizes and positions through the GUI rather
-// than depending on the exact `dpi` source the GUI and its backends share.
 pub use application::{
     Application, ImeCursorArea, PendingQuit, QuitCompletion, QuitDecision, QuitReason,
-    QuitResponse, WindowContent, WindowDefinition, WindowKey, WindowPresentation, defer_quit,
-    dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event, run_application,
+    QuitResponse, WindowContent, WindowPresentation, defer_quit, dispatch_accessibility_action,
+    dispatch_popup_result, dispatch_window_event, run_application,
 };
+// Re-exported so applications name sizes and positions through the GUI rather
+// than depending on the exact `dpi` source the GUI and its backends share.
 pub use dpi;
 pub use graphics::text::FontContext;
 pub use popup_runtime::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed, PopupSourceId};

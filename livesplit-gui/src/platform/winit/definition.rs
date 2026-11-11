@@ -8,8 +8,7 @@
 //! to the event loop.
 
 use crate::{
-    ResizeDirection, WindowButtons, WindowIcon, WindowLevel, WindowTheme,
-    application::WindowDefinition,
+    ResizeDirection, WindowButtons, WindowDefinition, WindowIcon, WindowLevel, WindowTheme,
     diagnostics,
     platform::{
         popup::{apply_platform_popup_attributes, popup_definition_attributes},
@@ -218,7 +217,7 @@ fn resource_icon(_ordinal: u16) -> Result<Option<Icon>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::WindowKey;
+    use crate::WindowKey;
     use dpi::{LogicalSize, Size};
 
     #[test]

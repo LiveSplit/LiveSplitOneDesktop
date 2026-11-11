@@ -6,8 +6,8 @@
 //! the native event handlers; caret, IME and redraw effects retain their ordering.
 
 use crate::{
-    WindowId,
-    application::{Application, PopupUpdate, Runner, WindowKey, content_dispatch},
+    WindowId, WindowKey,
+    application::{Application, PopupUpdate, Runner, content_dispatch},
     graphics::Point,
     input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
     widgets::Event,

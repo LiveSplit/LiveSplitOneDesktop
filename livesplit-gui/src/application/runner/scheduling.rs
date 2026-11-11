@@ -6,9 +6,8 @@
 //! intact while coordinating these independently owned services on the UI thread.
 
 use crate::{
-    application::{
-        Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
-    },
+    WindowKey,
+    application::{Application, GuiResult, Runner, content_dispatch, frame_clock::FrameClock},
     platform::{backend::EventLoop, windowing::EventLoopOps},
     widgets::Event,
 };

@@ -1,9 +1,9 @@
 //! Pure permission tests; native reply scheduling is covered by the mailbox.
 
 use crate::{
-    WindowId,
+    WindowId, WindowKey,
     application::{
-        QuitDecision, QuitResponse, WindowKey, defer_quit,
+        QuitDecision, QuitResponse, defer_quit,
         runner::native_lifecycle::{QuitFlow, close_target, deliver_in_order},
     },
     menu_bar,

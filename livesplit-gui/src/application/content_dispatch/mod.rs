@@ -5,9 +5,9 @@
 //! boundaries. A missing logical key produces an empty update.
 
 use crate::{
-    Window,
+    Window, WindowKey,
     accesskit::ActionRequest,
-    application::{Application, WindowContent, WindowKey, WindowPresentation},
+    application::{Application, WindowContent, WindowPresentation},
     input::CursorIcon,
     widgets::{Event, RenderState, Update},
 };

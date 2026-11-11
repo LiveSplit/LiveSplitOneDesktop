@@ -5,10 +5,9 @@
 //! windows and retains application synchronization and redraw coalescing order.
 
 use crate::{
-    WindowId,
+    WindowId, WindowKey,
     application::{
-        Application, GuiResult, PopupState, Runner, WindowKey, content_dispatch,
-        frame_clock::FrameClock,
+        Application, GuiResult, PopupState, Runner, content_dispatch, frame_clock::FrameClock,
     },
     platform::windowing::NativeWindowOps,
     popup_runtime::PopupPaintInputs,
