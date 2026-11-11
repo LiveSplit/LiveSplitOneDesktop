@@ -6,13 +6,13 @@
 //! platform-specific recovery policy.
 //! Keeping these contracts below both callers avoids a backend-to-facade dependency.
 
-use crate::platform::backend::NativeWindow;
+use crate::platform::{backend::NativeWindow, windowing::SurfaceRequirements};
 use crate::{
     GuiResult,
     graphics::{Canvas, text::TextAntialiasing},
     wake::WakeHandle,
 };
-use winit::{event_loop::OwnedDisplayHandle, window::WindowAttributes};
+use winit::event_loop::OwnedDisplayHandle;
 
 pub(crate) mod backend_replacement;
 #[cfg(target_os = "windows")]
@@ -30,9 +30,9 @@ pub(crate) trait ContextBackend: Sized {
     /// where supported. Retain the originating wake target for any later worker.
     fn new(display: OwnedDisplayHandle, hardware_acceleration: bool, wake: WakeHandle) -> Self;
 
-    /// Apply presentation's creation-time requirements, preserving the caller's
-    /// other options. Call before creating the window subsequently presented into.
-    fn window_attributes(&self, attributes: WindowAttributes) -> WindowAttributes;
+    /// What presentation needs from a window at creation, because it cannot be
+    /// changed afterwards. Ask before creating the window presented into.
+    fn surface_requirements(&self) -> SurfaceRequirements;
 
     /// Attach presentation to a UI-thread window with `options`. Their
     /// platform-specific meanings and fallback policy belong to the backend.

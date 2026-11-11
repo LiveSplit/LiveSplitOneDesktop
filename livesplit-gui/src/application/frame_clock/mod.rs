@@ -9,7 +9,7 @@
 use crate::{
     FrameRequest,
     platform::{
-        pacing::{FrameWakeScheduler, frame_control_flow},
+        pacing::{FrameWakeScheduler, frame_wait_deadline},
         preferences::CaretBlink,
     },
 };
@@ -17,7 +17,6 @@ use std::{
     cell::Cell,
     time::{Duration, Instant},
 };
-use winit::event_loop::ControlFlow;
 
 #[cfg(test)]
 mod tests;
@@ -39,10 +38,14 @@ impl FrameClock {
         Self { scheduler }
     }
 
-    /// Return control flow only after publishing the earliest deadline. Windows
-    /// needs its worker during nested move/resize loops and must not also arm a
-    /// winit timer; portable backends retain their own WaitUntil policy.
-    pub(crate) fn control_flow(&self, deadlines: impl Iterator<Item = Instant>) -> ControlFlow {
+    /// Return when the event loop must wake on its own, only after publishing
+    /// the earliest deadline. Windows needs its worker during nested move/resize
+    /// loops and must not also arm an event-loop timer; portable backends keep
+    /// their deadline in the event loop.
+    pub(crate) fn wait_deadline(
+        &self,
+        deadlines: impl Iterator<Item = Instant>,
+    ) -> Option<Instant> {
         publish_deadline(deadlines, |deadline| self.scheduler.schedule(deadline))
     }
 
@@ -83,10 +86,10 @@ impl FrameClock {
 fn publish_deadline(
     deadlines: impl Iterator<Item = Instant>,
     schedule: impl FnOnce(Option<Instant>),
-) -> ControlFlow {
+) -> Option<Instant> {
     let next_deadline = deadlines.min();
     schedule(next_deadline);
-    frame_control_flow(next_deadline)
+    frame_wait_deadline(next_deadline)
 }
 
 /// Timing that belongs to one ordinary or popup window. Completion writes record

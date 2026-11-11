@@ -11,12 +11,13 @@ use crate::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowKey, content_dispatch,
     },
     input::KeyEvent,
-    platform::{application::editing, input::KeyInterpretation, windowing::NativeWindowOps},
+    platform::{
+        application::editing, backend::EventLoop, input::KeyInterpretation,
+        windowing::NativeWindowOps,
+    },
     text_input::EditCommand,
     widgets::Event,
 };
-
-use winit::event_loop::ActiveEventLoop;
 
 #[derive(Clone, Copy)]
 enum Target {
@@ -311,7 +312,7 @@ impl<A: Application> Runner<A> {
 
     pub(crate) fn dispatch_interpreted_key(
         &mut self,
-        event_loop: &dyn ActiveEventLoop,
+        event_loop: &EventLoop,
         source: WindowId,
         event: &KeyEvent,
     ) -> GuiResult<bool> {

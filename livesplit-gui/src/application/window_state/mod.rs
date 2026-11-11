@@ -353,10 +353,8 @@ impl WindowState {
 
     pub(crate) fn sync_ime_allowed(&mut self, allowed: bool, hint: ImeHint) {
         let window = &self.window;
-        // IME requests still use winit's protocol; they move behind the
-        // backend contract with the rest of the event-loop services.
         self.ime.sync_allowed(allowed, hint, |request| {
-            window.native().winit().request_ime_update(request)
+            window.native().request_ime_update(request)
         });
     }
 
@@ -438,9 +436,8 @@ impl WindowState {
         }
 
         let window = &self.window;
-        self.ime.sync_cursor_area(area, |request| {
-            window.native().winit().request_ime_update(request)
-        });
+        self.ime
+            .sync_cursor_area(area, |request| window.native().request_ime_update(request));
     }
 }
 

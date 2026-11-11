@@ -13,10 +13,10 @@ use crate::{
     },
     platform::{
         application::{Request, closing},
+        backend::EventLoop,
         windowing::NativeWindowOps,
     },
 };
-use winit::event_loop::ActiveEventLoop;
 
 #[cfg(test)]
 mod tests;
@@ -106,7 +106,7 @@ fn close_target(
 
 impl<A: Application> Runner<A> {
     /// Return an explicit reopen intent for activation after reconciliation.
-    pub fn deliver_native_requests(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<bool> {
+    pub fn deliver_native_requests(&mut self, event_loop: &EventLoop) -> GuiResult<bool> {
         let requests = self.native_application.take_requests();
 
         if self.native_quit.terminating() {
@@ -150,7 +150,7 @@ impl<A: Application> Runner<A> {
 
     fn deliver_close_request(
         &mut self,
-        event_loop: &dyn ActiveEventLoop,
+        event_loop: &EventLoop,
         request: closing::Request,
     ) -> GuiResult<()> {
         let Some(key) = close_target(

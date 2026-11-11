@@ -6,7 +6,7 @@ use crate::{
     FrameRequest, PopupValue, Window,
     application::tests::popup_focus_flow::scenarios::*,
     graphics::{Rect, surfaces},
-    platform::winit::input as winit_input,
+    platform::{backend::EventLoop, winit::input as winit_input},
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
@@ -145,7 +145,7 @@ pub(crate) fn check(
         ),
         "icon menu request failed",
     )?;
-    runner.sync_popup(event_loop)?;
+    runner.sync_popup(EventLoop::from_winit(event_loop))?;
     key(runner, event_loop, owner, NamedKey::Enter)?;
     require(
         runner
@@ -192,7 +192,7 @@ fn check_text_fields(
         first.with_field_mut(|field| field.input.selection_range()) == (2..6),
         "keyboard menu moved the Unicode selection",
     )?;
-    runner.sync_popup(event_loop)?;
+    runner.sync_popup(EventLoop::from_winit(event_loop))?;
     require(
         runner.popups.len() == 1,
         "focused text field did not open exactly one menu",

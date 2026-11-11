@@ -4,13 +4,13 @@
 //! sanitized logical geometry and submit requests on the owning UI thread. No
 //! surrounding text is accepted or advertised, including for secret fields.
 
-use crate::{diagnostics, input::ImeHint, platform::winit::input as winit_input};
-use dpi::{LogicalPosition, LogicalSize, Position, Size};
-use winit::window::{
-    ImeCapabilities, ImeEnableRequest, ImePurpose, ImeRequest, ImeRequestData, ImeRequestError,
+use crate::{
+    diagnostics,
+    input::ImeHint,
+    platform::windowing::{ImeArea as Area, ImeRequest, ImeRequestError},
 };
-
-type Area = (LogicalPosition<f64>, LogicalSize<f64>);
+#[cfg(test)]
+use dpi::{LogicalPosition, LogicalSize};
 
 #[derive(Default)]
 enum Session {
@@ -102,24 +102,17 @@ impl State {
     }
 
     fn enable_or_update(&self, hint: ImeHint) -> ImeRequest {
-        let (position, size) = self.desired_area.unwrap_or_default();
+        let area = self.desired_area.unwrap_or_default();
         // Send hints even when both fields allow IME. Updating an active session
-        // preserves composition; re-enabling it would fail. In particular never
-        // advertise surrounding-text support or send a credential to the IME.
-        let capabilities = ImeCapabilities::new()
-            .with_hint_and_purpose()
-            .with_cursor_area();
-        let data = ImeRequestData::default()
-            .with_hint_and_purpose(winit_input::ime_hint(hint), ImePurpose::Normal)
-            .with_cursor_area(Position::Logical(position), Size::Logical(size));
-
+        // preserves composition; re-enabling it would fail. Requests cannot
+        // carry surrounding text, so no credential ever reaches the IME.
         if matches!(self.session, Session::Enabled(_)) {
-            ImeRequest::Update(data)
+            ImeRequest::Update {
+                hint: Some(hint),
+                area,
+            }
         } else {
-            ImeRequest::Enable(
-                ImeEnableRequest::new(capabilities, data)
-                    .expect("cursor area and hint/purpose satisfy the advertised IME capabilities"),
-            )
+            ImeRequest::Enable { hint, area }
         }
     }
 
@@ -142,7 +135,7 @@ impl State {
             self.rejected_area = None;
         }
 
-        let Some((position, size)) = area else {
+        let Some(new_area) = area else {
             // There is no cursor-area removal request. Losing the editable field
             // disables its session separately; a future Enable uses fresh bounds.
             self.applied_area = None;
@@ -156,10 +149,10 @@ impl State {
             return;
         }
 
-        let request = ImeRequest::Update(
-            ImeRequestData::default()
-                .with_cursor_area(Position::Logical(position), Size::Logical(size)),
-        );
+        let request = ImeRequest::Update {
+            hint: None,
+            area: new_area,
+        };
 
         match submit(request) {
             Ok(()) => {
@@ -197,20 +190,6 @@ mod tests {
         (LogicalPosition::new(x, 20.0), LogicalSize::new(2.0, 18.0))
     }
 
-    fn assert_private(request: &ImeRequest) {
-        let data = match request {
-            ImeRequest::Enable(enable) => {
-                assert!(!enable.capabilities().surrounding_text());
-                enable.request_data()
-            }
-            ImeRequest::Update(data) => data,
-            ImeRequest::Disable => return,
-            _ => panic!("unexpected request kind"),
-        };
-
-        assert!(data.surrounding_text.is_none());
-    }
-
     #[test]
     fn acknowledged_hints_and_geometry_remain_idle_and_never_send_text() {
         let mut state = State::default();
@@ -220,7 +199,6 @@ mod tests {
         let mut requests = Vec::new();
 
         let mut submit = |request| {
-            assert_private(&request);
             requests.push(request);
             Ok(())
         };
@@ -238,22 +216,23 @@ mod tests {
             panic!("unchanged geometry stays idle")
         });
         state.sync_allowed(false, ImeHint::NONE, &mut submit);
-        assert!(matches!(
-            &requests[..],
-            [
-                ImeRequest::Enable(_),
-                ImeRequest::Update(_),
-                ImeRequest::Update(_),
-                ImeRequest::Disable
-            ]
-        ));
-        let ImeRequest::Enable(enable) = &requests[0] else {
-            unreachable!()
-        };
-
         assert_eq!(
-            enable.request_data().hint_and_purpose,
-            Some((winit::window::ImeHint::SENSITIVE_DATA, ImePurpose::Normal))
+            requests,
+            [
+                ImeRequest::Enable {
+                    hint: ImeHint::SENSITIVE_DATA,
+                    area: area(10.0),
+                },
+                ImeRequest::Update {
+                    hint: Some(ImeHint::NONE),
+                    area: area(10.0),
+                },
+                ImeRequest::Update {
+                    hint: None,
+                    area: area(30.0),
+                },
+                ImeRequest::Disable,
+            ]
         );
     }
 
@@ -272,11 +251,14 @@ mod tests {
         });
         state.sync_allowed(false, ImeHint::NONE, |_| Ok(()));
         state.sync_allowed(true, ImeHint::SENSITIVE_DATA, |request| {
-            assert_private(&request);
-            let ImeRequest::Enable(enable) = request else {
-                panic!("focus must retry enabling")
-            };
-            assert!(enable.request_data().cursor_area.is_some());
+            assert_eq!(
+                request,
+                ImeRequest::Enable {
+                    hint: ImeHint::SENSITIVE_DATA,
+                    area: area(40.0),
+                },
+                "focus must retry enabling with the retained bounds"
+            );
             Ok(())
         });
         assert!(matches!(
@@ -297,7 +279,6 @@ mod tests {
 
             let mut requests = Vec::new();
             state.sync_allowed(true, ImeHint::SENSITIVE_DATA, |request| {
-                assert_private(&request);
                 requests.push(request);
 
                 if requests.len() == 1 {
@@ -343,7 +324,7 @@ mod tests {
         assert_eq!(state.applied_area, Some(area(30.0)));
         state.sync_cursor_area(Some(area(40.0)), |_| Err(ImeRequestError::NotEnabled));
         state.sync_allowed(true, ImeHint::NONE, |request| {
-            assert!(matches!(request, ImeRequest::Enable(_)));
+            assert!(matches!(request, ImeRequest::Enable { .. }));
             Ok(())
         });
         assert_eq!(state.applied_area, Some(area(40.0)));

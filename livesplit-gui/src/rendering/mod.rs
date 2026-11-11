@@ -6,14 +6,14 @@
 //! layout and destruction order without a wrapper, vtable or callback allocation.
 //! Callers keep operations on the window's UI thread and honor frame admission.
 
-use crate::platform::backend::NativeWindow;
+use crate::platform::{backend::NativeWindow, windowing::SurfaceRequirements};
 use crate::{
     GuiResult,
     graphics::Canvas,
     presentation::{ContextBackend, PresenterBackend, SurfaceOptions},
     wake::WakeHandle,
 };
-use winit::{event_loop::OwnedDisplayHandle, window::WindowAttributes};
+use winit::event_loop::OwnedDisplayHandle;
 
 pub(crate) use crate::platform::{Presenter, RenderContext};
 
@@ -27,10 +27,9 @@ impl RenderContext {
         <Self as ContextBackend>::new(display, hardware_acceleration, wake)
     }
 
-    /// Apply presentation requirements before creating the window, retaining its
-    /// other attributes and the selected backend's native fallback compatibility.
-    pub(crate) fn window_attributes(&self, attributes: WindowAttributes) -> WindowAttributes {
-        <Self as ContextBackend>::window_attributes(self, attributes)
+    /// What the selected presentation backend needs from a window at creation.
+    pub(crate) fn surface_requirements(&self) -> SurfaceRequirements {
+        <Self as ContextBackend>::surface_requirements(self)
     }
 
     /// Attach presentation to a window while retaining shared resources needed

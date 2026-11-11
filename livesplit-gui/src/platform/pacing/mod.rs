@@ -6,7 +6,7 @@
 //! preserve scheduler lifetimes and independent native presentation waits.
 
 pub(crate) use crate::platform::pacing_backend::{
-    FrameWakeScheduler, frame_control_flow, start_frame_wake_scheduler,
+    FrameWakeScheduler, frame_wait_deadline, start_frame_wake_scheduler,
 };
 
 #[cfg(test)]

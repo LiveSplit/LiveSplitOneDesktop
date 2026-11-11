@@ -8,7 +8,7 @@
 
 use crate::platform::{
     windowing::{EventHandler, WindowEvent},
-    winit::{definition, input, window::window_id},
+    winit::{EventLoop, definition, input, window::window_id},
 };
 use winit::{
     application::{ApplicationHandler, macos::ApplicationHandlerExtMacOS},
@@ -16,10 +16,6 @@ use winit::{
     event_loop::ActiveEventLoop,
     window::WindowId,
 };
-
-/// The event loop handed to the runner. winit's own loop until the event-loop
-/// services move behind the windowing contract.
-pub(crate) type EventLoop = dyn ActiveEventLoop;
 
 /// winit's application handler for `H`. It owns the handler for the life of
 /// the event loop, as winit requires.
@@ -32,11 +28,11 @@ impl<H: EventHandler> ApplicationHandler for Adapter<H> {
     }
 
     fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.0.resumed(event_loop);
+        self.0.resumed(EventLoop::from_winit(event_loop));
     }
 
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.0.surfaces_ready(event_loop);
+        self.0.surfaces_ready(EventLoop::from_winit(event_loop));
     }
 
     fn suspended(&mut self, _event_loop: &dyn ActiveEventLoop) {
@@ -48,7 +44,7 @@ impl<H: EventHandler> ApplicationHandler for Adapter<H> {
     }
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.0.about_to_wait(event_loop);
+        self.0.about_to_wait(EventLoop::from_winit(event_loop));
     }
 
     fn window_event(
@@ -61,7 +57,7 @@ impl<H: EventHandler> ApplicationHandler for Adapter<H> {
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.0.wake(event_loop);
+        self.0.wake(EventLoop::from_winit(event_loop));
     }
 }
 
@@ -72,7 +68,8 @@ impl<H: EventHandler> ApplicationHandlerExtMacOS for Adapter<H> {
         window: WindowId,
         action: &str,
     ) {
-        self.0.key_binding(event_loop, window_id(window), action);
+        self.0
+            .key_binding(EventLoop::from_winit(event_loop), window_id(window), action);
     }
 }
 
@@ -85,7 +82,7 @@ pub(crate) fn window_event<H: EventHandler>(
     event: event::WindowEvent,
 ) {
     if let Some(event) = translate(event) {
-        handler.window_event(event_loop, window_id(window), event);
+        handler.window_event(EventLoop::from_winit(event_loop), window_id(window), event);
     }
 }
 

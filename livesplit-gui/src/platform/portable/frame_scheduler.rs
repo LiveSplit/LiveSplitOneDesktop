@@ -6,7 +6,6 @@
 
 use crate::wake::WakeHandle;
 use std::time::Instant;
-use winit::event_loop::ControlFlow;
 
 #[derive(Default)]
 pub(crate) struct FrameWakeScheduler;
@@ -22,12 +21,13 @@ pub(crate) fn start_frame_wake_scheduler(
     (FrameWakeScheduler::new(), Some(wake))
 }
 
-/// Keep actual deadlines in winit without a second worker/timer wake source.
-pub(crate) fn frame_control_flow(next_deadline: Option<Instant>) -> ControlFlow {
+/// Keep actual deadlines in the event loop without a second worker/timer wake
+/// source.
+pub(crate) fn frame_wait_deadline(next_deadline: Option<Instant>) -> Option<Instant> {
     // The Linux scheduler deliberately has no worker. Keep deadlines in
-    // winit so software animation, caret blinking and tooltip delays still
+    // the event loop so software animation, caret blinking and tooltip delays still
     // advance while the pointer is idle, without adding another wake source.
-    next_deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil)
+    next_deadline
 }
 
 impl FrameWakeScheduler {

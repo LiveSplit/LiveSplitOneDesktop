@@ -9,6 +9,7 @@ use crate::{
     platform::{
         backend::NativeWindow,
         windows::present::{context::*, window_hwnd},
+        winit::definition::with_surface_requirements,
     },
     presentation::SurfaceOptions,
 };
@@ -17,6 +18,7 @@ use std::{
     io, thread,
     time::{Duration, Instant},
 };
+use winit::window::WindowAttributes;
 
 #[cfg(target_os = "windows")]
 mod native_teardown;
@@ -110,7 +112,10 @@ fn windows_presentation_lifecycle() {
                     .with_decorations(!transparent)
                     .with_surface_size(PhysicalSize::new(64, 48));
                 let window: Rc<dyn Window> = event_loop
-                    .create_window(self.context.window_attributes(attributes))
+                    .create_window(with_surface_requirements(
+                        attributes,
+                        self.context.surface_requirements(),
+                    ))
                     .unwrap()
                     .into();
                 let mut presenter = self
@@ -225,7 +230,10 @@ fn windows_presentation_lifecycle() {
                     .with_decorations(!transparent)
                     .with_surface_size(PhysicalSize::new(64, 48));
                 let window: Rc<dyn Window> = event_loop
-                    .create_window(self.context.window_attributes(attributes))
+                    .create_window(with_surface_requirements(
+                        attributes,
+                        self.context.surface_requirements(),
+                    ))
                     .unwrap()
                     .into();
                 let mut presenter = self

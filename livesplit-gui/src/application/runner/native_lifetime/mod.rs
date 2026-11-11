@@ -21,6 +21,7 @@ use crate::{
     graphics::Point,
     platform::{
         application::Session as NativeApplication,
+        backend::EventLoop as RunnerEventLoop,
         pacing::start_frame_wake_scheduler,
         preferences::Monitor as PreferencesMonitor,
         windowing::EventHandler,
@@ -161,7 +162,7 @@ fn open_popup(
     owner: WindowId,
 ) -> GuiResult<WindowId> {
     queue_popup(runner, owner)?;
-    runner.sync_popup(event_loop)?;
+    runner.sync_popup(RunnerEventLoop::from_winit(event_loop))?;
     runner
         .popups
         .iter()
@@ -207,7 +208,7 @@ impl Harness {
             NativeApplication::new(WakeHandle::new(event_loop.create_proxy()))?,
             PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy())),
         )?;
-        runner.sync_windows(event_loop)?;
+        runner.sync_windows(RunnerEventLoop::from_winit(event_loop))?;
         let owner = runner
             .windows
             .get(&OWNER_KEY)
@@ -308,7 +309,9 @@ impl Harness {
                 // A deferred open that outlives its owner must not create an
                 // orphan window or use the request's cached native ownership.
                 queue_popup(&session.runner, ids[0])?;
-                session.runner.sync_popup(event_loop)?;
+                session
+                    .runner
+                    .sync_popup(RunnerEventLoop::from_winit(event_loop))?;
             }
             Mode::Suspended => session.runner.surfaces_lost(),
             Mode::DestroySurfaces => session.runner.surfaces_lost(),

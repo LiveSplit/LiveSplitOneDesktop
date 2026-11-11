@@ -6,7 +6,7 @@
 //! resolution; native rendering and frame admission belong to the frame/state code.
 
 use crate::{
-    PopupResult, PopupValue, WakeHandle, Window, WindowId,
+    PopupResult, PopupValue, Window, WindowId,
     application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState, content_dispatch,
         runner::{popup_delivery, popup_input, popup_lifecycle::ClosingPopup},
@@ -17,15 +17,15 @@ use crate::{
     input::{Ime, ImeHint, KeyEvent, ModifiersState},
     platform::{
         application::Session as NativeApplication,
-        backend::NativeWindow,
+        backend::{EventLoop, NativeWindow},
         popup::popup_material_needs_transparency,
-        windowing::{NativeWindowOps, WindowEvent},
+        windowing::{EventLoopOps, NativeWindowOps, WindowEvent},
     },
     popup_runtime::{PopupClose, PopupCommand},
     widgets::Event,
 };
+use raw_window_handle::HasWindowHandle;
 use std::{mem, ops::ControlFlow, time::Instant};
-use winit::{event_loop::ActiveEventLoop, raw_window_handle::HasWindowHandle};
 
 // The close protocol owns collection/traversal order; native IDs, content-specific
 // child notification and hiding stay on the UI-thread PopupState.
@@ -118,7 +118,7 @@ impl<A: Application> Runner<A> {
         Some(owner)
     }
 
-    pub(crate) fn sync_popup(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<()> {
+    pub(crate) fn sync_popup(&mut self, event_loop: &EventLoop) -> GuiResult<()> {
         for command in self.popup_commands.drain() {
             match command {
                 PopupCommand::Open { popup } => {
@@ -138,25 +138,20 @@ impl<A: Application> Runner<A> {
                         continue;
                     };
 
-                    let parent_window_handle = match parent.window().window_handle() {
-                        Ok(handle) => Some(handle.as_raw()),
-                        Err(error) => {
-                            diagnostics::report(format_args!(
-                                "Cannot open popup for {:?}: parent handle unavailable: {error}",
-                                popup.owner_window_id()
-                            ));
-                            continue;
-                        }
-                    };
+                    // A parent without a native handle cannot anchor a popup;
+                    // skip this open rather than failing the whole sync.
+                    if let Err(error) = parent.window().window_handle() {
+                        diagnostics::report(format_args!(
+                            "Cannot open popup for {:?}: parent handle unavailable: {error}",
+                            popup.owner_window_id()
+                        ));
+                        continue;
+                    }
 
-                    let window = NativeWindow::new(
-                        event_loop
-                            .create_window(
-                                self.context
-                                    .window_attributes(popup.definition(parent_window_handle)),
-                            )?
-                            .into(),
-                    );
+                    let window = event_loop.create_popup(
+                        &popup.spec(self.context.surface_requirements()),
+                        parent.window(),
+                    )?;
                     // Acquire before presentation can fail. On error/unwind this
                     // guard releases the new window before its retained ancestry.
                     let lifetime = WindowLifetime::new(window.clone(), Some(parent));
@@ -167,7 +162,7 @@ impl<A: Application> Runner<A> {
                         popup.has_material() && popup_material_needs_transparency(),
                         &self.preferences,
                         &self.scroll_input,
-                        WakeHandle::new(event_loop.create_proxy()),
+                        event_loop.waker(),
                     )?;
                     window_state.observe_editing(&self.native_application)?;
 
@@ -472,7 +467,7 @@ impl<A: Application> Runner<A> {
 
     pub(crate) fn handle_popup_event(
         &mut self,
-        event_loop: &dyn ActiveEventLoop,
+        event_loop: &EventLoop,
         popup_window_id: WindowId,
         event: WindowEvent,
     ) -> GuiResult<()> {

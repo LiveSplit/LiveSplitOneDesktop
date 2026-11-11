@@ -6,7 +6,7 @@
 //! be dropped before its window, as recorded in WindowState's field order.
 
 use crate::{
-    WindowId,
+    WakeHandle, WindowId,
     application::WindowKey,
     platform::{
         backend::NativeWindow,
@@ -23,7 +23,6 @@ use std::{
     mem,
     sync::{Arc, Mutex},
 };
-use winit::event_loop::EventLoopProxy;
 
 pub(crate) struct AccessibilityWindowState {
     pub(crate) adapter: AccessKitAdapter,
@@ -58,7 +57,7 @@ impl AccessibilityEventQueue {
 pub(crate) struct AccessibilityHandler {
     pub(crate) key: WindowKey,
     pub(crate) window_id: WindowId,
-    pub(crate) proxy: EventLoopProxy,
+    pub(crate) wake: WakeHandle,
     pub(crate) events: Arc<AccessibilityEventQueue>,
 }
 
@@ -72,7 +71,7 @@ impl AccessKitEventHandler for AccessibilityHandler {
             window_id: self.window_id,
             event,
         });
-        self.proxy.wake_up();
+        self.wake.wake();
     }
 }
 

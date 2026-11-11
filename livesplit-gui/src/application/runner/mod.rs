@@ -16,10 +16,10 @@ use crate::{
     input::ElementState,
     platform::{
         application::Session as NativeApplication,
+        backend::EventLoop,
         preferences::Monitor as PreferencesMonitor,
         scroll,
-        windowing::{EventHandler, WindowEvent},
-        winit::definition as winit_definition,
+        windowing::{EventHandler, EventLoopOps, WindowEvent},
     },
     rendering::RenderContext,
     text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
@@ -27,7 +27,6 @@ use crate::{
 };
 use accesskit_xplat::WindowEvent as AccessKitWindowEvent;
 use std::{error::Error, io, sync::Arc, time::Instant};
-use winit::event_loop::ActiveEventLoop;
 
 mod frames;
 pub mod native_lifecycle;
@@ -102,7 +101,7 @@ impl<A: Application> Runner<A> {
         })
     }
 
-    fn handle_error(&self, event_loop: &dyn ActiveEventLoop, error: Box<dyn Error>) {
+    fn handle_error(&self, event_loop: &EventLoop, error: Box<dyn Error>) {
         diagnostics::report(format_args!("{error}"));
         event_loop.exit();
     }
@@ -173,16 +172,12 @@ impl<A: Application> Runner<A> {
 }
 
 impl<A: Application + 'static> EventHandler for Runner<A> {
-    fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
+    fn resumed(&mut self, event_loop: &EventLoop) {
         self.refresh_preferences(true);
-        self.app.on_system_theme_changed(
-            event_loop
-                .system_theme()
-                .map(winit_definition::window_theme),
-        );
+        self.app.on_system_theme_changed(event_loop.system_theme());
     }
 
-    fn surfaces_ready(&mut self, event_loop: &dyn ActiveEventLoop) {
+    fn surfaces_ready(&mut self, event_loop: &EventLoop) {
         if let Err(error) = self.sync_windows(event_loop) {
             self.handle_error(event_loop, error);
             return;
@@ -197,7 +192,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         self.release_surfaces();
     }
 
-    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &EventLoop) {
         self.refresh_preferences(false);
 
         if let Err(error) = self.sync_windows(event_loop) {
@@ -219,12 +214,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         self.sync_control_flow(event_loop, Instant::now());
     }
 
-    fn window_event(
-        &mut self,
-        event_loop: &dyn ActiveEventLoop,
-        window_id: WindowId,
-        event: WindowEvent,
-    ) {
+    fn window_event(&mut self, event_loop: &EventLoop, window_id: WindowId, event: WindowEvent) {
         // A press or a close commits an input method composition first, so its
         // text applies before the event. Native switch clicks and text edits
         // happened before this event, so they apply first too.
@@ -328,7 +318,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         }
     }
 
-    fn wake(&mut self, event_loop: &dyn ActiveEventLoop) {
+    fn wake(&mut self, event_loop: &EventLoop) {
         // Delivers pending native switch clicks first, so neither a
         // preference rebuild nor the accessibility actions below overtake them.
         self.refresh_preferences(false);
@@ -417,12 +407,7 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
         self.sync_control_flow(event_loop, Instant::now());
     }
 
-    fn key_binding(
-        &mut self,
-        _event_loop: &dyn ActiveEventLoop,
-        window_id: WindowId,
-        action: &str,
-    ) {
+    fn key_binding(&mut self, _event_loop: &EventLoop, window_id: WindowId, action: &str) {
         self.record_key_binding(window_id, action);
     }
 }

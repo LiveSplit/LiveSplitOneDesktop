@@ -6,7 +6,6 @@
 //! policy delegate through the lower window facade without changing call order.
 
 use crate::{
-    WakeHandle,
     application::{
         Application, GuiResult, Runner, WindowKey, WindowState,
         accessibility_bridge::{AccessibilityHandler, AccessibilityWindowState},
@@ -17,32 +16,27 @@ use crate::{
     input::ImeHint,
     platform::{
         application::Session as NativeApplication,
-        backend::NativeWindow,
+        backend::{EventLoop, NativeWindow},
         input, text_editor,
         window::{
-            WindowOwner, activates_on_show, apply_platform_window_attributes, center_owned_window,
-            native_owner_window, presenter_uses_transparency, preserve_window_alpha,
-            sync_modal_window_states,
+            activates_on_show, center_owned_window, presenter_uses_transparency,
+            preserve_window_alpha, sync_modal_window_states,
         },
-        windowing::{NativeWindowOps, WindowEvent},
-        winit::definition as winit_definition,
+        windowing::{EventLoopOps, NativeWindowOps, WindowEvent, WindowSpec},
     },
     widgets::Event,
 };
 use accesskit_xplat::Adapter as AccessKitAdapter;
 use dpi::LogicalSize;
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use std::{
     collections::{HashMap, HashSet},
     io,
     sync::Arc,
 };
-use winit::{
-    event_loop::ActiveEventLoop,
-    raw_window_handle::{HasDisplayHandle, HasWindowHandle},
-};
 
 impl<A: Application> Runner<A> {
-    pub(crate) fn sync_windows(&mut self, event_loop: &dyn ActiveEventLoop) -> GuiResult<()> {
+    pub(crate) fn sync_windows(&mut self, event_loop: &EventLoop) -> GuiResult<()> {
         // Lifecycle requests may create confirmations or replace logical
         // content. Drain before taking the desired-window snapshot, not during
         // redraw aggregation after that snapshot has already been reconciled.
@@ -100,36 +94,27 @@ impl<A: Application> Runner<A> {
                 continue;
             }
 
-            let native_owner: Option<WindowOwner> = definition.owner.and_then(|owner| {
-                self.windows
-                    .get(&owner)
-                    .and_then(|window| native_owner_window(window.window.native()))
-            });
             let title = definition.title.clone();
             let theme = definition.theme;
             let window_level = definition.window_level;
             let preserve_alpha = preserve_window_alpha(definition.transparent, || {
                 event_loop.display_handle().map(|handle| handle.as_raw())
             });
-            let attributes = winit_definition::window_attributes(&definition);
-            let native_transparent = attributes.transparent || preserve_alpha;
-            let activate = activates_on_show(attributes.active, definition.modal);
-
-            let window_attributes = apply_platform_window_attributes(
-                attributes
-                    .with_transparent(native_transparent)
-                    .with_theme(theme.map(winit_definition::native_theme))
-                    .with_window_level(winit_definition::window_level(window_level))
-                    .with_visible(false),
-                native_owner,
-                definition.show_in_taskbar,
-            );
-
-            let window = NativeWindow::new(
-                event_loop
-                    .create_window(self.context.window_attributes(window_attributes))?
-                    .into(),
-            );
+            // Application windows always ask to be activated when shown.
+            let activate = activates_on_show(true, definition.modal);
+            let owner = definition
+                .owner
+                .and_then(|owner| self.windows.get(&owner))
+                .map(|owner| owner.window.native().clone());
+            let window = event_loop.create_window(&WindowSpec {
+                definition: &definition,
+                owner: owner.as_ref(),
+                // Only the presenter's alpha preservation asks the native
+                // window for transparency; Windows presentation manages its
+                // own composition styles for transparent content.
+                transparent: preserve_alpha,
+                surface: self.context.surface_requirements(),
+            })?;
 
             let accessibility = AccessibilityWindowState {
                 adapter: AccessKitAdapter::with_combined_handler(
@@ -137,7 +122,7 @@ impl<A: Application> Runner<A> {
                     Arc::new(AccessibilityHandler {
                         key: definition.key,
                         window_id: window.id(),
-                        proxy: event_loop.create_proxy(),
+                        wake: event_loop.waker(),
                         events: self.accessibility_events.clone(),
                     }),
                 ),
@@ -162,7 +147,7 @@ impl<A: Application> Runner<A> {
                 Some(accessibility),
                 &self.preferences,
                 &self.scroll_input,
-                WakeHandle::new(event_loop.create_proxy()),
+                event_loop.waker(),
             )?;
 
             state.observe_editing(&self.native_application)?;
@@ -399,7 +384,7 @@ impl<A: Application> Runner<A> {
 
     pub(crate) fn handle_window_event(
         &mut self,
-        event_loop: &dyn ActiveEventLoop,
+        event_loop: &EventLoop,
         key: WindowKey,
         event: WindowEvent,
     ) -> GuiResult<()> {

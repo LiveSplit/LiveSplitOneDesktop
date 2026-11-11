@@ -12,7 +12,8 @@ use crate::{
     input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     platform::{
         popup::{PopupRole as Role, x11_popup_role},
-        windowing::WindowEvent,
+        windowing::{SurfaceRequirements, WindowEvent},
+        winit::definition::popup_placement_attributes,
     },
     popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
     text_input::EditCommand,
@@ -37,8 +38,8 @@ use winit::{
         XlibWindowHandle,
     },
     window::{
-        WindowAnchor, WindowConstraintAdjustment, WindowGravity, WindowLevel, WindowPositioner,
-        WindowType,
+        WindowAnchor, WindowAttributes, WindowConstraintAdjustment, WindowGravity, WindowLevel,
+        WindowPositioner, WindowType,
     },
 };
 
@@ -84,6 +85,13 @@ const FIXTURES: &[Fixture] = &[
     Fixture::ColorPicker,
     Fixture::Tooltip,
 ];
+
+/// The placement attributes the winit backend builds for `popup`, before
+/// attaching its native parent, so tests can inspect synthetic handle variants
+/// without passing them to native attachment or window creation.
+fn placement(popup: &PopupWindow, parent: Option<RawWindowHandle>) -> WindowAttributes {
+    popup_placement_attributes(&popup.spec(SurfaceRequirements::default()), parent)
+}
 
 #[test]
 fn non_editing_popups_do_not_apply_or_bubble_native_text_commands() {
@@ -344,7 +352,7 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
     assert!(!popup.wants_focus());
     assert!(popup.accepts_owner_input());
     assert!(popup.retains_owner_focus());
-    assert!(!popup.definition_attributes(None).active);
+    assert!(!placement(&popup, None).active);
 
     // No composition has started yet. Empty preedit is also delivered when an
     // input method clears its marked range, so it must not dismiss the list.
@@ -480,7 +488,7 @@ fn retained_or_failed_handle_policy_does_not_rearm_consumed_owner_blur_suppressi
 fn wayland_placement_uses_origin_anchor_and_logical_offset_without_activation() {
     for &fixture in FIXTURES {
         let popup = fixture.make();
-        let attributes = popup.definition_attributes(Some(wayland_handle()));
+        let attributes = placement(&popup, Some(wayland_handle()));
         assert_common_attributes(&attributes);
         assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
         assert!(!attributes.active, "{fixture:?}");
@@ -506,7 +514,7 @@ fn wayland_placement_uses_origin_anchor_and_logical_offset_without_activation() 
 fn win32_placement_uses_logical_anchor_and_flip_slide_adjustments() {
     for &fixture in FIXTURES {
         let popup = fixture.make();
-        let attributes = popup.definition_attributes(Some(win32_handle()));
+        let attributes = placement(&popup, Some(win32_handle()));
         assert_common_attributes(&attributes);
         assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
         assert_eq!(attributes.active, fixture.wants_focus(), "{fixture:?}");
@@ -536,7 +544,7 @@ fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
     for &fixture in FIXTURES {
         for parent in [Some(xlib_handle()), Some(xcb_handle()), None] {
             let popup = fixture.make();
-            let attributes = popup.definition_attributes(parent);
+            let attributes = placement(&popup, parent);
             assert_common_attributes(&attributes);
             assert_eq!(attributes.window_type, WindowType::Window, "{fixture:?}");
             assert_eq!(attributes.active, fixture.wants_focus(), "{fixture:?}");
@@ -558,7 +566,7 @@ fn appkit_popups_use_parent_relative_positions_and_defer_activation_until_show()
         let popup = fixture.make();
         // Attribute construction only classifies this synthetic handle. Native
         // parenting is tested separately with real windows on AppKit.
-        let attributes = popup.definition_attributes(Some(appkit_handle()));
+        let attributes = placement(&popup, Some(appkit_handle()));
         assert_common_attributes(&attributes);
         assert_eq!(attributes.window_type, WindowType::Popup, "{fixture:?}");
         assert!(!attributes.active, "{fixture:?}");

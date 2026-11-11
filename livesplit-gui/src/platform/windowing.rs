@@ -16,16 +16,21 @@
 //! theirs before the runner tears the window down.
 
 use crate::{
-    GuiResult, WindowId, WindowLevel, WindowTheme,
+    GuiResult, WakeHandle, WindowId, WindowLevel, WindowTheme,
+    application::WindowDefinition,
     input::{
-        CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
-        ScrollSource, TouchPhase,
+        CursorIcon, ElementState, Ime, ImeHint, KeyEvent, ModifiersState, MouseButton,
+        MouseScrollDelta, ScrollSource, TouchPhase,
     },
-    platform::backend::EventLoop,
+    platform::{
+        backend::{EventLoop, NativeWindow},
+        popup::{PopupHandle, PopupRole},
+    },
     window::ResizeDirection,
 };
-use dpi::{PhysicalPosition, PhysicalSize, Size};
-use raw_window_handle::HasWindowHandle;
+use dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Size};
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+use std::{fmt, time::Instant};
 
 /// A native window as the runner and platform services use it.
 ///
@@ -108,6 +113,118 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
     /// Let the user resize the window from `direction` with the pointer
     /// button pressed now.
     fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()>;
+
+    /// Start, update or end the window's input-method session. The backend
+    /// reports when the platform's session was already in the other state,
+    /// so the caller can repair its own view of it.
+    fn request_ime_update(&self, request: ImeRequest) -> Result<(), ImeRequestError>;
+}
+
+/// The caret's logical rectangle, where input-method candidate windows open.
+pub(crate) type ImeArea = (LogicalPosition<f64>, LogicalSize<f64>);
+
+/// An input-method session request for one window. The hint tells the input
+/// method how to treat the content. Requests have no way to carry surrounding
+/// text, so none is ever sent, including for secret fields.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum ImeRequest {
+    Enable {
+        hint: ImeHint,
+        area: ImeArea,
+    },
+    /// Update the caret area, and the hint when there is one.
+    Update {
+        hint: Option<ImeHint>,
+        area: ImeArea,
+    },
+    Disable,
+}
+
+/// Why the platform refused an input-method request.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum ImeRequestError {
+    /// The session was not enabled (for an update or disable).
+    NotEnabled,
+    /// The session was already enabled (for an enable).
+    AlreadyEnabled,
+    /// The platform's input method cannot do this, which some window systems
+    /// legitimately report.
+    NotSupported,
+    /// Any other refusal, described for diagnostics.
+    Other(String),
+}
+
+impl fmt::Display for ImeRequestError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotEnabled => f.write_str("the input method is not enabled"),
+            Self::AlreadyEnabled => f.write_str("the input method is already enabled"),
+            Self::NotSupported => f.write_str("the input method does not support this"),
+            Self::Other(error) => f.write_str(error),
+        }
+    }
+}
+
+/// What presentation needs from a window before it is created, because it
+/// cannot be changed afterwards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct SurfaceRequirements {
+    /// Ask Windows not to allocate a redirection bitmap: GPU presentation
+    /// composes through DirectComposition, so the bitmap would go unused. Other
+    /// platforms have no such bitmap.
+    pub(crate) no_redirection_bitmap: bool,
+}
+
+/// Everything a backend needs to create one of the application's windows.
+/// The window is created hidden; the runner shows it after setting it up.
+pub(crate) struct WindowSpec<'a> {
+    pub(crate) definition: &'a WindowDefinition,
+    /// The window owning this one (for dialogs), if it is open.
+    pub(crate) owner: Option<&'a NativeWindow>,
+    /// Whether the native window needs per-pixel alpha, which may be more
+    /// than the definition asked for when the presenter must preserve alpha.
+    pub(crate) transparent: bool,
+    pub(crate) surface: SurfaceRequirements,
+}
+
+/// Everything a backend needs to create a popup window for `parent`. The
+/// popup is created hidden; the popup runtime shows it after setting it up.
+pub(crate) struct PopupSpec {
+    pub(crate) role: PopupRole,
+    /// Whether the popup takes keyboard focus when shown.
+    pub(crate) wants_focus: bool,
+    pub(crate) logical_size: LogicalSize<f64>,
+    /// Position relative to the parent's drawable area, for backends that
+    /// anchor popups to their parent.
+    pub(crate) logical_position: LogicalPosition<f64>,
+    /// Screen position, for backends that place popups in screen space.
+    pub(crate) screen_position: PhysicalPosition<i32>,
+    /// The owner token the popup content captured from its window.
+    pub(crate) native_owner: Option<PopupHandle>,
+    pub(crate) surface: SurfaceRequirements,
+}
+
+/// The event-loop services the runner uses while handling a callback.
+///
+/// A backend lends its event loop only for the duration of a callback. The
+/// display handle lets platform policy tell display protocols apart (X11 or
+/// Wayland) without naming the backend.
+pub(crate) trait EventLoopOps: HasDisplayHandle {
+    fn create_window(&self, spec: &WindowSpec<'_>) -> GuiResult<NativeWindow>;
+
+    fn create_popup(&self, spec: &PopupSpec, parent: &NativeWindow) -> GuiResult<NativeWindow>;
+
+    /// End the event loop after the current callback.
+    fn exit(&self);
+
+    /// Wait for events, but wake no later than `deadline` if there is one.
+    fn wait_until(&self, deadline: Option<Instant>);
+
+    /// The system's light/dark preference for window chrome, if known.
+    fn system_theme(&self) -> Option<WindowTheme>;
+
+    /// A handle any thread can use to wake this event loop.
+    fn waker(&self) -> WakeHandle;
 }
 
 /// A window event as backends deliver it to the runner.

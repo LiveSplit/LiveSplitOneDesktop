@@ -6,7 +6,10 @@
 //! the UI thread and skip drawing minimized surfaces. Field order preserves native
 //! resources before their retained window; this does not resolve parent teardown.
 
-use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
+use crate::platform::{
+    backend::NativeWindow,
+    windowing::{NativeWindowOps, SurfaceRequirements},
+};
 use crate::{
     GuiResult, diagnostics,
     graphics::Canvas,
@@ -21,7 +24,7 @@ use std::{
     cell::{OnceCell, RefCell},
     rc::Rc,
 };
-use winit::{event_loop::OwnedDisplayHandle, window::WindowAttributes};
+use winit::event_loop::OwnedDisplayHandle;
 
 #[cfg(test)]
 mod tests;
@@ -69,21 +72,14 @@ impl ContextBackend for RenderContext {
         }
     }
 
-    fn window_attributes(&self, attributes: WindowAttributes) -> WindowAttributes {
-        use winit::platform::windows::WindowAttributesWindows;
-        // Set this before HWND creation so DWM does not allocate an unused
-        // redirection bitmap. Recovery uses a layered bitmap because this
-        // creation-time style cannot subsequently be removed from the HWND.
-        // Winit stores platform options separately now. Preserve the owner,
-        // taskbar and decoration options already supplied by the caller.
-        let platform = attributes
-            .platform
-            .as_deref()
-            .and_then(|platform| platform.cast_ref::<WindowAttributesWindows>())
-            .cloned()
-            .unwrap_or_default()
-            .with_no_redirection_bitmap(self.gpu.is_some());
-        attributes.with_platform_attributes(Box::new(platform))
+    fn surface_requirements(&self) -> SurfaceRequirements {
+        // GPU presentation composes through DirectComposition, so DWM must not
+        // allocate an unused redirection bitmap. The style must be set before
+        // the HWND exists; recovery uses a layered bitmap because it cannot be
+        // removed later.
+        SurfaceRequirements {
+            no_redirection_bitmap: self.gpu.is_some(),
+        }
     }
 
     fn create_presenter(

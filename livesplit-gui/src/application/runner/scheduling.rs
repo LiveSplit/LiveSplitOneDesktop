@@ -9,10 +9,10 @@ use crate::{
     application::{
         Application, GuiResult, Runner, WindowKey, content_dispatch, frame_clock::FrameClock,
     },
+    platform::{backend::EventLoop, windowing::EventLoopOps},
     widgets::Event,
 };
 use std::time::Instant;
-use winit::event_loop::ActiveEventLoop;
 
 impl<A: Application> Runner<A> {
     fn next_window_deadline(&self, key: WindowKey, now: Instant) -> Option<Instant> {
@@ -56,7 +56,7 @@ impl<A: Application> Runner<A> {
             .min()
     }
 
-    pub(crate) fn sync_control_flow(&self, event_loop: &dyn ActiveEventLoop, now: Instant) {
+    pub(crate) fn sync_control_flow(&self, event_loop: &EventLoop, now: Instant) {
         let deadlines = self
             .windows
             .keys()
@@ -64,13 +64,10 @@ impl<A: Application> Runner<A> {
             .filter_map(|key| self.next_window_deadline(key, now))
             .chain(self.next_popup_deadline(now));
 
-        event_loop.set_control_flow(self.frame_clock.control_flow(deadlines));
+        event_loop.wait_until(self.frame_clock.wait_deadline(deadlines));
     }
 
-    pub(crate) fn process_due_updates(
-        &mut self,
-        event_loop: &dyn ActiveEventLoop,
-    ) -> GuiResult<()> {
+    pub(crate) fn process_due_updates(&mut self, event_loop: &EventLoop) -> GuiResult<()> {
         self.process_pending_popup_focus_updates();
 
         let now = Instant::now();

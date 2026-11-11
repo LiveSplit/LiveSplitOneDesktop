@@ -11,7 +11,6 @@ use std::{
     thread::{self, JoinHandle},
     time::Instant,
 };
-use winit::event_loop::ControlFlow;
 
 #[cfg(test)]
 mod tests;
@@ -35,11 +34,11 @@ pub(crate) fn start_frame_wake_scheduler(
 }
 
 /// Select event-loop waiting after the caller has scheduled its deadline worker.
-pub(crate) fn frame_control_flow(_next_deadline: Option<Instant>) -> ControlFlow {
+pub(crate) fn frame_wait_deadline(_next_deadline: Option<Instant>) -> Option<Instant> {
     // Windows uses a worker to wake its nested move/resize loop as well as
-    // the main event loop. Do not arm a duplicate winit timer there; native
-    // frame notifications are separate waits, never timer deadlines.
-    ControlFlow::Wait
+    // the main event loop. Do not arm a duplicate event-loop timer there;
+    // native frame notifications are separate waits, never timer deadlines.
+    None
 }
 
 // FrameClock selects deadlines above this backend; the worker remains only a

@@ -14,12 +14,13 @@ use crate::{
     input::{CursorIcon, ElementState, MouseButton},
     platform::{
         application::Session as NativeApplication,
+        backend::EventLoop as RunnerEventLoop,
         preferences::Monitor as PreferencesMonitor,
         scroll,
         window::{apply_platform_window_attributes, center_owned_window, native_owner_window},
         windowing::{EventHandler, NativeWindowOps, WindowEvent as GuiWindowEvent},
         windows::present::window_hwnd,
-        winit::handler as winit_handler,
+        winit::{definition::with_surface_requirements, handler as winit_handler},
     },
     text_input,
     theme::{Appearance, LiveAppearance},
@@ -57,13 +58,12 @@ pub(crate) fn assert_frame_pacing(
 ) {
     let window = NativeWindow::new(
         event_loop
-            .create_window(
-                context.window_attributes(
-                    WindowAttributes::default()
-                        .with_visible(false)
-                        .with_surface_size(PhysicalSize::new(64, 48)),
-                ),
-            )
+            .create_window(with_surface_requirements(
+                WindowAttributes::default()
+                    .with_visible(false)
+                    .with_surface_size(PhysicalSize::new(64, 48)),
+                context.surface_requirements(),
+            ))
             .unwrap()
             .into(),
     );
@@ -173,11 +173,12 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     }
     impl ApplicationHandler for Harness {
         fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner.resumed(event_loop);
+            self.runner.resumed(RunnerEventLoop::from_winit(event_loop));
         }
 
         fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner.surfaces_ready(event_loop);
+            self.runner
+                .surfaces_ready(RunnerEventLoop::from_winit(event_loop));
             let owner = &self
                 .runner
                 .windows
@@ -287,7 +288,9 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 ));
             }
 
-            self.runner.sync_popup(event_loop).unwrap();
+            self.runner
+                .sync_popup(RunnerEventLoop::from_winit(event_loop))
+                .unwrap();
             let popup = &self.runner.popups.entries()[0];
             let actual_position = popup.window_state.window.surface_screen_position();
 
@@ -324,11 +327,12 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         }
 
         fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner.wake(event_loop);
+            self.runner.wake(RunnerEventLoop::from_winit(event_loop));
         }
 
         fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner.about_to_wait(event_loop);
+            self.runner
+                .about_to_wait(RunnerEventLoop::from_winit(event_loop));
 
             if self.rendered.get() {
                 if self.runner.app.dropdown.is_none() {
@@ -809,11 +813,11 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
     }
     impl ApplicationHandler for Harness {
         fn resumed(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.resumed(el);
+            self.runner.resumed(RunnerEventLoop::from_winit(el));
         }
 
         fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.surfaces_ready(el);
+            self.runner.surfaces_ready(RunnerEventLoop::from_winit(el));
 
             if self.submenu {
                 let owner = &self
@@ -839,7 +843,9 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     180.0,
                     &self.runner.popup_commands.producer(),
                 ));
-                self.runner.sync_popup(el).unwrap();
+                self.runner
+                    .sync_popup(RunnerEventLoop::from_winit(el))
+                    .unwrap();
             }
         }
 
@@ -853,7 +859,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         }
 
         fn proxy_wake_up(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.wake(el);
+            self.runner.wake(RunnerEventLoop::from_winit(el));
 
             if self.finished.load(Ordering::Acquire) {
                 el.exit();
@@ -894,7 +900,11 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     // must then be able to open a fresh child again.
                     let child = self.runner.popups.entries()[1].id();
                     self.runner
-                        .handle_popup_event(el, child, GuiWindowEvent::CloseRequested)
+                        .handle_popup_event(
+                            RunnerEventLoop::from_winit(el),
+                            child,
+                            GuiWindowEvent::CloseRequested,
+                        )
                         .unwrap();
                     self.child.set(None);
                 }
@@ -906,7 +916,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         }
 
         fn about_to_wait(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.about_to_wait(el);
+            self.runner.about_to_wait(RunnerEventLoop::from_winit(el));
         }
     }
 

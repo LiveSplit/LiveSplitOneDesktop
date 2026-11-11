@@ -88,11 +88,11 @@ fn deadline_publication_selects_earliest_work_and_disarms_when_idle() {
     );
 
     assert_eq!(selected.get(), Some(now));
-    assert_eq!(flow, frame_control_flow(Some(now)));
+    assert_eq!(flow, frame_wait_deadline(Some(now)));
 
     assert_eq!(
         publish_deadline(iter::empty(), |deadline| selected.set(deadline)),
-        ControlFlow::Wait
+        None
     );
 
     assert_eq!(
@@ -212,7 +212,7 @@ fn frame_clock_drop_retains_the_backends_original_wake_owner() {
         let (scheduler, _retained_wake) = start_frame_wake_scheduler(wake);
         {
             let clock = FrameClock::new(scheduler);
-            assert_eq!(clock.control_flow(iter::empty()), ControlFlow::Wait);
+            assert_eq!(clock.wait_deadline(iter::empty()), None);
             assert_eq!(drops.load(Ordering::SeqCst), 0);
         }
 

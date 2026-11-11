@@ -10,6 +10,8 @@ use crate::input::{
     ElementState, Ime, ImeHint, Key, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
     PhysicalKey, ScrollSource, TouchPhase,
 };
+use crate::platform::windowing::{ImeArea, ImeRequest, ImeRequestError};
+use dpi::{Position, Size};
 use winit::{event, keyboard, window};
 
 /// The source winit's scroll events are reported with; see the module docs.
@@ -119,6 +121,45 @@ pub(crate) fn ime(event: event::Ime) -> Ime {
     }
 }
 
+/// winit's form of an input-method request. Sessions advertise only the hint
+/// and the caret area, never surrounding text, so an input method cannot read
+/// field contents, including secrets, through this protocol.
+pub(crate) fn ime_request(request: ImeRequest) -> window::ImeRequest {
+    let data = |hint: Option<ImeHint>, (position, size): ImeArea| {
+        let data = window::ImeRequestData::default()
+            .with_cursor_area(Position::Logical(position), Size::Logical(size));
+
+        match hint {
+            Some(hint) => data.with_hint_and_purpose(ime_hint(hint), window::ImePurpose::Normal),
+            None => data,
+        }
+    };
+
+    match request {
+        ImeRequest::Enable { hint, area } => {
+            let capabilities = window::ImeCapabilities::new()
+                .with_hint_and_purpose()
+                .with_cursor_area();
+
+            window::ImeRequest::Enable(
+                window::ImeEnableRequest::new(capabilities, data(Some(hint), area))
+                    .expect("cursor area and hint/purpose satisfy the advertised IME capabilities"),
+            )
+        }
+        ImeRequest::Update { hint, area } => window::ImeRequest::Update(data(hint, area)),
+        ImeRequest::Disable => window::ImeRequest::Disable,
+    }
+}
+
+pub(crate) fn ime_request_error(error: window::ImeRequestError) -> ImeRequestError {
+    match error {
+        window::ImeRequestError::NotEnabled => ImeRequestError::NotEnabled,
+        window::ImeRequestError::AlreadyEnabled => ImeRequestError::AlreadyEnabled,
+        window::ImeRequestError::NotSupported => ImeRequestError::NotSupported,
+        other => ImeRequestError::Other(other.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,5 +223,36 @@ mod tests {
             mouse_button(event::MouseButton::Button6),
             mouse_button(event::MouseButton::Button7),
         );
+    }
+
+    #[test]
+    fn ime_requests_never_advertise_surrounding_text() {
+        let area = (
+            dpi::LogicalPosition::new(10.0, 20.0),
+            dpi::LogicalSize::new(2.0, 18.0),
+        );
+
+        let window::ImeRequest::Enable(enable) = ime_request(ImeRequest::Enable {
+            hint: ImeHint::SENSITIVE_DATA,
+            area,
+        }) else {
+            panic!("an enable request stays an enable request");
+        };
+        assert!(!enable.capabilities().surrounding_text());
+        assert!(enable.request_data().surrounding_text.is_none());
+        assert_eq!(
+            enable.request_data().hint_and_purpose,
+            Some((window::ImeHint::SENSITIVE_DATA, window::ImePurpose::Normal))
+        );
+
+        for hint in [Some(ImeHint::NONE), None] {
+            let window::ImeRequest::Update(data) = ime_request(ImeRequest::Update { hint, area })
+            else {
+                panic!("an update request stays an update request");
+            };
+            assert!(data.surrounding_text.is_none());
+            assert!(data.cursor_area.is_some());
+            assert_eq!(data.hint_and_purpose.is_some(), hint.is_some());
+        }
     }
 }

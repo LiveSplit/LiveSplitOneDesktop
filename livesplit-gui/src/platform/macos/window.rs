@@ -11,8 +11,8 @@ use objc2_app_kit::{NSView, NSWindowTabbingMode};
 use std::io;
 
 pub(crate) use crate::platform::portable::window::{
-    WindowOwner, apply_platform_window_attributes, native_owner_window,
-    presenter_uses_transparency, sync_modal_window_states, window_surface_screen_position,
+    apply_platform_window_attributes, native_owner_window, presenter_uses_transparency,
+    sync_modal_window_states, window_surface_screen_position,
 };
 
 /// Creation is hidden until presentation resources are ready. AppKit visibility

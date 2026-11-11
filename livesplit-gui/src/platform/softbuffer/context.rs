@@ -9,14 +9,14 @@ use super as software;
 use crate::{
     GuiResult,
     graphics::Canvas,
-    platform::backend::NativeWindow,
+    platform::{backend::NativeWindow, windowing::SurfaceRequirements},
     presentation::{ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement},
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
 use softbuffer::Context;
 use std::{cell::RefCell, rc::Rc};
-use winit::{event_loop::OwnedDisplayHandle, window::WindowAttributes};
+use winit::event_loop::OwnedDisplayHandle;
 
 pub(crate) struct RenderContext {
     display: OwnedDisplayHandle,
@@ -37,8 +37,9 @@ impl ContextBackend for RenderContext {
         }
     }
 
-    fn window_attributes(&self, attributes: WindowAttributes) -> WindowAttributes {
-        attributes
+    fn surface_requirements(&self) -> SurfaceRequirements {
+        // Software presentation has no creation-time requirements.
+        SurfaceRequirements::default()
     }
 
     fn create_presenter(

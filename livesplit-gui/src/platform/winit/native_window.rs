@@ -6,15 +6,15 @@
 //! platform services hold clones only while they serve that window. Code that
 //! must stay backend-neutral (the runner, Windows platform services) uses the
 //! [`NativeWindowOps`] contract and the raw handle. Only the winit backend
-//! itself and the macOS and Linux platform services, whose backend is always
-//! winit, may reach winit's window through [`NativeWindow::winit`].
+//! itself and the macOS platform services, whose backend is always winit, may
+//! reach winit's window through `NativeWindow::winit`.
 
 use crate::{
     GuiResult, WindowId, WindowLevel, WindowTheme,
     input::CursorIcon,
     platform::{
-        windowing::NativeWindowOps,
-        winit::{definition, window::window_id},
+        windowing::{ImeRequest, ImeRequestError, NativeWindowOps},
+        winit::{definition, input, window::window_id},
     },
     window::ResizeDirection,
 };
@@ -40,8 +40,11 @@ impl NativeWindow {
         Self(window)
     }
 
-    /// winit's window, for the winit backend and the macOS and Linux platform
-    /// services only (see the module docs).
+    /// winit's window, for the macOS platform services (AppKit extras such as
+    /// non-activating panels) and desktop tests only (see the module docs).
+    /// Other builds leave it out, so their services cannot come to depend on
+    /// winit.
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn winit(&self) -> &Rc<dyn native::Window> {
         &self.0
     }
@@ -161,6 +164,12 @@ impl NativeWindowOps for NativeWindow {
 
     fn drag_window(&self) -> GuiResult<()> {
         Ok(self.0.drag_window()?)
+    }
+
+    fn request_ime_update(&self, request: ImeRequest) -> Result<(), ImeRequestError> {
+        self.0
+            .request_ime_update(input::ime_request(request))
+            .map_err(input::ime_request_error)
     }
 
     fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()> {

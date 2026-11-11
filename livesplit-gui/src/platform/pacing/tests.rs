@@ -5,7 +5,7 @@
 //! state. Callback destruction observes ownership; native pacing remains separate.
 
 use crate::{
-    platform::pacing::{frame_control_flow, start_frame_wake_scheduler},
+    platform::pacing::{frame_wait_deadline, start_frame_wake_scheduler},
     wake::WakeHandle,
 };
 use std::{
@@ -15,7 +15,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use winit::event_loop::ControlFlow;
 
 // A distinct future fixture only; no test waits for this duration or schedules it.
 const DEADLINE_OFFSET: Duration = Duration::from_secs(1);
@@ -23,16 +22,16 @@ const DEADLINE_OFFSET: Duration = Duration::from_secs(1);
 #[test]
 fn control_flow_preserves_selected_deadline_policy() {
     let now = Instant::now();
-    assert_eq!(frame_control_flow(None), ControlFlow::Wait);
+    assert_eq!(frame_wait_deadline(None), None);
 
     for deadline in [now, now + DEADLINE_OFFSET] {
         let expected = if cfg!(target_os = "windows") {
-            ControlFlow::Wait
+            None
         } else {
-            ControlFlow::WaitUntil(deadline)
+            Some(deadline)
         };
 
-        assert_eq!(frame_control_flow(Some(deadline)), expected);
+        assert_eq!(frame_wait_deadline(Some(deadline)), expected);
     }
 }
 

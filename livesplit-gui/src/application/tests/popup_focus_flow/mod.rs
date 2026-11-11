@@ -15,8 +15,9 @@ use crate::{
     PopupCommandQueue, WindowId,
     application::{FrameWakeScheduler, GuiResult, Runner},
     platform::{
-        application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
-        windowing::EventHandler, winit::handler as winit_handler,
+        application::Session as NativeApplication, backend::EventLoop as RunnerEventLoop,
+        preferences::Monitor as PreferencesMonitor, windowing::EventHandler,
+        winit::handler as winit_handler,
     },
     rendering::RenderContext,
     text_input,
@@ -90,9 +91,14 @@ impl Harness {
     fn finish(&mut self, event_loop: &dyn ActiveEventLoop, outcome: GuiResult<()>) {
         // Drain while the owner is alive even after a failed scenario. A drain
         // failure must not bypass the normal child-before-owner removal attempt.
-        let outcome = include_cleanup(outcome, self.runner.sync_popup(event_loop));
+        let outcome = include_cleanup(
+            outcome,
+            self.runner
+                .sync_popup(RunnerEventLoop::from_winit(event_loop)),
+        );
         self.runner.app.close_owner();
-        self.runner.about_to_wait(event_loop);
+        self.runner
+            .about_to_wait(RunnerEventLoop::from_winit(event_loop));
 
         let outcome = include_cleanup(
             outcome,
@@ -276,7 +282,7 @@ impl ApplicationHandler for Harness {
             return;
         }
 
-        self.runner.resumed(event_loop);
+        self.runner.resumed(RunnerEventLoop::from_winit(event_loop));
         self.check_exit(event_loop);
     }
 
@@ -285,7 +291,8 @@ impl ApplicationHandler for Harness {
             return;
         }
 
-        self.runner.surfaces_ready(event_loop);
+        self.runner
+            .surfaces_ready(RunnerEventLoop::from_winit(event_loop));
 
         if self.check_exit(event_loop) {
             return;
@@ -332,7 +339,7 @@ impl ApplicationHandler for Harness {
             return;
         }
 
-        self.runner.wake(event_loop);
+        self.runner.wake(RunnerEventLoop::from_winit(event_loop));
         self.check_exit(event_loop);
     }
 
@@ -341,7 +348,8 @@ impl ApplicationHandler for Harness {
             return;
         }
 
-        self.runner.about_to_wait(event_loop);
+        self.runner
+            .about_to_wait(RunnerEventLoop::from_winit(event_loop));
 
         if self.check_exit(event_loop) {
             return;

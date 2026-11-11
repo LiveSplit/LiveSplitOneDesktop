@@ -20,11 +20,10 @@ use crate::{
     },
     platform::{
         popup::{
-            PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
-            apply_popup_window_theme, clears_owner_blur_suppression, hide_popup_window,
-            popup_definition_attributes, show_popup_window,
+            PopupHandle, PopupRole, apply_popup_window_appearance, apply_popup_window_theme,
+            clears_owner_blur_suppression, hide_popup_window, show_popup_window,
         },
-        windowing::WindowEvent,
+        windowing::{PopupSpec, SurfaceRequirements, WindowEvent},
     },
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
@@ -47,11 +46,8 @@ use crate::{
     },
 };
 use dpi::{LogicalPosition, PhysicalPosition};
+use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 use std::time::Instant;
-use winit::{
-    raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
-    window::WindowAttributes,
-};
 
 #[cfg(test)]
 mod tests;
@@ -213,29 +209,18 @@ impl PopupWindow {
         self.source_id.matches(source_id)
     }
 
-    pub(crate) fn definition(
-        &self,
-        parent_window_handle: Option<RawWindowHandle>,
-    ) -> WindowAttributes {
-        let attributes = self.definition_attributes(parent_window_handle);
-        apply_platform_popup_attributes(attributes, self.kind.native_owner(), parent_window_handle)
-    }
-
-    /// Calculate placement before attaching a native parent. Keeping that boundary
-    /// explicit lets tests inspect handle variants without ever
-    /// passing their synthetic tokens to native attachment or window creation.
-    fn definition_attributes(
-        &self,
-        parent_window_handle: Option<RawWindowHandle>,
-    ) -> WindowAttributes {
-        popup_definition_attributes(
-            parent_window_handle,
-            || self.focus.wants_focus(),
-            || self.kind.content().logical_size(),
-            || point_to_logical_position(self.kind.logical_position()),
-            || self.kind.screen_position(),
-            || self.kind.native_role(),
-        )
+    /// What the windowing backend needs to create this popup's window, with
+    /// presentation's creation-time `surface` requirements.
+    pub(crate) fn spec(&self, surface: SurfaceRequirements) -> PopupSpec {
+        PopupSpec {
+            role: self.kind.native_role(),
+            wants_focus: self.focus.wants_focus(),
+            logical_size: self.kind.content().logical_size(),
+            logical_position: point_to_logical_position(self.kind.logical_position()),
+            screen_position: self.kind.screen_position(),
+            native_owner: self.kind.native_owner(),
+            surface,
+        }
     }
 
     /// Apply only the initial-focus decision from the already-observed native

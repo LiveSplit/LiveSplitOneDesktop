@@ -19,6 +19,7 @@ use crate::{
     icons::PLUS_ICON,
     input::{Ime, Key, KeyLocation, ModifiersState, NamedKey},
     platform::{
+        backend::EventLoop,
         windowing::{EventHandler, NativeWindowOps},
         winit::{handler as winit_handler, window as winit_window},
     },
@@ -284,7 +285,7 @@ pub(crate) fn open_menu(
             initial_selection: PopupMenuInitialSelection::None,
         },
     )?;
-    runner.sync_popup(event_loop)?;
+    runner.sync_popup(EventLoop::from_winit(event_loop))?;
     let root = source_popup(runner, &source)?;
     require(
         root.window_state.window.native().winit().is_visible() == Some(true),
@@ -368,7 +369,7 @@ fn deferred_transfer(
     callbacks(runner, &[])?;
     pending(runner, &[(session.root, (false, false, true, true))])?;
     // Real current child focus keeps the hierarchy alive at the normal drain.
-    runner.about_to_wait(event_loop);
+    runner.about_to_wait(EventLoop::from_winit(event_loop));
     require(
         !event_loop.exiting(),
         "Runner exited resolving internal focus transfer",
@@ -524,7 +525,7 @@ fn grid_commit_with_tooltip(
             initial_selection: PopupMenuInitialSelection::None,
         },
     )?;
-    runner.sync_popup(event_loop)?;
+    runner.sync_popup(EventLoop::from_winit(event_loop))?;
     let root = source_popup(runner, &source)?;
     let root_window = Rc::downgrade(root.window_state.window.native().winit());
     let root_id = root.id();
@@ -604,7 +605,7 @@ pub(crate) fn complete_menu_and_open_color(
             native_owner: None,
         },
     )?;
-    runner.sync_popup(event_loop)?;
+    runner.sync_popup(EventLoop::from_winit(event_loop))?;
     let color = source_popup(runner, &source)?;
     require(
         !color.popup.ime_allowed(),
@@ -700,7 +701,7 @@ pub(crate) fn focus_external(
         effects == [Effect::Focus(false)],
         "unexpected owner-blur callback sequence before external focus",
     )?;
-    runner.about_to_wait(event_loop);
+    runner.about_to_wait(EventLoop::from_winit(event_loop));
     require(
         !event_loop.exiting(),
         "Runner exited settling color popup focus",

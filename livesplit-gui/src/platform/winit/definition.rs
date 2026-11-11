@@ -1,23 +1,113 @@
 //! Translation of the GUI's window descriptions into winit's attributes.
 //!
-//! This module owns how a [`WindowDefinition`] and the descriptive window
-//! types become winit's `WindowAttributes`, levels, themes and icons, and how
-//! winit reports a theme back. It deliberately does not own window creation or
-//! the platform-specific attributes applied afterwards (`platform::window`),
-//! nor popup attributes, which the popup runtime still builds itself.
+//! This module owns how window and popup specs, and the descriptive window
+//! types, become winit's `WindowAttributes`, levels, themes and icons, and how
+//! winit reports a theme back. It applies each OS's attribute policy
+//! (`platform::window` and `platform::popup`) and presentation's creation-time
+//! requirements. It deliberately does not own window creation, which belongs
+//! to the event loop.
 
 use crate::{
     ResizeDirection, WindowButtons, WindowIcon, WindowLevel, WindowTheme,
-    application::WindowDefinition, diagnostics, window::IconSource,
+    application::WindowDefinition,
+    diagnostics,
+    platform::{
+        popup::{apply_platform_popup_attributes, popup_definition_attributes},
+        window::{apply_platform_window_attributes, native_owner_window},
+        windowing::{PopupSpec, SurfaceRequirements, WindowSpec},
+    },
+    window::IconSource,
 };
+use raw_window_handle::RawWindowHandle;
 use winit::{
     icon::{Icon, RgbaIcon},
     window::{self as native, WindowAttributes},
 };
 
-/// The attributes for creating `definition`'s window. The runner adds the
-/// presentation-dependent ones (transparency, theme, level, visibility).
-pub(crate) fn window_attributes(definition: &WindowDefinition) -> WindowAttributes {
+/// The attributes for creating an application window from `spec`, hidden
+/// until the runner has set it up.
+pub(crate) fn window_attributes(spec: &WindowSpec<'_>) -> WindowAttributes {
+    let definition = spec.definition;
+    let attributes = definition_attributes(definition)
+        .with_transparent(spec.transparent)
+        .with_theme(definition.theme.map(native_theme))
+        .with_window_level(window_level(definition.window_level))
+        .with_visible(false);
+    let attributes = apply_platform_window_attributes(
+        attributes,
+        spec.owner.and_then(native_owner_window),
+        definition.show_in_taskbar,
+    );
+
+    // Presentation's requirements come last so they keep the owner, taskbar
+    // and decoration options the platform policy set.
+    with_surface_requirements(attributes, spec.surface)
+}
+
+/// The attributes for creating a popup from `spec` as a child of the window
+/// with the `parent` handle.
+pub(crate) fn popup_attributes(
+    spec: &PopupSpec,
+    parent: Option<RawWindowHandle>,
+) -> WindowAttributes {
+    let attributes = apply_platform_popup_attributes(
+        popup_placement_attributes(spec, parent),
+        spec.native_owner,
+        parent,
+    );
+
+    with_surface_requirements(attributes, spec.surface)
+}
+
+/// A popup's placement, before attaching its native parent. Keeping that
+/// boundary explicit lets tests inspect handle variants without ever passing
+/// their synthetic tokens to native attachment or window creation.
+pub(crate) fn popup_placement_attributes(
+    spec: &PopupSpec,
+    parent: Option<RawWindowHandle>,
+) -> WindowAttributes {
+    popup_definition_attributes(
+        parent,
+        || spec.wants_focus,
+        || spec.logical_size,
+        || spec.logical_position,
+        || spec.screen_position,
+        || spec.role,
+    )
+}
+
+/// Windows only: GPU windows are created without a redirection bitmap, so DWM
+/// does not allocate one that would go unused. This creation-time style
+/// cannot be removed later; recovery uses a layered bitmap instead. winit
+/// stores platform options separately, so the ones already set are kept.
+#[cfg(target_os = "windows")]
+pub(crate) fn with_surface_requirements(
+    attributes: WindowAttributes,
+    surface: SurfaceRequirements,
+) -> WindowAttributes {
+    use winit::platform::windows::WindowAttributesWindows;
+
+    let platform = attributes
+        .platform
+        .as_deref()
+        .and_then(|platform| platform.cast_ref::<WindowAttributesWindows>())
+        .cloned()
+        .unwrap_or_default()
+        .with_no_redirection_bitmap(surface.no_redirection_bitmap);
+    attributes.with_platform_attributes(Box::new(platform))
+}
+
+/// Other platforms have no creation-time presentation requirements.
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn with_surface_requirements(
+    attributes: WindowAttributes,
+    _surface: SurfaceRequirements,
+) -> WindowAttributes {
+    attributes
+}
+
+/// The attributes `definition` itself describes.
+fn definition_attributes(definition: &WindowDefinition) -> WindowAttributes {
     let mut attributes = WindowAttributes::default()
         .with_title(definition.title.clone())
         .with_resizable(definition.resizable)
@@ -139,7 +229,7 @@ mod tests {
             .resizable(false)
             .decorations(false)
             .dialog(WindowKey::new(2));
-        let attributes = window_attributes(&definition);
+        let attributes = definition_attributes(&definition);
 
         assert_eq!(attributes.title, "Title");
         assert_eq!(
@@ -161,7 +251,7 @@ mod tests {
         let icon = WindowIcon::from_rgba(vec![255; 2 * 2 * 4], 2, 2).unwrap();
         let definition = WindowDefinition::new(WindowKey::new(1), "Icon").icon(Some(icon));
 
-        assert!(window_attributes(&definition).window_icon.is_some());
+        assert!(definition_attributes(&definition).window_icon.is_some());
     }
 
     #[test]
