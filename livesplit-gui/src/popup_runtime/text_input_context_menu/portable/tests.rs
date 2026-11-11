@@ -13,17 +13,18 @@ use crate::{
     },
     widgets::PopupMenuInitialSelection,
 };
+use dpi::PhysicalPosition;
 use std::io;
-use winit::dpi::PhysicalPosition;
 
 // Match the request's standard logical width; height comes from production rows.
 const MENU_WIDTH: i32 = 188;
 
 #[test]
 fn keyboard_menu_navigation_skips_disabled_actions_and_commits_only_with_enter() {
+    use crate::input::{KeyLocation, NamedKey};
     use winit::{
         event::KeyEvent,
-        keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+        keyboard::{Key, NativeKeyCode, PhysicalKey},
     };
 
     let key = |named| KeyEvent {

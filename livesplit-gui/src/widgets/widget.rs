@@ -8,13 +8,13 @@ use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
     ImeCursorArea,
     graphics::{Canvas, Point, Rect},
+    input::CursorIcon,
     text_input::{EditCommand, KillBuffer, ScrollTarget},
     widgets::Measure,
 };
 use accesskit::{ActionRequest, NodeId};
 use std::time::Instant;
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
     keyboard::ModifiersState,
     window::Window,

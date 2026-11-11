@@ -9,6 +9,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
     graphics::{Canvas, Paint, Point, Rect, paint},
+    input::{CursorIcon, NamedKey},
     widgets::{
         ButtonData, Event, Icon, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
@@ -16,9 +17,8 @@ use crate::{
 };
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, MouseButton},
-    keyboard::{Key, NamedKey},
+    keyboard::Key,
 };
 
 #[derive(Clone, Copy)]

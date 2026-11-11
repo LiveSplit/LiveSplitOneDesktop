@@ -19,6 +19,7 @@ use crate::{
 };
 use livesplit_gui::{
     WindowKey,
+    dpi::LogicalSize,
     graphics::Color,
     icons::{CIRCLE_QUESTION_MARK_ICON, CIRCLE_X_ICON},
     theme::Appearance,
@@ -26,7 +27,6 @@ use livesplit_gui::{
         Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Icon,
         IconStyle, Row, Spacer, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
     },
-    winit::dpi::LogicalSize,
 };
 use std::borrow::Cow;
 

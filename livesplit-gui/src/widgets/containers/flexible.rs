@@ -7,10 +7,10 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     widgets::{Event, FlexProperties, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
-use winit::cursor::CursorIcon;
 
 pub struct Flexible<Message> {
     child: Box<dyn Widget<Message>>,

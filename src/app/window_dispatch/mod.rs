@@ -16,9 +16,10 @@ use crate::{
 use livesplit_gui::{
     accesskit::ActionRequest,
     diagnostics,
+    dpi::LogicalSize,
     graphics::Canvas,
+    input::CursorIcon,
     widgets::{Event, RenderState, Update},
-    winit::{cursor::CursorIcon, dpi::LogicalSize},
 };
 
 #[cfg(test)]

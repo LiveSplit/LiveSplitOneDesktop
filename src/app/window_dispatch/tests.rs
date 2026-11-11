@@ -7,12 +7,10 @@ use crate::app::window_dispatch::*;
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, ImeCursorArea,
     WindowDefinition, WindowKey, WindowPresentation,
+    dpi::LogicalSize,
     graphics::{Canvas, Rect},
     widgets::RenderState,
-    winit::{
-        dpi::LogicalSize,
-        window::{Theme, WindowAttributes},
-    },
+    winit::window::{Theme, WindowAttributes},
 };
 
 struct View {

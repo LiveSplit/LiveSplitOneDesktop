@@ -12,6 +12,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Paint, Point, Rect},
+    input::{CursorIcon, NamedKey},
     text_input::EditCommand,
     widgets::{
         Event, FlexProperties, Measure, PanelStyle, ScrollState, Update, Widget,
@@ -25,9 +26,8 @@ use crate::{
 };
 use accesskit::{Action, ActionRequest, NodeId};
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, MouseButton},
-    keyboard::{Key, NamedKey},
+    keyboard::Key,
 };
 
 const SCROLL_VIEWPORT_CLIP_BLEED: f32 = 0.0;

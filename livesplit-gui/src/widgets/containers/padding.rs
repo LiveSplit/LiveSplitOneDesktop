@@ -6,10 +6,10 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     widgets::{Event, Insets, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
-use winit::cursor::CursorIcon;
 
 pub struct Padding<Message> {
     insets: Insets,

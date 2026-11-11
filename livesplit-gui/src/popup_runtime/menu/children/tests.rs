@@ -7,6 +7,7 @@
 use crate::{
     FontContext,
     graphics::text::FontMgr,
+    input::NamedKey,
     popup_runtime::{
         PopupCommandProducer,
         commands::{PopupCommand, PopupCommandQueue, PopupOpen},
@@ -20,7 +21,7 @@ use crate::{
     widgets,
 };
 use std::time::Duration;
-use winit::{keyboard::NamedKey, window::WindowId};
+use winit::window::WindowId;
 
 #[test]
 fn menu_help_uses_centered_shared_geometry_and_scales_its_screen_offset() {

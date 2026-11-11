@@ -11,8 +11,8 @@ use crate::{
     text_input::{TextInputContextMenuAction, TextInputContextMenuState},
     widgets::PopupMenuInitialSelection,
 };
+use dpi::PhysicalPosition;
 use winit::{
-    dpi::PhysicalPosition,
     event::{ElementState, KeyEvent, MouseButton},
     window::WindowId,
 };

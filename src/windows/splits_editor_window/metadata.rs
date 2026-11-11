@@ -27,6 +27,7 @@ use livesplit_gui::{
     PopupValue,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Image as RasterImage, Point, Rect},
+    input::CursorIcon,
     text_input::{
         TextInput as TextInputModel, TextInputStatus, TextInputStyle, TextInputSuggestion,
     },
@@ -36,7 +37,6 @@ use livesplit_gui::{
         Measure, MenuTarget, PopupMenuEntry, PopupMenuHandle, Row, Spacer, SuggestionOrder, Table,
         TextBlock, TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign, Widget,
     },
-    winit::cursor::CursorIcon,
 };
 use std::{cell::RefCell, rc::Rc};
 

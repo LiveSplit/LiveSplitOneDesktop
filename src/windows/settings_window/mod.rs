@@ -28,15 +28,15 @@ use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
     GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
     accesskit::ActionRequest,
+    dpi::LogicalSize,
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     theme::AppearanceHandle,
     widgets::{
         ButtonData, Column, DropdownHandle, Event, RenderState, Slot, SlotHandle, ToggleHandle,
         Update, Widget,
     },
     winit::{
-        cursor::CursorIcon,
-        dpi::LogicalSize,
         keyboard::ModifiersState,
         window::{Theme, WindowAttributes},
     },

@@ -9,10 +9,11 @@ use crate::{
     AccessibilityTreeState, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     NativeSwitches, NativeTextBodies,
     graphics::Canvas,
+    input::CursorIcon,
     widgets::{Event, RenderState, Update},
 };
 use accesskit::ActionRequest;
-use winit::{cursor::CursorIcon, dpi::LogicalSize};
+use dpi::LogicalSize;
 
 /// UI-thread presentation and input queries for one logical window.
 /// Shared queries do not borrow application workflows or native registry storage.

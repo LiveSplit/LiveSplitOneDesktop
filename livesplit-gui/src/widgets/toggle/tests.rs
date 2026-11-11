@@ -7,6 +7,7 @@
 use crate::{
     AccessibilityBuilder, NativeSwitch,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
+    input::KeyLocation,
     theme::{Appearance, Motion},
     widgets::toggle::*,
 };
@@ -14,7 +15,7 @@ use accesskit::TreeId;
 use std::time::Duration;
 use winit::{
     event::KeyEvent,
-    keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+    keyboard::{NativeKeyCode, PhysicalKey},
 };
 
 // Bounded logical viewport for a custom switch plus an authored Unicode label.

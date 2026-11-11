@@ -12,6 +12,7 @@ use crate::{
     PopupCommandQueue,
     color_model::ColorValue,
     graphics::{Color, Point},
+    input::{KeyLocation, NamedKey},
     popup_runtime::{
         PopupClose,
         color_picker::{
@@ -25,10 +26,10 @@ use crate::{
     theme::{Appearance, FONT_SIZE_BODY},
     widgets::{ColorPickerPopupRequest, PopupMenuInitialSelection},
 };
+use dpi::PhysicalPosition;
 use winit::{
-    dpi::PhysicalPosition,
     event::{ElementState, Ime, KeyEvent},
-    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, NativeKeyCode, PhysicalKey},
 };
 
 fn picker() -> (ColorPickerPopup, PopupCommandQueue) {

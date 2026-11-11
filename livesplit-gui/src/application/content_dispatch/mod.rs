@@ -7,9 +7,11 @@
 use crate::{
     accesskit::ActionRequest,
     application::{Application, WindowContent, WindowKey, WindowPresentation},
+    input::CursorIcon,
     widgets::{Event, RenderState, Update},
 };
-use winit::{cursor::CursorIcon, dpi::LogicalSize, window::Window};
+use dpi::LogicalSize;
+use winit::window::Window;
 
 #[cfg(test)]
 mod tests;

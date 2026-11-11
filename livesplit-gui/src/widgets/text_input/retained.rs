@@ -10,12 +10,12 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     text_input::KillBuffer,
     widgets::{
         Event, FlexProperties, Measure, TooltipStyle, Update, Widget,
         text_input::{TextInput, TextInputActionLabels, TextInputChrome},
     },
-    winit::cursor::CursorIcon,
 };
 use std::{cell::RefCell, rc::Rc};
 

@@ -22,9 +22,10 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     FontContext, PopupSourceId,
+    dpi::LogicalSize,
     graphics::Point,
     widgets::{PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle},
-    winit::{dpi::LogicalSize, keyboard::ModifiersState, window::ResizeDirection},
+    winit::{keyboard::ModifiersState, window::ResizeDirection},
 };
 use std::{
     path::PathBuf,

@@ -18,13 +18,13 @@ use crate::{
 };
 use livesplit_gui::{
     WindowKey,
+    dpi::LogicalSize,
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_TEXT_BOX},
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Spacer,
         TextBlock, TextInput, TextInputChrome, TextInputHandle, Update, VerticalAlign,
     },
-    winit::dpi::LogicalSize,
 };
 use std::borrow::Cow;
 

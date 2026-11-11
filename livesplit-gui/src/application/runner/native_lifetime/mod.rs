@@ -31,6 +31,7 @@ use crate::{
     widgets::TooltipPopupRequest,
 };
 use app::{OWNER_KEY, TraceApp};
+use dpi::PhysicalPosition;
 use std::{
     array::IntoIter,
     cell::RefCell,
@@ -40,7 +41,6 @@ use std::{
 };
 use winit::{
     application::ApplicationHandler,
-    dpi::PhysicalPosition,
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     raw_window_handle::HasWindowHandle,

@@ -19,9 +19,9 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
     graphics::{Color, Rect, surfaces, text::FontMgr},
+    input::CursorIcon,
     theme::{Appearance, LiveAppearance},
     widgets::{Event, PopupMenuHandle, Widget},
-    winit::cursor::CursorIcon,
 };
 use std::{cell::RefCell, rc::Rc};
 

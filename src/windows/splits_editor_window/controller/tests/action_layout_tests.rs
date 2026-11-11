@@ -28,13 +28,11 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     AccessibilityTreeState, FontContext, GuiResult,
     accesskit::{Action, ActionRequest, NodeId, Rect as AccesskitRect, Role, TreeId, TreeUpdate},
+    dpi::PhysicalPosition,
     graphics::{AlphaType, Canvas, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr},
     theme::Appearance,
     widgets::{self, ButtonData, Column, Event, Measure, Update, Widget},
-    winit::{
-        dpi::PhysicalPosition,
-        event::{MouseScrollDelta, TouchPhase},
-    },
+    winit::event::{MouseScrollDelta, TouchPhase},
 };
 use std::{cell::Cell, rc::Rc};
 

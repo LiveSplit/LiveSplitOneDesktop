@@ -18,6 +18,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     PopupCommandProducer, RichClipboard,
     graphics::{Canvas, Image, Rect},
+    input::CursorIcon,
     markdown::{Document, Kind},
     widgets::{
         Column, Event, Flexible, Measure, Row, Update, VerticalAlign, Widget,
@@ -30,7 +31,6 @@ pub use crate::{
 };
 use accesskit::{Action, ActionRequest, NodeId};
 use std::{collections::HashMap, sync::Arc};
-use winit::cursor::CursorIcon;
 
 /// An immutable snapshot of successfully decoded images, keyed by resolved URL.
 /// Missing images retain their authored alternative text. Publish replacements

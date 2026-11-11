@@ -12,8 +12,9 @@ use crate::{
     widgets::{ButtonData, IconDefinition},
     window_surface_screen_position,
 };
+use dpi::PhysicalPosition;
 use std::{cell::RefCell, ptr, rc::Rc};
-use winit::{dpi::PhysicalPosition, window::Window};
+use winit::window::Window;
 
 mod action_map;
 pub use action_map::PopupMenuActionMap;

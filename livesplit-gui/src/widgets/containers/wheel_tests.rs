@@ -14,11 +14,9 @@ use crate::{
         containers::{Row, ScrollPanel, ScrollViewport, TableViewport, TableViewportColors},
     },
 };
+use dpi::PhysicalPosition;
 use std::{cell::Cell, rc::Rc};
-use winit::{
-    dpi::PhysicalPosition,
-    event::{MouseScrollDelta, TouchPhase},
-};
+use winit::event::{MouseScrollDelta, TouchPhase};
 
 // Logical pixels. Two 100-pixel bodies overflow their 60-pixel viewports;
 // six-pixel deltas stay away from both ends throughout the targeting checks.

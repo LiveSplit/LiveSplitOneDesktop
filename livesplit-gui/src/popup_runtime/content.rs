@@ -8,6 +8,7 @@
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     graphics::{Canvas, Color, Point},
+    input::CursorIcon,
     popup_runtime::PopupUpdate,
     text_input::{
         EditCommand, KillBuffer, TextInputContextMenuLabelsHandle,
@@ -15,10 +16,9 @@ use crate::{
     },
     theme::Appearance,
 };
+use dpi::LogicalSize;
 use std::time::Instant;
 use winit::{
-    cursor::CursorIcon,
-    dpi::LogicalSize,
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
     keyboard::ModifiersState,
 };

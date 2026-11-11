@@ -23,9 +23,10 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     Application, PopupCommandQueue, WindowKey,
+    input::{KeyCode, KeyLocation},
     winit::{
         event::{ElementState, KeyEvent},
-        keyboard::{Key, KeyCode, KeyLocation, PhysicalKey},
+        keyboard::{Key, PhysicalKey},
         window::WindowLevel,
     },
 };

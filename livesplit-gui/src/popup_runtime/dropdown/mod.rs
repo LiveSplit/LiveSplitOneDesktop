@@ -12,6 +12,7 @@
 use crate::{
     ClickSettings, FontContext, GuiResult, PopupValue,
     graphics::{Canvas, Color, Paint, Point, Rect},
+    input::CursorIcon,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::{
         input::{popup, wheel},
@@ -34,12 +35,11 @@ use crate::{
     widgets::DropdownPopupRequest,
     window_surface_screen_position,
 };
+use dpi::{LogicalSize, PhysicalPosition};
 #[cfg(test)]
 use std::cell::Cell;
 use std::{cell::Ref, time::Instant};
 use winit::{
-    cursor::CursorIcon,
-    dpi::{LogicalSize, PhysicalPosition},
     event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase},
     window::Window,
 };

@@ -12,14 +12,14 @@ use livesplit_gui::{
     FrameRequest, GuiResult, NativeTextBodies, WindowDefinition, WindowKey,
     accesskit::ActionRequest,
     dialog_key_action,
+    dpi::LogicalSize,
     graphics::{Canvas, Rect},
+    input::{CursorIcon, NamedKey},
     text_input::EditCommand,
     widgets::{DialogScaffold, Event, RenderState, Update, Widget},
     winit::{
-        cursor::CursorIcon,
-        dpi::LogicalSize,
         event::ElementState,
-        keyboard::{Key, ModifiersState, NamedKey},
+        keyboard::{Key, ModifiersState},
         window::{Theme, WindowAttributes},
     },
 };

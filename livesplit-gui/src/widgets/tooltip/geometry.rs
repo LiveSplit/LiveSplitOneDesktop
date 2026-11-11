@@ -9,7 +9,7 @@ use crate::{
     graphics::{Point, Rect},
     widgets::{TooltipStyle, text::measure_text},
 };
-use winit::dpi::PhysicalPosition;
+use dpi::PhysicalPosition;
 
 pub(crate) fn measure(fonts: &FontContext, text: &str, style: &TooltipStyle) -> (f32, f32) {
     let text = measure_text(

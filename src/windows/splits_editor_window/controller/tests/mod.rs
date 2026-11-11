@@ -30,11 +30,12 @@ use livesplit_core::{
 use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupResult, PopupValue, RichClipboard, WindowPresentation,
     graphics::{Rect, surfaces, text::FontMgr},
+    input::{KeyLocation, NamedKey},
     theme::{self, Appearance, AppearanceHandle},
     widgets::{Event, TextInputChrome, TextInputHandle, ToggleHandle, Update, Widget},
     winit::{
         event::{ElementState, KeyEvent},
-        keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+        keyboard::{Key, NativeKeyCode, PhysicalKey},
     },
 };
 use std::{env, fs, path::PathBuf, sync::Arc, time::Duration};

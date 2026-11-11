@@ -10,11 +10,9 @@ use crate::{
 };
 use livesplit_core::layout::Layout;
 use livesplit_gui::{
+    dpi::LogicalSize,
     graphics::Point,
-    winit::{
-        dpi::LogicalSize,
-        window::{ResizeDirection, Window},
-    },
+    winit::window::{ResizeDirection, Window},
 };
 
 const RESIZE_BORDER_THICKNESS: f32 = 6.0;

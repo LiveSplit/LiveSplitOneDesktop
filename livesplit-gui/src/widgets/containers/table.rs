@@ -10,6 +10,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_rect_stroke,
     graphics::{Canvas, Paint, Rect, paint},
+    input::CursorIcon,
     style_model::TableStyle,
     widgets::{
         Event, Measure, Update, Widget,
@@ -21,7 +22,6 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use winit::cursor::CursorIcon;
 
 pub struct Table<Message> {
     style: TableStyle,

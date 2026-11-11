@@ -5,12 +5,10 @@
 //! surrounding text is accepted or advertised, including for secret fields.
 
 use crate::diagnostics;
-use winit::{
-    dpi::{LogicalPosition, LogicalSize, Position, Size},
-    window::{
-        ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData,
-        ImeRequestError,
-    },
+use dpi::{LogicalPosition, LogicalSize, Position, Size};
+use winit::window::{
+    ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData,
+    ImeRequestError,
 };
 
 type Area = (LogicalPosition<f64>, LogicalSize<f64>);

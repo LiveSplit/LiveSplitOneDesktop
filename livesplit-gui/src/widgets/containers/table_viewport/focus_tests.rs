@@ -8,11 +8,9 @@ use crate::{
     widgets::{Button, ButtonData, containers::table_viewport::*},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
+use dpi::PhysicalPosition;
 use std::time::{Duration, Instant};
-use winit::{
-    dpi::PhysicalPosition,
-    event::{MouseScrollDelta, TouchPhase},
-};
+use winit::event::{MouseScrollDelta, TouchPhase};
 
 #[derive(Clone)]
 struct Target(&'static str);

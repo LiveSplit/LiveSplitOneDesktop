@@ -9,6 +9,7 @@ use crate::{
     application::window_state::{frame_admission, render_completion::*},
     platform::preferences::CaretBlink,
 };
+use dpi::LogicalSize;
 use std::{
     cell::RefCell,
     error::Error,
@@ -17,7 +18,6 @@ use std::{
     ptr,
     time::Duration,
 };
-use winit::dpi::LogicalSize;
 
 // Positive offsets avoid subtracting from an Instant's platform epoch. One second
 // separates fixture completions without relying on a clock advancing or sleeping.

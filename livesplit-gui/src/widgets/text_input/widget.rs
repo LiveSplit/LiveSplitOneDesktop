@@ -11,6 +11,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     platform::text_editor,
     text_input::{
         SelectionAppearance, TextInputProps, TextInputStatus, TextInputStatusMark, draw_text_input,
@@ -29,7 +30,6 @@ use std::{
     slice,
     time::{Duration, Instant},
 };
-use winit::cursor::CursorIcon;
 
 /// One revolution of the busy spinner.
 const SPINNER_PERIOD: Duration = Duration::from_millis(900);

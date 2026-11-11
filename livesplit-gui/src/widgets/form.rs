@@ -351,11 +351,9 @@ mod tests {
         graphics::Point,
         widgets::form::{ScrollLayout, ScrollState},
     };
+    use dpi::PhysicalPosition;
     use std::time::{Duration, Instant};
-    use winit::{
-        dpi::PhysicalPosition,
-        event::{ElementState, MouseButton, MouseScrollDelta},
-    };
+    use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 
     // Half EPSILON below one is representable, while remaining below the
     // existing logical-pixel threshold used by interaction redraw decisions.

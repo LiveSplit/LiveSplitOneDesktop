@@ -13,10 +13,10 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     drawing::draw_round_rect_stroke,
     graphics::{Canvas, Paint, Rect, paint},
+    input::CursorIcon,
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
-use winit::cursor::CursorIcon;
 
 pub struct Card<Message> {
     style: CardStyle,

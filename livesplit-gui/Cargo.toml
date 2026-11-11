@@ -28,6 +28,19 @@ svgtypes = "0.16.1"
 taffy = "0.14.0"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 unicode-segmentation = "1.13.3"
+# The GUI's input and geometry vocabulary. winit-core builds its keyboard,
+# cursor and coordinate types on these crates and re-exports them, so widgets
+# and applications can name them without depending on winit, and the winit
+# backend passes them through without conversion. Native windowing backends
+# produce the same types. `cursor-icon` and `keyboard-types` are semver-
+# compatible with winit-core's requirements, so Cargo unifies them with
+# winit's copies.
+cursor-icon = "1.2.0"
+keyboard-types = "0.8.3"
+# `dpi` lives in the winit repository. It must come from exactly the same
+# source as winit's own dependency, or its sizes and positions become distinct
+# types; keep this revision identical to the `winit` revision below.
+dpi = { git = "https://github.com/CryZe/winit", rev = "10a1fdb98328fff8155827b01bae2f03beaabade" }
 # Upstream master (including the Wayland stale-update fix) plus Windows
 # owned-window decoration / multi-monitor popup placement fixes, the X11
 # focus-event fix, owning Wayland popup ancestry through event-loop shutdown,

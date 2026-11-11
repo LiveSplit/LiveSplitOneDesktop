@@ -7,6 +7,7 @@ use crate::{
     PopupCommandQueue,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
     icons::PLUS_ICON,
+    input::NamedKey,
     popup_runtime::{
         material::Backdrop,
         menu::{
@@ -44,7 +45,6 @@ fn draw_icon_in_rect(
     <Icon as Widget<()>>::layout(&mut icon, fonts, icon_rect)?;
     <Icon as Widget<()>>::draw(&mut icon, canvas, fonts, false)
 }
-use winit::keyboard::NamedKey;
 
 // Logical width matching the menu fixture. Readback uses packed RGBA bytes.
 const WIDTH: usize = 240;

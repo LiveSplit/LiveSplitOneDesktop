@@ -6,11 +6,11 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     widgets::{Event, FlexProperties, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 use std::{cell::RefCell, rc::Rc};
-use winit::cursor::CursorIcon;
 
 struct SlotState<Message> {
     child: Option<Box<dyn Widget<Message>>>,

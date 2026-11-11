@@ -24,6 +24,7 @@ use crate::{
     accesskit::{Action, ActionRequest, NodeId},
     drawing::draw_rect_stroke,
     graphics::{Canvas, Color, Paint, Point, Rect, paint},
+    input::{CursorIcon, NamedKey},
     scroll::{Binding, Glide},
     widgets::{
         Event, Measure, PanelStyle, Update, Widget,
@@ -31,9 +32,8 @@ use crate::{
         form::scroll_request_offset,
     },
     winit::{
-        cursor::CursorIcon,
         event::{ElementState, MouseButton},
-        keyboard::{Key, NamedKey},
+        keyboard::Key,
     },
 };
 use std::time::Instant;

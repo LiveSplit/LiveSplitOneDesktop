@@ -7,6 +7,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     widgets::{
         Event, Measure, Update, Widget,
         containers::{
@@ -16,7 +17,6 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use winit::cursor::CursorIcon;
 
 pub struct Column<Message> {
     // Placement owns the collection; child_dispatch owns its routing/query policy.

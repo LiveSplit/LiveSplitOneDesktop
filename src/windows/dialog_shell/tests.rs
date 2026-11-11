@@ -21,11 +21,12 @@ use livesplit_gui::{
     PopupCommandQueue, WindowPresentation,
     accesskit::{Action, NodeId, Role, TreeId, TreeUpdate},
     graphics::{surfaces, text::FontMgr},
+    input::KeyLocation,
     theme::{Appearance, LiveAppearance},
     widgets::RenderState,
     winit::{
         event::KeyEvent,
-        keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+        keyboard::{NativeKeyCode, PhysicalKey},
     },
 };
 use std::collections::HashMap;

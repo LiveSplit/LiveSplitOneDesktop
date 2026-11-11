@@ -12,6 +12,7 @@ use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, PopupValue,
     color_model::{ColorValue, PREDEFINED_COLORS},
     graphics::{Canvas, Color, Point},
+    input::{CursorIcon, NamedKey},
     platform::{input, popup::PopupHandle},
     popup_runtime::{
         PopupClose, PopupCommandProducer, PopupUpdate,
@@ -27,14 +28,13 @@ use crate::{
     widgets::ColorPickerPopupRequest,
     window_surface_screen_position,
 };
+use dpi::{LogicalSize, PhysicalPosition};
 use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
 use input_model::ColorPickerMode;
 use inputs::{ColorInputEdit, ColorPickerInputs};
 use winit::{
-    cursor::CursorIcon,
-    dpi::{LogicalSize, PhysicalPosition},
     event::{ElementState, Ime, KeyEvent, MouseButton},
-    keyboard::{Key, ModifiersState, NamedKey},
+    keyboard::{Key, ModifiersState},
     window::{Window, WindowId},
 };
 

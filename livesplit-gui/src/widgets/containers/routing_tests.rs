@@ -9,6 +9,7 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     PopupCommandQueue, RichClipboard,
     graphics::{Point, Rect, surfaces, text::FontMgr},
+    input::{CursorIcon, KeyLocation, NamedKey},
     markdown::Document,
     text_input::{EditCommand, ScrollTarget, editing},
     theme::Appearance,
@@ -28,9 +29,8 @@ use std::{
     time::{Duration, Instant},
 };
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, Ime, KeyEvent},
-    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, ModifiersState, NativeKeyCode, PhysicalKey},
     window::ImeHint,
 };
 

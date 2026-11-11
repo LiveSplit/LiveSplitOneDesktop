@@ -7,6 +7,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     widgets::{
         Event, Measure, Update, Widget,
         containers::{
@@ -17,7 +18,6 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use winit::cursor::CursorIcon;
 
 /// How many measurement widths a row remembers. Parents ask for a row's size at
 /// a few widths per frame (a flex parent's min-content, max-content and final

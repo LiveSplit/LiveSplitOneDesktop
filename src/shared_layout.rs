@@ -4,7 +4,7 @@ use livesplit_core::{
     settings::ImageCache,
     timing::Snapshot,
 };
-use livesplit_gui::winit::dpi::LogicalSize;
+use livesplit_gui::dpi::LogicalSize;
 use std::{cell::RefCell, mem, rc::Rc};
 
 #[derive(Clone)]

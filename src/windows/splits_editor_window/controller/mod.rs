@@ -40,11 +40,11 @@ use livesplit_gui::{
     GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
     accesskit::ActionRequest,
     command_modifier_active, diagnostics,
+    dpi::LogicalSize,
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     widgets::{Event, RenderState, Update, Widget},
     winit::{
-        cursor::CursorIcon,
-        dpi::LogicalSize,
         event::{ElementState, MouseButton},
         window::{Theme, WindowAttributes},
     },

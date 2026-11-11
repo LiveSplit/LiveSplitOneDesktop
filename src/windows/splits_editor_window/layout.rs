@@ -31,13 +31,14 @@ use livesplit_gui::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, PopupSourceId,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     theme::Appearance,
     widgets::{
         ActionButton, Align, Button, ButtonEnabledHandle, Card, Column, Event, FlexProperties,
         Flexible, HorizontalAlign, Insets, Measure, Padding, PopupMenuHandle, Row, ScrollViewport,
         SegmentedControl, SegmentedControlHandle, Slot, SlotHandle, Update, VerticalAlign, Widget,
     },
-    winit::{cursor::CursorIcon, keyboard::ModifiersState},
+    winit::keyboard::ModifiersState,
 };
 
 // Logical pixels. Keep the game-icon card square and both rows aligned. Longer

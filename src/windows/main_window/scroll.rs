@@ -75,7 +75,7 @@ impl SplitScroll {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use livesplit_gui::winit::dpi::PhysicalPosition;
+    use livesplit_gui::dpi::PhysicalPosition;
 
     fn pixels(y: f64) -> MouseScrollDelta {
         MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, y))

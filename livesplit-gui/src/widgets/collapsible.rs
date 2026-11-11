@@ -8,6 +8,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Point, Rect},
     icons::{CHEVRON_DOWN_ICON, CHEVRON_RIGHT_ICON},
+    input::{CursorIcon, NamedKey},
     widgets::{
         ButtonProps, ButtonStyle, ButtonVisualState, Event, Icon, IconDefinition, IconStyle,
         Insets, Measure, Update, Widget, draw_button, merge_updates,
@@ -16,9 +17,8 @@ use crate::{
 use accesskit::{Action, ActionRequest, Node, NodeId, Role};
 use std::{cell::RefCell, rc::Rc};
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, MouseButton},
-    keyboard::{Key, NamedKey},
+    keyboard::Key,
 };
 
 #[derive(Clone)]
@@ -631,6 +631,7 @@ mod tests {
     use crate::{
         FontContext, FrameRequest,
         graphics::{Rect, text::FontMgr},
+        input::CursorIcon,
         theme::Appearance,
         widgets::{
             CollapsibleHandle, CollapsibleSection, CollapsibleSectionStyle, Event, IconStyle,
@@ -638,7 +639,6 @@ mod tests {
         },
     };
     use accesskit::{Action, ActionRequest, NodeId, TreeId};
-    use winit::cursor::CursorIcon;
 
     #[derive(Default)]
     struct FocusProbe {

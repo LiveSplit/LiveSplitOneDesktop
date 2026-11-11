@@ -17,6 +17,7 @@ use crate::{
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
     graphics::{Canvas, Color, Paint, Point, Rect},
+    input::{CursorIcon, NamedKey},
     switch::{Candidate, Frame as SwitchFrame, Geometry as SwitchGeometry, Slot},
     widgets::{
         Event, FlexProperties, Measure, Update, Widget,
@@ -26,9 +27,8 @@ use crate::{
 use accesskit::{Action, ActionRequest, Node, NodeId, Role, Toggled};
 use std::{cell::RefCell, rc::Rc, time::Instant};
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, MouseButton},
-    keyboard::{Key, NamedKey},
+    keyboard::Key,
 };
 
 pub struct ToggleHandle(Rc<RefCell<bool>>);

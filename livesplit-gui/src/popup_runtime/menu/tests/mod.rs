@@ -6,6 +6,7 @@
 use crate::{
     PopupCommandQueue, PopupValue,
     icons::PLUS_ICON,
+    input::{KeyLocation, NamedKey},
     popup_runtime::{
         PopupClose,
         commands::{PopupCommand, PopupOpen},
@@ -14,7 +15,7 @@ use crate::{
     theme::{Appearance, LiveAppearance},
     widgets::PopupMenuInitialSelection,
 };
-use winit::keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey};
+use winit::keyboard::{Key, NativeKeyCode, PhysicalKey};
 
 mod grid;
 

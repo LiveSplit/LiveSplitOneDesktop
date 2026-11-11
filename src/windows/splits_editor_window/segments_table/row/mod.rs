@@ -25,13 +25,13 @@ use livesplit_gui::{
     command_modifier_active,
     drawing::draw_vertical_gradient_rect,
     graphics::{Canvas, Paint, Point, Rect},
+    input::CursorIcon,
     theme::AppearanceHandle,
     widgets::{
         Event, Flexible, Insets, Measure, Padding, Row, Slot, SlotHandle, TextInput,
         TextInputHandle, Update, VerticalAlign, Widget,
     },
     winit::{
-        cursor::CursorIcon,
         event::{ElementState, MouseButton},
         keyboard::ModifiersState,
     },

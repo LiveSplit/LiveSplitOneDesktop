@@ -22,13 +22,13 @@ use crate::{
 use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, GuiResult, WindowKey,
+    dpi::LogicalSize,
     graphics::{AlphaType, Canvas, ColorType, Image, ImageInfo, Paint, Rect, Sampling},
     theme::Appearance,
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Event, HorizontalAlign, Link, Measure,
         Row, TextBlock, TextBlockStyle, Update, VerticalAlign, Widget,
     },
-    winit::dpi::LogicalSize,
 };
 use std::{borrow::Cow, io, sync::OnceLock};
 

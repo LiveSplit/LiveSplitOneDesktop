@@ -12,6 +12,7 @@ use crate::{
     diagnostics,
     drawing::{draw_checkerboard, draw_round_rect_stroke},
     graphics::{Canvas, Paint, Point, RRect, Rect, paint},
+    input::CursorIcon,
     platform::popup::{PopupHandle, popup_owner},
     popup_runtime::PopupSourceId,
     widgets::{Event, Measure, Update, Widget},
@@ -22,10 +23,9 @@ pub use crate::{
     style_model::{ColorPickerColors, ColorPickerStyle},
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
+use dpi::PhysicalPosition;
 use std::{cell::RefCell, rc::Rc};
 use winit::{
-    cursor::CursorIcon,
-    dpi::PhysicalPosition,
     event::{ElementState, MouseButton},
     window::Window,
 };

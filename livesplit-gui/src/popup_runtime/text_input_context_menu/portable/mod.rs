@@ -10,6 +10,7 @@
 use crate::{
     ClickSettings, FontContext, GuiResult, PopupValue,
     graphics::{Canvas, Color, Paint, Point, Rect},
+    input::CursorIcon,
     platform::{input::popup, popup::PopupHandle},
     popup_runtime::{
         PopupUpdate,
@@ -27,11 +28,8 @@ use crate::{
     theme,
     widgets::PopupMenuInitialSelection,
 };
-use winit::{
-    cursor::CursorIcon,
-    dpi::{LogicalSize, PhysicalPosition},
-    event::{ElementState, KeyEvent, MouseButton},
-};
+use dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{ElementState, KeyEvent, MouseButton};
 
 /// Where and with which actions a field's context menu opens.
 #[derive(Clone)]

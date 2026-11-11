@@ -7,13 +7,14 @@
 use crate::{
     FrameRequest,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
+    input::KeyLocation,
     theme::Appearance,
     widgets::selectable_list::*,
 };
 use std::{cell::Cell, ptr};
 use winit::{
     event::KeyEvent,
-    keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+    keyboard::{NativeKeyCode, PhysicalKey},
 };
 
 // Bounded logical viewport and fractional list bounds contain six custom-height

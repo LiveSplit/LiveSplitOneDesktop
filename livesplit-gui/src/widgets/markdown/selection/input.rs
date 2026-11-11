@@ -5,6 +5,7 @@
 use crate::{
     EditingContext, FrameRequest, PopupValue,
     graphics::{Point, Rect},
+    input::CursorIcon,
     markdown::selection::{Position, Selection},
     platform::input,
     text_input::editing::Availability,
@@ -16,7 +17,6 @@ use crate::{
 };
 use std::time::Instant;
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, MouseButton},
     window::Window,
 };

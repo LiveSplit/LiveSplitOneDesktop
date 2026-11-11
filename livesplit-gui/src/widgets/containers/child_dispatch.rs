@@ -12,14 +12,14 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Rect},
+    input::{CursorIcon, NamedKey},
     text_input::EditCommand,
     widgets::{Event, Update, Widget, merge_updates},
 };
 use accesskit::{ActionRequest, NodeId};
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase},
-    keyboard::{Key, ModifiersState, NamedKey},
+    keyboard::{Key, ModifiersState},
 };
 
 #[derive(Default)]

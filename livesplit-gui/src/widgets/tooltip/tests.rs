@@ -6,6 +6,7 @@
 
 use crate::{
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
+    input::{KeyLocation, NamedKey},
     popup_runtime,
     theme::Appearance,
     widgets::{Spacer, Toggle, ToggleHandle, tooltip::*},
@@ -14,7 +15,7 @@ use accesskit::{Action, ActionRequest, Role, TreeId};
 use std::{cell::Cell, ptr, rc::Rc, time::Instant};
 use winit::{
     event::{ElementState, KeyEvent},
-    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, NativeKeyCode, PhysicalKey},
 };
 
 // Bounded logical viewport and child bounds keep paint fixtures small and avoid

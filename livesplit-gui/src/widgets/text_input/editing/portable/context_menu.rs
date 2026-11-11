@@ -20,8 +20,9 @@ use crate::{
     },
     window_surface_screen_position,
 };
+use dpi::PhysicalPosition;
 use std::slice;
-use winit::{dpi::PhysicalPosition, window::Window};
+use winit::window::Window;
 
 const TEXT_INPUT_CONTEXT_MENU_WIDTH: f64 = 188.0;
 

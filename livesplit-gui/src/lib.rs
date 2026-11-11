@@ -23,6 +23,7 @@ pub use scroll::Frame as ScrollFrame;
 pub mod graphics;
 mod icon_model;
 pub mod icons;
+pub mod input;
 mod list_navigation;
 pub mod markdown;
 pub mod menu_bar;
@@ -47,11 +48,14 @@ pub mod widgets;
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
+// Re-exported so applications name sizes and positions through the GUI rather
+// than depending on the exact `dpi` source the GUI and its backends share.
 pub use application::{
     Application, ImeCursorArea, PendingQuit, QuitCompletion, QuitDecision, QuitReason,
     QuitResponse, WindowContent, WindowDefinition, WindowKey, WindowPresentation, defer_quit,
     dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event, run_application,
 };
+pub use dpi;
 pub use graphics::text::FontContext;
 pub use popup_runtime::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed, PopupSourceId};
 pub use winit;

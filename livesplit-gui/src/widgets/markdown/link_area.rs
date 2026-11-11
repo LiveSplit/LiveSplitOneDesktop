@@ -6,11 +6,11 @@
 use crate::{
     AccessibilityBuilder, FontContext, GuiResult,
     graphics::{Canvas, Color, Paint, Point, Rect},
+    input::CursorIcon,
     widgets::{ButtonData, Event, Link, LinkStyle, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
 use std::{cell::RefCell, rc::Rc};
-use winit::cursor::CursorIcon;
 
 #[derive(Default)]
 pub struct Geometry {

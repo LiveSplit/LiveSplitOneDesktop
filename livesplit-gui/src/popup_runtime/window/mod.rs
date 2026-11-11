@@ -13,6 +13,7 @@
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
     graphics::{Canvas, Point},
+    input::CursorIcon,
     platform::popup::{
         PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
         apply_popup_window_theme, clears_owner_blur_suppression, hide_popup_window,
@@ -38,10 +39,9 @@ use crate::{
         ColorPickerPopupRequest, DropdownPopupRequest, PopupMenuPopupRequest, TooltipPopupRequest,
     },
 };
+use dpi::{LogicalPosition, PhysicalPosition};
 use std::time::Instant;
 use winit::{
-    cursor::CursorIcon,
-    dpi::{LogicalPosition, PhysicalPosition},
     event::{
         ButtonSource, ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase,
         WindowEvent,

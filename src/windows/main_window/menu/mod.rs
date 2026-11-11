@@ -18,9 +18,10 @@ use crate::{
 use livesplit_core::event::CommandSink;
 use livesplit_gui::{
     PopupValue,
+    dpi::PhysicalSize,
     graphics::Point,
     widgets::{Update, open_popup_menu},
-    winit::{dpi::PhysicalSize, window::Window},
+    winit::window::Window,
 };
 
 mod presentation;

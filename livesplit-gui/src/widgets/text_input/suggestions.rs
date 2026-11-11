@@ -632,9 +632,10 @@ mod tests {
 
     #[test]
     fn raw_down_schedules_the_combo_and_native_deactivation_cancels_only_its_opening() {
+        use crate::input::{KeyLocation, NamedKey};
         use winit::{
             event::{ElementState, KeyEvent},
-            keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+            keyboard::{Key, NativeKeyCode, PhysicalKey},
         };
 
         let (mut input, handle) = widget("the", &["The Legend of Zelda"]);

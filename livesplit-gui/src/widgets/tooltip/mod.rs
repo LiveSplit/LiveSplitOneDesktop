@@ -10,12 +10,13 @@ pub use crate::style_model::{TooltipDelay, TooltipStyle};
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupCommandProducer,
     graphics::{Point, Rect},
+    input::CursorIcon,
     platform::popup::PopupHandle,
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
+use dpi::PhysicalPosition;
 use std::time::Duration;
-use winit::{cursor::CursorIcon, dpi::PhysicalPosition};
 
 #[derive(Clone)]
 pub(crate) struct TooltipPopupRequest {

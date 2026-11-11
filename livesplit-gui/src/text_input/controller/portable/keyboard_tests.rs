@@ -3,14 +3,17 @@
 //! Fixtures have no clipboard or window. Assertions pin observable editing,
 //! focus, preedit and redraw results rather than a keymap's internal structure.
 
-use crate::text_input::{
-    TextInputController, TextInputField,
-    controller::fixtures::{controller_without_clipboard, layout},
+use crate::{
+    input::{KeyLocation, NamedKey},
+    text_input::{
+        TextInputController, TextInputField,
+        controller::fixtures::{controller_without_clipboard, layout},
+    },
 };
 use std::slice;
 use winit::{
     event::{ElementState, KeyEvent},
-    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, ModifiersState, NativeKeyCode, PhysicalKey},
 };
 
 fn controller(modifiers: ModifiersState) -> TextInputController {

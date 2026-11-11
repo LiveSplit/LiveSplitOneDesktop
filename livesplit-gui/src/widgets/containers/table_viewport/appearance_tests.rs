@@ -8,11 +8,9 @@ use crate::{
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::{Insets, SCROLL_LINE_DISTANCE, containers::table_viewport::*},
-    winit::{
-        dpi::PhysicalPosition,
-        event::{MouseScrollDelta, TouchPhase},
-    },
+    winit::event::{MouseScrollDelta, TouchPhase},
 };
+use dpi::PhysicalPosition;
 use std::{cell::Cell, rc::Rc};
 
 // A fixed header and a small viewport expose both scrollbar axes with a

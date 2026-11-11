@@ -13,8 +13,9 @@ use crate::{
     scroll, switch,
     widgets::{Event, RenderState},
 };
+use dpi::LogicalSize;
 use std::time::Instant;
-use winit::{dpi::LogicalSize, window::WindowId};
+use winit::window::WindowId;
 
 impl<A: Application> Runner<A> {
     pub(crate) fn request_window_redraw(&self, key: WindowKey) {

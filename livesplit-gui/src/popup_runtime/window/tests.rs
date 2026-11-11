@@ -8,6 +8,7 @@
 //! deferred closure and parent lifetime require separate runner/desktop coverage.
 
 use crate::{
+    input::{KeyLocation, NamedKey},
     platform::popup::{PopupRole as Role, x11_popup_role},
     popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
     text_input::EditCommand,
@@ -20,15 +21,15 @@ use crate::{
     popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
     text_input::TextInputContextMenuState,
 };
+use dpi::{LogicalPosition, LogicalSize, Position};
 use std::{
     ffi,
     num::{NonZeroIsize, NonZeroU32},
     ptr::NonNull,
 };
 use winit::{
-    dpi::{LogicalPosition, LogicalSize, Position},
     event::{ElementState, Ime, KeyEvent, WindowEvent},
-    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, ModifiersState, NativeKeyCode, PhysicalKey},
     raw_window_handle::{
         AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle,
         XlibWindowHandle,

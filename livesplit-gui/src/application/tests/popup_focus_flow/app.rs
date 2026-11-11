@@ -10,8 +10,8 @@ use crate::{
     graphics::Color,
     widgets::{ColorPickerHandle, Event, RenderState, Row, Update, Widget},
 };
+use dpi::{LogicalSize, PhysicalSize};
 use winit::{
-    dpi::{LogicalSize, PhysicalSize},
     event::Ime,
     keyboard::{Key, ModifiersState},
     window::{Theme, Window, WindowAttributes},

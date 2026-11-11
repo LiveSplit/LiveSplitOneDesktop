@@ -20,10 +20,10 @@ use livesplit_core::{Run, Segment, Timer};
 use livesplit_gui::{
     FontContext, PopupCommandQueue, WindowPresentation,
     accesskit::{Action, ActionRequest, Rect, Role, TreeId},
+    dpi::LogicalSize,
     graphics::text::FontMgr,
     theme::{Appearance, AppearanceHandle, LiveAppearance},
     widgets::Update,
-    winit::dpi::LogicalSize,
 };
 
 // The timer layout needs an initial size even though these tests never render

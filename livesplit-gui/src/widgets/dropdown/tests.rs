@@ -8,6 +8,7 @@
 use crate::{
     PopupResult, PopupSourceId, PopupValue,
     graphics::{AlphaType, Color, ColorType, ImageInfo, surfaces, text::FontMgr},
+    input::{KeyLocation, NamedKey},
     popup_runtime,
     theme::Appearance,
     widgets::dropdown::*,
@@ -15,7 +16,7 @@ use crate::{
 use accesskit::TreeId;
 use winit::{
     event::KeyEvent,
-    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, NativeKeyCode, PhysicalKey},
 };
 
 #[test]

@@ -7,12 +7,13 @@
 use crate::{
     FrameRequest,
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
+    input::KeyLocation,
     theme::Appearance,
     widgets::segmented_control::*,
 };
 use winit::{
     event::KeyEvent,
-    keyboard::{KeyLocation, NativeKeyCode, PhysicalKey},
+    keyboard::{NativeKeyCode, PhysicalKey},
 };
 
 // Bounded logical-pixel viewport and fractional control bounds expose clipping,

@@ -9,12 +9,12 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult,
     accesskit::{ActionRequest, NodeId},
     graphics::{Canvas, Point, Rect},
+    input::{CursorIcon, NamedKey},
     text_input::{EditCommand, Movement},
     widgets::{Column, Event, Measure, Slot, SlotHandle, Update, Widget},
     winit::{
-        cursor::CursorIcon,
         event::{ElementState, MouseButton},
-        keyboard::{Key, NamedKey},
+        keyboard::Key,
     },
 };
 

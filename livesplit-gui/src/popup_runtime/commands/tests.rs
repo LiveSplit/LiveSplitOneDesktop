@@ -14,7 +14,7 @@ use crate::{
         TooltipPopupRequest,
     },
 };
-use winit::dpi::PhysicalPosition;
+use dpi::PhysicalPosition;
 
 #[test]
 fn timing_publication_is_instance_owned_and_does_not_retain_pending_work() {

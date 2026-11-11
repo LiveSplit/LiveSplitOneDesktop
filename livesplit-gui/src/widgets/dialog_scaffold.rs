@@ -7,17 +7,14 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Rect},
+    input::{CursorIcon, NamedKey},
     widgets::{
         Card, CardStyle, Column, Event, FlexProperties, Flexible, Measure, PanelStyle, ScrollPanel,
         Slot, SlotHandle, Update, Widget,
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use winit::{
-    cursor::CursorIcon,
-    event::ElementState,
-    keyboard::{Key, NamedKey},
-};
+use winit::{event::ElementState, keyboard::Key};
 
 pub struct DialogScaffold<Message> {
     footer: SlotHandle<Message>,

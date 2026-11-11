@@ -6,6 +6,7 @@
 use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     widgets::{
         Event, Measure, Update, Widget, WrapLayoutStyle,
         containers::{
@@ -16,7 +17,6 @@ use crate::{
     },
 };
 use accesskit::{ActionRequest, NodeId};
-use winit::cursor::CursorIcon;
 
 pub struct Wrap<Message> {
     children: Vec<Box<dyn Widget<Message>>>,

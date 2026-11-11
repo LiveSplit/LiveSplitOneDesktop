@@ -16,13 +16,11 @@ use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
     GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
     accesskit::ActionRequest,
+    dpi::LogicalSize,
     graphics::{Canvas, Rect},
+    input::CursorIcon,
     widgets::{Event, RenderState, Update, Widget},
-    winit::{
-        cursor::CursorIcon,
-        dpi::LogicalSize,
-        window::{Theme, WindowAttributes},
-    },
+    winit::window::{Theme, WindowAttributes},
 };
 
 impl WindowContent for LayoutEditorWindow {

@@ -9,6 +9,7 @@ use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
     PopupSourceId,
     graphics::{Canvas, Point, Rect},
+    input::CursorIcon,
     widgets::{
         Button, ButtonData, ButtonEnabledHandle, ButtonStyle, ButtonVisualState, Event,
         IconDefinition, IconParseError, IconStyle, Measure, PopupMenuHandle, TooltipStyle, Update,
@@ -17,7 +18,7 @@ use crate::{
 };
 use accesskit::{ActionRequest, NodeId};
 use std::time::Instant;
-use winit::{cursor::CursorIcon, window::Window};
+use winit::window::Window;
 
 #[cfg(test)]
 mod tests;

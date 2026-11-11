@@ -66,6 +66,7 @@ use livesplit_gui::{
     AccessibilityBuilder, FontContext, GuiResult,
     accesskit::ActionRequest,
     graphics::{Canvas, Color, Paint, Point, Rect},
+    input::{CursorIcon, NamedKey},
     text_input::{TextInputSpinButtons, TextInputSpinDirection, TextInputStyle},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN},
     widgets::{
@@ -75,9 +76,8 @@ use livesplit_gui::{
         Tooltip, Update, VerticalAlign, Widget, draw_button, measure_button,
     },
     winit::{
-        cursor::CursorIcon,
         event::{ElementState, MouseButton},
-        keyboard::{Key, ModifiersState, NamedKey},
+        keyboard::{Key, ModifiersState},
     },
 };
 use rows::{build_setting_row, empty_setting_value_cell, value_text_style};

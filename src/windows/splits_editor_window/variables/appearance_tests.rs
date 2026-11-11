@@ -22,9 +22,9 @@ use livesplit_gui::{
     graphics::{
         AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr,
     },
+    input::CursorIcon,
     theme::{Appearance, COMPACT_ICON_PADDING, LiveAppearance},
     widgets::{Event, Icon, IconFit, IconStyle, Widget},
-    winit::cursor::CursorIcon,
 };
 
 // A fixed 24-pixel target and four transparent pixels outside it on every side

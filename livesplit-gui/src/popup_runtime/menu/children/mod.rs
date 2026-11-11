@@ -20,8 +20,8 @@ use crate::{
         tooltip::geometry::{self, Geometry},
     },
 };
+use dpi::PhysicalPosition;
 use std::time::Instant;
-use winit::dpi::PhysicalPosition;
 
 #[cfg(test)]
 mod tests;

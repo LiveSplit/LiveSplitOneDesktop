@@ -19,11 +19,11 @@ use livesplit_gui::{
     WindowDefinition,
     accesskit::ActionRequest,
     context_menu_mouse_requested, diagnostics,
+    dpi::LogicalSize,
     graphics::{Canvas, Rect, text::TextAntialiasing},
+    input::CursorIcon,
     widgets::{Event, RenderState, Update},
     winit::{
-        cursor::CursorIcon,
-        dpi::LogicalSize,
         event::{ElementState, MouseButton},
         window::{Theme, WindowAttributes, WindowLevel},
     },

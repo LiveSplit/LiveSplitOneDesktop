@@ -4,6 +4,7 @@ use crate::{
     FontContext, FrameRequest, PopupCommandQueue,
     graphics::{Point, Rect, text::FontMgr},
     icons::PLUS_ICON,
+    input::{KeyLocation, NamedKey},
     theme::Appearance,
     widgets::{
         ActionButton, Button, ButtonData, ButtonEnabledHandle, Event, IconStyle, PopupMenuEntry,
@@ -13,7 +14,7 @@ use crate::{
 use std::time::{Duration, Instant};
 use winit::{
     event::{ElementState, KeyEvent},
-    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, NativeKeyCode, PhysicalKey},
 };
 
 #[derive(Clone)]

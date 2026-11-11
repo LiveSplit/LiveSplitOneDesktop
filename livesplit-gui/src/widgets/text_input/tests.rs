@@ -8,6 +8,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
+    input::{CursorIcon, NamedKey},
     text_input::{
         EditCommand, ScrollTarget, TextInput as TextInputModel, TextInputStyle,
         TextInputSuggestion, controller_without_clipboard, native,
@@ -21,7 +22,6 @@ use crate::graphics::{surfaces, text::FontMgr};
 use crate::text_input::KillBuffer;
 use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
 use std::ptr;
-use winit::{cursor::CursorIcon, keyboard::NamedKey};
 
 struct Chrome;
 
@@ -696,9 +696,10 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 
     use std::{cell::Cell, rc::Rc};
 
+    use crate::input::KeyLocation;
     use winit::{
         event::{ElementState, KeyEvent},
-        keyboard::{Key, KeyLocation, NativeKeyCode, PhysicalKey},
+        keyboard::{Key, NativeKeyCode, PhysicalKey},
     };
 
     struct ExplicitChrome {

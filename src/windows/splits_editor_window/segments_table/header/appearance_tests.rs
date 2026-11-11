@@ -20,12 +20,12 @@ use livesplit_core::Lang;
 use livesplit_gui::{
     FontContext, FrameRequest, PopupCommandQueue, PopupSourceId,
     graphics::{Paint, Point, Rect, text::FontMgr},
+    input::CursorIcon,
     theme::{Appearance, FONT_SIZE_BODY, LiveAppearance},
     widgets::{
         Align, Event, Flexible, HorizontalAlign, Insets, Padding, PopupMenuHandle, Row, TextBlock,
         TextBlockStyle, VerticalAlign, Widget,
     },
-    winit::cursor::CursorIcon,
 };
 use std::{cell::RefCell, rc::Rc};
 

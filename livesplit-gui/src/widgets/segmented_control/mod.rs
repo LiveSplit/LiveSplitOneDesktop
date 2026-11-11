@@ -15,6 +15,7 @@ use crate::{
     FontContext, GuiResult,
     drawing::{draw_round_rect_stroke, draw_vertical_gradient_rect, inset_rect},
     graphics::{Canvas, Color, Paint, Point, RRect, Rect, paint},
+    input::{CursorIcon, NamedKey},
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_ellipsized_line, measure_text},
@@ -22,9 +23,8 @@ use crate::{
 };
 use std::{cell::RefCell, rc::Rc};
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, MouseButton},
-    keyboard::{Key, NamedKey},
+    keyboard::Key,
 };
 
 #[derive(Clone)]

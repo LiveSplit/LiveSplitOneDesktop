@@ -8,6 +8,7 @@
 
 use crate::{
     application::runner::popup_input::*,
+    input::{KeyLocation, NamedKey},
     popup_runtime::PopupClose,
     theme::Appearance,
     widgets::{Button, ButtonData, Event, Row, Widget},
@@ -21,7 +22,7 @@ use std::{
 };
 use winit::{
     event::{ElementState, KeyEvent},
-    keyboard::{Key, KeyLocation, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, ModifiersState, NativeKeyCode, PhysicalKey},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

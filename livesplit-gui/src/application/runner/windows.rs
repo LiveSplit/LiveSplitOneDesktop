@@ -26,6 +26,7 @@ use crate::{
     widgets::Event,
 };
 use accesskit_xplat::Adapter as AccessKitAdapter;
+use dpi::LogicalSize;
 use std::{
     collections::{HashMap, HashSet},
     io,
@@ -33,7 +34,6 @@ use std::{
     sync::Arc,
 };
 use winit::{
-    dpi::LogicalSize,
     event::{ButtonSource, WindowEvent},
     event_loop::ActiveEventLoop,
     raw_window_handle::{HasDisplayHandle, HasWindowHandle},

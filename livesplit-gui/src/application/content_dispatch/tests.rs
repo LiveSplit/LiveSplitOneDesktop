@@ -7,15 +7,13 @@ use crate::{
     FontContext, FrameRequest, GuiResult, ImeCursorArea, PopupResult, PopupSourceId, PopupValue,
     application::{WindowDefinition, content_dispatch::*},
     graphics::Canvas,
+    input::CursorIcon,
     widgets::RenderState,
 };
 use accesskit::{Action, NodeId, TreeId};
+use dpi::LogicalSize;
 use std::cell::Cell;
-use winit::{
-    cursor::CursorIcon,
-    dpi::LogicalSize,
-    window::{Theme, Window},
-};
+use winit::window::{Theme, Window};
 
 const OWNER: WindowKey = WindowKey::new(1);
 const MISSING: WindowKey = WindowKey::new(2);

@@ -9,6 +9,7 @@ use crate::{
     FontContext, GuiResult,
     drawing::{draw_control_outline, draw_rect_stroke, draw_vertical_gradient_rect},
     graphics::{Canvas, Color, Paint, Point, Rect, paint},
+    input::{CursorIcon, NamedKey},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     widgets::{
         Event, Measure, Update, Widget,
@@ -17,9 +18,8 @@ use crate::{
 };
 use std::{cell::RefCell, rc::Rc};
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, MouseButton},
-    keyboard::{Key, NamedKey},
+    keyboard::Key,
 };
 
 const DRAG_START_DISTANCE_SQUARED: f32 = 16.0;

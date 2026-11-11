@@ -10,11 +10,12 @@ use livesplit_gui::{
     graphics::{
         AlphaType, Canvas, Color, ColorType, ImageInfo, Point, Rect, surfaces, text::FontMgr,
     },
+    input::{KeyLocation, NamedKey},
     theme::{COMPACT_ICON_SIZE, LiveAppearance},
     widgets::{Event, Icon, Link, RenderState},
     winit::{
         event::{ElementState, KeyEvent},
-        keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+        keyboard::{Key, NativeKeyCode, PhysicalKey},
     },
 };
 

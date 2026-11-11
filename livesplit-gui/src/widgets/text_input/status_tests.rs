@@ -6,6 +6,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue,
     graphics::{Point, Rect, surfaces, text::FontMgr},
+    input::{CursorIcon, KeyLocation, NamedKey},
     text_input::{TextInput as TextInputModel, TextInputStatus, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
@@ -18,9 +19,8 @@ use crate::{
 };
 use accesskit::{Action, ActionRequest, Live, NodeId, Role, TreeId};
 use winit::{
-    cursor::CursorIcon,
     event::{ElementState, KeyEvent},
-    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, NativeKeyCode, PhysicalKey},
 };
 
 // Logical pixels: a field wide enough for its text and its slot.

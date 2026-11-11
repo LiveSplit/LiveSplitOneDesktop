@@ -17,6 +17,7 @@ mod tests;
 use crate::{
     ClickSettings, FontContext, PopupValue,
     graphics::{Color, Point, Rect},
+    input::CursorIcon,
     list_navigation::{RowDirection, wrapping_matching_row},
     platform::input::popup,
     popup_runtime::{
@@ -31,10 +32,9 @@ use crate::{
         TooltipDelay,
     },
 };
+use dpi::{LogicalSize, PhysicalPosition};
 use std::time::Instant;
 use winit::{
-    cursor::CursorIcon,
-    dpi::{LogicalSize, PhysicalPosition},
     event::{ElementState, KeyEvent, MouseButton},
     window::{Window, WindowId},
 };

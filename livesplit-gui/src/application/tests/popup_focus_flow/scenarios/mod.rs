@@ -17,6 +17,7 @@ use crate::{
     },
     graphics::Point,
     icons::PLUS_ICON,
+    input::{KeyLocation, NamedKey},
     popup_runtime::{PopupClose, PopupSourceId},
     theme::Appearance,
     widgets::{
@@ -24,13 +25,11 @@ use crate::{
         PopupMenuHandle, PopupMenuInitialSelection, PopupMenuPopupRequest,
     },
 };
+use dpi::PhysicalPosition;
 use std::{mem, rc::Weak};
 use winit::{
-    dpi::PhysicalPosition,
     event::{ElementState, Ime, KeyEvent, Modifiers},
-    keyboard::{
-        Key, KeyLocation, ModifiersKeys, ModifiersState, NamedKey, NativeKeyCode, PhysicalKey,
-    },
+    keyboard::{Key, ModifiersKeys, ModifiersState, NativeKeyCode, PhysicalKey},
     window::WindowAttributes,
 };
 

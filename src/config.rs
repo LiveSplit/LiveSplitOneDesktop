@@ -22,7 +22,7 @@ use livesplit_core::{
         saver::livesplit::save_timer,
     },
 };
-use livesplit_gui::{diagnostics, winit::dpi::LogicalSize};
+use livesplit_gui::{diagnostics, dpi::LogicalSize};
 use serde::{Deserialize, Serialize};
 use std::{
     cell::RefCell,

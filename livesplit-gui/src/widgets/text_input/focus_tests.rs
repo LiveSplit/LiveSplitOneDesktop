@@ -6,6 +6,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
     graphics::{Rect, surfaces, text::FontMgr},
+    input::{KeyCode, KeyLocation, NamedKey},
     popup_runtime::PopupCommand,
     text_input::{
         TextInput as Model, TextInputStyle, TextInputSuggestion, controller_without_clipboard,
@@ -25,7 +26,7 @@ use accesskit::{
 use std::{cell::Cell, rc::Rc};
 use winit::{
     event::{ElementState, KeyEvent},
-    keyboard::{Key, KeyCode, KeyLocation, NamedKey, PhysicalKey},
+    keyboard::{Key, PhysicalKey},
 };
 
 struct Chrome;

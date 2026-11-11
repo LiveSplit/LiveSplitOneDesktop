@@ -5,15 +5,16 @@
 
 use crate::{
     graphics::{AlphaType, ColorType, ImageInfo, surfaces, text::FontMgr},
+    input::{KeyLocation, NamedKey},
     popup_runtime::dropdown::*,
     theme::{Appearance, LiveAppearance},
     widgets::DropdownStyle,
 };
+use dpi::PhysicalPosition;
 use std::io;
 use winit::{
-    dpi::PhysicalPosition,
     event::{ElementState, KeyEvent},
-    keyboard::{Key, KeyLocation, NamedKey, NativeKeyCode, PhysicalKey},
+    keyboard::{Key, NativeKeyCode, PhysicalKey},
 };
 
 fn key(logical_key: Key) -> KeyEvent {

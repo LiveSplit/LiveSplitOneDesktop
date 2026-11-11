@@ -23,6 +23,7 @@ use crate::{
     wake::WakeHandle,
 };
 use app::TraceApp;
+use dpi::PhysicalSize;
 use scenarios::{ColorSession, ExternalSession, MenuSession, require};
 use std::{
     cell::RefCell,
@@ -32,7 +33,6 @@ use std::{
 };
 use winit::{
     application::ApplicationHandler,
-    dpi::PhysicalSize,
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     platform::windows::EventLoopBuilderExtWindows,

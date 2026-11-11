@@ -12,9 +12,12 @@ use livesplit_core::{
         display::Binding,
     },
 };
-use livesplit_gui::winit::{
-    event::{ElementState, KeyEvent},
-    keyboard::{KeyCode as WinitKeyCode, ModifiersState, PhysicalKey},
+use livesplit_gui::{
+    input::KeyCode as GuiKeyCode,
+    winit::{
+        event::{ElementState, KeyEvent},
+        keyboard::{ModifiersState, PhysicalKey},
+    },
 };
 use std::sync::{Arc, Mutex};
 
@@ -27,7 +30,7 @@ pub fn hotkey_from_key_event(event: &KeyEvent, modifiers: ModifiersState) -> Opt
         return None;
     };
 
-    let key_code = convert_winit_key_code(code)?;
+    let key_code = convert_gui_key_code(code)?;
     let mut modifiers = modifiers_from_winit(modifiers);
 
     match key_code {
@@ -101,11 +104,11 @@ fn modifiers_from_winit(modifiers: ModifiersState) -> HotkeyModifiers {
     result
 }
 
-fn convert_winit_key_code(code: WinitKeyCode) -> Option<HotkeyKeyCode> {
+fn convert_gui_key_code(code: GuiKeyCode) -> Option<HotkeyKeyCode> {
     macro_rules! same_key_code {
         ($($variant:ident),+ $(,)?) => {
             match code {
-                $(WinitKeyCode::$variant => Some(HotkeyKeyCode::$variant),)+
+                $(GuiKeyCode::$variant => Some(HotkeyKeyCode::$variant),)+
                 _ => None,
             }
         };

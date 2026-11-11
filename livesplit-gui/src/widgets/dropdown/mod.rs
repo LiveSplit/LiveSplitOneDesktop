@@ -11,6 +11,7 @@ use crate::{
     diagnostics,
     drawing::draw_control_outline,
     graphics::{Canvas, Paint, Point, Rect, paint},
+    input::CursorIcon,
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::{
         input::popup,
@@ -24,10 +25,9 @@ use crate::{
     window_surface_screen_position,
 };
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
+use dpi::PhysicalPosition;
 use std::{cell::RefCell, rc::Rc, time::Instant};
 use winit::{
-    cursor::CursorIcon,
-    dpi::PhysicalPosition,
     event::{ElementState, MouseButton},
     window::Window,
 };

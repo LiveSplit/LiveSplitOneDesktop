@@ -10,8 +10,8 @@ use crate::{
     graphics::Point,
     widgets::Event,
 };
+use dpi::PhysicalPosition;
 use winit::{
-    dpi::PhysicalPosition,
     event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase},
     window::WindowId,
 };
