@@ -15,14 +15,15 @@ use crate::{
     PopupCommandQueue, WindowId,
     application::{FrameWakeScheduler, GuiResult, Runner},
     platform::{
-        application::Session as NativeApplication, backend::EventLoop as RunnerEventLoop,
-        preferences::Monitor as PreferencesMonitor, windowing::EventHandler,
-        winit::handler as winit_handler,
+        application::Session as NativeApplication,
+        backend::EventLoop as RunnerEventLoop,
+        preferences::Monitor as PreferencesMonitor,
+        windowing::EventHandler,
+        winit::{event_loop::wake_handle, handler as winit_handler},
     },
     rendering::RenderContext,
     text_input,
     theme::{Appearance, LiveAppearance},
-    wake::WakeHandle,
 };
 use app::TraceApp;
 use dpi::PhysicalSize;
@@ -369,19 +370,19 @@ fn windows_popup_opening_focus_and_owner_input() -> GuiResult<()> {
     let context = RenderContext::new(
         event_loop.owned_display_handle(),
         false,
-        WakeHandle::new(event_loop.create_proxy()),
+        wake_handle(event_loop.create_proxy()),
     );
 
     let popup_commands = PopupCommandQueue::new();
     let runner = Runner::new(
         context,
         TraceApp::new(false),
-        FrameWakeScheduler::new(WakeHandle::new(event_loop.create_proxy())),
+        FrameWakeScheduler::new(wake_handle(event_loop.create_proxy())),
         text_input::test_context_menu_labels(),
         LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
-        NativeApplication::new(WakeHandle::new(event_loop.create_proxy()))?,
-        PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy())),
+        NativeApplication::new(wake_handle(event_loop.create_proxy()))?,
+        PreferencesMonitor::new(wake_handle(event_loop.create_proxy())),
     )?;
     let result = Rc::new(RefCell::new(None));
     event_loop.run_app(Harness {

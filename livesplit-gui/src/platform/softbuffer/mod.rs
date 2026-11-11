@@ -8,15 +8,15 @@
 use crate::{
     GuiResult, diagnostics,
     graphics::{self, Canvas},
-    platform::{backend::NativeWindow, windowing::NativeWindowOps},
+    platform::{
+        backend::{NativeWindow, OwnedDisplay},
+        windowing::NativeWindowOps,
+    },
     render_primitives::pixels::{PixelAlpha, prepare_pixels},
 };
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use softbuffer::{Context, Surface};
 use std::{io, num::NonZeroU32};
-use winit::{
-    event_loop::OwnedDisplayHandle,
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
-};
 
 mod context;
 #[cfg(all(test, target_os = "linux"))]
@@ -25,7 +25,7 @@ mod x11_tests;
 pub(crate) use context::{Presenter as WindowPresenter, RenderContext};
 
 pub(crate) struct Presenter {
-    surface: Surface<OwnedDisplayHandle, NativeWindow>,
+    surface: Surface<OwnedDisplay, NativeWindow>,
     window: NativeWindow,
     pixel_alpha: PixelAlpha,
     size: (u32, u32),
@@ -33,7 +33,7 @@ pub(crate) struct Presenter {
 
 impl Presenter {
     pub(crate) fn new(
-        context: &Context<OwnedDisplayHandle>,
+        context: &Context<OwnedDisplay>,
         window: NativeWindow,
         transparent: bool,
         preserve_alpha: bool,

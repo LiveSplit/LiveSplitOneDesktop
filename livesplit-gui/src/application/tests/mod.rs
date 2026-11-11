@@ -20,7 +20,10 @@ use crate::{
         window::{apply_platform_window_attributes, center_owned_window, native_owner_window},
         windowing::{EventHandler, NativeWindowOps, WindowEvent as GuiWindowEvent},
         windows::present::window_hwnd,
-        winit::{definition::with_surface_requirements, handler as winit_handler},
+        winit::{
+            definition::with_surface_requirements, event_loop::wake_handle,
+            handler as winit_handler,
+        },
     },
     text_input,
     theme::{Appearance, LiveAppearance},
@@ -43,7 +46,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{self, WM_MOUSEMOVE};
 use winit::{
     application::ApplicationHandler,
     event::WindowEvent,
-    event_loop::ActiveEventLoop,
+    event_loop::{ActiveEventLoop, EventLoop},
     window::{Window as WinitWindow, WindowAttributes, WindowId as NativeWindowId},
 };
 
@@ -67,14 +70,14 @@ pub(crate) fn assert_frame_pacing(
             .unwrap()
             .into(),
     );
-    let preferences = PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy()));
+    let preferences = PreferencesMonitor::new(wake_handle(event_loop.create_proxy()));
     let mut state = WindowState::for_popup(
         context,
         window,
         false,
         &preferences,
         &scroll::Input::new(),
-        WakeHandle::new(event_loop.create_proxy()),
+        wake_handle(event_loop.create_proxy()),
     )
     .unwrap();
     assert_eq!(state.presenter.is_gpu(), gpu);
@@ -415,7 +418,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     let context = RenderContext::new(
         event_loop.owned_display_handle(),
         hardware_acceleration,
-        WakeHandle::new(event_loop.create_proxy()),
+        wake_handle(event_loop.create_proxy()),
     );
 
     let popup_commands = PopupCommandQueue::new();
@@ -432,12 +435,12 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             }),
             ..MenuApp::default()
         },
-        FrameWakeScheduler::new(WakeHandle::new(event_loop.create_proxy())),
+        FrameWakeScheduler::new(wake_handle(event_loop.create_proxy())),
         text_input::test_context_menu_labels(),
         LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
-        NativeApplication::new(WakeHandle::new(event_loop.create_proxy())).unwrap(),
-        PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy())),
+        NativeApplication::new(wake_handle(event_loop.create_proxy())).unwrap(),
+        PreferencesMonitor::new(wake_handle(event_loop.create_proxy())),
     )
     .unwrap();
     // run_app owns the handler in winit 0.31. Keep the completion result
@@ -946,19 +949,19 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         RenderContext::new(
             el.owned_display_handle(),
             gpu,
-            WakeHandle::new(el.create_proxy()),
+            wake_handle(el.create_proxy()),
         ),
         MenuApp {
             animate: !submenu,
             frames: frames.clone(),
             ..MenuApp::default()
         },
-        FrameWakeScheduler::new(WakeHandle::new(el.create_proxy())),
+        FrameWakeScheduler::new(wake_handle(el.create_proxy())),
         text_input::test_context_menu_labels(),
         LiveAppearance::new(Appearance::Dark).reader(),
         popup_commands,
-        NativeApplication::new(WakeHandle::new(el.create_proxy())).unwrap(),
-        PreferencesMonitor::new(WakeHandle::new(el.create_proxy())),
+        NativeApplication::new(wake_handle(el.create_proxy())).unwrap(),
+        PreferencesMonitor::new(wake_handle(el.create_proxy())),
     )
     .unwrap();
     el.run_app(Harness {

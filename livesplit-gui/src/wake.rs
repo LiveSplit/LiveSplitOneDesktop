@@ -1,29 +1,24 @@
 //! Owned event-loop wake target shared by runtime services and native workers.
 //!
 //! This handle owns no UI state and does not choose when work is ready. Callers
-//! publish work and release their locks before waking; the originating event-loop
-//! proxy stays captured for the lifetime of the handle and all its clones.
+//! publish work and release their locks before waking; the originating event
+//! loop's wake target (provided by the windowing backend) stays captured for
+//! the lifetime of the handle and all its clones.
 
 use std::sync::Arc;
-use winit::event_loop::EventLoopProxy;
 
 /// A thread-safe wake effect bound to the event loop supplied at construction.
 ///
 /// Clones share one callback allocation. Calling wake allocates nothing and may
-/// synchronously enter the event-loop proxy, so callers must release their locks.
+/// synchronously enter the event loop's wake target, so callers must release
+/// their locks.
 #[derive(Clone)]
 pub struct WakeHandle(Arc<dyn Fn() + Send + Sync>);
 
 impl WakeHandle {
-    pub(crate) fn new(proxy: EventLoopProxy) -> Self {
-        // Own the proxy rather than consulting a process-global current runtime:
-        // a delayed worker must never redirect work to a later event loop.
-        Self::from_callback(move || proxy.wake_up())
-    }
-
     /// Notify the originating runtime after publishing work and releasing locks.
     /// Runtime-provided handles retain their target after other runtimes start;
-    /// notification after that target closes follows the proxy's no-op behavior.
+    /// notification after that target closes does nothing.
     pub fn wake(&self) {
         (self.0)();
     }

@@ -1,5 +1,6 @@
 //! winit's active event loop behind the backend contract.
 //!
+//! [`run`] builds winit's event loop and drives an [`EventHandler`] with it.
 //! [`EventLoop`] is winit's `ActiveEventLoop` viewed through
 //! [`EventLoopOps`]. winit lends its event loop only for the duration of a
 //! callback, so the runner receives `&EventLoop` borrowed from that same
@@ -9,13 +10,16 @@
 use crate::{
     GuiResult, WakeHandle, WindowTheme,
     platform::{
-        windowing::{EventLoopOps, PopupSpec, WindowSpec},
-        winit::{NativeWindow, definition},
+        application::Session as NativeApplication,
+        windowing::{EventHandler, EventLoopOps, PopupSpec, WindowSpec},
+        winit::{NativeWindow, definition, handler::Adapter},
     },
 };
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle};
 use std::time::Instant;
-use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::event_loop::{
+    ActiveEventLoop, ControlFlow, EventLoop as WinitEventLoop, EventLoopProxy, OwnedDisplayHandle,
+};
 
 /// winit's active event loop. Only ever handled by reference.
 #[repr(transparent)]
@@ -65,7 +69,51 @@ impl EventLoopOps for EventLoop {
     }
 
     fn waker(&self) -> WakeHandle {
-        let proxy = self.0.create_proxy();
-        WakeHandle::from_callback(move || proxy.wake_up())
+        wake_handle(self.0.create_proxy())
     }
+}
+
+/// The display connection presentation is created with. It stays valid after
+/// the event loop exits, so presenters may outlive individual callbacks.
+pub(crate) type OwnedDisplay = OwnedDisplayHandle;
+
+/// What the backend provides before its event loop starts.
+pub(crate) struct Startup {
+    /// Wakes this event loop from any thread.
+    pub(crate) wake: WakeHandle,
+    /// The display connection to create presentation with.
+    pub(crate) display: OwnedDisplay,
+}
+
+/// Build the event loop, let `start` set up the handler with what the backend
+/// provides, and run until the handler exits. `custom_menu` tells macOS that
+/// the application publishes its own menu bar instead of winit's English
+/// default. Errors from building the loop, from `start` or from running it are
+/// returned; the handler is dropped before this returns.
+pub(crate) fn run<H: EventHandler + 'static>(
+    custom_menu: bool,
+    start: impl FnOnce(Startup) -> GuiResult<H>,
+) -> GuiResult<()> {
+    let mut builder = WinitEventLoop::builder();
+    NativeApplication::configure_event_loop(&mut builder, custom_menu);
+    let event_loop = builder.build()?;
+    event_loop.set_control_flow(ControlFlow::Wait);
+
+    // `start` runs after winit created the native application (NSApplication
+    // on macOS) and before its event loop starts, so startup deliveries can
+    // wait in instance-owned mailboxes.
+    let handler = start(Startup {
+        wake: wake_handle(event_loop.create_proxy()),
+        display: event_loop.owned_display_handle(),
+    })?;
+
+    event_loop.run_app(Adapter(handler))?;
+    Ok(())
+}
+
+/// A wake handle that owns `proxy`. Owning it, rather than consulting a
+/// process-global current runtime, means a delayed worker can never redirect
+/// its wake to a later event loop.
+pub(crate) fn wake_handle(proxy: EventLoopProxy) -> WakeHandle {
+    WakeHandle::from_callback(move || proxy.wake_up())
 }

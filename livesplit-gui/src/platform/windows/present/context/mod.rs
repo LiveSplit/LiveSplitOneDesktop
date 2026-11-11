@@ -7,7 +7,7 @@
 //! resources before their retained window; this does not resolve parent teardown.
 
 use crate::platform::{
-    backend::NativeWindow,
+    backend::{NativeWindow, OwnedDisplay},
     windowing::{NativeWindowOps, SurfaceRequirements},
 };
 use crate::{
@@ -24,7 +24,6 @@ use std::{
     cell::{OnceCell, RefCell},
     rc::Rc,
 };
-use winit::event_loop::OwnedDisplayHandle;
 
 #[cfg(test)]
 mod tests;
@@ -42,7 +41,7 @@ pub(crate) struct RenderContext {
 impl ContextBackend for RenderContext {
     type Presenter = Presenter;
 
-    fn new(display: OwnedDisplayHandle, hardware_acceleration: bool, wake: WakeHandle) -> Self {
+    fn new(display: OwnedDisplay, hardware_acceleration: bool, wake: WakeHandle) -> Self {
         let gpu = if !hardware_acceleration {
             // Decide before creating the device or any windows. Switching an
             // existing HWND would need native-style recovery, and releasing a

@@ -25,7 +25,7 @@ use crate::{
         pacing::start_frame_wake_scheduler,
         preferences::Monitor as PreferencesMonitor,
         windowing::EventHandler,
-        winit::{handler as winit_handler, window as winit_window},
+        winit::{event_loop::wake_handle, handler as winit_handler, window as winit_window},
     },
     popup_runtime::{PopupSourceId, PopupWindow},
     rendering::RenderContext,
@@ -193,11 +193,11 @@ impl Harness {
         let context = RenderContext::new(
             event_loop.owned_display_handle(),
             self.gpu,
-            WakeHandle::new(event_loop.create_proxy()),
+            wake_handle(event_loop.create_proxy()),
         );
 
         let (scheduler, retained_wake) =
-            start_frame_wake_scheduler(WakeHandle::new(event_loop.create_proxy()));
+            start_frame_wake_scheduler(wake_handle(event_loop.create_proxy()));
         let mut runner = Runner::new(
             context,
             TraceApp::new(true),
@@ -205,8 +205,8 @@ impl Harness {
             text_input::test_context_menu_labels(),
             LiveAppearance::new(Appearance::Dark).reader(),
             PopupCommandQueue::new(),
-            NativeApplication::new(WakeHandle::new(event_loop.create_proxy()))?,
-            PreferencesMonitor::new(WakeHandle::new(event_loop.create_proxy())),
+            NativeApplication::new(wake_handle(event_loop.create_proxy()))?,
+            PreferencesMonitor::new(wake_handle(event_loop.create_proxy())),
         )?;
         runner.sync_windows(RunnerEventLoop::from_winit(event_loop))?;
         let owner = runner

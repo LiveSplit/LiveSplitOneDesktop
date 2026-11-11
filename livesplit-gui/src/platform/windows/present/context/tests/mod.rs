@@ -9,7 +9,7 @@ use crate::{
     platform::{
         backend::NativeWindow,
         windows::present::{context::*, window_hwnd},
-        winit::definition::with_surface_requirements,
+        winit::{definition::with_surface_requirements, event_loop::wake_handle},
     },
     presentation::SurfaceOptions,
 };
@@ -214,7 +214,7 @@ fn windows_presentation_lifecycle() {
             self.context = RenderContext::new(
                 event_loop.owned_display_handle(),
                 false,
-                WakeHandle::new(event_loop.create_proxy()),
+                wake_handle(event_loop.create_proxy()),
             );
 
             assert!(
@@ -284,7 +284,7 @@ fn windows_presentation_lifecycle() {
     let context = RenderContext::new(
         event_loop.owned_display_handle(),
         true,
-        WakeHandle::new(event_loop.create_proxy()),
+        wake_handle(event_loop.create_proxy()),
     );
 
     assert!(

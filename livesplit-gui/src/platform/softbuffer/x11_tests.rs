@@ -36,7 +36,7 @@ fn x11_argb_and_xrgb_native_pixels() {
         done: bool,
     }
     struct Probe {
-        context: Context<OwnedDisplayHandle>,
+        context: Context<OwnedDisplay>,
         cases: Vec<Case>,
         complete: Rc<Cell<bool>>,
         started: Instant,

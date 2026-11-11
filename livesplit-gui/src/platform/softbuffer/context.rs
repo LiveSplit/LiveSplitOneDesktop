@@ -9,26 +9,28 @@ use super as software;
 use crate::{
     GuiResult,
     graphics::Canvas,
-    platform::{backend::NativeWindow, windowing::SurfaceRequirements},
+    platform::{
+        backend::{NativeWindow, OwnedDisplay},
+        windowing::SurfaceRequirements,
+    },
     presentation::{ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement},
     render_primitives::size::validate_size,
     wake::WakeHandle,
 };
 use softbuffer::Context;
 use std::{cell::RefCell, rc::Rc};
-use winit::event_loop::OwnedDisplayHandle;
 
 pub(crate) struct RenderContext {
-    display: OwnedDisplayHandle,
+    display: OwnedDisplay,
     // Keep software display creation lazy rather than requiring a connection
     // before any window needs presentation resources.
-    software: Rc<RefCell<Option<Context<OwnedDisplayHandle>>>>,
+    software: Rc<RefCell<Option<Context<OwnedDisplay>>>>,
 }
 
 impl ContextBackend for RenderContext {
     type Presenter = Presenter;
 
-    fn new(display: OwnedDisplayHandle, hardware_acceleration: bool, wake: WakeHandle) -> Self {
+    fn new(display: OwnedDisplay, hardware_acceleration: bool, wake: WakeHandle) -> Self {
         // This software backend supports neither GPU selection nor native frame pacing.
         let _ = (hardware_acceleration, wake);
         Self {
@@ -81,8 +83,8 @@ pub(crate) struct Presenter {
     // surface must not outlive the window to which it is attached.
     backend: Option<Backend>,
     window: NativeWindow,
-    display: OwnedDisplayHandle,
-    software: Rc<RefCell<Option<Context<OwnedDisplayHandle>>>>,
+    display: OwnedDisplay,
+    software: Rc<RefCell<Option<Context<OwnedDisplay>>>>,
     transparent: bool,
     // Native softbuffer alpha is independent of Windows layered-window styling.
     // Retain it across backend fallback for timer backgrounds and popup corners.

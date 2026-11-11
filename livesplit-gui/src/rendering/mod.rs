@@ -6,21 +6,23 @@
 //! layout and destruction order without a wrapper, vtable or callback allocation.
 //! Callers keep operations on the window's UI thread and honor frame admission.
 
-use crate::platform::{backend::NativeWindow, windowing::SurfaceRequirements};
+use crate::platform::{
+    backend::{NativeWindow, OwnedDisplay},
+    windowing::SurfaceRequirements,
+};
 use crate::{
     GuiResult,
     graphics::Canvas,
     presentation::{ContextBackend, PresenterBackend, SurfaceOptions},
     wake::WakeHandle,
 };
-use winit::event_loop::OwnedDisplayHandle;
 
 pub(crate) use crate::platform::{Presenter, RenderContext};
 
 impl RenderContext {
     /// Select native facilities for this UI thread and retain its originating wake.
     pub(crate) fn new(
-        display: OwnedDisplayHandle,
+        display: OwnedDisplay,
         hardware_acceleration: bool,
         wake: WakeHandle,
     ) -> Self {

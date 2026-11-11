@@ -20,11 +20,10 @@ use crate::{
     menu_bar,
     platform::{
         application::Session as NativeApplication,
-        backend::NativeWindow,
+        backend::{self, NativeWindow},
         pacing::{FrameWakeScheduler, start_frame_wake_scheduler},
         preferences::Monitor as PreferencesMonitor,
         scroll,
-        winit::handler::Adapter as WinitAdapter,
     },
     popup_runtime::{PopupCommandQueue, PopupUpdate, PopupWindow},
     rendering::RenderContext,
@@ -43,7 +42,6 @@ pub use quit::{PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitRespon
 use std::{path::PathBuf, sync::Arc};
 pub use window_content::{WindowContent, WindowPresentation};
 use window_state::WindowState;
-use winit::event_loop::{ControlFlow, EventLoop};
 mod runner;
 mod window_lifetime;
 mod window_registry;
@@ -334,65 +332,59 @@ pub trait Application {
 /// Create the popup consumer before the application and pass its producer to all
 /// popup-capable content. Startup requests are retained until the existing drains.
 pub fn run_application<A: Application + 'static>(
-    app: A,
+    mut app: A,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
     appearance: AppearanceHandle,
     popups: PopupCommandQueue,
 ) -> GuiResult<()> {
-    // Local drop order also protects startup failures before Runner exists:
-    // application-owned producers/content are released before the consumer.
-    let popup_commands = popups;
-    let mut app = app;
-    let mut builder = EventLoop::builder();
     let custom_menu = NativeApplication::supports_menu_bar() && app.menu_bar().is_some();
-    NativeApplication::configure_event_loop(&mut builder, custom_menu);
-    let event_loop = builder.build()?;
-    event_loop.set_control_flow(ControlFlow::Wait);
-
-    let event_loop_proxy = event_loop.create_proxy();
-    // One runtime per application, independent of rendering cadence.
+    // One runtime per application, independent of rendering cadence. It must
+    // outlive the event loop, so it lives in this scope rather than the runner.
     let background = BackgroundRuntime::new()?;
-    // Bind each service to this loop so late notifications cannot be redirected
-    // to another application instance. The handle owns the originating proxy.
-    let wake = WakeHandle::new(event_loop_proxy);
-    // Install after winit creates NSApplication, before entering its event loop.
-    // Startup file deliveries can then wait in the instance-owned mailbox.
-    let mut native_application = NativeApplication::new(wake.clone())?;
-
-    if custom_menu {
-        native_application.sync_menu(app.menu_bar());
-    }
-
-    app.on_background_ready(background.executor(wake.clone()));
-    app.on_wake_ready(wake.clone());
-
-    let context = RenderContext::new(
-        event_loop.owned_display_handle(),
-        app.hardware_acceleration(),
-        wake.clone(),
-    );
-
-    let mut preferences = PreferencesMonitor::new(wake.clone());
-    preferences.start(background.executor(wake.clone()));
-
     // Portable startup has no scheduler worker, so keep the returned wake guard
-    // alive for this whole scope. On Windows the worker owns the wake instead.
-    let (frame_wake_scheduler, _retained_scheduler_wake) = start_frame_wake_scheduler(wake);
+    // alive for the whole event loop. On Windows the worker owns the wake instead.
+    let mut _retained_scheduler_wake = None;
 
-    let runner = Runner::new(
-        context,
-        app,
-        frame_wake_scheduler,
-        text_input_menu_labels,
-        appearance,
-        popup_commands,
-        native_application,
-        preferences,
-    )?;
+    backend::run(custom_menu, |startup| {
+        // Local drop order also protects startup failures before Runner exists:
+        // application-owned producers/content are released before the consumer.
+        let popup_commands = popups;
+        let mut app = app;
+        // Bind each service to this loop so late notifications cannot be
+        // redirected to another application instance.
+        let wake = startup.wake;
+        // Installed after the backend created the native application, before
+        // its event loop starts: startup file deliveries can then wait in the
+        // instance-owned mailbox.
+        let mut native_application = NativeApplication::new(wake.clone())?;
 
-    event_loop.run_app(WinitAdapter(runner))?;
+        if custom_menu {
+            native_application.sync_menu(app.menu_bar());
+        }
 
-    Ok(())
+        app.on_background_ready(background.executor(wake.clone()));
+        app.on_wake_ready(wake.clone());
+
+        let context =
+            RenderContext::new(startup.display, app.hardware_acceleration(), wake.clone());
+
+        let mut preferences = PreferencesMonitor::new(wake.clone());
+        preferences.start(background.executor(wake.clone()));
+
+        let (frame_wake_scheduler, scheduler_wake) = start_frame_wake_scheduler(wake);
+        _retained_scheduler_wake = scheduler_wake;
+
+        Runner::new(
+            context,
+            app,
+            frame_wake_scheduler,
+            text_input_menu_labels,
+            appearance,
+            popup_commands,
+            native_application,
+            preferences,
+        )
+    })
 }
 
 struct Runner<A> {
