@@ -1,6 +1,8 @@
 //! Native presentation integration checks; pure primitives have their own tests.
 //!
-//! Cases here use real Windows resources and retain their explicit desktop opt-in.
+//! Cases using real Windows resources retain their explicit desktop opt-in. The
+//! GPU pacing policy runs everywhere against a compositor clock with injected
+//! ticks.
 use crate::{
     application::tests,
     graphics::text::TextAntialiasing,
@@ -284,4 +286,85 @@ impl Presenter {
 
         self.render(draw)
     }
+}
+
+#[test]
+fn gpu_frames_wait_for_a_compositor_tick_and_then_skip_the_refresh_wait() {
+    use crate::{
+        platform::windows::present::{
+            compositor_clock::CompositorClock,
+            context::{gpu_sync_interval, gpu_tick_ready},
+        },
+        wake::WakeHandle,
+    };
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicBool, AtomicU32, Ordering},
+        },
+        thread,
+        time::{Duration, Instant},
+    };
+    use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
+
+    #[track_caller]
+    fn until(mut predicate: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(2);
+
+        while !predicate() {
+            assert!(Instant::now() < deadline, "the clock worker stalled");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    // Without a clock nothing else paces the GPU: admission goes straight to
+    // DXGI and frames wait for a refresh when presented.
+    let mut tick = None;
+    assert!(gpu_tick_ready(None, &mut tick));
+    assert_eq!(gpu_sync_interval(None), 1);
+
+    // An injected clock ticks whenever the test releases the next tick.
+    let release = Arc::new(AtomicBool::new(false));
+    let worker_release = release.clone();
+    let clock = CompositorClock::start(WakeHandle::from_callback(|| {}), move |_| {
+        while !worker_release.swap(false, Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(1));
+        }
+
+        WAIT_OBJECT_0 + 1
+    })
+    .unwrap();
+
+    assert!(!gpu_tick_ready(Some(&clock), &mut tick));
+    assert!(
+        !gpu_tick_ready(Some(&clock), &mut tick),
+        "checks share one wait"
+    );
+    release.store(true, Ordering::SeqCst);
+    until(|| gpu_tick_ready(Some(&clock), &mut tick));
+    // The clock already allows one frame per refresh, so DWM need not hold
+    // the frame for one.
+    assert_eq!(gpu_sync_interval(Some(&clock)), 0);
+
+    // Rendering clears the tick; the next frame waits for the next one.
+    tick = None;
+    assert!(!gpu_tick_ready(Some(&clock), &mut tick));
+    release.store(true, Ordering::SeqCst);
+    until(|| gpu_tick_ready(Some(&clock), &mut tick));
+    drop(clock);
+
+    // A clock that stopped ticking falls back to DXGI pacing and refresh waits.
+    let calls = Arc::new(AtomicU32::new(0));
+    let worker_calls = calls.clone();
+    let failing = CompositorClock::start(WakeHandle::from_callback(|| {}), move |_| {
+        worker_calls.fetch_add(1, Ordering::SeqCst);
+        WAIT_TIMEOUT
+    })
+    .unwrap();
+    let mut tick = None;
+    assert!(!gpu_tick_ready(Some(&failing), &mut tick));
+    until(|| !failing.available());
+    assert!(gpu_tick_ready(Some(&failing), &mut tick));
+    assert_eq!(gpu_sync_interval(Some(&failing)), 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "no retry while idle");
 }

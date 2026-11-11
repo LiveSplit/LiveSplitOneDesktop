@@ -29,9 +29,10 @@ use winit::{
 mod tests;
 
 pub(crate) struct RenderContext {
-    // Lazy initialization lets a working GPU renderer run without requiring a
-    // software display connection or allocating GDI resources for every window.
-    software_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
+    // One compositor clock paces every window: it is the software presenters'
+    // only admission and gates GPU presenters before DXGI's (see
+    // `Presenter::frame_ready`). It starts with the first window that renders.
+    compositor_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
     gpu: Option<Rc<RefCell<gpu::Device>>>,
     // Retain the originating loop for every later window and fallback worker.
     wake: WakeHandle,
@@ -64,7 +65,7 @@ impl ContextBackend for RenderContext {
         // Windows resources are created from HWND/device ownership, not this display token.
         let _ = display;
         Self {
-            software_clock: Rc::new(OnceCell::new()),
+            compositor_clock: Rc::new(OnceCell::new()),
             gpu,
             wake,
         }
@@ -98,7 +99,8 @@ impl ContextBackend for RenderContext {
         let mut presenter = Presenter {
             backend: None,
             window,
-            software_clock: self.software_clock.clone(),
+            compositor_clock: self.compositor_clock.clone(),
+            gpu_tick: None,
             transparent,
             size: (0, 0),
             wake: self.wake.clone(),
@@ -133,6 +135,26 @@ impl ContextBackend for RenderContext {
     }
 }
 
+/// Whether a GPU frame may go on to DXGI admission: once its compositor tick
+/// has arrived, or at once without a clock. `tick` names the awaited tick and
+/// stays set until the frame renders, so repeated checks share one wait.
+fn gpu_tick_ready(
+    clock: Option<&compositor_clock::CompositorClock>,
+    tick: &mut Option<u64>,
+) -> bool {
+    clock.is_none_or(|clock| clock.frame_ready(tick))
+}
+
+/// The sync interval GPU frames present with: 0 while the compositor clock
+/// paces them to one per refresh, 1 when nothing else would.
+fn gpu_sync_interval(clock: Option<&compositor_clock::CompositorClock>) -> u32 {
+    if clock.is_some_and(compositor_clock::CompositorClock::available) {
+        0
+    } else {
+        1
+    }
+}
+
 enum Backend {
     Gpu(gpu::Presenter),
     Software(software::Presenter),
@@ -143,7 +165,10 @@ pub(crate) struct Presenter {
     // resources must never outlive the HWND to which they are attached.
     backend: Option<Backend>,
     window: Rc<dyn Window>,
-    software_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
+    compositor_clock: Rc<OnceCell<Option<Rc<compositor_clock::CompositorClock>>>>,
+    /// The compositor tick the next GPU frame waits for, once one was asked
+    /// for; cleared when that frame renders.
+    gpu_tick: Option<u64>,
     transparent: bool,
     size: (u32, u32),
     // New fallback workers must retain this target even after the context drops.
@@ -156,34 +181,42 @@ impl Presenter {
         matches!(self.backend, Some(Backend::Gpu(_)))
     }
 
+    /// The shared compositor clock, started by the first window that asks.
+    /// `None` before Windows 11, where the export is missing, or when it fails
+    /// to start: software windows then pace with a timer and GPU windows with
+    /// DXGI alone.
+    fn compositor_clock(&self) -> Option<Rc<compositor_clock::CompositorClock>> {
+        self.compositor_clock
+            .get_or_init(|| {
+                match compositor_clock::CompositorClock::new(self.wake.clone()) {
+                    Ok(Some(clock)) => {
+                        diagnostics::report(format_args!(
+                            "[rendering] frame pacing uses the Windows compositor clock"
+                        ));
+                        Some(Rc::new(clock))
+                    }
+                    Ok(None) => {
+                        diagnostics::report(format_args!(
+                            "[rendering] compositor clock API unavailable; pacing without it"
+                        ));
+                        None
+                    }
+                    Err(error) => {
+                        diagnostics::report(format_args!(
+                            "[rendering] compositor clock initialization failed; pacing without it: {error}"
+                        ));
+                        None
+                    }
+                }
+            })
+            .clone()
+    }
+
     fn use_software(&mut self) -> GuiResult<()> {
+        let clock = self.compositor_clock();
         backend_replacement::replace(
             &mut self.backend,
-            || {
-                let software = {
-                    // Initialize once, and only when a software window exists. Hardware
-                    // rendering pays for neither a GDI context nor a software waiter.
-                    let clock = self.software_clock.get_or_init(|| {
-                        match compositor_clock::CompositorClock::new(self.wake.clone()) {
-                            Ok(Some(clock)) => {
-                                diagnostics::report(format_args!("[rendering] software pacing uses the Windows compositor clock"));
-                                Some(Rc::new(clock))
-                            }
-                            Ok(None) => {
-                                diagnostics::report(format_args!("[rendering] compositor clock API unavailable; using software timer"));
-                                None
-                            }
-                            Err(error) => {
-                                diagnostics::report(format_args!("[rendering] compositor clock initialization failed; using software timer: {error}"));
-                                None
-                            }
-                        }
-                    });
-                    software::Presenter::new(self.window.clone(), self.transparent, clock.clone())?
-                };
-
-                Ok(software)
-            },
+            || software::Presenter::new(self.window.clone(), self.transparent, clock),
             |software| software.resize(self.size.0, self.size.1),
             Backend::Software,
         )?;
@@ -221,6 +254,20 @@ impl PresenterBackend for Presenter {
     /// The acquired slot stays reserved until presentation; repeated event-loop
     /// passes cannot consume a second native notification for the same frame.
     fn frame_ready(&mut self) -> GuiResult<bool> {
+        if matches!(self.backend, Some(Backend::Gpu(_)))
+            && !gpu_tick_ready(self.compositor_clock().as_deref(), &mut self.gpu_tick)
+        {
+            // GPU frames present with a sync interval of 0 while this clock
+            // runs (see `render`), so DXGI's frame-latency handle signals as
+            // soon as the GPU has processed the previous frame and no longer
+            // limits a window to one frame per refresh. The compositor tick
+            // does: each window is admitted once per composition, sampling
+            // its animation just after the previous one, as software windows
+            // are. DXGI still keeps the swap chain from running ahead of the
+            // GPU. The clock wakes the loop on its tick, so nothing polls.
+            return Ok(false);
+        }
+
         if let Some(Backend::Gpu(gpu)) = &mut self.backend {
             let readiness = gpu.frame_ready();
 
@@ -269,13 +316,29 @@ impl PresenterBackend for Presenter {
     }
 
     fn render<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
+        // While the compositor clock admits one frame per refresh, hand
+        // each frame to DWM without waiting for a refresh of its own.
+        // With a sync interval of 1, a frame queues behind the previous
+        // one until DWM retires it, and DWM sometimes retires one
+        // window's frames several refreshes late while another window
+        // keeps presenting (seen with a running timer beside the layout
+        // editor): the waiting window then froze for up to 80 ms.
+        // Without the clock nothing else paces the GPU, so keep 1.
+        let sync_interval = gpu_sync_interval(self.compositor_clock().as_deref());
+
         match self.backend.as_mut().unwrap() {
             Backend::Gpu(gpu) => {
+                // This frame used its compositor tick; the next one waits for
+                // a later tick.
+                self.gpu_tick = None;
                 // Finish the GPU borrow before recovery can replace the backend.
                 // The phase value retains the drawn result and native error;
                 // passing the backend presenter as receiver avoids a window Rc clone.
-                let frame =
-                    gpu_recovery::draw_and_present(gpu, |gpu| gpu.draw(draw), |gpu| gpu.present())?;
+                let frame = gpu_recovery::draw_and_present(
+                    gpu,
+                    |gpu| gpu.draw(draw),
+                    |gpu| gpu.present(sync_interval),
+                )?;
                 gpu_recovery::finish_frame(
                     self,
                     frame,

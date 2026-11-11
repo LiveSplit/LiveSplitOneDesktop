@@ -395,7 +395,11 @@ impl Presenter {
         result
     }
 
-    pub(crate) fn present(&mut self) -> GuiResult<()> {
+    /// Queue the drawn frame for composition. `sync_interval` 1 waits for
+    /// the next refresh; 0 hands the frame to DWM at once, which then shows
+    /// the newest frame at its next composition. Callers pass 0 only while
+    /// the compositor clock already limits them to one frame per refresh.
+    pub(crate) fn present(&mut self, sync_interval: u32) -> GuiResult<()> {
         let Self {
             frame_acquired,
             window,
@@ -412,11 +416,11 @@ impl Presenter {
             ended?;
             styles::set_gpu_composition_style(window.as_ref())?;
             window.pre_present_notify();
-            // DWM presents this flip-model chain at vblank. CPU and GPU work
-            // remain asynchronous; there is no per-frame CPU wait or readback.
+            // DWM composes this flip-model chain; CPU and GPU work remain
+            // asynchronous, with no per-frame CPU wait or readback.
             // SAFETY: The owned swap chain is live and the frame's drawing
             // session has ended.
-            unsafe { swap_chain.Present(1, DXGI_PRESENT(0)).ok()? };
+            unsafe { swap_chain.Present(sync_interval, DXGI_PRESENT(0)).ok()? };
             Ok(())
         })
     }

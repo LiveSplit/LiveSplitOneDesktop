@@ -1,9 +1,12 @@
-//! Demand-driven Windows software frame pacing, independent of a D3D device.
+//! Demand-driven Windows frame pacing on the compositor's clock, independent of
+//! a D3D device.
 //!
-//! All software windows share one waiter. A request names the next clock tick;
-//! repeated UI events reuse it, and no further wait is armed until more work is
-//! requested. The UI thread never blocks on the display. Older Windows keeps
-//! the timer fallback because this API is resolved dynamically from Windows 11.
+//! Every window shares one waiter: software windows are admitted on its ticks
+//! alone, GPU windows on a tick and then DXGI's frame-latency handle. A request
+//! names the next clock tick; repeated UI events reuse it, and no further wait
+//! is armed until more work is requested. The UI thread never blocks on the
+//! display. Older Windows keeps the timer fallback because this API is resolved
+//! dynamically from Windows 11.
 use crate::{GuiResult, diagnostics, wake::WakeHandle};
 use std::{
     io, mem, ptr,
@@ -107,7 +110,13 @@ impl CompositorClock {
         Ok(Some(clock))
     }
 
-    fn start(wake: WakeHandle, wait: impl Fn(HANDLE) -> u32 + Send + 'static) -> GuiResult<Self> {
+    /// Start the waiter with `wait` standing in for the native tick wait. It
+    /// receives the cancellation event and returns a `WaitForMultipleObjects`
+    /// result where index 1 is a tick. Tests inject their own ticks here.
+    pub(crate) fn start(
+        wake: WakeHandle,
+        wait: impl Fn(HANDLE) -> u32 + Send + 'static,
+    ) -> GuiResult<Self> {
         let stop = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
 
         if stop.is_null() {
@@ -121,7 +130,7 @@ impl CompositorClock {
         });
         let worker = shared.clone();
         let thread = thread::Builder::new()
-            .name("software-frame-ready".into())
+            .name("compositor-frame-ready".into())
             .spawn(move || {
                 let mut state = worker.state.lock().unwrap();
 
@@ -149,11 +158,11 @@ impl CompositorClock {
 
                     if ready {
                         if state.retry_at.take().is_some() {
-                            diagnostics::report(format_args!("[rendering] software compositor clock recovered"));
+                            diagnostics::report(format_args!("[rendering] compositor clock recovered"));
                         }
                     } else {
                         if state.retry_at.is_none() {
-                            diagnostics::report(format_args!("[rendering] software compositor clock unavailable ({result:#x}); using timer until recovery"));
+                            diagnostics::report(format_args!("[rendering] compositor clock unavailable ({result:#x}); pacing without it until recovery"));
                         }
 
                         state.retry_at = Some(Instant::now() + Duration::from_secs(1));
