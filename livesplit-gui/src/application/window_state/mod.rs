@@ -7,13 +7,13 @@
 //! IME synchronization sends geometry and hints without surrounding editor text.
 
 use crate::{
-    Window, WindowId,
+    Window, WindowId, WindowLevel, WindowTheme,
     application::{
         GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
     graphics::{Canvas, Color, Point, text::TextAntialiasing},
-    input::{CursorIcon, ElementState, ModifiersState, MouseButton},
+    input::{CursorIcon, ElementState, ImeHint, ModifiersState, MouseButton},
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
         input::{KeyInterpretation, PointerButtons},
@@ -32,7 +32,7 @@ use winit::{
     cursor::Cursor,
     // The runner creates and drives winit's windows; content receives the
     // GUI's handle around the same window, so the alias keeps them apart.
-    window::{ImeHint, Theme, Window as NativeWindow, WindowLevel},
+    window::Window as NativeWindow,
 };
 
 mod frame_admission;
@@ -48,7 +48,7 @@ pub(crate) struct WindowStateOptions {
     pub(crate) owner: Option<WindowKey>,
     pub(crate) modal: bool,
     pub(crate) title: String,
-    pub(crate) theme: Option<Theme>,
+    pub(crate) theme: Option<WindowTheme>,
     pub(crate) window_level: WindowLevel,
     pub(crate) transparent: bool,
     pub(crate) preserve_alpha: bool,
@@ -86,7 +86,7 @@ pub(crate) struct WindowState {
     pub(crate) redraw_pending: Cell<bool>,
     pub(crate) occluded: bool,
     pub(crate) current_title: String,
-    pub(crate) current_theme: Option<Theme>,
+    pub(crate) current_theme: Option<WindowTheme>,
     pub(crate) current_window_level: WindowLevel,
     pub(crate) size: (u32, u32),
     pub(crate) scale_factor: f64,

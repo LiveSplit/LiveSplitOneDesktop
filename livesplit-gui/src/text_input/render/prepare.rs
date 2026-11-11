@@ -12,6 +12,7 @@ use crate::{
         Point, Rect,
         text::{Paragraph, ParagraphBuilder, ParagraphStyle},
     },
+    input::ImeHint,
     text_input::{
         TextInput, TextInputLayout, TextInputProps, TextInputStatusMark, TextInputStyle,
         geometry::{
@@ -26,7 +27,6 @@ use crate::{
     },
 };
 use std::ops::Range;
-use winit::window::ImeHint;
 
 // Logical-pixel gaps and minimum control width preserve the text/control spacing
 // when small fonts would otherwise make the spinner or suggestion target tiny.

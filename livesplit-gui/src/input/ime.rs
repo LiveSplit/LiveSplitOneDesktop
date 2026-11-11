@@ -25,3 +25,17 @@ pub enum Ime {
     /// The input method became inactive; any composition is gone.
     Disabled,
 }
+
+bitflags::bitflags! {
+    /// What the focused text input tells the input method about its content.
+    /// Backends pass these hints along with the caret area; they never send
+    /// surrounding text.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub struct ImeHint: u8 {
+        /// No special handling.
+        const NONE = 0;
+        /// The content is private, such as a password or token: the input
+        /// method must not learn from it, suggest it or keep it in history.
+        const SENSITIVE_DATA = 1 << 0;
+    }
+}

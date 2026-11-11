@@ -6,11 +6,10 @@
 use crate::app::window_dispatch::*;
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, GuiResult, ImeCursorArea,
-    WindowDefinition, WindowKey, WindowPresentation,
+    WindowDefinition, WindowKey, WindowPresentation, WindowTheme,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
     widgets::RenderState,
-    winit::window::{Theme, WindowAttributes},
 };
 
 struct View {
@@ -47,8 +46,8 @@ impl WindowPresentation for View {
     }
 }
 impl WindowContent for View {
-    fn definition(&self, _: Option<Theme>) -> WindowDefinition {
-        WindowDefinition::new(WindowKey::new(1), WindowAttributes::default())
+    fn definition(&self, _: Option<WindowTheme>) -> WindowDefinition {
+        WindowDefinition::new(WindowKey::new(1), "")
     }
 
     fn accessibility_tree(

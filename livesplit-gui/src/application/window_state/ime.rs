@@ -4,11 +4,10 @@
 //! sanitized logical geometry and submit requests on the owning UI thread. No
 //! surrounding text is accepted or advertised, including for secret fields.
 
-use crate::diagnostics;
+use crate::{diagnostics, input::ImeHint, platform::winit::input as winit_input};
 use dpi::{LogicalPosition, LogicalSize, Position, Size};
 use winit::window::{
-    ImeCapabilities, ImeEnableRequest, ImeHint, ImePurpose, ImeRequest, ImeRequestData,
-    ImeRequestError,
+    ImeCapabilities, ImeEnableRequest, ImePurpose, ImeRequest, ImeRequestData, ImeRequestError,
 };
 
 type Area = (LogicalPosition<f64>, LogicalSize<f64>);
@@ -111,7 +110,7 @@ impl State {
             .with_hint_and_purpose()
             .with_cursor_area();
         let data = ImeRequestData::default()
-            .with_hint_and_purpose(hint, ImePurpose::Normal)
+            .with_hint_and_purpose(winit_input::ime_hint(hint), ImePurpose::Normal)
             .with_cursor_area(Position::Logical(position), Size::Logical(size));
 
         if matches!(self.session, Session::Enabled(_)) {
@@ -254,7 +253,7 @@ mod tests {
 
         assert_eq!(
             enable.request_data().hint_and_purpose,
-            Some((ImeHint::SENSITIVE_DATA, ImePurpose::Normal))
+            Some((winit::window::ImeHint::SENSITIVE_DATA, ImePurpose::Normal))
         );
     }
 

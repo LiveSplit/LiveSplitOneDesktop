@@ -8,6 +8,7 @@
 //! deliberately does not own event routing, admission or window management;
 //! those still live in the runner and move here as the backend boundary grows.
 
+pub(crate) mod definition;
 #[cfg(target_os = "windows")]
 pub(crate) mod desktop_test;
 pub(crate) mod input;

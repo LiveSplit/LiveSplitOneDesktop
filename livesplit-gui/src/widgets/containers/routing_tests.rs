@@ -10,8 +10,8 @@ use crate::{
     PopupCommandQueue, RichClipboard,
     graphics::{Point, Rect, surfaces, text::FontMgr},
     input::{
-        CursorIcon, ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey,
-        PhysicalKey,
+        CursorIcon, ElementState, Ime, ImeHint, Key, KeyEvent, KeyLocation, ModifiersState,
+        NamedKey, PhysicalKey,
     },
     markdown::Document,
     text_input::{EditCommand, ScrollTarget, editing},
@@ -31,7 +31,6 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use winit::window::ImeHint;
 
 // Logical pixels: two horizontal controls fit comfortably, while growing the
 // preceding row moves a later control away from a stationary pointer.

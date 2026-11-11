@@ -41,7 +41,7 @@ use winit::{
     application::ApplicationHandler,
     event::WindowEvent,
     event_loop::ActiveEventLoop,
-    window::{Window as NativeWindow, WindowId as NativeWindowId},
+    window::{Window as NativeWindow, WindowAttributes, WindowId as NativeWindowId},
 };
 
 // Called by the hardware lifecycle test, inside its existing event loop. Winit
@@ -542,19 +542,17 @@ impl Application for MenuApp {
     }
 
     fn windows(&self) -> Vec<WindowDefinition> {
-        vec![WindowDefinition::new(
-            WindowKey::new(1),
-            WindowAttributes::default()
-                .with_title("Popup regression test")
-                .with_surface_size(PhysicalSize::new(100, 80)),
-        )]
+        vec![
+            WindowDefinition::new(WindowKey::new(1), "Popup regression test")
+                .surface_size(PhysicalSize::new(100, 80)),
+        ]
     }
 
     fn take_global_redraw_request(&mut self) -> bool {
         false
     }
 
-    fn on_window_opened(&mut self, _key: WindowKey, _window: &Window) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _key: WindowKey) -> GuiResult<()> {
         Ok(())
     }
 
@@ -564,7 +562,7 @@ impl Application for MenuApp {
 
     fn on_window_closed(&mut self, _key: WindowKey) {}
 
-    fn on_system_theme_changed(&mut self, _theme: Option<Theme>) {}
+    fn on_system_theme_changed(&mut self, _theme: Option<WindowTheme>) {}
 }
 
 impl crate::WindowPresentation for MenuApp {

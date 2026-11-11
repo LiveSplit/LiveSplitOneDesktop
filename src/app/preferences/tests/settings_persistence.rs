@@ -36,7 +36,7 @@ fn failed_settings_save_owns_a_localized_error_and_keeps_settings_for_retry() {
         let dialog = app.dialogs.get_mut(&dialog_key).unwrap();
 
         assert_eq!(
-            dialog.definition(None).attributes.title,
+            dialog.definition(None).title,
             resolve(Label::SaveSettingsFailedTitle, lang)
         );
 

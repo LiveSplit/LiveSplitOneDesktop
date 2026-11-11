@@ -4,10 +4,13 @@
 //! X11 popup closure unmaps before synchronous chooser callbacks; drawing and ordinary
 //! popup chrome stay shared. This backend owns no popup content or native window.
 
-use crate::platform::{portable::popup, win32::WindowHandle as PopupHandle};
+use crate::{
+    WindowTheme,
+    platform::{portable::popup, win32::WindowHandle as PopupHandle},
+};
 use winit::{
     raw_window_handle::RawWindowHandle,
-    window::{Theme, Window, WindowAttributes},
+    window::{Window, WindowAttributes},
 };
 
 pub(crate) use crate::platform::portable::popup::{
@@ -25,13 +28,13 @@ pub(crate) fn popup_material_needs_transparency() -> bool {
 pub(crate) fn apply_popup_window_appearance(
     _window: &dyn Window,
     _radius: f32,
-    _theme: Theme,
+    _theme: WindowTheme,
 ) -> bool {
     false
 }
 
 /// Popups paint their whole panel, so no native surface follows the theme.
-pub(crate) fn apply_popup_window_theme(_window: &dyn Window, _theme: Theme) {}
+pub(crate) fn apply_popup_window_theme(_window: &dyn Window, _theme: WindowTheme) {}
 
 pub(crate) fn apply_platform_popup_attributes(
     attributes: WindowAttributes,

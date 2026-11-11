@@ -14,6 +14,7 @@ use crate::{
         runner::window_removal,
         window_state::{WindowStateOptions, sanitize_ime_cursor_area},
     },
+    input::ImeHint,
     platform::{
         application::Session as NativeApplication,
         input, text_editor,
@@ -22,7 +23,7 @@ use crate::{
             native_owner_window, presenter_uses_transparency, preserve_window_alpha,
             sync_modal_window_states,
         },
-        winit::{input as winit_input, window as winit_window},
+        winit::{definition as winit_definition, input as winit_input, window as winit_window},
     },
     widgets::Event,
 };
@@ -38,7 +39,7 @@ use winit::{
     event::{ButtonSource, WindowEvent},
     event_loop::ActiveEventLoop,
     raw_window_handle::{HasDisplayHandle, HasWindowHandle},
-    window::{ImeHint, Window},
+    window::Window,
 };
 
 impl<A: Application> Runner<A> {
@@ -79,16 +80,16 @@ impl<A: Application> Runner<A> {
                 existing.owner = definition.owner;
                 existing.modal = definition.modal;
 
-                if existing.current_title != definition.attributes.title {
-                    existing
-                        .window
-                        .native()
-                        .set_title(&definition.attributes.title);
-                    existing.current_title = definition.attributes.title.clone();
+                if existing.current_title != definition.title {
+                    existing.window.native().set_title(&definition.title);
+                    existing.current_title = definition.title;
                 }
 
                 if existing.current_theme != definition.theme {
-                    existing.window.native().set_theme(definition.theme);
+                    existing
+                        .window
+                        .native()
+                        .set_theme(definition.theme.map(winit_definition::native_theme));
                     existing.current_theme = definition.theme;
                 }
 
@@ -96,7 +97,7 @@ impl<A: Application> Runner<A> {
                     existing
                         .window
                         .native()
-                        .set_window_level(definition.window_level);
+                        .set_window_level(winit_definition::window_level(definition.window_level));
                     existing.current_window_level = definition.window_level;
                 }
 
@@ -108,21 +109,21 @@ impl<A: Application> Runner<A> {
                     .get(&owner)
                     .and_then(|window| native_owner_window(window.window.native().as_ref()))
             });
-            let title = definition.attributes.title.clone();
+            let title = definition.title.clone();
             let theme = definition.theme;
             let window_level = definition.window_level;
             let preserve_alpha = preserve_window_alpha(definition.transparent, || {
                 event_loop.display_handle().map(|handle| handle.as_raw())
             });
-            let native_transparent = definition.attributes.transparent || preserve_alpha;
-            let activate = activates_on_show(definition.attributes.active, definition.modal);
+            let attributes = winit_definition::window_attributes(&definition);
+            let native_transparent = attributes.transparent || preserve_alpha;
+            let activate = activates_on_show(attributes.active, definition.modal);
 
             let window_attributes = apply_platform_window_attributes(
-                definition
-                    .attributes
+                attributes
                     .with_transparent(native_transparent)
-                    .with_theme(theme)
-                    .with_window_level(window_level)
+                    .with_theme(theme.map(winit_definition::native_theme))
+                    .with_window_level(winit_definition::window_level(window_level))
                     .with_visible(false),
                 native_owner,
                 definition.show_in_taskbar,
@@ -146,8 +147,7 @@ impl<A: Application> Runner<A> {
                 active: false,
             };
 
-            self.app
-                .on_window_opened(definition.key, &crate::Window::new(window.clone()))?;
+            self.app.on_window_opened(definition.key)?;
             let mut state = WindowState::new(
                 &self.context,
                 window,
@@ -614,7 +614,8 @@ impl<A: Application> Runner<A> {
                 self.render_window(key)?;
             }
             WindowEvent::ThemeChanged(theme) => {
-                self.app.on_system_theme_changed(Some(theme));
+                self.app
+                    .on_system_theme_changed(Some(winit_definition::window_theme(theme)));
                 self.apply_global_redraw_requests();
             }
             _ => {}

@@ -13,11 +13,10 @@ use crate::{
     windows::{LAYOUT_EDITOR_WINDOW_KEY, MAIN_WINDOW_KEY, MainWindowAction, WindowContent},
 };
 use livesplit_gui::{
-    Application, FontContext, GuiResult, QuitReason, QuitResponse, Window, WindowDefinition,
-    WindowKey, WindowPresentation, menu_bar,
+    Application, FontContext, GuiResult, QuitReason, QuitResponse, WindowDefinition, WindowKey,
+    WindowPresentation, WindowTheme, menu_bar,
     theme::{CaretWidth, Contrast, Motion},
     widgets::Update,
-    winit::window::Theme,
 };
 use std::{mem, path::PathBuf};
 
@@ -210,7 +209,7 @@ impl Application for LiveSplitOne {
         self.process_pending_documents();
     }
 
-    fn on_window_opened(&mut self, _key: WindowKey, _window: &Window) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _key: WindowKey) -> GuiResult<()> {
         Ok(())
     }
 
@@ -218,7 +217,7 @@ impl Application for LiveSplitOne {
         self.close_window(key);
     }
 
-    fn on_system_theme_changed(&mut self, theme: Option<Theme>) {
+    fn on_system_theme_changed(&mut self, theme: Option<WindowTheme>) {
         self.sync_system_theme(theme);
     }
 

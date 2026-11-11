@@ -155,7 +155,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
         editor.theme_changed();
 
         assert_eq!(
-            editor.definition(None).attributes.title,
+            editor.definition(None).title,
             resolve(Label::LayoutEditorTitle, lang)
         );
 
@@ -229,7 +229,7 @@ fn editor_text_and_shell_actions_follow_live_language_without_replacing_focus() 
         }
 
         assert_eq!(
-            independent.definition(None).attributes.title,
+            independent.definition(None).title,
             resolve(Label::LayoutEditorTitle, Lang::Japanese)
         );
     }

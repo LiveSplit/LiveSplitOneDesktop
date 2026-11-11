@@ -1,8 +1,8 @@
-//! Selected application window-icon attribute construction.
+//! Selected application window icon.
 //!
 //! Backends own resource/PNG choice and existing cache/clone policy. Concrete
 //! windows retain all creation, visibility and lifetime decisions; these helpers
-//! consume attributes without creating a native window or changing other fields.
+//! describe the icon without creating a native window.
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -14,10 +14,10 @@ mod portable;
 mod windows;
 
 #[cfg(target_os = "linux")]
-pub use linux::with_main_window_icon;
+pub use linux::main_window_icon;
 #[cfg(target_os = "macos")]
-pub use macos::with_main_window_icon;
+pub use macos::main_window_icon;
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-pub use portable::with_main_window_icon;
+pub use portable::main_window_icon;
 #[cfg(target_os = "windows")]
-pub use windows::with_main_window_icon;
+pub use windows::main_window_icon;

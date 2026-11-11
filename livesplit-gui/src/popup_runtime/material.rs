@@ -35,11 +35,11 @@
 //! disabled buttons drop their fill to keep only their outline.
 
 use crate::{
+    WindowTheme,
     graphics::Color,
     style_model::{ButtonColors, SegmentedControlColors},
     theme::Appearance,
 };
-use winit::window::Theme;
 
 /// Share of a control fill's opacity kept over the material. A light tint is
 /// enough to mark a control's bounds and its hover and press states while the
@@ -72,14 +72,14 @@ const DARK_PANEL_LUMA: f32 = 128.0;
 
 /// The theme of glass that suits colors chosen against `panel`, an opaque
 /// panel fill: dark glass for a dark panel and light glass for a light one.
-pub(crate) fn theme_of(panel: Color) -> Theme {
+pub(crate) fn theme_of(panel: Color) -> WindowTheme {
     let luma = 0.2126 * f32::from(panel.r())
         + 0.7152 * f32::from(panel.g())
         + 0.0722 * f32::from(panel.b());
     if luma < DARK_PANEL_LUMA {
-        Theme::Dark
+        WindowTheme::Dark
     } else {
-        Theme::Light
+        WindowTheme::Light
     }
 }
 
@@ -110,7 +110,7 @@ pub(crate) enum Backdrop {
     /// The popup's own opaque panel; every color stays as given.
     Opaque,
     /// The backend's material, in the theme the content's colors suit.
-    Glass(Theme),
+    Glass(WindowTheme),
 }
 
 impl Backdrop {
@@ -156,8 +156,8 @@ impl Backdrop {
     /// keeps the opaque hover color too, which already contrasts with it.
     pub(crate) fn hover_row(self, opaque: Color) -> Color {
         match self {
-            Self::Glass(Theme::Dark) => DARK_MATERIAL_HOVER,
-            Self::Opaque | Self::Glass(Theme::Light) => opaque,
+            Self::Glass(WindowTheme::Dark) => DARK_MATERIAL_HOVER,
+            Self::Opaque | Self::Glass(WindowTheme::Light) => opaque,
         }
     }
 
@@ -210,17 +210,17 @@ fn translucent(color: Color) -> Color {
     color.with_a((f32::from(color.a()) * MATERIAL_FILL_OPACITY).round() as u8)
 }
 
-fn glass_disabled(theme: Theme) -> Color {
+fn glass_disabled(theme: WindowTheme) -> Color {
     match theme {
-        Theme::Dark => DARK_MATERIAL_DISABLED,
-        Theme::Light => LIGHT_MATERIAL_DISABLED,
+        WindowTheme::Dark => DARK_MATERIAL_DISABLED,
+        WindowTheme::Light => LIGHT_MATERIAL_DISABLED,
     }
 }
 
-fn glass_edge(theme: Theme) -> Color {
+fn glass_edge(theme: WindowTheme) -> Color {
     match theme {
-        Theme::Dark => DARK_MATERIAL_EDGE,
-        Theme::Light => LIGHT_MATERIAL_EDGE,
+        WindowTheme::Dark => DARK_MATERIAL_EDGE,
+        WindowTheme::Light => LIGHT_MATERIAL_EDGE,
     }
 }
 
@@ -233,7 +233,7 @@ mod tests {
     fn glass_fills_are_translucent_but_state_colors_stay_opaque() {
         let opaque = Color::from_argb(255, 10, 20, 30);
         let accent = Color::from_argb(255, 0, 120, 255);
-        let colors = Backdrop::Glass(Theme::Dark).segments(SegmentedControlColors {
+        let colors = Backdrop::Glass(WindowTheme::Dark).segments(SegmentedControlColors {
             fill_top: opaque,
             fill_bottom: opaque,
             hover_fill_top: opaque,
@@ -257,30 +257,33 @@ mod tests {
     fn glass_edges_and_hover_suit_the_theme_of_the_glass() {
         // Dark glass gets a light edge and light glass a dark one.
         let opaque = Color::from_argb(255, 10, 20, 30);
-        let dark = Backdrop::Glass(Theme::Dark).edge(opaque);
-        let light = Backdrop::Glass(Theme::Light).edge(opaque);
+        let dark = Backdrop::Glass(WindowTheme::Dark).edge(opaque);
+        let light = Backdrop::Glass(WindowTheme::Light).edge(opaque);
         assert!(dark.r() > 200 && dark.a() < 255);
         assert!(light.r() < 50 && light.a() < 255);
 
         // Dark glass lifts the hovered row; light glass keeps the given hover.
         assert_eq!(
-            Backdrop::Glass(Theme::Dark).hover_row(opaque),
+            Backdrop::Glass(WindowTheme::Dark).hover_row(opaque),
             DARK_MATERIAL_HOVER
         );
-        assert_eq!(Backdrop::Glass(Theme::Light).hover_row(opaque), opaque);
+        assert_eq!(
+            Backdrop::Glass(WindowTheme::Light).hover_row(opaque),
+            opaque
+        );
     }
 
     #[test]
     fn disabled_controls_over_glass_are_dim_and_unfilled() {
         for (appearance, theme) in [
-            (Appearance::Dark, Theme::Dark),
-            (Appearance::Light, Theme::Light),
+            (Appearance::Dark, WindowTheme::Dark),
+            (Appearance::Light, WindowTheme::Light),
         ] {
             let backdrop = Backdrop::Glass(theme);
             let disabled = backdrop.disabled_text(appearance.disabled_text_color());
             // White on dark glass and black on light glass, well below the
             // opacity of an enabled label.
-            let channel = if theme == Theme::Dark { 255 } else { 0 };
+            let channel = if theme == WindowTheme::Dark { 255 } else { 0 };
             assert_eq!(
                 (disabled.r(), disabled.g(), disabled.b()),
                 (channel, channel, channel)
@@ -319,8 +322,8 @@ mod tests {
     #[test]
     fn the_glass_theme_follows_the_panel_the_colors_were_chosen_for() {
         for (base, theme) in [
-            (Appearance::Dark, Theme::Dark),
-            (Appearance::Light, Theme::Light),
+            (Appearance::Dark, WindowTheme::Dark),
+            (Appearance::Light, WindowTheme::Light),
         ] {
             assert_eq!(theme_of(base.panel_fill_color()), theme);
             for appearance in [base, base.with_contrast(Contrast::Increased)] {
@@ -339,7 +342,7 @@ mod tests {
         let panel = Appearance::Dark.panel_fill_color();
         assert_eq!(
             Backdrop::for_content(panel, Appearance::Light, true),
-            Backdrop::Glass(Theme::Dark)
+            Backdrop::Glass(WindowTheme::Dark)
         );
         assert_eq!(
             Backdrop::for_content(panel, Appearance::Light, false),

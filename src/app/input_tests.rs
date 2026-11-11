@@ -22,9 +22,8 @@ use livesplit_core::{
     hotkey,
 };
 use livesplit_gui::{
-    Application, PopupCommandQueue, WindowKey,
+    Application, PopupCommandQueue, WindowKey, WindowLevel,
     input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, PhysicalKey},
-    winit::window::WindowLevel,
 };
 use std::{
     future::Future,

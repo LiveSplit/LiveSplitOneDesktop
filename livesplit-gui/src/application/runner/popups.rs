@@ -14,7 +14,7 @@ use crate::{
         window_state::sanitize_ime_cursor_area,
     },
     diagnostics,
-    input::{Ime, KeyEvent, ModifiersState},
+    input::{Ime, ImeHint, KeyEvent, ModifiersState},
     platform::{
         application::Session as NativeApplication, popup::popup_material_needs_transparency,
         winit::input as winit_input,
@@ -28,7 +28,7 @@ use winit::{
     event_loop::ActiveEventLoop,
     raw_window_handle::HasWindowHandle,
     // The runner creates winit's windows and lends content the GUI's handle.
-    window::{ImeHint, Window as NativeWindow},
+    window::Window as NativeWindow,
 };
 
 // The close protocol owns collection/traversal order; native IDs, content-specific

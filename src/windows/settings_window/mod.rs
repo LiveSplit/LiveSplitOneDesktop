@@ -15,18 +15,17 @@ use crate::{
     the_run::TheRunSettings,
     window_commands::SettingsWindowCommand,
     windows::{
-        MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget,
+        MessageDialogKind, SETTINGS_WINDOW_KEY, WindowContent, WindowWidget, main_window_icon,
         settings_table::{
             SettingBinding, SettingsPanelAppearance, SettingsPanelMessages, SettingsUiContext,
             build_settings_panel,
         },
-        with_main_window_icon,
     },
 };
 use livesplit_core::{HotkeyConfig, Lang, settings::SettingsDescription};
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
+    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
@@ -36,7 +35,6 @@ use livesplit_gui::{
         ButtonData, Column, DropdownHandle, Event, RenderState, Slot, SlotHandle, ToggleHandle,
         Update, Widget,
     },
-    winit::window::{Theme, WindowAttributes},
 };
 use view::{
     GeneralPanelControls, build_general_panel, build_settings_sections, hotkey_permission_controls,
@@ -464,20 +462,15 @@ impl SettingsWindow {
 }
 
 impl WindowContent for SettingsWindow {
-    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
+    fn definition(&self, theme: Option<WindowTheme>) -> WindowDefinition {
         WindowDefinition::new(
             SETTINGS_WINDOW_KEY,
-            with_main_window_icon(
-                WindowAttributes::default()
-                    .with_title(resolve(
-                        Label::SettingsWindowTitle,
-                        self.effective_language(),
-                    ))
-                    .with_resizable(true)
-                    .with_surface_size(LogicalSize::new(520.0, 540.0))
-                    .with_min_surface_size(LogicalSize::new(360.0, 300.0)),
-            ),
+            resolve(Label::SettingsWindowTitle, self.effective_language()),
         )
+        .icon(main_window_icon())
+        .resizable(true)
+        .surface_size(LogicalSize::new(520.0, 540.0))
+        .min_surface_size(LogicalSize::new(360.0, 300.0))
         .theme(theme)
     }
 

@@ -1,4 +1,4 @@
-//! Cached application-icon decoding for window attributes and other RGBA consumers.
+//! Cached application-icon decoding for window icons and other RGBA consumers.
 //!
 //! Owns decoding from the Windows resource or embedded PNG, not window creation
 //! or presentation. The immutable cache retains decoded pixels for the process;

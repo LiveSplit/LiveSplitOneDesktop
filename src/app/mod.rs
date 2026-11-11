@@ -22,11 +22,10 @@ use crate::{
 };
 use livesplit_core::{HotkeySystem, Lang, Timer, hotkey::Result as HotkeyResult};
 use livesplit_gui::{
-    GuiResult, PendingQuit, PopupCommandQueue, RichClipboard, WindowKey, diagnostics,
+    GuiResult, PendingQuit, PopupCommandQueue, RichClipboard, WindowKey, WindowTheme, diagnostics,
     run_application,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion},
-    winit::window::Theme,
 };
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -86,7 +85,7 @@ struct AppUiState {
     language: LiveLanguage,
     automatic_language: AutomaticLanguage,
     selected_theme: ThemePreference,
-    system_theme: Option<Theme>,
+    system_theme: Option<WindowTheme>,
     motion: Motion,
     contrast: Contrast,
     caret_width: CaretWidth,

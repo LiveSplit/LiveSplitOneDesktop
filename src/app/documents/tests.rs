@@ -88,12 +88,7 @@ fn invalid_documents_report_errors_before_confirmation_or_timer_mutation() {
             let dialog = question(&app);
 
             assert_eq!(
-                app.dialogs
-                    .get_mut(&dialog)
-                    .unwrap()
-                    .definition(None)
-                    .attributes
-                    .title,
+                app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
                 resolve(Kind::for_path(path).error_title(), lang),
             );
         }
@@ -159,12 +154,7 @@ fn file_snapshots_survive_confirmations_and_batches_advance_in_order() {
     let dialog = question(&app);
 
     assert_eq!(
-        app.dialogs
-            .get_mut(&dialog)
-            .unwrap()
-            .definition(None)
-            .attributes
-            .title,
+        app.dialogs.get_mut(&dialog).unwrap().definition(None).title,
         resolve(Label::SaveLayoutQuestionTitle, Lang::Japanese)
     );
 

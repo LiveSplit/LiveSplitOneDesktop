@@ -9,32 +9,29 @@ use crate::{
     window_commands::LayoutEditorWindowCommand,
     windows::{
         LAYOUT_EDITOR_WINDOW_KEY, WindowContent, WindowWidget,
-        layout_editor_window::LayoutEditorWindow, with_main_window_icon,
+        layout_editor_window::LayoutEditorWindow, main_window_icon,
     },
 };
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
+    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
     input::CursorIcon,
     widgets::{Event, RenderState, Update, Widget},
-    winit::window::{Theme, WindowAttributes},
 };
 
 impl WindowContent for LayoutEditorWindow {
-    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
+    fn definition(&self, theme: Option<WindowTheme>) -> WindowDefinition {
         WindowDefinition::new(
             LAYOUT_EDITOR_WINDOW_KEY,
-            with_main_window_icon(
-                WindowAttributes::default()
-                    .with_title(resolve(Label::LayoutEditorTitle, self.language.get()))
-                    .with_resizable(true)
-                    .with_surface_size(LogicalSize::new(500.0, 700.0))
-                    .with_min_surface_size(LogicalSize::new(400.0, 325.0)),
-            ),
+            resolve(Label::LayoutEditorTitle, self.language.get()),
         )
+        .icon(main_window_icon())
+        .resizable(true)
+        .surface_size(LogicalSize::new(500.0, 700.0))
+        .min_surface_size(LogicalSize::new(400.0, 325.0))
         .theme(theme)
     }
 

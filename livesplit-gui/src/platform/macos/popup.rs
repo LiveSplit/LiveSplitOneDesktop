@@ -7,14 +7,17 @@
 //! resources and windows are released.
 
 use crate::{
-    diagnostics,
-    platform::{macos::backdrop, portable::popup, win32::WindowHandle as PopupHandle},
+    WindowTheme, diagnostics,
+    platform::{
+        macos::backdrop, portable::popup, win32::WindowHandle as PopupHandle,
+        winit::definition as winit_definition,
+    },
 };
 use objc2_app_kit::{NSPanel, NSView};
 use winit::{
     platform::macos::WindowExtMacOS,
     raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::{Theme, Window, WindowAttributes},
+    window::{Window, WindowAttributes},
 };
 
 pub(crate) use crate::platform::portable::popup::{
@@ -32,8 +35,8 @@ pub(crate) fn popup_material_needs_transparency() -> bool {
 /// its content follows. The popup runtime calls this when the popup opens and
 /// again whenever the theme its rows paint with changes while it is open, so
 /// the glass never shows the other theme's shade beneath them.
-pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: Theme) {
-    window.set_theme(Some(theme));
+pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: WindowTheme) {
+    window.set_theme(Some(winit_definition::native_theme(theme)));
 }
 
 /// Install the native menu material before the presenter attaches its layer,
@@ -44,7 +47,7 @@ pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: Theme) {
 pub(crate) fn apply_popup_window_appearance(
     window: &dyn Window,
     radius: f32,
-    theme: Theme,
+    theme: WindowTheme,
 ) -> bool {
     apply_popup_window_theme(window, theme);
     let result = window

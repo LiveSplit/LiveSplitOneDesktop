@@ -18,11 +18,10 @@ mod splits_editor_window;
 mod text_prompt_dialog_window;
 
 use livesplit_gui::{
-    AccessibilityTreeState, FontContext, GuiResult, WindowDefinition, WindowKey,
-    winit::window::Theme,
+    AccessibilityTreeState, FontContext, GuiResult, WindowDefinition, WindowKey, WindowTheme,
 };
 
-pub use crate::platform::window_icon::with_main_window_icon;
+pub use crate::platform::window_icon::main_window_icon;
 pub use about_window::AboutWindow;
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::{MainWindow, MainWindowLanguageInputs, finish_file_action};
@@ -53,7 +52,7 @@ pub trait WindowContent: livesplit_gui::WindowPresentation {
     /// Describe the window using the application's live native-theme input.
     /// `None` follows the OS; undecorated content may retain its native default.
     /// Callers resupply the value on enumeration rather than caching a preview.
-    fn definition(&self, theme: Option<Theme>) -> WindowDefinition;
+    fn definition(&self, theme: Option<WindowTheme>) -> WindowDefinition;
 
     fn accessibility_tree(
         &mut self,

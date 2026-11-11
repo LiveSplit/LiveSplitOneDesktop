@@ -304,7 +304,7 @@ fn masked_multiple_clicks_select_all_including_hidden_line_breaks() {
 
 #[test]
 fn secret_ime_keeps_cjk_composition_and_sensitive_hints_when_revealed() {
-    use winit::window::ImeHint;
+    use crate::input::ImeHint;
 
     let mut controller = TextInputController::new();
     controller.engine.clipboard = None;

@@ -27,7 +27,7 @@ fn caret_width_survives_theme_previews_without_persisting_or_crossing_owners() {
 
     for theme in [ThemePreference::Light, ThemePreference::Dark] {
         app.preview_ui_preferences(None, theme);
-        app.sync_system_theme(Some(Theme::Light));
+        app.sync_system_theme(Some(WindowTheme::Light));
         assert_eq!(retained.get().text_input_style(18.0).caret_width, 8.0);
 
         assert_eq!(
@@ -68,7 +68,7 @@ fn increased_contrast_keeps_explicit_theme_previews_and_saved_restoration() {
         (ThemePreference::Dark, Color::BLACK),
     ] {
         app.preview_ui_preferences(None, selection);
-        app.sync_system_theme(Some(Theme::Light));
+        app.sync_system_theme(Some(WindowTheme::Light));
         assert_eq!(retained.get().panel_background_color(), expected);
         assert!(retained.get().toggle_style().animation_duration.is_zero());
         app.on_contrast_changed(Contrast::Standard);
@@ -76,7 +76,7 @@ fn increased_contrast_keeps_explicit_theme_previews_and_saved_restoration() {
         assert_eq!(
             retained.get(),
             selection
-                .resolve(Some(Theme::Light))
+                .resolve(Some(WindowTheme::Light))
                 .with_motion(Motion::Reduced)
         );
 
@@ -124,7 +124,7 @@ fn contrast_overrides_previews_but_never_persists_or_changes_the_timer_layout() 
         ThemePreference::Automatic,
     ] {
         app.preview_ui_preferences(None, theme);
-        app.sync_system_theme(Some(Theme::Dark));
+        app.sync_system_theme(Some(WindowTheme::Dark));
         assert_eq!(retained.get().text_color(), colors.text);
         assert_eq!(retained.get().panel_background_color(), colors.canvas);
         assert!(!other.ui_state.appearance.get().has_high_contrast());
@@ -204,8 +204,8 @@ fn appearance_readers_follow_previews_observations_and_saved_restoration() {
 
     for (observed, automatic) in [
         (None, Appearance::Dark),
-        (Some(Theme::Dark), Appearance::Dark),
-        (Some(Theme::Light), Appearance::Light),
+        (Some(WindowTheme::Dark), Appearance::Dark),
+        (Some(WindowTheme::Light), Appearance::Light),
     ] {
         state.sync_system_theme(observed);
 
@@ -245,10 +245,10 @@ fn explicit_overrides_record_observations_without_redraw_or_cross_instance_publi
         .set_preferences(None, ThemePreference::Light);
 
     for observed in [
-        Some(Theme::Light),
-        Some(Theme::Dark),
+        Some(WindowTheme::Light),
+        Some(WindowTheme::Dark),
         None,
-        Some(Theme::Light),
+        Some(WindowTheme::Light),
     ] {
         // The real application entry point must record the latest observation
         // without invoking refresh/global publication while an override is active.
@@ -263,8 +263,8 @@ fn explicit_overrides_record_observations_without_redraw_or_cross_instance_publi
         .ui_state
         .set_preferences(None, ThemePreference::Automatic);
     assert_eq!(first_reader.get(), Appearance::Light);
-    assert!(!first.ui_state.sync_system_theme(Some(Theme::Light)));
-    assert!(first.ui_state.sync_system_theme(Some(Theme::Dark)));
+    assert!(!first.ui_state.sync_system_theme(Some(WindowTheme::Light)));
+    assert!(first.ui_state.sync_system_theme(Some(WindowTheme::Dark)));
     assert_eq!(first_reader.get(), Appearance::Dark);
     assert_eq!(second_reader.get(), Appearance::Light);
     assert!(!first.global_redraw_requested);

@@ -10,50 +10,43 @@ use crate::{
     platform::input::should_ignore_focus_event,
     window_commands::MainWindowCommand,
     windows::{
-        MAIN_WINDOW_KEY, WindowContent, WindowWidget, main_window::MainWindow,
-        with_main_window_icon,
+        MAIN_WINDOW_KEY, WindowContent, WindowWidget, main_window::MainWindow, main_window_icon,
     },
 };
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, FontContext, FrameRequest, GuiResult,
-    WindowDefinition,
+    WindowDefinition, WindowLevel, WindowTheme,
     accesskit::ActionRequest,
     context_menu_mouse_requested, diagnostics,
     dpi::LogicalSize,
     graphics::{Canvas, Rect, text::TextAntialiasing},
     input::{CursorIcon, ElementState, MouseButton},
     widgets::{Event, RenderState, Update},
-    winit::window::{Theme, WindowAttributes, WindowLevel},
 };
 
 impl WindowContent for MainWindow {
-    fn definition(&self, _theme: Option<Theme>) -> WindowDefinition {
+    fn definition(&self, _theme: Option<WindowTheme>) -> WindowDefinition {
         // The timer has no native decorations and keeps the OS theme default.
         // Layout colors belong to its content, independent of editor chrome.
-        WindowDefinition::new(
-            MAIN_WINDOW_KEY,
-            with_main_window_icon(
-                WindowAttributes::default()
-                    .with_title(self.resolve(Label::MainWindowTitle))
-                    .with_decorations(false)
-                    .with_resizable(true)
-                    .with_surface_size(self.shared_layout.window_size()),
-            ),
-        )
-        // Layout backgrounds can change alpha while the window is open. Ask
-        // for an alpha-capable surface at creation even if the initial layout
-        // is opaque; the runner selects the supported native presentation path.
-        .transparent(true)
-        // The timer is often captured and rescaled for streams and videos,
-        // where subpixel color fringes would show; keep its text grayscale.
-        .text_antialiasing(TextAntialiasing::Grayscale)
-        .window_level(
-            if !self.always_on_top_suspended && self.config.read(Config::always_on_top) {
-                WindowLevel::AlwaysOnTop
-            } else {
-                WindowLevel::Normal
-            },
-        )
+        WindowDefinition::new(MAIN_WINDOW_KEY, self.resolve(Label::MainWindowTitle))
+            .icon(main_window_icon())
+            .decorations(false)
+            .resizable(true)
+            .surface_size(self.shared_layout.window_size())
+            // Layout backgrounds can change alpha while the window is open. Ask
+            // for an alpha-capable surface at creation even if the initial layout
+            // is opaque; the runner selects the supported native presentation path.
+            .transparent(true)
+            // The timer is often captured and rescaled for streams and videos,
+            // where subpixel color fringes would show; keep its text grayscale.
+            .text_antialiasing(TextAntialiasing::Grayscale)
+            .window_level(
+                if !self.always_on_top_suspended && self.config.read(Config::always_on_top) {
+                    WindowLevel::AlwaysOnTop
+                } else {
+                    WindowLevel::Normal
+                },
+            )
     }
 
     fn accessibility_tree(

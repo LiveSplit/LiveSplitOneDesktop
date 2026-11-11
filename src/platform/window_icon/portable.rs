@@ -1,31 +1,29 @@
 //! Non-Windows application window icons constructed from cached RGBA pixels.
 //!
-//! Each construction clones the owned pixels, as winit requires;
-//! only decoding is process-cached by the lower app_icon service. No native window
-//! is created, and decoding or icon-validation failure preserves the attributes.
+//! The icon is validated once and then shared: clones of a `WindowIcon` share
+//! its pixels, so the window definitions the runner requests on every window
+//! sync carry it without copying. Decoding is process-cached by the lower
+//! app_icon service. No native window is created; decoding or validation
+//! failure leaves windows without an icon.
 
 use crate::platform::app_icon;
-use livesplit_gui::winit::{
-    icon::{Icon, RgbaIcon},
-    window::WindowAttributes,
-};
+use livesplit_gui::{WindowIcon, diagnostics};
+use std::sync::OnceLock;
 
-fn main_window_icon_rgba() -> Option<&'static (Vec<u8>, u32, u32)> {
-    app_icon::decoded_rgba()
-}
+/// The application icon for every window's title bar and task switcher entry.
+pub fn main_window_icon() -> Option<WindowIcon> {
+    // Process-wide like the decoded pixels it is built from: both are
+    // immutable once initialized and identical for every window.
+    static ICON: OnceLock<Option<WindowIcon>> = OnceLock::new();
 
-fn main_window_icon() -> Option<Icon> {
-    let (rgba, width, height) = main_window_icon_rgba()?;
-    RgbaIcon::new(rgba.clone(), *width, *height)
-        .ok()
-        .map(Into::into)
-}
+    ICON.get_or_init(|| {
+        let (rgba, width, height) = app_icon::decoded_rgba()?;
 
-/// Attach a PNG-derived icon, retaining the input attributes on failure.
-pub fn with_main_window_icon(attributes: WindowAttributes) -> WindowAttributes {
-    let Some(icon) = main_window_icon() else {
-        return attributes;
-    };
-
-    attributes.with_window_icon(Some(icon))
+        WindowIcon::from_rgba(rgba.clone(), *width, *height)
+            .inspect_err(|error| {
+                diagnostics::report(format_args!("Cannot use the application icon: {error}"));
+            })
+            .ok()
+    })
+    .clone()
 }

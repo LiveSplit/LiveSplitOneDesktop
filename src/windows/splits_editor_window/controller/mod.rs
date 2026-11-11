@@ -13,7 +13,7 @@ use crate::{
     window_commands::{MessageDialogKind, SplitsEditorWindowCommand},
     windows::{
         SPLITS_EDITOR_WINDOW_KEY, TextPromptDialogConfig, TextPromptSubmit, WindowContent,
-        WindowWidget,
+        WindowWidget, main_window_icon,
         splits_editor_window::{
             SplitsEditorWindow,
             action::{SplitsEditorCommand, SplitsEditorTab},
@@ -27,7 +27,6 @@ use crate::{
             segments::{EditorRowTarget, SegmentCommand, SegmentIconMenuAction},
             variables::{VariablesCommand, custom_variable_prompt_config},
         },
-        with_main_window_icon,
     },
 };
 use livesplit_core::{
@@ -37,14 +36,13 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, EditingContext, FontContext, FrameRequest,
-    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition,
+    GuiResult, NativeSwitches, NativeTextBodies, WindowDefinition, WindowTheme,
     accesskit::ActionRequest,
     command_modifier_active, diagnostics,
     dpi::LogicalSize,
     graphics::{Canvas, Rect},
     input::{CursorIcon, ElementState, MouseButton},
     widgets::{Event, RenderState, Update, Widget},
-    winit::window::{Theme, WindowAttributes},
 };
 
 // This module owns the imperative controller side of the splits editor:
@@ -604,20 +602,18 @@ impl SplitsEditorWindow {
 }
 
 impl WindowContent for SplitsEditorWindow {
-    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
+    fn definition(&self, theme: Option<WindowTheme>) -> WindowDefinition {
         WindowDefinition::new(
             SPLITS_EDITOR_WINDOW_KEY,
-            with_main_window_icon(
-                WindowAttributes::default()
-                    .with_title(self.resolve(Label::SplitsEditorTitle))
-                    .with_resizable(true)
-                    .with_surface_size(LogicalSize::new(800.0, f64::from(SPLITS_EDITOR_MIN_HEIGHT)))
-                    .with_min_surface_size(LogicalSize::new(
-                        f64::from(SPLITS_EDITOR_MIN_WIDTH),
-                        f64::from(SPLITS_EDITOR_MIN_HEIGHT),
-                    )),
-            ),
+            self.resolve(Label::SplitsEditorTitle),
         )
+        .icon(main_window_icon())
+        .resizable(true)
+        .surface_size(LogicalSize::new(800.0, f64::from(SPLITS_EDITOR_MIN_HEIGHT)))
+        .min_surface_size(LogicalSize::new(
+            f64::from(SPLITS_EDITOR_MIN_WIDTH),
+            f64::from(SPLITS_EDITOR_MIN_HEIGHT),
+        ))
         .theme(theme)
     }
 

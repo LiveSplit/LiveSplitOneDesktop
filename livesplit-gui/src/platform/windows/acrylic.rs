@@ -22,7 +22,7 @@
 //! like the system's own acrylic, and before Windows 10 1803, whose accent
 //! states do not include acrylic.
 
-use crate::platform::win32::WindowHandle;
+use crate::{WindowTheme, platform::win32::WindowHandle};
 use std::{ffi::c_void, mem};
 use windows_sys::{
     Win32::{
@@ -38,7 +38,6 @@ use windows_sys::{
     },
     core::{PCWSTR, s, w},
 };
-use winit::window::Theme;
 
 /// Windows 10 1803, the first build whose accent states include acrylic.
 const FIRST_ACRYLIC_BUILD: u32 = 17134;
@@ -97,12 +96,12 @@ pub(crate) fn available() -> bool {
 
 /// Put acrylic in `theme`'s tint behind `window`, returning whether it is
 /// there. Calling it again retints the material.
-pub(crate) fn install(window: WindowHandle, theme: Theme) -> bool {
+pub(crate) fn install(window: WindowHandle, theme: WindowTheme) -> bool {
     let Some(set_attribute) = composition_attribute_setter() else {
         return false;
     };
 
-    let dark: i32 = (theme == Theme::Dark).into();
+    let dark: i32 = (theme == WindowTheme::Dark).into();
     // SAFETY: The borrowed HWND is live on this UI thread; the attribute
     // buffer is alive and exactly as large as passed. An unsupported
     // attribute (before Windows 10 20H1) only leaves the border untinted.
@@ -119,8 +118,8 @@ pub(crate) fn install(window: WindowHandle, theme: Theme) -> bool {
         state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
         flags: ACCENT_FLAG_DRAW_ALL,
         tint: match theme {
-            Theme::Dark => DARK_TINT,
-            Theme::Light => LIGHT_TINT,
+            WindowTheme::Dark => DARK_TINT,
+            WindowTheme::Light => LIGHT_TINT,
         },
         animation: 0,
     };

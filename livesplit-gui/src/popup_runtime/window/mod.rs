@@ -12,6 +12,7 @@
 
 use crate::{
     ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, Window, WindowId,
+    WindowTheme,
     graphics::{Canvas, Point},
     input::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
@@ -47,7 +48,7 @@ use std::time::Instant;
 use winit::{
     event::{self, ButtonSource, WindowEvent},
     raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
-    window::{Theme, WindowAttributes},
+    window::WindowAttributes,
 };
 
 #[cfg(test)]
@@ -63,7 +64,7 @@ pub(crate) struct PopupWindow {
     native_handle: Option<PopupHandle>,
     // The theme last given to the native window, once it has opened. A native
     // material behind the content must suit the colors painted on it.
-    window_theme: Option<Theme>,
+    window_theme: Option<WindowTheme>,
     // Whether the backend installed a native material behind the window when
     // it opened; content leaves its panel to it while the presenter shows it.
     material: bool,
@@ -284,7 +285,7 @@ impl PopupWindow {
     /// if it differs from the one it has, recording it as the window's. It is
     /// the theme of the panel the content's colors were chosen against: menus
     /// follow the live appearance, while captured styles keep their own.
-    fn window_theme_change(&mut self, live: Appearance) -> Option<Theme> {
+    fn window_theme_change(&mut self, live: Appearance) -> Option<WindowTheme> {
         let theme = material::theme_of(self.kind.content().panel_fill(live));
         (self.window_theme.replace(theme) != Some(theme)).then_some(theme)
     }

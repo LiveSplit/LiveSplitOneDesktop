@@ -8,6 +8,7 @@
 //! deferred closure and parent lifetime require separate runner/desktop coverage.
 
 use crate::{
+    WindowTheme,
     input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     platform::popup::{PopupRole as Role, x11_popup_role},
     popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
@@ -35,8 +36,8 @@ use winit::{
         XlibWindowHandle,
     },
     window::{
-        Theme, WindowAnchor, WindowConstraintAdjustment, WindowGravity, WindowLevel,
-        WindowPositioner, WindowType,
+        WindowAnchor, WindowConstraintAdjustment, WindowGravity, WindowLevel, WindowPositioner,
+        WindowType,
     },
 };
 
@@ -834,8 +835,8 @@ fn an_open_popup_keeps_its_window_in_the_theme_its_content_paints() {
         let follows = !matches!(fixture, Fixture::Dropdown | Fixture::Tooltip);
         let switched = popup.window_theme_change(Appearance::Light);
         if follows {
-            assert_eq!(opened, Some(Theme::Dark));
-            assert_eq!(switched, Some(Theme::Light));
+            assert_eq!(opened, Some(WindowTheme::Dark));
+            assert_eq!(switched, Some(WindowTheme::Light));
         } else {
             assert_eq!(switched, None);
         }

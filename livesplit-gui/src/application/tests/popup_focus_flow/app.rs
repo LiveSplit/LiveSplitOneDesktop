@@ -5,14 +5,13 @@
 //! owner lets failure/success cleanup use normal descendant-first removal.
 
 use crate::{
-    FontContext, FrameRequest, GuiResult, PopupValue, Window, WindowDefinition,
+    FontContext, FrameRequest, GuiResult, PopupValue, WindowDefinition, WindowTheme,
     application::{Application, WindowKey},
     graphics::Color,
     input::{Ime, Key, ModifiersState},
     widgets::{ColorPickerHandle, Event, RenderState, Row, Update, Widget},
 };
 use dpi::{LogicalSize, PhysicalSize};
-use winit::window::{Theme, WindowAttributes};
 
 // One stable logical owner key; physical native IDs are always obtained from
 // actual windows. Its dimensions leave room for both scripted menu entries.
@@ -88,22 +87,14 @@ impl Application for TraceApp {
 
     fn windows(&self) -> Vec<WindowDefinition> {
         let mut windows = match self.owner {
-            Owner::Open => vec![WindowDefinition::new(
-                OWNER_KEY,
-                WindowAttributes::default()
-                    .with_title(OWNER_TITLE)
-                    .with_surface_size(OWNER_SIZE),
-            )],
+            Owner::Open => {
+                vec![WindowDefinition::new(OWNER_KEY, OWNER_TITLE).surface_size(OWNER_SIZE)]
+            }
             Owner::Closed => Vec::new(),
         };
 
         if self.lifetime_test {
-            windows.push(WindowDefinition::new(
-                KEEPALIVE_KEY,
-                WindowAttributes::default()
-                    .with_title("")
-                    .with_surface_size(OWNER_SIZE),
-            ));
+            windows.push(WindowDefinition::new(KEEPALIVE_KEY, "").surface_size(OWNER_SIZE));
         }
 
         windows
@@ -113,7 +104,7 @@ impl Application for TraceApp {
         false
     }
 
-    fn on_window_opened(&mut self, _key: WindowKey, _window: &Window) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _key: WindowKey) -> GuiResult<()> {
         Ok(())
     }
 
@@ -127,7 +118,7 @@ impl Application for TraceApp {
         }
     }
 
-    fn on_system_theme_changed(&mut self, _theme: Option<Theme>) {}
+    fn on_system_theme_changed(&mut self, _theme: Option<WindowTheme>) {}
 }
 
 impl crate::WindowPresentation for TraceApp {

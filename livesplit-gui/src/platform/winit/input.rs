@@ -7,10 +7,10 @@
 //! source and the wheel policy keeps judging the delta itself.
 
 use crate::input::{
-    ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta, PhysicalKey,
-    ScrollSource, TouchPhase,
+    ElementState, Ime, ImeHint, Key, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
+    PhysicalKey, ScrollSource, TouchPhase,
 };
-use winit::{event, keyboard};
+use winit::{event, keyboard, window};
 
 /// The source winit's scroll events are reported with; see the module docs.
 pub(crate) const SCROLL_SOURCE: ScrollSource = ScrollSource::Unknown;
@@ -92,6 +92,15 @@ pub(crate) fn key_event(event: &event::KeyEvent) -> KeyEvent {
         text_with_all_modifiers: event.text_with_all_modifiers.clone(),
         key_without_modifiers: key(&event.key_without_modifiers),
     }
+}
+
+pub(crate) fn ime_hint(hint: ImeHint) -> window::ImeHint {
+    let mut native = window::ImeHint::NONE;
+    native.set(
+        window::ImeHint::SENSITIVE_DATA,
+        hint.contains(ImeHint::SENSITIVE_DATA),
+    );
+    native
 }
 
 pub(crate) fn ime(event: event::Ime) -> Ime {

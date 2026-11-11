@@ -62,12 +62,12 @@ fn live_editor_language_preserves_footer_focus_commands_and_instance_independenc
         editor.theme_changed();
 
         assert_eq!(
-            editor.definition(None).attributes.title,
+            editor.definition(None).title,
             resolve(Label::SplitsEditorTitle, lang)
         );
 
         assert_eq!(
-            independent.definition(None).attributes.title,
+            independent.definition(None).title,
             resolve(Label::SplitsEditorTitle, Lang::Japanese)
         );
 
@@ -179,7 +179,7 @@ fn reader_refresh_preserves_selected_rows_shared_drafts_and_undo_history() {
     let reopened = window_with_language(&language);
 
     assert_eq!(
-        reopened.definition(None).attributes.title,
+        reopened.definition(None).title,
         resolve(Label::SplitsEditorTitle, language.get())
     );
 }

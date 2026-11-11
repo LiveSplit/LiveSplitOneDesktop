@@ -12,10 +12,9 @@ use crate::{
 };
 use livesplit_core::Lang;
 use livesplit_gui::{
-    RichClipboard, WindowPresentation,
+    RichClipboard, WindowPresentation, WindowTheme,
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion},
-    winit::window::Theme,
 };
 
 impl AppUiState {
@@ -94,7 +93,7 @@ impl AppUiState {
         self.set_preferences(config.selected_language(), config.selected_theme());
     }
 
-    fn sync_system_theme(&mut self, theme: Option<Theme>) -> bool {
+    fn sync_system_theme(&mut self, theme: Option<WindowTheme>) -> bool {
         if self.system_theme == theme {
             return false;
         }
@@ -190,7 +189,7 @@ impl LiveSplitOne {
         self.global_redraw_requested = true;
     }
 
-    pub fn sync_system_theme(&mut self, theme: Option<Theme>) {
+    pub fn sync_system_theme(&mut self, theme: Option<WindowTheme>) {
         if !self.ui_state.sync_system_theme(theme) {
             return;
         }

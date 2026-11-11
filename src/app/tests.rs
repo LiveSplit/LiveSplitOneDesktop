@@ -64,8 +64,7 @@ fn config_recovery_warning_is_owned_localized_and_independent_of_hotkey_failure(
             .dialogs
             .iter_mut()
             .find(|(_, dialog)| {
-                dialog.definition(None).attributes.title
-                    == resolve(Label::LoadSettingsFailedTitle, lang)
+                dialog.definition(None).title == resolve(Label::LoadSettingsFailedTitle, lang)
             })
             .unwrap();
         assert_eq!(app.window_owner[&warning], MAIN_WINDOW_KEY);
@@ -128,7 +127,7 @@ fn failed_hotkey_initialization_warns_without_preventing_timer_startup() {
         let dialog = app.dialogs.get_mut(&warning).unwrap();
 
         assert_eq!(
-            dialog.definition(None).attributes.title,
+            dialog.definition(None).title,
             resolve(Label::HotkeysUnavailableTitle, lang),
         );
 

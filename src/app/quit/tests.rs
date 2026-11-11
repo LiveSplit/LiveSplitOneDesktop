@@ -145,7 +145,6 @@ fn quitting_stays_pending_across_splits_and_layout_questions() {
                 .get_mut(&layout_question)
                 .unwrap()
                 .definition(None)
-                .attributes
                 .title,
             resolve(Label::SaveLayoutQuestionTitle, lang),
         );

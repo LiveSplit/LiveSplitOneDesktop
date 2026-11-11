@@ -14,11 +14,11 @@ pub use crate::style_model::{
 };
 use crate::{
     graphics::Rect,
+    input::ImeHint,
     text_input::text::{clamp_to_char_boundary, utf16_to_utf8},
 };
 use editing::Editing;
 use std::{borrow::Cow, ops::Range};
-use winit::window::ImeHint;
 
 mod editing;
 

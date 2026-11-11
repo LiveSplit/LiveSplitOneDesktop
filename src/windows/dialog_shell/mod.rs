@@ -6,10 +6,10 @@
 //! and activation policy explicitly. Keyboard/button activation is guarded where
 //! requested, while accessibility actions retain their immediate response path.
 
-use crate::windows::{WindowContent, WindowWidget, with_main_window_icon};
+use crate::windows::{WindowContent, WindowWidget, main_window_icon};
 use livesplit_gui::{
     AccessibilityBuilder, AccessibilityTreeState, DialogKeyAction, EditingContext, FontContext,
-    FrameRequest, GuiResult, NativeTextBodies, WindowDefinition, WindowKey,
+    FrameRequest, GuiResult, NativeTextBodies, WindowDefinition, WindowKey, WindowTheme,
     accesskit::ActionRequest,
     dialog_key_action,
     dpi::LogicalSize,
@@ -17,7 +17,6 @@ use livesplit_gui::{
     input::{CursorIcon, ElementState, Key, ModifiersState, NamedKey},
     text_input::EditCommand,
     widgets::{DialogScaffold, Event, RenderState, Update, Widget},
-    winit::window::{Theme, WindowAttributes},
 };
 use std::{
     borrow::Cow,
@@ -245,19 +244,14 @@ impl<C: DialogContent> DialogWindow<C> {
 }
 
 impl<C: DialogContent> WindowContent for DialogWindow<C> {
-    fn definition(&self, theme: Option<Theme>) -> WindowDefinition {
-        WindowDefinition::new(
-            self.key,
-            with_main_window_icon(
-                WindowAttributes::default()
-                    .with_title(self.content.title().into_owned())
-                    .with_resizable(false)
-                    .with_surface_size(self.geometry.initial)
-                    .with_min_surface_size(self.geometry.minimum),
-            ),
-        )
-        .dialog(self.owner)
-        .theme(theme)
+    fn definition(&self, theme: Option<WindowTheme>) -> WindowDefinition {
+        WindowDefinition::new(self.key, self.content.title().into_owned())
+            .icon(main_window_icon())
+            .resizable(false)
+            .surface_size(self.geometry.initial)
+            .min_surface_size(self.geometry.minimum)
+            .dialog(self.owner)
+            .theme(theme)
     }
 
     fn accessibility_tree(

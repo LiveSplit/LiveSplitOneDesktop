@@ -89,7 +89,7 @@ fn resolved_preview_language_reaches_settings_labels_and_apply_selection() {
         );
 
         let title = resolve(Label::SettingsWindowTitle, lang);
-        assert_eq!(window.definition(None).attributes.title, title);
+        assert_eq!(window.definition(None).title, title);
         let (tree, _) = window
             .accessibility_tree(title, &fonts, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
             .expect("the in-memory settings tree lays out using embedded fonts")

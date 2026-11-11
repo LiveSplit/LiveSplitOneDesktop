@@ -35,7 +35,7 @@ type Tree = (TreeUpdate, HashMap<NodeId, Vec<usize>>);
 
 #[track_caller]
 fn tree(window: &mut dyn WindowContent, fonts: &FontContext) -> Tree {
-    let title = window.definition(None).attributes.title;
+    let title = window.definition(None).title;
     let state: AccessibilityTreeState = window
         .accessibility_tree(&title, fonts, DIALOG_WIDTH, DIALOG_HEIGHT)
         .expect("the in-memory dialog lays out using embedded fonts");
@@ -175,7 +175,7 @@ fn message_and_question_buttons_follow_previews_and_restore_without_replacing_fo
             let dialog = app.dialogs.get_mut(&key).expect("question remains open");
             let current = tree(dialog.as_mut(), &fonts);
             assert_eq!(buttons(&current.0), question_buttons(lang));
-            assert_eq!(dialog.definition(None).attributes.title, "fixture.title");
+            assert_eq!(dialog.definition(None).title, "fixture.title");
 
             assert!(
                 current
@@ -301,7 +301,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
             .expect("input keeps its identity")
             .1;
         assert_eq!(input_node.value(), Some("fixture.edited"));
-        assert_eq!(dialog.definition(None).attributes.title, "fixture.prompt");
+        assert_eq!(dialog.definition(None).title, "fixture.prompt");
         let confirm = node(&current.0, Role::Button, "fixture.confirm");
 
         assert!(
@@ -343,7 +343,7 @@ fn prompt_and_about_keep_custom_content_while_actions_follow_their_application()
         }
 
         assert_eq!(
-            about.definition(None).attributes.title,
+            about.definition(None).title,
             format!(
                 "{} {}",
                 resolve(Label::About, lang),

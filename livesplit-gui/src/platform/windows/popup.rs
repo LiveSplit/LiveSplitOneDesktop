@@ -7,7 +7,7 @@
 //! policy remain with callers; this backend owns no windows or popup hierarchy.
 
 use crate::{
-    diagnostics,
+    WindowTheme, diagnostics,
     platform::{
         win32::{WindowHandle as PopupHandle, borrowed_window_handle},
         windows::acrylic,
@@ -27,7 +27,7 @@ use windows_sys::Win32::{
 use winit::{
     platform::windows::WindowAttributesWindows,
     raw_window_handle::RawWindowHandle,
-    window::{Theme, Window, WindowAttributes},
+    window::{Window, WindowAttributes},
 };
 
 /// Finish native styles before the runner explicitly shows the popup.
@@ -54,7 +54,7 @@ pub(crate) fn popup_material_needs_transparency() -> bool {
 }
 
 /// Retint the acrylic behind a popup that has it for `theme`.
-pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: Theme) {
+pub(crate) fn apply_popup_window_theme(window: &dyn Window, theme: WindowTheme) {
     if let Some(handle) = popup_window_handle(window)
         && !acrylic::install(handle, theme)
     {
@@ -102,7 +102,7 @@ const DWM_WINDOW_CORNER_PREFERENCE_ROUNDSMALL: u32 = 3;
 pub(crate) fn apply_popup_window_appearance(
     window: &dyn Window,
     radius: f32,
-    theme: Theme,
+    theme: WindowTheme,
 ) -> bool {
     let Some(handle) = popup_window_handle(window) else {
         return false;

@@ -105,7 +105,7 @@ fn runtime_font_delivery_is_instance_owned_and_survives_the_supplied_handle() {
     assert!(second.fonts.is_none());
 }
 
-fn native_themes(app: &LiveSplitOne) -> Vec<(WindowKey, Option<Theme>)> {
+fn native_themes(app: &LiveSplitOne) -> Vec<(WindowKey, Option<WindowTheme>)> {
     app.windows()
         .into_iter()
         .map(|definition| (definition.key, definition.theme))
@@ -118,17 +118,17 @@ fn native_definitions_follow_preview_and_restore_for_existing_and_new_dialogs() 
         .expect("the in-memory fixture contains a valid persisted dark theme");
     let mut app = application(config);
     let existing = add_dialog(&mut app);
-    assert_eq!(native_themes(&app), [(existing, Some(Theme::Dark))]);
+    assert_eq!(native_themes(&app), [(existing, Some(WindowTheme::Dark))]);
 
     app.ui_state.set_preferences(None, ThemePreference::Light);
-    assert_eq!(native_themes(&app), [(existing, Some(Theme::Light))]);
+    assert_eq!(native_themes(&app), [(existing, Some(WindowTheme::Light))]);
     let opened_during_preview = add_dialog(&mut app);
 
     assert_eq!(
         native_themes(&app),
         [
-            (existing, Some(Theme::Light)),
-            (opened_during_preview, Some(Theme::Light)),
+            (existing, Some(WindowTheme::Light)),
+            (opened_during_preview, Some(WindowTheme::Light)),
         ]
     );
 
@@ -139,9 +139,9 @@ fn native_definitions_follow_preview_and_restore_for_existing_and_new_dialogs() 
     assert_eq!(
         native_themes(&app),
         [
-            (existing, Some(Theme::Dark)),
-            (opened_during_preview, Some(Theme::Dark)),
-            (opened_after_restore, Some(Theme::Dark)),
+            (existing, Some(WindowTheme::Dark)),
+            (opened_during_preview, Some(WindowTheme::Dark)),
+            (opened_after_restore, Some(WindowTheme::Dark)),
         ]
     );
 }
@@ -153,12 +153,12 @@ fn native_automatic_theme_follows_os_instead_of_resolved_paint_appearance() {
 
     for (preference, expected) in [
         (ThemePreference::Automatic, None),
-        (ThemePreference::Dark, Some(Theme::Dark)),
-        (ThemePreference::Light, Some(Theme::Light)),
+        (ThemePreference::Dark, Some(WindowTheme::Dark)),
+        (ThemePreference::Light, Some(WindowTheme::Light)),
     ] {
         app.ui_state.set_preferences(None, preference);
 
-        for system_theme in [None, Some(Theme::Dark), Some(Theme::Light)] {
+        for system_theme in [None, Some(WindowTheme::Dark), Some(WindowTheme::Light)] {
             app.ui_state.sync_system_theme(system_theme);
             assert_eq!(native_themes(&app), [(dialog, expected)]);
         }
@@ -175,11 +175,14 @@ fn native_theme_selection_is_isolated_between_application_instances() {
     second
         .ui_state
         .set_preferences(None, ThemePreference::Light);
-    assert_eq!(native_themes(&first), [(first_dialog, Some(Theme::Dark))]);
+    assert_eq!(
+        native_themes(&first),
+        [(first_dialog, Some(WindowTheme::Dark))]
+    );
 
     assert_eq!(
         native_themes(&second),
-        [(second_dialog, Some(Theme::Light))]
+        [(second_dialog, Some(WindowTheme::Light))]
     );
 
     first
@@ -189,7 +192,7 @@ fn native_theme_selection_is_isolated_between_application_instances() {
 
     assert_eq!(
         native_themes(&second),
-        [(second_dialog, Some(Theme::Light))]
+        [(second_dialog, Some(WindowTheme::Light))]
     );
 }
 
@@ -258,7 +261,7 @@ fn menu_labels_are_instance_owned_and_reused_for_theme_only_changes() {
     );
 
     first.set_preferences(Some(Lang::German), ThemePreference::Light);
-    first.sync_system_theme(Some(Theme::Light));
+    first.sync_system_theme(Some(WindowTheme::Light));
     assert!(Rc::ptr_eq(
         &first_preview,
         &first.text_input_menu_labels.snapshot()
@@ -456,7 +459,7 @@ fn cleaning_continuations_use_the_new_preview_for_descriptions_and_dialogs() {
             .get_mut(&next)
             .expect("the continuation opens a dialog");
         let title = resolve(Label::CleanPrompt, lang);
-        assert_eq!(dialog.definition(None).attributes.title, title);
+        assert_eq!(dialog.definition(None).title, title);
         let (tree, _) = dialog
             .accessibility_tree(title, &fonts, 420.0, 190.0)
             .expect("the in-memory dialog lays out using embedded fonts")
@@ -565,7 +568,7 @@ fn empty_cleaning_reports_localized_info_without_retaining_a_question_or_redrawi
         let key = WindowKey::new(app.next_dialog_key - 1);
         let dialog = app.dialogs.get_mut(&key).unwrap();
         let title = resolve(Label::CleaningMenu, lang);
-        assert_eq!(dialog.definition(None).attributes.title, title);
+        assert_eq!(dialog.definition(None).title, title);
         let (tree, _) = dialog
             .accessibility_tree(title, &fonts, 420.0, 190.0)
             .expect("the info dialog lays out without a native window")

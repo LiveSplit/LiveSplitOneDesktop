@@ -49,7 +49,9 @@ mod window;
 #[cfg(target_os = "windows")]
 #[doc(hidden)]
 pub use platform::winit::desktop_test::run_with_hidden_window;
-pub use window::{ResizeDirection, Window, WindowId};
+pub use window::{
+    ResizeDirection, Window, WindowButtons, WindowIcon, WindowId, WindowLevel, WindowTheme,
+};
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
@@ -63,7 +65,6 @@ pub use application::{
 pub use dpi;
 pub use graphics::text::FontContext;
 pub use popup_runtime::{PopupCommandProducer, PopupCommandQueue, PopupQueueClosed, PopupSourceId};
-pub use winit;
 
 pub use platform::input::{
     DialogKeyAction, command_modifier_active, context_menu_mouse_requested, dialog_key_action,

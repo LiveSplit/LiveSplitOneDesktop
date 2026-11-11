@@ -13,9 +13,10 @@ mod frame_clock;
 mod quit;
 mod window_content;
 use crate::{
-    FontContext, GuiResult, Window, WindowId,
+    FontContext, GuiResult, WindowButtons, WindowIcon, WindowId, WindowLevel, WindowTheme,
     background::BackgroundRuntime,
     graphics::{Point, text::TextAntialiasing},
+    input::ImeHint,
     menu_bar,
     platform::{
         application::Session as NativeApplication,
@@ -34,6 +35,7 @@ use accessibility_bridge::AccessibilityEventQueue;
 pub use content_dispatch::{
     dispatch_accessibility_action, dispatch_popup_result, dispatch_window_event,
 };
+use dpi::Size;
 use frame_clock::FrameClock;
 pub use quit::{PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitResponse, defer_quit};
 use std::{path::PathBuf, sync::Arc};
@@ -43,9 +45,7 @@ use winit::{
     event_loop::{ControlFlow, EventLoop},
     // The runner still holds winit's own windows; the alias keeps them apart
     // from the handle content receives.
-    window::{
-        ImeHint, Theme, Window as NativeWindow, WindowAttributes, WindowButtons, WindowLevel,
-    },
+    window::Window as NativeWindow,
 };
 mod runner;
 mod window_lifetime;
@@ -78,17 +78,32 @@ impl WindowKey {
     }
 }
 
+/// How an application wants one of its windows to look and behave. The
+/// runner creates the native window from this and keeps it in sync with the
+/// title, theme and level of later definitions; the remaining fields apply
+/// only when the window is created.
 pub struct WindowDefinition {
     pub key: WindowKey,
-    pub attributes: WindowAttributes,
+    /// The title bar and task switcher text.
+    pub title: String,
+    /// The drawable area's initial size. None lets the platform choose.
+    pub surface_size: Option<Size>,
+    /// The smallest drawable area the user may resize the window to.
+    pub min_surface_size: Option<Size>,
+    pub resizable: bool,
+    /// Whether the platform draws a title bar and frame. Without them, content
+    /// draws its own chrome and starts moves and resizes through [`crate::Window`].
+    pub decorations: bool,
+    pub buttons: WindowButtons,
+    pub icon: Option<WindowIcon>,
     /// Request per-pixel alpha on supported backends when creating the window.
-    /// This is separate from native attributes because Windows presentation
-    /// manages its own composition styles rather than winit's transparency hint.
+    /// The backend decides how: Windows presentation manages its own
+    /// composition styles rather than the native window's transparency hint.
     pub transparent: bool,
     /// The window's text antialiasing preference (subpixel by default, where
     /// the backend and an opaque surface allow it).
     pub text_antialiasing: TextAntialiasing,
-    pub theme: Option<Theme>,
+    pub theme: Option<WindowTheme>,
     pub window_level: WindowLevel,
     pub owner: Option<WindowKey>,
     pub modal: bool,
@@ -96,10 +111,18 @@ pub struct WindowDefinition {
 }
 
 impl WindowDefinition {
-    pub fn new(key: WindowKey, attributes: WindowAttributes) -> Self {
+    /// A resizable, decorated window with every title bar button, no icon
+    /// and a platform-chosen size.
+    pub fn new(key: WindowKey, title: impl Into<String>) -> Self {
         Self {
             key,
-            attributes,
+            title: title.into(),
+            surface_size: None,
+            min_surface_size: None,
+            resizable: true,
+            decorations: true,
+            buttons: WindowButtons::default(),
+            icon: None,
             transparent: false,
             text_antialiasing: TextAntialiasing::Subpixel,
             theme: None,
@@ -108,6 +131,31 @@ impl WindowDefinition {
             modal: false,
             show_in_taskbar: true,
         }
+    }
+
+    pub fn surface_size(mut self, size: impl Into<Size>) -> Self {
+        self.surface_size = Some(size.into());
+        self
+    }
+
+    pub fn min_surface_size(mut self, size: impl Into<Size>) -> Self {
+        self.min_surface_size = Some(size.into());
+        self
+    }
+
+    pub const fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = resizable;
+        self
+    }
+
+    pub const fn decorations(mut self, decorations: bool) -> Self {
+        self.decorations = decorations;
+        self
+    }
+
+    pub fn icon(mut self, icon: Option<WindowIcon>) -> Self {
+        self.icon = icon;
+        self
     }
 
     pub const fn transparent(mut self, transparent: bool) -> Self {
@@ -120,7 +168,7 @@ impl WindowDefinition {
         self
     }
 
-    pub const fn theme(mut self, theme: Option<Theme>) -> Self {
+    pub const fn theme(mut self, theme: Option<WindowTheme>) -> Self {
         self.theme = theme;
         self
     }
@@ -157,7 +205,7 @@ impl WindowDefinition {
         // We normalize this here so every caller of `.dialog(...)` gets
         // consistent behavior without duplicating platform-window attributes
         // in each individual dialog implementation.
-        self.attributes = self.attributes.with_enabled_buttons(WindowButtons::CLOSE);
+        self.buttons = WindowButtons::CLOSE;
         self
     }
 }
@@ -224,7 +272,8 @@ pub trait Application {
 
     fn take_global_redraw_request(&mut self) -> bool;
 
-    fn on_window_opened(&mut self, key: WindowKey, window: &Window) -> GuiResult<()>;
+    /// The native window for `key` now exists; its first frame follows.
+    fn on_window_opened(&mut self, key: WindowKey) -> GuiResult<()>;
 
     fn on_window_close_requested(&mut self, key: WindowKey) -> bool;
 
@@ -268,7 +317,7 @@ pub trait Application {
 
     fn on_window_closed(&mut self, key: WindowKey);
 
-    fn on_system_theme_changed(&mut self, theme: Option<Theme>);
+    fn on_system_theme_changed(&mut self, theme: Option<WindowTheme>);
 
     /// Publish the cached OS motion preference before constructing controls or
     /// refreshing existing ones. This callback never asks the OS for settings.

@@ -18,7 +18,7 @@ use crate::{
         input,
         preferences::Monitor as PreferencesMonitor,
         scroll,
-        winit::{input as winit_input, window as winit_window},
+        winit::{definition as winit_definition, input as winit_input, window as winit_window},
     },
     rendering::RenderContext,
     text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
@@ -183,7 +183,11 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
 
     fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.refresh_preferences(true);
-        self.app.on_system_theme_changed(event_loop.system_theme());
+        self.app.on_system_theme_changed(
+            event_loop
+                .system_theme()
+                .map(winit_definition::window_theme),
+        );
     }
 
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
