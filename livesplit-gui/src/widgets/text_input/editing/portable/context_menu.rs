@@ -6,9 +6,8 @@
 //! keep controller/model borrows within the input callback.
 
 use crate::{
-    diagnostics,
+    Window, diagnostics,
     graphics::Point,
-    platform::popup::popup_window_handle,
     popup_runtime::{
         PopupWindow,
         text_input_context_menu::{TextInputContextMenuPopup, TextInputContextMenuPopupRequest},
@@ -18,11 +17,9 @@ use crate::{
         PopupMenuInitialSelection,
         text_input::{TextInput, TextInputChrome},
     },
-    window_surface_screen_position,
 };
 use dpi::PhysicalPosition;
 use std::slice;
-use winit::window::Window;
 
 const TEXT_INPUT_CONTEXT_MENU_WIDTH: f64 = 188.0;
 
@@ -32,7 +29,7 @@ where
 {
     /// Keep an unavailable focused menu distinct from a rejected popup request:
     /// only the latter completes the normal input path's chrome redraw merge.
-    pub(crate) fn open_keyboard_context_menu(&mut self, window: &dyn Window) -> Option<bool> {
+    pub(crate) fn open_keyboard_context_menu(&mut self, window: &Window) -> Option<bool> {
         let state = self.model.with_field_mut(|field| {
             self.controller
                 .focused_context_menu_state(slice::from_ref(field))
@@ -61,11 +58,11 @@ where
 
     pub(crate) fn context_menu_popup_request(
         &self,
-        window: &dyn Window,
+        window: &Window,
         state: TextInputContextMenuState,
         logical_position: Point,
     ) -> Option<TextInputContextMenuPopupRequest> {
-        let inner_position = window_surface_screen_position(window);
+        let inner_position = window.surface_screen_position();
         let scale_factor = window.scale_factor();
 
         Some(TextInputContextMenuPopupRequest {
@@ -77,13 +74,13 @@ where
                 inner_position.y + (logical_position.y as f64 * scale_factor).round() as i32,
             ),
             logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
-            native_owner: popup_window_handle(window),
+            native_owner: window.popup_window_handle(),
         })
     }
 
     pub(crate) fn publish_context_menu(
         &mut self,
-        window: &dyn Window,
+        window: &Window,
         request: TextInputContextMenuPopupRequest,
     ) -> bool {
         if let Err(error) = self

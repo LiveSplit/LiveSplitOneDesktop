@@ -10,7 +10,7 @@
 //! widths so native size rounding cannot cause alternating full-list reflows.
 
 use crate::{
-    ClickSettings, FontContext, GuiResult, PopupValue,
+    ClickSettings, FontContext, GuiResult, PopupValue, Window,
     graphics::{Canvas, Color, Paint, Point, Rect},
     input::{
         CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
@@ -18,7 +18,7 @@ use crate::{
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
     platform::{
         input::{popup, wheel},
-        popup::{PopupHandle, popup_owner},
+        popup::PopupHandle,
     },
     popup_runtime::{
         PopupUpdate,
@@ -35,13 +35,11 @@ use crate::{
     text_input::{EditCommand, KillBuffer},
     theme::{Appearance, AppearanceHandle},
     widgets::DropdownPopupRequest,
-    window_surface_screen_position,
 };
 use dpi::{LogicalSize, PhysicalPosition};
 #[cfg(test)]
 use std::cell::Cell;
 use std::{cell::Ref, time::Instant};
-use winit::window::Window;
 
 mod cache;
 
@@ -61,12 +59,12 @@ pub(crate) struct SuggestionRequest {
 
 impl SuggestionRequest {
     pub(crate) fn capture(
-        window: &dyn Window,
+        window: &Window,
         items: Vec<String>,
         selected: Option<usize>,
         anchor: Rect,
     ) -> Self {
-        let origin = window_surface_screen_position(window);
+        let origin = window.surface_screen_position();
         let scale = window.scale_factor();
         Self {
             items,
@@ -77,7 +75,7 @@ impl SuggestionRequest {
                 origin.y + (anchor.bottom as f64 * scale).round() as i32,
             ),
             logical_width: anchor.width() as f64,
-            native_owner: popup_owner(window),
+            native_owner: window.popup_owner(),
         }
     }
 

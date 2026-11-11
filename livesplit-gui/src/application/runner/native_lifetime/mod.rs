@@ -16,12 +16,12 @@ mod app;
 #[cfg(target_os = "windows")]
 use crate::application::tests::popup_focus_flow::app;
 use crate::{
-    PopupCommandQueue,
+    PopupCommandQueue, WindowId,
     application::{GuiResult, PopupUpdate, Runner},
     graphics::Point,
     platform::{
         application::Session as NativeApplication, pacing::start_frame_wake_scheduler,
-        preferences::Monitor as PreferencesMonitor,
+        preferences::Monitor as PreferencesMonitor, winit::window as winit_window,
     },
     popup_runtime::{PopupSourceId, PopupWindow},
     rendering::RenderContext,
@@ -44,7 +44,7 @@ use winit::{
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     raw_window_handle::HasWindowHandle,
-    window::{Window, WindowId},
+    window::{Window, WindowId as NativeWindowId},
 };
 
 // Bounds asynchronous configure/presentation/destruction observations only. A
@@ -210,7 +210,7 @@ impl Harness {
             .get(&OWNER_KEY)
             .ok_or_else(|| io::Error::other("native fixture owner missing"))?;
         let owner_id = owner.id();
-        let owner_window = Rc::downgrade(&owner.window);
+        let owner_window = Rc::downgrade(owner.window.native());
         self.phase = Phase::PresentingOwners(Box::new(Opening {
             runner,
             owner: owner_id,
@@ -236,7 +236,7 @@ impl Harness {
                 .popups
                 .iter()
                 .find(|entry| entry.id() == id)
-                .map(|entry| Rc::downgrade(&entry.window_state.window))
+                .map(|entry| Rc::downgrade(entry.window_state.window.native()))
                 .ok_or_else(|| io::Error::other("native fixture popup missing"))
         };
 
@@ -296,9 +296,11 @@ impl Harness {
 
         match session.mode {
             Mode::OwnerClose => {
-                session
-                    .runner
-                    .window_event(event_loop, ids[0], WindowEvent::CloseRequested);
+                session.runner.window_event(
+                    event_loop,
+                    winit_window::native_window_id(ids[0]),
+                    WindowEvent::CloseRequested,
+                );
                 // A deferred open that outlives its owner must not create an
                 // orphan window or use the request's cached native ownership.
                 queue_popup(&session.runner, ids[0])?;
@@ -467,7 +469,8 @@ impl ApplicationHandler for Harness {
         }
     }
 
-    fn window_event(&mut self, _: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, _: &dyn ActiveEventLoop, id: NativeWindowId, event: WindowEvent) {
+        let id = winit_window::window_id(id);
         // No native focus/input callback may alter the scripted lifetime scenario.
         if matches!(event, WindowEvent::Destroyed)
             && let Phase::Released { ids, destroyed, .. } = &mut self.phase

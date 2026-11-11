@@ -22,7 +22,7 @@ use crate::{
             native_owner_window, presenter_uses_transparency, preserve_window_alpha,
             sync_modal_window_states,
         },
-        winit::input as winit_input,
+        winit::{input as winit_input, window as winit_window},
     },
     widgets::Event,
 };
@@ -80,17 +80,23 @@ impl<A: Application> Runner<A> {
                 existing.modal = definition.modal;
 
                 if existing.current_title != definition.attributes.title {
-                    existing.window.set_title(&definition.attributes.title);
+                    existing
+                        .window
+                        .native()
+                        .set_title(&definition.attributes.title);
                     existing.current_title = definition.attributes.title.clone();
                 }
 
                 if existing.current_theme != definition.theme {
-                    existing.window.set_theme(definition.theme);
+                    existing.window.native().set_theme(definition.theme);
                     existing.current_theme = definition.theme;
                 }
 
                 if existing.current_window_level != definition.window_level {
-                    existing.window.set_window_level(definition.window_level);
+                    existing
+                        .window
+                        .native()
+                        .set_window_level(definition.window_level);
                     existing.current_window_level = definition.window_level;
                 }
 
@@ -100,7 +106,7 @@ impl<A: Application> Runner<A> {
             let native_owner: Option<WindowOwner> = definition.owner.and_then(|owner| {
                 self.windows
                     .get(&owner)
-                    .and_then(|window| native_owner_window(window.window.as_ref()))
+                    .and_then(|window| native_owner_window(window.window.native().as_ref()))
             });
             let title = definition.attributes.title.clone();
             let theme = definition.theme;
@@ -131,7 +137,7 @@ impl<A: Application> Runner<A> {
                     window.window_handle()?.as_raw(),
                     Arc::new(AccessibilityHandler {
                         key: definition.key,
-                        window_id: window.id(),
+                        window_id: winit_window::window_id(window.id()),
                         proxy: event_loop.create_proxy(),
                         events: self.accessibility_events.clone(),
                     }),
@@ -140,7 +146,8 @@ impl<A: Application> Runner<A> {
                 active: false,
             };
 
-            self.app.on_window_opened(definition.key, window.as_ref())?;
+            self.app
+                .on_window_opened(definition.key, &crate::Window::new(window.clone()))?;
             let mut state = WindowState::new(
                 &self.context,
                 window,
@@ -162,7 +169,7 @@ impl<A: Application> Runner<A> {
 
             state.observe_editing(&self.native_application)?;
 
-            if NativeApplication::supports_menu_bar() && state.window.has_focus() {
+            if NativeApplication::supports_menu_bar() && state.window.native().has_focus() {
                 self.focused_window = Some(state.id());
             }
 
@@ -170,7 +177,7 @@ impl<A: Application> Runner<A> {
                 // accesskit_xplat does not observe winit events itself. Seed
                 // native bounds before showing the window; window events keep
                 // bounds and focus current after creation.
-                accessibility.sync_window_bounds(state.window.as_ref());
+                accessibility.sync_window_bounds(state.window.native().as_ref());
             }
 
             content_dispatch::resized(
@@ -198,13 +205,16 @@ impl<A: Application> Runner<A> {
                 // placement, which is often the top-left corner. Centering them on the
                 // owner matches expected desktop dialog behavior and keeps the policy in
                 // the shared window runner instead of per-dialog widgets.
-                center_owned_window(state.window.as_ref(), owner.window.as_ref());
+                center_owned_window(
+                    state.window.native().as_ref(),
+                    owner.window.native().as_ref(),
+                );
             }
 
-            state.window.set_visible(true);
+            state.window.native().set_visible(true);
 
             if activate {
-                state.window.focus_window();
+                state.window.native().focus_window();
             }
 
             state.request_redraw();
@@ -227,7 +237,8 @@ impl<A: Application> Runner<A> {
             let key = self.deepest_modal_blocker(key).unwrap_or(key);
 
             if let Some(window) = self.windows.get(&key) {
-                self.native_application.activate(window.window.as_ref());
+                self.native_application
+                    .activate(window.window.native().as_ref());
             }
         }
 
@@ -259,7 +270,7 @@ impl<A: Application> Runner<A> {
                     let target = this.deepest_modal_blocker(owner).unwrap_or(owner);
 
                     if let Some(owner_window) = this.windows.get(&target) {
-                        owner_window.window.focus_window();
+                        owner_window.window.native().focus_window();
                     }
                 }
             },
@@ -281,7 +292,7 @@ impl<A: Application> Runner<A> {
             || {
                 self.windows
                     .iter()
-                    .map(|(key, window)| (*key, window.window.as_ref()))
+                    .map(|(key, window)| (*key, window.window.native().as_ref()))
             },
             |key| self.deepest_modal_blocker(key).is_none(),
         );
@@ -316,7 +327,7 @@ impl<A: Application> Runner<A> {
         let blocker = self.deepest_modal_blocker(key)?;
         self.windows
             .get(&blocker)
-            .map(|window| window.window.clone())
+            .map(|window| window.window.native().clone())
     }
 
     pub(crate) fn sync_ime_allowed_for(&mut self, key: WindowKey) {
@@ -379,7 +390,7 @@ impl<A: Application> Runner<A> {
         let Some(tree_state) = content_dispatch::accessibility_update(
             &mut self.app,
             key,
-            window.window.as_ref(),
+            &window.window,
             &self.fonts,
             logical_width,
             logical_height,
@@ -499,7 +510,7 @@ impl<A: Application> Runner<A> {
                 let native_window = window.window.clone();
                 let widget_event = if input::context_menu_requested(&event, window.modifiers) {
                     Event::ContextMenu {
-                        window: native_window.as_ref(),
+                        window: &native_window,
                     }
                 } else {
                     Event::KeyboardInput(&event)

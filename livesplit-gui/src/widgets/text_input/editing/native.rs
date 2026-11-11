@@ -9,7 +9,7 @@
 //! reach the widget, which then has nothing to edit with.
 
 use crate::{
-    ClickSettings, PopupResult,
+    ClickSettings, PopupResult, Window,
     graphics::{Point, Rect},
     input::{ElementState, Ime, KeyEvent, MouseButton},
     text_input::{EditCommand, KillBuffer},
@@ -19,7 +19,6 @@ use crate::{
     },
 };
 use std::{ops::ControlFlow, slice};
-use winit::window::Window;
 
 /// Native editing keeps no widget state.
 pub(crate) struct State;
@@ -44,7 +43,7 @@ impl<T: TextInputChrome> TextInput<T> {
         &mut self,
         state: ElementState,
         button: MouseButton,
-        _window: &dyn Window,
+        _window: &Window,
     ) -> ControlFlow<Update<Message>, bool> {
         ControlFlow::Continue(self.focus_with_pointer(state, button))
     }
@@ -83,7 +82,7 @@ impl<T: TextInputChrome> TextInput<T> {
     }
 
     /// The platform's text menu needs no keyboard opening from the widget.
-    pub(crate) fn open_keyboard_context_menu(&mut self, _window: &dyn Window) -> Option<bool> {
+    pub(crate) fn open_keyboard_context_menu(&mut self, _window: &Window) -> Option<bool> {
         None
     }
 

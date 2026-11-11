@@ -6,17 +6,23 @@
 //! Native window identity prevents a removed editor's commands reaching its replacement.
 
 use crate::{
+    WindowId,
     application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowKey, content_dispatch,
     },
     input::KeyEvent,
-    platform::{application::editing, input::KeyInterpretation},
+    platform::{
+        application::editing,
+        input::KeyInterpretation,
+        winit::window::{self as winit_window},
+    },
     text_input::EditCommand,
     widgets::Event,
 };
 
 use winit::{
-    application::macos::ApplicationHandlerExtMacOS, event_loop::ActiveEventLoop, window::WindowId,
+    application::macos::ApplicationHandlerExtMacOS, event_loop::ActiveEventLoop,
+    window::WindowId as NativeWindowId,
 };
 
 #[derive(Clone, Copy)]
@@ -29,12 +35,12 @@ impl<A: Application + 'static> ApplicationHandlerExtMacOS for Runner<A> {
     fn standard_key_binding(
         &mut self,
         _event_loop: &dyn ActiveEventLoop,
-        window_id: WindowId,
+        window_id: NativeWindowId,
         action: &str,
     ) {
         // Do not execute during the native callback. The companion press carries
         // repeat state, and winit publishes any changed modifiers before it.
-        if let Some(input) = self.key_interpretation(window_id) {
+        if let Some(input) = self.key_interpretation(winit_window::window_id(window_id)) {
             input.record(action);
         }
     }
@@ -274,12 +280,12 @@ impl<A: Application> Runner<A> {
         let source_has_focus = if let Some(key) = self.windows.key_for_native(request.source) {
             self.windows
                 .get(&key)
-                .is_some_and(|window| window.window.has_focus())
+                .is_some_and(|window| window.window.native().has_focus())
         } else {
             self.popups
                 .iter()
                 .find(|popup| popup.id() == request.source)
-                .is_some_and(|popup| popup.window_state.window.has_focus())
+                .is_some_and(|popup| popup.window_state.window.native().has_focus())
         };
 
         if !source_has_focus {

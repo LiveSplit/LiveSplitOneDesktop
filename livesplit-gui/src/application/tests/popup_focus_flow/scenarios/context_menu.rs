@@ -3,7 +3,7 @@
 //! models and preserve the user's clipboard; native lifetime stays with the runner.
 
 use crate::{
-    FrameRequest, PopupValue,
+    FrameRequest, PopupValue, Window,
     application::tests::popup_focus_flow::scenarios::*,
     graphics::{Rect, surfaces},
     platform::winit::input as winit_input,
@@ -89,9 +89,7 @@ pub(crate) fn check(
         .ok_or_else(|| io::Error::other("context-menu owner missing"))?
         .window
         .clone();
-    let event = Event::ContextMenu {
-        window: window.as_ref(),
-    };
+    let event = Event::ContextMenu { window: &window };
 
     let style = Appearance::Dark.button_style();
     let mut ordinary = Button::with_style(ButtonLabel, style.clone());
@@ -160,7 +158,7 @@ pub(crate) fn check(
         "keyboard-opened icon menu did not start on its first action",
     )?;
     runner.app.effects.clear();
-    check_text_fields(runner, event_loop, window.as_ref())?;
+    check_text_fields(runner, event_loop, &window)?;
     eprintln!(
         "[popup-flow] Menu/Shift+F10 normalized; focused menu button/icon and text field open independently of pointer; ordinary/unfocused controls stay inert"
     );
@@ -170,7 +168,7 @@ pub(crate) fn check(
 fn check_text_fields(
     runner: &mut Runner<TraceApp>,
     event_loop: &dyn ActiveEventLoop,
-    window: &dyn Window,
+    window: &Window,
 ) -> GuiResult<()> {
     let first = TextInputHandle::new(Chrome, "é🔒中".into(), false);
     let second = TextInputHandle::new(Chrome, "second".into(), false);

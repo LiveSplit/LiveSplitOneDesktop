@@ -6,7 +6,7 @@
 
 use crate::{
     AccessibilityBuilder, ClickSettings, EditingContext, FontContext, FrameRequest, GuiResult,
-    ImeCursorArea,
+    ImeCursorArea, Window,
     graphics::{Canvas, Point, Rect},
     input::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
@@ -17,7 +17,6 @@ use crate::{
 };
 use accesskit::{ActionRequest, NodeId};
 use std::time::Instant;
-use winit::window::Window;
 
 // Widget updates carry the shared request unchanged. Its public widget path is
 // retained while the geometry depends only on the lower scrolling vocabulary.
@@ -39,7 +38,7 @@ pub enum Event<'a> {
     ModifiersChanged(ModifiersState),
     CursorMoved {
         position: Point,
-        window: &'a dyn Window,
+        window: &'a Window,
     },
     CursorLeft,
     /// Refresh hit testing after layout without physical motion. Handlers must
@@ -49,7 +48,7 @@ pub enum Event<'a> {
     },
     Frame {
         now: Instant,
-        window: &'a dyn Window,
+        window: &'a Window,
         /// The window's native scroll host. A viewport binds to it and
         /// forwards `scroll.child()` to its content.
         scroll: crate::ScrollFrame<'a>,
@@ -58,7 +57,7 @@ pub enum Event<'a> {
         state: ElementState,
         button: MouseButton,
         position: Option<Point>,
-        window: &'a dyn Window,
+        window: &'a Window,
         /// Cached platform limits in the same logical units as position. Input
         /// handlers must not replace these with native queries or fixed timings.
         click_settings: ClickSettings,
@@ -113,7 +112,7 @@ pub enum Event<'a> {
     /// menu. The native owner is explicit so opening never waits for mouse motion
     /// or a later frame. Containers route this only along their focused branch.
     ContextMenu {
-        window: &'a dyn Window,
+        window: &'a Window,
     },
     Ime(Ime),
 }

@@ -12,7 +12,7 @@ pub(crate) mod app;
 mod scenarios;
 
 use crate::{
-    PopupCommandQueue,
+    PopupCommandQueue, WindowId,
     application::{FrameWakeScheduler, GuiResult, Runner},
     platform::{
         application::Session as NativeApplication, preferences::Monitor as PreferencesMonitor,
@@ -36,7 +36,7 @@ use winit::{
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     platform::windows::EventLoopBuilderExtWindows,
-    window::{Window, WindowId},
+    window::{Window, WindowId as NativeWindowId},
 };
 
 // Bound only this fixture's asynchronous focus observations. The test cannot
@@ -301,7 +301,12 @@ impl ApplicationHandler for Harness {
         }
     }
 
-    fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
+    fn window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        id: NativeWindowId,
+        event: WindowEvent,
+    ) {
         if matches!(self.phase, Phase::Complete) || unscripted_input(&event) {
             return;
         }

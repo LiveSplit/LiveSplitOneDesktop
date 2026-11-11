@@ -17,11 +17,10 @@ use crate::{
 };
 use livesplit_core::event::CommandSink;
 use livesplit_gui::{
-    PopupValue,
+    PopupValue, Window,
     dpi::PhysicalSize,
     graphics::Point,
     widgets::{Update, open_popup_menu},
-    winit::window::Window,
 };
 
 mod presentation;
@@ -179,11 +178,7 @@ impl MainWindow {
         }
     }
 
-    pub fn open_context_menu(
-        &mut self,
-        window: &dyn Window,
-        cursor_position: Option<Point>,
-    ) -> bool {
+    pub fn open_context_menu(&mut self, window: &Window, cursor_position: Option<Point>) -> bool {
         let Some(cursor_position) = cursor_position.or(self.cursor_position) else {
             return false;
         };
@@ -204,7 +199,7 @@ impl MainWindow {
         opened
     }
 
-    pub fn open_keyboard_context_menu(&mut self, window: &dyn Window) -> bool {
+    pub fn open_keyboard_context_menu(&mut self, window: &Window) -> bool {
         self.refresh_context_menu();
 
         // The timer has no focused child. Place the menu's top-left corner at

@@ -8,7 +8,7 @@
 pub(crate) mod popup_focus_flow;
 
 use crate::{
-    ClickSettings, FrameRequest, PopupCommandQueue,
+    ClickSettings, FrameRequest, PopupCommandQueue, Window,
     application::{frame_clock::SOFTWARE_FRAME_INTERVAL, *},
     graphics::{Color, Point, Rect, surfaces, text::FontMgr},
     input::{CursorIcon, ElementState, MouseButton},
@@ -35,7 +35,14 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{self, WM_MOUSEMOVE};
-use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::ActiveEventLoop};
+// The harnesses drive winit directly; the alias keeps its windows apart from
+// the handle content receives.
+use winit::{
+    application::ApplicationHandler,
+    event::WindowEvent,
+    event_loop::ActiveEventLoop,
+    window::{Window as NativeWindow, WindowId as NativeWindowId},
+};
 
 // Called by the hardware lifecycle test, inside its existing event loop. Winit
 // allows only one event loop per process, so a separate native #[test] could
@@ -46,7 +53,7 @@ pub(crate) fn assert_frame_pacing(
     event_loop: &dyn ActiveEventLoop,
     gpu: bool,
 ) {
-    let window: Rc<dyn Window> = event_loop
+    let window: Rc<dyn NativeWindow> = event_loop
         .create_window(
             context.window_attributes(
                 WindowAttributes::default()
@@ -157,7 +164,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         started: Instant,
         rendered: Rc<Cell<bool>>,
         hardware_acceleration: bool,
-        external: Option<Box<dyn Window>>,
+        external: Option<Box<dyn NativeWindow>>,
         dismissed: Rc<Cell<bool>>,
     }
     impl ApplicationHandler for Harness {
@@ -175,7 +182,9 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 .window;
             // Use a nonzero desktop origin: passing screen coordinates to an
             // owner-relative API otherwise appears correct when the owner is at (0, 0).
-            owner.set_outer_position(PhysicalPosition::new(120, 100).into());
+            owner
+                .native()
+                .set_outer_position(PhysicalPosition::new(120, 100).into());
             // Dialog centering uses the same owned-window API as popup creation.
             // Verify the native result, not just the coordinates we pass to winit.
             let dialog = event_loop
@@ -183,13 +192,13 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     WindowAttributes::default()
                         .with_visible(false)
                         .with_surface_size(PhysicalSize::new(60, 40)),
-                    native_owner_window(owner.as_ref()),
+                    native_owner_window(owner.native().as_ref()),
                     false,
                 ))
                 .unwrap();
-            center_owned_window(dialog.as_ref(), owner.as_ref());
-            let owner_position = owner.outer_position().unwrap();
-            let owner_size = owner.outer_size();
+            center_owned_window(dialog.as_ref(), owner.native().as_ref());
+            let owner_position = owner.native().outer_position().unwrap();
+            let owner_size = owner.native().outer_size();
             let dialog_position = dialog.outer_position().unwrap();
             let dialog_size = dialog.outer_size();
             let dialog_hwnd = window_hwnd(dialog.as_ref()).unwrap();
@@ -229,7 +238,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             }
 
             drop(dialog);
-            let origin = crate::window_surface_screen_position(owner.as_ref());
+            let origin = owner.surface_screen_position();
             let is_dropdown = self.runner.app.dropdown.is_some();
             let offset = LogicalPosition::new(5.0, if is_dropdown { 35.0 } else { 5.0 })
                 .to_physical::<i32>(owner.scale_factor());
@@ -258,13 +267,13 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                             state,
                             button: MouseButton::Left,
                             position: Some(Point::new(10.0, 10.0)),
-                            window: owner.as_ref(),
+                            window: owner,
                         },
                     );
                 }
             } else {
                 assert!(open_popup_menu(
-                    owner.as_ref(),
+                    owner,
                     PopupSourceId::new(),
                     PopupMenuHandle::new([PopupMenuEntry::action(1, "Test action")]),
                     Point::new(5.0, 5.0),
@@ -275,8 +284,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 
             self.runner.sync_popup(event_loop).unwrap();
             let popup = &self.runner.popups.entries()[0];
-            let actual_position =
-                crate::window_surface_screen_position(popup.window_state.window.as_ref());
+            let actual_position = popup.window_state.window.surface_screen_position();
 
             assert_eq!(
                 actual_position, expected_position,
@@ -288,7 +296,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 self.hardware_acceleration
             );
 
-            assert_eq!(popup.window_state.window.is_visible(), Some(true));
+            assert_eq!(popup.window_state.window.native().is_visible(), Some(true));
 
             assert!(
                 popup.window_state.frame_clock.last_presented_at().is_none(),
@@ -301,7 +309,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         fn window_event(
             &mut self,
             event_loop: &dyn ActiveEventLoop,
-            id: WindowId,
+            id: NativeWindowId,
             event: WindowEvent,
         ) {
             self.runner.window_event(event_loop, id, event);
@@ -343,7 +351,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 
             self.rendered.set(self.runner.popups.iter().any(|popup| {
                 popup.window_state.frame_clock.last_presented_at().is_some()
-                    && popup.window_state.window.is_visible() == Some(true)
+                    && popup.window_state.window.native().is_visible() == Some(true)
             }));
 
             if self.rendered.get() {
@@ -351,9 +359,14 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     GWL_STYLE, GetWindowLongPtrW, WS_CAPTION,
                 };
 
-                let hwnd =
-                    window_hwnd(self.runner.popups.entries()[0].window_state.window.as_ref())
-                        .unwrap();
+                let hwnd = window_hwnd(
+                    self.runner.popups.entries()[0]
+                        .window_state
+                        .window
+                        .native()
+                        .as_ref(),
+                )
+                .unwrap();
 
                 assert_eq!(
                     unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32 & WS_CAPTION,
@@ -367,7 +380,11 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     .is_gpu()
                 {
                     assert_activation_preserves_popup_pixels(
-                        self.runner.popups.entries()[0].window_state.window.as_ref(),
+                        self.runner.popups.entries()[0]
+                            .window_state
+                            .window
+                            .native()
+                            .as_ref(),
                     );
                 }
             }
@@ -443,7 +460,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     );
 }
 
-fn assert_activation_preserves_popup_pixels(window: &dyn Window) {
+fn assert_activation_preserves_popup_pixels(window: &dyn NativeWindow) {
     use windows_sys::Win32::{
         Graphics::Gdi::{GetDC, GetPixel, ReleaseDC},
         UI::WindowsAndMessaging::{SendMessageW, WM_NCACTIVATE, WM_NCPAINT},
@@ -537,7 +554,7 @@ impl Application for MenuApp {
         false
     }
 
-    fn on_window_opened(&mut self, _key: WindowKey, _window: &dyn Window) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _key: WindowKey, _window: &Window) -> GuiResult<()> {
         Ok(())
     }
 
@@ -635,9 +652,12 @@ fn replaced_widgets_accept_stationary_clicks() {
     }
     impl ApplicationHandler for Harness {
         fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-            let window = event_loop
-                .create_window(WindowAttributes::default().with_visible(false))
-                .unwrap();
+            let window = Window::new(
+                event_loop
+                    .create_window(WindowAttributes::default().with_visible(false))
+                    .unwrap()
+                    .into(),
+            );
             let fonts = FontContext::new(FontMgr::new());
             let mut surface = surfaces::raster_n32_premul((300, 120)).unwrap();
             let pointer = Some(Point::new(80.0, 25.0));
@@ -655,7 +675,7 @@ fn replaced_widgets_accept_stationary_clicks() {
                         state: ElementState::Pressed,
                         button: MouseButton::Left,
                         position: pointer,
-                        window: window.as_ref(),
+                        window: &window,
                     })
                     .message
                     .is_none()
@@ -666,7 +686,7 @@ fn replaced_widgets_accept_stationary_clicks() {
                     state: ElementState::Released,
                     button: MouseButton::Left,
                     position: pointer,
-                    window: window.as_ref(),
+                    window: &window,
                 })
                 .message
             };
@@ -735,7 +755,7 @@ fn replaced_widgets_accept_stationary_clicks() {
             event_loop.exit();
         }
 
-        fn window_event(&mut self, _: &dyn ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+        fn window_event(&mut self, _: &dyn ActiveEventLoop, _: NativeWindowId, _: WindowEvent) {}
     }
 
     let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
@@ -801,7 +821,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     .expect("the desktop fixture opens its owner before interacting")
                     .window;
                 assert!(open_popup_menu(
-                    owner.as_ref(),
+                    owner,
                     PopupSourceId::new(),
                     PopupMenuHandle::new([
                         PopupMenuEntry::submenu(
@@ -821,7 +841,12 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
             }
         }
 
-        fn window_event(&mut self, el: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        fn window_event(
+            &mut self,
+            el: &dyn ActiveEventLoop,
+            id: NativeWindowId,
+            event: WindowEvent,
+        ) {
             self.runner.window_event(el, id, event);
         }
 
@@ -846,9 +871,14 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     self.child.set(Some(child.id()));
                 }
 
-                let hwnd =
-                    window_hwnd(self.runner.popups.entries()[0].window_state.window.as_ref())
-                        .unwrap();
+                let hwnd = window_hwnd(
+                    self.runner.popups.entries()[0]
+                        .window_state
+                        .window
+                        .native()
+                        .as_ref(),
+                )
+                .unwrap();
                 self.movements.set(self.movements.get() + 1);
                 // Move inside the same submenu row, without touching the real cursor.
                 let x = 20 + (self.movements.get() % 8) as isize;

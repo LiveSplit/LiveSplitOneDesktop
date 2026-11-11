@@ -5,16 +5,14 @@
 //! observation follows platform/popup's selected backend, including portable skips.
 
 use crate::{
-    PopupCommandProducer, diagnostics,
+    PopupCommandProducer, Window, diagnostics,
     graphics::Point,
-    platform::popup::{PopupHandle, popup_window_handle},
+    platform::popup::PopupHandle,
     popup_runtime::PopupSourceId,
     widgets::{ButtonData, IconDefinition},
-    window_surface_screen_position,
 };
 use dpi::PhysicalPosition;
 use std::{cell::RefCell, ptr, rc::Rc};
-use winit::window::Window;
 
 mod action_map;
 pub use action_map::PopupMenuActionMap;
@@ -621,7 +619,7 @@ impl PopupMenuHandle {
     /// target highlighted immediately. Pointer position is deliberately ignored.
     pub fn open_from_keyboard(
         &self,
-        window: &dyn Window,
+        window: &Window,
         source_id: PopupSourceId,
         anchor: Point,
         logical_width: f64,
@@ -660,7 +658,7 @@ pub(crate) struct PopupMenuPopupRequest {
 /// Returns whether the request was published, logging a closed consumer. This
 /// enqueues work only; the runtime keeps native focus/window policy.
 pub fn open_popup_menu(
-    window: &dyn Window,
+    window: &Window,
     source_id: PopupSourceId,
     handle: PopupMenuHandle,
     cursor_position: Point,
@@ -675,7 +673,7 @@ pub fn open_popup_menu(
 }
 
 fn publish_menu(
-    window: &dyn Window,
+    window: &Window,
     source_id: PopupSourceId,
     request: PopupMenuPopupRequest,
     popups: &PopupCommandProducer,
@@ -689,12 +687,12 @@ fn publish_menu(
 }
 
 fn popup_request(
-    window: &dyn Window,
+    window: &Window,
     handle: PopupMenuHandle,
     cursor_position: Point,
     logical_width: f64,
 ) -> Option<PopupMenuPopupRequest> {
-    let inner_position = window_surface_screen_position(window);
+    let inner_position = window.surface_screen_position();
     let scale_factor = window.scale_factor();
 
     Some(PopupMenuPopupRequest {
@@ -705,7 +703,7 @@ fn popup_request(
             inner_position.y + (cursor_position.y as f64 * scale_factor).round() as i32,
         ),
         logical_width,
-        native_owner: popup_window_handle(window),
+        native_owner: window.popup_window_handle(),
         is_submenu: false,
         initial_selection: PopupMenuInitialSelection::None,
     })

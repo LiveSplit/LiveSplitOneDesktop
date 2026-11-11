@@ -5,13 +5,13 @@
 //! boundaries. A missing logical key produces an empty update.
 
 use crate::{
+    Window,
     accesskit::ActionRequest,
     application::{Application, WindowContent, WindowKey, WindowPresentation},
     input::CursorIcon,
     widgets::{Event, RenderState, Update},
 };
 use dpi::LogicalSize;
-use winit::window::Window;
 
 #[cfg(test)]
 mod tests;
@@ -119,7 +119,7 @@ pub(crate) fn scale_factor_changed<A: Application>(
 pub(crate) fn accessibility_update<A: Application>(
     app: &mut A,
     key: WindowKey,
-    window: &dyn Window,
+    window: &Window,
     fonts: &crate::FontContext,
     width: f32,
     height: f32,

@@ -15,7 +15,7 @@ mod render;
 mod tests;
 
 use crate::{
-    ClickSettings, FontContext, PopupValue,
+    ClickSettings, FontContext, PopupValue, Window, WindowId,
     graphics::{Color, Point, Rect},
     input::{CursorIcon, ElementState, KeyEvent, MouseButton},
     list_navigation::{RowDirection, wrapping_matching_row},
@@ -34,7 +34,6 @@ use crate::{
 };
 use dpi::{LogicalSize, PhysicalPosition};
 use std::time::Instant;
-use winit::window::{Window, WindowId};
 
 pub(crate) struct MenuPopup {
     pointer: popup::Pointer,
@@ -232,21 +231,19 @@ impl MenuPopup {
         menu
     }
 
-    pub(crate) fn on_window_opened(&mut self, window: &dyn Window) {
+    pub(crate) fn on_window_opened(&mut self, window: &Window) {
         self.window_id = Some(window.id());
         self.scale_factor = window.scale_factor();
         // Anchored windows report a parent-relative outer position on Windows.
         // Screen-space submenu fallback calculations still need the actual client origin.
-        self.screen_position = crate::window_surface_screen_position(window);
-        self.monitor_bounds = window.current_monitor().and_then(|monitor| {
-            let position = monitor.position()?;
-            let size = monitor.current_video_mode()?.size();
-            Some(ScreenBounds {
+        self.screen_position = window.surface_screen_position();
+        self.monitor_bounds = window
+            .monitor_bounds()
+            .map(|(position, size)| ScreenBounds {
                 top: position.y,
                 right: position.x + size.width as i32,
                 bottom: position.y + size.height as i32,
-            })
-        });
+            });
     }
 
     pub(crate) fn popup_height(&self) -> f64 {

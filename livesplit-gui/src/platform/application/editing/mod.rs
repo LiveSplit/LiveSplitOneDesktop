@@ -4,8 +4,10 @@
 //! and enqueue weak field identities. Delivery rechecks both native window and
 //! current field identity. Closing the state permanently invalidates callbacks.
 
-use crate::text_input::editing::{Action, Context, Token};
-use winit::window::WindowId;
+use crate::{
+    WindowId,
+    text_input::editing::{Action, Context, Token},
+};
 
 #[cfg(any(target_os = "macos", test))]
 use std::cell::RefCell;
@@ -114,8 +116,8 @@ mod tests {
         text_input::editing::{Action, Availability, Context, Focus},
     };
 
+    use crate::WindowId;
     use std::cell::RefCell;
-    use winit::window::WindowId;
 
     #[test]
     fn native_selection_preserves_the_popup_and_cannot_retarget_another_source() {

@@ -5,6 +5,7 @@
 
 use crate::{
     FontContext, FrameRequest, GuiResult, ImeCursorArea, PopupResult, PopupSourceId, PopupValue,
+    Window,
     application::{WindowDefinition, content_dispatch::*},
     graphics::Canvas,
     input::CursorIcon,
@@ -13,7 +14,7 @@ use crate::{
 use accesskit::{Action, NodeId, TreeId};
 use dpi::LogicalSize;
 use std::cell::Cell;
-use winit::window::{Theme, Window};
+use winit::window::Theme;
 
 const OWNER: WindowKey = WindowKey::new(1);
 const MISSING: WindowKey = WindowKey::new(2);
@@ -177,7 +178,7 @@ impl Application for App {
         false
     }
 
-    fn on_window_opened(&mut self, _: WindowKey, _: &dyn Window) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _: WindowKey, _: &Window) -> GuiResult<()> {
         Ok(())
     }
 

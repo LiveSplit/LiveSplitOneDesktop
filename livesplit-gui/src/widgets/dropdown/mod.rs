@@ -6,28 +6,23 @@
 
 pub use crate::style_model::{DropdownColors, DropdownStyle};
 use crate::{
-    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer, PopupValue,
+    AccessibilityBuilder, FontContext, FrameRequest, PopupCommandProducer, PopupValue, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::draw_control_outline,
     graphics::{Canvas, Paint, Point, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
-    platform::{
-        input::popup,
-        popup::{PopupHandle, popup_owner},
-    },
+    platform::{input::popup, popup::PopupHandle},
     popup_runtime::PopupSourceId,
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_paragraph, measure_text},
     },
-    window_surface_screen_position,
 };
 use accesskit::{Action, ActionData, ActionRequest, HasPopup, Node, NodeId, Role};
 use dpi::PhysicalPosition;
 use std::{cell::RefCell, rc::Rc, time::Instant};
-use winit::window::Window;
 
 struct DropdownState {
     items: Vec<String>,
@@ -189,9 +184,9 @@ impl Dropdown {
         self
     }
 
-    fn popup_request(&self, window: &dyn Window) -> Option<DropdownPopupRequest> {
+    fn popup_request(&self, window: &Window) -> Option<DropdownPopupRequest> {
         let layout = self.layout?;
-        let inner_position = window_surface_screen_position(window);
+        let inner_position = window.surface_screen_position();
         let scale_factor = window.scale_factor();
         let logical_position = Point::new(layout.rect.left, layout.rect.bottom);
 
@@ -207,11 +202,11 @@ impl Dropdown {
             logical_position,
             screen_position,
             logical_width: layout.rect.width() as f64,
-            native_owner: popup_owner(window),
+            native_owner: window.popup_owner(),
         })
     }
 
-    fn open_popup(&self, window: &dyn Window) -> bool {
+    fn open_popup(&self, window: &Window) -> bool {
         let Some(request) = self.popup_request(window) else {
             return false;
         };

@@ -6,7 +6,7 @@
 //! resolution; native rendering and frame admission belong to the frame/state code.
 
 use crate::{
-    PopupResult, PopupValue, WakeHandle,
+    PopupResult, PopupValue, WakeHandle, Window, WindowId,
     application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState, content_dispatch,
         runner::{popup_delivery, popup_input, popup_lifecycle::ClosingPopup},
@@ -27,7 +27,8 @@ use winit::{
     event::{ButtonSource, WindowEvent},
     event_loop::ActiveEventLoop,
     raw_window_handle::HasWindowHandle,
-    window::{ImeHint, Window, WindowId},
+    // The runner creates winit's windows and lends content the GUI's handle.
+    window::{ImeHint, Window as NativeWindow},
 };
 
 // The close protocol owns collection/traversal order; native IDs, content-specific
@@ -48,7 +49,7 @@ impl ClosingPopup for PopupState {
     }
 
     fn before_close(&self) {
-        self.popup.before_close(self.window_state.window.as_ref());
+        self.popup.before_close(&self.window_state.window);
     }
 }
 
@@ -152,7 +153,7 @@ impl<A: Application> Runner<A> {
                         }
                     };
 
-                    let window: Rc<dyn Window> = event_loop
+                    let window: Rc<dyn NativeWindow> = event_loop
                         .create_window(
                             self.context
                                 .window_attributes(popup.definition(parent_window_handle)),
@@ -161,7 +162,7 @@ impl<A: Application> Runner<A> {
                     // Acquire before presentation can fail. On error/unwind this
                     // guard releases the new window before its retained ancestry.
                     let lifetime = WindowLifetime::new(window.clone(), Some(parent));
-                    popup.on_window_opened(window.as_ref(), self.appearance.get());
+                    popup.on_window_opened(&Window::new(window.clone()), self.appearance.get());
                     let mut window_state = WindowState::for_popup(
                         &self.context,
                         window,
@@ -172,7 +173,9 @@ impl<A: Application> Runner<A> {
                     )?;
                     window_state.observe_editing(&self.native_application)?;
 
-                    if NativeApplication::supports_menu_bar() && window_state.window.has_focus() {
+                    if NativeApplication::supports_menu_bar()
+                        && window_state.window.native().has_focus()
+                    {
                         self.focused_window = Some(window_state.id());
                     }
 
@@ -189,7 +192,7 @@ impl<A: Application> Runner<A> {
                         window_state,
                         lifetime,
                     });
-                    popup.popup.show(popup.window_state.window.as_ref());
+                    popup.popup.show(&popup.window_state.window);
                     popup.window_state.request_redraw();
                 }
                 PopupCommand::Close { source_id } => {
@@ -202,11 +205,14 @@ impl<A: Application> Runner<A> {
         Ok(())
     }
 
-    fn parent_window_for_id(&self, window_id: WindowId) -> Option<WindowLifetime<dyn Window>> {
+    fn parent_window_for_id(
+        &self,
+        window_id: WindowId,
+    ) -> Option<WindowLifetime<dyn NativeWindow>> {
         self.windows
             .values()
             .find(|window| window.id() == window_id)
-            .map(|window| WindowLifetime::new(window.window.clone(), None))
+            .map(|window| WindowLifetime::new(window.window.native().clone(), None))
             .or_else(|| {
                 self.popups
                     .iter()
@@ -638,9 +644,9 @@ impl<A: Application> Runner<A> {
                 self.windows
                     .key_for_native(owner_window_id)
                     .and_then(|key| self.windows.get(&key))
-                    .is_some_and(|window| window.window.has_focus())
+                    .is_some_and(|window| window.window.native().has_focus())
             },
-            |popup| popup.window_state.window.has_focus(),
+            |popup| popup.window_state.window.native().has_focus(),
             |popup| popup.window_state.current_cursor_position.is_some(),
         )
     }

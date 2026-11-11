@@ -4,8 +4,8 @@
 //! policy. A queued request must be checked before dismissing its popup source.
 //! Native IDs can be reused, so an ID alone cannot authorize a delayed close.
 
+use crate::WindowId;
 use std::rc::Weak;
-use winit::window::WindowId;
 
 #[cfg(any(target_os = "macos", test))]
 mod source;
@@ -37,8 +37,8 @@ impl Eq for Request {}
 
 #[cfg(test)]
 mod tests {
+    use crate::WindowId;
     use crate::platform::application::closing::Source;
-    use winit::window::WindowId;
 
     #[test]
     fn removing_the_guard_invalidates_queued_and_retained_native_selections() {

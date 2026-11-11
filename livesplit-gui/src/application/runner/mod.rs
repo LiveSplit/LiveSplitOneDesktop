@@ -14,8 +14,11 @@ use crate::{
     diagnostics,
     graphics::text::{FontMgr, FontStyle},
     platform::{
-        application::Session as NativeApplication, input,
-        preferences::Monitor as PreferencesMonitor, scroll, winit::input as winit_input,
+        application::Session as NativeApplication,
+        input,
+        preferences::Monitor as PreferencesMonitor,
+        scroll,
+        winit::{input as winit_input, window as winit_window},
     },
     rendering::RenderContext,
     text_input::{KillBuffer, TextInputContextMenuLabelsHandle},
@@ -27,7 +30,7 @@ use winit::{
     application::{ApplicationHandler, macos::ApplicationHandlerExtMacOS},
     event::{ElementState, WindowEvent},
     event_loop::ActiveEventLoop,
-    window::WindowId,
+    window::WindowId as NativeWindowId,
 };
 
 mod frames;
@@ -227,12 +230,13 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
     fn window_event(
         &mut self,
         event_loop: &dyn ActiveEventLoop,
-        window_id: WindowId,
+        window_id: NativeWindowId,
         event: WindowEvent,
     ) {
         let Some(event) = input::for_dispatch(event) else {
             return;
         };
+        let window_id = winit_window::window_id(window_id);
 
         // A press or a close commits an input method composition first, so its
         // text applies before the event. Native switch clicks and text edits
@@ -330,7 +334,7 @@ impl<A: Application + 'static> ApplicationHandler for Runner<A> {
         if let Some(window) = self.windows.get_mut(&key)
             && let Some(accessibility) = window.accessibility.as_mut()
         {
-            accessibility.process_window_event(window.window.as_ref(), &event);
+            accessibility.process_window_event(window.window.native().as_ref(), &event);
         }
 
         if let Err(error) = self.handle_window_event(event_loop, key, event) {

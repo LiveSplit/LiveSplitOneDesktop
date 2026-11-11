@@ -3,7 +3,7 @@
 //! release proves the gesture was a click, so dragging a link selects its text.
 
 use crate::{
-    EditingContext, FrameRequest, PopupValue,
+    EditingContext, FrameRequest, PopupValue, Window,
     graphics::{Point, Rect},
     input::{CursorIcon, ElementState, MouseButton},
     markdown::selection::{Position, Selection},
@@ -16,7 +16,6 @@ use crate::{
     },
 };
 use std::time::Instant;
-use winit::window::Window;
 
 // Logical pixels: match the compact editing menus used by ordinary text fields.
 const MENU_WIDTH: f64 = 188.0;
@@ -134,7 +133,7 @@ impl State {
         }
     }
 
-    fn menu(&mut self, window: &dyn Window, point: Point) -> bool {
+    fn menu(&mut self, window: &Window, point: Point) -> bool {
         let entries = [
             if self.view.selection.get().is_empty() {
                 PopupMenuEntry::disabled_action(COPY, self.labels.copy)
@@ -246,7 +245,7 @@ impl State {
                             state: ElementState::Pressed,
                             button: MouseButton::Left,
                             position: Some(origin),
-                            window: *window,
+                            window,
                             click_settings: *click_settings,
                         });
                         let mut update = content.handle_event(event);
@@ -273,7 +272,7 @@ impl State {
             {
                 content.clear_focus();
                 self.focus();
-                return Update::redraw_if(self.menu(*window, *point));
+                return Update::redraw_if(self.menu(window, *point));
             }
             Event::ContextMenu { window } if self.view.focused.get() || content.has_focus() => {
                 let point = self
@@ -281,7 +280,7 @@ impl State {
                     .map_or(Point::new(self.rect.left, self.rect.top), |rect| {
                         Point::new(rect.left, rect.bottom)
                     });
-                return Update::redraw_if(self.menu(*window, point));
+                return Update::redraw_if(self.menu(window, point));
             }
             Event::KeyboardInput(key) if self.view.focused.get() || content.has_focus() => {
                 if let Some(command) = input::document_command_for_key(key, self.modifiers)

@@ -6,13 +6,13 @@
 //! the native event handlers; caret, IME and redraw effects retain their ordering.
 
 use crate::{
+    WindowId,
     application::{Application, PopupUpdate, Runner, WindowKey, content_dispatch},
     graphics::Point,
     input::{ElementState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase},
     widgets::Event,
 };
 use dpi::PhysicalPosition;
-use winit::window::WindowId;
 
 impl<A: Application> Runner<A> {
     pub(crate) fn window_pointer_moved(&mut self, key: WindowKey, position: PhysicalPosition<f64>) {
@@ -31,10 +31,7 @@ impl<A: Application> Runner<A> {
             content_dispatch::dispatch_window_event(
                 &mut self.app,
                 key,
-                Event::CursorMoved {
-                    position,
-                    window: window.as_ref(),
-                },
+                Event::CursorMoved { position, window },
             )
         }) {
             self.request_window_redraw(key);
@@ -91,7 +88,7 @@ impl<A: Application> Runner<A> {
                     position,
                     state,
                     button,
-                    window: window.as_ref(),
+                    window,
                     click_settings: self.preferences.clicks(scale_factor),
                 },
             )

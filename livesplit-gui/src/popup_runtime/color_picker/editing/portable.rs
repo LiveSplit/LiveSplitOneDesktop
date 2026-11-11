@@ -1,7 +1,7 @@
 //! The channel fields' custom context menu.
 
 use crate::{
-    ClickSettings, PopupResult, PopupSourceId, PopupValue, diagnostics,
+    ClickSettings, PopupResult, PopupSourceId, PopupValue, WindowId, diagnostics,
     graphics::Point,
     input::{ElementState, KeyEvent, MouseButton},
     popup_runtime::{
@@ -13,7 +13,6 @@ use crate::{
     widgets::PopupMenuInitialSelection,
 };
 use dpi::PhysicalPosition;
-use winit::window::WindowId;
 
 /// Logical width of the nested text context menu.
 pub(crate) const TEXT_INPUT_CONTEXT_MENU_WIDTH: f64 = 188.0;

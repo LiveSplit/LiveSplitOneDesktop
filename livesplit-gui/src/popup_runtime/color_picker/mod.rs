@@ -9,7 +9,8 @@
 //! colors and controller/clipboard construction remain independent of that input.
 
 use crate::{
-    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, PopupValue,
+    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, PopupValue, Window,
+    WindowId,
     color_model::{ColorValue, PREDEFINED_COLORS},
     graphics::{Canvas, Color, Point},
     input::{CursorIcon, ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, NamedKey},
@@ -26,13 +27,11 @@ use crate::{
     },
     theme::Appearance,
     widgets::ColorPickerPopupRequest,
-    window_surface_screen_position,
 };
 use dpi::{LogicalSize, PhysicalPosition};
 use geometry::{ColorPickerDragTarget, ColorPickerGeometry};
 use input_model::ColorPickerMode;
 use inputs::{ColorInputEdit, ColorPickerInputs};
-use winit::window::{Window, WindowId};
 
 mod editing;
 mod geometry;
@@ -208,14 +207,10 @@ impl ColorPickerPopup {
         self.request.style.popup_border_radius
     }
 
-    pub(crate) fn on_window_opened(
-        &mut self,
-        window: &dyn Window,
-        native_handle: Option<PopupHandle>,
-    ) {
+    pub(crate) fn on_window_opened(&mut self, window: &Window, native_handle: Option<PopupHandle>) {
         self.window_id = Some(window.id());
         self.window_scale_factor = window.scale_factor();
-        self.window_screen_position = window_surface_screen_position(window);
+        self.window_screen_position = window.surface_screen_position();
         self.native_handle = native_handle;
     }
 

@@ -6,13 +6,14 @@
 //! granted, release native surfaces before replying and never recreate them.
 
 use crate::{
+    WindowId,
     application::{
         Application, GuiResult, PendingQuit, QuitDecision, QuitReason, QuitResponse, Runner,
         WindowKey,
     },
     platform::application::{Request, closing},
 };
-use winit::{event_loop::ActiveEventLoop, window::WindowId};
+use winit::event_loop::ActiveEventLoop;
 
 #[cfg(test)]
 mod tests;

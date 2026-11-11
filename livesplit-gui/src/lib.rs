@@ -45,6 +45,11 @@ pub mod theme;
 mod wake;
 pub use wake::WakeHandle;
 pub mod widgets;
+mod window;
+#[cfg(target_os = "windows")]
+#[doc(hidden)]
+pub use platform::winit::desktop_test::run_with_hidden_window;
+pub use window::{ResizeDirection, Window, WindowId};
 
 pub use accessibility::{AccessibilityBuilder, AccessibilityTreeState};
 pub use accesskit;
@@ -63,5 +68,3 @@ pub use winit;
 pub use platform::input::{
     DialogKeyAction, command_modifier_active, context_menu_mouse_requested, dialog_key_action,
 };
-
-pub(crate) use platform::window::window_surface_screen_position;

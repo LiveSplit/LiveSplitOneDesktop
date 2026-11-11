@@ -7,7 +7,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
-    PopupSourceId,
+    PopupSourceId, Window,
     graphics::{Canvas, Point, Rect},
     input::CursorIcon,
     widgets::{
@@ -18,7 +18,6 @@ use crate::{
 };
 use accesskit::{ActionRequest, NodeId};
 use std::time::Instant;
-use winit::window::Window;
 
 #[cfg(test)]
 mod tests;
@@ -145,7 +144,7 @@ impl<T: ButtonData + Clone> ActionButton<T> {
         }
     }
 
-    fn open_menu(&mut self, window: &dyn Window, position: Point, keyboard: bool) -> bool {
+    fn open_menu(&mut self, window: &Window, position: Point, keyboard: bool) -> bool {
         let Some(menu) = &mut self.menu else {
             return false;
         };

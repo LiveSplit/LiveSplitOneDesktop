@@ -9,11 +9,7 @@ use crate::{
     scene_renderer::recommended_layout_resolution, windows::main_window::MainWindow,
 };
 use livesplit_core::layout::Layout;
-use livesplit_gui::{
-    dpi::LogicalSize,
-    graphics::Point,
-    winit::window::{ResizeDirection, Window},
-};
+use livesplit_gui::{ResizeDirection, Window, dpi::LogicalSize, graphics::Point};
 
 const RESIZE_BORDER_THICKNESS: f32 = 6.0;
 
@@ -41,7 +37,7 @@ impl MainWindow {
 
     pub fn resize_direction_for(
         &self,
-        window: &dyn Window,
+        window: &Window,
         position: Point,
     ) -> Option<ResizeDirection> {
         if !supports_drag_resize_window() {

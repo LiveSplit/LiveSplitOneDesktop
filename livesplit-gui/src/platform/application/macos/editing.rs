@@ -9,7 +9,7 @@
 //! which restores the original link before releasing the adapter or native view.
 
 use crate::{
-    GuiResult,
+    GuiResult, WindowId,
     menu_bar::Shortcut,
     platform::{
         application::{
@@ -18,6 +18,7 @@ use crate::{
             queue::Producer,
         },
         macos::window::configure_view,
+        winit::window as winit_window,
     },
     text_input::editing::Action,
 };
@@ -34,7 +35,7 @@ use objc2_foundation::{NSArray, NSObjectProtocol, NSString};
 use std::{cell::RefCell, io, rc::Rc};
 use winit::{
     raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::{Window, WindowId},
+    window::Window,
 };
 
 struct Actions {
@@ -183,12 +184,14 @@ impl WindowObserver {
         let view = unsafe { Retained::retain(handle.ns_view.cast::<NSView>().as_ptr()) }
             .ok_or_else(|| io::Error::other("Cannot retain the AppKit input view"))?;
         configure_view(&view)?;
-        let close_source = closing::Source::new(window.id());
+        // Requests name windows by the GUI's identifier, as the runner does.
+        let source = winit_window::window_id(window.id());
+        let close_source = closing::Source::new(source);
 
         let responder = Responder::new(
             mtm,
             Actions {
-                source: window.id(),
+                source,
                 state,
                 producer,
                 close: close_source.request(),

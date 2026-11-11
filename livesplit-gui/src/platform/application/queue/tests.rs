@@ -31,7 +31,7 @@ fn queue() -> (Rc<Queue>, Arc<AtomicUsize>) {
 fn close_requests_keep_arrival_order_and_cannot_wake_a_closed_session() {
     let (queue, wakes) = queue();
     let producer = Queue::producer(&queue);
-    let source = closing::Source::new(winit::window::WindowId::from_raw(1));
+    let source = closing::Source::new(crate::WindowId::from_raw(1));
     let request = source.request();
     producer.close_window(request.clone());
     producer.reopen();
@@ -54,7 +54,7 @@ fn edit_delivery_retains_weak_identity_and_does_not_revive_a_closed_queue() {
     let (queue, wakes) = queue();
     let producer = Queue::producer(&queue);
     let focus = Focus::default();
-    let source = winit::window::WindowId::from_raw(1);
+    let source = crate::WindowId::from_raw(1);
     let mut state = State::default();
     state.publish(Some(Publication {
         source,

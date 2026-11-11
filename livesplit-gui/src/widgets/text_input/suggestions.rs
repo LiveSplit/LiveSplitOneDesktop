@@ -7,7 +7,7 @@
 //! within the parent widget's UI-thread model.
 
 use crate::{
-    diagnostics,
+    Window, diagnostics,
     graphics::Point,
     platform::input::popup,
     popup_runtime::SuggestionRequest,
@@ -21,7 +21,6 @@ use crate::{
     },
 };
 use std::time::Instant;
-use winit::window::Window;
 
 impl<T> TextInput<T>
 where
@@ -36,7 +35,7 @@ where
             return false;
         }
 
-        self.open_suggestion_menu_with_selection(*window, true)
+        self.open_suggestion_menu_with_selection(window, true)
     }
 
     /// Keyboard and accessibility opening share one requested owner frame. Key
@@ -241,13 +240,13 @@ where
         changed || popup_changed
     }
 
-    pub(crate) fn open_suggestion_menu(&mut self, window: &dyn Window) -> bool {
+    pub(crate) fn open_suggestion_menu(&mut self, window: &Window) -> bool {
         self.open_suggestion_menu_with_selection(window, false)
     }
 
     pub(crate) fn open_suggestion_menu_with_selection(
         &mut self,
-        window: &dyn Window,
+        window: &Window,
         keyboard: bool,
     ) -> bool {
         let suggestions = self.filtered_suggestions();

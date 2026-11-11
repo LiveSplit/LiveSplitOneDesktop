@@ -8,7 +8,7 @@
 //! that owner. Nothing opens as a side effect of painting or pointer refresh.
 
 use crate::{
-    AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId,
+    AccessibilityBuilder, FrameRequest, PopupCommandProducer, PopupSourceId, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     drawing::draw_control_outline,
     graphics::{Canvas, Point, Rect},
@@ -18,7 +18,6 @@ use crate::{
 };
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use std::time::Instant;
-use winit::window::Window;
 
 #[cfg(test)]
 mod tests;
@@ -39,7 +38,7 @@ pub struct MenuTarget {
 /// One input-owned opening intent. Keeping the borrowed native owner here avoids
 /// caching a handle beyond event dispatch; the menu runner retains actual owners.
 pub struct MenuInvocation<'a> {
-    window: &'a dyn Window,
+    window: &'a Window,
     position: crate::graphics::Point,
     keyboard: bool,
 }
@@ -148,7 +147,7 @@ impl MenuTarget {
                 let (redraw, opening_position) = self.pointer_input(*state, *button, *position);
                 changed = redraw;
                 activation = opening_position.map(|position| MenuInvocation {
-                    window: *window,
+                    window,
                     position,
                     keyboard: false,
                 });
@@ -159,7 +158,7 @@ impl MenuTarget {
                 self.pending_open = None;
                 self.focus_visible = true;
                 activation = Some(MenuInvocation {
-                    window: *window,
+                    window,
                     position: Point::new(self.rect.left, self.rect.bottom),
                     keyboard: true,
                 });
@@ -175,7 +174,7 @@ impl MenuTarget {
             Event::Frame { window, .. } if self.pending_open.is_some() => {
                 self.pending_open = None;
                 activation = Some(MenuInvocation {
-                    window: *window,
+                    window,
                     position: Point::new(self.rect.left, self.rect.bottom),
                     keyboard: true,
                 });

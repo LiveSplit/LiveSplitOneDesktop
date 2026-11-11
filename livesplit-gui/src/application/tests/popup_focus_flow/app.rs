@@ -5,14 +5,14 @@
 //! owner lets failure/success cleanup use normal descendant-first removal.
 
 use crate::{
-    FontContext, FrameRequest, GuiResult, PopupValue, WindowDefinition,
+    FontContext, FrameRequest, GuiResult, PopupValue, Window, WindowDefinition,
     application::{Application, WindowKey},
     graphics::Color,
     input::{Ime, Key, ModifiersState},
     widgets::{ColorPickerHandle, Event, RenderState, Row, Update, Widget},
 };
 use dpi::{LogicalSize, PhysicalSize};
-use winit::window::{Theme, Window, WindowAttributes};
+use winit::window::{Theme, WindowAttributes};
 
 // One stable logical owner key; physical native IDs are always obtained from
 // actual windows. Its dimensions leave room for both scripted menu entries.
@@ -113,7 +113,7 @@ impl Application for TraceApp {
         false
     }
 
-    fn on_window_opened(&mut self, _key: WindowKey, _window: &dyn Window) -> GuiResult<()> {
+    fn on_window_opened(&mut self, _key: WindowKey, _window: &Window) -> GuiResult<()> {
         Ok(())
     }
 

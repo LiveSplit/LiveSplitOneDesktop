@@ -11,7 +11,7 @@
 //! supplies lazy inputs through the lower facade; this runtime owns state transitions.
 
 use crate::{
-    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea,
+    ClickSettings, EditingContext, FontContext, GuiResult, ImeCursorArea, Window, WindowId,
     graphics::{Canvas, Point},
     input::{
         CursorIcon, ElementState, Ime, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
@@ -20,7 +20,7 @@ use crate::{
     platform::popup::{
         PopupHandle, PopupRole, apply_platform_popup_attributes, apply_popup_window_appearance,
         apply_popup_window_theme, clears_owner_blur_suppression, hide_popup_window,
-        popup_definition_attributes, popup_window_handle, show_popup_window,
+        popup_definition_attributes, show_popup_window,
     },
     popup_runtime::{
         PopupCommandProducer, PopupSourceId, PopupUpdate,
@@ -47,7 +47,7 @@ use std::time::Instant;
 use winit::{
     event::{self, ButtonSource, WindowEvent},
     raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle},
-    window::{Theme, Window, WindowAttributes, WindowId},
+    window::{Theme, WindowAttributes},
 };
 
 #[cfg(test)]
@@ -245,23 +245,32 @@ impl PopupWindow {
 
     /// `appearance` is the application's current theme. A native material
     /// behind the content must match the theme the rows are painted for.
-    pub(crate) fn on_window_opened(&mut self, window: &dyn Window, appearance: Appearance) {
-        self.apply_opened_focus_policy(window.window_handle().map(|handle| handle.as_raw()));
+    pub(crate) fn on_window_opened(&mut self, window: &Window, appearance: Appearance) {
+        self.apply_opened_focus_policy(
+            window
+                .native()
+                .window_handle()
+                .map(|handle| handle.as_raw()),
+        );
         let theme = material::theme_of(self.kind.content().panel_fill(appearance));
         self.window_theme = Some(theme);
-        self.material = apply_popup_window_appearance(window, self.kind.border_radius(), theme);
-        self.native_handle = popup_window_handle(window);
+        self.material = apply_popup_window_appearance(
+            window.native().as_ref(),
+            self.kind.border_radius(),
+            theme,
+        );
+        self.native_handle = window.popup_window_handle();
         self.kind.on_window_opened(window, self.native_handle);
     }
 
     /// Keep the native window's theme on the one the next paint uses, given
     /// the application's `live` appearance. Called before every paint; it only
     /// reaches the backend when that theme changed.
-    pub(crate) fn sync_window_theme(&mut self, window: &dyn Window, live: Appearance) {
+    pub(crate) fn sync_window_theme(&mut self, window: &Window, live: Appearance) {
         if let Some(theme) = self.window_theme_change(live)
             && self.material
         {
-            apply_popup_window_theme(window, theme);
+            apply_popup_window_theme(window.native().as_ref(), theme);
         }
     }
 
@@ -280,8 +289,12 @@ impl PopupWindow {
         (self.window_theme.replace(theme) != Some(theme)).then_some(theme)
     }
 
-    pub(crate) fn show(&self, window: &dyn Window) {
-        show_popup_window(window, self.native_handle, self.focus.wants_focus());
+    pub(crate) fn show(&self, window: &Window) {
+        show_popup_window(
+            window.native().as_ref(),
+            self.native_handle,
+            self.focus.wants_focus(),
+        );
     }
 
     pub(crate) fn child_closed(&mut self, child: &Self) {
@@ -310,8 +323,8 @@ impl PopupWindow {
         }
     }
 
-    pub(crate) fn before_close(&self, window: &dyn Window) {
-        hide_popup_window(window, self.native_handle);
+    pub(crate) fn before_close(&self, window: &Window) {
+        hide_popup_window(window.native().as_ref(), self.native_handle);
     }
 
     pub(crate) fn handle_focused(&mut self, focused: bool) -> PopupUpdate {
@@ -531,7 +544,7 @@ impl PopupKind {
         }
     }
 
-    fn on_window_opened(&mut self, window: &dyn Window, native_handle: Option<PopupHandle>) {
+    fn on_window_opened(&mut self, window: &Window, native_handle: Option<PopupHandle>) {
         match self {
             Self::ColorPicker(popup) => popup.on_window_opened(window, native_handle),
             Self::Menu(popup) => popup.on_window_opened(window),

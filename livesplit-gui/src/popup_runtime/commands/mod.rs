@@ -16,7 +16,7 @@
 //! remains readable after consumer drop, so it cannot create a content cycle.
 
 use crate::{
-    FontContext,
+    FontContext, WindowId,
     platform::preferences::DEFAULT_TOOLTIP_DELAY,
     popup_runtime::{PopupSourceId, PopupWindow, SuggestionRequest},
     theme::AppearanceHandle,
@@ -29,7 +29,6 @@ use std::{
     rc::{Rc, Weak},
     time::Duration,
 };
-use winit::window::WindowId;
 
 #[cfg(test)]
 mod tests;

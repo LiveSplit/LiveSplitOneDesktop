@@ -5,7 +5,7 @@
 //! owner IDs never reach native APIs; descendant effects use owned fixture queues.
 
 use crate::{
-    FontContext,
+    FontContext, WindowId,
     graphics::text::FontMgr,
     input::NamedKey,
     popup_runtime::{
@@ -21,7 +21,6 @@ use crate::{
     widgets,
 };
 use std::time::Duration;
-use winit::window::WindowId;
 
 #[test]
 fn menu_help_uses_centered_shared_geometry_and_scales_its_screen_offset() {

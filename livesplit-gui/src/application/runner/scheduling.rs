@@ -92,7 +92,7 @@ impl<A: Application> Runner<A> {
                 key,
                 Event::Frame {
                     now,
-                    window: window.as_ref(),
+                    window: &window,
                     scroll: crate::ScrollFrame::new(&scroll_host),
                 },
             ) {

@@ -7,6 +7,7 @@
 //! IME synchronization sends geometry and hints without surrounding editor text.
 
 use crate::{
+    Window, WindowId,
     application::{
         GuiResult, ImeCursorArea, WindowKey, accessibility_bridge::AccessibilityWindowState,
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
@@ -29,7 +30,9 @@ use dpi::{LogicalPosition, LogicalSize};
 use std::{cell::Cell, rc::Rc, time::Instant};
 use winit::{
     cursor::Cursor,
-    window::{ImeHint, Theme, Window, WindowId, WindowLevel},
+    // The runner creates and drives winit's windows; content receives the
+    // GUI's handle around the same window, so the alias keeps them apart.
+    window::{ImeHint, Theme, Window as NativeWindow, WindowLevel},
 };
 
 mod frame_admission;
@@ -78,7 +81,7 @@ pub(crate) struct WindowState {
     // Lets native text callbacks, which AppKit runs without any winit event,
     // schedule the runner drain that delivers their edits.
     wake: WakeHandle,
-    pub(crate) window: Rc<dyn Window>,
+    pub(crate) window: Window,
     pub(crate) presenter: Presenter,
     pub(crate) redraw_pending: Cell<bool>,
     pub(crate) occluded: bool,
@@ -107,7 +110,7 @@ impl RegisteredWindow for WindowState {
 impl WindowState {
     pub(crate) fn new(
         context: &RenderContext,
-        window: Rc<dyn Window>,
+        window: Rc<dyn NativeWindow>,
         options: WindowStateOptions,
         accessibility: Option<AccessibilityWindowState>,
         preferences: &PreferencesMonitor,
@@ -136,7 +139,7 @@ impl WindowState {
             text_editor: text_editor::Host::new(),
             native_text_frame: NativeTextFrame::default(),
             wake,
-            window,
+            window: Window::new(window),
             presenter,
             redraw_pending: Cell::new(false),
             occluded: false,
@@ -162,7 +165,7 @@ impl WindowState {
     /// alpha, so a native material behind the window can show through.
     pub(crate) fn for_popup(
         context: &RenderContext,
-        window: Rc<dyn Window>,
+        window: Rc<dyn NativeWindow>,
         transparent: bool,
         preferences: &PreferencesMonitor,
         scroll_input: &scroll::Input,
@@ -203,7 +206,7 @@ impl WindowState {
 
     pub(crate) fn observe_editing(&mut self, application: &NativeApplication) -> GuiResult<()> {
         if self.editing_observer.is_none() {
-            self.editing_observer = application.observe_window(self.window.as_ref())?;
+            self.editing_observer = application.observe_window(self.window.native().as_ref())?;
         }
 
         Ok(())
@@ -229,11 +232,15 @@ impl WindowState {
     }
 
     pub(crate) fn request_redraw(&self) {
-        frame_admission::request_redraw(&self.redraw_pending, || self.window.request_redraw());
+        frame_admission::request_redraw(&self.redraw_pending, || {
+            self.window.native().request_redraw()
+        });
     }
 
     pub(crate) fn can_render(&self) -> bool {
-        frame_admission::can_render(self.size, self.occluded, || self.window.is_minimized())
+        frame_admission::can_render(self.size, self.occluded, || {
+            self.window.native().is_minimized()
+        })
     }
 
     pub(crate) fn animation_deadline(&self, animation: bool, now: Instant) -> Option<Instant> {
@@ -260,7 +267,7 @@ impl WindowState {
         } = self;
         frame_admission::begin_redraw(
             redraw_pending,
-            || frame_admission::can_render(*size, *occluded, || window.is_minimized()),
+            || frame_admission::can_render(*size, *occluded, || window.native().is_minimized()),
             || presenter.frame_ready(),
         )
     }
@@ -276,9 +283,9 @@ impl WindowState {
         } = self;
         frame_admission::queue_ready_redraw(
             redraw_pending,
-            || frame_admission::can_render(*size, *occluded, || window.is_minimized()),
+            || frame_admission::can_render(*size, *occluded, || window.native().is_minimized()),
             || presenter.frame_ready(),
-            || window.request_redraw(),
+            || window.native().request_redraw(),
         )
     }
 
@@ -344,14 +351,15 @@ impl WindowState {
             return;
         }
 
-        self.window.set_cursor(Cursor::Icon(cursor_icon));
+        self.window.native().set_cursor(Cursor::Icon(cursor_icon));
         self.current_cursor_icon = cursor_icon;
     }
 
     pub(crate) fn sync_ime_allowed(&mut self, allowed: bool, hint: ImeHint) {
         let window = &self.window;
-        self.ime
-            .sync_allowed(allowed, hint, |request| window.request_ime_update(request));
+        self.ime.sync_allowed(allowed, hint, |request| {
+            window.native().request_ime_update(request)
+        });
     }
 
     /// Give the focused field's native body the editing lease, or take it
@@ -371,13 +379,13 @@ impl WindowState {
         let was_active = self.text_editor.active();
         if let Some(editing) = editing
             && let Some(candidate) = editing.native
-            && (was_active || self.window.has_focus())
+            && (was_active || self.window.native().has_focus())
         {
             let already_mounted = candidate.activity.get().is_editing();
             self.sync_ime_allowed(false, ImeHint::NONE);
             if self.ime.is_disabled() {
                 match self.text_editor.sync(
-                    self.window.as_ref(),
+                    self.window.native().as_ref(),
                     &editing.target,
                     &candidate,
                     &self.wake,
@@ -407,9 +415,9 @@ impl WindowState {
     /// painted, mounting or moving their native views.
     pub(crate) fn present_native_text(&mut self) {
         let projections = self.native_text_frame.projections();
-        let result = self
-            .text_editor
-            .present(self.window.as_ref(), &self.wake, projections);
+        let result =
+            self.text_editor
+                .present(self.window.native().as_ref(), &self.wake, projections);
         projections.clear();
 
         match result {
@@ -433,7 +441,7 @@ impl WindowState {
 
         let window = &self.window;
         self.ime
-            .sync_cursor_area(area, |request| window.request_ime_update(request));
+            .sync_cursor_area(area, |request| window.native().request_ime_update(request));
     }
 }
 

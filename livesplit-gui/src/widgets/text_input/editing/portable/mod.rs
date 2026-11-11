@@ -8,7 +8,7 @@
 mod context_menu;
 
 use crate::{
-    ClickSettings, PopupResult, PopupSourceId, PopupValue,
+    ClickSettings, PopupResult, PopupSourceId, PopupValue, Window,
     graphics::{Point, Rect},
     input::{ElementState, Ime, KeyEvent, MouseButton},
     text_input::{EditCommand, KillBuffer},
@@ -18,7 +18,6 @@ use crate::{
     },
 };
 use std::{ops::ControlFlow, slice};
-use winit::window::Window;
 
 /// Widget state the portable engine needs.
 pub(crate) struct State {
@@ -49,7 +48,7 @@ impl<T: TextInputChrome> TextInput<T> {
         &mut self,
         _state: ElementState,
         _button: MouseButton,
-        window: &dyn Window,
+        window: &Window,
     ) -> ControlFlow<Update<Message>, bool> {
         if !self
             .layouts

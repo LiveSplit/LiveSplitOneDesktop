@@ -1,6 +1,7 @@
 //! Pure permission tests; native reply scheduling is covered by the mailbox.
 
 use crate::{
+    WindowId,
     application::{
         QuitDecision, QuitResponse, WindowKey, defer_quit,
         runner::native_lifecycle::{QuitFlow, close_target, deliver_in_order},
@@ -9,7 +10,6 @@ use crate::{
     platform::application::{Request, closing, editing},
     text_input::editing::{Action, Focus},
 };
-use winit::window::WindowId;
 
 #[test]
 fn text_popup_is_edited_before_a_later_workflow_dismisses_it() {

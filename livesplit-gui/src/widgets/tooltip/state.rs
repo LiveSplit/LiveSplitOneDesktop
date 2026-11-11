@@ -7,9 +7,8 @@
 //! of paint/measurement. Hover instants survive preference changes without reset.
 
 use crate::{
-    FontContext, FrameRequest, PopupCommandProducer, diagnostics,
+    FontContext, FrameRequest, PopupCommandProducer, Window, diagnostics,
     graphics::{Point, Rect},
-    platform::popup::popup_owner,
     popup_runtime::{PopupSourceId, PopupWindow},
     widgets::{
         Event, TooltipStyle,
@@ -18,10 +17,8 @@ use crate::{
             geometry::{self, Geometry},
         },
     },
-    window_surface_screen_position,
 };
 use std::time::Instant;
-use winit::window::Window;
 
 pub(crate) struct State {
     pub(crate) text: String,
@@ -63,7 +60,7 @@ impl State {
         !self.text.is_empty() && self.popup_size.0 > 0.0 && self.popup_size.1 > 0.0
     }
 
-    fn popup_request(&self, window: &dyn Window) -> Option<TooltipPopupRequest> {
+    fn popup_request(&self, window: &Window) -> Option<TooltipPopupRequest> {
         if !self.has_measured_text() {
             return None;
         }
@@ -72,7 +69,7 @@ impl State {
             self.rect,
             self.popup_size,
             &self.style,
-            window_surface_screen_position(window),
+            window.surface_screen_position(),
             window.scale_factor(),
         );
 
@@ -80,11 +77,11 @@ impl State {
             self.text.clone(),
             self.style.clone(),
             geometry,
-            popup_owner(window),
+            window.popup_owner(),
         ))
     }
 
-    fn open_tooltip(&mut self, window: &dyn Window) -> bool {
+    fn open_tooltip(&mut self, window: &Window) -> bool {
         let Some(request) = self.popup_request(window) else {
             self.popup_visible = false;
             return false;

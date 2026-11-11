@@ -13,7 +13,7 @@ mod frame_clock;
 mod quit;
 mod window_content;
 use crate::{
-    FontContext, GuiResult,
+    FontContext, GuiResult, Window, WindowId,
     background::BackgroundRuntime,
     graphics::{Point, text::TextAntialiasing},
     menu_bar,
@@ -41,7 +41,11 @@ pub use window_content::{WindowContent, WindowPresentation};
 use window_state::WindowState;
 use winit::{
     event_loop::{ControlFlow, EventLoop},
-    window::{ImeHint, Theme, Window, WindowAttributes, WindowButtons, WindowId, WindowLevel},
+    // The runner still holds winit's own windows; the alias keeps them apart
+    // from the handle content receives.
+    window::{
+        ImeHint, Theme, Window as NativeWindow, WindowAttributes, WindowButtons, WindowLevel,
+    },
 };
 mod runner;
 mod window_lifetime;
@@ -220,7 +224,7 @@ pub trait Application {
 
     fn take_global_redraw_request(&mut self) -> bool;
 
-    fn on_window_opened(&mut self, key: WindowKey, window: &dyn Window) -> GuiResult<()>;
+    fn on_window_opened(&mut self, key: WindowKey, window: &Window) -> GuiResult<()>;
 
     fn on_window_close_requested(&mut self, key: WindowKey) -> bool;
 
@@ -381,7 +385,7 @@ struct PopupState {
     window_state: WindowState,
     // Keep the entire native ancestry alive until this popup's presenter and
     // own window references have been released, including failed construction.
-    lifetime: window_lifetime::WindowLifetime<dyn Window>,
+    lifetime: window_lifetime::WindowLifetime<dyn NativeWindow>,
 }
 
 impl PopupState {

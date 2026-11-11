@@ -7,16 +7,15 @@
 //! re-exports here; shared checkerboard painting belongs to drawing primitives.
 
 use crate::{
-    AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue,
+    AccessibilityBuilder, FontContext, PopupCommandProducer, PopupValue, Window,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     diagnostics,
     drawing::{draw_checkerboard, draw_round_rect_stroke},
     graphics::{Canvas, Paint, Point, RRect, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
-    platform::popup::{PopupHandle, popup_owner},
+    platform::popup::PopupHandle,
     popup_runtime::PopupSourceId,
     widgets::{Event, Measure, Update, Widget},
-    window_surface_screen_position,
 };
 pub use crate::{
     color_model::{ColorValue, PREDEFINED_COLORS, format_hex, hsv_to_rgb, parse_hex, rgb_to_hsv},
@@ -25,7 +24,6 @@ pub use crate::{
 use accesskit::{Action, ActionRequest, HasPopup, Node, NodeId, Role};
 use dpi::PhysicalPosition;
 use std::{cell::RefCell, rc::Rc};
-use winit::window::Window;
 
 struct ColorPickerLayout {
     rect: Rect,
@@ -136,9 +134,9 @@ impl ColorPicker {
         self
     }
 
-    fn popup_request(&self, window: &dyn Window) -> Option<ColorPickerPopupRequest> {
+    fn popup_request(&self, window: &Window) -> Option<ColorPickerPopupRequest> {
         let layout = self.layout.as_ref()?;
-        let inner_position = window_surface_screen_position(window);
+        let inner_position = window.surface_screen_position();
         let scale_factor = window.scale_factor();
 
         let logical_position = Point::new(
@@ -155,7 +153,7 @@ impl ColorPicker {
                 inner_position.y + (logical_position.y as f64 * scale_factor).round() as i32,
             ),
             logical_width: self.style.popup_width as f64,
-            native_owner: popup_owner(window),
+            native_owner: window.popup_owner(),
         })
     }
 }

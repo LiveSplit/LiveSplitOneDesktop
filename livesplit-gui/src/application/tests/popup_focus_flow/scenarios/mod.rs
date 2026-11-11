@@ -18,6 +18,7 @@ use crate::{
     graphics::Point,
     icons::PLUS_ICON,
     input::{Ime, Key, KeyLocation, ModifiersState, NamedKey},
+    platform::winit::window as winit_window,
     popup_runtime::{PopupClose, PopupSourceId},
     theme::Appearance,
     widgets::{
@@ -161,7 +162,7 @@ fn route(
     id: WindowId,
     event: WindowEvent,
 ) -> GuiResult<()> {
-    runner.window_event(event_loop, id, event);
+    runner.window_event(event_loop, winit_window::native_window_id(id), event);
     require(
         !event_loop.exiting(),
         "Runner exited during controlled input dispatch",
@@ -278,7 +279,7 @@ pub(crate) fn open_menu(
     runner.sync_popup(event_loop)?;
     let root = source_popup(runner, &source)?;
     require(
-        root.window_state.window.is_visible() == Some(true),
+        root.window_state.window.native().is_visible() == Some(true),
         "opening did not show the real menu",
     )?;
     require(
@@ -294,7 +295,7 @@ pub(crate) fn open_menu(
         "opening rendered before returning to the event pump",
     )?;
     let root_id = root.id();
-    let root_window = Rc::downgrade(&root.window_state.window);
+    let root_window = Rc::downgrade(root.window_state.window.native());
     runner.app.effects.clear();
 
     // Winit buffers native callbacks during this surface-creation callback. These
@@ -328,7 +329,7 @@ pub(crate) fn open_menu(
         source,
         window: root_window,
         child: child.id(),
-        child_window: Rc::downgrade(&child.window_state.window),
+        child_window: Rc::downgrade(child.window_state.window.native()),
     })
 }
 
@@ -340,6 +341,7 @@ pub(crate) fn child_has_focus(runner: &Runner<TraceApp>, session: &MenuSession) 
     Ok(popup(runner, session.child)?
         .window_state
         .window
+        .native()
         .has_focus())
 }
 
@@ -389,7 +391,7 @@ fn replace_and_commit(
     )?;
     key(runner, event_loop, session.root, NamedKey::ArrowRight)?;
     callbacks(runner, &[])?;
-    let reopened = Rc::downgrade(&child(runner, session.root)?.window_state.window);
+    let reopened = Rc::downgrade(child(runner, session.root)?.window_state.window.native());
     key(runner, event_loop, session.root, NamedKey::ArrowDown)?;
     callbacks(runner, &[])?;
     require(
@@ -403,7 +405,7 @@ fn replace_and_commit(
     key(runner, event_loop, session.root, NamedKey::ArrowRight)?;
     callbacks(runner, &[])?;
     let replacement = child(runner, session.root)?;
-    let replacement_window = Rc::downgrade(&replacement.window_state.window);
+    let replacement_window = Rc::downgrade(replacement.window_state.window.native());
     require(
         replacement
             .window_state
@@ -510,7 +512,7 @@ fn grid_commit_with_tooltip(
     )?;
     runner.sync_popup(event_loop)?;
     let root = source_popup(runner, &source)?;
-    let root_window = Rc::downgrade(&root.window_state.window);
+    let root_window = Rc::downgrade(root.window_state.window.native());
     let root_id = root.id();
     key(runner, event_loop, owner, NamedKey::ArrowDown)?;
     let tooltip = runner
@@ -522,7 +524,7 @@ fn grid_commit_with_tooltip(
         !tooltip.popup.wants_focus(),
         "control tooltip unexpectedly takes keyboard focus",
     )?;
-    let tooltip_window = Rc::downgrade(&tooltip.window_state.window);
+    let tooltip_window = Rc::downgrade(tooltip.window_state.window.native());
     key(runner, event_loop, owner, NamedKey::ArrowRight)?;
     key(runner, event_loop, owner, NamedKey::ArrowDown)?;
     require(
@@ -594,7 +596,7 @@ pub(crate) fn complete_menu_and_open_color(
         !color.popup.ime_allowed(),
         "new color popup unexpectedly focused a field",
     )?;
-    let window = Rc::downgrade(&color.window_state.window);
+    let window = Rc::downgrade(color.window_state.window.native());
     key(runner, event_loop, owner, NamedKey::Tab)?;
     callbacks(runner, &[])?;
     key(runner, event_loop, owner, NamedKey::ContextMenu)?;
@@ -661,6 +663,7 @@ pub(crate) fn color_has_focus(
     Ok(source_popup(runner, &session.source)?
         .window_state
         .window
+        .native()
         .has_focus())
 }
 

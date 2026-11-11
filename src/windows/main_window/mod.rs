@@ -21,12 +21,11 @@ use livesplit_core::{
     settings::ImageCache,
 };
 use livesplit_gui::{
-    FontContext, PopupSourceId,
+    FontContext, PopupSourceId, ResizeDirection,
     dpi::LogicalSize,
     graphics::Point,
     input::ModifiersState,
     widgets::{PopupMenuActionMap, PopupMenuEntry, PopupMenuHandle},
-    winit::window::ResizeDirection,
 };
 use std::{
     path::PathBuf,

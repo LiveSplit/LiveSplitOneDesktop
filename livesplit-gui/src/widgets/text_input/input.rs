@@ -5,7 +5,7 @@
 //! with adornment effects even when an editor-specific path returns early.
 
 use crate::{
-    ClickSettings, PopupValue,
+    ClickSettings, PopupValue, Window,
     graphics::{Point, Rect},
     input::{ElementState, KeyEvent, MouseButton},
     platform::input,
@@ -16,7 +16,6 @@ use crate::{
     },
 };
 use std::{ops::ControlFlow, slice};
-use winit::window::Window;
 
 impl<T: TextInputChrome> TextInput<T> {
     pub(crate) fn handle_input_event<Message>(&mut self, event: Event<'_>) -> Update<Message> {
@@ -202,7 +201,7 @@ impl<T: TextInputChrome> TextInput<T> {
         state: ElementState,
         button: MouseButton,
         position: Option<Point>,
-        window: &dyn Window,
+        window: &Window,
         click_settings: ClickSettings,
     ) -> ControlFlow<Update<Message>, bool> {
         if let Some(position) = position {

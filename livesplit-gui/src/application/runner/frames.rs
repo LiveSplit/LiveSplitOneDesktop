@@ -5,6 +5,7 @@
 //! windows and retains application synchronization and redraw coalescing order.
 
 use crate::{
+    WindowId,
     application::{
         Application, GuiResult, PopupState, Runner, WindowKey, content_dispatch,
         frame_clock::FrameClock,
@@ -15,7 +16,6 @@ use crate::{
 };
 use dpi::LogicalSize;
 use std::time::Instant;
-use winit::window::WindowId;
 
 impl<A: Application> Runner<A> {
     pub(crate) fn request_window_redraw(&self, key: WindowKey) {
@@ -82,7 +82,7 @@ impl<A: Application> Runner<A> {
                 key,
                 Event::Frame {
                     now,
-                    window: window.window.as_ref(),
+                    window: &window.window,
                     scroll: scroll::Frame::new(&window.scroll_host),
                 },
             );
@@ -256,7 +256,11 @@ impl<A: Application> Runner<A> {
             return Ok(false);
         }
 
-        if let Some(size) = window.window.request_surface_size(requested_size.into()) {
+        if let Some(size) = window
+            .window
+            .native()
+            .request_surface_size(requested_size.into())
+        {
             window.resize_render_targets(size.width, size.height)?;
 
             content_dispatch::resized(
@@ -297,7 +301,7 @@ impl<A: Application> Runner<A> {
         // they are about to paint with, even if it changed while open.
         popup
             .popup
-            .sync_window_theme(popup.window_state.window.as_ref(), appearance);
+            .sync_window_theme(&popup.window_state.window, appearance);
         // Decided per frame: a popup whose GPU presenter fell back to software
         // stops showing its material and paints its own panel.
         let material =
