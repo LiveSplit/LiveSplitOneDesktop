@@ -1,13 +1,12 @@
 //! Menu model, action selection and popup request construction.
 //!
 //! The popup runtime handles menu content; the runner owns native windows/focus.
-//! Callers keep shared model and owner windows on the UI thread. Native owner
-//! observation follows platform/popup's selected backend, including portable skips.
+//! Callers keep shared model and owner windows on the UI thread. Requests carry
+//! no native ownership; the popup manager resolves it from the opener's window.
 
 use crate::{
     PopupCommandProducer, Window, diagnostics,
     graphics::Point,
-    platform::popup::PopupHandle,
     popup_runtime::PopupSourceId,
     widgets::{ButtonData, IconDefinition},
 };
@@ -649,7 +648,6 @@ pub(crate) struct PopupMenuPopupRequest {
     pub logical_position: Point,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
-    pub native_owner: Option<PopupHandle>,
     pub is_submenu: bool,
     pub initial_selection: PopupMenuInitialSelection,
 }
@@ -703,7 +701,6 @@ fn popup_request(
             inner_position.y + (cursor_position.y as f64 * scale_factor).round() as i32,
         ),
         logical_width,
-        native_owner: window.popup_window_handle(),
         is_submenu: false,
         initial_selection: PopupMenuInitialSelection::None,
     })

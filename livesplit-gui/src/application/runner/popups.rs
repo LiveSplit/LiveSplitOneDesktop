@@ -18,7 +18,7 @@ use crate::{
     platform::{
         application::Session as NativeApplication,
         backend::{EventLoop, NativeWindow},
-        popup::popup_material_needs_transparency,
+        popup::{PopupHandle, popup_material_needs_transparency, popup_owner},
         windowing::{EventLoopOps, NativeWindowOps, WindowEvent},
     },
     popup_runtime::{PopupClose, PopupCommand},
@@ -124,6 +124,8 @@ impl<A: Application> Runner<A> {
                 PopupCommand::Open { popup } => {
                     let mut popup = popup.into_popup(&self.fonts, &self.appearance);
 
+                    popup.set_native_owner(self.popup_native_owner(popup.owner_window_id()));
+
                     if !self.popups.prepare_open(
                         popup.owner_window_id(),
                         popup.accepts_owner_input(),
@@ -132,8 +134,9 @@ impl<A: Application> Runner<A> {
                         continue;
                     }
 
-                    // A queued open can outlive its owner. Never attach cached raw
-                    // ownership to a missing parent or construct an orphan popup.
+                    // A queued open can outlive its owner. Never attach a missing
+                    // parent or construct an orphan popup; a missing owner also
+                    // resolves to no native owner above.
                     let Some(parent) = self.parent_window_for_id(popup.owner_window_id()) else {
                         continue;
                     };
@@ -196,6 +199,19 @@ impl<A: Application> Runner<A> {
         }
 
         Ok(())
+    }
+
+    /// The native owner for a popup opened from `owner`: an ordinary window
+    /// owns its popups itself, and a popup decides what it passes on.
+    fn popup_native_owner(&self, owner: WindowId) -> Option<PopupHandle> {
+        match self.popups.iter().find(|entry| entry.id() == owner) {
+            Some(entry) => entry.popup.owner_for_children(),
+            None => self
+                .windows
+                .values()
+                .find(|window| window.id() == owner)
+                .and_then(|window| popup_owner(window.window.native())),
+        }
     }
 
     fn parent_window_for_id(&self, window_id: WindowId) -> Option<WindowLifetime<NativeWindow>> {

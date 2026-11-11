@@ -40,7 +40,6 @@ fn picker() -> (ColorPickerPopup, PopupCommandQueue) {
             style,
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
-            native_owner: None,
         },
         queue.producer(),
     );
@@ -153,7 +152,6 @@ fn escape_release_after_a_nested_menu_closes_keeps_the_picker_open() {
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
-            native_owner: None,
         });
         let update = menu.handle_keyboard_input(&escape);
         assert_eq!(update.close, PopupClose::Subtree);
@@ -270,7 +268,6 @@ fn nested_text_menu_result_changes_the_picker_before_its_next_frame() -> crate::
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: f64::from(width),
-            native_owner: None,
         },
         queue.producer(),
     );
@@ -401,7 +398,6 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
             logical_position: Point::new(2.0, 3.0),
             screen_position: PhysicalPosition::new(20, 30),
             logical_width: 160.0,
-            native_owner: None,
         },
         queue.producer(),
     );
@@ -415,7 +411,6 @@ fn context_menu_publication_uses_the_picker_queue_and_preserves_selection_only_o
         logical_position: Point::new(4.0, 5.0),
         screen_position: PhysicalPosition::new(40, 50),
         logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
-        native_owner: None,
     };
 
     let update = picker.publish_context_menu(owner, request());

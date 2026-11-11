@@ -14,10 +14,7 @@ use crate::{
     GuiResult,
     input::CursorIcon,
     platform::{
-        backend::NativeWindow,
-        popup::{PopupHandle, popup_owner, popup_window_handle},
-        window::window_surface_screen_position,
-        windowing::NativeWindowOps,
+        backend::NativeWindow, window::window_surface_screen_position, windowing::NativeWindowOps,
     },
 };
 use dpi::{PhysicalPosition, PhysicalSize};
@@ -85,16 +82,6 @@ impl Window {
     /// The position and size of the monitor showing the window, if known.
     pub(crate) fn monitor_bounds(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
         self.native.monitor_bounds()
-    }
-
-    /// The native owner token popups opened from this window carry.
-    pub(crate) fn popup_owner(&self) -> Option<PopupHandle> {
-        popup_owner(&self.native)
-    }
-
-    /// The backend-selected owner token for menus; see `platform::popup`.
-    pub(crate) fn popup_window_handle(&self) -> Option<PopupHandle> {
-        popup_window_handle(&self.native)
     }
 }
 

@@ -280,7 +280,6 @@ pub(crate) fn open_menu(
             logical_position: POPUP_ORIGIN,
             screen_position: FALLBACK_POSITION,
             logical_width: POPUP_WIDTH,
-            native_owner: None,
             is_submenu: false,
             initial_selection: PopupMenuInitialSelection::None,
         },
@@ -520,7 +519,6 @@ fn grid_commit_with_tooltip(
             logical_position: POPUP_ORIGIN,
             screen_position: FALLBACK_POSITION,
             logical_width: POPUP_WIDTH,
-            native_owner: None,
             is_submenu: false,
             initial_selection: PopupMenuInitialSelection::None,
         },
@@ -602,7 +600,6 @@ pub(crate) fn complete_menu_and_open_color(
             logical_position: POPUP_ORIGIN,
             screen_position: FALLBACK_POSITION,
             logical_width: POPUP_WIDTH,
-            native_owner: None,
         },
     )?;
     runner.sync_popup(EventLoop::from_winit(event_loop))?;

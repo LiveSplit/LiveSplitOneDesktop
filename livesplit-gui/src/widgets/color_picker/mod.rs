@@ -13,7 +13,6 @@ use crate::{
     drawing::{draw_checkerboard, draw_round_rect_stroke},
     graphics::{Canvas, Paint, Point, RRect, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
-    platform::popup::PopupHandle,
     popup_runtime::PopupSourceId,
     widgets::{Event, Measure, Update, Widget},
 };
@@ -78,7 +77,6 @@ pub(crate) struct ColorPickerPopupRequest {
     pub logical_position: Point,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
-    pub native_owner: Option<PopupHandle>,
 }
 
 pub struct ColorPicker {
@@ -153,7 +151,6 @@ impl ColorPicker {
                 inner_position.y + (logical_position.y as f64 * scale_factor).round() as i32,
             ),
             logical_width: self.style.popup_width as f64,
-            native_owner: window.popup_owner(),
         })
     }
 }

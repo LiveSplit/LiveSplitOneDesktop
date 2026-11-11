@@ -13,7 +13,7 @@ use crate::{
     graphics::{Canvas, Paint, Point, Rect, paint},
     input::{CursorIcon, ElementState, MouseButton},
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
-    platform::{input::popup, popup::PopupHandle},
+    platform::input::popup,
     popup_runtime::PopupSourceId,
     widgets::{
         Event, Measure, Update, Widget,
@@ -98,7 +98,6 @@ pub(crate) struct DropdownPopupRequest {
     pub logical_position: Point,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
-    pub native_owner: Option<PopupHandle>,
 }
 
 #[derive(Clone, Copy)]
@@ -202,7 +201,6 @@ impl Dropdown {
             logical_position,
             screen_position,
             logical_width: layout.rect.width() as f64,
-            native_owner: window.popup_owner(),
         })
     }
 

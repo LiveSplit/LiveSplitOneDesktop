@@ -125,7 +125,6 @@ fn menu(
             logical_position: Point::new(5.0, 6.0),
             screen_position: PhysicalPosition::new(-200, 350),
             logical_width: 200.0,
-            native_owner: None,
             is_submenu: false,
             initial_selection: widgets::PopupMenuInitialSelection::None,
         },
@@ -202,8 +201,6 @@ fn supplied_fonts_measure_tooltips_and_preserve_placement_and_source_identity() 
                 menu.screen_position.y + request.logical_position.y.round() as i32,
             )
         );
-
-        assert!(request.native_owner.is_none());
     }
 }
 

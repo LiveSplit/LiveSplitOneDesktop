@@ -66,7 +66,6 @@ fn suggestion_requests_keep_all_rows_and_prepare_for_the_same_owner() {
                 logical_position: Point::new(4.0, 5.0),
                 screen_position: PhysicalPosition::new(40, 50),
                 logical_width: 180.0,
-                native_owner: None,
             },
         )
         .unwrap();
@@ -111,7 +110,6 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
                 logical_position: Point::new(2.0, 3.0),
                 screen_position: PhysicalPosition::new(20, 30),
                 logical_width: 160.0,
-                native_owner: None,
             },
         )
         .expect("the fixture consumer is owned");
@@ -128,7 +126,6 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
                 logical_position: Point::new(4.0, 5.0),
                 screen_position: PhysicalPosition::new(40, 50),
                 logical_width: 180.0,
-                native_owner: None,
                 is_submenu: true,
                 initial_selection: PopupMenuInitialSelection::None,
             },
@@ -145,7 +142,6 @@ fn typed_and_prepared_opens_preserve_fifo_identity_and_captured_data() {
                 screen_position: PhysicalPosition::new(60, 70),
                 logical_width: 80.0,
                 logical_height: 24.0,
-                native_owner: None,
             },
         ))
         .expect("the fixture consumer is owned");
@@ -367,7 +363,6 @@ fn detached_prepared_payload_survives_consumer_drop_without_reviving_the_queue()
                     screen_position: PhysicalPosition::new(60, 70),
                     logical_width: 80.0,
                     logical_height: 24.0,
-                    native_owner: None,
                 },
             ))),
         })
@@ -405,7 +400,6 @@ fn typed_menu_payloads_retain_weak_originating_producers_without_owning_the_cons
         logical_position: Point::new(4.0, 5.0),
         screen_position: PhysicalPosition::new(40, 50),
         logical_width: 180.0,
-        native_owner: None,
         is_submenu: false,
         initial_selection: PopupMenuInitialSelection::None,
     };

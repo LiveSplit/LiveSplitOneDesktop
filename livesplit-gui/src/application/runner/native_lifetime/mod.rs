@@ -150,7 +150,6 @@ fn queue_popup(runner: &Runner<TraceApp>, owner: WindowId) -> GuiResult<()> {
                 screen_position: PhysicalPosition::new(0, 0),
                 logical_width: POPUP_SIZE,
                 logical_height: POPUP_SIZE,
-                native_owner: None,
             },
         ))?;
     Ok(())
@@ -307,7 +306,7 @@ impl Harness {
                     WindowEvent::CloseRequested,
                 );
                 // A deferred open that outlives its owner must not create an
-                // orphan window or use the request's cached native ownership.
+                // orphan window or resolve a native owner for a missing window.
                 queue_popup(&session.runner, ids[0])?;
                 session
                     .runner

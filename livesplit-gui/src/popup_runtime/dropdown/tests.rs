@@ -325,7 +325,6 @@ fn request(text: &str) -> DropdownPopupRequest {
         logical_position: Point::new(0.0, 0.0),
         screen_position: PhysicalPosition::new(0, 0),
         logical_width: WIDTH as f64,
-        native_owner: None,
     }
 }
 

@@ -127,7 +127,6 @@ impl ColorPickerPopup {
                     + (position.y as f64 * self.window_scale_factor).round() as i32,
             ),
             logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
-            native_owner: self.native_handle,
         })
     }
 

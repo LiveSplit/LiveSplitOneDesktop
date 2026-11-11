@@ -74,7 +74,6 @@ where
                 inner_position.y + (logical_position.y as f64 * scale_factor).round() as i32,
             ),
             logical_width: TEXT_INPUT_CONTEXT_MENU_WIDTH,
-            native_owner: window.popup_window_handle(),
         })
     }
 

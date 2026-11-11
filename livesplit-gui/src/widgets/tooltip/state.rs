@@ -77,7 +77,6 @@ impl State {
             self.text.clone(),
             self.style.clone(),
             geometry,
-            window.popup_owner(),
         ))
     }
 

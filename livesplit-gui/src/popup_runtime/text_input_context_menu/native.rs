@@ -4,7 +4,6 @@ use crate::{
     ClickSettings, FontContext, GuiResult,
     graphics::{Canvas, Color, Point},
     input::{CursorIcon, ElementState, MouseButton},
-    platform::popup::PopupHandle,
     popup_runtime::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -22,10 +21,6 @@ impl TextInputContextMenuPopup {
     }
 
     pub(crate) fn logical_position(&self) -> Point {
-        match *self {}
-    }
-
-    pub(crate) fn native_owner(&self) -> Option<PopupHandle> {
         match *self {}
     }
 }

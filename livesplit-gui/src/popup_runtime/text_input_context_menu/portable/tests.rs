@@ -89,7 +89,6 @@ fn popup() -> TextInputContextMenuPopup {
         logical_position: Point::new(0.0, 0.0),
         screen_position: PhysicalPosition::new(0, 0),
         logical_width: f64::from(MENU_WIDTH),
-        native_owner: None,
     })
 }
 

@@ -1,6 +1,6 @@
 //! Tooltip wrapper interaction, delay scheduling and popup request geometry.
 //!
-//! The runner owns native popup windows; platform/popup interprets owner handles.
+//! The runner owns native popup windows and resolves their native owners.
 //! Callers keep widget state and borrowed owner windows on the UI thread.
 //! Construction captures caller-supplied styles. The injected popup producer also
 //! supplies cached system timing; widgets never observe the OS or choose defaults.
@@ -11,7 +11,6 @@ use crate::{
     AccessibilityBuilder, EditingContext, FontContext, FrameRequest, PopupCommandProducer,
     graphics::{Point, Rect},
     input::CursorIcon,
-    platform::popup::PopupHandle,
     widgets::{Event, Measure, Update, Widget},
 };
 use accesskit::{ActionRequest, NodeId};
@@ -26,7 +25,6 @@ pub(crate) struct TooltipPopupRequest {
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
     pub logical_height: f64,
-    pub native_owner: Option<PopupHandle>,
 }
 
 pub(crate) mod geometry;
@@ -35,13 +33,8 @@ use state::State;
 
 impl TooltipPopupRequest {
     /// Assemble identical tooltip geometry for widget and composite-menu callers.
-    /// The opener supplies native ownership separately from logical placement.
-    pub(crate) fn new(
-        text: String,
-        style: TooltipStyle,
-        geometry: geometry::Geometry,
-        native_owner: Option<PopupHandle>,
-    ) -> Self {
+    /// The popup manager resolves native ownership from the opener's window.
+    pub(crate) fn new(text: String, style: TooltipStyle, geometry: geometry::Geometry) -> Self {
         Self {
             text,
             style,
@@ -49,7 +42,6 @@ impl TooltipPopupRequest {
             screen_position: geometry.screen_position,
             logical_width: f64::from(geometry.size.0),
             logical_height: f64::from(geometry.size.1),
-            native_owner,
         }
     }
 }

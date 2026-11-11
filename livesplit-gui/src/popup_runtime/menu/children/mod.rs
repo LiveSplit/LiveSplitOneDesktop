@@ -77,7 +77,6 @@ impl MenuPopup {
                 ),
                 screen_position: self.submenu_screen_position(index, entries),
                 logical_width: self.request.logical_width,
-                native_owner: self.request.native_owner,
                 is_submenu: true,
                 initial_selection,
             },
@@ -293,12 +292,7 @@ impl MenuPopup {
 
         Some((
             PopupSourceId::new(),
-            TooltipPopupRequest::new(
-                tooltip.to_owned(),
-                style,
-                geometry,
-                self.request.native_owner,
-            ),
+            TooltipPopupRequest::new(tooltip.to_owned(), style, geometry),
         ))
     }
 

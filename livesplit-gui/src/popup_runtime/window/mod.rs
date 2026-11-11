@@ -21,7 +21,8 @@ use crate::{
     platform::{
         popup::{
             PopupHandle, PopupRole, apply_popup_window_appearance, apply_popup_window_theme,
-            clears_owner_blur_suppression, hide_popup_window, show_popup_window,
+            clears_owner_blur_suppression, hide_popup_window, popup_window_handle,
+            show_popup_window,
         },
         windowing::{PopupSpec, SurfaceRequirements, WindowEvent},
     },
@@ -59,7 +60,12 @@ pub(crate) struct PopupWindow {
     source_id: PopupSourceId,
     owner_window_id: WindowId,
     kind: PopupKind,
+    // This popup's own native window, once it has opened.
     native_handle: Option<PopupHandle>,
+    // The native window that owns this popup, resolved by the popup manager
+    // from the window it opened from (see `owner_for_children`). Content never
+    // captures or stores native ownership itself.
+    native_owner: Option<PopupHandle>,
     // The theme last given to the native window, once it has opened. A native
     // material behind the content must suit the colors painted on it.
     window_theme: Option<WindowTheme>,
@@ -85,6 +91,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::Dropdown(DropdownPopup::new(request, fonts, appearance)),
             native_handle: None,
+            native_owner: None,
             window_theme: None,
             material: false,
             focus: PopupFocus::active(PopupFocusPolicy::ContentManaged),
@@ -103,6 +110,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::Dropdown(DropdownPopup::suggestions(request, fonts, appearance)),
             native_handle: None,
+            native_owner: None,
             window_theme: None,
             material: false,
             focus: PopupFocus::OwnerKeyboard,
@@ -119,6 +127,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::Tooltip(TooltipPopup::new(request)),
             native_handle: None,
+            native_owner: None,
             window_theme: None,
             material: false,
             focus: PopupFocus::Passive,
@@ -136,6 +145,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::ColorPicker(Box::new(ColorPickerPopup::new(request, producer))),
             native_handle: None,
+            native_owner: None,
             window_theme: None,
             material: false,
             focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
@@ -158,6 +168,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::TextInputContextMenu(popup),
             native_handle: None,
+            native_owner: None,
             window_theme: None,
             material: false,
             focus: PopupFocus::active(PopupFocusPolicy::CloseOnBlur),
@@ -182,6 +193,7 @@ impl PopupWindow {
             owner_window_id,
             kind: PopupKind::Menu(MenuPopup::new(request, fonts, appearance, producer)),
             native_handle: None,
+            native_owner: None,
             window_theme: None,
             material: false,
             focus,
@@ -218,8 +230,25 @@ impl PopupWindow {
             logical_size: self.kind.content().logical_size(),
             logical_position: point_to_logical_position(self.kind.logical_position()),
             screen_position: self.kind.screen_position(),
-            native_owner: self.kind.native_owner(),
+            native_owner: self.native_owner,
             surface,
+        }
+    }
+
+    /// Record the native owner the popup manager resolved before creating
+    /// this popup's window.
+    pub(crate) fn set_native_owner(&mut self, owner: Option<PopupHandle>) {
+        self.native_owner = owner;
+    }
+
+    /// The native owner for popups opened from this one. A menu passes its own
+    /// owner on, so a whole menu hierarchy (submenus and their tooltips) stays
+    /// owned by the window the root menu opened from. Other popups own what
+    /// they open themselves, such as a color picker's text menu.
+    pub(crate) fn owner_for_children(&self) -> Option<PopupHandle> {
+        match self.kind {
+            PopupKind::Menu(_) => self.native_owner,
+            _ => self.native_handle,
         }
     }
 
@@ -244,8 +273,8 @@ impl PopupWindow {
         self.window_theme = Some(theme);
         self.material =
             apply_popup_window_appearance(window.native(), self.kind.border_radius(), theme);
-        self.native_handle = window.popup_window_handle();
-        self.kind.on_window_opened(window, self.native_handle);
+        self.native_handle = popup_window_handle(window.native());
+        self.kind.on_window_opened(window);
     }
 
     /// Keep the native window's theme on the one the next paint uses, given
@@ -524,9 +553,9 @@ impl PopupKind {
         }
     }
 
-    fn on_window_opened(&mut self, window: &Window, native_handle: Option<PopupHandle>) {
+    fn on_window_opened(&mut self, window: &Window) {
         match self {
-            Self::ColorPicker(popup) => popup.on_window_opened(window, native_handle),
+            Self::ColorPicker(popup) => popup.on_window_opened(window),
             Self::Menu(popup) => popup.on_window_opened(window),
             Self::Dropdown(_) | Self::TextInputContextMenu(_) | Self::Tooltip(_) => {}
         }
@@ -549,22 +578,6 @@ impl PopupKind {
             Self::Menu(popup) => popup.request.logical_position,
             Self::TextInputContextMenu(popup) => popup.logical_position(),
             Self::Tooltip(popup) => popup.request.logical_position,
-        }
-    }
-
-    fn native_owner(&self) -> Option<PopupHandle> {
-        // FIXME: `native_owner` is stored in every popup request type and then
-        // fanned back in here. That duplicates platform ownership plumbing with
-        // regular window/dialog creation. Popups should receive an owner handle
-        // from the popup manager once, while popup content stays platform-agnostic.
-        // The opaque token confines native interpretation to the backend, but
-        // content still stores ownership metadata instead of the popup manager.
-        match self {
-            Self::ColorPicker(popup) => popup.native_owner(),
-            Self::Dropdown(popup) => popup.request().native_owner,
-            Self::Menu(popup) => popup.request.native_owner,
-            Self::TextInputContextMenu(popup) => popup.native_owner(),
-            Self::Tooltip(popup) => popup.request.native_owner,
         }
     }
 

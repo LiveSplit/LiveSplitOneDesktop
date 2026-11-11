@@ -16,10 +16,7 @@ use crate::{
         CursorIcon, ElementState, KeyEvent, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
     },
     list_navigation::{RowBoundary, RowDirection, adjacent_row},
-    platform::{
-        input::{popup, wheel},
-        popup::PopupHandle,
-    },
+    platform::input::{popup, wheel},
     popup_runtime::{
         PopupUpdate,
         content::{KeyboardReturn, PopupContent, PopupPaintInputs},
@@ -47,14 +44,14 @@ mod cache;
 mod tests;
 
 /// Plain text suggestions use the same bounded, scrollable list as a dropdown.
-/// Capture ownership/geometry at the caller; resolve popup colors at preparation.
+/// Capture geometry at the caller; resolve popup colors at preparation. The
+/// popup manager resolves native ownership from the opener's window.
 pub(crate) struct SuggestionRequest {
     pub items: Vec<String>,
     pub selected: Option<usize>,
     pub logical_position: Point,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
-    pub native_owner: Option<PopupHandle>,
 }
 
 impl SuggestionRequest {
@@ -75,7 +72,6 @@ impl SuggestionRequest {
                 origin.y + (anchor.bottom as f64 * scale).round() as i32,
             ),
             logical_width: anchor.width() as f64,
-            native_owner: window.popup_owner(),
         }
     }
 
@@ -86,7 +82,6 @@ impl SuggestionRequest {
             logical_position: self.logical_position,
             screen_position: self.screen_position,
             logical_width: self.logical_width,
-            native_owner: self.native_owner,
             style: appearance.get().dropdown_style(),
         }
     }
@@ -300,7 +295,7 @@ impl DropdownPopup {
         popup
     }
 
-    /// Borrow immutable opening data for native placement and ownership metadata.
+    /// Borrow immutable opening data for native placement.
     /// Changing row content requires a fresh popup so retained measurements stay valid.
     pub(crate) fn request(&self) -> &DropdownPopupRequest {
         &self.request

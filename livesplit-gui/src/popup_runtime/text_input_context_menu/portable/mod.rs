@@ -11,7 +11,7 @@ use crate::{
     ClickSettings, FontContext, GuiResult, PopupValue,
     graphics::{Canvas, Color, Paint, Point, Rect},
     input::{CursorIcon, ElementState, KeyEvent, MouseButton},
-    platform::{input::popup, popup::PopupHandle},
+    platform::input::popup,
     popup_runtime::{
         PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -38,7 +38,6 @@ pub(crate) struct TextInputContextMenuPopupRequest {
     pub logical_position: Point,
     pub screen_position: PhysicalPosition<i32>,
     pub logical_width: f64,
-    pub native_owner: Option<PopupHandle>,
 }
 
 pub(crate) struct TextInputContextMenuPopup {
@@ -175,10 +174,6 @@ impl TextInputContextMenuPopup {
 
     pub(crate) fn logical_position(&self) -> Point {
         self.request.logical_position
-    }
-
-    pub(crate) fn native_owner(&self) -> Option<PopupHandle> {
-        self.request.native_owner
     }
 
     pub(crate) fn popup_height(&self) -> f64 {

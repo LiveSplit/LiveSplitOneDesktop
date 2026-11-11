@@ -14,7 +14,7 @@ use crate::{
     color_model::{ColorValue, PREDEFINED_COLORS},
     graphics::{Canvas, Color, Point},
     input::{CursorIcon, ElementState, Ime, Key, KeyEvent, ModifiersState, MouseButton, NamedKey},
-    platform::{input, popup::PopupHandle},
+    platform::input,
     popup_runtime::{
         PopupClose, PopupCommandProducer, PopupUpdate,
         content::{PopupContent, PopupPaintInputs},
@@ -57,7 +57,6 @@ pub(crate) struct ColorPickerPopup {
     window_id: Option<WindowId>,
     window_screen_position: PhysicalPosition<i32>,
     window_scale_factor: f64,
-    native_handle: Option<PopupHandle>,
     inputs: ColorPickerInputs,
     preserve_selection_on_next_blur: bool,
 }
@@ -181,7 +180,6 @@ impl ColorPickerPopup {
             window_id: None,
             window_screen_position: PhysicalPosition::new(0, 0),
             window_scale_factor: 1.0,
-            native_handle: None,
             inputs,
             preserve_selection_on_next_blur: false,
         }
@@ -199,19 +197,14 @@ impl ColorPickerPopup {
         self.request.logical_position
     }
 
-    pub(crate) fn native_owner(&self) -> Option<PopupHandle> {
-        self.request.native_owner
-    }
-
     pub(crate) fn border_radius(&self) -> f32 {
         self.request.style.popup_border_radius
     }
 
-    pub(crate) fn on_window_opened(&mut self, window: &Window, native_handle: Option<PopupHandle>) {
+    pub(crate) fn on_window_opened(&mut self, window: &Window) {
         self.window_id = Some(window.id());
         self.window_scale_factor = window.scale_factor();
         self.window_screen_position = window.surface_screen_position();
-        self.native_handle = native_handle;
     }
 
     fn set_color(&mut self, color: ColorValue) -> bool {

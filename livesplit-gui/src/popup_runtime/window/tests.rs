@@ -11,7 +11,7 @@ use crate::{
     WindowTheme,
     input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     platform::{
-        popup::{PopupRole as Role, x11_popup_role},
+        popup::{PopupHandle, PopupRole as Role, x11_popup_role},
         windowing::{SurfaceRequirements, WindowEvent},
         winit::definition::popup_placement_attributes,
     },
@@ -141,7 +141,6 @@ impl Fixture {
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
-                    native_owner: None,
                 },
                 None,
                 LiveAppearance::new(Appearance::Dark).reader(),
@@ -154,7 +153,6 @@ impl Fixture {
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
-                    native_owner: None,
                     is_submenu: matches!(self, Self::Submenu),
                     initial_selection: PopupMenuInitialSelection::None,
                 },
@@ -173,7 +171,6 @@ impl Fixture {
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
-                    native_owner: None,
                 }),
             ),
             #[cfg(target_os = "windows")]
@@ -186,7 +183,6 @@ impl Fixture {
                     logical_position,
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
-                    native_owner: None,
                 },
                 PopupCommandQueue::new().producer(),
             ),
@@ -200,7 +196,6 @@ impl Fixture {
                     screen_position: SCREEN_POSITION,
                     logical_width: LOGICAL_WIDTH,
                     logical_height: TOOLTIP_HEIGHT,
-                    native_owner: None,
                 },
             ),
         }
@@ -341,7 +336,6 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
                 logical_position: Point::new(LOGICAL_X as f32, LOGICAL_Y as f32),
                 screen_position: SCREEN_POSITION,
                 logical_width: LOGICAL_WIDTH,
-                native_owner: None,
             },
             None,
             LiveAppearance::new(Appearance::Dark).reader(),
@@ -394,7 +388,6 @@ fn a_native_owner_composition_closes_completion_lists_like_a_preedit() {
             logical_position: Point::new(LOGICAL_X as f32, LOGICAL_Y as f32),
             screen_position: SCREEN_POSITION,
             logical_width: LOGICAL_WIDTH,
-            native_owner: None,
         },
         None,
         LiveAppearance::new(Appearance::Dark).reader(),
@@ -847,5 +840,33 @@ fn an_open_popup_keeps_its_window_in_the_theme_its_content_paints() {
             assert_eq!(switched, None);
         }
         assert_eq!(popup.window_theme_change(Appearance::Light), None);
+    }
+}
+
+#[test]
+fn menus_pass_their_owner_to_children_and_other_popups_own_theirs() {
+    // Stand-in tokens only; they never reach a native API.
+    let owner = PopupHandle::for_test(NonZeroIsize::new(7).unwrap());
+    let own_window = PopupHandle::for_test(NonZeroIsize::new(8).unwrap());
+
+    for &fixture in FIXTURES {
+        let mut popup = fixture.make();
+        popup.set_native_owner(Some(owner));
+        popup.native_handle = Some(own_window);
+
+        // The backend creates every popup with the owner the manager resolved.
+        assert_eq!(
+            popup.spec(SurfaceRequirements::default()).native_owner,
+            Some(owner)
+        );
+
+        // A whole menu hierarchy stays owned by the window the root menu opened
+        // from; any other popup owns what it opens, such as a text menu.
+        let expected = if matches!(fixture, Fixture::Menu | Fixture::Submenu) {
+            owner
+        } else {
+            own_window
+        };
+        assert_eq!(popup.owner_for_children(), Some(expected));
     }
 }

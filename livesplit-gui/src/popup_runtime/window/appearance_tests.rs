@@ -55,7 +55,6 @@ fn menu(is_submenu: bool) -> PopupWindow {
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: POPUP_WIDTH,
-            native_owner: None,
             is_submenu,
             initial_selection: PopupMenuInitialSelection::None,
         },
@@ -83,7 +82,6 @@ fn text_menu() -> PopupWindow {
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: POPUP_WIDTH,
-            native_owner: None,
         }),
     )
 }
@@ -231,7 +229,6 @@ fn dropdown_open(source_id: PopupSourceId) -> PopupOpen {
             logical_position: Point::new(0.0, 0.0),
             screen_position: PhysicalPosition::new(0, 0),
             logical_width: POPUP_WIDTH,
-            native_owner: None,
         }),
     }
 }
