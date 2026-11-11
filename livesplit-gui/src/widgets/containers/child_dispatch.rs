@@ -6,10 +6,12 @@
 //! modifier state and borrows the slice for each dispatch. Collection queries
 //! preserve child order and short-circuiting. This module does not own geometry,
 //! native focus or frame scheduling, and callers must not reenter slice mutation.
+//! Painting borrows the container's laid-out child rectangles only to skip
+//! children that lie entirely outside the canvas clip.
 
 use crate::{
-    AccessibilityBuilder, EditingContext, FrameRequest, ImeCursorArea,
-    graphics::Rect,
+    AccessibilityBuilder, EditingContext, FontContext, FrameRequest, GuiResult, ImeCursorArea,
+    graphics::{Canvas, Rect},
     text_input::EditCommand,
     widgets::{Event, Update, Widget, merge_updates},
 };
@@ -114,6 +116,49 @@ pub(crate) fn has_focus_in_children<Message>(children: &[Box<dyn Widget<Message>
 
 pub(crate) fn captures_pointer_in_children<Message>(children: &[Box<dyn Widget<Message>>]) -> bool {
     children.iter().any(|child| child.captures_pointer())
+}
+
+/// Logical pixels a child may paint beyond its laid-out rectangle and still be
+/// drawn when only that margin reaches into the clip. Controls stay inside
+/// their rectangles apart from the shared two-pixel focus stroke, antialiased
+/// edges and ellipsis overhang; sixteen pixels covers those with room to
+/// spare, while still skipping the rows a long scrolled list holds off-screen.
+const DRAW_CULL_MARGIN: f32 = 16.0;
+
+/// Draw children in order, skipping those whose rectangle (grown by
+/// [`DRAW_CULL_MARGIN`]) misses the canvas clip. A scrolled viewport clips to
+/// its visible area, so a long list paints only the rows that can show instead
+/// of shaping and drawing text for every row on each frame.
+///
+/// `rects` are the rectangles the children were last laid out in, in child
+/// order. Without one per child (before the first layout) every child draws.
+pub(crate) fn draw_children_in_clip<Message>(
+    children: &mut [Box<dyn Widget<Message>>],
+    rects: &[Rect],
+    canvas: &Canvas,
+    fonts: &FontContext,
+    caret_visible: bool,
+) -> GuiResult<()> {
+    if rects.len() != children.len() {
+        for child in children {
+            child.draw(canvas, fonts, caret_visible)?;
+        }
+
+        return Ok(());
+    }
+
+    // An empty clip shows nothing, so no child needs to draw.
+    let Some(clip) = canvas.local_clip_bounds() else {
+        return Ok(());
+    };
+
+    for (child, rect) in children.iter_mut().zip(rects) {
+        if clip.intersects(rect.with_outset((DRAW_CULL_MARGIN, DRAW_CULL_MARGIN))) {
+            child.draw(canvas, fonts, caret_visible)?;
+        }
+    }
+
+    Ok(())
 }
 
 pub(crate) fn set_viewport_in_children<Message>(

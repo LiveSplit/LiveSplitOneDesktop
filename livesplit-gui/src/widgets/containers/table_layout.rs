@@ -16,7 +16,10 @@ use crate::{
     style_model::TableStyle,
     widgets::{
         Insets, Widget,
-        containers::{child_measurement::ChildMeasurement, layout_cache::LayoutCache},
+        containers::{
+            child_measurement::ChildMeasurement,
+            layout_cache::{LayoutCache, LayoutReuse},
+        },
     },
 };
 use taffy::prelude::{AvailableSpace, Display, FromLength, Style, TaffyTree, auto, length, zero};
@@ -34,6 +37,11 @@ impl TableLayoutCache {
     pub(crate) fn row_rects(&self) -> &[Rect] {
         &self.row_rects
     }
+
+    /// The children's rectangles from the last completed layout, in child order.
+    pub(crate) fn child_rects(&self) -> &[Rect] {
+        &self.child_rects
+    }
 }
 
 pub(crate) fn compute_table_layout<'cache, Message>(
@@ -43,9 +51,13 @@ pub(crate) fn compute_table_layout<'cache, Message>(
     rect: Rect,
     style: &TableStyle,
 ) -> GuiResult<(&'cache [Rect], &'cache [Rect])> {
-    if cache.inputs.matches(children, fonts, rect, |cached, _| {
+    let reuse = cache.inputs.reuse(children, fonts, rect, |cached, _| {
         table_style_matches(cached, style)
-    })? {
+    })?;
+
+    if reuse != LayoutReuse::Recompute {
+        reuse.apply(&mut cache.row_rects);
+        reuse.apply(&mut cache.child_rects);
         return Ok((&cache.row_rects, &cache.child_rects));
     }
 

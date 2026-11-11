@@ -4,7 +4,8 @@
 //!
 //! The cache is keyed on the container rectangle, the flex kind and every child's flex
 //! properties; on a hit the children are still re-measured (at the widths recorded in the
-//! cache) so a child whose size changed invalidates the layout.
+//! cache) so a child whose size changed invalidates the layout. Bounds that only
+//! moved reuse the cached rectangles shifted by the same offset.
 //! Output slices borrow only the cache, allowing callers to lay out children
 //! without copying geometry. This module does not dispatch widget events or paint.
 
@@ -14,7 +15,9 @@ use crate::{
     widgets::{
         FlexProperties, Widget, WrapLayoutStyle,
         containers::{
-            align::VerticalAlign, child_measurement::ChildMeasurement, layout_cache::LayoutCache,
+            align::VerticalAlign,
+            child_measurement::ChildMeasurement,
+            layout_cache::{LayoutCache, LayoutReuse},
         },
     },
 };
@@ -58,6 +61,23 @@ pub(crate) struct FlexLayoutCache {
     child_rects: Vec<Rect>,
 }
 
+impl FlexLayoutCache {
+    /// The bounds the cached rectangles were computed for, if still valid.
+    pub(crate) fn bounds(&self) -> Option<Rect> {
+        self.inputs.bounds()
+    }
+
+    /// The children's rectangles from the last completed layout, in child order.
+    pub(crate) fn child_rects(&self) -> &[Rect] {
+        &self.child_rects
+    }
+
+    /// Forbid reuse of the cached geometry, keeping its allocations.
+    pub(crate) fn invalidate(&mut self) {
+        self.inputs.invalidate();
+    }
+}
+
 struct FlexLayoutKey {
     kind: FlexLayoutKindKey,
     child_flex: Vec<FlexProperties>,
@@ -70,14 +90,14 @@ pub(crate) fn compute_flex_child_rects<'cache, Message>(
     rect: Rect,
     kind: FlexKind,
 ) -> GuiResult<&'cache [Rect]> {
-    if cache
-        .inputs
-        .matches(children, fonts, rect, |key, children| {
-            flex_layout_key_matches(key, children, kind)
-        })?
-    {
+    let reuse = cache.inputs.reuse(children, fonts, rect, |key, children| {
+        flex_layout_key_matches(key, children, kind)
+    })?;
+
+    if reuse != LayoutReuse::Recompute {
         // Children cannot access this private cache. Keep its geometry in place
         // while remeasuring, then lend it without allocating a result snapshot.
+        reuse.apply(&mut cache.child_rects);
         return Ok(&cache.child_rects);
     }
 

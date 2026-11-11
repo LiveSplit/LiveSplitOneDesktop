@@ -165,9 +165,13 @@ impl<Message> Widget<Message> for Table<Message> {
             canvas.draw_rect(*row_rect, &fill);
         }
 
-        for child in &mut self.children {
-            child.draw(canvas, fonts, caret_visible)?;
-        }
+        child_dispatch::draw_children_in_clip(
+            &mut self.children,
+            self.layout_cache.child_rects(),
+            canvas,
+            fonts,
+            caret_visible,
+        )?;
 
         let mut border = Paint::default();
         border.set_anti_alias(true);

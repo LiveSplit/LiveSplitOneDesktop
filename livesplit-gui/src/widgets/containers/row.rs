@@ -19,12 +19,23 @@ use crate::{
 use accesskit::{ActionRequest, NodeId};
 use winit::cursor::CursorIcon;
 
+/// How many measurement widths a row remembers. Parents ask for a row's size at
+/// a few widths per frame (a flex parent's min-content, max-content and final
+/// width, and a scroll viewport with and without its scrollbar lane), so one
+/// entry would be replaced before it was ever asked for again.
+const MEASURE_CACHE_WIDTHS: usize = 4;
+
 pub struct Row<Message> {
     children: Vec<Box<dyn Widget<Message>>>,
     spacing: f32,
     vertical_align: VerticalAlign,
     rect: Rect,
     layout_cache: FlexLayoutCache,
+    /// Measurement lays the children out against a tall probe rectangle. It
+    /// keeps its own caches, most recently used last, so measuring never
+    /// replaces the geometry `layout` reuses: sharing one cache made every
+    /// measure and layout call per frame recompute the other's flex tree.
+    measure_caches: Vec<FlexLayoutCache>,
     event_router: ChildEventRouter,
 }
 
@@ -42,6 +53,7 @@ impl<Message> Row<Message> {
             vertical_align: VerticalAlign::Center,
             rect: Rect::new_empty(),
             layout_cache: FlexLayoutCache::default(),
+            measure_caches: Vec::new(),
             event_router: ChildEventRouter::default(),
         }
     }
@@ -125,8 +137,9 @@ impl<Message> Widget<Message> for Row<Message> {
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> GuiResult<Measure> {
         let available_width = available_width.max(0.0);
+        let cache = measure_cache_for(&mut self.measure_caches, available_width);
         let child_rects = compute_flex_child_rects(
-            &mut self.layout_cache,
+            cache,
             &mut self.children,
             fonts,
             Rect::from_xywh(0.0, 0.0, available_width, 10_000.0),
@@ -177,11 +190,13 @@ impl<Message> Widget<Message> for Row<Message> {
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
-        for child in &mut self.children {
-            child.draw(canvas, fonts, caret_visible)?;
-        }
-
-        Ok(())
+        child_dispatch::draw_children_in_clip(
+            &mut self.children,
+            self.layout_cache.child_rects(),
+            canvas,
+            fonts,
+            caret_visible,
+        )
     }
 
     fn ime_allowed(&self) -> bool {
@@ -202,5 +217,99 @@ impl<Message> Widget<Message> for Row<Message> {
 
     fn cursor_icon(&self) -> CursorIcon {
         child_dispatch::cursor_icon_in_children(&self.children)
+    }
+}
+
+/// The measurement cache for `width`, reusing the entry computed at that width
+/// or replacing the least recently used one. Entries are revalidated by the
+/// flex engine, so this only decides which geometry is worth keeping.
+fn measure_cache_for(caches: &mut Vec<FlexLayoutCache>, width: f32) -> &mut FlexLayoutCache {
+    let existing = caches.iter().position(|cache| {
+        cache
+            .bounds()
+            .is_some_and(|bounds| bounds.width().to_bits() == width.to_bits())
+    });
+
+    let cache = match existing {
+        Some(index) => caches.remove(index),
+        None if caches.len() < MEASURE_CACHE_WIDTHS => FlexLayoutCache::default(),
+        None => {
+            // Reuse the oldest entry's allocations for the new width.
+            let mut oldest = caches.remove(0);
+            oldest.invalidate();
+            oldest
+        }
+    };
+
+    caches.push(cache);
+    caches.last_mut().expect("the cache was just pushed")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graphics::text::FontMgr;
+
+    /// A child whose size depends on the offered width, without text.
+    struct Fixed;
+
+    impl Widget<()> for Fixed {
+        fn handle_event(&mut self, _: Event<'_>) -> Update<()> {
+            Update::none()
+        }
+
+        fn measure(&mut self, _: &FontContext, available_width: f32) -> GuiResult<Measure> {
+            Ok(Measure {
+                width: available_width.min(40.0),
+                height: 12.0,
+            })
+        }
+    }
+
+    fn cached_geometry(row: &Row<()>) -> (*const Rect, Vec<*const Rect>) {
+        let mut measured: Vec<_> = row
+            .measure_caches
+            .iter()
+            .map(|cache| cache.child_rects().as_ptr())
+            .collect();
+        measured.sort();
+        (row.layout_cache.child_rects().as_ptr(), measured)
+    }
+
+    #[test]
+    fn measuring_at_several_widths_keeps_every_cached_geometry() -> GuiResult<()> {
+        let fonts = FontContext::new(FontMgr::new());
+        let mut row = Row::new().spacing(4.0).push(Fixed).push(Fixed);
+        let rect = Rect::from_xywh(3.0, 5.0, 200.0, 12.0);
+        // A flex parent asks for several widths before laying the row out;
+        // each frame repeats the same sequence.
+        let widths = [200.0, 90.0, 60.0];
+        let frame = |row: &mut Row<()>| -> GuiResult<Vec<(f32, f32)>> {
+            let measures = widths
+                .iter()
+                .map(|&width| {
+                    let measure = row.measure(&fonts, width)?;
+                    Ok((measure.width, measure.height))
+                })
+                .collect::<GuiResult<_>>()?;
+            row.layout(&fonts, rect)?;
+            Ok(measures)
+        };
+
+        let first = frame(&mut row)?;
+        let cached = cached_geometry(&row);
+
+        for _ in 0..3 {
+            assert_eq!(frame(&mut row)?, first);
+            assert_eq!(
+                cached_geometry(&row),
+                cached,
+                "measuring must not replace the layout geometry or another width's"
+            );
+        }
+
+        let mut cold = Row::new().spacing(4.0).push(Fixed).push(Fixed);
+        assert_eq!(frame(&mut cold)?, first);
+        Ok(())
     }
 }

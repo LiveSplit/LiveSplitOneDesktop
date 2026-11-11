@@ -7,7 +7,7 @@
 
 use crate::{
     FontContext, GuiResult,
-    graphics::{AlphaType, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
+    graphics::{AlphaType, Canvas, Color, ColorType, ImageInfo, Rect, surfaces, text::FontMgr},
     theme::Appearance,
     widgets::{
         Event, FlexProperties, Measure, Update, Widget, WrapLayoutStyle,
@@ -82,6 +82,7 @@ struct Input {
 struct Probe {
     input: Rc<Cell<Input>>,
     placed: Rc<Cell<Rect>>,
+    draws: Rc<Cell<usize>>,
 }
 
 impl Probe {
@@ -96,6 +97,7 @@ impl Probe {
                 fail: false,
             })),
             placed: Rc::new(Cell::new(Rect::new_empty())),
+            draws: Rc::new(Cell::new(0)),
         }
     }
 
@@ -136,6 +138,11 @@ impl Widget for Probe {
 
     fn layout(&mut self, _: &FontContext, rect: Rect) -> GuiResult<()> {
         self.placed.set(rect);
+        Ok(())
+    }
+
+    fn draw(&mut self, _: &Canvas, _: &FontContext, _: bool) -> GuiResult<()> {
+        self.draws.set(self.draws.get() + 1);
         Ok(())
     }
 }
@@ -506,6 +513,128 @@ fn containers_deliver_cached_geometry_and_table_draws_current_rows() -> GuiResul
             ));
             assert_eq!(pixel, expected);
         }
+    }
+
+    Ok(())
+}
+
+#[test]
+fn moved_bounds_shift_the_cached_geometry_instead_of_recomputing() -> GuiResult<()> {
+    let fonts = FontContext::new(FontMgr::new());
+
+    for kind in kinds() {
+        let probes = array::from_fn::<_, 4, _>(Probe::new);
+        let mut children = children(&probes);
+        let mut cache = FlexLayoutCache::default();
+        let pointer =
+            compute_flex_child_rects(&mut cache, &mut children, &fonts, bounds(), kind)?.as_ptr();
+
+        // A scrolled viewport moves its content by whole and fractional
+        // offsets; both must lend the cached storage, shifted exactly.
+        for (dx, dy) in [(0.0, -37.5), (2.0, 120.25), (-7.0, -11.0)] {
+            let moved = bounds().with_offset((dx, dy));
+            let rects =
+                compute_flex_child_rects(&mut cache, &mut children, &fonts, moved, kind)?.to_vec();
+
+            assert_eq!(
+                compute_flex_child_rects(&mut cache, &mut children, &fonts, moved, kind)?.as_ptr(),
+                pointer,
+                "moving must reuse the cached geometry"
+            );
+
+            assert_eq!(
+                rects,
+                compute_flex_child_rects(
+                    &mut FlexLayoutCache::default(),
+                    &mut children,
+                    &fonts,
+                    moved,
+                    kind
+                )?
+            );
+        }
+
+        // Moving by a fraction recomputes the size from both edges, which may
+        // differ in its last bits. That still counts as the same size.
+        let noisy = (1..100)
+            .map(|step| {
+                let dy = 4000.0 + step as f32 * 0.37;
+                Rect::new(
+                    bounds().left,
+                    bounds().top + dy,
+                    bounds().right,
+                    bounds().bottom + dy,
+                )
+            })
+            .find(|rect| rect.height().to_bits() != bounds().height().to_bits())
+            .expect("some fractional move changes the computed height's last bits");
+
+        assert_eq!(
+            compute_flex_child_rects(&mut cache, &mut children, &fonts, noisy, kind)?.as_ptr(),
+            pointer
+        );
+
+        // A content change while moving still recomputes.
+        probes[0].change(|input| input.size.height += CHILD_HEIGHT);
+        let moved = bounds().with_offset((0.0, SPACING));
+        let changed =
+            compute_flex_child_rects(&mut cache, &mut children, &fonts, moved, kind)?.to_vec();
+
+        assert_eq!(
+            changed,
+            compute_flex_child_rects(
+                &mut FlexLayoutCache::default(),
+                &mut children,
+                &fonts,
+                moved,
+                kind
+            )?
+        );
+    }
+
+    Ok(())
+}
+
+#[test]
+fn containers_skip_children_outside_the_clip() -> GuiResult<()> {
+    let fonts = FontContext::new(FontMgr::new());
+    // Tall children so the clip below holds only some of them.
+    let probes = array::from_fn::<_, 8, _>(|index| {
+        let probe = Probe::new(index);
+        probe.change(|input| input.size.height = CHILD_HEIGHT * 4.0);
+        probe
+    });
+    let mut column = Column::new();
+
+    for probe in &probes {
+        column = column.push(probe.clone());
+    }
+
+    let mut surface = surfaces::raster_n32_premul((SURFACE_SIDE, SURFACE_SIDE))
+        .ok_or_else(|| io::Error::other("clip fixture allocation failed"))?;
+    let canvas = surface.canvas();
+
+    // Before any layout there is no geometry to cull by, so everything draws.
+    column.draw(canvas, &fonts, false)?;
+    assert!(probes.iter().all(|probe| probe.draws.take() == 1));
+
+    column.layout(
+        &fonts,
+        Rect::from_wh(CHILD_WIDTH, SURFACE_SIDE as f32 * 2.0),
+    )?;
+    let clip = Rect::from_xywh(0.0, probes[2].placed.get().top, CHILD_WIDTH, CHILD_HEIGHT);
+    canvas.save();
+    canvas.clip_rect(clip, false);
+    column.draw(canvas, &fonts, false)?;
+    canvas.restore();
+
+    for probe in &probes {
+        let placed = probe.placed.get();
+        // Children overlapping the clip draw, and so do neighbors within
+        // reach of a focus ring; distant ones are skipped.
+        let near = placed.bottom >= clip.top - CHILD_HEIGHT * 2.0
+            && placed.top <= clip.bottom + CHILD_HEIGHT * 2.0;
+        assert_eq!(probe.draws.take(), usize::from(near), "{placed:?}");
     }
 
     Ok(())

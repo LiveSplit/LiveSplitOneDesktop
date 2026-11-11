@@ -25,11 +25,24 @@ impl TextBlockAlign {
     }
 }
 
+/// How many measurement widths a text block remembers. Parents ask for a
+/// block's size at a few widths per frame (min-content, max-content and the
+/// final width of flex rows and columns), so one entry would be replaced
+/// before it was asked for again.
+const MEASURE_CACHE_WIDTHS: usize = 4;
+
 pub struct TextBlock {
     text: String,
     style: TextBlockStyle,
     rect: Rect,
     live: Option<Live>,
+    /// Measurements by available width, most recently used last. Layout caches
+    /// revalidate by remeasuring every child on each frame, which for a long
+    /// settings list meant shaping thousands of paragraphs per scrolled frame.
+    /// Text and style never change after construction, so a measurement only
+    /// depends on the width and the font resources it was shaped with.
+    measures: Vec<(f32, Measure)>,
+    measure_fonts: Option<FontContext>,
 }
 
 impl TextBlock {
@@ -39,6 +52,8 @@ impl TextBlock {
             style,
             rect: Rect::new_empty(),
             live: None,
+            measures: Vec::new(),
+            measure_fonts: None,
         }
     }
 
@@ -91,12 +106,33 @@ impl<Message> Widget<Message> for TextBlock {
     }
 
     fn measure(&mut self, fonts: &FontContext, available_width: f32) -> crate::GuiResult<Measure> {
-        Ok(measure_text_block(
-            fonts,
-            &self.style,
-            &self.text,
-            available_width,
-        ))
+        if !self
+            .measure_fonts
+            .as_ref()
+            .is_some_and(|cached| cached.shares_resources(fonts))
+        {
+            self.measures.clear();
+            self.measure_fonts = Some(fonts.clone());
+        }
+
+        if let Some(index) = self
+            .measures
+            .iter()
+            .position(|(width, _)| width.to_bits() == available_width.to_bits())
+        {
+            let entry = self.measures.remove(index);
+            self.measures.push(entry);
+            return Ok(entry.1);
+        }
+
+        let measure = measure_text_block(fonts, &self.style, &self.text, available_width);
+
+        if self.measures.len() == MEASURE_CACHE_WIDTHS {
+            self.measures.remove(0);
+        }
+
+        self.measures.push((available_width, measure));
+        Ok(measure)
     }
 
     fn layout(&mut self, _fonts: &FontContext, rect: Rect) -> crate::GuiResult<()> {
@@ -188,4 +224,44 @@ fn character_lengths(text: &str) -> Vec<u8> {
     text.graphemes(true)
         .map(|grapheme| grapheme.len().min(u8::MAX as usize) as u8)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{graphics::text::FontMgr, theme::Appearance};
+
+    #[test]
+    fn cached_measurements_match_fresh_ones_across_widths_and_fonts() {
+        let style = TextBlockStyle {
+            wrap: true,
+            ..Appearance::Dark.body_text_style()
+        };
+        let text = "Split on checkpoint 3 of chapter 7, then again on the next one";
+        let mut block = TextBlock::new(text, style.clone());
+        let fonts = FontContext::new(FontMgr::new());
+        let other_fonts = FontContext::new(FontMgr::new());
+
+        // More widths than the cache holds, revisited out of order, so hits,
+        // misses and evictions all occur.
+        for (fonts, width) in [
+            (&fonts, 400.0),
+            (&fonts, 120.0),
+            (&fonts, 400.0),
+            (&fonts, 60.0),
+            (&fonts, 30.0),
+            (&fonts, 90.0),
+            (&fonts, 400.0),
+            (&other_fonts, 120.0),
+            (&fonts, 120.0),
+        ] {
+            let cached = Widget::<()>::measure(&mut block, fonts, width).unwrap();
+            let fresh = measure_text_block(fonts, &style, text, width);
+            assert_eq!(
+                (cached.width, cached.height),
+                (fresh.width, fresh.height),
+                "{width}"
+            );
+        }
+    }
 }

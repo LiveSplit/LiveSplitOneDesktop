@@ -158,11 +158,13 @@ impl<Message> Widget<Message> for Column<Message> {
     }
 
     fn draw(&mut self, canvas: &Canvas, fonts: &FontContext, caret_visible: bool) -> GuiResult<()> {
-        for child in &mut self.children {
-            child.draw(canvas, fonts, caret_visible)?;
-        }
-
-        Ok(())
+        child_dispatch::draw_children_in_clip(
+            &mut self.children,
+            self.layout_cache.child_rects(),
+            canvas,
+            fonts,
+            caret_visible,
+        )
     }
 
     fn ime_allowed(&self) -> bool {
