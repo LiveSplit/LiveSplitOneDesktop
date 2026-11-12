@@ -423,6 +423,13 @@ impl ColorPickerPopup {
     }
 
     pub(crate) fn handle_keyboard_input(&mut self, event: &KeyEvent) -> PopupUpdate {
+        // The platform's menu-key policy decides which edge opens a focused
+        // field's menu: Windows acts on the Menu key's release, as
+        // DefWindowProc does, so this must run before releases are ignored.
+        if let Some(update) = self.open_keyboard_context_menu(event) {
+            return update;
+        }
+
         // A nested text menu can close and return keyboard targeting here before
         // Escape is released. Only its press belongs to a dismissal action; the
         // release must not dismiss this surviving parent as well.
@@ -435,10 +442,6 @@ impl ColorPickerPopup {
         // be cancelled without also dismissing its picker or publishing a draft.
         if event.logical_key == Key::Named(NamedKey::Escape) && !self.inputs.has_active_preedit() {
             return PopupUpdate::close();
-        }
-
-        if let Some(update) = self.open_keyboard_context_menu(event) {
-            return update;
         }
 
         if self.inputs.handle_keyboard_input(event) {

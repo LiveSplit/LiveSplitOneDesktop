@@ -378,6 +378,47 @@ fn input_styles_preserve_request_colors_and_use_only_explicit_live_defaults() {
     }
 }
 
+// The Menu key acts on its release on Windows (as DefWindowProc does) and on its
+// press elsewhere; the picker ignores other releases (see the Escape case
+// above), which must not swallow the Windows menu request.
+#[cfg_attr(
+    not(target_os = "windows"),
+    ignore = "requires a native clipboard service; run in a desktop session"
+)]
+#[test]
+fn the_menu_key_opens_a_focused_fields_menu_on_the_platforms_edge() {
+    use crate::{
+        WindowId,
+        popup_runtime::commands::{PopupCommand, PopupOpen},
+    };
+
+    let (mut picker, queue) = picker();
+    // Stands in for the popup's opened window, which anchors the menu.
+    picker.window_id = Some(WindowId::from_raw(1));
+    picker.handle_keyboard_input(&key(NamedKey::Tab));
+    assert!(picker.ime_allowed(), "Tab focuses the first color field");
+    queue.drain();
+
+    let mut menu_key = key(NamedKey::ContextMenu);
+    picker.handle_keyboard_input(&menu_key);
+    menu_key.state = ElementState::Released;
+    picker.handle_keyboard_input(&menu_key);
+
+    let menus = queue
+        .drain()
+        .into_iter()
+        .filter(|command| {
+            matches!(
+                command,
+                PopupCommand::Open {
+                    popup: PopupOpen::Prepared(_)
+                }
+            )
+        })
+        .count();
+    assert_eq!(menus, 1, "one press and release opens exactly one menu");
+}
+
 // On Windows the pinned arboard constructor creates an empty wrapper. Linux and
 // macOS require a native clipboard service, which this ordinary fixture must avoid.
 #[cfg(target_os = "windows")]
