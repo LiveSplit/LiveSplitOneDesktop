@@ -68,6 +68,7 @@ pub(crate) mod tests {
     /// Opaque vertical stripes, one white column in every [`STRIPE_PERIOD`]
     /// on black, whose detail only survives a strong reduction when it is
     /// averaged.
+    #[track_caller]
     pub(crate) fn stripes() -> Image {
         let mut pixels = Vec::with_capacity((STRIPES_SIZE * STRIPES_SIZE * 4) as usize);
 
@@ -144,6 +145,52 @@ pub(crate) mod tests {
             assert!(
                 (gray - AVERAGED_GRAY).abs() <= AVERAGE_TOLERANCE,
                 "the {name} image reduced to gray {gray}, not about {AVERAGED_GRAY}"
+            );
+        }
+    }
+
+    #[test]
+    fn mipmap_sampling_enlarges_with_bilinear_filtering() {
+        // Two pixels, black then white, enlarged sixteen times: bilinear
+        // filtering ramps linearly between their centres, as Skia does when
+        // it enlarges with mipmap sampling. A sharper filter (Direct2D's
+        // high-quality cubic) would ramp steeper and overshoot.
+        const SOURCE_WIDTH: i32 = 2;
+        const SCALE: f32 = 16.0;
+        const WIDTH: i32 = SOURCE_WIDTH * SCALE as i32;
+        // 8-bit rounding and the backends' filter arithmetic.
+        const RAMP_TOLERANCE: f32 = 3.0;
+
+        let info = ImageInfo::new((SOURCE_WIDTH, 1), ColorType::RGBA8888, AlphaType::Premul);
+        let image = Image::from_pixels(&info, &[0, 0, 0, 255, 255, 255, 255, 255], 8)
+            .expect("the two-pixel image is valid");
+        let mut surface = surfaces::raster_n32_premul((WIDTH, 1)).unwrap();
+        surface.canvas().clear(Color::BLACK);
+        surface.canvas().draw_image_rect(
+            &image,
+            None,
+            Rect::from_wh(WIDTH as f32, 1.0),
+            Sampling::LinearMipmapLinear,
+            &Paint::default(),
+        );
+
+        let mut pixels = vec![0; WIDTH as usize * 4];
+        assert!(surface.canvas().read_pixels(
+            &ImageInfo::new((WIDTH, 1), ColorType::RGBA8888, AlphaType::Premul),
+            &mut pixels,
+            WIDTH as usize * 4,
+            (0, 0),
+        ));
+
+        for x in 0..WIDTH as usize {
+            // The source position of this pixel's centre, from the first
+            // source pixel's centre (0) to the second's (1).
+            let position = ((x as f32 + 0.5) / SCALE - 0.5).clamp(0.0, 1.0);
+            let expected = 255.0 * position;
+            let actual = f32::from(pixels[x * 4]);
+            assert!(
+                (actual - expected).abs() <= RAMP_TOLERANCE,
+                "column {x}: {actual}, not about {expected}"
             );
         }
     }

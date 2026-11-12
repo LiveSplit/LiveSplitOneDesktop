@@ -722,6 +722,10 @@ impl Canvas {
             return;
         };
 
+        let source = src
+            .copied()
+            .unwrap_or_else(|| Rect::from_wh(image.width() as f32, image.height() as f32));
+        let mode = interpolation(sampling, &state.transform, source, *dst.as_ref());
         let dst = direct2d::rect(dst.as_ref());
         let src = src.map(direct2d::rect);
         // SAFETY: A session is open and the bitmap belongs to this context's
@@ -731,7 +735,7 @@ impl Canvas {
                 &bitmap,
                 Some(&dst),
                 paint.color4f().a,
-                interpolation(sampling),
+                mode,
                 src.as_ref().map(|src| src as *const D2D_RECT_F),
                 None,
             );
@@ -941,15 +945,42 @@ fn antialias_mode(anti_alias: bool) -> D2D1_ANTIALIAS_MODE {
     }
 }
 
-fn interpolation(sampling: Sampling) -> D2D1_INTERPOLATION_MODE {
+/// How Direct2D samples an image drawn from `src` (in image pixels) into
+/// `dst` under `transform`, matching Skia's result for `sampling`.
+fn interpolation(
+    sampling: Sampling,
+    transform: &Matrix,
+    src: Rect,
+    dst: Rect,
+) -> D2D1_INTERPOLATION_MODE {
     match sampling {
         Sampling::Nearest => D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
         Sampling::Linear => D2D1_INTERPOLATION_MODE_LINEAR,
         // High-quality cubic prefilters reductions, the role Skia's mip
         // levels play. Skia builds those levels on demand for images without
-        // precomputed ones, so every image gets it, not only mipmapped ones.
-        Sampling::LinearMipmapLinear => D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+        // precomputed ones, so every reduction gets it, not only mipmapped
+        // images. Skia uses no mip level when it enlarges, only bilinear
+        // filtering; the cubic would draw enlarged edges differently, with
+        // slight ringing.
+        Sampling::LinearMipmapLinear if reduces(transform, src, dst) => {
+            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
+        }
+        Sampling::LinearMipmapLinear => D2D1_INTERPOLATION_MODE_LINEAR,
     }
+}
+
+/// Whether drawing `src` (in image pixels) into `dst` under `transform`
+/// shrinks the image along either axis, which is when Skia samples a smaller
+/// mip level.
+fn reduces(transform: &Matrix, src: Rect, dst: Rect) -> bool {
+    // Device pixels per destination unit along each axis, including rotation.
+    let device_x = transform.scale_x.hypot(transform.skew_y);
+    let device_y = transform.skew_x.hypot(transform.scale_y);
+    let scale_x = device_x * dst.width() / src.width();
+    let scale_y = device_y * dst.height() / src.height();
+
+    // Empty sources and destinations draw nothing; treat them as enlarging.
+    scale_x < 1.0 || scale_y < 1.0
 }
 
 /// Subdivisions per device pixel at which Skia resolves antialiased clip
@@ -1024,7 +1055,45 @@ fn map_rect(matrix: &Matrix, rect: &Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
-    use crate::graphics::{Color, Matrix, Point, Rect, surfaces};
+    use super::{
+        D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR, interpolation,
+    };
+    use crate::graphics::{Color, Matrix, Point, Rect, Sampling, surfaces};
+
+    #[test]
+    fn mipmap_sampling_prefilters_only_reductions() {
+        let image = Rect::from_wh(64.0, 64.0);
+        let mode = |transform: &Matrix, dst: Rect| {
+            interpolation(Sampling::LinearMipmapLinear, transform, image, dst)
+        };
+        let identity = Matrix::default();
+
+        assert_eq!(
+            mode(&identity, Rect::from_wh(16.0, 16.0)),
+            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
+        );
+        assert_eq!(
+            mode(&identity, Rect::from_wh(256.0, 256.0)),
+            D2D1_INTERPOLATION_MODE_LINEAR
+        );
+        // Reduced along one axis only.
+        assert_eq!(
+            mode(&identity, Rect::from_wh(256.0, 32.0)),
+            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
+        );
+
+        // The canvas transform counts: a half-size rectangle drawn at twice
+        // the scale keeps the image's size.
+        let doubled = Matrix {
+            scale_x: 2.0,
+            scale_y: 2.0,
+            ..Matrix::default()
+        };
+        assert_eq!(
+            mode(&doubled, Rect::from_wh(32.0, 32.0)),
+            D2D1_INTERPOLATION_MODE_LINEAR
+        );
+    }
 
     #[test]
     fn device_scale_follows_the_transform() {
