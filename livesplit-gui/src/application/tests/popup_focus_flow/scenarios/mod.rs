@@ -37,7 +37,7 @@ use crate::{
     },
 };
 use dpi::PhysicalPosition;
-use std::mem;
+use std::{mem, panic::Location};
 
 // Logical popup coordinates/width; physical desktop positions are only fallback
 // request data. Win32 anchored placement obtains the real owner origin itself.
@@ -71,11 +71,14 @@ pub(crate) struct ExternalSession {
     pub(crate) popup: WeakNativeWindow,
 }
 
+/// The checks return errors instead of panicking, so the harness can still
+/// clean up; they name the failing check's location themselves.
+#[track_caller]
 pub(crate) fn require(condition: bool, diagnostic: &str) -> GuiResult<()> {
     if condition {
         Ok(())
     } else {
-        Err(io::Error::other(diagnostic).into())
+        Err(io::Error::other(format!("{diagnostic} (at {})", Location::caller())).into())
     }
 }
 
@@ -118,6 +121,7 @@ fn child(runner: &Runner<TraceApp>, parent: WindowId) -> GuiResult<&PopupState> 
         .ok_or_else(|| io::Error::other("fixture submenu has no expected parent link").into())
 }
 
+#[track_caller]
 fn callbacks(runner: &mut Runner<TraceApp>, expected: &[Effect]) -> GuiResult<()> {
     let observed = mem::take(&mut runner.app.effects);
 
@@ -125,12 +129,14 @@ fn callbacks(runner: &mut Runner<TraceApp>, expected: &[Effect]) -> GuiResult<()
         Ok(())
     } else {
         Err(io::Error::other(format!(
-            "owner callbacks: expected {expected:?}, observed {observed:?}"
+            "owner callbacks: expected {expected:?}, observed {observed:?} (at {})",
+            Location::caller()
         ))
         .into())
     }
 }
 
+#[track_caller]
 fn pending(runner: &Runner<TraceApp>, expected: &[Pending]) -> GuiResult<()> {
     let observed: Vec<_> = runner
         .popups
@@ -152,7 +158,8 @@ fn pending(runner: &Runner<TraceApp>, expected: &[Pending]) -> GuiResult<()> {
         Ok(())
     } else {
         Err(io::Error::other(format!(
-            "queued closes: expected {expected:?}, observed {observed:?}"
+            "queued closes: expected {expected:?}, observed {observed:?} (at {})",
+            Location::caller()
         ))
         .into())
     }

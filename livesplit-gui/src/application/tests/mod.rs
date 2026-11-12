@@ -236,9 +236,24 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         widgets::{PopupMenuEntry, PopupMenuHandle, open_popup_menu},
     };
 
+    /// How long setup may take: opening and painting the popup, and the
+    /// first frames of its owner. A debug build spends about two seconds on
+    /// its first text (creating Skia's font manager and shaping), before or
+    /// after the popup's first frame depending on the backend's frame order,
+    /// which says nothing about popups.
+    const SETUP_TIMEOUT: Duration = Duration::from_secs(5);
+    /// How long the dropdown may take to close once an external window took
+    /// focus.
+    const DISMISSAL_TIMEOUT: Duration = Duration::from_secs(1);
+    /// How often the watchdog wakes the loop, so timeouts are noticed even
+    /// when nothing else happens.
+    const WATCHDOG_INTERVAL: Duration = Duration::from_millis(50);
+
     struct Harness {
         runner: Runner<MenuApp>,
-        started: Instant,
+        /// When the fixture gives up: after setup, and once an external window
+        /// took focus, shortly after that.
+        deadline: Instant,
         rendered: Rc<Cell<bool>>,
         hardware_acceleration: bool,
         external: Option<NativeWindow>,
@@ -421,12 +436,13 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     external.set_visible(true);
                     external.focus_window();
                     self.external = Some(external);
+                    self.deadline = Instant::now() + DISMISSAL_TIMEOUT;
                 } else if self.runner.popups.is_empty() {
                     self.dismissed.set(true);
                     event_loop.exit();
                 }
 
-                if self.started.elapsed() > Duration::from_secs(1) {
+                if Instant::now() > self.deadline {
                     event_loop.exit();
                 }
 
@@ -465,7 +481,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             }
 
             if (self.rendered.get() && self.runner.app.dropdown.is_none())
-                || self.started.elapsed() > Duration::from_secs(1)
+                || Instant::now() > self.deadline
             {
                 event_loop.exit();
             }
@@ -477,13 +493,17 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     let rendered = Rc::new(Cell::new(false));
     let dismissed = Rc::new(Cell::new(false));
     let mut watchdog = None;
+    let finished = Arc::new(AtomicBool::new(false));
 
     backend::run_on_test_thread(|startup| {
         let wake = startup.wake;
         let watchdog_wake = wake.clone();
+        let watchdog_finished = finished.clone();
         watchdog = Some(thread::spawn(move || {
-            thread::sleep(Duration::from_millis(1100));
-            watchdog_wake.wake();
+            while !watchdog_finished.load(Ordering::Acquire) {
+                thread::sleep(WATCHDOG_INTERVAL);
+                watchdog_wake.wake();
+            }
         }));
 
         let context = RenderContext::new(startup.display, hardware_acceleration, wake.clone());
@@ -513,12 +533,13 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             external: None,
             dismissed: dismissed.clone(),
             runner,
-            started: Instant::now(),
+            deadline: Instant::now() + SETUP_TIMEOUT,
             rendered: rendered.clone(),
             hardware_acceleration,
         })
     })
     .unwrap();
+    finished.store(true, Ordering::Release);
     watchdog
         .expect("the event loop started the watchdog")
         .join()
@@ -537,30 +558,60 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 
 fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
     use windows_sys::Win32::{
-        Graphics::Gdi::{GetDC, GetPixel, ReleaseDC},
+        Foundation::POINT,
+        Graphics::{
+            Dwm::DwmFlush,
+            Gdi::{ClientToScreen, GetDC, GetPixel, ReleaseDC},
+        },
         UI::WindowsAndMessaging::{SendMessageW, WM_NCACTIVATE, WM_NCPAINT},
     };
+
+    /// Rows sampled below the popup's top edge, in physical pixels. Windows
+    /// 11 draws a one-pixel border over the edge of rounded popups, and it
+    /// still changes color for a moment after the popup appears, without any
+    /// message from us; the content below it is what the native frame must
+    /// not overwrite.
+    const EDGE_INSET: u32 = 2;
+    /// How many rows to sample, enough to cover a native caption's height.
+    const SAMPLED_ROWS: u32 = 32;
 
     let hwnd = window_hwnd(window).unwrap();
     let size = window.surface_size();
 
+    // Read what the desktop shows, not the window's own DC. With transparency
+    // effects on, popups have acrylic behind them, so a software popup is a
+    // layered window drawn with UpdateLayeredWindow; its window DC has no
+    // readable content and GetPixel returns CLR_INVALID for every pixel.
+    // The screen shows the composed popup either way. DwmFlush waits for the
+    // compositor to apply the message just sent, so a native frame painted
+    // over the content would show up in the next sample.
     let sample = || unsafe {
-        let dc = GetDC(hwnd);
-        assert!(!dc.is_null());
-        let pixels = (0..size.height.min(32))
-            .map(|y| GetPixel(dc, (size.width / 2) as i32, y as i32))
+        let mut origin = POINT { x: 0, y: 0 };
+        assert_ne!(ClientToScreen(hwnd, &mut origin), 0);
+        DwmFlush();
+
+        let screen = GetDC(std::ptr::null_mut());
+        assert!(!screen.is_null());
+        let pixels = (EDGE_INSET..size.height.min(EDGE_INSET + SAMPLED_ROWS))
+            .map(|y| {
+                GetPixel(
+                    screen,
+                    origin.x + (size.width / 2) as i32,
+                    origin.y + y as i32,
+                )
+            })
             .collect::<Vec<_>>();
-        ReleaseDC(hwnd, dc);
+        ReleaseDC(std::ptr::null_mut(), screen);
 
         assert!(
             pixels.iter().all(|&pixel| pixel != u32::MAX),
-            "GetPixel could not read popup content"
+            "GetPixel could not read the screen at the popup"
         );
 
         pixels
     };
 
-    // Inspect the real GDI destination, not Skia's source bitmap: the latter
+    // Inspect the displayed result, not Skia's source bitmap: the latter
     // remains correct even when DefWindowProc overwrites the displayed menu.
     // Do not render another app frame between samples, since that would hide
     // the transient native caption this regression is intended to catch.
@@ -671,22 +722,20 @@ impl crate::WindowContent for MenuApp {
     type Command = ();
 
     fn handle_event(&mut self, event: widgets::Event<'_>) -> Update<()> {
-        let widgets::Event::Focused(focused) = event else {
+        // The runner reports the owner window's activation as WindowFocused.
+        // Forward it the way containers do (see `child_dispatch`): unchanged,
+        // without ending the child's logical focus, which window activation
+        // does not end.
+        let widgets::Event::WindowFocused(focused) = event else {
             return Update::none();
         };
 
         let changed = self.dropdown.as_mut().is_some_and(|dropdown| {
-            let update = <widgets::Dropdown as widgets::Widget<()>>::handle_event(
+            <widgets::Dropdown as widgets::Widget<()>>::handle_event(
                 dropdown,
-                widgets::Event::Focused(focused),
-            );
-
-            if !focused {
-                // Containers clear their focused child as part of native blur.
-                <widgets::Dropdown as widgets::Widget<()>>::clear_focus(dropdown);
-            }
-
-            update.needs_redraw
+                widgets::Event::WindowFocused(focused),
+            )
+            .needs_redraw
         });
         Update::redraw_if(changed)
     }

@@ -155,7 +155,10 @@ impl crate::WindowContent for TraceApp {
             Event::ContextMenu { .. } => {
                 self.effects.push(Effect::ContextMenu);
             }
-            Event::Focused(focused) => self.effects.push(Effect::Focus(focused)),
+            // The owner window's activation, which the runner reports as
+            // WindowFocused; logical control focus (Focused) never reaches the
+            // window's content from the runner.
+            Event::WindowFocused(focused) => self.effects.push(Effect::Focus(focused)),
             Event::ModifiersChanged(modifiers) => self.effects.push(Effect::Modifiers(modifiers)),
             Event::KeyboardInput(event) => self
                 .effects
