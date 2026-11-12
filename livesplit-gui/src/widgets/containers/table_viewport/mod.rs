@@ -139,15 +139,31 @@ impl<Message, P> TableViewport<Message, P> {
         }
     }
 
+    /// The part of the body a focused cell or caret is scrolled into: the
+    /// content area without the vertical scrollbar's lane, which floats over
+    /// the trailing edge of the rows (see the module documentation).
+    /// Revealing into the whole content area would scroll a right-aligned
+    /// cell's last characters under the scrollbar.
+    fn body_reveal_rect(&self) -> Rect {
+        if self.vertical_scrollbar_track_rect().is_none() {
+            return self.content_rect;
+        }
+
+        let lane = self.style.scrollbar_margin + self.style.scrollbar_width;
+        let mut rect = self.content_rect;
+        rect.right = (rect.right - lane).max(rect.left);
+        rect
+    }
+
     fn sync_scroll_to_focused_area(&mut self) -> bool {
         let (focused_rect, viewport) = if let Some(focused_rect) = self.body.focused_rect() {
-            (focused_rect, self.content_rect)
+            (focused_rect, self.body_reveal_rect())
         } else if let Some(focused_rect) = self.header.focused_rect() {
             (focused_rect, self.header_rect)
         } else if let Some(area) = self.body.ime_cursor_area() {
             (
                 Rect::from_xywh(area.position.x, area.position.y, area.size.0, area.size.1),
-                self.content_rect,
+                self.body_reveal_rect(),
             )
         } else if let Some(area) = self.header.ime_cursor_area() {
             (

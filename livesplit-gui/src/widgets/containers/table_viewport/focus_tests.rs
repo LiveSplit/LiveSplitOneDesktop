@@ -318,3 +318,78 @@ fn wheel_glides_advance_on_frames_and_a_focus_reveal_cancels_them() {
     assert!(!panel.advance_glides(now + SETTLED * 2));
     assert_eq!(panel.scroll_offset_y, revealed);
 }
+
+/// A body whose rows are wider than the viewport, focused on a cell that ends
+/// halfway along its first row, as a right-aligned time column might. (A cell
+/// at the very end is clear of the scrollbar at the furthest scroll offset
+/// only because callers leave the scrollbar's lane free there.)
+struct TrailingCell {
+    rect: Rect,
+}
+
+// Logical points: a trailing cell narrower than the viewport, in rows wider
+// and taller than it.
+const TRAILING_CELL_WIDTH: f32 = 60.0;
+const WIDE_CONTENT_WIDTH: f32 = 3.0 * SCROLLED_VIEWPORT_SIZE.0;
+
+impl Widget<Target> for TrailingCell {
+    fn handle_event(&mut self, _: Event<'_>) -> Update<Target> {
+        Update::none()
+    }
+
+    fn measure(&mut self, _: &FontContext, width: f32) -> GuiResult<Measure> {
+        Ok(Measure {
+            width,
+            height: CELL_HEIGHT * CELL_COUNT as f32,
+        })
+    }
+
+    fn layout(&mut self, _: &FontContext, rect: Rect) -> GuiResult<()> {
+        self.rect = rect;
+        Ok(())
+    }
+
+    fn has_focus(&self) -> bool {
+        true
+    }
+
+    fn focused_rect(&self) -> Option<Rect> {
+        Some(Rect::from_xywh(
+            self.rect.left + self.rect.width() / 2.0 - TRAILING_CELL_WIDTH,
+            self.rect.top,
+            TRAILING_CELL_WIDTH,
+            CELL_HEIGHT,
+        ))
+    }
+}
+
+#[test]
+fn revealing_a_trailing_cell_keeps_it_clear_of_the_vertical_scrollbar() {
+    let appearance = Appearance::Dark;
+    let mut panel = TableViewport::new(
+        appearance.panel_style(),
+        WIDE_CONTENT_WIDTH,
+        Button::with_style(Target("fixture.header"), appearance.button_style()),
+        TrailingCell {
+            rect: Rect::new_empty(),
+        },
+        || TableViewportColors {
+            fill: Color::TRANSPARENT,
+            border: Color::TRANSPARENT,
+        },
+    );
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(SCROLLED_VIEWPORT_SIZE.0, SCROLLED_VIEWPORT_SIZE.1);
+    panel.layout(&fonts, bounds).unwrap();
+
+    panel.request_scroll_to_focus();
+    assert!(panel.flush_pending_scroll_to_focus());
+    panel.layout(&fonts, bounds).unwrap();
+
+    let track = panel
+        .vertical_scrollbar_track_rect()
+        .expect("the rows overflow vertically");
+    let cell = panel.body.focused_rect().expect("the cell keeps focus");
+    assert!(cell.right <= track.left, "{cell:?} under {track:?}");
+    assert!(cell.left >= panel.content_rect.left);
+}
