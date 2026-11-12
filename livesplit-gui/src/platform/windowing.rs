@@ -150,13 +150,6 @@ pub(crate) enum ImeRequestError {
     /// legitimately report.
     NotSupported,
     /// Any other refusal, described for diagnostics.
-    #[cfg_attr(
-        win32_backend,
-        expect(
-            dead_code,
-            reason = "the Win32 backend reports every refusal by its kind"
-        )
-    )]
     Other(String),
 }
 

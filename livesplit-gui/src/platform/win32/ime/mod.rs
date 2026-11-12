@@ -30,7 +30,10 @@ use crate::{
 };
 use context::ImeContext;
 use ownership::{ImeKeyState, PressedKeys};
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    io,
+};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     UI::{
@@ -78,7 +81,14 @@ impl Default for ImeSession {
 /// Keep a new window from composing until the runner enables a session:
 /// windows start associated with the thread's input method.
 pub(crate) fn disallow(hwnd: HWND) {
-    context::set_allowed(hwnd, false);
+    // The window still works; the input method may only compose in it before
+    // a text input asks for it, so this is reported rather than failing the
+    // window's creation.
+    if let Err(error) = context::set_allowed(hwnd, false) {
+        diagnostics::report(format_args!(
+            "[ime] Cannot keep a new window from composing: {error}"
+        ));
+    }
 }
 
 impl ImeSession {
@@ -126,7 +136,15 @@ impl ImeSession {
                 }
 
                 self.area.set(Some(area));
-                context::set_allowed(hwnd, true);
+
+                // Without the association no composition can start, so the
+                // session is not enabled after all, and the runner learns it
+                // instead of believing the input method is available.
+                if let Err(error) = context::set_allowed(hwnd, true) {
+                    self.enabled.set(false);
+                    self.area.set(None);
+                    return Err(association_failed(error));
+                }
             }
             ImeRequest::Update { area, .. } => {
                 if !self.enabled.get() {
@@ -140,8 +158,11 @@ impl ImeSession {
                 // can end a session whose state it lost track of.
                 self.enabled.set(false);
                 self.area.set(None);
-                context::set_allowed(hwnd, false);
-                return Ok(());
+
+                // The session is over either way, but the input method may
+                // still compose in the window, so the runner must not treat
+                // it as disabled (it then keeps native text editing off).
+                return context::set_allowed(hwnd, false).map_err(association_failed);
             }
         }
 
@@ -272,5 +293,49 @@ impl ImeSession {
             }
             _ => None,
         }
+    }
+}
+
+/// The refusal reported when Windows does not change whether a window may use
+/// the input method.
+fn association_failed(error: io::Error) -> ImeRequestError {
+    ImeRequestError::Other(format!(
+        "cannot change whether the window uses the input method: {error}"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::ImeHint;
+    use dpi::{LogicalPosition, LogicalSize};
+    use std::ptr;
+
+    #[test]
+    fn enabling_fails_and_stays_disabled_when_windows_refuses_the_input_method() {
+        // Without input-method support nothing is associated, so nothing can
+        // fail.
+        if !context::system_has_ime() {
+            return;
+        }
+
+        let session = ImeSession::default();
+        let area = (LogicalPosition::new(1.0, 2.0), LogicalSize::new(3.0, 4.0));
+
+        // No window: Windows refuses the association.
+        let enabled = session.request(
+            ptr::null_mut(),
+            ImeRequest::Enable {
+                hint: ImeHint::empty(),
+                area,
+            },
+            1.0,
+        );
+        assert!(matches!(enabled, Err(ImeRequestError::Other(_))));
+        assert!(!session.enabled.get());
+        assert_eq!(session.area.get(), None);
+
+        let disabled = session.request(ptr::null_mut(), ImeRequest::Disable, 1.0);
+        assert!(matches!(disabled, Err(ImeRequestError::Other(_))));
     }
 }

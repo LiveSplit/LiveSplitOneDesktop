@@ -13,8 +13,8 @@
 //!
 //! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
-use crate::platform::windowing::ImeArea;
-use std::ptr;
+use crate::{diagnostics, platform::windowing::ImeArea};
+use std::{io, ptr};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
     UI::{
@@ -39,16 +39,20 @@ pub(crate) fn system_has_ime() -> bool {
 /// with the thread's default context; disassociating it (IACE_CHILDREN with
 /// no context) keeps the input method from composing in windows without a
 /// text input, so its keys reach them as ordinary keys.
-pub(crate) fn set_allowed(hwnd: HWND, allowed: bool) {
+pub(crate) fn set_allowed(hwnd: HWND, allowed: bool) -> io::Result<()> {
     if !system_has_ime() {
-        return;
+        return Ok(());
     }
 
     let flags = if allowed { IACE_DEFAULT } else { IACE_CHILDREN };
 
     // SAFETY: Changes the association of this thread's live window; a null
     // context is valid for both flags.
-    unsafe { ImmAssociateContextEx(hwnd, ptr::null_mut(), flags) };
+    if unsafe { ImmAssociateContextEx(hwnd, ptr::null_mut(), flags) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+
+    Ok(())
 }
 
 /// The input-method context of a window, borrowed until dropped.
@@ -207,11 +211,26 @@ impl ImeContext {
             rcArea: caret,
         };
 
-        // SAFETY: Both forms are fully initialized and alive for the calls;
-        // a null context makes them fail harmlessly.
-        unsafe {
-            ImmSetCompositionWindow(self.himc, &composition);
-            ImmSetCandidateWindow(self.himc, &candidates);
+        // A window without a context (the input method is not allowed) has
+        // nothing to place.
+        if self.himc.is_null() {
+            return;
+        }
+
+        // SAFETY: Both forms are fully initialized and alive for the calls,
+        // and the context is this window's, borrowed until drop.
+        let placed = unsafe {
+            ImmSetCompositionWindow(self.himc, &composition) != 0
+                && ImmSetCandidateWindow(self.himc, &candidates) != 0
+        };
+
+        // The input method keeps working, only with its windows where they
+        // were, so this is reported rather than failing the request.
+        if !placed {
+            diagnostics::report(format_args!(
+                "[ime] Cannot place the input method's windows at the caret: {}",
+                io::Error::last_os_error()
+            ));
         }
     }
 }
