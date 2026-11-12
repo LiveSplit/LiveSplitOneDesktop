@@ -206,9 +206,12 @@ unsafe fn handle(
 
             // Modifiers may have changed while another window had focus;
             // report them before the focus, as winit does, so the first input
-            // after focusing sees the right state.
-            if focused
-                && let Some(event_loop) = &event_loop
+            // after focusing sees the right state. Losing focus forgets them,
+            // as the runner does, so that a modifier still held when focus
+            // returns is reported again.
+            if !focused {
+                deliver(modifiers::released(&data.modifiers));
+            } else if let Some(event_loop) = &event_loop
                 && let Some(change) =
                     modifiers::changed(&data.modifiers, event_loop.keyboard_layouts())
             {

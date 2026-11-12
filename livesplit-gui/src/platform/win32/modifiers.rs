@@ -54,7 +54,26 @@ pub(crate) fn changed(
     reported: &Cell<ModifiersState>,
     layouts: &RefCell<LayoutCache>,
 ) -> Option<WindowEvent> {
-    let modifiers = current(layouts);
+    report(reported, current(layouts))
+}
+
+/// The event reporting that a window losing focus no longer sees any held
+/// modifier; `reported` is reset to match.
+///
+/// The runner forgets a window's modifiers when it loses focus, so the
+/// backend must forget them too. Otherwise a modifier held across a focus
+/// round trip compares equal to the stale value when focus returns, no change
+/// is reported, and the runner keeps believing nothing is held. winit reports
+/// the empty state on every focus loss, whether or not anything was held, and
+/// so does this backend, so content sees the same events on both.
+pub(crate) fn released(reported: &Cell<ModifiersState>) -> WindowEvent {
+    reported.set(ModifiersState::empty());
+    WindowEvent::ModifiersChanged(ModifiersState::empty())
+}
+
+/// The change event for `modifiers`, if they differ from `reported`, which is
+/// updated to them.
+fn report(reported: &Cell<ModifiersState>, modifiers: ModifiersState) -> Option<WindowEvent> {
     (reported.replace(modifiers) != modifiers).then_some(WindowEvent::ModifiersChanged(modifiers))
 }
 
@@ -77,6 +96,36 @@ mod tests {
         assert_eq!(from_keys(held(&[VK_MENU]), false), ModifiersState::ALT);
         assert_eq!(from_keys(held(&[VK_LWIN]), false), ModifiersState::META);
         assert_eq!(from_keys(held(&[VK_RWIN]), false), ModifiersState::META);
+    }
+
+    fn modifiers_of(event: Option<WindowEvent>) -> Option<ModifiersState> {
+        match event? {
+            WindowEvent::ModifiersChanged(modifiers) => Some(modifiers),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_modifier_held_across_a_focus_round_trip_is_reported_again() {
+        let reported = Cell::new(ModifiersState::empty());
+        assert_eq!(
+            modifiers_of(report(&reported, ModifiersState::SHIFT)),
+            Some(ModifiersState::SHIFT)
+        );
+
+        // Losing focus reports the empty state and forgets Shift, so Shift,
+        // still held when focus returns, is a change again.
+        assert_eq!(
+            modifiers_of(Some(released(&reported))),
+            Some(ModifiersState::empty())
+        );
+        assert_eq!(
+            modifiers_of(report(&reported, ModifiersState::SHIFT)),
+            Some(ModifiersState::SHIFT)
+        );
+
+        // An unchanged state is not reported twice.
+        assert_eq!(modifiers_of(report(&reported, ModifiersState::SHIFT)), None);
     }
 
     #[test]
