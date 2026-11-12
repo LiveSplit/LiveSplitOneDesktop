@@ -13,7 +13,7 @@
 //! and reports modifier changes ahead of key events.
 
 use crate::{
-    WindowId,
+    WindowId, diagnostics,
     platform::{
         win32::{
             cursor,
@@ -27,7 +27,7 @@ use crate::{
     },
 };
 use dpi::PhysicalSize;
-use std::{cell::RefCell, mem::ManuallyDrop, ptr, rc::Rc};
+use std::{cell::RefCell, io, mem::ManuallyDrop, ptr, rc::Rc};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
@@ -285,7 +285,7 @@ unsafe fn handle(
             let suggested = unsafe { &*(lparam as *const RECT) };
 
             // SAFETY: Moves and resizes this live window.
-            unsafe {
+            let moved = unsafe {
                 SetWindowPos(
                     hwnd,
                     ptr::null_mut(),
@@ -294,7 +294,17 @@ unsafe fn handle(
                     suggested.right - suggested.left,
                     suggested.bottom - suggested.top,
                     SWP_NOZORDER | SWP_NOACTIVATE,
-                );
+                ) != 0
+            };
+
+            // The new scale is already reported; the window keeps its old
+            // physical size, so its content shows at another logical size
+            // until the next resize.
+            if !moved {
+                diagnostics::report(format_args!(
+                    "[window] Cannot resize a window for its new scale: {}",
+                    io::Error::last_os_error()
+                ));
             }
 
             // Popups are anchored in this window's logical pixels, whose

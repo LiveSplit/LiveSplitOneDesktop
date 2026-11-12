@@ -15,9 +15,12 @@
 //! This module owns placement only; which popups exist is the runner's
 //! business.
 
-use crate::platform::win32::{
-    procedure,
-    window::{WindowData, scale_factor, surface_size},
+use crate::{
+    diagnostics,
+    platform::win32::{
+        procedure,
+        window::{WindowData, scale_factor, surface_size},
+    },
 };
 use dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use std::{io, mem, ptr};
@@ -149,8 +152,10 @@ fn monitor_at(point: PhysicalPosition<i32>) -> (Area, u32) {
     let (mut dpi, mut unused) = (USER_DEFAULT_SCREEN_DPI, USER_DEFAULT_SCREEN_DPI);
 
     // SAFETY: The nearest monitor always exists. `info` is a writable
-    // MONITORINFO with its size set; the DPI outputs are local.
-    let (found, dpi_result) = unsafe {
+    // MONITORINFO with its size set; the DPI outputs are local. The monitor
+    // information is read last, so a failure's error code is still the
+    // thread's last error when it is reported.
+    let (dpi_result, found) = unsafe {
         let monitor = MonitorFromPoint(
             POINT {
                 x: point.x,
@@ -159,12 +164,19 @@ fn monitor_at(point: PhysicalPosition<i32>) -> (Area, u32) {
             MONITOR_DEFAULTTONEAREST,
         );
         (
-            GetMonitorInfoW(monitor, &mut info) != 0,
             GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut unused),
+            GetMonitorInfoW(monitor, &mut info) != 0,
         )
     };
 
+    // Both can fail while the display configuration changes. The popup still
+    // opens, so each failure is reported with its fallback rather than
+    // failing the placement.
     if dpi_result < 0 {
+        diagnostics::report(format_args!(
+            "[popup] Cannot read a monitor's DPI, placing the popup at 100 %: {}",
+            io::Error::from_raw_os_error(dpi_result)
+        ));
         dpi = USER_DEFAULT_SCREEN_DPI;
     }
 
@@ -174,6 +186,11 @@ fn monitor_at(point: PhysicalPosition<i32>) -> (Area, u32) {
     let work = if found {
         info.rcWork
     } else {
+        diagnostics::report(format_args!(
+            "[popup] Cannot read a monitor's work area, leaving the popup where it is anchored: {}",
+            io::Error::last_os_error()
+        ));
+
         RECT {
             left: i32::MIN / 2,
             top: i32::MIN / 2,
@@ -262,7 +279,7 @@ pub(crate) fn replace(hwnd: HWND, data: &WindowData, logical_size: LogicalSize<f
     data.placing.set(false);
 
     if !moved {
-        crate::diagnostics::report(format_args!(
+        diagnostics::report(format_args!(
             "[popup] Cannot move a popup with its window: {}",
             io::Error::last_os_error()
         ));
