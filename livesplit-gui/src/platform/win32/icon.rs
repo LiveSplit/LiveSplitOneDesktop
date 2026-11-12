@@ -35,8 +35,8 @@ use windows_sys::{
 /// receives.
 const BYTES_PER_PIXEL: usize = 4;
 
-/// An icon handle a window shows, destroyed on drop. Its owner drops it only
-/// after destroying the window.
+/// An icon handle a window shows, destroyed on drop. The window's state holds
+/// it, which the window releases only after it is destroyed.
 pub(crate) struct Icon(HICON);
 
 impl Icon {
@@ -60,6 +60,12 @@ impl Icon {
                 ));
             })
             .ok()
+    }
+
+    /// The handle, for tests that check when it is destroyed.
+    #[cfg(test)]
+    pub(crate) fn raw(&self) -> HICON {
+        self.0
     }
 
     /// Show this icon in `hwnd`'s title bar, as its small icon.

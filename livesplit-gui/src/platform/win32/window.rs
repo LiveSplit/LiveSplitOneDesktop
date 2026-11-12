@@ -38,7 +38,7 @@ use raw_window_handle::{
     HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
 };
 use std::{
-    cell::Cell,
+    cell::{Cell, OnceCell},
     fmt, io, mem,
     num::NonZeroIsize,
     ptr,
@@ -102,6 +102,12 @@ pub(crate) struct WindowData {
     /// Whether `WM_NCCREATE` took the window's reference to this state, so a
     /// failed creation knows whether the reference is still the creator's.
     pub(crate) attached: Cell<bool>,
+    /// The icon the window shows, if it has one of its own. It lives in the
+    /// window's state because the window releases its reference to the state
+    /// only in `WM_NCDESTROY`: the icon is destroyed after the window, and
+    /// never while a window that could not be destroyed (a CBT hook can veto
+    /// `DestroyWindow`) still shows it.
+    icon: OnceCell<Icon>,
 }
 
 impl WindowData {
@@ -126,6 +132,7 @@ impl WindowData {
             anchor: Cell::new(None),
             placing: Cell::new(false),
             attached: Cell::new(false),
+            icon: OnceCell::new(),
         }
     }
 
@@ -157,9 +164,6 @@ pub(crate) struct NativeWindow(Rc<Owned>);
 struct Owned {
     hwnd: HWND,
     data: Rc<WindowData>,
-    /// The window's icon, held only to be dropped: fields drop after `drop`
-    /// destroyed the window, so the window never shows a destroyed icon.
-    _icon: Option<Icon>,
 }
 
 impl Drop for Owned {
@@ -346,15 +350,11 @@ fn create(
     // session when a text input takes focus.
     ime::disallow(hwnd);
 
-    if let Some(icon) = &icon {
-        icon.show(hwnd);
+    if let Some(icon) = icon {
+        data.icon.get_or_init(|| icon).show(hwnd);
     }
 
-    Ok(NativeWindow(Rc::new(Owned {
-        hwnd,
-        data,
-        _icon: icon,
-    })))
+    Ok(NativeWindow(Rc::new(Owned { hwnd, data })))
 }
 
 /// The drawable area's size of the live window `hwnd`, in physical pixels.
@@ -804,6 +804,36 @@ fn force_foreground(hwnd: HWND) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::window::WindowIcon;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO};
+
+    #[test]
+    fn a_windows_icon_lives_as_long_as_the_windows_reference_to_its_state() {
+        fn alive(icon: HICON) -> bool {
+            // SAFETY: An all-zero ICONINFO is valid output storage.
+            let mut info: ICONINFO = unsafe { mem::zeroed() };
+
+            // SAFETY: Queries the handle into local storage. The bitmaps it
+            // creates on success are leaked, which a test can afford.
+            unsafe { GetIconInfo(icon, &mut info) != 0 }
+        }
+
+        let source = WindowIcon::from_rgba(vec![255; 4 * 4 * 4], 4, 4).expect("valid RGBA");
+        let icon = Icon::load(&source).expect("the system creates RGBA icons");
+
+        let data = Rc::new(WindowData::new(Weak::new(), Frame::Decorated, None));
+        let handle = data.icon.get_or_init(|| icon).raw();
+        // What WM_NCCREATE takes and only WM_NCDESTROY releases.
+        let window_reference = data.clone();
+
+        // Dropping the owner's reference (as after DestroyWindow, failed or
+        // not) keeps the icon while the window may still show it.
+        drop(data);
+        assert!(alive(handle));
+
+        drop(window_reference);
+        assert!(!alive(handle));
+    }
 
     #[test]
     fn system_setting_changes_retheme_only_windows_following_the_system() {
