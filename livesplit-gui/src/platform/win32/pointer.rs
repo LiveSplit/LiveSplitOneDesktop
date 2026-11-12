@@ -6,16 +6,17 @@
 //! system move or resize) and the translation of mouse and wheel messages.
 //! Events are reported in physical pixels relative to the drawable area, as
 //! the contract requires. Touch and pen input is not translated separately:
-//! the backend does not register for touch or pointer messages, so Windows
-//! emulates mouse messages for it and a touchscreen acts as a mouse. (winit's
-//! backend registered for touch messages, which turned that emulation off,
-//! and the runner dropped them.)
+//! the backend leaves the pointer messages Windows sends for them
+//! (`WM_POINTER*`) to the default processing, which turns them into mouse
+//! messages, so a touchscreen acts as a mouse. (winit's backend handled
+//! those pointer messages itself, which keeps Windows from turning them into
+//! mouse messages, and the runner dropped the touch events it reported.)
 //!
 //! What the runner does with the events, including starting moves and
 //! resizes (`start_system_drag`), is its own policy.
 
 use crate::{
-    GuiResult,
+    GuiResult, diagnostics,
     input::{
         ElementState, ModifiersState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
     },
@@ -41,10 +42,11 @@ use windows_sys::Win32::{
         },
         WindowsAndMessaging::{
             DefWindowProcW, GetClientRect, GetCursorPos, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT,
-            HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, PostMessageW, WHEEL_DELTA,
-            WM_CAPTURECHANGED, WM_EXITSIZEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-            WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCLBUTTONDOWN,
-            WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
+            HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, MSG, PM_NOREMOVE, PM_REMOVE,
+            PeekMessageW, PostMessageW, WHEEL_DELTA, WM_CAPTURECHANGED, WM_ENTERSIZEMOVE,
+            WM_EXITSIZEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+            WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCLBUTTONDOWN, WM_RBUTTONDOWN,
+            WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
         },
     },
 };
@@ -64,12 +66,60 @@ pub(crate) struct PointerState {
     /// Windows sends without the pointer moving (for example after a window
     /// under it changes).
     last_position: Cell<Option<PhysicalPosition<f64>>>,
-    /// Buttons held since a press inside the window. While any is held the
-    /// window captures the mouse, so a drag that leaves the window still
-    /// reports its moves and release.
-    captures: Cell<u32>,
+    /// Buttons pressed inside the window whose release it still expects.
+    /// While any is held the window captures the mouse, so a drag that leaves
+    /// the window still reports its moves and release.
+    held: Cell<HeldButtons>,
     /// Whether a system move or resize started by `start_system_drag` runs.
     dragging: Cell<bool>,
+    /// Whether Windows entered its modal move or resize loop since the last
+    /// caption press, which tells whether that loop consumed the mouse move
+    /// queued to start it quickly.
+    move_loop_entered: Cell<bool>,
+}
+
+/// A set of mouse buttons, one bit each.
+///
+/// The buttons are tracked by identity rather than counted: a release whose
+/// press this window never saw (the button was pressed over another window,
+/// then the pointer entered this one) must not end the capture that a button
+/// pressed here still needs. winit's backend counts, and has that gap.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct HeldButtons(u8);
+
+impl HeldButtons {
+    fn bit(button: MouseButton) -> u8 {
+        match button {
+            MouseButton::Left => 1 << 0,
+            MouseButton::Right => 1 << 1,
+            MouseButton::Middle => 1 << 2,
+            MouseButton::Back => 1 << 3,
+            MouseButton::Forward => 1 << 4,
+            // Windows defines no other buttons (see `button`).
+            MouseButton::Other(_) => 0,
+        }
+    }
+
+    /// Add `button`; true if it is the first held button, which starts the
+    /// capture.
+    fn press(&mut self, button: MouseButton) -> bool {
+        let was_empty = self.0 == 0;
+        self.0 |= Self::bit(button);
+        was_empty && self.0 != 0
+    }
+
+    /// Remove `button`; true if it was held and was the last, which ends the
+    /// capture.
+    fn release(&mut self, button: MouseButton) -> bool {
+        let bit = Self::bit(button);
+
+        if self.0 & bit == 0 {
+            return false;
+        }
+
+        self.0 &= !bit;
+        self.0 == 0
+    }
 }
 
 /// Translate a mouse message for `hwnd`, reporting events through `deliver`.
@@ -115,23 +165,31 @@ pub(crate) fn handle(
             Some(0)
         }
         WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN => {
-            capture(state, hwnd);
             let button = button(message, wparam)?;
+            capture(state, hwnd, button);
             deliver_input(button_event(ElementState::Pressed, button, lparam));
             Some(button_result(message))
         }
         WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP => {
-            release(state);
             let button = button(message, wparam)?;
+            release(state, button);
             deliver_input(button_event(ElementState::Released, button, lparam));
             Some(button_result(message))
         }
         WM_CAPTURECHANGED => {
             // Another window (or none) took the capture, for example a system
             // move or resize; the buttons held so far no longer hold it. A
-            // window that takes the capture again keeps its count.
+            // window that takes the capture again keeps its buttons.
+            //
+            // No releases are reported for those buttons, as in winit. When
+            // another window takes the capture without a system drag (the
+            // system menu, another application), their releases go to that
+            // window, and content may keep a drag running until the next
+            // press. A release made up here would be worse: reported at the
+            // last position, it would complete a click on whatever control
+            // the pointer was over, which the user did not make.
             if lparam as HWND != hwnd {
-                state.captures.set(0);
+                state.held.set(HeldButtons::default());
             }
 
             Some(0)
@@ -153,23 +211,33 @@ pub(crate) fn handle(
             Some(0)
         }
         WM_NCLBUTTONDOWN => {
-            if wparam == HTCAPTION as usize {
-                // A press on the caption (a decorated window's title bar, or
-                // a move from `start_system_drag`) enters Windows' modal move
-                // loop, which first waits about 500 ms to tell a click from a
-                // drag and stalls the application meanwhile. A queued mouse
-                // move ends that wait at once; the modal loop consumes it, so
-                // content never sees it. Its position must be zero: the loop
-                // ignores moves with the press's coordinates. This is winit's
-                // workaround, carried over with its observations.
+            state.move_loop_entered.set(false);
+
+            // A press on the caption (a decorated window's title bar, or a
+            // move from `start_system_drag`) enters Windows' modal move loop,
+            // which first waits about 500 ms to tell a click from a drag and
+            // stalls the application meanwhile. A queued mouse move ends that
+            // wait at once; the modal loop consumes it, so content never sees
+            // it. Its position must be zero: the loop ignores moves with the
+            // press's coordinates. This is winit's workaround, carried over
+            // with its observations.
+            let quick_start_queued = wparam == HTCAPTION as usize && {
                 // SAFETY: Queues a message to this thread's live window.
-                unsafe { PostMessageW(hwnd, WM_MOUSEMOVE, 0, 0) };
-            }
+                unsafe { PostMessageW(hwnd, WM_MOUSEMOVE, 0, 0) != 0 }
+            };
 
             // Any move or resize loop runs inside the default processing.
             // SAFETY: Default processing for this thread's own window, with
             // the parameters Windows passed.
             let result = unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
+
+            // Without a loop (the button was released before this press was
+            // processed), nothing consumed the queued move, and dispatching
+            // it would report a move to the drawable area's corner that the
+            // pointer never made. winit has that gap.
+            if quick_start_queued && !state.move_loop_entered.get() {
+                discard_quick_start_move(hwnd);
+            }
 
             // The drag is over, whether a loop ran (and WM_EXITSIZEMOVE
             // reported the release) or not: if the button was released before
@@ -180,12 +248,33 @@ pub(crate) fn handle(
             state.dragging.set(false);
             Some(result)
         }
+        WM_ENTERSIZEMOVE => {
+            state.move_loop_entered.set(true);
+            None
+        }
         WM_EXITSIZEMOVE => {
             if state.dragging.replace(false) {
                 // The move loop consumed the left button's release, so the
                 // runner would still consider it held. Report it now, at the
                 // pointer's current position.
-                post_left_release(hwnd);
+                let release = left_release(hwnd);
+
+                // Posted, so it arrives after the loop has ended and Windows
+                // has finished the move. If it cannot be queued, report it
+                // right away instead: early is better than never, which
+                // would leave the button held in the runner.
+                // SAFETY: Queues a message to this thread's live window.
+                if unsafe { PostMessageW(hwnd, WM_LBUTTONUP, 0, release) } == 0 {
+                    diagnostics::report(format_args!(
+                        "[pointer] Cannot queue the release after a window drag: {}",
+                        io::Error::last_os_error()
+                    ));
+                    deliver_input(button_event(
+                        ElementState::Released,
+                        MouseButton::Left,
+                        release,
+                    ));
+                }
             }
 
             None
@@ -217,7 +306,7 @@ pub(crate) fn start_system_drag(
     }
 
     // The modal loop needs the mouse itself; our capture would keep it from
-    // tracking the pointer. Releasing it resets `captures` through
+    // tracking the pointer. Releasing it forgets the held buttons through
     // WM_CAPTURECHANGED.
     // SAFETY: Releases this thread's capture, if any.
     unsafe { ReleaseCapture() };
@@ -267,8 +356,14 @@ fn moved(
 
         // SAFETY: `track` describes this thread's live window. A failure
         // only loses the leave notification, which the next move outside a
-        // captured window reports instead.
-        unsafe { TrackMouseEvent(&mut track) };
+        // captured window reports instead, so it is reported and handling
+        // goes on.
+        if unsafe { TrackMouseEvent(&mut track) } == 0 {
+            diagnostics::report(format_args!(
+                "[pointer] Cannot track the pointer leaving a window: {}",
+                io::Error::last_os_error()
+            ));
+        }
     } else if !inside && state.inside.replace(false) {
         // Only possible while the mouse is captured; uncaptured moves come
         // from inside the window.
@@ -280,27 +375,31 @@ fn moved(
     }
 }
 
-fn capture(state: &PointerState, hwnd: HWND) {
-    if state.captures.get() == 0 {
+fn capture(state: &PointerState, hwnd: HWND, button: MouseButton) {
+    let mut held = state.held.get();
+
+    if held.press(button) {
         // SAFETY: Captures the mouse for this thread's live window.
         unsafe { SetCapture(hwnd) };
     }
 
-    state.captures.set(state.captures.get() + 1);
+    state.held.set(held);
 }
 
-fn release(state: &PointerState) {
-    let held = state.captures.get().saturating_sub(1);
-    state.captures.set(held);
+fn release(state: &PointerState, button: MouseButton) {
+    let mut held = state.held.get();
+    let last = held.release(button);
+    state.held.set(held);
 
-    if held == 0 {
+    if last {
         // SAFETY: Releases this thread's capture, if any. The resulting
-        // WM_CAPTURECHANGED finds the count already at zero.
+        // WM_CAPTURECHANGED finds no buttons held already.
         unsafe { ReleaseCapture() };
     }
 }
 
-fn post_left_release(hwnd: HWND) {
+/// The coordinates of a left-button release at the pointer's position.
+fn left_release(hwnd: HWND) -> LPARAM {
     let mut cursor = POINT { x: 0, y: 0 };
 
     // SAFETY: Reads the cursor and converts it for this live window, both
@@ -311,8 +410,28 @@ fn post_left_release(hwnd: HWND) {
         ScreenToClient(hwnd, &mut cursor);
     }
 
-    // SAFETY: Queues a message to this thread's live window.
-    unsafe { PostMessageW(hwnd, WM_LBUTTONUP, 0, pack_point(cursor.x, cursor.y)) };
+    pack_point(cursor.x, cursor.y)
+}
+
+/// Remove the mouse move queued to start a move loop quickly from `hwnd`'s
+/// queue, if it is still there. Posted messages are retrieved before the
+/// moves Windows generates from mouse input, so the first queued move is
+/// that one unless the loop consumed it; a move with other contents is left
+/// alone.
+fn discard_quick_start_move(hwnd: HWND) {
+    // SAFETY: An all-zero MSG is valid; PeekMessageW only writes into it.
+    let mut message: MSG = unsafe { mem::zeroed() };
+
+    // SAFETY: Inspects, then removes, a message from this thread's queue for
+    // its own live window.
+    unsafe {
+        if PeekMessageW(&mut message, hwnd, WM_MOUSEMOVE, WM_MOUSEMOVE, PM_NOREMOVE) != 0
+            && message.wParam == 0
+            && message.lParam == 0
+        {
+            PeekMessageW(&mut message, hwnd, WM_MOUSEMOVE, WM_MOUSEMOVE, PM_REMOVE);
+        }
+    }
 }
 
 fn button_event(state: ElementState, button: MouseButton, lparam: LPARAM) -> WindowEvent {
@@ -479,6 +598,28 @@ mod tests {
             horizontal_delta(wheel_notches(raw(120)), 3.0),
             MouseScrollDelta::LineDelta(-3.0, 0.0)
         );
+    }
+
+    #[test]
+    fn only_releases_of_buttons_pressed_here_end_the_capture() {
+        let mut held = HeldButtons::default();
+
+        // The first press captures; further presses keep it.
+        assert!(held.press(MouseButton::Left));
+        assert!(!held.press(MouseButton::Right));
+
+        // Middle was pressed over another window before the pointer came
+        // here: its release must not end the capture Left and Right need.
+        assert!(!held.release(MouseButton::Middle));
+        assert!(!held.release(MouseButton::Right));
+        // A second release of the same button is not counted twice.
+        assert!(!held.release(MouseButton::Right));
+        assert!(held.release(MouseButton::Left));
+        assert_eq!(held, HeldButtons::default());
+
+        // Unknown buttons are never tracked.
+        assert!(!held.press(MouseButton::Other(9)));
+        assert!(!held.release(MouseButton::Other(9)));
     }
 
     #[test]
