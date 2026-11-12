@@ -117,6 +117,10 @@ pub struct TextInput<T> {
     // together turn it. Both stay unset while no spinner is shown.
     spinner_started: Option<Instant>,
     frame_time: Option<Instant>,
+    // The visible window-space area the containers last published, so a
+    // spinner scrolled out of view stops animating. None until published,
+    // when the whole field counts as visible.
+    viewport: Option<Rect>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -186,6 +190,7 @@ where
             inline_actions: None,
             spinner_started: None,
             frame_time: None,
+            viewport: None,
         }
     }
 

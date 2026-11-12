@@ -7,7 +7,9 @@ use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue,
     graphics::{Point, Rect, surfaces, text::FontMgr},
     input::{CursorIcon, ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
-    text_input::{TextInput as TextInputModel, TextInputStatus, TextInputStyle},
+    text_input::{
+        TextInput as TextInputModel, TextInputSpinButtons, TextInputStatus, TextInputStyle,
+    },
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
         Event, RenderState, Update, Widget,
@@ -33,9 +35,20 @@ enum Work {
     Failed,
 }
 
+/// What kind of field the chrome makes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    Plain,
+    Multiline,
+    /// With spin buttons, as numeric fields have.
+    Numeric,
+    Secret,
+}
+
 struct Chrome {
     work: Work,
     retries: usize,
+    spin: bool,
 }
 
 impl TextInputChrome for Chrome {
@@ -49,6 +62,13 @@ impl TextInputChrome for Chrome {
 
     fn style(&self, _: &TextInputModel) -> TextInputStyle {
         Appearance::Dark.text_input_style(FONT_SIZE_TEXT_BOX)
+    }
+
+    fn spin_buttons(&self, _: &TextInputModel) -> Option<TextInputSpinButtons> {
+        self.spin.then_some(TextInputSpinButtons {
+            increment_enabled: true,
+            decrement_enabled: true,
+        })
     }
 
     fn status(&self, _: &TextInputModel) -> Option<TextInputStatus<'_>> {
@@ -70,7 +90,22 @@ impl TextInputChrome for Chrome {
 
 #[track_caller]
 fn field(work: Work) -> (TextInput<Chrome>, TextInputHandle<Chrome>) {
-    let model = TextInputHandle::new(Chrome { work, retries: 0 }, "fixture".into(), false);
+    shaped_field(work, Shape::Plain)
+}
+
+#[track_caller]
+fn shaped_field(work: Work, shape: Shape) -> (TextInput<Chrome>, TextInputHandle<Chrome>) {
+    let chrome = Chrome {
+        work,
+        retries: 0,
+        spin: shape == Shape::Numeric,
+    };
+    let model = TextInputHandle::new(chrome, "fixture".into(), shape == Shape::Multiline);
+
+    if shape == Shape::Secret {
+        model.with_field_mut(|field| field.input.set_secret(true));
+    }
+
     let widget = TextInput::new(model.clone(), &PopupCommandQueue::new().producer())
         .with_action_tooltips(
             TextInputActionLabels {
@@ -110,6 +145,18 @@ fn accessibility(widget: &TextInput<Chrome>) -> accesskit::TreeUpdate {
     builder.finish(nodes).into_parts().0
 }
 
+fn announces_progress(widget: &TextInput<Chrome>) -> bool {
+    accessibility(widget)
+        .nodes
+        .iter()
+        .any(|(_, node)| node.role() == Role::ProgressIndicator)
+}
+
+fn animates(widget: &TextInput<Chrome>) -> bool {
+    Widget::<()>::frame_request(widget).animation
+}
+
+#[track_caller]
 fn help(widget: &TextInput<Chrome>) -> &str {
     widget
         .inline_actions
@@ -234,4 +281,82 @@ fn failed_work_retries_from_a_button_after_the_text() {
     assert!(widget.trailing_button.is_none());
     assert!(Widget::<()>::has_focus(&widget));
     assert!(Widget::<()>::editing(&widget).is_some());
+}
+
+#[test]
+fn only_plain_single_line_fields_show_their_status() {
+    let origin = Point::new(0.0, 0.0);
+
+    // Multiline fields have no slot: nothing is drawn, announced or turned.
+    let (mut widget, _) = shaped_field(Work::Busy, Shape::Multiline);
+    render(&mut widget, origin);
+    assert_eq!(widget.layouts[0].status_rect(), None);
+    assert!(!announces_progress(&widget));
+    assert!(!animates(&widget));
+
+    // The spin buttons would sit under a spinner and still take its clicks.
+    let (mut widget, _) = shaped_field(Work::Busy, Shape::Numeric);
+    render(&mut widget, origin);
+    assert_eq!(widget.layouts[0].status_rect(), None);
+    assert!(!announces_progress(&widget));
+    assert!(!animates(&widget));
+
+    // A secret field's trailing edge belongs to its visibility button, so
+    // failed work neither draws over it nor replaces it with a retry button.
+    let (mut widget, _) = shaped_field(Work::Failed, Shape::Secret);
+    let fonts = FontContext::new(FontMgr::new());
+    Widget::<()>::layout(&mut widget, &fonts, Rect::from_wh(WIDTH, HEIGHT))
+        .expect("the field lays out");
+    render(&mut widget, origin);
+    assert_eq!(widget.layouts[0].status_rect(), None);
+    assert!(
+        !widget
+            .trailing_button
+            .as_ref()
+            .is_some_and(|button| matches!(button.kind, TrailingButtonKind::Retry))
+    );
+}
+
+#[test]
+fn spinners_out_of_view_or_finished_unseen_stop_animating() {
+    let (mut widget, model) = field(Work::Busy);
+    render(&mut widget, Point::new(0.0, 0.0));
+    assert!(animates(&widget));
+
+    // Scrolled out of view, where containers stop painting it.
+    let visible = Rect::from_wh(WIDTH, HEIGHT);
+    let elsewhere = Rect::new(0.0, 10.0 * HEIGHT, WIDTH, 11.0 * HEIGHT);
+    Widget::<()>::set_viewport(&mut widget, elsewhere);
+    assert!(!animates(&widget));
+
+    // Back in view, it turns again.
+    Widget::<()>::set_viewport(&mut widget, visible);
+    assert!(animates(&widget));
+
+    // Work that ends while the field is out of view and unpainted stops it
+    // as well.
+    Widget::<()>::set_viewport(&mut widget, elsewhere);
+    set_work(&model, Work::Idle);
+    Widget::<()>::set_viewport(&mut widget, visible);
+    assert!(!animates(&widget));
+}
+
+#[test]
+fn a_field_moved_without_painting_keeps_no_pointer_targets_where_it_was() {
+    let (mut widget, _) = field(Work::Idle);
+    let fonts = FontContext::new(FontMgr::new());
+    let text = Point::new(10.0, HEIGHT / 2.0);
+    let point_at = |widget: &mut TextInput<Chrome>| {
+        let _: Update<()> = Widget::handle_event(widget, Event::PointerPosition { position: text });
+        Widget::<()>::cursor_icon(widget)
+    };
+
+    render(&mut widget, text);
+    assert_eq!(point_at(&mut widget), CursorIcon::Text);
+
+    // Scrolled far away: laid out at its new place, but not painted, as
+    // containers skip fields out of view.
+    let moved = Rect::new(0.0, 10.0 * HEIGHT, WIDTH, 11.0 * HEIGHT);
+    Widget::<()>::layout(&mut widget, &fonts, moved).expect("the field lays out");
+    assert_eq!(point_at(&mut widget), CursorIcon::Default);
 }

@@ -49,8 +49,11 @@ pub trait TextInputChrome {
         None
     }
 
-    /// Background work to show in the suggestion button's place. Single-line
-    /// fields only; it is read on every frame, so it must not allocate.
+    /// Background work to show in the suggestion button's place. Only plain
+    /// single-line fields show it: multiline fields have no slot for it, and
+    /// a secret field's visibility button and a numeric field's spin buttons
+    /// take the same edge, so it is not shown there rather than drawn over
+    /// them. It is read on every frame, so it must not allocate.
     fn status(&self, _input: &TextInput) -> Option<TextInputStatus<'_>> {
         None
     }

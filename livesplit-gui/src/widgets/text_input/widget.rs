@@ -14,8 +14,8 @@ use crate::{
     input::CursorIcon,
     platform::text_editor,
     text_input::{
-        SelectionAppearance, TextInputProps, TextInputStatus, TextInputStatusMark, draw_text_input,
-        measure_text_input_height,
+        SelectionAppearance, TextInputField, TextInputProps, TextInputStatus, TextInputStatusMark,
+        draw_text_input, measure_text_input_height,
     },
     widgets::{
         Event, Measure, Update, Widget,
@@ -103,7 +103,7 @@ where
 
         self.append_inline_actions(builder, path, nodes);
 
-        let status = field.data.status(&field.input);
+        let status = shown_status(&field);
 
         if let Some(TextInputStatus::Busy { description }) = status
             && let rect = self.status_rect()
@@ -341,13 +341,23 @@ where
             .as_ref()
             .map_or(FrameRequest::default(), |actions| actions.frame_request())
             .merge(FrameRequest::deadline(self.pending_suggestions))
-            // The busy spinner animates while it is shown.
-            .merge(FrameRequest::new(self.spinner_started.is_some(), None))
+            .merge(FrameRequest::new(self.spinner_animates(), None))
     }
 
     fn layout(&mut self, fonts: &FontContext, rect: Rect) -> GuiResult<()> {
         let bounds_changed = self.rect != rect;
         self.rect = rect;
+
+        // The last paint's geometry (text, spin and suggestion buttons, the
+        // status slot, the caret for the input method) is where the field
+        // was. A field that moved is painted again before it shows, which
+        // records the new geometry, but containers skip painting fields
+        // scrolled out of view; keeping the old geometry would let pointer
+        // input reach a hidden field at the place it was last painted.
+        if bounds_changed {
+            self.layouts.clear();
+        }
+
         let wanted = self.model.with_field_mut(|field| {
             if field.input.is_multiline() {
                 None
@@ -357,11 +367,8 @@ where
                     .secret_visibility_label(field.input.is_secret_visible())
                     .map(|_| Wanted::Visibility)
             } else {
-                matches!(
-                    field.data.status(&field.input),
-                    Some(TextInputStatus::Failed { .. })
-                )
-                .then_some(Wanted::Retry)
+                matches!(shown_status(field), Some(TextInputStatus::Failed { .. }))
+                    .then_some(Wanted::Retry)
             }
         });
         let current = self
@@ -422,6 +429,7 @@ where
     }
 
     fn set_viewport(&mut self, viewport: Rect) {
+        self.viewport = Some(viewport);
         self.native.set_viewport(viewport);
     }
 
@@ -451,12 +459,7 @@ where
                     .data
                     .suggestions(&field.input)
                     .is_some_and(|suggestions| !suggestions.is_empty());
-            let status = if field.input.is_multiline() {
-                None
-            } else {
-                field.data.status(&field.input)
-            };
-            let status = match status {
+            let status = match shown_status(field) {
                 Some(TextInputStatus::Busy { .. }) => {
                     // Turn from when the spinner first showed, at the time of
                     // the frame being drawn, so every frame advances it evenly.
@@ -640,5 +643,43 @@ where
         } else {
             CursorIcon::Default
         }
+    }
+}
+
+/// The status `field` shows: its chrome's, on plain single-line fields only
+/// (see `TextInputChrome::status`). Painting, accessibility, the retry button
+/// and the spinner's animation all ask this, so none of them presents a
+/// status the others do not.
+fn shown_status<T: TextInputChrome>(field: &TextInputField<T>) -> Option<TextInputStatus<'_>> {
+    if field.input.is_multiline()
+        || field.input.is_secret()
+        || field.data.spin_buttons(&field.input).is_some()
+    {
+        return None;
+    }
+
+    field.data.status(&field.input)
+}
+
+impl<T: TextInputChrome> TextInput<T> {
+    /// Whether the busy spinner needs frames: it showed, its work still runs
+    /// and its slot is in view. Painting clears the spinner when the work
+    /// ends, but containers skip painting fields scrolled out of view, so the
+    /// work and the slot's visibility are checked here as well; otherwise a
+    /// hidden spinner, or one whose work ended while hidden, would keep an
+    /// idle window drawing frames.
+    fn spinner_animates(&self) -> bool {
+        if self.spinner_started.is_none() {
+            return false;
+        }
+
+        let busy = matches!(
+            shown_status(&self.model.0.field.borrow()),
+            Some(TextInputStatus::Busy { .. })
+        );
+
+        busy && self
+            .viewport
+            .is_none_or(|viewport| viewport.intersects(self.status_rect()))
     }
 }
