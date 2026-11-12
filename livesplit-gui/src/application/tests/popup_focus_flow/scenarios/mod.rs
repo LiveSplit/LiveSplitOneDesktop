@@ -5,23 +5,29 @@
 //! sources remain observable, while generated child sources stay private. Weak
 //! windows prove Rust ownership release, never final HWND destruction or ID
 //! generation. Every fallible check returns to the harness's normal-close cleanup.
+//!
+//! Scenarios deliver the windowing contract's events to the runner, as every
+//! backend does after translating its native input, so they test the runner's
+//! routing on whichever backend the build selects.
 
 use crate::{
     PopupValue,
     application::{
         PopupState,
-        tests::popup_focus_flow::{
-            app::{Effect, OWNER_KEY, TraceApp},
-            *,
+        tests::{
+            helper_window, native_visible,
+            popup_focus_flow::{
+                app::{Effect, OWNER_KEY, TraceApp},
+                *,
+            },
         },
     },
     graphics::Point,
     icons::PLUS_ICON,
-    input::{Ime, Key, KeyLocation, ModifiersState, NamedKey},
+    input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     platform::{
-        backend::EventLoop,
-        windowing::{EventHandler, NativeWindowOps},
-        winit::{handler as winit_handler, window as winit_window},
+        backend::{EventLoop, NativeWindow, WeakNativeWindow},
+        windowing::{EventHandler, EventLoopOps, NativeWindowOps, SurfaceRequirements},
     },
     popup_runtime::{PopupClose, PopupSourceId},
     theme::Appearance,
@@ -31,15 +37,7 @@ use crate::{
     },
 };
 use dpi::PhysicalPosition;
-use std::{mem, rc::Weak};
-// Scenarios drive the runner through winit's events, as the real backend
-// does; the fixtures below build them from the GUI's types, which the trace
-// reports back. The aliases keep winit's types apart from the GUI's.
-use winit::{
-    event::{self as winit_event, Modifiers},
-    keyboard::{self as winit_keyboard, ModifiersKeys},
-    window::WindowAttributes,
-};
+use std::mem;
 
 // Logical popup coordinates/width; physical desktop positions are only fallback
 // request data. Win32 anchored placement obtains the real owner origin itself.
@@ -57,20 +55,20 @@ mod context_menu;
 pub(crate) struct MenuSession {
     root: WindowId,
     source: PopupSourceId,
-    window: Weak<dyn Window>,
+    window: WeakNativeWindow,
     child: WindowId,
-    child_window: Weak<dyn Window>,
+    child_window: WeakNativeWindow,
 }
 
 pub(crate) struct ColorSession {
     source: PopupSourceId,
-    window: Weak<dyn Window>,
+    window: WeakNativeWindow,
     handle: ColorPickerHandle,
 }
 
 pub(crate) struct ExternalSession {
-    pub(crate) window: Box<dyn Window>,
-    pub(crate) popup: Weak<dyn Window>,
+    pub(crate) window: NativeWindow,
+    pub(crate) popup: WeakNativeWindow,
 }
 
 pub(crate) fn require(condition: bool, diagnostic: &str) -> GuiResult<()> {
@@ -162,16 +160,11 @@ fn pending(runner: &Runner<TraceApp>, expected: &[Pending]) -> GuiResult<()> {
 
 fn route(
     runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &EventLoop,
     id: WindowId,
     event: WindowEvent,
 ) -> GuiResult<()> {
-    winit_handler::window_event(
-        runner,
-        event_loop,
-        winit_window::native_window_id(id),
-        event,
-    );
+    runner.window_event(event_loop, id, event);
     require(
         !event_loop.exiting(),
         "Runner exited during controlled input dispatch",
@@ -180,62 +173,38 @@ fn route(
 
 #[track_caller]
 fn keyboard(key: Key) -> WindowEvent {
-    let key = match key {
-        Key::Named(named) => winit_keyboard::Key::Named(named),
-        Key::Character(text) => winit_keyboard::Key::Character(text),
-        other => panic!("scenarios press only named and character keys, not {other:?}"),
-    };
+    assert!(
+        matches!(key, Key::Named(_) | Key::Character(_)),
+        "scenarios press only named and character keys, not {key:?}"
+    );
 
-    // These local events stand in for real user presses, not winit's synthetic
-    // focus reconciliation (which the runner discards before routing). No OS
-    // injection, fabricated scancode or physical keyboard delivery is involved.
-    WindowEvent::KeyboardInput {
-        device_id: None,
-        is_synthetic: false,
-        event: winit_event::KeyEvent {
-            physical_key: winit_keyboard::PhysicalKey::Unidentified(
-                winit_keyboard::NativeKeyCode::Unidentified,
-            ),
-            key_without_modifiers: key.clone(),
-            logical_key: key,
-            text: None,
-            location: KeyLocation::Standard,
-            state: winit_event::ElementState::Pressed,
-            repeat: false,
-            text_with_all_modifiers: None,
-        },
-    }
+    // These local events stand in for real user presses. Backends never
+    // deliver the synthetic presses some platforms generate on focus changes,
+    // so these are what the runner sees for a press. No OS injection,
+    // fabricated scancode or physical keyboard delivery is involved.
+    WindowEvent::Keyboard(KeyEvent {
+        physical_key: PhysicalKey::Unidentified,
+        key_without_modifiers: key.clone(),
+        logical_key: key,
+        text: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        text_with_all_modifiers: None,
+    })
 }
 
 fn modifiers_changed(state: ModifiersState) -> WindowEvent {
-    let mut native = winit_keyboard::ModifiersState::empty();
-    native.set(winit_keyboard::ModifiersState::SHIFT, state.shift_key());
-    native.set(winit_keyboard::ModifiersState::CONTROL, state.control_key());
-    native.set(winit_keyboard::ModifiersState::ALT, state.alt_key());
-    native.set(winit_keyboard::ModifiersState::META, state.meta_key());
-
-    WindowEvent::ModifiersChanged(Modifiers::new(native, ModifiersKeys::empty()))
+    WindowEvent::ModifiersChanged(state)
 }
 
 fn ime(event: Ime) -> WindowEvent {
-    WindowEvent::Ime(match event {
-        Ime::Enabled => winit_event::Ime::Enabled,
-        Ime::Preedit(text, cursor) => winit_event::Ime::Preedit(text, cursor),
-        Ime::Commit(text) => winit_event::Ime::Commit(text),
-        Ime::DeleteSurrounding {
-            before_bytes,
-            after_bytes,
-        } => winit_event::Ime::DeleteSurrounding {
-            before_bytes,
-            after_bytes,
-        },
-        Ime::Disabled => winit_event::Ime::Disabled,
-    })
+    WindowEvent::Ime(event)
 }
 
 fn key(
     runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &EventLoop,
     id: WindowId,
     key: NamedKey,
 ) -> GuiResult<()> {
@@ -245,9 +214,9 @@ fn key(
     // tests independently cover both edges and repeats on every host.
     if cfg!(target_os = "windows")
         && key == NamedKey::ContextMenu
-        && let WindowEvent::KeyboardInput { event, .. } = &mut input
+        && let WindowEvent::Keyboard(event) = &mut input
     {
-        event.state = winit_event::ElementState::Released;
+        event.state = ElementState::Released;
     }
 
     route(runner, event_loop, id, input)
@@ -267,7 +236,7 @@ fn submenu(action: usize) -> PopupMenuEntry {
 
 pub(crate) fn open_menu(
     runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &EventLoop,
 ) -> GuiResult<MenuSession> {
     let owner = owner(runner)?;
     let source = PopupSourceId::new();
@@ -284,10 +253,10 @@ pub(crate) fn open_menu(
             initial_selection: PopupMenuInitialSelection::None,
         },
     )?;
-    runner.sync_popup(EventLoop::from_winit(event_loop))?;
+    runner.sync_popup(event_loop)?;
     let root = source_popup(runner, &source)?;
     require(
-        root.window_state.window.native().winit().is_visible() == Some(true),
+        native_visible(root.window_state.window.native()),
         "opening did not show the real menu",
     )?;
     require(
@@ -303,7 +272,7 @@ pub(crate) fn open_menu(
         "opening rendered before returning to the event pump",
     )?;
     let root_id = root.id();
-    let root_window = Rc::downgrade(root.window_state.window.native().winit());
+    let root_window = root.window_state.window.native().downgrade();
     runner.app.effects.clear();
 
     // Winit buffers native callbacks during this surface-creation callback. These
@@ -337,7 +306,7 @@ pub(crate) fn open_menu(
         source,
         window: root_window,
         child: child.id(),
-        child_window: Rc::downgrade(child.window_state.window.native().winit()),
+        child_window: child.window_state.window.native().downgrade(),
     })
 }
 
@@ -355,7 +324,7 @@ pub(crate) fn child_has_focus(runner: &Runner<TraceApp>, session: &MenuSession) 
 
 fn deferred_transfer(
     runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &EventLoop,
     session: &MenuSession,
 ) -> GuiResult<()> {
     runner.app.effects.clear();
@@ -368,7 +337,7 @@ fn deferred_transfer(
     callbacks(runner, &[])?;
     pending(runner, &[(session.root, (false, false, true, true))])?;
     // Real current child focus keeps the hierarchy alive at the normal drain.
-    runner.about_to_wait(EventLoop::from_winit(event_loop));
+    runner.about_to_wait(event_loop);
     require(
         !event_loop.exiting(),
         "Runner exited resolving internal focus transfer",
@@ -383,7 +352,7 @@ fn deferred_transfer(
 
 fn replace_and_commit(
     runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &EventLoop,
     session: &MenuSession,
 ) -> GuiResult<()> {
     let owner = owner(runner)?;
@@ -399,13 +368,11 @@ fn replace_and_commit(
     )?;
     key(runner, event_loop, session.root, NamedKey::ArrowRight)?;
     callbacks(runner, &[])?;
-    let reopened = Rc::downgrade(
-        child(runner, session.root)?
-            .window_state
-            .window
-            .native()
-            .winit(),
-    );
+    let reopened = child(runner, session.root)?
+        .window_state
+        .window
+        .native()
+        .downgrade();
     key(runner, event_loop, session.root, NamedKey::ArrowDown)?;
     callbacks(runner, &[])?;
     require(
@@ -419,7 +386,7 @@ fn replace_and_commit(
     key(runner, event_loop, session.root, NamedKey::ArrowRight)?;
     callbacks(runner, &[])?;
     let replacement = child(runner, session.root)?;
-    let replacement_window = Rc::downgrade(replacement.window_state.window.native().winit());
+    let replacement_window = replacement.window_state.window.native().downgrade();
     require(
         replacement
             .window_state
@@ -469,10 +436,7 @@ fn replace_and_commit(
     pending(runner, &[])
 }
 
-fn owner_fallback(
-    runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
-) -> GuiResult<()> {
+fn owner_fallback(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -> GuiResult<()> {
     let owner = owner(runner)?;
     key(runner, event_loop, owner, NamedKey::Escape)?;
     route(
@@ -494,7 +458,7 @@ fn owner_fallback(
 
 fn grid_commit_with_tooltip(
     runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &EventLoop,
 ) -> GuiResult<()> {
     // Match the timer menu's two rows of three controls. The disabled middle
     // button tests skipping; selecting the final cell distinguishes both axes.
@@ -523,9 +487,9 @@ fn grid_commit_with_tooltip(
             initial_selection: PopupMenuInitialSelection::None,
         },
     )?;
-    runner.sync_popup(EventLoop::from_winit(event_loop))?;
+    runner.sync_popup(event_loop)?;
     let root = source_popup(runner, &source)?;
-    let root_window = Rc::downgrade(root.window_state.window.native().winit());
+    let root_window = root.window_state.window.native().downgrade();
     let root_id = root.id();
     key(runner, event_loop, owner, NamedKey::ArrowDown)?;
     let tooltip = runner
@@ -537,7 +501,7 @@ fn grid_commit_with_tooltip(
         !tooltip.popup.wants_focus(),
         "control tooltip unexpectedly takes keyboard focus",
     )?;
-    let tooltip_window = Rc::downgrade(tooltip.window_state.window.native().winit());
+    let tooltip_window = tooltip.window_state.window.native().downgrade();
     key(runner, event_loop, owner, NamedKey::ArrowRight)?;
     key(runner, event_loop, owner, NamedKey::ArrowDown)?;
     require(
@@ -574,7 +538,7 @@ fn grid_commit_with_tooltip(
 
 pub(crate) fn complete_menu_and_open_color(
     runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &EventLoop,
     session: &MenuSession,
 ) -> GuiResult<ColorSession> {
     deferred_transfer(runner, event_loop, session)?;
@@ -602,13 +566,13 @@ pub(crate) fn complete_menu_and_open_color(
             logical_width: POPUP_WIDTH,
         },
     )?;
-    runner.sync_popup(EventLoop::from_winit(event_loop))?;
+    runner.sync_popup(event_loop)?;
     let color = source_popup(runner, &source)?;
     require(
         !color.popup.ime_allowed(),
         "new color popup unexpectedly focused a field",
     )?;
-    let window = Rc::downgrade(color.window_state.window.native().winit());
+    let window = color.window_state.window.native().downgrade();
     key(runner, event_loop, owner, NamedKey::Tab)?;
     callbacks(runner, &[])?;
     key(runner, event_loop, owner, NamedKey::ContextMenu)?;
@@ -681,7 +645,7 @@ pub(crate) fn color_has_focus(
 
 pub(crate) fn focus_external(
     runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &EventLoop,
     session: &ColorSession,
 ) -> GuiResult<ExternalSession> {
     require(
@@ -698,7 +662,7 @@ pub(crate) fn focus_external(
         effects == [Effect::Focus(false)],
         "unexpected owner-blur callback sequence before external focus",
     )?;
-    runner.about_to_wait(EventLoop::from_winit(event_loop));
+    runner.about_to_wait(event_loop);
     require(
         !event_loop.exiting(),
         "Runner exited settling color popup focus",
@@ -706,11 +670,13 @@ pub(crate) fn focus_external(
     source_popup(runner, &session.source)?;
     pending(runner, &[])?;
     callbacks(runner, &[])?;
-    let window = event_loop.create_window(
-        WindowAttributes::default()
-            .with_title("")
-            .with_surface_size(EXTERNAL_SIZE),
-    )?;
+    let window = helper_window(
+        event_loop,
+        EXTERNAL_SIZE,
+        None,
+        SurfaceRequirements::default(),
+    );
+    window.set_visible(true);
     window.focus_window();
     Ok(ExternalSession {
         window,

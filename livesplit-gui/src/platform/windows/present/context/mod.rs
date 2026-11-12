@@ -25,9 +25,7 @@ use std::{
     rc::Rc,
 };
 
-// The native cases create their windows through winit and reuse the winit
-// desktop harness's fixtures.
-#[cfg(all(test, winit_backend))]
+#[cfg(test)]
 mod tests;
 
 pub(crate) struct RenderContext {
@@ -171,8 +169,7 @@ pub(crate) struct Presenter {
 }
 
 impl Presenter {
-    // Used by the native presentation tests, which create windows through winit.
-    #[cfg(all(test, winit_backend))]
+    #[cfg(test)]
     pub(crate) fn is_gpu(&self) -> bool {
         matches!(self.backend, Some(Backend::Gpu(_)))
     }

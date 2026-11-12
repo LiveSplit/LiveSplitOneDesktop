@@ -46,8 +46,7 @@ mod window_lifetime;
 mod window_registry;
 mod window_state;
 
-// The desktop harnesses drive the runner through winit's event loop.
-#[cfg(all(test, target_os = "windows", winit_backend))]
+#[cfg(all(test, target_os = "windows"))]
 pub(crate) mod tests;
 
 #[derive(Clone, Copy)]

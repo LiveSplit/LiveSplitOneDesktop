@@ -18,7 +18,8 @@ use crate::{
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle};
 use std::time::Instant;
 use winit::event_loop::{
-    ActiveEventLoop, ControlFlow, EventLoop as WinitEventLoop, EventLoopProxy, OwnedDisplayHandle,
+    ActiveEventLoop, ControlFlow, EventLoop as WinitEventLoop, EventLoopBuilder, EventLoopProxy,
+    OwnedDisplayHandle,
 };
 
 /// winit's active event loop. Only ever handled by reference.
@@ -71,6 +72,11 @@ impl EventLoopOps for EventLoop {
     fn waker(&self) -> WakeHandle {
         wake_handle(self.0.create_proxy())
     }
+
+    #[cfg(all(test, target_os = "windows"))]
+    fn exiting(&self) -> bool {
+        self.0.exiting()
+    }
 }
 
 /// The display connection presentation is created with. It stays valid after
@@ -96,6 +102,25 @@ pub(crate) fn run<H: EventHandler + 'static>(
 ) -> GuiResult<()> {
     let mut builder = WinitEventLoop::builder();
     NativeApplication::configure_event_loop(&mut builder, custom_menu);
+    run_with(builder, start)
+}
+
+/// [`run`] for the Windows desktop tests, which run on the test harness's
+/// threads. winit refuses event loops off the main thread unless told
+/// otherwise.
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) fn run_on_test_thread<H: EventHandler + 'static>(
+    start: impl FnOnce(Startup) -> GuiResult<H>,
+) -> GuiResult<()> {
+    let mut builder = WinitEventLoop::builder();
+    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
+    run_with(builder, start)
+}
+
+fn run_with<H: EventHandler + 'static>(
+    mut builder: EventLoopBuilder,
+    start: impl FnOnce(Startup) -> GuiResult<H>,
+) -> GuiResult<()> {
     let event_loop = builder.build()?;
     event_loop.set_control_flow(ControlFlow::Wait);
 

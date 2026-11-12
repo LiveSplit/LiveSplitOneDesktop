@@ -43,7 +43,11 @@ mod text_commands;
 mod window_removal;
 mod windows;
 
-// The harness drives the runner through winit's event loop.
+// The harness observes winit's window destruction notifications, which the
+// windowing contract does not carry. The Win32 backend destroys a window
+// synchronously when its last owner drops, so native destruction follows the
+// runner's release order, which the runner's own tests cover; Linux always
+// uses winit.
 #[cfg(all(test, winit_backend, any(target_os = "windows", target_os = "linux")))]
 mod native_lifetime;
 

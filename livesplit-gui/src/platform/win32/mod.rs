@@ -59,7 +59,11 @@ mod wake;
 #[cfg(win32_backend)]
 mod window;
 
+#[cfg(all(test, win32_backend))]
+pub(crate) use event_loop::run_on_test_thread;
 #[cfg(win32_backend)]
 pub(crate) use event_loop::{EventLoop, OwnedDisplay, run};
 #[cfg(win32_backend)]
 pub(crate) use window::NativeWindow;
+#[cfg(all(test, win32_backend))]
+pub(crate) use window::WeakNativeWindow;

@@ -188,80 +188,52 @@ mod tests {
         assert_eq!(wakes.load(Ordering::Relaxed), 2);
     }
 
-    // The hidden windows come from winit's event loop.
-    #[cfg(winit_backend)]
     #[test]
     #[ignore = "requires a Windows desktop; creates hidden native windows in its own process"]
     fn native_subscription_observes_sent_broadcasts_and_detaches() {
+        use crate::{
+            application::tests::{helper_window, with_event_loop},
+            platform::windowing::SurfaceRequirements,
+        };
+        use dpi::PhysicalSize;
         use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
 
-        use winit::{
-            application::ApplicationHandler,
-            event::WindowEvent,
-            event_loop::{ActiveEventLoop, EventLoop},
-            platform::windows::EventLoopBuilderExtWindows,
-            window::{WindowAttributes, WindowId},
-        };
+        /// Any small size; the window stays hidden.
+        const SIZE: PhysicalSize<u32> = PhysicalSize::new(64, 48);
 
-        struct Harness;
+        with_event_loop(|event_loop| {
+            let window = helper_window(event_loop, SIZE, None, SurfaceRequirements::default());
+            let hwnd = window_hwnd(&window).unwrap();
+            let weak = window.downgrade();
+            let wakes = Arc::new(AtomicUsize::new(0));
+            let counted = wakes.clone();
+            let changes = Changes::new(WakeHandle::from_callback(move || {
+                counted.fetch_add(1, Ordering::Relaxed);
+            }));
+            let observer = changes.observe_window(window.clone()).unwrap();
 
-        impl ApplicationHandler for Harness {
-            fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-                let window = NativeWindow::new(
-                    event_loop
-                        .create_window(WindowAttributes::default().with_visible(false))
-                        .unwrap()
-                        .into(),
-                );
-                let hwnd = window_hwnd(&window).unwrap();
-                let weak = Rc::downgrade(window.winit());
-                let wakes = Arc::new(AtomicUsize::new(0));
-                let counted = wakes.clone();
-                let changes = Changes::new(WakeHandle::from_callback(move || {
-                    counted.fetch_add(1, Ordering::Relaxed);
-                }));
-                let observer = changes.observe_window(window.clone()).unwrap();
-
-                // SAFETY: hwnd is retained on this UI thread, and these messages
-                // carry no pointers. SendMessage deliberately bypasses the winit
-                // queued-message hook, as real preference broadcasts can do.
-                unsafe {
-                    SendMessageW(hwnd, WM_SETTINGCHANGE, 0, 0);
-                    SendMessageW(hwnd, WM_SYSCOLORCHANGE, 0, 0);
-                }
-
-                assert!(changes.take_changed());
-                assert_eq!(wakes.load(Ordering::Relaxed), 1);
-                drop(observer);
-
-                // SAFETY: the ordinary window remains alive after detachment.
-                unsafe { SendMessageW(hwnd, WM_SETTINGCHANGE, 0, 0) };
-                assert!(!changes.take_changed());
-                assert_eq!(wakes.load(Ordering::Relaxed), 1);
-                drop(window);
-
-                assert!(
-                    weak.upgrade().is_none(),
-                    "the subscription must not retain its owner"
-                );
-
-                event_loop.exit();
+            // SAFETY: hwnd is retained on this UI thread, and these messages
+            // carry no pointers. SendMessage deliberately bypasses the event
+            // loop's queue, as real preference broadcasts can do.
+            unsafe {
+                SendMessageW(hwnd, WM_SETTINGCHANGE, 0, 0);
+                SendMessageW(hwnd, WM_SYSCOLORCHANGE, 0, 0);
             }
 
-            fn window_event(
-                &mut self,
-                _event_loop: &dyn ActiveEventLoop,
-                _window_id: WindowId,
-                _event: WindowEvent,
-            ) {
-            }
-        }
+            assert!(changes.take_changed());
+            assert_eq!(wakes.load(Ordering::Relaxed), 1);
+            drop(observer);
 
-        EventLoop::builder()
-            .with_any_thread(true)
-            .build()
-            .unwrap()
-            .run_app(Harness)
-            .unwrap();
+            // SAFETY: the ordinary window remains alive after detachment.
+            unsafe { SendMessageW(hwnd, WM_SETTINGCHANGE, 0, 0) };
+            assert!(!changes.take_changed());
+            assert_eq!(wakes.load(Ordering::Relaxed), 1);
+            drop(window);
+
+            assert!(
+                weak.upgrade().is_none(),
+                "the subscription must not retain its owner"
+            );
+        });
     }
 }

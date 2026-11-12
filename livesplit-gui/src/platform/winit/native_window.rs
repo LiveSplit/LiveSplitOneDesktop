@@ -21,7 +21,7 @@ use crate::{
 use dpi::{PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{HandleError, HasWindowHandle, WindowHandle};
 use std::rc::Rc;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(test, target_os = "windows")))]
 use std::rc::Weak;
 use winit::{cursor::Cursor, window as native};
 
@@ -30,8 +30,9 @@ pub(crate) struct NativeWindow(Rc<dyn native::Window>);
 
 /// A reference that does not keep the window open, for services that must
 /// observe a window without extending its lifetime. Only the macOS scroll and
-/// switch hosts observe windows this way.
-#[cfg(target_os = "macos")]
+/// switch hosts observe windows this way, and the Windows desktop tests,
+/// which check that the runner released a window.
+#[cfg(any(target_os = "macos", all(test, target_os = "windows")))]
 #[derive(Clone)]
 pub(crate) struct WeakNativeWindow(Weak<dyn native::Window>);
 
@@ -49,13 +50,13 @@ impl NativeWindow {
         &self.0
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", all(test, target_os = "windows")))]
     pub(crate) fn downgrade(&self) -> WeakNativeWindow {
         WeakNativeWindow(Rc::downgrade(&self.0))
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(test, target_os = "windows")))]
 impl WeakNativeWindow {
     pub(crate) fn upgrade(&self) -> Option<NativeWindow> {
         self.0.upgrade().map(NativeWindow)

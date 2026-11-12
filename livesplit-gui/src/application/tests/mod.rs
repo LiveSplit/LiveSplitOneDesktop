@@ -4,6 +4,12 @@
 //! inspect UI-thread runner state directly and exercise native interaction sequences.
 //! The opt-in popup_focus_flow module additionally composes real runner opening,
 //! controlled input and native focus observations in its own isolated process.
+//!
+//! The harnesses drive the runner through the windowing contract
+//! (`platform::backend`), so they test whichever backend the build selects:
+//! they implement `EventHandler`, create helper windows with `WindowSpec`s and
+//! deliver the contract's window events. Native state the contract does not
+//! expose (visibility, styles, pixels) is read through the window's HWND.
 
 pub(crate) mod popup_focus_flow;
 
@@ -14,16 +20,15 @@ use crate::{
     input::{CursorIcon, ElementState, MouseButton},
     platform::{
         application::Session as NativeApplication,
-        backend::EventLoop as RunnerEventLoop,
+        backend::{self, EventLoop as RunnerEventLoop},
         preferences::Monitor as PreferencesMonitor,
         scroll,
-        window::{apply_platform_window_attributes, center_owned_window, native_owner_window},
-        windowing::{EventHandler, NativeWindowOps, WindowEvent as GuiWindowEvent},
-        windows::present::window_hwnd,
-        winit::{
-            definition::with_surface_requirements, event_loop::wake_handle,
-            handler as winit_handler,
+        window::center_owned_window,
+        windowing::{
+            EventHandler, EventLoopOps, NativeWindowOps, SurfaceRequirements,
+            WindowEvent as GuiWindowEvent, WindowSpec,
         },
+        windows::present::window_hwnd,
     },
     text_input,
     theme::{Appearance, LiveAppearance},
@@ -41,14 +46,85 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{self, WM_MOUSEMOVE};
-// The harnesses drive winit directly; the alias keeps its windows apart from
-// the handle content receives.
-use winit::{
-    application::ApplicationHandler,
-    event::WindowEvent,
-    event_loop::{ActiveEventLoop, EventLoop},
-    window::{Window as WinitWindow, WindowAttributes, WindowId as NativeWindowId},
-};
+
+/// The key of helper windows the harnesses create beside the fixture
+/// application's own windows (whose keys are small), so the two never meet.
+const HELPER_WINDOW: WindowKey = WindowKey::new(u64::MAX);
+
+/// A hidden helper window of `size`, owned by `owner` if given.
+#[track_caller]
+pub(crate) fn helper_window(
+    event_loop: &RunnerEventLoop,
+    size: PhysicalSize<u32>,
+    owner: Option<&NativeWindow>,
+    surface: SurfaceRequirements,
+) -> NativeWindow {
+    let definition = WindowDefinition::new(HELPER_WINDOW, "")
+        .surface_size(size)
+        .show_in_taskbar(owner.is_none());
+
+    event_loop
+        .create_window(&WindowSpec {
+            definition: &definition,
+            owner,
+            transparent: false,
+            surface,
+        })
+        .expect("the desktop creates helper windows")
+}
+
+/// Run `test` once inside an event loop on this thread, as soon as windows
+/// can be created, then end the loop. Panics in `test` fail the caller; a
+/// loop that ends without running `test` fails it too.
+#[track_caller]
+pub(crate) fn with_event_loop(test: impl FnOnce(&RunnerEventLoop) + 'static) {
+    type Test = Box<dyn FnOnce(&RunnerEventLoop)>;
+
+    struct Once {
+        test: Option<Test>,
+        ran: Rc<Cell<bool>>,
+    }
+
+    impl EventHandler for Once {
+        fn resumed(&mut self, _: &RunnerEventLoop) {}
+
+        fn surfaces_ready(&mut self, event_loop: &RunnerEventLoop) {
+            if let Some(test) = self.test.take() {
+                test(event_loop);
+                self.ran.set(true);
+            }
+
+            event_loop.exit();
+        }
+
+        fn surfaces_lost(&mut self) {}
+
+        fn about_to_wait(&mut self, _: &RunnerEventLoop) {}
+
+        fn window_event(&mut self, _: &RunnerEventLoop, _: WindowId, _: GuiWindowEvent) {}
+
+        fn wake(&mut self, _: &RunnerEventLoop) {}
+
+        fn key_binding(&mut self, _: &RunnerEventLoop, _: WindowId, _: &str) {}
+    }
+
+    let ran = Rc::new(Cell::new(false));
+    let handler = Once {
+        test: Some(Box::new(test)),
+        ran: ran.clone(),
+    };
+
+    backend::run_on_test_thread(|_| Ok(handler)).expect("the desktop runs an event loop");
+    assert!(ran.get(), "the event loop ended before running the test");
+}
+
+/// Whether `window` is visible on the desktop, read from its HWND.
+pub(crate) fn native_visible(window: &NativeWindow) -> bool {
+    let hwnd = window_hwnd(window).expect("desktop windows have an HWND");
+
+    // SAFETY: Queries a live window of this thread.
+    unsafe { WindowsAndMessaging::IsWindowVisible(hwnd) != 0 }
+}
 
 // Called by the hardware lifecycle test, inside its existing event loop. Winit
 // allows only one event loop per process, so a separate native #[test] could
@@ -56,28 +132,23 @@ use winit::{
 #[track_caller]
 pub(crate) fn assert_frame_pacing(
     context: &RenderContext,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &RunnerEventLoop,
     gpu: bool,
 ) {
-    let window = NativeWindow::new(
-        event_loop
-            .create_window(with_surface_requirements(
-                WindowAttributes::default()
-                    .with_visible(false)
-                    .with_surface_size(PhysicalSize::new(64, 48)),
-                context.surface_requirements(),
-            ))
-            .unwrap()
-            .into(),
+    let window = helper_window(
+        event_loop,
+        PhysicalSize::new(64, 48),
+        None,
+        context.surface_requirements(),
     );
-    let preferences = PreferencesMonitor::new(wake_handle(event_loop.create_proxy()));
+    let preferences = PreferencesMonitor::new(event_loop.waker());
     let mut state = WindowState::for_popup(
         context,
         window,
         false,
         &preferences,
         &scroll::Input::new(),
-        wake_handle(event_loop.create_proxy()),
+        event_loop.waker(),
     )
     .unwrap();
     assert_eq!(state.presenter.is_gpu(), gpu);
@@ -103,8 +174,9 @@ pub(crate) fn assert_frame_pacing(
             thread::sleep(Duration::from_millis(1));
         }
 
-        // A permit remains available until actually drawn, including if winit
-        // coalesces several readiness/input events before RedrawRequested.
+        // A permit remains available until actually drawn, including if the
+        // backend coalesces several readiness/input events before
+        // RedrawRequested.
         assert!(state.begin_redraw().unwrap());
         state
             .render(|canvas, _, _, _| {
@@ -134,8 +206,8 @@ pub(crate) fn assert_frame_pacing(
     assert_eq!(state.animation_deadline(true, Instant::now()), None);
 }
 
-// Run separately from the presentation lifecycle test: winit permits one event
-// loop per process. This exercises the real popup runner and native WM_PAINT,
+// Run separately from the presentation lifecycle test: the winit backend
+// permits one event loop per process. This exercises the real popup runner and native WM_PAINT,
 // rather than manually calling render() as the bitmap lifecycle test does.
 #[test]
 #[ignore = "requires a Windows desktop; run this test separately"]
@@ -164,24 +236,21 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         widgets::{PopupMenuEntry, PopupMenuHandle, open_popup_menu},
     };
 
-    use winit::platform::windows::EventLoopBuilderExtWindows;
-
     struct Harness {
         runner: Runner<MenuApp>,
         started: Instant,
         rendered: Rc<Cell<bool>>,
         hardware_acceleration: bool,
-        external: Option<Box<dyn WinitWindow>>,
+        external: Option<NativeWindow>,
         dismissed: Rc<Cell<bool>>,
     }
-    impl ApplicationHandler for Harness {
-        fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner.resumed(RunnerEventLoop::from_winit(event_loop));
+    impl EventHandler for Harness {
+        fn resumed(&mut self, event_loop: &RunnerEventLoop) {
+            self.runner.resumed(event_loop);
         }
 
-        fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner
-                .surfaces_ready(RunnerEventLoop::from_winit(event_loop));
+        fn surfaces_ready(&mut self, event_loop: &RunnerEventLoop) {
+            self.runner.surfaces_ready(event_loop);
             let owner = &self
                 .runner
                 .windows
@@ -194,17 +263,14 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 .native()
                 .set_outer_position(PhysicalPosition::new(120, 100));
             // Dialog centering uses the same owned-window API as popup creation.
-            // Verify the native result, not just the coordinates we pass to winit.
-            let dialog = event_loop
-                .create_window(apply_platform_window_attributes(
-                    WindowAttributes::default()
-                        .with_visible(false)
-                        .with_surface_size(PhysicalSize::new(60, 40)),
-                    native_owner_window(owner.native()),
-                    false,
-                ))
-                .unwrap();
-            let dialog = NativeWindow::new(dialog.into());
+            // Verify the native result, not just the coordinates the backend
+            // was given.
+            let dialog = helper_window(
+                event_loop,
+                PhysicalSize::new(60, 40),
+                Some(owner.native()),
+                SurfaceRequirements::default(),
+            );
             center_owned_window(&dialog, owner.native());
             let owner_position = owner.native().outer_position().unwrap();
             let owner_size = owner.native().outer_size();
@@ -291,9 +357,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 ));
             }
 
-            self.runner
-                .sync_popup(RunnerEventLoop::from_winit(event_loop))
-                .unwrap();
+            self.runner.sync_popup(event_loop).unwrap();
             let popup = &self.runner.popups.entries()[0];
             let actual_position = popup.window_state.window.surface_screen_position();
 
@@ -307,10 +371,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                 self.hardware_acceleration
             );
 
-            assert_eq!(
-                popup.window_state.window.native().winit().is_visible(),
-                Some(true)
-            );
+            assert!(native_visible(popup.window_state.window.native()));
 
             assert!(
                 popup.window_state.frame_clock.last_presented_at().is_none(),
@@ -320,22 +381,29 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
             assert!(popup.window_state.redraw_pending.get());
         }
 
+        fn surfaces_lost(&mut self) {
+            self.runner.surfaces_lost();
+        }
+
         fn window_event(
             &mut self,
-            event_loop: &dyn ActiveEventLoop,
-            id: NativeWindowId,
-            event: WindowEvent,
+            event_loop: &RunnerEventLoop,
+            id: WindowId,
+            event: GuiWindowEvent,
         ) {
-            winit_handler::window_event(&mut self.runner, event_loop, id, event);
+            self.runner.window_event(event_loop, id, event);
         }
 
-        fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner.wake(RunnerEventLoop::from_winit(event_loop));
+        fn wake(&mut self, event_loop: &RunnerEventLoop) {
+            self.runner.wake(event_loop);
         }
 
-        fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
-            self.runner
-                .about_to_wait(RunnerEventLoop::from_winit(event_loop));
+        fn key_binding(&mut self, event_loop: &RunnerEventLoop, window: WindowId, action: &str) {
+            self.runner.key_binding(event_loop, window, action);
+        }
+
+        fn about_to_wait(&mut self, event_loop: &RunnerEventLoop) {
+            self.runner.about_to_wait(event_loop);
 
             if self.rendered.get() {
                 if self.runner.app.dropdown.is_none() {
@@ -344,12 +412,13 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     // Focus a separate top-level window after the dropdown has
                     // painted. Ignoring all blur would pass the opening check
                     // but leave the dropdown stuck open when leaving its owner.
-                    let external = event_loop
-                        .create_window(
-                            WindowAttributes::default()
-                                .with_surface_size(PhysicalSize::new(80, 60)),
-                        )
-                        .unwrap();
+                    let external = helper_window(
+                        event_loop,
+                        PhysicalSize::new(80, 60),
+                        None,
+                        SurfaceRequirements::default(),
+                    );
+                    external.set_visible(true);
                     external.focus_window();
                     self.external = Some(external);
                 } else if self.runner.popups.is_empty() {
@@ -366,7 +435,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
 
             self.rendered.set(self.runner.popups.iter().any(|popup| {
                 popup.window_state.frame_clock.last_presented_at().is_some()
-                    && popup.window_state.window.native().winit().is_visible() == Some(true)
+                    && native_visible(popup.window_state.window.native())
             }));
 
             if self.rendered.get() {
@@ -390,12 +459,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
                     .is_gpu()
                 {
                     assert_activation_preserves_popup_pixels(
-                        self.runner.popups.entries()[0]
-                            .window_state
-                            .window
-                            .native()
-                            .winit()
-                            .as_ref(),
+                        self.runner.popups.entries()[0].window_state.window.native(),
                     );
                 }
             }
@@ -408,57 +472,57 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         }
     }
 
-    let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
-    let proxy = event_loop.create_proxy();
-    let watchdog = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(1100));
-        proxy.wake_up();
-    });
-
-    let context = RenderContext::new(
-        event_loop.owned_display_handle(),
-        hardware_acceleration,
-        wake_handle(event_loop.create_proxy()),
-    );
-
-    let popup_commands = PopupCommandQueue::new();
-    let runner = Runner::new(
-        context,
-        MenuApp {
-            dropdown: dropdown.then(|| {
-                widgets::Dropdown::new_with_style(
-                    DropdownHandle::new(["One", "Two"], Some(0)),
-                    "",
-                    Appearance::Dark.dropdown_style(),
-                    &popup_commands.producer(),
-                )
-            }),
-            ..MenuApp::default()
-        },
-        FrameWakeScheduler::new(wake_handle(event_loop.create_proxy())),
-        text_input::test_context_menu_labels(),
-        LiveAppearance::new(Appearance::Dark).reader(),
-        popup_commands,
-        NativeApplication::new(wake_handle(event_loop.create_proxy())).unwrap(),
-        PreferencesMonitor::new(wake_handle(event_loop.create_proxy())),
-    )
-    .unwrap();
-    // run_app owns the handler in winit 0.31. Keep the completion result
-    // outside it so an early exit still fails the native popup regression.
+    // The loop owns the handler. Keep the completion result outside it so an
+    // early exit still fails the native popup regression.
     let rendered = Rc::new(Cell::new(false));
     let dismissed = Rc::new(Cell::new(false));
+    let mut watchdog = None;
 
-    let harness = Harness {
-        external: None,
-        dismissed: dismissed.clone(),
-        runner,
-        started: Instant::now(),
-        rendered: rendered.clone(),
-        hardware_acceleration,
-    };
+    backend::run_on_test_thread(|startup| {
+        let wake = startup.wake;
+        let watchdog_wake = wake.clone();
+        watchdog = Some(thread::spawn(move || {
+            thread::sleep(Duration::from_millis(1100));
+            watchdog_wake.wake();
+        }));
 
-    event_loop.run_app(harness).unwrap();
-    watchdog.join().unwrap();
+        let context = RenderContext::new(startup.display, hardware_acceleration, wake.clone());
+        let popup_commands = PopupCommandQueue::new();
+        let runner = Runner::new(
+            context,
+            MenuApp {
+                dropdown: dropdown.then(|| {
+                    widgets::Dropdown::new_with_style(
+                        DropdownHandle::new(["One", "Two"], Some(0)),
+                        "",
+                        Appearance::Dark.dropdown_style(),
+                        &popup_commands.producer(),
+                    )
+                }),
+                ..MenuApp::default()
+            },
+            FrameWakeScheduler::new(wake.clone()),
+            text_input::test_context_menu_labels(),
+            LiveAppearance::new(Appearance::Dark).reader(),
+            popup_commands,
+            NativeApplication::new(wake.clone())?,
+            PreferencesMonitor::new(wake),
+        )?;
+
+        Ok(Harness {
+            external: None,
+            dismissed: dismissed.clone(),
+            runner,
+            started: Instant::now(),
+            rendered: rendered.clone(),
+            hardware_acceleration,
+        })
+    })
+    .unwrap();
+    watchdog
+        .expect("the event loop started the watchdog")
+        .join()
+        .unwrap();
 
     assert!(
         rendered.get(),
@@ -471,7 +535,7 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     );
 }
 
-fn assert_activation_preserves_popup_pixels(window: &dyn WinitWindow) {
+fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
     use windows_sys::Win32::{
         Graphics::Gdi::{GetDC, GetPixel, ReleaseDC},
         UI::WindowsAndMessaging::{SendMessageW, WM_NCACTIVATE, WM_NCPAINT},
@@ -637,8 +701,9 @@ impl crate::WindowContent for MenuApp {
 }
 
 // A native Window is required by MouseInput (for popup ownership), but no OS
-// cursor movement or visible UI is needed. Keep this separate from other winit
-// tests because winit permits only one event loop per process.
+// cursor movement or visible UI is needed. Keep this separate from other
+// desktop tests because the winit backend permits only one event loop per
+// process.
 #[test]
 #[ignore = "requires a Windows desktop; run this test separately"]
 fn replaced_widgets_accept_stationary_clicks() {
@@ -646,8 +711,6 @@ fn replaced_widgets_accept_stationary_clicks() {
         Button, ButtonData, Column, Event, Insets, Padding, RenderState, ScrollViewport, Slot,
         SlotHandle, Widget,
     };
-
-    use winit::platform::windows::EventLoopBuilderExtWindows;
 
     #[derive(Clone, Debug, PartialEq, Eq)]
     struct Action(u8);
@@ -659,13 +722,23 @@ fn replaced_widgets_accept_stationary_clicks() {
     struct Harness {
         complete: Rc<Cell<bool>>,
     }
-    impl ApplicationHandler for Harness {
-        fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-            let window = Window::new(NativeWindow::new(
-                event_loop
-                    .create_window(WindowAttributes::default().with_visible(false))
-                    .unwrap()
-                    .into(),
+    impl EventHandler for Harness {
+        fn resumed(&mut self, _: &RunnerEventLoop) {}
+
+        fn surfaces_lost(&mut self) {}
+
+        fn about_to_wait(&mut self, _: &RunnerEventLoop) {}
+
+        fn wake(&mut self, _: &RunnerEventLoop) {}
+
+        fn key_binding(&mut self, _: &RunnerEventLoop, _: WindowId, _: &str) {}
+
+        fn surfaces_ready(&mut self, event_loop: &RunnerEventLoop) {
+            let window = Window::new(helper_window(
+                event_loop,
+                PhysicalSize::new(300, 120),
+                None,
+                SurfaceRequirements::default(),
             ));
             let fonts = FontContext::new(FontMgr::new());
             let mut surface = surfaces::raster_n32_premul((300, 120)).unwrap();
@@ -764,24 +837,26 @@ fn replaced_widgets_accept_stationary_clicks() {
             event_loop.exit();
         }
 
-        fn window_event(&mut self, _: &dyn ActiveEventLoop, _: NativeWindowId, _: WindowEvent) {}
+        fn window_event(&mut self, _: &RunnerEventLoop, _: WindowId, _: GuiWindowEvent) {}
     }
 
-    let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
-    // Winit 0.31 owns the handler and creates windows in can_create_surfaces.
-    // Keep completion outside the handler so returning before the assertions
+    // The loop owns the handler and creates windows in surfaces_ready. Keep
+    // completion outside the handler so returning before the assertions
     // execute cannot make this native regression test pass accidentally.
     let complete = Rc::new(Cell::new(false));
-    let harness = Harness {
-        complete: complete.clone(),
-    };
 
-    event_loop.run_app(harness).unwrap();
+    backend::run_on_test_thread(|_| {
+        Ok(Harness {
+            complete: complete.clone(),
+        })
+    })
+    .unwrap();
     assert!(complete.get());
 }
 
 // Use real native messages and compositor wakes: manually calling the frame
-// scheduler would hide a missing rearm when winit returns to its idle wait.
+// scheduler would hide a missing rearm when the backend returns to its idle
+// wait.
 #[test]
 #[ignore = "requires a Windows desktop; run this test separately"]
 fn software_animation_advances_without_input() {
@@ -806,7 +881,6 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         widgets::{PopupMenuEntry, PopupMenuHandle, open_popup_menu},
     };
 
-    use winit::platform::windows::EventLoopBuilderExtWindows;
     struct Harness {
         runner: Runner<MenuApp>,
         finished: Arc<AtomicBool>,
@@ -814,13 +888,21 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
         child: Rc<Cell<Option<WindowId>>>,
         movements: Rc<Cell<usize>>,
     }
-    impl ApplicationHandler for Harness {
-        fn resumed(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.resumed(RunnerEventLoop::from_winit(el));
+    impl EventHandler for Harness {
+        fn resumed(&mut self, el: &RunnerEventLoop) {
+            self.runner.resumed(el);
         }
 
-        fn can_create_surfaces(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.surfaces_ready(RunnerEventLoop::from_winit(el));
+        fn surfaces_lost(&mut self) {
+            self.runner.surfaces_lost();
+        }
+
+        fn key_binding(&mut self, el: &RunnerEventLoop, window: WindowId, action: &str) {
+            self.runner.key_binding(el, window, action);
+        }
+
+        fn surfaces_ready(&mut self, el: &RunnerEventLoop) {
+            self.runner.surfaces_ready(el);
 
             if self.submenu {
                 let owner = &self
@@ -846,23 +928,16 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     180.0,
                     &self.runner.popup_commands.producer(),
                 ));
-                self.runner
-                    .sync_popup(RunnerEventLoop::from_winit(el))
-                    .unwrap();
+                self.runner.sync_popup(el).unwrap();
             }
         }
 
-        fn window_event(
-            &mut self,
-            el: &dyn ActiveEventLoop,
-            id: NativeWindowId,
-            event: WindowEvent,
-        ) {
-            winit_handler::window_event(&mut self.runner, el, id, event);
+        fn window_event(&mut self, el: &RunnerEventLoop, id: WindowId, event: GuiWindowEvent) {
+            self.runner.window_event(el, id, event);
         }
 
-        fn proxy_wake_up(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.wake(RunnerEventLoop::from_winit(el));
+        fn wake(&mut self, el: &RunnerEventLoop) {
+            self.runner.wake(el);
 
             if self.finished.load(Ordering::Acquire) {
                 el.exit();
@@ -903,11 +978,7 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
                     // must then be able to open a fresh child again.
                     let child = self.runner.popups.entries()[1].id();
                     self.runner
-                        .handle_popup_event(
-                            RunnerEventLoop::from_winit(el),
-                            child,
-                            GuiWindowEvent::CloseRequested,
-                        )
+                        .handle_popup_event(el, child, GuiWindowEvent::CloseRequested)
                         .unwrap();
                     self.child.set(None);
                 }
@@ -918,61 +989,65 @@ fn assert_idle_runtime(gpu: bool, submenu: bool) {
             }
         }
 
-        fn about_to_wait(&mut self, el: &dyn ActiveEventLoop) {
-            self.runner.about_to_wait(RunnerEventLoop::from_winit(el));
+        fn about_to_wait(&mut self, el: &RunnerEventLoop) {
+            self.runner.about_to_wait(el);
         }
     }
 
-    let el = EventLoop::builder().with_any_thread(true).build().unwrap();
-    let proxy = el.create_proxy();
     let finished = Arc::new(AtomicBool::new(false));
-    let worker_finished = finished.clone();
-    let worker = thread::spawn(move || {
-        for _ in 0..12 {
-            thread::sleep(Duration::from_millis(50));
-
-            // Only the menu test synthesizes input. Animation gets one wake at
-            // the very end, solely to stop the test if frame scheduling stalls.
-            if submenu {
-                proxy.wake_up();
-            }
-        }
-
-        worker_finished.store(true, Ordering::Release);
-        proxy.wake_up();
-    });
     let frames = Rc::new(Cell::new(0));
     let child = Rc::new(Cell::new(None));
     let movements = Rc::new(Cell::new(0));
-    let popup_commands = PopupCommandQueue::new();
-    let runner = Runner::new(
-        RenderContext::new(
-            el.owned_display_handle(),
-            gpu,
-            wake_handle(el.create_proxy()),
-        ),
-        MenuApp {
-            animate: !submenu,
-            frames: frames.clone(),
-            ..MenuApp::default()
-        },
-        FrameWakeScheduler::new(wake_handle(el.create_proxy())),
-        text_input::test_context_menu_labels(),
-        LiveAppearance::new(Appearance::Dark).reader(),
-        popup_commands,
-        NativeApplication::new(wake_handle(el.create_proxy())).unwrap(),
-        PreferencesMonitor::new(wake_handle(el.create_proxy())),
-    )
-    .unwrap();
-    el.run_app(Harness {
-        runner,
-        finished,
-        submenu,
-        child: child.clone(),
-        movements: movements.clone(),
+    let mut worker = None;
+
+    backend::run_on_test_thread(|startup| {
+        let wake = startup.wake;
+        let worker_wake = wake.clone();
+        let worker_finished = finished.clone();
+        worker = Some(thread::spawn(move || {
+            for _ in 0..12 {
+                thread::sleep(Duration::from_millis(50));
+
+                // Only the menu test synthesizes input. Animation gets one wake
+                // at the very end, solely to stop the test if frame scheduling
+                // stalls.
+                if submenu {
+                    worker_wake.wake();
+                }
+            }
+
+            worker_finished.store(true, Ordering::Release);
+            worker_wake.wake();
+        }));
+
+        let runner = Runner::new(
+            RenderContext::new(startup.display, gpu, wake.clone()),
+            MenuApp {
+                animate: !submenu,
+                frames: frames.clone(),
+                ..MenuApp::default()
+            },
+            FrameWakeScheduler::new(wake.clone()),
+            text_input::test_context_menu_labels(),
+            LiveAppearance::new(Appearance::Dark).reader(),
+            PopupCommandQueue::new(),
+            NativeApplication::new(wake.clone())?,
+            PreferencesMonitor::new(wake),
+        )?;
+
+        Ok(Harness {
+            runner,
+            finished: finished.clone(),
+            submenu,
+            child: child.clone(),
+            movements: movements.clone(),
+        })
     })
     .unwrap();
-    worker.join().unwrap();
+    worker
+        .expect("the event loop started the worker")
+        .join()
+        .unwrap();
 
     if submenu {
         assert!(child.get().is_some() && movements.get() >= 10);

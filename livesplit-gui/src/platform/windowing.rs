@@ -249,6 +249,11 @@ pub(crate) trait EventLoopOps: HasDisplayHandle {
 
     /// A handle any thread can use to wake this event loop.
     fn waker(&self) -> WakeHandle;
+
+    /// Whether the handler asked the loop to exit. The Windows desktop tests
+    /// check that the runner did not exit during a scripted step.
+    #[cfg(all(test, target_os = "windows"))]
+    fn exiting(&self) -> bool;
 }
 
 /// A window event as backends deliver it to the runner.

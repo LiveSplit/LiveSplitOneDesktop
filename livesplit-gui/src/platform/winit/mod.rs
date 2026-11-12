@@ -17,7 +17,9 @@ pub(crate) mod input;
 pub(crate) mod native_window;
 pub(crate) mod window;
 
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) use event_loop::run_on_test_thread;
 pub(crate) use event_loop::{EventLoop, OwnedDisplay, run};
 pub(crate) use native_window::NativeWindow;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(test, target_os = "windows")))]
 pub(crate) use native_window::WeakNativeWindow;

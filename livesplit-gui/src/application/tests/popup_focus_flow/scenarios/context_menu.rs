@@ -6,7 +6,7 @@ use crate::{
     FrameRequest, PopupValue, Window,
     application::tests::popup_focus_flow::scenarios::*,
     graphics::{Rect, surfaces},
-    platform::{backend::EventLoop, winit::input as winit_input},
+    platform::backend::EventLoop,
     text_input::{TextInput as TextInputModel, TextInputStyle},
     theme::{Appearance, FONT_SIZE_TEXT_BOX},
     widgets::{
@@ -38,10 +38,7 @@ impl ButtonData for ButtonLabel {
     }
 }
 
-pub(crate) fn check(
-    runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
-) -> GuiResult<()> {
+pub(crate) fn check(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -> GuiResult<()> {
     let owner = owner(runner)?;
     runner.app.effects.clear();
     route(
@@ -117,8 +114,7 @@ pub(crate) fn check(
     )?;
     target.focus();
 
-    if let WindowEvent::KeyboardInput { event: enter, .. } = keyboard(Key::Named(NamedKey::Enter)) {
-        let enter = winit_input::key_event(&enter);
+    if let WindowEvent::Keyboard(enter) = keyboard(Key::Named(NamedKey::Enter)) {
         target.handle_event(&Event::KeyboardInput(&enter));
         require(
             target.frame_request().deadline.is_some(),
@@ -145,7 +141,7 @@ pub(crate) fn check(
         ),
         "icon menu request failed",
     )?;
-    runner.sync_popup(EventLoop::from_winit(event_loop))?;
+    runner.sync_popup(event_loop)?;
     key(runner, event_loop, owner, NamedKey::Enter)?;
     require(
         runner
@@ -167,7 +163,7 @@ pub(crate) fn check(
 
 fn check_text_fields(
     runner: &mut Runner<TraceApp>,
-    event_loop: &dyn ActiveEventLoop,
+    event_loop: &EventLoop,
     window: &Window,
 ) -> GuiResult<()> {
     let first = TextInputHandle::new(Chrome, "é🔒中".into(), false);
@@ -192,7 +188,7 @@ fn check_text_fields(
         first.with_field_mut(|field| field.input.selection_range()) == (2..6),
         "keyboard menu moved the Unicode selection",
     )?;
-    runner.sync_popup(EventLoop::from_winit(event_loop))?;
+    runner.sync_popup(event_loop)?;
     require(
         runner.popups.len() == 1,
         "focused text field did not open exactly one menu",

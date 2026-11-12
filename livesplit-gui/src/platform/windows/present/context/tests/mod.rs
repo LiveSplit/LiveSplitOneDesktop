@@ -4,13 +4,8 @@
 //! GPU pacing policy runs everywhere against a compositor clock with injected
 //! ticks.
 use crate::{
-    application::tests,
     graphics::text::TextAntialiasing,
-    platform::{
-        backend::NativeWindow,
-        windows::present::{context::*, window_hwnd},
-        winit::{definition::with_surface_requirements, event_loop::wake_handle},
-    },
+    platform::windows::present::{context::*, window_hwnd},
     presentation::SurfaceOptions,
 };
 use std::{
@@ -18,9 +13,11 @@ use std::{
     io, thread,
     time::{Duration, Instant},
 };
-use winit::window::WindowAttributes;
 
-#[cfg(target_os = "windows")]
+// Observes winit's window destruction notifications, which the windowing
+// contract does not carry; the Win32 backend destroys windows synchronously
+// when their last owner drops, so it has no separate notification to check.
+#[cfg(winit_backend)]
 mod native_teardown;
 
 /// Options for a test window. Grayscale text keeps the GPU buffers
@@ -40,16 +37,39 @@ fn surface_options(transparent: bool) -> SurfaceOptions {
 #[test]
 #[ignore = "requires a Windows desktop and a D3D12 hardware adapter"]
 fn windows_presentation_lifecycle() {
-    use crate::graphics::{AlphaType, Color, ColorType, ImageInfo, Paint, Rect};
-
-    use winit::{
-        application::ApplicationHandler,
-        dpi::PhysicalSize,
-        event::WindowEvent,
-        event_loop::{ActiveEventLoop, EventLoop},
-        platform::windows::EventLoopBuilderExtWindows,
-        window::{Window, WindowId, WindowLevel},
+    use crate::{
+        WindowDefinition, WindowId, WindowKey, WindowLevel,
+        application::tests,
+        graphics::{AlphaType, Color, ColorType, ImageInfo, Paint, Rect},
+        platform::{
+            backend::{self, EventLoop, OwnedDisplay},
+            windowing::{EventHandler, EventLoopOps, WindowEvent, WindowSpec},
+        },
     };
+    use dpi::PhysicalSize;
+
+    /// The key of the test's windows; the test has no application.
+    const TEST_WINDOW: WindowKey = WindowKey::new(1);
+
+    /// A hidden 64x48 test window for `context`.
+    fn test_window(
+        event_loop: &EventLoop,
+        context: &RenderContext,
+        decorations: bool,
+    ) -> NativeWindow {
+        let definition = WindowDefinition::new(TEST_WINDOW, "Skia presentation test")
+            .surface_size(PhysicalSize::new(64, 48))
+            .decorations(decorations);
+
+        event_loop
+            .create_window(&WindowSpec {
+                definition: &definition,
+                owner: None,
+                transparent: false,
+                surface: context.surface_requirements(),
+            })
+            .unwrap()
+    }
 
     fn draw_and_verify(canvas: &Canvas) -> GuiResult<()> {
         canvas.clear(Color::TRANSPARENT);
@@ -69,7 +89,7 @@ fn windows_presentation_lifecycle() {
         Ok(())
     }
 
-    fn assert_software_styles(window: &dyn Window, transparent: bool, layered: bool) {
+    fn assert_software_styles(window: &NativeWindow, transparent: bool, layered: bool) {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, WS_BORDER, WS_CAPTION, WS_EX_LAYERED,
             WS_POPUP,
@@ -98,29 +118,33 @@ fn windows_presentation_lifecycle() {
 
     struct Smoke {
         context: RenderContext,
+        /// A second display connection, for the software context the test
+        /// creates halfway through.
+        display: Option<OwnedDisplay>,
         complete: Rc<Cell<bool>>,
     }
-    impl ApplicationHandler for Smoke {
-        fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+    impl EventHandler for Smoke {
+        fn resumed(&mut self, _: &EventLoop) {}
+
+        fn surfaces_lost(&mut self) {}
+
+        fn about_to_wait(&mut self, _: &EventLoop) {}
+
+        fn wake(&mut self, _: &EventLoop) {}
+
+        fn key_binding(&mut self, _: &EventLoop, _: WindowId, _: &str) {}
+
+        fn window_event(&mut self, _: &EventLoop, _: WindowId, _: WindowEvent) {}
+
+        fn surfaces_ready(&mut self, event_loop: &EventLoop) {
             tests::assert_frame_pacing(&self.context, event_loop, true);
             let mut windows = Vec::new();
 
             for transparent in [false, true] {
-                let attributes = WindowAttributes::default()
-                    .with_title("Skia presentation test")
-                    .with_visible(false)
-                    .with_decorations(!transparent)
-                    .with_surface_size(PhysicalSize::new(64, 48));
-                let window: Rc<dyn Window> = event_loop
-                    .create_window(with_surface_requirements(
-                        attributes,
-                        self.context.surface_requirements(),
-                    ))
-                    .unwrap()
-                    .into();
+                let window = test_window(event_loop, &self.context, !transparent);
                 let mut presenter = self
                     .context
-                    .create_presenter(NativeWindow::new(window), surface_options(transparent))
+                    .create_presenter(window, surface_options(transparent))
                     .unwrap();
                 presenter.resize(64, 48).unwrap();
 
@@ -183,21 +207,15 @@ fn windows_presentation_lifecycle() {
                 // Winit rewrites cached styles, including the original GPU-only
                 // flag. Check BEFORE drawing again: a next-frame repair would
                 // pass a render-only test while still flashing/losing the DIB.
-                presenter
-                    .window
-                    .winit()
-                    .set_window_level(WindowLevel::AlwaysOnTop);
-                assert_software_styles(
-                    presenter.window.winit().as_ref(),
-                    presenter.transparent,
-                    true,
-                );
-                presenter.window.winit().set_resizable(false);
-                assert_software_styles(
-                    presenter.window.winit().as_ref(),
-                    presenter.transparent,
-                    true,
-                );
+                presenter.window.set_window_level(WindowLevel::AlwaysOnTop);
+                assert_software_styles(&presenter.window, presenter.transparent, true);
+                // Only winit rewrites the styles when resizability changes;
+                // the windowing contract has no such request.
+                #[cfg(winit_backend)]
+                {
+                    presenter.window.winit().set_resizable(false);
+                    assert_software_styles(&presenter.window, presenter.transparent, true);
+                }
                 presenter.render_ready(draw_and_verify).unwrap();
                 presenter.resize(80, 52).unwrap();
                 presenter.render_ready(draw_and_verify).unwrap();
@@ -212,9 +230,11 @@ fn windows_presentation_lifecycle() {
             // Cover software selected at startup as well as recovery: these
             // HWNDs have normal redirection and need no GPU recovery styles.
             self.context = RenderContext::new(
-                event_loop.owned_display_handle(),
+                self.display
+                    .take()
+                    .expect("the lifecycle switches to software once"),
                 false,
-                wake_handle(event_loop.create_proxy()),
+                event_loop.waker(),
             );
 
             assert!(
@@ -225,83 +245,57 @@ fn windows_presentation_lifecycle() {
             tests::assert_frame_pacing(&self.context, event_loop, false);
 
             for transparent in [false, true] {
-                let attributes = WindowAttributes::default()
-                    .with_visible(false)
-                    .with_decorations(!transparent)
-                    .with_surface_size(PhysicalSize::new(64, 48));
-                let window: Rc<dyn Window> = event_loop
-                    .create_window(with_surface_requirements(
-                        attributes,
-                        self.context.surface_requirements(),
-                    ))
-                    .unwrap()
-                    .into();
+                let window = test_window(event_loop, &self.context, !transparent);
                 let mut presenter = self
                     .context
-                    .create_presenter(NativeWindow::new(window), surface_options(transparent))
+                    .create_presenter(window, surface_options(transparent))
                     .unwrap();
                 presenter.resize(64, 48).unwrap();
                 presenter.render_ready(draw_and_verify).unwrap();
                 assert!(matches!(presenter.backend, Some(Backend::Software(_))));
 
                 for level in [WindowLevel::AlwaysOnTop, WindowLevel::Normal] {
-                    presenter.window.winit().set_window_level(level);
-                    assert_software_styles(
-                        presenter.window.winit().as_ref(),
-                        transparent,
-                        transparent,
-                    );
+                    presenter.window.set_window_level(level);
+                    assert_software_styles(&presenter.window, transparent, transparent);
                 }
 
+                // See above: only winit rewrites styles for resizability.
+                #[cfg(winit_backend)]
                 for resizable in [false, true] {
                     presenter.window.winit().set_resizable(resizable);
-                    assert_software_styles(
-                        presenter.window.winit().as_ref(),
-                        transparent,
-                        transparent,
-                    );
+                    assert_software_styles(&presenter.window, transparent, transparent);
                 }
 
                 for visible in [true, false] {
-                    presenter.window.winit().set_visible(visible);
-                    assert_software_styles(
-                        presenter.window.winit().as_ref(),
-                        transparent,
-                        transparent,
-                    );
+                    presenter.window.set_visible(visible);
+                    assert_software_styles(&presenter.window, transparent, transparent);
                 }
             }
 
             self.complete.set(true);
             event_loop.exit();
         }
-
-        fn window_event(&mut self, _: &dyn ActiveEventLoop, _: WindowId, _: WindowEvent) {}
     }
 
-    let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
-
-    let context = RenderContext::new(
-        event_loop.owned_display_handle(),
-        true,
-        wake_handle(event_loop.create_proxy()),
-    );
-
-    assert!(
-        context.gpu.is_some(),
-        "this opt-in test requires a working hardware backend"
-    );
-
-    // The new event loop owns its handler. Share only the completion flag so
+    // The event loop owns its handler. Share only the completion flag so
     // returning without exercising the lifecycle cannot silently pass the test.
     let complete = Rc::new(Cell::new(false));
 
-    let smoke = Smoke {
-        context,
-        complete: complete.clone(),
-    };
+    backend::run_on_test_thread(|startup| {
+        let context = RenderContext::new(startup.display.clone(), true, startup.wake);
 
-    event_loop.run_app(smoke).unwrap();
+        assert!(
+            context.gpu.is_some(),
+            "this opt-in test requires a working hardware backend"
+        );
+
+        Ok(Smoke {
+            context,
+            display: Some(startup.display),
+            complete: complete.clone(),
+        })
+    })
+    .unwrap();
     assert!(complete.get());
 }
 

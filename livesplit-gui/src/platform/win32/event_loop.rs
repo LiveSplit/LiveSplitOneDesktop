@@ -293,10 +293,16 @@ impl EventLoopOps for EventLoop {
     fn waker(&self) -> WakeHandle {
         self.wake.handle()
     }
+
+    #[cfg(test)]
+    fn exiting(&self) -> bool {
+        self.exit.get()
+    }
 }
 
 /// Windows has a single display connection that needs no handle, so
 /// presentation is created without one.
+#[derive(Clone)]
 pub(crate) struct OwnedDisplay;
 
 impl HasDisplayHandle for OwnedDisplay {
@@ -357,6 +363,16 @@ pub(crate) fn run<H: EventHandler + 'static>(
     drop(teardown);
     event_loop.resume_panic();
     Ok(())
+}
+
+/// [`run`] for desktop tests. The backend runs on any thread (the calling
+/// thread becomes the UI thread), so this is `run` without a menu bar; it
+/// exists so tests name the same entry point on every backend.
+#[cfg(test)]
+pub(crate) fn run_on_test_thread<H: EventHandler + 'static>(
+    start: impl FnOnce(Startup) -> GuiResult<H>,
+) -> GuiResult<()> {
+    run(false, start)
 }
 
 /// Make this process per-monitor DPI aware (version 2), so windows are not

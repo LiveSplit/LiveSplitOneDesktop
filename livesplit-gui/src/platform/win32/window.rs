@@ -155,6 +155,26 @@ impl Drop for Owned {
     }
 }
 
+/// A reference that does not keep the window open. Only desktop tests use
+/// it, to check that the runner released a window.
+#[cfg(test)]
+#[derive(Clone)]
+pub(crate) struct WeakNativeWindow(Weak<Owned>);
+
+#[cfg(test)]
+impl NativeWindow {
+    pub(crate) fn downgrade(&self) -> WeakNativeWindow {
+        WeakNativeWindow(Rc::downgrade(&self.0))
+    }
+}
+
+#[cfg(test)]
+impl WeakNativeWindow {
+    pub(crate) fn upgrade(&self) -> Option<NativeWindow> {
+        self.0.upgrade().map(NativeWindow)
+    }
+}
+
 impl fmt::Debug for NativeWindow {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("NativeWindow").field(&self.0.hwnd).finish()

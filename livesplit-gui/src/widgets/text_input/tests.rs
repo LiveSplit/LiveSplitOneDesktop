@@ -843,8 +843,7 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 
 // Containers clear focus before delivering a press. Exercise that complete
 // route with a hidden native window, since MouseInput needs a popup owner.
-// The window comes from winit's event loop.
-#[cfg(all(target_os = "windows", winit_backend))]
+#[cfg(target_os = "windows")]
 #[test]
 #[ignore = "requires a Windows desktop; run this test separately"]
 fn secret_toggle_pointer_clicks() {
@@ -855,28 +854,54 @@ fn secret_toggle_pointer_clicks() {
 
     use std::{cell::Cell, rc::Rc};
 
-    use crate::input::{ElementState, MouseButton};
-    use winit::{
-        application::ApplicationHandler,
-        event::WindowEvent,
-        event_loop::{ActiveEventLoop, EventLoop},
-        platform::windows::EventLoopBuilderExtWindows,
-        window::{WindowAttributes, WindowId},
+    use crate::{
+        application::tests::{helper_window, with_event_loop},
+        input::{ElementState, MouseButton},
+        platform::windowing::SurfaceRequirements,
     };
+    use dpi::PhysicalSize;
 
-    struct Harness(Rc<Cell<bool>>);
-    impl ApplicationHandler for Harness {
-        fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-            let window = crate::Window::new(crate::platform::backend::NativeWindow::new(
-                event_loop
-                    .create_window(WindowAttributes::default().with_visible(false))
-                    .unwrap()
-                    .into(),
-            ));
-            let (widget, model) = secret_widget();
-            let mut root: Column<()> = Column::new().push(widget);
-            let mut surface = surfaces::raster_n32_premul((320, 40)).unwrap();
-            let pointer = Some(Point::new(305.0, 20.0));
+    let completed = Rc::new(Cell::new(false));
+    let completion = completed.clone();
+
+    with_event_loop(move |event_loop| {
+        let window = crate::Window::new(helper_window(
+            event_loop,
+            PhysicalSize::new(320, 40),
+            None,
+            SurfaceRequirements::default(),
+        ));
+        let (widget, model) = secret_widget();
+        let mut root: Column<()> = Column::new().push(widget);
+        let mut surface = surfaces::raster_n32_premul((320, 40)).unwrap();
+        let pointer = Some(Point::new(305.0, 20.0));
+        root.render(
+            surface.canvas(),
+            &FontContext::new(FontMgr::new()),
+            320.0,
+            40.0,
+            RenderState {
+                selection_active: true,
+                caret_visible: true,
+                pointer_position: pointer,
+            },
+        )
+        .unwrap();
+        root.focus_first();
+        model.with_field_mut(|field| field.input.set_selection(2, 6));
+
+        let click = |root: &mut Column<()>, state, position| {
+            root.handle_event(Event::MouseInput {
+                click_settings: ClickSettings::SINGLE,
+                state,
+                button: MouseButton::Left,
+                position,
+                window: &window,
+            });
+        };
+
+        for visible in [true, false] {
+            click(&mut root, ElementState::Pressed, pointer);
             root.render(
                 surface.canvas(),
                 &FontContext::new(FontMgr::new()),
@@ -889,72 +914,37 @@ fn secret_toggle_pointer_clicks() {
                 },
             )
             .unwrap();
-            root.focus_first();
-            model.with_field_mut(|field| field.input.set_selection(2, 6));
-
-            let click = |root: &mut Column<()>, state, position| {
-                root.handle_event(Event::MouseInput {
-                    click_settings: ClickSettings::SINGLE,
-                    state,
-                    button: MouseButton::Left,
-                    position,
-                    window: &window,
-                });
-            };
-
-            for visible in [true, false] {
-                click(&mut root, ElementState::Pressed, pointer);
-                root.render(
-                    surface.canvas(),
-                    &FontContext::new(FontMgr::new()),
-                    320.0,
-                    40.0,
-                    RenderState {
-                        selection_active: true,
-                        caret_visible: true,
-                        pointer_position: pointer,
-                    },
-                )
-                .unwrap();
-                click(&mut root, ElementState::Released, pointer);
-                root.render(
-                    surface.canvas(),
-                    &FontContext::new(FontMgr::new()),
-                    320.0,
-                    40.0,
-                    RenderState {
-                        selection_active: true,
-                        caret_visible: true,
-                        pointer_position: pointer,
-                    },
-                )
-                .unwrap();
-                assert!(root.ime_allowed());
-                model.with_field_mut(|field| {
-                    assert_eq!(field.input.is_secret_visible(), visible);
-                    assert_eq!(field.input.selected_text().as_deref(), Some("🔒"));
-                    assert_eq!(field.input.text(), "é🔒中");
-                });
-            }
-
-            click(&mut root, ElementState::Pressed, pointer);
-
-            click(
-                &mut root,
-                ElementState::Released,
-                Some(Point::new(200.0, 20.0)),
-            );
-
-            model.with_field_mut(|field| assert!(!field.input.is_secret_visible()));
-            self.0.set(true);
-            event_loop.exit();
+            click(&mut root, ElementState::Released, pointer);
+            root.render(
+                surface.canvas(),
+                &FontContext::new(FontMgr::new()),
+                320.0,
+                40.0,
+                RenderState {
+                    selection_active: true,
+                    caret_visible: true,
+                    pointer_position: pointer,
+                },
+            )
+            .unwrap();
+            assert!(root.ime_allowed());
+            model.with_field_mut(|field| {
+                assert_eq!(field.input.is_secret_visible(), visible);
+                assert_eq!(field.input.selected_text().as_deref(), Some("🔒"));
+                assert_eq!(field.input.text(), "é🔒中");
+            });
         }
 
-        fn window_event(&mut self, _: &dyn ActiveEventLoop, _: WindowId, _: WindowEvent) {}
-    }
+        click(&mut root, ElementState::Pressed, pointer);
 
-    let completed = Rc::new(Cell::new(false));
-    let event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
-    event_loop.run_app(Harness(completed.clone())).unwrap();
+        click(
+            &mut root,
+            ElementState::Released,
+            Some(Point::new(200.0, 20.0)),
+        );
+
+        model.with_field_mut(|field| assert!(!field.input.is_secret_visible()));
+        completion.set(true);
+    });
     assert!(completed.get());
 }
