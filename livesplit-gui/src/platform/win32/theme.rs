@@ -48,13 +48,6 @@ pub(crate) fn system_theme() -> Option<WindowTheme> {
     })
 }
 
-/// Whether the system's message `WM_SETTINGCHANGE` carrying `area` may have
-/// changed the app theme preference. Windows names the changed area in the
-/// message; the theme preference reports itself as `ImmersiveColorSet`.
-pub(crate) fn is_theme_setting(area: &[u16]) -> bool {
-    area.iter().copied().eq("ImmersiveColorSet".encode_utf16())
-}
-
 /// Draw `hwnd`'s title bar and border in `theme`. `refresh` repaints the
 /// title bar of a window that is already showing, which Windows 10 does not
 /// do by itself after the attribute changes; new windows paint correctly when
@@ -132,19 +125,4 @@ fn high_contrast() -> bool {
     };
 
     read != 0 && settings.dwFlags & HCF_HIGHCONTRASTON != 0
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_the_immersive_color_set_area_changes_the_theme() {
-        let area = |text: &str| text.encode_utf16().collect::<Vec<_>>();
-
-        assert!(is_theme_setting(&area("ImmersiveColorSet")));
-        assert!(!is_theme_setting(&area("ImmersiveColorSetX")));
-        assert!(!is_theme_setting(&area("WindowMetrics")));
-        assert!(!is_theme_setting(&[]));
-    }
 }

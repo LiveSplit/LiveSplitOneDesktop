@@ -27,7 +27,7 @@ use crate::{
     },
 };
 use dpi::PhysicalSize;
-use std::{cell::RefCell, mem::ManuallyDrop, ptr, rc::Rc, slice};
+use std::{cell::RefCell, mem::ManuallyDrop, ptr, rc::Rc};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
@@ -43,7 +43,7 @@ use windows_sys::{
                 SetWindowPos, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO,
                 WM_INPUTLANGCHANGE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE,
                 WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS,
-                WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP,
+                WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE, WM_SYSKEYDOWN, WM_SYSKEYUP,
             },
         },
     },
@@ -341,20 +341,19 @@ unsafe fn handle(
             // Non-zero stops default processing from resetting the cursor.
             Some(1)
         }
-        WM_SETTINGCHANGE => {
-            // SAFETY: lparam is null or the NUL-terminated name of the
-            // changed setting area, valid for this message.
-            let area = unsafe { wide_str(lparam as PCWSTR) };
-
-            if theme::is_theme_setting(area) && data.requested_theme.get().is_none() {
-                let theme = data.effective_theme();
-
-                if data.theme.replace(theme) != theme {
-                    // Windows repaints the title bars itself after a system
-                    // theme change, so no refresh is needed.
-                    theme::apply(hwnd, theme, false);
-                    deliver(WindowEvent::ThemeChanged(theme));
-                }
+        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE => {
+            // The system theme depends on the app theme preference (reported
+            // as the `ImmersiveColorSet` setting area) and on high contrast
+            // (reported as SPI_SETHIGHCONTRAST, followed by WM_SYSCOLORCHANGE,
+            // which Microsoft names as the point to refresh after it). Rather
+            // than recognizing each, every setting or color change reads the
+            // theme again, as winit's Windows backend does for settings;
+            // these broadcasts are rare and the read is two cheap queries.
+            if let Some(theme) = data.system_theme_changed() {
+                // Windows repaints the title bars itself after a system
+                // theme change, so no refresh is needed.
+                theme::apply(hwnd, theme, false);
+                deliver(WindowEvent::ThemeChanged(theme));
             }
 
             // Default processing passes the broadcast on as usual.
@@ -475,31 +474,6 @@ fn high_word(value: usize) -> u32 {
     ((value >> 16) & 0xFFFF) as u32
 }
 
-/// The characters of the NUL-terminated wide string at `text`, without the
-/// terminator; empty for null.
-///
-/// # Safety
-///
-/// `text` is null or points to a NUL-terminated wide string that stays valid
-/// and unchanged for the returned lifetime.
-unsafe fn wide_str<'a>(text: PCWSTR) -> &'a [u16] {
-    if text.is_null() {
-        return &[];
-    }
-
-    let mut length = 0;
-
-    // SAFETY: The string is NUL-terminated, so every read up to and
-    // including the terminator is in bounds.
-    unsafe {
-        while *text.add(length) != 0 {
-            length += 1;
-        }
-
-        slice::from_raw_parts(text, length)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -512,16 +486,6 @@ mod tests {
         assert_eq!(low_word(packed), 1920);
         assert_eq!(high_word(packed), 1080);
         assert_eq!(high_word(packed | (1 << 40)), 1080);
-    }
-
-    #[test]
-    fn wide_strings_end_at_their_terminator() {
-        let text: Vec<u16> = "Immersive\0rest".encode_utf16().collect();
-
-        // SAFETY: `text` is NUL-terminated and outlives the slice.
-        assert_eq!(unsafe { wide_str(text.as_ptr()) }, &text[..9]);
-        // SAFETY: Null is allowed.
-        assert!(unsafe { wide_str(ptr::null()) }.is_empty());
     }
 
     #[test]

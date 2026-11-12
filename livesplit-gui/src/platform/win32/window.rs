@@ -136,6 +136,18 @@ impl WindowData {
             .or_else(theme::system_theme)
             .unwrap_or(WindowTheme::Light)
     }
+
+    /// The window's new theme after a system setting changed, if the window
+    /// follows the system and its theme differs from the one it shows, which
+    /// it then shows. None for windows with a theme of their own.
+    pub(crate) fn system_theme_changed(&self) -> Option<WindowTheme> {
+        if self.requested_theme.get().is_some() {
+            return None;
+        }
+
+        let theme = self.effective_theme();
+        (self.theme.replace(theme) != theme).then_some(theme)
+    }
 }
 
 #[derive(Clone)]
@@ -792,6 +804,29 @@ fn force_foreground(hwnd: HWND) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_setting_changes_retheme_only_windows_following_the_system() {
+        let data = WindowData::new(Weak::new(), Frame::Decorated, None);
+        let system = data.effective_theme();
+        let other = match system {
+            WindowTheme::Light => WindowTheme::Dark,
+            WindowTheme::Dark => WindowTheme::Light,
+        };
+
+        // A window showing another theme than the system's (the system theme
+        // or high contrast changed since) takes the system's, once.
+        data.theme.set(other);
+        assert_eq!(data.system_theme_changed(), Some(system));
+        assert_eq!(data.theme.get(), system);
+        assert_eq!(data.system_theme_changed(), None);
+
+        // A window with its own theme keeps it.
+        data.requested_theme.set(Some(other));
+        data.theme.set(other);
+        assert_eq!(data.system_theme_changed(), None);
+        assert_eq!(data.theme.get(), other);
+    }
 
     #[test]
     fn scale_factors_are_relative_to_96_dpi() {
