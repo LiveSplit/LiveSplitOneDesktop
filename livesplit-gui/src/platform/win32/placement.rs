@@ -74,7 +74,7 @@ pub(crate) fn place(anchor: Anchor, logical_size: LogicalSize<f64>) -> Placement
     // the origin stays at the screen's origin.
     unsafe { ClientToScreen(anchor.window, &mut origin) };
 
-    let anchor_scale = scale_factor(window_dpi(anchor.window));
+    let anchor_scale = anchor_scale(anchor.window);
     let offset = anchor.position.to_physical::<i32>(anchor_scale);
     let point = PhysicalPosition::new(origin.x + offset.x, origin.y + offset.y);
     // The anchor is one logical pixel, so a flipped popup ends at the far
@@ -202,6 +202,22 @@ fn empty_rect() -> RECT {
     }
 }
 
+/// The scale of `hwnd`, a popup's anchor window, as the backend last reported
+/// it to the runner, which is the scale the anchor point is in.
+///
+/// `GetDpiForWindow` is not used for the backend's own windows: while the
+/// anchor handles `WM_DPICHANGED`, its own move to the suggested rectangle
+/// sends `WM_MOVE` (and so [`follow`]) before `GetDpiForWindow` reports the
+/// new DPI, and the anchor point would be converted with the old scale (200
+/// logical pixels becoming 200 instead of 400 physical ones at 200 %).
+/// winit's Windows backend passes its stored scale for the same reason.
+fn anchor_scale(hwnd: HWND) -> f64 {
+    procedure::window_data(hwnd).map_or_else(
+        || scale_factor(window_dpi(hwnd)),
+        |data| data.scale_factor.get(),
+    )
+}
+
 fn window_dpi(hwnd: HWND) -> u32 {
     // SAFETY: Queries a live window of this thread; zero means none.
     match unsafe { GetDpiForWindow(hwnd) } {
@@ -219,7 +235,15 @@ pub(crate) fn replace(hwnd: HWND, data: &WindowData, logical_size: LogicalSize<f
     };
 
     let placement = place(anchor, logical_size);
-    data.scale_factor.set(placement.scale_factor);
+
+    // The popup's scale is left alone here: when the move takes it onto a
+    // monitor with another scale, Windows sends `WM_DPICHANGED` from inside
+    // `SetWindowPos`, and that handler reports the change to the runner only
+    // if the scale it has differs from the new one. Storing the new scale
+    // first would hide the change, and the runner would keep drawing the
+    // popup at the old scale. `placing` tells that handler the popup is
+    // already sized for the new monitor.
+    data.placing.set(true);
 
     // SAFETY: Moves and resizes this thread's live popup without activating
     // it or changing its z-order.
@@ -235,12 +259,27 @@ pub(crate) fn replace(hwnd: HWND, data: &WindowData, logical_size: LogicalSize<f
         )
     } != 0;
 
+    data.placing.set(false);
+
     if !moved {
         crate::diagnostics::report(format_args!(
             "[popup] Cannot move a popup with its window: {}",
             io::Error::last_os_error()
         ));
     }
+}
+
+/// The logical size to place a popup again at after its scale changed from
+/// `previous`, given its drawable area `surface`; None while [`replace`]
+/// itself is moving it. That placement already sized the popup for the
+/// monitor it is moving to, and its surface may already have the new
+/// physical size, which the old scale would turn into a wrong logical size.
+pub(crate) fn size_after_scale_change(
+    data: &WindowData,
+    surface: PhysicalSize<u32>,
+    previous: f64,
+) -> Option<LogicalSize<f64>> {
+    (!data.placing.get()).then(|| surface.to_logical(previous))
 }
 
 /// Move the popups anchored to `moved` along with it. Each popup's own move
@@ -288,6 +327,8 @@ pub(crate) fn follow(moved: HWND) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::win32::style::Frame;
+    use std::rc::Weak;
 
     const WORK_AREA: Area = Area {
         left: 0,
@@ -303,6 +344,49 @@ mod tests {
             PhysicalSize::new(width, height),
             WORK_AREA,
         )
+    }
+
+    fn popup_data() -> WindowData {
+        let data = WindowData::new(Weak::new(), Frame::Popup, None);
+        data.anchor.set(Some(Anchor {
+            // No window: placement falls back to the screen's origin and the
+            // nearest monitor, and moving the popup fails harmlessly.
+            window: ptr::null_mut(),
+            position: LogicalPosition::new(10.0, 20.0),
+        }));
+        data
+    }
+
+    #[test]
+    fn placing_a_popup_leaves_its_scale_change_to_the_dpi_message() {
+        // A scale no monitor has, so a placement storing its monitor's scale
+        // would be visible.
+        const UNUSUAL_SCALE: f64 = 3.25;
+
+        let data = popup_data();
+        data.scale_factor.set(UNUSUAL_SCALE);
+
+        replace(ptr::null_mut(), &data, LogicalSize::new(100.0, 50.0));
+
+        assert_eq!(data.scale_factor.get(), UNUSUAL_SCALE);
+        assert!(!data.placing.get());
+    }
+
+    #[test]
+    fn popups_are_placed_again_after_scale_changes_they_did_not_cause() {
+        let data = popup_data();
+        let surface = PhysicalSize::new(200, 100);
+
+        // Windows moved the popup to another scale (a display setting
+        // changed): keep its logical size at the old scale.
+        assert_eq!(
+            size_after_scale_change(&data, surface, 2.0),
+            Some(LogicalSize::new(100.0, 50.0))
+        );
+
+        // Its own placement moved it: that placement already sized it.
+        data.placing.set(true);
+        assert_eq!(size_after_scale_change(&data, surface, 2.0), None);
     }
 
     #[test]

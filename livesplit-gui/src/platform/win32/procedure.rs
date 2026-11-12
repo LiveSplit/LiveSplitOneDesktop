@@ -263,10 +263,18 @@ unsafe fn handle(
 
             // A popup keeps its logical size and is placed from its anchor
             // again: Windows' suggestion scales it around the pointer, which
-            // could leave it off its anchor or off screen.
+            // could leave it off its anchor or off screen. When its own
+            // placement moved it, that placement already did this.
             if data.anchor.get().is_some() {
-                let size = surface_size(hwnd).to_logical(previous);
-                placement::replace(hwnd, data, size);
+                if let Some(size) =
+                    placement::size_after_scale_change(data, surface_size(hwnd), previous)
+                {
+                    placement::replace(hwnd, data, size);
+                }
+
+                // Popups anchored to this one are anchored in its logical
+                // pixels, whose physical size just changed.
+                placement::follow(hwnd);
                 return Some(0);
             }
 
@@ -289,6 +297,11 @@ unsafe fn handle(
                 );
             }
 
+            // Popups are anchored in this window's logical pixels, whose
+            // physical size just changed. The move above may have kept the
+            // window's position, sending no WM_MOVE, or sent it before the
+            // new scale applied, as winit's backend also observed.
+            placement::follow(hwnd);
             Some(0)
         }
         WM_PAINT => {

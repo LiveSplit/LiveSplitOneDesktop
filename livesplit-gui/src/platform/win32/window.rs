@@ -95,13 +95,21 @@ pub(crate) struct WindowData {
     pub(crate) ime: ImeSession,
     /// Where a popup is anchored; None for application windows.
     pub(crate) anchor: Cell<Option<Anchor>>,
+    /// Whether `placement::replace` is moving this popup right now. Moving it
+    /// onto a monitor with another scale sends `WM_DPICHANGED` from inside
+    /// that move, for a popup the placement already sized for the new scale.
+    pub(crate) placing: Cell<bool>,
     /// Whether `WM_NCCREATE` took the window's reference to this state, so a
     /// failed creation knows whether the reference is still the creator's.
     pub(crate) attached: Cell<bool>,
 }
 
 impl WindowData {
-    fn new(event_loop: Weak<EventLoop>, frame: Frame, min_surface_size: Option<Size>) -> Self {
+    pub(crate) fn new(
+        event_loop: Weak<EventLoop>,
+        frame: Frame,
+        min_surface_size: Option<Size>,
+    ) -> Self {
         Self {
             event_loop,
             frame,
@@ -116,6 +124,7 @@ impl WindowData {
             keyboard: Keyboard::default(),
             ime: ImeSession::default(),
             anchor: Cell::new(None),
+            placing: Cell::new(false),
             attached: Cell::new(false),
         }
     }
