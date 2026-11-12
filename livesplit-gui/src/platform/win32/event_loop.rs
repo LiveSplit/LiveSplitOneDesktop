@@ -24,6 +24,7 @@ use crate::{
     platform::{
         win32::{
             NativeWindow, class,
+            keyboard::LayoutCache,
             procedure::{CLASS, window_procedure},
             theme,
             wait::{self, Timer},
@@ -77,6 +78,8 @@ pub(crate) struct EventLoop {
     exit: Cell<bool>,
     deadline: Cell<Option<Instant>>,
     timer: Option<Timer>,
+    /// The keyboard layouts seen so far, shared by the loop's windows.
+    keyboard_layouts: RefCell<LayoutCache>,
     /// The message-only window wakes are posted to. Wakes still queued when
     /// the loop is dropped are discarded with that window.
     wake: WakeTarget,
@@ -107,10 +110,18 @@ impl EventLoop {
             exit: Cell::new(false),
             deadline: Cell::new(None),
             timer: Timer::new(),
+            keyboard_layouts: RefCell::new(LayoutCache::default()),
             wake: wake_target,
         });
         *this.borrow_mut() = Rc::downgrade(&event_loop);
         Ok(event_loop)
+    }
+
+    /// The keyboard layouts the loop's windows translate keys with. Borrow
+    /// them only for a lookup: never across a call that may run the window
+    /// procedure.
+    pub(crate) fn keyboard_layouts(&self) -> &RefCell<LayoutCache> {
+        &self.keyboard_layouts
     }
 
     /// Deliver a window event to the handler now, or after the running

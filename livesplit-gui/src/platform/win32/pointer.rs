@@ -19,11 +19,18 @@ use crate::{
     input::{
         ElementState, ModifiersState, MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
     },
-    platform::{input::wheel, win32::modifiers, windowing::WindowEvent},
+    platform::{
+        input::wheel,
+        win32::{keyboard::LayoutCache, modifiers},
+        windowing::WindowEvent,
+    },
     window::ResizeDirection,
 };
 use dpi::PhysicalPosition;
-use std::{cell::Cell, io, mem};
+use std::{
+    cell::{Cell, RefCell},
+    io, mem,
+};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::Gdi::ScreenToClient,
@@ -70,9 +77,14 @@ pub(crate) struct PointerState {
 ///
 /// Pointer events carry no modifiers, so a change of the held modifiers since
 /// `reported_modifiers` is reported before each of them.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the message, the window and its states, all needed per message"
+)]
 pub(crate) fn handle(
     state: &PointerState,
     reported_modifiers: &Cell<ModifiersState>,
+    layouts: &RefCell<LayoutCache>,
     hwnd: HWND,
     message: u32,
     wparam: WPARAM,
@@ -80,7 +92,7 @@ pub(crate) fn handle(
     deliver: &dyn Fn(WindowEvent),
 ) -> Option<LRESULT> {
     let deliver_input = |event| {
-        if let Some(change) = modifiers::changed(reported_modifiers) {
+        if let Some(change) = modifiers::changed(reported_modifiers, layouts) {
             deliver(change);
         }
 

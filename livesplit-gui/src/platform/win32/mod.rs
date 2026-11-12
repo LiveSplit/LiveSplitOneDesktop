@@ -10,14 +10,15 @@
 //! Windows). It implements the contract in `platform::windowing` directly on
 //! the Win32 API: the message loop (`event_loop`, waiting in `wait`, cross-
 //! thread wakes in `wake`), the windows (`window`, their class in `class`,
-//! their styles in `style`, their messages in `procedure`), mouse input
-//! (`pointer`, `modifiers`) and the chrome theme (`theme`). It owns native windows and their messages only; window
+//! their styles in `style`, their messages in `procedure`), input
+//! (`pointer`, `keyboard`, `ime`, `modifiers`) and the chrome theme
+//! (`theme`). It owns native windows and their messages only; window
 //! management, routing and focus policy stay in the runner, and presentation
 //! stays in `platform::windows`, which reaches these windows through their
 //! HWNDs.
 //!
-//! Keyboard and input-method messages are not translated yet, so the backend
-//! delivers mouse input only. It needs Windows 10 version 1607 or later, the first with per-window
+//! Keyboard translation and input methods are ported from winit's Windows
+//! backend (Apache License, Version 2.0); the ported files say so. It needs Windows 10 version 1607 or later, the first with per-window
 //! DPI functions.
 
 mod handle;
@@ -32,6 +33,10 @@ mod cursor;
 pub(crate) mod desktop_test;
 #[cfg(win32_backend)]
 mod event_loop;
+#[cfg(win32_backend)]
+mod ime;
+#[cfg(win32_backend)]
+mod keyboard;
 #[cfg(win32_backend)]
 mod modifiers;
 #[cfg(win32_backend)]

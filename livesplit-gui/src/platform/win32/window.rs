@@ -20,6 +20,8 @@ use crate::{
     platform::{
         win32::{
             EventLoop, class, cursor,
+            ime::{self, ImeSession},
+            keyboard::Keyboard,
             pointer::{self, PointerState},
             procedure::{self, CLASS},
             style::{self, Frame, Styles},
@@ -87,6 +89,8 @@ pub(crate) struct WindowData {
     /// The modifiers last reported to the runner for this window.
     pub(crate) modifiers: Cell<ModifiersState>,
     pub(crate) pointer: PointerState,
+    pub(crate) keyboard: Keyboard,
+    pub(crate) ime: ImeSession,
     /// Whether `WM_NCCREATE` took the window's reference to this state, so a
     /// failed creation knows whether the reference is still the creator's.
     pub(crate) attached: Cell<bool>,
@@ -105,6 +109,8 @@ impl WindowData {
             focused: Cell::new(false),
             modifiers: Cell::new(ModifiersState::empty()),
             pointer: PointerState::default(),
+            keyboard: Keyboard::default(),
+            ime: ImeSession::default(),
             attached: Cell::new(false),
         }
     }
@@ -280,6 +286,10 @@ fn create(styles: Styles, title: &str, owner: HWND, data: WindowData) -> GuiResu
 
         return Err(error.into());
     }
+
+    // Windows start with the thread's input method; the runner enables a
+    // session when a text input takes focus.
+    ime::disallow(hwnd);
 
     Ok(NativeWindow(Rc::new(Owned { hwnd, data })))
 }
@@ -700,12 +710,10 @@ impl NativeWindowOps for NativeWindow {
         pointer::start_system_drag(&self.data().pointer, self.hwnd(), Some(direction))
     }
 
-    fn request_ime_update(&self, _request: ImeRequest) -> Result<(), ImeRequestError> {
-        // TODO: Input methods are not connected yet: the window procedure
-        // handles no WM_IME_* messages and keyboard input is not delivered,
-        // so every session is refused as unsupported, which the runner
-        // accepts from platforms without input methods.
-        Err(ImeRequestError::NotSupported)
+    fn request_ime_update(&self, request: ImeRequest) -> Result<(), ImeRequestError> {
+        self.data()
+            .ime
+            .request(self.hwnd(), request, self.scale_factor())
     }
 }
 

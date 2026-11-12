@@ -8,15 +8,17 @@
 //! cursor). It hands every event to the event loop, which decides when the
 //! handler sees it; it never calls the handler itself.
 //!
-//! Mouse and wheel messages are translated by `pointer`. Keyboard and
-//! input-method messages fall through to Windows' default processing; this
-//! backend does not translate them yet.
+//! Mouse and wheel messages are translated by `pointer`, keyboard messages
+//! by `keyboard` and input-method messages by `ime`; this module routes them
+//! and reports modifier changes ahead of key events.
 
 use crate::{
     WindowId,
     platform::{
         win32::{
-            cursor, modifiers, pointer,
+            cursor,
+            keyboard::{self, LayoutCache},
+            modifiers, pointer,
             style::Frame,
             theme,
             window::{WindowData, outer_size, scale_factor},
@@ -25,7 +27,7 @@ use crate::{
     },
 };
 use dpi::PhysicalSize;
-use std::{mem::ManuallyDrop, ptr, rc::Rc, slice};
+use std::{cell::RefCell, mem::ManuallyDrop, ptr, rc::Rc, slice};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
@@ -36,10 +38,12 @@ use windows_sys::{
             HiDpi::GetDpiForWindow,
             WindowsAndMessaging::{
                 CREATESTRUCTW, DefWindowProcW, GWLP_USERDATA, GetWindowLongPtrW, HTCLIENT,
-                IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, SIZE_MINIMIZED, SWP_NOACTIVATE,
+                IsZoomed, MINMAXINFO, MNC_CLOSE, NCCALCSIZE_PARAMS, SIZE_MINIMIZED, SWP_NOACTIVATE,
                 SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, WM_CLOSE, WM_DPICHANGED,
-                WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KILLFOCUS, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE,
-                WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE,
+                WM_ERASEBKGND, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KEYDOWN, WM_KEYUP,
+                WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY,
+                WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN,
+                WM_SYSKEYUP,
             },
         },
     },
@@ -133,11 +137,20 @@ unsafe fn handle(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> Option<LRESULT> {
+    // Held for the whole message: the loop delivers the events, and input
+    // translation needs its keyboard layouts. It is gone only while the
+    // loop is being torn down, when nothing is delivered any more.
+    let event_loop = data.event_loop.upgrade();
     let deliver = |event| {
-        if let Some(event_loop) = data.event_loop.upgrade() {
+        if let Some(event_loop) = &event_loop {
             event_loop.deliver(window_id(hwnd), event);
         }
     };
+
+    if keyboard::is_keyboard_message(message) {
+        let layouts = event_loop.as_deref()?.keyboard_layouts();
+        return keyboard_message(data, layouts, hwnd, message, wparam, lparam, &deliver);
+    }
 
     match message {
         WM_NCCALCSIZE if wparam != 0 && data.frame == Frame::Undecorated => {
@@ -161,16 +174,38 @@ unsafe fn handle(
             let focused = message == WM_SETFOCUS;
             data.focused.set(focused);
 
+            // Keys pressed in a composition may be released while another
+            // window has focus; their releases never arrive here.
+            data.ime.clear_keys();
+
             // Modifiers may have changed while another window had focus;
             // report them before the focus, as winit does, so the first input
             // after focusing sees the right state.
-            if focused && let Some(change) = modifiers::changed(&data.modifiers) {
+            if focused
+                && let Some(event_loop) = &event_loop
+                && let Some(change) =
+                    modifiers::changed(&data.modifiers, event_loop.keyboard_layouts())
+            {
                 deliver(change);
             }
 
             deliver(WindowEvent::Focused(focused));
             Some(0)
         }
+        WM_INPUTLANGCHANGE => {
+            // Read the new layout now rather than on the next key press,
+            // which layout switchers (Punto Switcher) were observed to freeze
+            // in winit otherwise. Default processing passes the message on to
+            // child windows, as Windows requires.
+            if let Some(event_loop) = &event_loop {
+                event_loop.keyboard_layouts().borrow_mut().current();
+            }
+
+            None
+        }
+        // Alt with a key that has no menu mnemonic: close the (absent) menu
+        // instead of beeping.
+        WM_MENUCHAR => Some((MNC_CLOSE << 16) as LRESULT),
         WM_SIZE => {
             // Minimizing reports an empty drawable area; nothing is shown
             // then, and restoring reports the real size again.
@@ -272,15 +307,70 @@ unsafe fn handle(
             // Default processing passes the broadcast on as usual.
             None
         }
-        _ => pointer::handle(
-            &data.pointer,
-            &data.modifiers,
-            hwnd,
-            message,
-            wparam,
-            lparam,
-            &deliver,
-        ),
+        _ => {
+            if let Some(result) = data.ime.handle(
+                hwnd,
+                message,
+                wparam,
+                lparam,
+                data.scale_factor.get(),
+                &deliver,
+            ) {
+                return Some(result);
+            }
+
+            let layouts = event_loop.as_deref()?.keyboard_layouts();
+            pointer::handle(
+                &data.pointer,
+                &data.modifiers,
+                layouts,
+                hwnd,
+                message,
+                wparam,
+                lparam,
+                &deliver,
+            )
+        }
+    }
+}
+
+/// Translate a keyboard message, reporting a modifier change before the key
+/// events it completes, as winit does.
+fn keyboard_message(
+    data: &WindowData,
+    layouts: &RefCell<LayoutCache>,
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    deliver: &dyn Fn(WindowEvent),
+) -> Option<LRESULT> {
+    let transition = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP);
+    // Whether a composition owns presses is decided as the press arrives;
+    // assembly can end the composition.
+    let composing = matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN) && data.ime.has_preedit();
+
+    if transition && let Some(change) = modifiers::changed(&data.modifiers, layouts) {
+        deliver(change);
+    }
+
+    let outcome = data
+        .keyboard
+        .assemble(layouts, &data.ime, hwnd, message, wparam, lparam, composing);
+
+    for event in outcome.events {
+        deliver(WindowEvent::Keyboard(event));
+    }
+
+    match message {
+        // Default processing implements Alt+F4 and the system menu
+        // (Alt+Space).
+        WM_SYSKEYDOWN => None,
+        // Default processing would enter menu mode when Alt is released,
+        // which a window without a menu bar only shows as a stuck focus.
+        WM_SYSKEYUP => Some(0),
+        _ if outcome.handled || transition => Some(0),
+        _ => None,
     }
 }
 
