@@ -18,10 +18,10 @@ use crate::{
         win32::{
             cursor,
             keyboard::{self, LayoutCache},
-            modifiers, pointer,
+            modifiers, placement, pointer,
             style::Frame,
             theme,
-            window::{WindowData, outer_size, scale_factor},
+            window::{WindowData, outer_size, scale_factor, surface_size},
         },
         windowing::WindowEvent,
     },
@@ -37,13 +37,13 @@ use windows_sys::{
         UI::{
             HiDpi::GetDpiForWindow,
             WindowsAndMessaging::{
-                CREATESTRUCTW, DefWindowProcW, GWLP_USERDATA, GetWindowLongPtrW, HTCLIENT,
-                IsZoomed, MINMAXINFO, MNC_CLOSE, NCCALCSIZE_PARAMS, SIZE_MINIMIZED, SWP_NOACTIVATE,
-                SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, WM_CLOSE, WM_DPICHANGED,
-                WM_ERASEBKGND, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KEYDOWN, WM_KEYUP,
-                WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY,
-                WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN,
-                WM_SYSKEYUP,
+                CREATESTRUCTW, DefWindowProcW, GCLP_WNDPROC, GWLP_USERDATA, GetClassLongPtrW,
+                GetWindowLongPtrW, HTCLIENT, IsZoomed, MINMAXINFO, MNC_CLOSE, NCCALCSIZE_PARAMS,
+                SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SetCursor, SetWindowLongPtrW,
+                SetWindowPos, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO,
+                WM_INPUTLANGCHANGE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE,
+                WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS,
+                WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP,
             },
         },
     },
@@ -58,6 +58,32 @@ pub(crate) const CLASS: PCWSTR = w!("LiveSplitOne.Window");
 /// windows, as winit's Windows backend also relies on.
 pub(crate) fn window_id(hwnd: HWND) -> WindowId {
     WindowId::from_raw(hwnd as usize)
+}
+
+/// The state of `hwnd`, if it is one of the backend's windows (of [`CLASS`],
+/// between `WM_NCCREATE` and `WM_NCDESTROY`). Other windows of the thread,
+/// such as the input method's, have unrelated user data.
+pub(crate) fn window_data(hwnd: HWND) -> Option<Rc<WindowData>> {
+    // The class's procedure stays ours even when presentation or the
+    // preferences observer subclass a window, so it identifies the class.
+    // SAFETY: Reads a class field of a live window of this thread.
+    let class_procedure = unsafe { GetClassLongPtrW(hwnd, GCLP_WNDPROC) };
+
+    if class_procedure != window_procedure as *const () as usize {
+        return None;
+    }
+
+    // SAFETY: For windows of this class, the user data is null or the
+    // window's reference to its state, which the window keeps alive.
+    let data = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *const WindowData;
+
+    if data.is_null() {
+        return None;
+    }
+
+    // SAFETY: `data` came from `Rc::into_raw` and is owned by the window;
+    // borrowing it to clone leaves that reference in place.
+    Some(unsafe { Rc::clone(&ManuallyDrop::new(Rc::from_raw(data))) })
 }
 
 /// The window procedure of [`CLASS`].
@@ -220,14 +246,30 @@ unsafe fn handle(
         }
         WM_MOVE => {
             deliver(WindowEvent::Moved);
+            placement::follow(hwnd);
             Some(0)
         }
         WM_DPICHANGED => {
             // Both words carry the same DPI.
-            let scale = scale_factor(low_word(wparam));
+            let dpi = low_word(wparam);
+            let scale = scale_factor(dpi);
+            let previous = data.scale_factor.replace(scale);
 
-            if data.scale_factor.replace(scale) != scale {
+            if previous != scale {
                 deliver(WindowEvent::ScaleFactorChanged(scale));
+            }
+
+            if data.icon_follows_dpi() {
+                data.show_icon(hwnd, dpi);
+            }
+
+            // A popup keeps its logical size and is placed from its anchor
+            // again: Windows' suggestion scales it around the pointer, which
+            // could leave it off its anchor or off screen.
+            if data.anchor.get().is_some() {
+                let size = surface_size(hwnd).to_logical(previous);
+                placement::replace(hwnd, data, size);
+                return Some(0);
             }
 
             // Windows suggests the rectangle that keeps the window's logical

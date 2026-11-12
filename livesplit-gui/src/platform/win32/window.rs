@@ -20,8 +20,10 @@ use crate::{
     platform::{
         win32::{
             EventLoop, class, cursor,
+            icon::WindowIcons,
             ime::{self, ImeSession},
             keyboard::Keyboard,
+            placement::{self, Anchor, Placement},
             pointer::{self, PointerState},
             procedure::{self, CLASS},
             style::{self, Frame, Styles},
@@ -29,14 +31,14 @@ use crate::{
         },
         windowing::{ImeRequest, ImeRequestError, NativeWindowOps, PopupSpec, WindowSpec},
     },
-    window::ResizeDirection,
+    window::{ResizeDirection, WindowIcon},
 };
 use dpi::{PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{
     HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
 };
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     fmt, io, mem,
     num::NonZeroIsize,
     ptr,
@@ -45,11 +47,11 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{FALSE, HWND, POINT, RECT, TRUE},
     Graphics::Gdi::{
-        ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
-        MonitorFromWindow, RDW_INTERNALPAINT, RedrawWindow,
+        ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+        RDW_INTERNALPAINT, RedrawWindow,
     },
     UI::{
-        HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI},
+        HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow},
         Input::KeyboardAndMouse::{
             EnableWindow, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
             KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, VK_LMENU, VK_MENU,
@@ -91,13 +93,26 @@ pub(crate) struct WindowData {
     pub(crate) pointer: PointerState,
     pub(crate) keyboard: Keyboard,
     pub(crate) ime: ImeSession,
+    /// Where a popup is anchored; None for application windows.
+    pub(crate) anchor: Cell<Option<Anchor>>,
+    /// The icon the window shows, kept to reload resource icons at a new
+    /// DPI.
+    icon: Option<WindowIcon>,
+    /// The loaded icon handles, destroyed with the window's state, after the
+    /// window itself.
+    icons: RefCell<Option<WindowIcons>>,
     /// Whether `WM_NCCREATE` took the window's reference to this state, so a
     /// failed creation knows whether the reference is still the creator's.
     pub(crate) attached: Cell<bool>,
 }
 
 impl WindowData {
-    fn new(event_loop: Weak<EventLoop>, frame: Frame, min_surface_size: Option<Size>) -> Self {
+    fn new(
+        event_loop: Weak<EventLoop>,
+        frame: Frame,
+        min_surface_size: Option<Size>,
+        icon: Option<WindowIcon>,
+    ) -> Self {
         Self {
             event_loop,
             frame,
@@ -111,8 +126,31 @@ impl WindowData {
             pointer: PointerState::default(),
             keyboard: Keyboard::default(),
             ime: ImeSession::default(),
+            anchor: Cell::new(None),
+            icon,
+            icons: RefCell::new(None),
             attached: Cell::new(false),
         }
+    }
+
+    /// Show the window's icon at the sizes of `dpi`, replacing (and then
+    /// destroying) the icons shown before.
+    pub(crate) fn show_icon(&self, hwnd: HWND, dpi: u32) {
+        let Some(icons) = self
+            .icon
+            .as_ref()
+            .and_then(|icon| WindowIcons::load(icon, dpi))
+        else {
+            return;
+        };
+
+        icons.show(hwnd);
+        self.icons.replace(Some(icons));
+    }
+
+    /// Whether the icon must be reloaded when the window's DPI changes.
+    pub(crate) fn icon_follows_dpi(&self) -> bool {
+        self.icon.as_ref().is_some_and(WindowIcons::follows_dpi)
     }
 
     /// The theme a window with this request shows now.
@@ -165,6 +203,7 @@ pub(crate) fn create_window(
         event_loop,
         style::window_frame(definition),
         definition.min_surface_size,
+        definition.icon.clone(),
     );
     data.requested_theme.set(definition.theme);
 
@@ -172,7 +211,7 @@ pub(crate) fn create_window(
     // alpha itself, through DirectComposition (created without a redirection
     // bitmap) or a layered window, and the window's own transparency hint
     // would conflict with both.
-    let window = create(styles, &definition.title, owner, data)?;
+    let window = create(styles, &definition.title, owner, data, None)?;
     window.update_scale_factor();
 
     if let Some(size) = definition.surface_size {
@@ -196,10 +235,7 @@ pub(crate) fn create_window(
         }
     }
 
-    // TODO: The window icon is not applied yet, so windows show the generic
-    // application icon in their title bar and taskbar button. Load resource
-    // icons with LoadImageW and convert RGBA icons with CreateIconIndirect,
-    // then send both sizes with WM_SETICON.
+    window.data().show_icon(window.hwnd(), window.dpi());
     Ok(window)
 }
 
@@ -207,11 +243,9 @@ pub(crate) fn create_window(
 ///
 /// The popup is owned by `spec.native_owner` (the window the popup manager
 /// resolved) or else `parent`, so it stays above and closes with that window.
-/// It is placed at its logical position in `parent`'s drawable area as is.
-/// TODO: Keeping popups on the monitor (flipping them to the other side of
-/// their anchor, or sliding them along the edge) is not implemented yet; the
-/// winit backend's positioner does this, and this backend needs the same
-/// work-area constraint before popups near screen edges stay visible.
+/// It is anchored at its logical position in `parent`'s drawable area and
+/// kept on screen (see `placement`). It is created at its place, so it gets
+/// the right monitor's DPI from the start.
 pub(crate) fn create_popup(
     event_loop: Weak<EventLoop>,
     spec: &PopupSpec,
@@ -221,23 +255,15 @@ pub(crate) fn create_popup(
         .native_owner
         .map_or_else(|| parent.hwnd(), |owner| owner.as_raw() as HWND);
     let styles = style::popup_styles(spec.wants_focus, spec.surface);
-    let data = WindowData::new(event_loop, Frame::Popup, None);
-    let window = create(styles, "", owner, data)?;
-
-    let parent_origin = parent.surface_screen_origin();
-    let offset = spec
-        .logical_position
-        .to_physical::<i32>(parent.scale_factor());
-    let position = PhysicalPosition::new(parent_origin.x + offset.x, parent_origin.y + offset.y);
-    window.set_outer_position(position);
-
-    // The popup's scale is the one of the monitor at its position. A hidden
-    // window's own DPI need not follow a move yet, so ask the monitor.
-    window
-        .data()
-        .scale_factor
-        .set(scale_factor(monitor_dpi(position)));
-    window.request_surface_size(spec.logical_size.into());
+    let anchor = Anchor {
+        window: parent.hwnd(),
+        position: spec.logical_position,
+    };
+    let placement = placement::place(anchor, spec.logical_size);
+    let data = WindowData::new(event_loop, Frame::Popup, None, None);
+    data.anchor.set(Some(anchor));
+    data.scale_factor.set(placement.scale_factor);
+    let window = create(styles, "", owner, data, Some(placement))?;
 
     let data = window.data();
     data.theme.set(data.effective_theme());
@@ -245,8 +271,15 @@ pub(crate) fn create_popup(
     Ok(window)
 }
 
-/// Create a hidden window of the backend's class with `data` as its state.
-fn create(styles: Styles, title: &str, owner: HWND, data: WindowData) -> GuiResult<NativeWindow> {
+/// Create a hidden window of the backend's class with `data` as its state,
+/// at `placement` or where Windows chooses.
+fn create(
+    styles: Styles,
+    title: &str,
+    owner: HWND,
+    data: WindowData,
+    placement: Option<Placement>,
+) -> GuiResult<NativeWindow> {
     let data = Rc::new(data);
     // The window's own reference, which WM_NCCREATE stores in the user data.
     let reference = Rc::into_raw(data.clone());
@@ -256,17 +289,28 @@ fn create(styles: Styles, title: &str, owner: HWND, data: WindowData) -> GuiResu
     // which takes `reference` from the creation parameter in WM_NCCREATE.
     // The title is NUL-terminated and alive for the call. `owner` is null or
     // a live window of this thread. CW_USEDEFAULT lets Windows choose the
-    // initial placement; the caller sizes and positions the window next.
+    // initial placement; the caller sizes application windows next.
+    let (x, y, width, height) = placement.map_or(
+        (CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT),
+        |placement| {
+            (
+                placement.position.x,
+                placement.position.y,
+                placement.size.width as i32,
+                placement.size.height as i32,
+            )
+        },
+    );
     let hwnd = unsafe {
         CreateWindowExW(
             styles.ex_style,
             CLASS,
             title.as_ptr(),
             styles.style,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
+            x,
+            y,
+            width,
+            height,
             owner,
             ptr::null_mut(),
             class::instance(),
@@ -294,6 +338,24 @@ fn create(styles: Styles, title: &str, owner: HWND, data: WindowData) -> GuiResu
     Ok(NativeWindow(Rc::new(Owned { hwnd, data })))
 }
 
+/// The drawable area's size of the live window `hwnd`, in physical pixels.
+pub(crate) fn surface_size(hwnd: HWND) -> PhysicalSize<u32> {
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+
+    // SAFETY: Queries a live window of this thread into a local rectangle;
+    // a failure leaves the empty rectangle.
+    unsafe { GetClientRect(hwnd, &mut rect) };
+    PhysicalSize::new(
+        (rect.right - rect.left).max(0) as u32,
+        (rect.bottom - rect.top).max(0) as u32,
+    )
+}
+
 /// `text` as a NUL-terminated wide string.
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
@@ -303,31 +365,6 @@ fn wide(text: &str) -> Vec<u16> {
 /// 96 DPI.
 pub(crate) fn scale_factor(dpi: u32) -> f64 {
     f64::from(dpi) / f64::from(USER_DEFAULT_SCREEN_DPI)
-}
-
-/// The DPI of the monitor showing `position`, or the nearest one.
-fn monitor_dpi(position: PhysicalPosition<i32>) -> u32 {
-    let point = POINT {
-        x: position.x,
-        y: position.y,
-    };
-    let (mut dpi_x, mut dpi_y) = (USER_DEFAULT_SCREEN_DPI, USER_DEFAULT_SCREEN_DPI);
-
-    // SAFETY: The nearest monitor always exists; the DPI outputs are local.
-    // Both axes always report the same value.
-    let result = unsafe {
-        let monitor = MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST);
-        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y)
-    };
-
-    if result < 0 {
-        diagnostics::report(format_args!(
-            "[window] Cannot read a monitor's DPI ({result:#x}); assuming 96 DPI"
-        ));
-        return USER_DEFAULT_SCREEN_DPI;
-    }
-
-    dpi_x
 }
 
 /// The outer size that gives `hwnd` a drawable area of `surface` at `dpi`.
@@ -450,20 +487,7 @@ impl NativeWindowOps for NativeWindow {
     }
 
     fn surface_size(&self) -> PhysicalSize<u32> {
-        let mut rect = RECT {
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
-        };
-
-        // SAFETY: Queries this live window into a local rectangle; a failure
-        // leaves the empty rectangle.
-        unsafe { GetClientRect(self.hwnd(), &mut rect) };
-        PhysicalSize::new(
-            (rect.right - rect.left).max(0) as u32,
-            (rect.bottom - rect.top).max(0) as u32,
-        )
+        surface_size(self.hwnd())
     }
 
     fn request_surface_size(&self, size: Size) -> Option<PhysicalSize<u32>> {

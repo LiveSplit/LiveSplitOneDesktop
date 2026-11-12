@@ -10,7 +10,8 @@
 //! Windows). It implements the contract in `platform::windowing` directly on
 //! the Win32 API: the message loop (`event_loop`, waiting in `wait`, cross-
 //! thread wakes in `wake`), the windows (`window`, their class in `class`,
-//! their styles in `style`, their messages in `procedure`), input
+//! their styles in `style`, their messages in `procedure`, their icons in
+//! `icon`, popup placement in `placement`), input
 //! (`pointer`, `keyboard`, `ime`, `modifiers`) and the chrome theme
 //! (`theme`). It owns native windows and their messages only; window
 //! management, routing and focus policy stay in the runner, and presentation
@@ -34,11 +35,15 @@ pub(crate) mod desktop_test;
 #[cfg(win32_backend)]
 mod event_loop;
 #[cfg(win32_backend)]
+mod icon;
+#[cfg(win32_backend)]
 mod ime;
 #[cfg(win32_backend)]
 mod keyboard;
 #[cfg(win32_backend)]
 mod modifiers;
+#[cfg(win32_backend)]
+mod placement;
 #[cfg(win32_backend)]
 mod pointer;
 #[cfg(win32_backend)]
