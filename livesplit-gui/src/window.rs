@@ -247,7 +247,7 @@ impl WindowId {
 
     /// The backend's raw identifier. Only desktop tests need it, to address
     /// winit's events to a window the runner names by this identifier.
-    #[cfg(test)]
+    #[cfg(all(test, winit_backend))]
     pub(crate) const fn into_raw(self) -> usize {
         self.0
     }

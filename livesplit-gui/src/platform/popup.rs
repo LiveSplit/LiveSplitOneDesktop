@@ -9,12 +9,17 @@
 pub(crate) use crate::platform::popup_role::x11_popup_role;
 pub(crate) use crate::platform::{
     popup_backend::{
-        apply_platform_popup_attributes, apply_popup_window_appearance, apply_popup_window_theme,
-        hide_popup_window, popup_border_enabled, popup_material_needs_transparency,
-        popup_panel_radius, popup_shadow_enabled, popup_window_handle, show_popup_window,
+        apply_popup_window_appearance, apply_popup_window_theme, hide_popup_window,
+        popup_border_enabled, popup_material_needs_transparency, popup_panel_radius,
+        popup_shadow_enabled, popup_window_handle, show_popup_window,
     },
-    popup_definition::{clears_owner_blur_suppression, popup_definition_attributes},
+    popup_definition::clears_owner_blur_suppression,
     popup_role::PopupRole,
+};
+// Only the winit backend builds popups from attributes; see `popup_definition`.
+#[cfg(winit_backend)]
+pub(crate) use crate::platform::{
+    popup_backend::apply_platform_popup_attributes, popup_definition::popup_definition_attributes,
 };
 
 // Keep the always-observed request path distinct from the backend-selected one:

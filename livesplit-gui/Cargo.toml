@@ -12,6 +12,10 @@ skia = ["dep:skia-safe"]
 # Skia and its ICU data out of the Windows executable. Experimental: it is
 # selected only when requested and has no effect on other platforms.
 direct2d = ["dep:image", "dep:windows-core", "dep:windows-numerics"]
+# Drive windows with the GUI's own Win32 backend on Windows instead of winit.
+# Experimental and incomplete: windows open, draw and resize, but pointer,
+# keyboard and IME input are not delivered yet. No effect on other platforms.
+win32 = []
 
 [dependencies]
 # Match the web renderer's bare-URL recognition, including punctuation and IRIs.
@@ -104,7 +108,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont", "CTFontDescriptor", "CTFontManager", "SFNTLayoutTypes", "objc2"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # Match skia-safe's windows-rs version: its D3D resource wrappers cross this API boundary.
 [target.'cfg(target_os = "windows")'.dependencies.skia-safe]

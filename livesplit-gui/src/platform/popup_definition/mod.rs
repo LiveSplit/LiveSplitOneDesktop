@@ -6,20 +6,24 @@
 //! synthetic tokens are safe here but must never reach native parent attachment.
 //! This boundary does not establish parent lifetime safety during bulk teardown.
 
+// Popup attributes are winit's; the Win32 backend creates popups itself and
+// keeps only the backend-neutral focus policy below.
+#[cfg(winit_backend)]
 use crate::platform::{
     popup_backend::popup_initially_visible,
     popup_role::{self, PopupRole},
 };
+use raw_window_handle::{HandleError, RawWindowHandle};
+#[cfg(winit_backend)]
 use winit::{
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
-    raw_window_handle::{HandleError, RawWindowHandle},
     window::{
         WindowAnchor, WindowAttributes, WindowConstraintAdjustment, WindowGravity, WindowLevel,
         WindowPositioner, WindowType,
     },
 };
 
-#[cfg(test)]
+#[cfg(all(test, winit_backend))]
 mod tests;
 
 /// Construct attributes before native parent attachment, preserving input laziness.
@@ -28,6 +32,7 @@ mod tests;
 /// position; other parents query physical position. Only a native X11 build with
 /// an X11 parent queries the role. Static callbacks retain the old branch-specific
 /// content reads without making the lower platform layer depend on popup content.
+#[cfg(winit_backend)]
 pub(crate) fn popup_definition_attributes(
     parent_window_handle: Option<RawWindowHandle>,
     wants_focus: impl FnOnce() -> bool,

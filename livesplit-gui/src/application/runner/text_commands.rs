@@ -27,6 +27,10 @@ impl<A: Application> Runner<A> {
     /// AppKit named a standard editing action for the key it is interpreting.
     /// Do not execute during the native callback: the companion press carries
     /// repeat state, and the backend publishes any changed modifiers before it.
+    #[cfg_attr(
+        win32_backend,
+        expect(dead_code, reason = "only macOS has key bindings")
+    )]
     pub(crate) fn record_key_binding(&mut self, window_id: WindowId, action: &str) {
         if let Some(input) = self.key_interpretation(window_id) {
             input.record(action);

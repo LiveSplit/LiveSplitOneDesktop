@@ -5,11 +5,11 @@
 //! they do not certify native visuals, compositor alpha or presenter output.
 
 use crate::platform::window::preserve_window_alpha;
-use std::{cell::Cell, ffi, ptr::NonNull};
-use winit::raw_window_handle::{
+use raw_window_handle::{
     AppKitDisplayHandle, HandleError, RawDisplayHandle, WaylandDisplayHandle, WindowsDisplayHandle,
     XcbDisplayHandle, XlibDisplayHandle,
 };
+use std::{cell::Cell, ffi, ptr::NonNull};
 
 #[test]
 fn disabled_alpha_skips_display_observation() {

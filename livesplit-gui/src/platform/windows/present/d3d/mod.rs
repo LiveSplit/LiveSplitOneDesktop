@@ -55,7 +55,8 @@ use skia_safe::{
 };
 use std::{cell::RefCell, io, rc::Rc};
 
-#[cfg(test)]
+// Used by the native presentation tests, which create windows through winit.
+#[cfg(all(test, winit_backend))]
 pub(crate) mod teardown_tests;
 
 const BUFFER_COUNT: u32 = 2;
@@ -183,7 +184,8 @@ impl Device {
         Ok(())
     }
 
-    #[cfg(test)]
+    // Used by the native presentation tests, which create windows through winit.
+    #[cfg(all(test, winit_backend))]
     pub(crate) fn abandon_for_test(&mut self) {
         // Exercise real submission failure and backend recovery without
         // disrupting the user's display driver or removing a physical device.

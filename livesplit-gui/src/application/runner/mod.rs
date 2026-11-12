@@ -43,7 +43,8 @@ mod text_commands;
 mod window_removal;
 mod windows;
 
-#[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
+// The harness drives the runner through winit's event loop.
+#[cfg(all(test, winit_backend, any(target_os = "windows", target_os = "linux")))]
 mod native_lifetime;
 
 pub(crate) use popup_hierarchy::PopupHierarchy;

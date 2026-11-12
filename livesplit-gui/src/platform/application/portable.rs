@@ -9,6 +9,7 @@ use crate::{
     GuiResult, WakeHandle, menu_bar,
     platform::application::{Requests, editing},
 };
+#[cfg(winit_backend)]
 use winit::event_loop::EventLoopBuilder;
 
 /// Eventless backend with no native ownership or scheduling side effects.
@@ -23,7 +24,9 @@ impl Session {
         false
     }
 
-    /// Retain the existing event-loop configuration on this backend.
+    /// Retain the existing event-loop configuration on this backend. Only the
+    /// winit backend has a builder to configure.
+    #[cfg(winit_backend)]
     pub fn configure_event_loop(_builder: &mut EventLoopBuilder, _custom_menu: bool) {}
 
     /// No menu cache, allocation or native installation is needed here.

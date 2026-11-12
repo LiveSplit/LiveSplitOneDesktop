@@ -9,13 +9,14 @@ use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::platform::{
     window_geometry::fallback_surface_screen_position, windows::handle::window_hwnd,
 };
-use windows_sys::Win32::{
-    Foundation::{HWND, POINT},
-    Graphics::Gdi::ClientToScreen,
-};
-use winit::{
-    dpi::PhysicalPosition, platform::windows::WindowAttributesWindows, window::WindowAttributes,
-};
+use dpi::PhysicalPosition;
+#[cfg(winit_backend)]
+use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::{Foundation::POINT, Graphics::Gdi::ClientToScreen};
+// Ownership and taskbar policy reach winit as window attributes; the Win32
+// backend applies the same policy while creating its windows.
+#[cfg(winit_backend)]
+use winit::{platform::windows::WindowAttributesWindows, window::WindowAttributes};
 
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,7 @@ pub(crate) fn activates_on_show(_active: bool, modal: bool) -> bool {
 /// The private handle keeps raw HWNDs inside the backend. This token does not
 /// retain the owner: callers must preserve its native lifetime through use and
 /// apply the application's existing parent/child lifetime policy independently.
+#[cfg(winit_backend)]
 pub(crate) struct WindowOwner(HWND);
 
 /// Select the existing Windows composition/layering path for transparent content.
@@ -39,10 +41,12 @@ pub(crate) fn presenter_uses_transparency(requested: bool) -> bool {
     requested
 }
 
+#[cfg(winit_backend)]
 pub(crate) fn native_owner_window(window: &NativeWindow) -> Option<WindowOwner> {
     window_hwnd(window).map(WindowOwner)
 }
 
+#[cfg(winit_backend)]
 pub(crate) fn apply_platform_window_attributes(
     attributes: WindowAttributes,
     owner: Option<WindowOwner>,

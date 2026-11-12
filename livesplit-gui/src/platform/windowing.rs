@@ -182,6 +182,13 @@ pub(crate) struct WindowSpec<'a> {
     pub(crate) owner: Option<&'a NativeWindow>,
     /// Whether the native window needs per-pixel alpha, which may be more
     /// than the definition asked for when the presenter must preserve alpha.
+    #[cfg_attr(
+        win32_backend,
+        expect(
+            dead_code,
+            reason = "Windows presentation provides alpha itself, so Win32 windows need no hint"
+        )
+    )]
     pub(crate) transparent: bool,
     pub(crate) surface: SurfaceRequirements,
 }
@@ -189,6 +196,10 @@ pub(crate) struct WindowSpec<'a> {
 /// Everything a backend needs to create a popup window for `parent`. The
 /// popup is created hidden; the popup runtime shows it after setting it up.
 pub(crate) struct PopupSpec {
+    #[cfg_attr(
+        win32_backend,
+        expect(dead_code, reason = "only X11 window managers distinguish popup roles")
+    )]
     pub(crate) role: PopupRole,
     /// Whether the popup takes keyboard focus when shown.
     pub(crate) wants_focus: bool,
@@ -197,6 +208,13 @@ pub(crate) struct PopupSpec {
     /// anchor popups to their parent.
     pub(crate) logical_position: LogicalPosition<f64>,
     /// Screen position, for backends that place popups in screen space.
+    #[cfg_attr(
+        win32_backend,
+        expect(
+            dead_code,
+            reason = "the Win32 backend anchors popups to their parent's drawable area"
+        )
+    )]
     pub(crate) screen_position: PhysicalPosition<i32>,
     /// The owner token the popup content captured from its window.
     pub(crate) native_owner: Option<PopupHandle>,
@@ -244,6 +262,13 @@ pub(crate) enum WindowEvent {
     /// The window moved on screen.
     Moved,
     /// Whether the window became fully hidden by other windows.
+    #[cfg_attr(
+        win32_backend,
+        expect(
+            dead_code,
+            reason = "Windows reports no occlusion; winit's Windows backend never sent it either"
+        )
+    )]
     Occluded(bool),
     /// The system's light/dark preference for window chrome changed.
     ThemeChanged(WindowTheme),
@@ -278,6 +303,10 @@ pub(crate) trait EventHandler {
     fn surfaces_ready(&mut self, event_loop: &EventLoop);
 
     /// The platform took the surfaces away (suspension); release them.
+    #[cfg_attr(
+        win32_backend,
+        expect(dead_code, reason = "Windows never takes window surfaces away")
+    )]
     fn surfaces_lost(&mut self);
 
     /// The backend handled every pending event and is about to wait.
@@ -291,5 +320,9 @@ pub(crate) trait EventHandler {
     /// The platform's text system asked for a standard editing action by name
     /// (an AppKit key binding selector, such as `deleteBackward:`), for the
     /// key it is interpreting. Only macOS has such bindings.
+    #[cfg_attr(
+        win32_backend,
+        expect(dead_code, reason = "only macOS has key bindings")
+    )]
     fn key_binding(&mut self, event_loop: &EventLoop, window: WindowId, action: &str);
 }

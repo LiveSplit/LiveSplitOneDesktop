@@ -50,6 +50,7 @@ pub(crate) use x11::apply;
         target_os = "redox"
     ))
 )))]
+#[cfg(winit_backend)]
 mod no_native;
 #[cfg(not(all(
     unix,
@@ -60,6 +61,7 @@ mod no_native;
         target_os = "redox"
     ))
 )))]
+#[cfg(winit_backend)]
 pub(crate) use no_native::apply;
 
 /// Native role supplied by content without exposing its concrete implementation.

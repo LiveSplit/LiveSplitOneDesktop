@@ -476,6 +476,9 @@ pub(crate) mod tests {
         Ok(())
     }
 
+    // Only the native presentation tests use this, and they create their
+    // windows through winit.
+    #[cfg(winit_backend)]
     pub(crate) fn assert_native_export_shutdown(wake: WakeHandle) -> GuiResult<()> {
         let clock = CompositorClock::new(wake)?.ok_or_else(|| {
             io::Error::other("native teardown test requires the Windows compositor-clock export")

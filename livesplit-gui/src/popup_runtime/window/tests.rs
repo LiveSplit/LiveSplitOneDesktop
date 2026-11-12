@@ -12,8 +12,7 @@ use crate::{
     input::{ElementState, Ime, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
     platform::{
         popup::{PopupHandle, PopupRole as Role, x11_popup_role},
-        windowing::{SurfaceRequirements, WindowEvent},
-        winit::definition::popup_placement_attributes,
+        windowing::WindowEvent,
     },
     popup_runtime::{PopupClose, commands::PopupCommandQueue, window::*},
     text_input::EditCommand,
@@ -26,21 +25,26 @@ use crate::{
     popup_runtime::text_input_context_menu::TextInputContextMenuPopupRequest,
     text_input::TextInputContextMenuState,
 };
+// Placement is translated into winit's attributes, so only the winit backend
+// can inspect it here; the Win32 backend places popups itself.
+#[cfg(winit_backend)]
+use crate::platform::{
+    windowing::SurfaceRequirements, winit::definition::popup_placement_attributes,
+};
+#[cfg(winit_backend)]
 use dpi::{LogicalPosition, LogicalSize, Position};
+use raw_window_handle::{
+    AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle, XlibWindowHandle,
+};
 use std::{
     ffi,
     num::{NonZeroIsize, NonZeroU32},
     ptr::NonNull,
 };
-use winit::{
-    raw_window_handle::{
-        AppKitWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle,
-        XlibWindowHandle,
-    },
-    window::{
-        WindowAnchor, WindowAttributes, WindowConstraintAdjustment, WindowGravity, WindowLevel,
-        WindowPositioner, WindowType,
-    },
+#[cfg(winit_backend)]
+use winit::window::{
+    WindowAnchor, WindowAttributes, WindowConstraintAdjustment, WindowGravity, WindowLevel,
+    WindowPositioner, WindowType,
 };
 
 #[cfg(target_os = "windows")]
@@ -89,6 +93,7 @@ const FIXTURES: &[Fixture] = &[
 /// The placement attributes the winit backend builds for `popup`, before
 /// attaching its native parent, so tests can inspect synthetic handle variants
 /// without passing them to native attachment or window creation.
+#[cfg(winit_backend)]
 fn placement(popup: &PopupWindow, parent: Option<RawWindowHandle>) -> WindowAttributes {
     popup_placement_attributes(&popup.spec(SurfaceRequirements::default()), parent)
 }
@@ -287,6 +292,7 @@ fn opened_handles() -> [(Result<RawWindowHandle, HandleError>, bool); 7] {
     ]
 }
 
+#[cfg(winit_backend)]
 #[track_caller]
 fn assert_common_attributes(attributes: &WindowAttributes) {
     assert!(!attributes.decorations);
@@ -346,6 +352,7 @@ fn completion_lists_keep_owner_focus_and_close_before_composition_delivery() {
     assert!(!popup.wants_focus());
     assert!(popup.accepts_owner_input());
     assert!(popup.retains_owner_focus());
+    #[cfg(winit_backend)]
     assert!(!placement(&popup, None).active);
 
     // No composition has started yet. Empty preedit is also delivered when an
@@ -477,6 +484,7 @@ fn retained_or_failed_handle_policy_does_not_rearm_consumed_owner_blur_suppressi
     }
 }
 
+#[cfg(winit_backend)]
 #[test]
 fn wayland_placement_uses_origin_anchor_and_logical_offset_without_activation() {
     for &fixture in FIXTURES {
@@ -503,6 +511,7 @@ fn wayland_placement_uses_origin_anchor_and_logical_offset_without_activation() 
     }
 }
 
+#[cfg(winit_backend)]
 #[test]
 fn win32_placement_uses_logical_anchor_and_flip_slide_adjustments() {
     for &fixture in FIXTURES {
@@ -532,6 +541,7 @@ fn win32_placement_uses_logical_anchor_and_flip_slide_adjustments() {
     }
 }
 
+#[cfg(winit_backend)]
 #[test]
 fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
     for &fixture in FIXTURES {
@@ -553,6 +563,7 @@ fn desktop_fallback_preserves_physical_placement_and_common_window_flags() {
     }
 }
 
+#[cfg(winit_backend)]
 #[test]
 fn appkit_popups_use_parent_relative_positions_and_defer_activation_until_show() {
     for &fixture in FIXTURES {

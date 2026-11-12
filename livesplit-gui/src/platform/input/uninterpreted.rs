@@ -38,6 +38,10 @@ impl KeyInterpretation {
         ControlFlow::Continue(())
     }
 
+    #[cfg_attr(
+        win32_backend,
+        expect(dead_code, reason = "only macOS has key bindings")
+    )]
     pub(crate) fn record(&mut self, _selector: &str) {}
 
     pub(crate) fn begin_key(&mut self, _event: &KeyEvent) -> bool {

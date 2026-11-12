@@ -3,6 +3,10 @@
 //! Backends own native resources and OS policy. Rendering delegates through the
 //! lower presentation contracts; window and popup facades select native operations
 //! and shared geometry. Callers preserve each backend's UI-thread/teardown contracts.
+//!
+//! The windowing backend is chosen at compile time by the build script's
+//! `winit_backend` / `win32_backend` cfg (the `win32` feature on Windows) and
+//! named `backend` here, so the rest of the crate never names it directly.
 
 pub mod application;
 pub(crate) mod input;
@@ -22,17 +26,21 @@ pub(crate) mod scroll;
 pub(crate) mod softbuffer;
 pub(crate) mod switch;
 pub(crate) mod text_editor;
-mod win32;
+pub(crate) mod win32;
 pub(crate) mod window;
 mod window_alpha;
 mod window_geometry;
 pub(crate) mod windowing;
 #[cfg(target_os = "windows")]
 pub(crate) mod windows;
+#[cfg(winit_backend)]
 pub(crate) mod winit;
 
-// The windowing backend, selected at compile time (see `windowing`). winit is
-// the only backend today.
+// The windowing backend, selected at compile time (see `windowing` and the
+// build script).
+#[cfg(win32_backend)]
+pub(crate) use self::win32 as backend;
+#[cfg(winit_backend)]
 pub(crate) use self::winit as backend;
 
 #[cfg(target_os = "linux")]

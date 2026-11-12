@@ -25,12 +25,16 @@ use windows_sys::Win32::{
         WS_SYSMENU,
     },
 };
+// Only the winit backend builds popups from attributes.
+#[cfg(winit_backend)]
 use winit::{
     platform::windows::WindowAttributesWindows, raw_window_handle::RawWindowHandle,
     window::WindowAttributes,
 };
 
-/// Finish native styles before the runner explicitly shows the popup.
+/// Finish native styles before the runner explicitly shows the popup. Only
+/// winit's popup attributes ask; the Win32 backend always creates hidden.
+#[cfg(winit_backend)]
 pub(crate) fn popup_initially_visible() -> bool {
     false
 }
@@ -64,6 +68,7 @@ pub(crate) fn apply_popup_window_theme(window: &NativeWindow, theme: WindowTheme
     }
 }
 
+#[cfg(winit_backend)]
 pub(crate) fn apply_platform_popup_attributes(
     attributes: WindowAttributes,
     native_owner: Option<PopupHandle>,

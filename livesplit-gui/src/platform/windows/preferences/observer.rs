@@ -188,6 +188,8 @@ mod tests {
         assert_eq!(wakes.load(Ordering::Relaxed), 2);
     }
 
+    // The hidden windows come from winit's event loop.
+    #[cfg(winit_backend)]
     #[test]
     #[ignore = "requires a Windows desktop; creates hidden native windows in its own process"]
     fn native_subscription_observes_sent_broadcasts_and_detaches() {

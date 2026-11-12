@@ -5,7 +5,7 @@
 //! modes. Callers control when native attributes and presenters are created;
 //! synthetic raw variants must never become borrowed handles or reach native APIs.
 
-use winit::raw_window_handle::{HandleError, RawDisplayHandle};
+use raw_window_handle::{HandleError, RawDisplayHandle};
 
 #[cfg(test)]
 mod tests;

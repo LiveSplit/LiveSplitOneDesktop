@@ -1,0 +1,382 @@
+//! The backend's window procedure: Win32 messages to window events.
+//!
+//! Windows calls [`window_procedure`] for every message of every application
+//! window and popup, both from the event loop's dispatch and synchronously
+//! from inside API calls (creating, resizing, showing or destroying a window
+//! sends messages at once). This module owns that translation and the
+//! messages Windows needs answered on the spot (frame size, minimum size,
+//! cursor). It hands every event to the event loop, which decides when the
+//! handler sees it; it never calls the handler itself.
+//!
+//! Pointer, keyboard and input-method messages fall through to Windows'
+//! default processing; this backend does not translate them yet.
+
+use crate::{
+    WindowId,
+    platform::{
+        win32::{
+            cursor,
+            style::Frame,
+            theme,
+            window::{WindowData, outer_size, scale_factor},
+        },
+        windowing::WindowEvent,
+    },
+};
+use dpi::PhysicalSize;
+use std::{mem::ManuallyDrop, ptr, rc::Rc, slice};
+use windows_sys::{
+    Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Graphics::Gdi::{
+            GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, ValidateRect,
+        },
+        UI::{
+            HiDpi::GetDpiForWindow,
+            WindowsAndMessaging::{
+                CREATESTRUCTW, DefWindowProcW, GWLP_USERDATA, GetWindowLongPtrW, HTCLIENT,
+                IsZoomed, MINMAXINFO, NCCALCSIZE_PARAMS, SIZE_MINIMIZED, SWP_NOACTIVATE,
+                SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, WM_CLOSE, WM_DPICHANGED,
+                WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KILLFOCUS, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE,
+                WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE,
+            },
+        },
+    },
+    core::PCWSTR,
+    w,
+};
+
+/// The class of the backend's application windows and popups.
+pub(crate) const CLASS: PCWSTR = w!("LiveSplitOne.Window");
+
+/// The GUI's identifier for `hwnd`. Window handles are unique among live
+/// windows, as winit's Windows backend also relies on.
+pub(crate) fn window_id(hwnd: HWND) -> WindowId {
+    WindowId::from_raw(hwnd as usize)
+}
+
+/// The window procedure of [`CLASS`].
+///
+/// # Safety
+///
+/// Only Windows calls this, for windows of [`CLASS`] created by `window`,
+/// whose creation parameter is a reference from `Rc::into_raw` to their
+/// [`WindowData`].
+pub(crate) unsafe extern "system" fn window_procedure(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        WM_NCCREATE => {
+            // SAFETY: For WM_NCCREATE, lparam is the CREATESTRUCTW whose
+            // creation parameter is the window's reference to its state (see
+            // the contract above). The window owns it from here on.
+            unsafe {
+                let create = &*(lparam as *const CREATESTRUCTW);
+                let data = create.lpCreateParams as *const WindowData;
+                (*data).attached.set(true);
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, data as isize);
+            }
+        }
+        WM_NCDESTROY => {
+            // SAFETY: The user data is null or the reference stored in
+            // WM_NCCREATE, which this last message releases exactly once.
+            unsafe {
+                let data = SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) as *const WindowData;
+
+                if !data.is_null() {
+                    drop(Rc::from_raw(data));
+                }
+            }
+        }
+        _ => {
+            // SAFETY: The user data is null (messages before WM_NCCREATE,
+            // such as the first WM_GETMINMAXINFO) or the window's reference
+            // to its state.
+            let data = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *const WindowData;
+
+            if !data.is_null() {
+                // Hold a reference of our own for the whole message: the
+                // handler may drop the window's last owner while handling an
+                // event, which destroys the window and releases the window's
+                // reference before this returns.
+                // SAFETY: `data` came from `Rc::into_raw` and is still owned
+                // by the window, so borrowing it to clone is sound; the
+                // borrowed `Rc` is never dropped.
+                let data = unsafe { Rc::clone(&ManuallyDrop::new(Rc::from_raw(data))) };
+
+                // SAFETY: Forwarded from this procedure's own contract.
+                if let Some(result) = unsafe { handle(&data, hwnd, message, wparam, lparam) } {
+                    return result;
+                }
+            }
+        }
+    }
+
+    // SAFETY: Default processing for this thread's own window.
+    unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+}
+
+/// Handle `message` for the window `hwnd` with state `data`. None leaves the
+/// message to Windows' default processing.
+///
+/// # Safety
+///
+/// `wparam` and `lparam` are the parameters Windows passed with `message`.
+unsafe fn handle(
+    data: &WindowData,
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> Option<LRESULT> {
+    let deliver = |event| {
+        if let Some(event_loop) = data.event_loop.upgrade() {
+            event_loop.deliver(window_id(hwnd), event);
+        }
+    };
+
+    match message {
+        WM_NCCALCSIZE if wparam != 0 && data.frame == Frame::Undecorated => {
+            // SAFETY: With wparam set, lparam is the writable
+            // NCCALCSIZE_PARAMS of this message.
+            let params = unsafe { &mut *(lparam as *mut NCCALCSIZE_PARAMS) };
+            // SAFETY: Queries this live window.
+            let maximized = unsafe { IsZoomed(hwnd) } != 0;
+            undecorated_client_area(&mut params.rgrc[0], maximized);
+            // Zero keeps the proposed rectangle, now the whole window, as
+            // the client area.
+            Some(0)
+        }
+        WM_CLOSE => {
+            // The runner decides whether and when the window closes, so the
+            // default processing (destroying it) must not run.
+            deliver(WindowEvent::CloseRequested);
+            Some(0)
+        }
+        WM_SETFOCUS | WM_KILLFOCUS => {
+            let focused = message == WM_SETFOCUS;
+            data.focused.set(focused);
+            deliver(WindowEvent::Focused(focused));
+            Some(0)
+        }
+        WM_SIZE => {
+            // Minimizing reports an empty drawable area; nothing is shown
+            // then, and restoring reports the real size again.
+            if wparam != SIZE_MINIMIZED as usize {
+                deliver(WindowEvent::Resized(PhysicalSize::new(
+                    low_word(lparam as usize),
+                    high_word(lparam as usize),
+                )));
+            }
+
+            Some(0)
+        }
+        WM_MOVE => {
+            deliver(WindowEvent::Moved);
+            Some(0)
+        }
+        WM_DPICHANGED => {
+            // Both words carry the same DPI.
+            let scale = scale_factor(low_word(wparam));
+
+            if data.scale_factor.replace(scale) != scale {
+                deliver(WindowEvent::ScaleFactorChanged(scale));
+            }
+
+            // Windows suggests the rectangle that keeps the window's logical
+            // size and its position relative to the pointer, which applying
+            // it as is honors; the resize event follows from WM_SIZE.
+            // SAFETY: lparam is this message's suggested RECT.
+            let suggested = unsafe { &*(lparam as *const RECT) };
+
+            // SAFETY: Moves and resizes this live window.
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    ptr::null_mut(),
+                    suggested.left,
+                    suggested.top,
+                    suggested.right - suggested.left,
+                    suggested.bottom - suggested.top,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+            }
+
+            Some(0)
+        }
+        WM_PAINT => {
+            // Validate first: a redraw requested while handling the event
+            // must produce the next WM_PAINT, and validating afterwards
+            // would swallow it. Content draws the whole surface, so there is
+            // no update region to paint with GDI.
+            // SAFETY: Validates this live window's whole client area.
+            unsafe { ValidateRect(hwnd, ptr::null()) };
+            deliver(WindowEvent::RedrawRequested);
+            Some(0)
+        }
+        // Content paints every pixel, so erasing would only flash the
+        // background while resizing. Non-zero reports the erase as done.
+        WM_ERASEBKGND => Some(1),
+        WM_GETMINMAXINFO => {
+            if let Some(min) = data.min_surface_size {
+                // SAFETY: Queries this live window.
+                let dpi = unsafe { GetDpiForWindow(hwnd) };
+                let surface = min.to_physical::<u32>(data.scale_factor.get());
+                let outer = outer_size(hwnd, data.frame, surface, dpi);
+
+                // SAFETY: lparam is this message's writable MINMAXINFO.
+                let info = unsafe { &mut *(lparam as *mut MINMAXINFO) };
+                info.ptMinTrackSize = POINT {
+                    x: outer.width as i32,
+                    y: outer.height as i32,
+                };
+            }
+
+            Some(0)
+        }
+        // Over the frame, Windows shows its own resize and arrow cursors.
+        WM_SETCURSOR if low_word(lparam as usize) == HTCLIENT => {
+            // SAFETY: Shows a shared system cursor.
+            unsafe { SetCursor(cursor::system_cursor(data.cursor.get())) };
+            // Non-zero stops default processing from resetting the cursor.
+            Some(1)
+        }
+        WM_SETTINGCHANGE => {
+            // SAFETY: lparam is null or the NUL-terminated name of the
+            // changed setting area, valid for this message.
+            let area = unsafe { wide_str(lparam as PCWSTR) };
+
+            if theme::is_theme_setting(area) && data.requested_theme.get().is_none() {
+                let theme = data.effective_theme();
+
+                if data.theme.replace(theme) != theme {
+                    // Windows repaints the title bars itself after a system
+                    // theme change, so no refresh is needed.
+                    theme::apply(hwnd, theme, false);
+                    deliver(WindowEvent::ThemeChanged(theme));
+                }
+            }
+
+            // Default processing passes the broadcast on as usual.
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Make the whole window the client area of an undecorated window, so the
+/// caption and frame its styles keep (see `style::window_styles`) are never
+/// drawn. A maximized window extends past the monitor by the invisible
+/// frame's thickness, so it is limited to the monitor's work area instead,
+/// which also keeps the taskbar visible.
+fn undecorated_client_area(proposed: &mut RECT, maximized: bool) {
+    if !maximized {
+        return;
+    }
+
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        rcMonitor: RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        },
+        rcWork: RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        },
+        dwFlags: 0,
+    };
+
+    // SAFETY: The nearest monitor always exists; `info` is a writable
+    // MONITORINFO with its size set. The monitor is chosen from the proposed
+    // rectangle because the window's own placement is mid-change.
+    let found = unsafe {
+        let monitor = MonitorFromRect(proposed, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(monitor, &mut info)
+    } != 0;
+
+    if found {
+        *proposed = info.rcWork;
+    }
+}
+
+fn low_word(value: usize) -> u32 {
+    (value & 0xFFFF) as u32
+}
+
+fn high_word(value: usize) -> u32 {
+    ((value >> 16) & 0xFFFF) as u32
+}
+
+/// The characters of the NUL-terminated wide string at `text`, without the
+/// terminator; empty for null.
+///
+/// # Safety
+///
+/// `text` is null or points to a NUL-terminated wide string that stays valid
+/// and unchanged for the returned lifetime.
+unsafe fn wide_str<'a>(text: PCWSTR) -> &'a [u16] {
+    if text.is_null() {
+        return &[];
+    }
+
+    let mut length = 0;
+
+    // SAFETY: The string is NUL-terminated, so every read up to and
+    // including the terminator is in bounds.
+    unsafe {
+        while *text.add(length) != 0 {
+            length += 1;
+        }
+
+        slice::from_raw_parts(text, length)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn message_words_split_packed_sizes() {
+        // WM_SIZE packs the width into the low word and the height into the
+        // high word; the upper half of a 64-bit LPARAM is unused.
+        let packed = (1080usize << 16) | 1920;
+        assert_eq!(low_word(packed), 1920);
+        assert_eq!(high_word(packed), 1080);
+        assert_eq!(high_word(packed | (1 << 40)), 1080);
+    }
+
+    #[test]
+    fn wide_strings_end_at_their_terminator() {
+        let text: Vec<u16> = "Immersive\0rest".encode_utf16().collect();
+
+        // SAFETY: `text` is NUL-terminated and outlives the slice.
+        assert_eq!(unsafe { wide_str(text.as_ptr()) }, &text[..9]);
+        // SAFETY: Null is allowed.
+        assert!(unsafe { wide_str(ptr::null()) }.is_empty());
+    }
+
+    #[test]
+    fn restored_undecorated_windows_keep_the_proposed_client_area() {
+        let mut proposed = RECT {
+            left: 10,
+            top: 20,
+            right: 310,
+            bottom: 220,
+        };
+        let original = proposed;
+        undecorated_client_area(&mut proposed, false);
+        assert_eq!(
+            (proposed.left, proposed.top, proposed.right, proposed.bottom),
+            (original.left, original.top, original.right, original.bottom)
+        );
+    }
+}

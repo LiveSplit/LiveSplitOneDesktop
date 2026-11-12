@@ -48,7 +48,7 @@ pub mod widgets;
 mod window;
 #[cfg(target_os = "windows")]
 #[doc(hidden)]
-pub use platform::winit::desktop_test::run_with_hidden_window;
+pub use platform::backend::desktop_test::run_with_hidden_window;
 pub use window::{
     ResizeDirection, Window, WindowButtons, WindowDefinition, WindowIcon, WindowId, WindowKey,
     WindowLevel, WindowTheme,

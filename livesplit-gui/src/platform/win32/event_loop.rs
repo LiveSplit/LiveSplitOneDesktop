@@ -1,0 +1,476 @@
+//! The Win32 backend's event loop behind the backend contract.
+//!
+//! [`run`] owns the handler and drives it from a message loop on the calling
+//! thread, which becomes the UI thread. [`EventLoop`] is the state the window
+//! procedures share with the loop: the handler, events waiting for it, the
+//! exit request and the wait deadline. Windows reach it through a weak
+//! reference in their state.
+//!
+//! Windows sends messages synchronously from inside many API calls, so a
+//! window event can arrive while the handler is already running (creating a
+//! window from a callback sends its size and focus messages at once). The
+//! handler is never reentered: such events wait in a queue and are delivered,
+//! in order, right after the running callback returns. Panics in the handler
+//! are caught at the window procedure boundary (unwinding through Windows is
+//! not allowed) and resumed from [`run`] once Windows has returned.
+//!
+//! This module owns the loop's order of work only: dispatch the queued
+//! messages, tell the handler it is about to wait, then wait. Message
+//! translation is `procedure`'s, waiting is `wait`'s and cross-thread wakes
+//! are `wake`'s.
+
+use crate::{
+    GuiResult, WakeHandle, WindowId, WindowTheme, diagnostics,
+    platform::{
+        win32::{
+            NativeWindow, class,
+            procedure::{CLASS, window_procedure},
+            theme,
+            wait::{self, Timer},
+            wake::WakeTarget,
+            window,
+        },
+        windowing::{EventHandler, EventLoopOps, PopupSpec, WindowEvent, WindowSpec},
+    },
+};
+use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle};
+use std::{
+    any::Any,
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    io, mem,
+    panic::{self, AssertUnwindSafe},
+    ptr,
+    rc::{Rc, Weak},
+    time::Instant,
+};
+use windows_sys::Win32::{
+    Foundation::{ERROR_ACCESS_DENIED, GetLastError},
+    UI::{
+        HiDpi::{
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+            SetProcessDpiAwarenessContext,
+        },
+        WindowsAndMessaging::{
+            DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage, WM_PAINT, WM_QUIT,
+        },
+    },
+};
+
+/// An event waiting for the handler.
+enum Pending {
+    Window(WindowId, WindowEvent),
+    Wake,
+}
+
+/// The event loop's shared state. Only ever used on the UI thread.
+pub(crate) struct EventLoop {
+    /// A weak reference to this loop, for the windows it creates.
+    this: Weak<EventLoop>,
+    /// The handler, borrowed for the duration of each callback. None before
+    /// the loop starts and after it ends, when events are dropped.
+    handler: RefCell<Option<Box<dyn EventHandler>>>,
+    /// Events that arrived while the handler was running.
+    pending: RefCell<VecDeque<Pending>>,
+    /// A handler panic, to resume once Windows has returned to the loop.
+    panic: RefCell<Option<Box<dyn Any + Send>>>,
+    exit: Cell<bool>,
+    deadline: Cell<Option<Instant>>,
+    timer: Option<Timer>,
+    /// The message-only window wakes are posted to. Wakes still queued when
+    /// the loop is dropped are discarded with that window.
+    wake: WakeTarget,
+}
+
+impl EventLoop {
+    fn new() -> GuiResult<Rc<Self>> {
+        class::register(CLASS, Some(window_procedure))?;
+
+        // `Rc::new_cyclic` cannot fail, so build the fallible wake target
+        // first; its callback reaches the loop through a weak reference that
+        // is filled in by `new_cyclic`.
+        let this = Rc::new(RefCell::new(Weak::<Self>::new()));
+        let wake_target = {
+            let this = this.clone();
+            WakeTarget::new(move || {
+                if let Some(event_loop) = this.borrow().upgrade() {
+                    event_loop.deliver_pending(Pending::Wake);
+                }
+            })?
+        };
+
+        let event_loop = Rc::new_cyclic(|weak| Self {
+            this: weak.clone(),
+            handler: RefCell::new(None),
+            pending: RefCell::new(VecDeque::new()),
+            panic: RefCell::new(None),
+            exit: Cell::new(false),
+            deadline: Cell::new(None),
+            timer: Timer::new(),
+            wake: wake_target,
+        });
+        *this.borrow_mut() = Rc::downgrade(&event_loop);
+        Ok(event_loop)
+    }
+
+    /// Deliver a window event to the handler now, or after the running
+    /// callback if the handler is busy.
+    pub(crate) fn deliver(&self, window: WindowId, event: WindowEvent) {
+        self.deliver_pending(Pending::Window(window, event));
+    }
+
+    fn deliver_pending(&self, event: Pending) {
+        // The handler is busy: this message was sent from inside one of its
+        // callbacks. The callback's caller delivers the queue afterwards.
+        let Ok(mut handler) = self.handler.try_borrow_mut() else {
+            self.pending.borrow_mut().push_back(event);
+            return;
+        };
+
+        let Some(handler) = handler.as_deref_mut() else {
+            // Before the loop starts and after it ended, there is no one to
+            // tell; window messages sent while windows are destroyed during
+            // teardown end up here.
+            return;
+        };
+
+        self.call(handler, event);
+        self.deliver_queued(handler);
+    }
+
+    /// Run a lifecycle callback, then the events it caused.
+    fn lifecycle(&self, callback: impl FnOnce(&mut dyn EventHandler, &EventLoop)) {
+        let mut handler = self
+            .handler
+            .try_borrow_mut()
+            .expect("lifecycle callbacks run from the loop itself, never inside a callback");
+
+        let Some(handler) = handler.as_deref_mut() else {
+            return;
+        };
+
+        self.guard(|| callback(handler, self));
+        self.deliver_queued(handler);
+    }
+
+    fn deliver_queued(&self, handler: &mut dyn EventHandler) {
+        // Pop one at a time: delivering an event may queue more.
+        loop {
+            let Some(event) = self.pending.borrow_mut().pop_front() else {
+                break;
+            };
+
+            self.call(handler, event);
+        }
+    }
+
+    fn call(&self, handler: &mut dyn EventHandler, event: Pending) {
+        self.guard(|| match event {
+            Pending::Window(window, event) => handler.window_event(self, window, event),
+            Pending::Wake => handler.wake(self),
+        });
+    }
+
+    /// Run `callback` unless the handler already panicked, catching a panic
+    /// so it can be resumed outside the window procedure. After a panic the
+    /// loop exits and drops further events, as the handler's state may be
+    /// inconsistent.
+    fn guard(&self, callback: impl FnOnce()) {
+        if self.panic.borrow().is_some() {
+            return;
+        }
+
+        if let Err(payload) = panic::catch_unwind(AssertUnwindSafe(callback)) {
+            *self.panic.borrow_mut() = Some(payload);
+            self.exit.set(true);
+        }
+    }
+
+    /// Resume a handler panic now that no Windows frame is on the stack.
+    fn resume_panic(&self) {
+        if let Some(payload) = self.panic.borrow_mut().take() {
+            panic::resume_unwind(payload);
+        }
+    }
+
+    /// Dispatch the messages queued for this thread, stopping early after a
+    /// paint (see below), an exit request or a panic.
+    fn dispatch_messages(&self) {
+        // SAFETY: MSG is plain data that PeekMessageW fills before use.
+        let mut message: MSG = unsafe { mem::zeroed() };
+
+        loop {
+            // SAFETY: `message` is writable; a null window retrieves messages
+            // for every window of this thread and thread messages.
+            if unsafe { PeekMessageW(&mut message, ptr::null_mut(), 0, 0, PM_REMOVE) } == 0 {
+                break;
+            }
+
+            if message.message == WM_QUIT {
+                // Nothing in the GUI posts WM_QUIT, but a library or system
+                // component may, and it must still end the loop.
+                self.exit.set(true);
+                break;
+            }
+
+            // SAFETY: `message` was just retrieved for this thread.
+            // TranslateMessage generates character messages from key
+            // messages; DispatchMessageW calls the window procedure.
+            unsafe {
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+
+            // Windows only retrieves WM_PAINT once nothing else is queued,
+            // so a paint ends a batch of input. Returning to the handler
+            // before the next paint lets it schedule work between frames
+            // instead of starving `about_to_wait` while it animates.
+            if message.message == WM_PAINT || self.exit.get() || self.panic.borrow().is_some() {
+                break;
+            }
+        }
+    }
+
+    fn run_until_exit(&self) {
+        loop {
+            self.dispatch_messages();
+            self.resume_panic();
+
+            if self.exit.get() {
+                break;
+            }
+
+            self.lifecycle(|handler, event_loop| handler.about_to_wait(event_loop));
+            self.resume_panic();
+
+            if self.exit.get() {
+                break;
+            }
+
+            wait::for_messages(self.timer.as_ref(), self.deadline.get());
+        }
+    }
+}
+
+impl HasDisplayHandle for EventLoop {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        Ok(DisplayHandle::windows())
+    }
+}
+
+impl EventLoopOps for EventLoop {
+    fn create_window(&self, spec: &WindowSpec<'_>) -> GuiResult<NativeWindow> {
+        window::create_window(self.this.clone(), spec)
+    }
+
+    fn create_popup(&self, spec: &PopupSpec, parent: &NativeWindow) -> GuiResult<NativeWindow> {
+        window::create_popup(self.this.clone(), spec, parent)
+    }
+
+    fn exit(&self) {
+        self.exit.set(true);
+    }
+
+    fn wait_until(&self, deadline: Option<Instant>) {
+        self.deadline.set(deadline);
+    }
+
+    fn system_theme(&self) -> Option<WindowTheme> {
+        theme::system_theme()
+    }
+
+    fn waker(&self) -> WakeHandle {
+        self.wake.handle()
+    }
+}
+
+/// Windows has a single display connection that needs no handle, so
+/// presentation is created without one.
+pub(crate) struct OwnedDisplay;
+
+impl HasDisplayHandle for OwnedDisplay {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        Ok(DisplayHandle::windows())
+    }
+}
+
+/// What the backend provides before its event loop starts.
+pub(crate) struct Startup {
+    /// Wakes this event loop from any thread.
+    pub(crate) wake: WakeHandle,
+    /// The display connection to create presentation with.
+    pub(crate) display: OwnedDisplay,
+}
+
+/// Create the event loop on this thread, let `start` set up the handler with
+/// what the backend provides, and run until the handler exits.
+///
+/// `_custom_menu` is for platforms with an application menu bar; Windows has
+/// none (`platform::application::Session::supports_menu_bar` is false), so
+/// there is nothing to configure. Errors from creating the loop or from
+/// `start` are returned. The handler, and with it every window, is dropped
+/// before this returns; a handler panic is resumed after that.
+pub(crate) fn run<H: EventHandler + 'static>(
+    _custom_menu: bool,
+    start: impl FnOnce(Startup) -> GuiResult<H>,
+) -> GuiResult<()> {
+    become_dpi_aware();
+
+    let event_loop = EventLoop::new()?;
+    let handler = start(Startup {
+        wake: event_loop.waker(),
+        display: OwnedDisplay,
+    })?;
+    *event_loop.handler.borrow_mut() = Some(Box::new(handler));
+
+    // Windows has no suspension, so surfaces are ready from the start, and
+    // the loop never takes them away again.
+    event_loop.lifecycle(|handler, event_loop| handler.resumed(event_loop));
+    event_loop.lifecycle(|handler, event_loop| handler.surfaces_ready(event_loop));
+    event_loop.resume_panic();
+
+    // Drop the handler even when unwinding, while the loop's state (the wake
+    // target and the window class) still exists for the windows it destroys.
+    struct Teardown<'a>(&'a EventLoop);
+
+    impl Drop for Teardown<'_> {
+        fn drop(&mut self) {
+            let handler = self.0.handler.borrow_mut().take();
+            drop(handler);
+            self.0.pending.borrow_mut().clear();
+        }
+    }
+
+    let teardown = Teardown(&event_loop);
+    event_loop.run_until_exit();
+    drop(teardown);
+    event_loop.resume_panic();
+    Ok(())
+}
+
+/// Make this process per-monitor DPI aware (version 2), so windows are not
+/// bitmap-scaled by the system and receive WM_DPICHANGED with non-client
+/// areas that scale themselves. Version 1 (Windows 8.1) is the fallback,
+/// where title bars stay at the primary monitor's scale.
+///
+/// The awareness is process-wide and can be set only once, so a later call
+/// (another event loop in the same process, or a manifest that already set
+/// it) fails with access denied, which is expected.
+fn become_dpi_aware() {
+    // SAFETY: Sets this process's awareness; takes no pointers.
+    if unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) } != 0 {
+        return;
+    }
+
+    // SAFETY: Reads this thread's error from the failed call above.
+    if unsafe { GetLastError() } == ERROR_ACCESS_DENIED {
+        return;
+    }
+
+    // SAFETY: As above.
+    if unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE) } == 0 {
+        diagnostics::report(format_args!(
+            "[event loop] Cannot make the process DPI aware; windows will be scaled by the system: {}",
+            io::Error::last_os_error()
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A handler that records what it sees and, while handling the first
+    /// event, delivers another one, as a window created from inside a
+    /// callback does.
+    struct Recorder {
+        event_loop: Weak<EventLoop>,
+        seen: Rc<RefCell<Vec<WindowEvent>>>,
+    }
+
+    impl EventHandler for Recorder {
+        fn resumed(&mut self, _: &EventLoop) {}
+
+        fn surfaces_ready(&mut self, _: &EventLoop) {}
+
+        fn surfaces_lost(&mut self) {}
+
+        fn about_to_wait(&mut self, _: &EventLoop) {}
+
+        fn window_event(&mut self, _: &EventLoop, window: WindowId, event: WindowEvent) {
+            if event == WindowEvent::Moved {
+                let event_loop = self.event_loop.upgrade().unwrap();
+                event_loop.deliver(window, WindowEvent::Focused(true));
+                // The nested event must not have been handled yet.
+                assert_eq!(*self.seen.borrow(), []);
+            }
+
+            self.seen.borrow_mut().push(event);
+        }
+
+        fn wake(&mut self, _: &EventLoop) {}
+
+        fn key_binding(&mut self, _: &EventLoop, _: WindowId, _: &str) {}
+    }
+
+    #[test]
+    fn events_sent_during_a_callback_are_delivered_after_it_in_order() {
+        let event_loop = EventLoop::new().unwrap();
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        *event_loop.handler.borrow_mut() = Some(Box::new(Recorder {
+            event_loop: Rc::downgrade(&event_loop),
+            seen: seen.clone(),
+        }));
+
+        let window = WindowId::from_raw(1);
+        event_loop.deliver(window, WindowEvent::Moved);
+
+        assert_eq!(
+            *seen.borrow(),
+            [WindowEvent::Moved, WindowEvent::Focused(true)]
+        );
+        assert!(event_loop.pending.borrow().is_empty());
+    }
+
+    #[test]
+    fn events_without_a_handler_are_dropped() {
+        let event_loop = EventLoop::new().unwrap();
+
+        event_loop.deliver(WindowId::from_raw(1), WindowEvent::Moved);
+
+        assert!(event_loop.pending.borrow().is_empty());
+    }
+
+    struct Panicking;
+
+    impl EventHandler for Panicking {
+        fn resumed(&mut self, _: &EventLoop) {}
+
+        fn surfaces_ready(&mut self, _: &EventLoop) {}
+
+        fn surfaces_lost(&mut self) {}
+
+        fn about_to_wait(&mut self, _: &EventLoop) {}
+
+        fn window_event(&mut self, _: &EventLoop, _: WindowId, _: WindowEvent) {
+            panic!("handler failure");
+        }
+
+        fn wake(&mut self, _: &EventLoop) {}
+
+        fn key_binding(&mut self, _: &EventLoop, _: WindowId, _: &str) {}
+    }
+
+    #[test]
+    fn handler_panics_are_held_for_the_loop_and_end_it() {
+        let event_loop = EventLoop::new().unwrap();
+        *event_loop.handler.borrow_mut() = Some(Box::new(Panicking));
+
+        event_loop.deliver(WindowId::from_raw(1), WindowEvent::Moved);
+        assert!(event_loop.exit.get());
+
+        let resumed = panic::catch_unwind(AssertUnwindSafe(|| event_loop.resume_panic()));
+        let payload = resumed.expect_err("the held panic must resume");
+        assert_eq!(payload.downcast_ref::<&str>(), Some(&"handler failure"));
+    }
+}

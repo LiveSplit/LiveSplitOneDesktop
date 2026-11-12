@@ -843,7 +843,8 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 
 // Containers clear focus before delivering a press. Exercise that complete
 // route with a hidden native window, since MouseInput needs a popup owner.
-#[cfg(target_os = "windows")]
+// The window comes from winit's event loop.
+#[cfg(all(target_os = "windows", winit_backend))]
 #[test]
 #[ignore = "requires a Windows desktop; run this test separately"]
 fn secret_toggle_pointer_clicks() {

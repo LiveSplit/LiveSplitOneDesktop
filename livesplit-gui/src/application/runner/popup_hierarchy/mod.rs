@@ -20,7 +20,8 @@ use std::slice::{Iter, IterMut};
 #[cfg(test)]
 mod tests;
 
-#[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
+// Only the winit desktop harnesses inspect native entries.
+#[cfg(all(test, winit_backend, any(target_os = "windows", target_os = "linux")))]
 mod native_observations;
 
 /// The sole owner of live popup entries and their staged close decisions.
