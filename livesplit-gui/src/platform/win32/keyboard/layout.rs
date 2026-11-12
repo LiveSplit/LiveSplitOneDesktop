@@ -18,11 +18,12 @@
 //! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 use crate::{
+    diagnostics,
     input::{Key, KeyCode, NamedKey, PhysicalKey},
     platform::win32::keyboard::scancode::physical_key,
 };
 use smol_str::SmolStr;
-use std::collections::HashMap;
+use std::{collections::HashMap, panic, thread};
 use windows_sys::Win32::{
     System::SystemServices::{LANG_JAPANESE, LANG_KOREAN},
     UI::Input::KeyboardAndMouse::{
@@ -42,8 +43,10 @@ pub(crate) const KEY_TOGGLED: u8 = 0x01;
 
 /// `ToUnicodeEx` flag that leaves the keyboard state (a pending dead key)
 /// untouched, available since Windows 10 version 1607, the backend's minimum.
-/// Without it, reading a layout while the user is composing an accented
-/// character would swallow the dead key.
+/// Without it, every dead key read while building a layout would stay
+/// pending and compose with the keys read after it. It does not keep a dead
+/// key that is already pending from composing with the keys read; see
+/// [`read_layout_apart`] for that.
 const TO_UNICODE_KEEP_STATE: u32 = 1 << 2;
 
 /// Room for the text one key produces. Layouts produce at most a few code
@@ -144,7 +147,10 @@ impl WindowsModifiers {
 
 /// What the keys of one layout mean.
 pub(crate) struct Layout {
-    hkl: HKL,
+    /// The layout's handle, as a number: a handle identifies a layout on any
+    /// thread, and a plain number lets a layout be built on another thread
+    /// (see [`read_layout_apart`]).
+    hkl: isize,
     /// Numpad keys while Num Lock is on, by virtual key. Some differ between
     /// locales (the decimal key types "." or ","), and Num Lock is not one of
     /// [`WindowsModifiers`], so they are kept apart instead of doubling
@@ -161,7 +167,7 @@ pub(crate) struct Layout {
 
 impl Layout {
     pub(crate) fn hkl(&self) -> HKL {
-        self.hkl
+        self.hkl as HKL
     }
 
     /// The meaning of the key with `vkey` and `physical` under `mods`.
@@ -179,7 +185,7 @@ impl Layout {
         // some virtual keys to scancodes that differ from the ones key
         // messages carry (left arrow maps to 0x4B, but arrives as 0xE04B).
         if vkey != VK_MENU {
-            let key = non_character_key(vkey, self.hkl, self.has_alt_graph);
+            let key = non_character_key(vkey, self.hkl(), self.has_alt_graph);
 
             if key != Key::Unidentified {
                 return key;
@@ -222,8 +228,44 @@ impl LayoutCache {
         let hkl = unsafe { GetKeyboardLayout(0) };
         self.layouts
             .entry(hkl as isize)
-            .or_insert_with(|| read_layout(hkl))
+            .or_insert_with(|| read_layout_apart(hkl))
     }
+}
+
+/// Read `hkl` on a thread of its own.
+///
+/// `ToUnicodeEx` composes the key it is asked about with a dead key pending
+/// on the calling thread, even with [`TO_UNICODE_KEEP_STATE`], which only
+/// keeps that dead key pending afterwards. A layout is read on the first key
+/// press after it becomes active, and if that press is a dead key, Windows
+/// has already made it pending when the press arrives: read on the UI
+/// thread, every character key would be cached composed with it (E as "ê"
+/// after `^` on a German layout) for as long as the application runs.
+/// Pending dead keys belong to their thread, so a new one has none. A layout
+/// is read once, so the cost of the thread is paid once per layout.
+fn read_layout_apart(hkl: HKL) -> Layout {
+    let raw = hkl as isize;
+
+    thread::scope(|scope| {
+        let reader = thread::Builder::new()
+            .name("keyboard layout".into())
+            .spawn_scoped(scope, move || read_layout(raw as HKL));
+
+        match reader {
+            Ok(reader) => reader
+                .join()
+                .unwrap_or_else(|panic| panic::resume_unwind(panic)),
+            Err(error) => {
+                // Without a thread, a layout read here is only wrong when a
+                // dead key is pending, which is rare; no layout would leave
+                // the keyboard without any meaning at all.
+                diagnostics::report(format_args!(
+                    "[keyboard] Cannot read the keyboard layout on a thread of its own: {error}"
+                ));
+                read_layout(hkl)
+            }
+        }
+    })
 }
 
 /// Whether `hkl`'s primary language is `language`. The low word of a layout
@@ -236,7 +278,7 @@ fn has_language(hkl: HKL, language: u32) -> bool {
 
 fn read_layout(hkl: HKL) -> Layout {
     let mut layout = Layout {
-        hkl,
+        hkl: hkl as isize,
         numlock_on_keys: HashMap::new(),
         numlock_off_keys: HashMap::new(),
         keys: HashMap::new(),
@@ -686,6 +728,77 @@ pub(crate) fn non_character_key(vkey: VIRTUAL_KEY, hkl: HKL, has_alt_graph: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pending_dead_key_neither_changes_a_new_layout_nor_is_lost() {
+        // Windows' dead keys are per thread; a fresh one starts without any.
+        thread::spawn(|| {
+            // SAFETY: Queries this thread's active layout.
+            let hkl = unsafe { GetKeyboardLayout(0) };
+            let unshifted = [0u8; 256];
+
+            // The layout's first dead key without modifiers. Layouts without
+            // one (US English) cannot have one pending, so there is nothing
+            // to check.
+            let Some((dead_vkey, dead_scancode)) = (0..=u8::MAX).find_map(|vkey| {
+                let vkey = VIRTUAL_KEY::from(vkey);
+                let scancode = scancode_of(vkey, hkl)?;
+                matches!(key_text(&unshifted, vkey, scancode, hkl), KeyText::Dead(_))
+                    .then_some((vkey, scancode))
+            }) else {
+                return;
+            };
+
+            let reference = read_layout(hkl);
+            let mut output = [0u16; KEY_TEXT_CAPACITY];
+
+            // Press the dead key the way TranslateMessage does, which leaves
+            // it pending on this thread.
+            // SAFETY: The key state has 256 entries and the output buffer
+            // the length passed.
+            let pending = unsafe {
+                ToUnicodeEx(
+                    u32::from(dead_vkey),
+                    dead_scancode,
+                    unshifted.as_ptr(),
+                    output.as_mut_ptr(),
+                    output.len() as i32,
+                    0,
+                    hkl,
+                )
+            };
+            assert!(pending < 0, "the dead key is pending");
+
+            let mut cache = LayoutCache::default();
+            let layout = cache.current();
+
+            for (mods, keys) in &reference.keys {
+                for (code, key) in keys {
+                    let cached = layout.keys.get(mods).and_then(|keys| keys.get(code));
+                    assert_eq!(cached, Some(key), "{mods:?} {code:?}");
+                }
+            }
+
+            // The user's dead key still composes with the next key.
+            let space = scancode_of(VK_SPACE, hkl).unwrap_or(0);
+            // SAFETY: As above.
+            let typed = unsafe {
+                ToUnicodeEx(
+                    u32::from(VK_SPACE),
+                    space,
+                    unshifted.as_ptr(),
+                    output.as_mut_ptr(),
+                    output.len() as i32,
+                    0,
+                    hkl,
+                )
+            };
+            assert!(typed > 0);
+            assert_ne!(&output[..typed as usize], &[u16::from(b' ')]);
+        })
+        .join()
+        .unwrap_or_else(|panic| panic::resume_unwind(panic));
+    }
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_HANGUL, VK_KANA, VK_OEM_1, VK_SPACE};
 
     // Layout handles carry their language in the low word: US English,
