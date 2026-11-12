@@ -1,11 +1,18 @@
-//! Window icons: the title bar and taskbar images of the backend's windows.
+//! Window icons: the title bar image of the backend's windows.
 //!
-//! [`WindowIcons`] owns the icon handles shown by one window and destroys them
-//! when replaced or when the window's state is dropped (after the window is
-//! destroyed, so it never shows a destroyed icon). Resource icons are loaded at
-//! the sizes Windows uses for the window's DPI and reloaded when it changes;
-//! RGBA icons are converted once and scaled by Windows. This module does not
-//! decide which icon a window has; the window definition does.
+//! This follows winit's Windows backend exactly, because its icons proved
+//! reliable everywhere Windows shows them. A window's icon is loaded once, at
+//! Windows' default icon size, and set as the window's small icon only. The
+//! taskbar and Alt+Tab then show the executable's own icon, which is the same
+//! image at every size Windows asks for. The icon is never replaced, and
+//! [`Icon`] destroys it only after its window is gone.
+//!
+//! A version that also set the big icon and reloaded it at each DPI once
+//! left the taskbar button without an icon (not reproducible since). Keep
+//! this module aligned with winit unless a change is verified on the desktop.
+//!
+//! This module does not decide which icon a window has; the window
+//! definition does.
 
 use crate::{
     diagnostics,
@@ -16,12 +23,9 @@ use std::{io, ptr};
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM},
-        UI::{
-            HiDpi::GetSystemMetricsForDpi,
-            WindowsAndMessaging::{
-                CreateIcon, DestroyIcon, HICON, ICON_BIG, ICON_SMALL, IMAGE_ICON, LoadImageW,
-                SM_CXICON, SM_CXSMICON, SM_CYICON, SM_CYSMICON, SendMessageW, WM_SETICON,
-            },
+        UI::WindowsAndMessaging::{
+            CreateIcon, DestroyIcon, HICON, ICON_SMALL, IMAGE_ICON, LR_DEFAULTSIZE, LoadImageW,
+            SendMessageW, WM_SETICON,
         },
     },
     core::PCWSTR,
@@ -31,27 +35,25 @@ use windows_sys::{
 /// receives.
 const BYTES_PER_PIXEL: usize = 4;
 
-/// The icon handles a window shows, destroyed on drop. `small` is None when
-/// one handle serves both sizes.
-pub(crate) struct WindowIcons {
-    big: HICON,
-    small: Option<HICON>,
-}
+/// An icon handle a window shows, destroyed on drop. Its owner drops it only
+/// after destroying the window.
+pub(crate) struct Icon(HICON);
 
-impl WindowIcons {
-    /// Load `icon` at the sizes of `dpi`. Failures are reported and leave
-    /// the window with the default icon.
-    pub(crate) fn load(icon: &WindowIcon, dpi: u32) -> Option<Self> {
+impl Icon {
+    /// Load `icon`. Failures are reported and leave the window with the
+    /// default icon.
+    pub(crate) fn load(icon: &WindowIcon) -> Option<Self> {
         let loaded = match icon.source() {
-            IconSource::Resource(ordinal) => load_resource(*ordinal, dpi),
+            IconSource::Resource(ordinal) => load_resource(*ordinal),
             IconSource::Rgba {
                 rgba,
                 width,
                 height,
-            } => from_rgba(rgba, *width, *height).map(|big| Self { big, small: None }),
+            } => from_rgba(rgba, *width, *height),
         };
 
         loaded
+            .map(Self)
             .inspect_err(|error| {
                 diagnostics::report(format_args!(
                     "[window] Cannot load the window icon: {error}"
@@ -60,80 +62,49 @@ impl WindowIcons {
             .ok()
     }
 
-    /// Show these icons in `hwnd`'s title bar and taskbar button.
+    /// Show this icon in `hwnd`'s title bar, as its small icon.
     pub(crate) fn show(&self, hwnd: HWND) {
-        // SAFETY: WM_SETICON only stores the handles, which these icons keep
-        // alive until they are replaced or the window is destroyed. The
-        // results are the previous handles, which their owner destroys.
-        unsafe {
-            SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, self.big as LPARAM);
-            SendMessageW(
-                hwnd,
-                WM_SETICON,
-                ICON_SMALL as usize,
-                self.small.unwrap_or(self.big) as LPARAM,
-            );
-        }
-    }
-
-    /// Whether these icons should be reloaded when the DPI changes: only
-    /// resource icons come in several sizes.
-    pub(crate) fn follows_dpi(icon: &WindowIcon) -> bool {
-        matches!(icon.source(), IconSource::Resource(_))
+        // SAFETY: WM_SETICON only stores the handle, which this icon keeps
+        // alive until after the window is destroyed. The result is the
+        // window's previous small icon, which a new window does not have.
+        unsafe { SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, self.0 as LPARAM) };
     }
 }
 
-impl Drop for WindowIcons {
+impl Drop for Icon {
     fn drop(&mut self) {
-        for icon in [Some(self.big), self.small].into_iter().flatten() {
-            // SAFETY: Icons created by `load` are owned (not shared) and no
-            // longer shown: they were replaced or their window is destroyed.
-            if unsafe { DestroyIcon(icon) } == 0 {
-                diagnostics::report(format_args!(
-                    "[window] Cannot destroy a window icon: {}",
-                    io::Error::last_os_error()
-                ));
-            }
+        // SAFETY: The icon was created or loaded (without LR_SHARED) by
+        // `load`, so it is owned, and its window is destroyed.
+        if unsafe { DestroyIcon(self.0) } == 0 {
+            diagnostics::report(format_args!(
+                "[window] Cannot destroy a window icon: {}",
+                io::Error::last_os_error()
+            ));
         }
     }
 }
 
-fn load_resource(ordinal: u16, dpi: u32) -> io::Result<WindowIcons> {
-    let load = |width, height| {
-        // SAFETY: Reads system metrics for the given DPI, then loads the
-        // executable's icon resource by ordinal (an integer resource, not a
-        // pointer) at that size. Without LR_SHARED the icon is owned and must
-        // be destroyed, which `WindowIcons` does.
-        let icon = unsafe {
-            LoadImageW(
-                class::instance(),
-                usize::from(ordinal) as PCWSTR,
-                IMAGE_ICON,
-                GetSystemMetricsForDpi(width, dpi),
-                GetSystemMetricsForDpi(height, dpi),
-                0,
-            )
-        };
-
-        if icon.is_null() {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(icon as HICON)
-        }
+/// The executable's icon resource with `ordinal`, at the default icon size.
+fn load_resource(ordinal: u16) -> io::Result<HICON> {
+    // SAFETY: Loads the executable's icon resource by ordinal (an integer
+    // resource, not a pointer). A zero size with LR_DEFAULTSIZE selects the
+    // system's default icon size, as winit loads it. Without LR_SHARED the
+    // icon is owned and must be destroyed, which `Icon` does.
+    let icon = unsafe {
+        LoadImageW(
+            class::instance(),
+            usize::from(ordinal) as PCWSTR,
+            IMAGE_ICON,
+            0,
+            0,
+            LR_DEFAULTSIZE,
+        )
     };
 
-    let big = load(SM_CXICON, SM_CYICON)?;
-
-    match load(SM_CXSMICON, SM_CYSMICON) {
-        Ok(small) => Ok(WindowIcons {
-            big,
-            small: Some(small),
-        }),
-        Err(error) => {
-            // Do not leak the big icon when the small one fails.
-            drop(WindowIcons { big, small: None });
-            Err(error)
-        }
+    if icon.is_null() {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(icon as HICON)
     }
 }
 
@@ -219,13 +190,5 @@ mod tests {
 
         // A 17-pixel row needs two words.
         assert_eq!(transparency_mask(&[255; 17 * 4], 17, 1).len(), 4);
-    }
-
-    #[test]
-    fn only_resource_icons_follow_the_dpi() {
-        assert!(WindowIcons::follows_dpi(&WindowIcon::from_resource(1)));
-        assert!(!WindowIcons::follows_dpi(
-            &WindowIcon::from_rgba(vec![0; 4], 1, 1).unwrap()
-        ));
     }
 }

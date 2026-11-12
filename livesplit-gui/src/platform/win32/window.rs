@@ -20,7 +20,7 @@ use crate::{
     platform::{
         win32::{
             EventLoop, class, cursor,
-            icon::WindowIcons,
+            icon::Icon,
             ime::{self, ImeSession},
             keyboard::Keyboard,
             placement::{self, Anchor, Placement},
@@ -31,14 +31,14 @@ use crate::{
         },
         windowing::{ImeRequest, ImeRequestError, NativeWindowOps, PopupSpec, WindowSpec},
     },
-    window::{ResizeDirection, WindowIcon},
+    window::ResizeDirection,
 };
 use dpi::{PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{
     HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
 };
 use std::{
-    cell::{Cell, RefCell},
+    cell::Cell,
     fmt, io, mem,
     num::NonZeroIsize,
     ptr,
@@ -95,24 +95,13 @@ pub(crate) struct WindowData {
     pub(crate) ime: ImeSession,
     /// Where a popup is anchored; None for application windows.
     pub(crate) anchor: Cell<Option<Anchor>>,
-    /// The icon the window shows, kept to reload resource icons at a new
-    /// DPI.
-    icon: Option<WindowIcon>,
-    /// The loaded icon handles, destroyed with the window's state, after the
-    /// window itself.
-    icons: RefCell<Option<WindowIcons>>,
     /// Whether `WM_NCCREATE` took the window's reference to this state, so a
     /// failed creation knows whether the reference is still the creator's.
     pub(crate) attached: Cell<bool>,
 }
 
 impl WindowData {
-    fn new(
-        event_loop: Weak<EventLoop>,
-        frame: Frame,
-        min_surface_size: Option<Size>,
-        icon: Option<WindowIcon>,
-    ) -> Self {
+    fn new(event_loop: Weak<EventLoop>, frame: Frame, min_surface_size: Option<Size>) -> Self {
         Self {
             event_loop,
             frame,
@@ -127,30 +116,8 @@ impl WindowData {
             keyboard: Keyboard::default(),
             ime: ImeSession::default(),
             anchor: Cell::new(None),
-            icon,
-            icons: RefCell::new(None),
             attached: Cell::new(false),
         }
-    }
-
-    /// Show the window's icon at the sizes of `dpi`, replacing (and then
-    /// destroying) the icons shown before.
-    pub(crate) fn show_icon(&self, hwnd: HWND, dpi: u32) {
-        let Some(icons) = self
-            .icon
-            .as_ref()
-            .and_then(|icon| WindowIcons::load(icon, dpi))
-        else {
-            return;
-        };
-
-        icons.show(hwnd);
-        self.icons.replace(Some(icons));
-    }
-
-    /// Whether the icon must be reloaded when the window's DPI changes.
-    pub(crate) fn icon_follows_dpi(&self) -> bool {
-        self.icon.as_ref().is_some_and(WindowIcons::follows_dpi)
     }
 
     /// The theme a window with this request shows now.
@@ -169,6 +136,9 @@ pub(crate) struct NativeWindow(Rc<Owned>);
 struct Owned {
     hwnd: HWND,
     data: Rc<WindowData>,
+    /// The window's icon, held only to be dropped: fields drop after `drop`
+    /// destroyed the window, so the window never shows a destroyed icon.
+    _icon: Option<Icon>,
 }
 
 impl Drop for Owned {
@@ -203,7 +173,6 @@ pub(crate) fn create_window(
         event_loop,
         style::window_frame(definition),
         definition.min_surface_size,
-        definition.icon.clone(),
     );
     data.requested_theme.set(definition.theme);
 
@@ -211,7 +180,8 @@ pub(crate) fn create_window(
     // alpha itself, through DirectComposition (created without a redirection
     // bitmap) or a layered window, and the window's own transparency hint
     // would conflict with both.
-    let window = create(styles, &definition.title, owner, data, None)?;
+    let icon = definition.icon.as_ref().and_then(Icon::load);
+    let window = create(styles, &definition.title, owner, data, None, icon)?;
     window.update_scale_factor();
 
     if let Some(size) = definition.surface_size {
@@ -235,7 +205,6 @@ pub(crate) fn create_window(
         }
     }
 
-    window.data().show_icon(window.hwnd(), window.dpi());
     Ok(window)
 }
 
@@ -260,10 +229,10 @@ pub(crate) fn create_popup(
         position: spec.logical_position,
     };
     let placement = placement::place(anchor, spec.logical_size);
-    let data = WindowData::new(event_loop, Frame::Popup, None, None);
+    let data = WindowData::new(event_loop, Frame::Popup, None);
     data.anchor.set(Some(anchor));
     data.scale_factor.set(placement.scale_factor);
-    let window = create(styles, "", owner, data, Some(placement))?;
+    let window = create(styles, "", owner, data, Some(placement), None)?;
 
     let data = window.data();
     data.theme.set(data.effective_theme());
@@ -272,13 +241,14 @@ pub(crate) fn create_popup(
 }
 
 /// Create a hidden window of the backend's class with `data` as its state,
-/// at `placement` or where Windows chooses.
+/// at `placement` or where Windows chooses, showing `icon`.
 fn create(
     styles: Styles,
     title: &str,
     owner: HWND,
     data: WindowData,
     placement: Option<Placement>,
+    icon: Option<Icon>,
 ) -> GuiResult<NativeWindow> {
     let data = Rc::new(data);
     // The window's own reference, which WM_NCCREATE stores in the user data.
@@ -335,7 +305,15 @@ fn create(
     // session when a text input takes focus.
     ime::disallow(hwnd);
 
-    Ok(NativeWindow(Rc::new(Owned { hwnd, data })))
+    if let Some(icon) = &icon {
+        icon.show(hwnd);
+    }
+
+    Ok(NativeWindow(Rc::new(Owned {
+        hwnd,
+        data,
+        _icon: icon,
+    })))
 }
 
 /// The drawable area's size of the live window `hwnd`, in physical pixels.

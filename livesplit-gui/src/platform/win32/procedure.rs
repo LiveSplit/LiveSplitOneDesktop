@@ -251,16 +251,11 @@ unsafe fn handle(
         }
         WM_DPICHANGED => {
             // Both words carry the same DPI.
-            let dpi = low_word(wparam);
-            let scale = scale_factor(dpi);
+            let scale = scale_factor(low_word(wparam));
             let previous = data.scale_factor.replace(scale);
 
             if previous != scale {
                 deliver(WindowEvent::ScaleFactorChanged(scale));
-            }
-
-            if data.icon_follows_dpi() {
-                data.show_icon(hwnd, dpi);
             }
 
             // A popup keeps its logical size and is placed from its anchor
