@@ -186,12 +186,14 @@ pub trait Application {
 /// Create the popup consumer before the application and pass its producer to all
 /// popup-capable content. Startup requests are retained until the existing drains.
 pub fn run_application<A: Application + 'static>(
-    mut app: A,
+    app: A,
     text_input_menu_labels: TextInputContextMenuLabelsHandle,
     appearance: AppearanceHandle,
     popups: PopupCommandQueue,
 ) -> GuiResult<()> {
-    let custom_menu = NativeApplication::supports_menu_bar() && app.menu_bar().is_some();
+    // Owned in release order from here on, before anything can fail.
+    let mut content = Content { app, popups };
+    let custom_menu = NativeApplication::supports_menu_bar() && content.app.menu_bar().is_some();
     // One runtime per application, independent of rendering cadence. It must
     // outlive the event loop, so it lives in this scope rather than the runner.
     let background = BackgroundRuntime::new()?;
@@ -200,10 +202,15 @@ pub fn run_application<A: Application + 'static>(
     let mut _retained_scheduler_wake = None;
 
     backend::run(custom_menu, |startup| {
-        // Local drop order also protects startup failures before Runner exists:
-        // application-owned producers/content are released before the consumer.
-        let popup_commands = popups;
-        let mut app = app;
+        // Taking `content` whole makes the closure capture it whole: with
+        // disjoint field captures, a closure the backend drops without
+        // calling (its event loop failed to start) would release the fields
+        // in an unspecified order. Moved out here, the locals keep the order
+        // for failures before the runner exists: content is released before
+        // the consumer.
+        let content = content;
+        let popup_commands = content.popups;
+        let mut app = content.app;
         // Bind each service to this loop so late notifications cannot be
         // redirected to another application instance.
         let wake = startup.wake;
@@ -239,6 +246,20 @@ pub fn run_application<A: Application + 'static>(
             preferences,
         )
     })
+}
+
+/// Application content and the consumer of the popup commands it publishes,
+/// held together until the runner takes them.
+///
+/// Content may publish popup closes while it is dropped, which fails once the
+/// consumer is gone, so content must be released first on every path,
+/// including startup failures before the runner exists. Fields drop in
+/// declaration order; function parameters drop in reverse order (the queue,
+/// passed last, would go first) and a closure's captures in an unspecified
+/// one.
+struct Content<A> {
+    app: A,
+    popups: PopupCommandQueue,
 }
 
 struct Runner<A> {
@@ -283,5 +304,48 @@ struct PopupState {
 impl PopupState {
     fn id(&self) -> WindowId {
         self.window_state.id()
+    }
+}
+
+#[cfg(test)]
+mod content_tests {
+    use super::Content;
+    use crate::{PopupCommandProducer, PopupCommandQueue, PopupSourceId};
+    use std::{cell::Cell, rc::Rc};
+
+    /// Content that closes its popup when dropped, as widgets owning popups do.
+    struct ClosesOnDrop {
+        producer: PopupCommandProducer,
+        closed: Rc<Cell<Option<bool>>>,
+    }
+
+    impl Drop for ClosesOnDrop {
+        fn drop(&mut self) {
+            let published = self
+                .producer
+                .request_popup_close(&PopupSourceId::new())
+                .is_ok();
+            self.closed.set(Some(published));
+        }
+    }
+
+    #[test]
+    fn content_is_released_before_its_popup_consumer_when_startup_fails() {
+        let popups = PopupCommandQueue::new();
+        let closed = Rc::new(Cell::new(None));
+        let app = ClosesOnDrop {
+            producer: popups.producer(),
+            closed: closed.clone(),
+        };
+
+        // What a failed startup drops, whether before the event loop or with
+        // the setup closure the backend never called.
+        let content = Content { app, popups };
+        let never_called = move || {
+            let _content = content;
+        };
+        drop(never_called);
+
+        assert_eq!(closed.get(), Some(true));
     }
 }
