@@ -13,6 +13,15 @@
 //!
 //! This module does not decide which icon a window has; the window
 //! definition does.
+//!
+//! Loading is ported from winit's Windows backend (`winit-win32/src/icon.rs`
+//! at revision 10a1fdb of https://github.com/CryZe/winit, a fork of
+//! https://github.com/rust-windowing/winit), which is licensed under the
+//! Apache License, Version 2.0. Changes: it loads the GUI's icon sources,
+//! reports failures instead of returning winit's error type, and builds a
+//! proper 1-bit mask for RGBA icons (see `transparency_mask`).
+//!
+//! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 use crate::{
     diagnostics,

@@ -3,6 +3,15 @@
 //! This module owns only the mapping and the loading of shared system
 //! cursors; which cursor a window shows, and when, belongs to the window
 //! procedure (`WM_SETCURSOR`) and the window's cursor state.
+//!
+//! The mapping is ported from winit's Windows backend (`to_windows_cursor` in
+//! `winit-win32/src/util.rs` at revision 10a1fdb of
+//! https://github.com/CryZe/winit, a fork of
+//! https://github.com/rust-windowing/winit), which is licensed under the
+//! Apache License, Version 2.0. Changes: it maps the GUI's cursor icons
+//! rather than winit's, and loading the cursor moved into this module.
+//!
+//! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 use crate::input::CursorIcon;
 use std::ptr;
