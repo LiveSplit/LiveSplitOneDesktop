@@ -85,7 +85,7 @@ fn line_delta(delta: &MouseScrollDelta) -> Option<(f32, f32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{GLIDES, glides, line_delta, whole_notches};
+    use super::{backend, glides, line_delta, whole_notches};
     use crate::input::{MouseScrollDelta, ScrollSource};
     use dpi::PhysicalPosition;
 
@@ -105,13 +105,19 @@ mod tests {
 
     #[test]
     fn touchpads_never_glide_even_in_whole_notches() {
-        // Several notches at any common lines-per-notch setting.
+        // Several notches at the common lines-per-notch settings.
         let notches = MouseScrollDelta::LineDelta(0.0, -12.0);
 
         assert!(!glides(&notches, ScrollSource::Touchpad));
-        // A wheel or an unknown device glides wherever the platform does.
-        assert_eq!(glides(&notches, ScrollSource::Wheel), GLIDES);
-        assert_eq!(glides(&notches, ScrollSource::Unknown), GLIDES);
+
+        // A wheel or an unknown device glides when the platform's policy
+        // says so for the delta. That policy reads the system's wheel
+        // settings (on Windows, 12 lines are whole notches at 3 lines per
+        // notch but not at 5), so the expectation comes from it rather than
+        // from whether the platform glides at all.
+        let platform = backend::glides(&notches);
+        assert_eq!(glides(&notches, ScrollSource::Wheel), platform);
+        assert_eq!(glides(&notches, ScrollSource::Unknown), platform);
     }
 
     #[test]
