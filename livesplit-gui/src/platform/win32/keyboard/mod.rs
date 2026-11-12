@@ -560,6 +560,14 @@ fn keyboard_state() -> [u8; 256] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{panic, ptr, thread};
+    use windows_sys::Win32::{
+        System::Threading::GetCurrentThreadId,
+        UI::{
+            Input::KeyboardAndMouse::VK_A,
+            WindowsAndMessaging::{PM_REMOVE, PostThreadMessageW},
+        },
+    };
 
     #[test]
     fn key_fields_read_scancode_extension_and_repeat() {
@@ -631,6 +639,127 @@ mod tests {
             .event;
         assert_eq!(separate.logical_key, fallback);
         assert_eq!(separate.text.as_deref(), Some("^e"));
+    }
+
+    /// Messages of a key on the keyboard's A key: scancode 0x1E, a first
+    /// press (repeat count 1), and its release (previously down, releasing).
+    const A_DOWN: LPARAM = (0x1E << 16) | 1;
+    const A_UP: LPARAM = A_DOWN | (1 << 30) | (1 << 31);
+
+    /// Queue the character a press of A produces on this thread, where
+    /// assembly peeks for it, as Windows queues `WM_CHAR` after translating
+    /// `WM_KEYDOWN`.
+    #[track_caller]
+    fn queue_character() {
+        // SAFETY: An all-zero MSG is valid output storage. The first peek
+        // creates this test thread's message queue; the posted character
+        // targets this thread only, never a window or another process.
+        let posted = unsafe {
+            let mut message: MSG = mem::zeroed();
+            PeekMessageW(&mut message, ptr::null_mut(), 0, 0, PM_NOREMOVE);
+            PostThreadMessageW(GetCurrentThreadId(), WM_CHAR, WPARAM::from(b'a'), A_DOWN)
+        };
+        assert_ne!(posted, 0, "posting the character must succeed");
+    }
+
+    /// Remove the character `queue_character` queued, as the message loop
+    /// does before dispatching it.
+    #[track_caller]
+    fn take_character() -> MSG {
+        // SAFETY: An all-zero MSG is valid output storage; the filter only
+        // removes a character from this test thread's queue.
+        let (found, message) = unsafe {
+            let mut message: MSG = mem::zeroed();
+            let found = PeekMessageW(&mut message, ptr::null_mut(), WM_CHAR, WM_CHAR, PM_REMOVE);
+            (found, message)
+        };
+        assert_ne!(
+            found, 0,
+            "peeking at the press must leave its character queued"
+        );
+        message
+    }
+
+    /// Run `test` on a new thread, so peeking sees a queue of its own: empty
+    /// at the start, discarded at the end even if an assertion fails. No
+    /// window or desktop is needed.
+    #[track_caller]
+    fn on_fresh_queue(test: impl FnOnce() + Send + 'static) {
+        if let Err(panic) = thread::spawn(test).join() {
+            panic::resume_unwind(panic);
+        }
+    }
+
+    #[test]
+    fn composition_ownership_survives_the_composition_ending_before_a_character() {
+        // Microsoft's Korean IME ends the composition between a key's press
+        // and its character. The press arrived while the composition showed
+        // preedit text, so it, its character and its release belong to the
+        // composition; a later press of the same key is the application's.
+        on_fresh_queue(|| {
+            let keyboard = Keyboard::default();
+            let layouts = RefCell::new(LayoutCache::default());
+            let ime = ImeSession::default();
+            let assemble = |message, wparam, lparam, composing| {
+                keyboard
+                    .assemble(
+                        &layouts,
+                        &ime,
+                        ptr::null_mut(),
+                        message,
+                        wparam,
+                        lparam,
+                        composing,
+                    )
+                    .events
+            };
+            let a = WPARAM::from(VK_A);
+
+            queue_character();
+            ime.begin_composition_for_test();
+            assert!(assemble(WM_KEYDOWN, a, A_DOWN, true).is_empty());
+
+            ime.end_composition_for_test();
+            let character = take_character();
+            assert!(assemble(WM_CHAR, character.wParam, character.lParam, false).is_empty());
+            assert!(assemble(WM_KEYUP, a, A_UP, false).is_empty());
+
+            queue_character();
+            assert!(assemble(WM_KEYDOWN, a, A_DOWN, false).is_empty());
+            let character = take_character();
+            let pressed = assemble(WM_CHAR, character.wParam, character.lParam, false);
+            assert_eq!(pressed.len(), 1);
+            assert_eq!(pressed[0].state, ElementState::Pressed);
+            assert_eq!(pressed[0].text.as_deref(), Some("a"));
+
+            let released = assemble(WM_KEYUP, a, A_UP, false);
+            assert_eq!(released.len(), 1);
+            assert_eq!(released[0].state, ElementState::Released);
+        });
+    }
+
+    #[test]
+    fn events_completed_out_of_order_keep_the_ownership_of_their_own_messages() {
+        // A press peeking at the queue lets a nested message complete a
+        // second event first. Each event keeps whether the composition owned
+        // its own message when they are delivered in order.
+        let pending = PendingEvents::default();
+        let first = pending.start();
+        let second = pending.start();
+
+        let application_key = press(Logical::This(Key::Character("b".into())), "b");
+        assert!(
+            pending
+                .complete(second, application_key.finish())
+                .is_empty()
+        );
+
+        let mut composition_key = press(Logical::This(Key::Character("a".into())), "a");
+        composition_key.owned_by_composition = true;
+        let events = Outcome::handled(pending.complete(first, composition_key.finish())).events;
+
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].text.as_deref(), Some("b"));
     }
 
     #[test]

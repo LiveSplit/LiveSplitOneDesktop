@@ -296,6 +296,28 @@ impl ImeSession {
     }
 }
 
+#[cfg(test)]
+impl ImeSession {
+    /// Start a composition showing preedit text, as `WM_IME_STARTCOMPOSITION`
+    /// and the first composition update do, with no key held, for key
+    /// assembly tests without an input method.
+    pub(crate) fn begin_composition_for_test(&self) {
+        self.composition.set(Composition::Preedit);
+        self.keys
+            .borrow_mut()
+            .begin_composition(Some(PressedKeys::default()));
+    }
+
+    /// End the composition, as `WM_IME_ENDCOMPOSITION` does, with no key
+    /// held.
+    pub(crate) fn end_composition_for_test(&self) {
+        self.keys
+            .borrow_mut()
+            .end_composition(Some(PressedKeys::default()));
+        self.composition.set(Composition::Inactive);
+    }
+}
+
 /// The refusal reported when Windows does not change whether a window may use
 /// the input method.
 fn association_failed(error: io::Error) -> ImeRequestError {
