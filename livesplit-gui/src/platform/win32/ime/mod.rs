@@ -17,6 +17,8 @@
 //! composition. The content hint is not used: IMM32 cannot carry it (Windows
 //! signals private input through a Text Services Framework input scope,
 //! which this backend does not implement), and winit did not use it either.
+//!
+//! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 mod context;
 mod ownership;

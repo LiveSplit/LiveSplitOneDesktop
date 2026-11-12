@@ -14,6 +14,8 @@
 //! work), which is licensed under the Apache License, Version 2.0. Changes:
 //! the GUI's element state replaces winit's, and the observations behind each
 //! rule stay with the code.
+//!
+//! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 use crate::input::ElementState;
 use std::io;

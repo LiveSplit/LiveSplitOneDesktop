@@ -14,6 +14,8 @@
 //! Apache License, Version 2.0. Changes: single-threaded cells replace the
 //! mutex and atomic counter, since windows and their procedure live on one
 //! thread.
+//!
+//! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 use std::cell::{Cell, RefCell};
 

@@ -11,6 +11,8 @@
 //! Apache License, Version 2.0. Changes: the GUI's key types replace
 //! winit's, and unknown scancodes are reported without their native value,
 //! which the GUI's events do not carry.
+//!
+//! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 use crate::input::{KeyCode, KeyLocation, PhysicalKey};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{

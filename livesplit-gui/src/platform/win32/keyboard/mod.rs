@@ -23,6 +23,8 @@
 //! Apache License, Version 2.0. Changes: the GUI's key types replace
 //! winit's, single-threaded cells replace mutexes, the layout cache belongs
 //! to the event loop, and focus changes synthesize nothing.
+//!
+//! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 mod layout;
 mod pending;

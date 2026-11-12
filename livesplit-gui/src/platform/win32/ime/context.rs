@@ -10,6 +10,8 @@
 //! https://github.com/rust-windowing/winit), which is licensed under the
 //! Apache License, Version 2.0. Changes: the caret area arrives in the GUI's
 //! logical units, and composition data is read into an aligned buffer.
+//!
+//! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 use crate::platform::windowing::ImeArea;
 use std::ptr;

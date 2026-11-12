@@ -14,6 +14,8 @@
 //! winit's, the cache belongs to the event loop instead of a process-wide
 //! static, layouts are read without disturbing a pending dead key, and the
 //! numpad mapping keeps only the keys it is used for.
+//!
+//! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 use crate::{
     input::{Key, KeyCode, NamedKey, PhysicalKey},
