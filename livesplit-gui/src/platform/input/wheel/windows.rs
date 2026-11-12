@@ -1,10 +1,11 @@
 //! Windows wheel glide policy, from the system's wheel settings.
 //!
-//! Winit reports a wheel notch as the system's lines (vertical) or characters
-//! (horizontal) per notch. A whole number of notches glides; fractions come
-//! from precision touchpads and high resolution wheels and scroll at once.
-//! The settings are read per wheel event, as winit itself does, so a changed
-//! setting applies to the next notch without a cache to invalidate.
+//! Both Windows backends (winit and the GUI's own) report a wheel notch as the
+//! system's lines (vertical) or characters (horizontal) per notch, read here.
+//! A whole number of notches glides; fractions come from precision touchpads
+//! and high resolution wheels and scroll at once. The settings are read per
+//! wheel event, as winit itself does, so a changed setting applies to the next
+//! notch without a cache to invalidate.
 
 use crate::{
     diagnostics,
@@ -32,6 +33,7 @@ const WHEEL_PAGESCROLL: u32 = u32::MAX;
 
 /// Winit's fallback when a setting cannot be read, or when lines are set to
 /// "one screen at a time" (`WHEEL_PAGESCROLL`), which it does not support yet.
+/// The GUI's own backend uses the same value, so both scroll alike.
 const WINIT_DEFAULT_PER_NOTCH: f32 = 3.0;
 
 pub(crate) fn glides(delta: &MouseScrollDelta) -> bool {
@@ -39,13 +41,24 @@ pub(crate) fn glides(delta: &MouseScrollDelta) -> bool {
         return false;
     };
     if y != 0.0 {
-        whole_notches(y, per_notch(SPI_GETWHEELSCROLLLINES))
+        whole_notches(y, lines_per_notch())
     } else {
-        whole_notches(x, per_notch(SPI_GETWHEELSCROLLCHARS))
+        whole_notches(x, characters_per_notch())
     }
 }
 
-/// The lines or characters winit multiplied one notch by, for `action`.
+/// The lines one vertical wheel notch scrolls by.
+pub(crate) fn lines_per_notch() -> f32 {
+    per_notch(SPI_GETWHEELSCROLLLINES)
+}
+
+/// The characters one horizontal wheel notch scrolls by.
+pub(crate) fn characters_per_notch() -> f32 {
+    per_notch(SPI_GETWHEELSCROLLCHARS)
+}
+
+/// The lines or characters one notch scrolls by, for `action`. The backends
+/// multiply notches by this, so the glide policy recognizes whole notches.
 fn per_notch(action: u32) -> f32 {
     let mut value: u32 = 0;
     // SAFETY: Both read-only actions write exactly one UINT into live storage.

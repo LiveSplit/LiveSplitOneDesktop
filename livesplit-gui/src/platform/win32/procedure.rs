@@ -8,14 +8,15 @@
 //! cursor). It hands every event to the event loop, which decides when the
 //! handler sees it; it never calls the handler itself.
 //!
-//! Pointer, keyboard and input-method messages fall through to Windows'
-//! default processing; this backend does not translate them yet.
+//! Mouse and wheel messages are translated by `pointer`. Keyboard and
+//! input-method messages fall through to Windows' default processing; this
+//! backend does not translate them yet.
 
 use crate::{
     WindowId,
     platform::{
         win32::{
-            cursor,
+            cursor, modifiers, pointer,
             style::Frame,
             theme,
             window::{WindowData, outer_size, scale_factor},
@@ -159,6 +160,14 @@ unsafe fn handle(
         WM_SETFOCUS | WM_KILLFOCUS => {
             let focused = message == WM_SETFOCUS;
             data.focused.set(focused);
+
+            // Modifiers may have changed while another window had focus;
+            // report them before the focus, as winit does, so the first input
+            // after focusing sees the right state.
+            if focused && let Some(change) = modifiers::changed(&data.modifiers) {
+                deliver(change);
+            }
+
             deliver(WindowEvent::Focused(focused));
             Some(0)
         }
@@ -263,7 +272,15 @@ unsafe fn handle(
             // Default processing passes the broadcast on as usual.
             None
         }
-        _ => None,
+        _ => pointer::handle(
+            &data.pointer,
+            &data.modifiers,
+            hwnd,
+            message,
+            wparam,
+            lparam,
+            &deliver,
+        ),
     }
 }
 

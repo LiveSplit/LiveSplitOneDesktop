@@ -16,10 +16,11 @@
 
 use crate::{
     GuiResult, WindowButtons, WindowId, WindowLevel, WindowTheme, diagnostics,
-    input::CursorIcon,
+    input::{CursorIcon, ModifiersState},
     platform::{
         win32::{
             EventLoop, class, cursor,
+            pointer::{self, PointerState},
             procedure::{self, CLASS},
             style::{self, Frame, Styles},
             theme,
@@ -83,6 +84,9 @@ pub(crate) struct WindowData {
     /// Whether the window has keyboard focus, from `WM_SETFOCUS` and
     /// `WM_KILLFOCUS`.
     pub(crate) focused: Cell<bool>,
+    /// The modifiers last reported to the runner for this window.
+    pub(crate) modifiers: Cell<ModifiersState>,
+    pub(crate) pointer: PointerState,
     /// Whether `WM_NCCREATE` took the window's reference to this state, so a
     /// failed creation knows whether the reference is still the creator's.
     pub(crate) attached: Cell<bool>,
@@ -99,6 +103,8 @@ impl WindowData {
             requested_theme: Cell::new(None),
             theme: Cell::new(WindowTheme::Light),
             focused: Cell::new(false),
+            modifiers: Cell::new(ModifiersState::empty()),
+            pointer: PointerState::default(),
             attached: Cell::new(false),
         }
     }
@@ -687,16 +693,11 @@ impl NativeWindowOps for NativeWindow {
     }
 
     fn drag_window(&self) -> GuiResult<()> {
-        // TODO: Moving windows with the pointer needs pointer input, which
-        // this backend does not deliver yet; the runner cannot start a move
-        // without a pointer press. Post WM_NCLBUTTONDOWN with HTCAPTION and
-        // synthesize the button release the move loop swallows.
-        Err("moving windows with the pointer is not supported by the Win32 backend yet".into())
+        pointer::start_system_drag(&self.data().pointer, self.hwnd(), None)
     }
 
-    fn drag_resize_window(&self, _direction: ResizeDirection) -> GuiResult<()> {
-        // TODO: As for `drag_window`, with the hit-test code of the edge.
-        Err("resizing windows with the pointer is not supported by the Win32 backend yet".into())
+    fn drag_resize_window(&self, direction: ResizeDirection) -> GuiResult<()> {
+        pointer::start_system_drag(&self.data().pointer, self.hwnd(), Some(direction))
     }
 
     fn request_ime_update(&self, _request: ImeRequest) -> Result<(), ImeRequestError> {

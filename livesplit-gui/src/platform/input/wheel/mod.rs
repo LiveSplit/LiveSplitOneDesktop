@@ -38,6 +38,9 @@ use macos as backend;
 use windows as backend;
 
 pub(crate) use backend::{GLIDES, LINE_DISTANCE};
+// The GUI's own Windows backend scales wheel notches itself.
+#[cfg(win32_backend)]
+pub(crate) use backend::{characters_per_notch, lines_per_notch};
 
 /// Whether a wheel delta glides on the following frames rather than landing at
 /// once. Callers also honor the style's resolved policy (`GLIDES` and the
