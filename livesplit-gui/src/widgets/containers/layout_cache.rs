@@ -62,13 +62,31 @@ impl LayoutReuse {
     }
 }
 
-/// Largest size difference, in logical pixels, still treated as the same size
-/// when bounds move. Moving a rectangle by a fractional scroll offset changes
-/// the last bits of its computed width and height (`bottom - top` is
-/// recomputed after both edges move), so exact equality would miss most
-/// scrolled frames. A thousandth of a logical pixel is far below anything a
-/// display can show, and the reused geometry keeps its exact cached sizes.
-const MOVED_SIZE_TOLERANCE: f32 = 1.0 / 1024.0;
+/// How many units in the last place of the largest coordinate a moved
+/// rectangle's size may differ by and still count as the same size.
+///
+/// Moving a rectangle by a fractional scroll offset changes the last bits of
+/// its computed width and height (`bottom - top` is recomputed after both
+/// edges move, often through a few nested containers), so exact equality
+/// would miss most scrolled frames. Each translated edge rounds once per
+/// addition, and the cached and new rectangle each carry that error, so a
+/// handful of units covers it. A fixed tolerance in pixels would not do: it
+/// also accepts real resizes too small to see that still change the layout,
+/// such as two 50-pixel children that fit a wrapping row 100 pixels wide but
+/// not 99.9995. The reused geometry keeps its exact cached sizes.
+const MOVED_SIZE_ULPS: f32 = 8.0;
+
+/// The largest size difference between `old` and `new` that is translation
+/// rounding rather than a resize; see [`MOVED_SIZE_ULPS`].
+fn moved_size_tolerance(old: Rect, new: Rect) -> f32 {
+    let magnitude = [
+        old.left, old.top, old.right, old.bottom, new.left, new.top, new.right, new.bottom,
+    ]
+    .into_iter()
+    .fold(0.0_f32, |largest, edge| largest.max(edge.abs()));
+
+    MOVED_SIZE_ULPS * f32::EPSILON * magnitude
+}
 
 impl<Key> LayoutCache<Key> {
     /// Bounds/count/key mismatches skip validation of stale measurement inputs.
@@ -89,10 +107,11 @@ impl<Key> LayoutCache<Key> {
             return Ok(LayoutReuse::Recompute);
         };
 
+        let tolerance = moved_size_tolerance(inputs.rect, rect);
         let reuse = if rect_matches(inputs.rect, rect) {
             LayoutReuse::Unchanged
-        } else if (inputs.rect.width() - rect.width()).abs() <= MOVED_SIZE_TOLERANCE
-            && (inputs.rect.height() - rect.height()).abs() <= MOVED_SIZE_TOLERANCE
+        } else if (inputs.rect.width() - rect.width()).abs() <= tolerance
+            && (inputs.rect.height() - rect.height()).abs() <= tolerance
         {
             LayoutReuse::Moved {
                 dx: rect.left - inputs.rect.left,
@@ -137,5 +156,64 @@ impl<Key> LayoutCache<Key> {
     /// last completed rectangles. No child callback runs during invalidation.
     pub(crate) fn invalidate(&mut self) {
         self.inputs = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graphics::text::FontMgr;
+
+    #[track_caller]
+    fn reuse_after(cached: Rect, rect: Rect) -> LayoutReuse {
+        let mut cache = LayoutCache::default();
+        cache.publish(cached, (), Vec::new());
+        let mut children: Vec<Box<dyn Widget<()>>> = Vec::new();
+        cache
+            .reuse(
+                &mut children,
+                &FontContext::new(FontMgr::new()),
+                rect,
+                |_, _| true,
+            )
+            .expect("no child is measured")
+    }
+
+    #[test]
+    fn scrolled_bounds_are_moved_despite_rounding_in_their_size() {
+        let cached = Rect::new(10.25, 3.5, 410.75, 43.5);
+
+        // Scroll offsets applied through two nested containers, as a scrolled
+        // list lays out its rows; each addition rounds both edges.
+        for offset in [0.1_f32, 0.3, 1.7, 33.33, 1234.567] {
+            let shift = |edge: f32| (edge + offset) - offset / 3.0 + offset / 3.0;
+            let moved = Rect::new(
+                shift(cached.left),
+                shift(cached.top),
+                shift(cached.right),
+                shift(cached.bottom),
+            );
+
+            assert!(
+                matches!(reuse_after(cached, moved), LayoutReuse::Moved { .. }),
+                "{offset}"
+            );
+        }
+    }
+
+    #[test]
+    fn resizes_too_small_to_see_still_lay_out_again() {
+        // Two 50-pixel children fit a wrapping row 100 pixels wide, but not
+        // one a few ten-thousandths narrower, at the same origin or another.
+        let cached = Rect::new(0.0, 0.0, 100.0, 20.0);
+
+        assert_eq!(
+            reuse_after(cached, Rect::new(0.0, 0.0, 99.9995, 20.0)),
+            LayoutReuse::Recompute
+        );
+        assert_eq!(
+            reuse_after(cached, Rect::new(5.0, 7.0, 104.9995, 27.0)),
+            LayoutReuse::Recompute
+        );
     }
 }
