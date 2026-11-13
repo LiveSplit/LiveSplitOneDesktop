@@ -972,15 +972,35 @@ fn interpolation(
 /// Whether drawing `src` (in image pixels) into `dst` under `transform`
 /// shrinks the image along either axis, which is when Skia samples a smaller
 /// mip level.
+///
+/// Skia decides from the inverse of the mapping from image pixels to device
+/// pixels: a device pixel that covers more than one image pixel along either
+/// of its axes needs a reduced level. Measuring the forward mapping's axes
+/// instead misses reductions under shear: `x' = x + 4y` keeps both forward
+/// axes at least one pixel long, yet a device pixel spans about four image
+/// rows.
 fn reduces(transform: &Matrix, src: Rect, dst: Rect) -> bool {
-    // Device pixels per destination unit along each axis, including rotation.
-    let device_x = transform.scale_x.hypot(transform.skew_y);
-    let device_y = transform.skew_x.hypot(transform.scale_y);
-    let scale_x = device_x * dst.width() / src.width();
-    let scale_y = device_y * dst.height() / src.height();
+    // The linear part of image pixels to device pixels: the destination's
+    // scale of the source, then the canvas transform. Translation does not
+    // change sizes.
+    let scale_x = dst.width() / src.width();
+    let scale_y = dst.height() / src.height();
+    let a = transform.scale_x * scale_x;
+    let b = transform.skew_x * scale_y;
+    let c = transform.skew_y * scale_x;
+    let d = transform.scale_y * scale_y;
+    let determinant = a * d - b * c;
 
-    // Empty sources and destinations draw nothing; treat them as enlarging.
-    scale_x < 1.0 || scale_y < 1.0
+    // Empty or degenerate draws show nothing; treat them as enlarging.
+    if determinant == 0.0 || !determinant.is_finite() {
+        return false;
+    }
+
+    // The inverse's columns: image pixels per device pixel along each device
+    // axis.
+    let per_device_x = d.hypot(c) / determinant.abs();
+    let per_device_y = b.hypot(a) / determinant.abs();
+    per_device_x > 1.0 || per_device_y > 1.0
 }
 
 /// Subdivisions per device pixel at which Skia resolves antialiased clip
@@ -1093,6 +1113,27 @@ mod tests {
             mode(&doubled, Rect::from_wh(32.0, 32.0)),
             D2D1_INTERPOLATION_MODE_LINEAR
         );
+
+        // A shear keeps both forward axes at full length, but each device
+        // pixel spans about four image rows, as Skia's inverse-based mip
+        // level selection sees.
+        let sheared = Matrix {
+            skew_x: 4.0,
+            ..Matrix::default()
+        };
+        assert_eq!(
+            mode(&sheared, image),
+            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
+        );
+        // Rotating keeps sizes.
+        let quarter_turn = Matrix {
+            scale_x: 0.0,
+            skew_x: -1.0,
+            skew_y: 1.0,
+            scale_y: 0.0,
+            ..Matrix::default()
+        };
+        assert_eq!(mode(&quarter_turn, image), D2D1_INTERPOLATION_MODE_LINEAR);
     }
 
     #[test]
