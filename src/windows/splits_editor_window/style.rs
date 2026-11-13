@@ -265,3 +265,33 @@ pub fn no_game_icon_text_style(appearance: Appearance) -> TextBlockStyle {
         ..appearance.muted_text_style()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn end_aligned_cells_and_fields_line_their_digits_up() {
+        for appearance in [Appearance::Dark, Appearance::Light] {
+            // Times and attempt counts: equally wide digits.
+            assert_eq!(
+                segment_cell_input_style(true, appearance).number_spacing,
+                NumberSpacing::Tabular
+            );
+            assert_eq!(
+                metadata_text_input_style(true, appearance).number_spacing,
+                NumberSpacing::Tabular
+            );
+
+            // Names keep the font's own digit widths.
+            assert_eq!(
+                segment_cell_input_style(false, appearance).number_spacing,
+                NumberSpacing::Proportional
+            );
+            assert_eq!(
+                metadata_text_input_style(false, appearance).number_spacing,
+                NumberSpacing::Proportional
+            );
+        }
+    }
+}

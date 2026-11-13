@@ -174,3 +174,22 @@ fn setting_text_input_style(kind: TextSettingKind, appearance: Appearance) -> Te
 
     style
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numeric_settings_line_their_digits_up_and_text_settings_do_not() {
+        for appearance in [Appearance::Dark, Appearance::Light] {
+            for kind in [TextSettingKind::UInt, TextSettingKind::Int] {
+                let style = setting_text_input_style(kind, appearance);
+                assert_eq!(style.number_spacing, NumberSpacing::Tabular);
+                assert!(style.single_line_text_align == TextInputSingleLineAlign::End);
+            }
+
+            let text = setting_text_input_style(TextSettingKind::String, appearance);
+            assert_eq!(text.number_spacing, NumberSpacing::Proportional);
+        }
+    }
+}
