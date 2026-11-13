@@ -13,8 +13,8 @@
 //!
 //! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
-use crate::{diagnostics, platform::windowing::ImeArea};
-use std::{io, ptr};
+use crate::platform::windowing::ImeArea;
+use std::{fmt, ptr};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
     UI::{
@@ -35,11 +35,32 @@ pub(crate) fn system_has_ime() -> bool {
     unsafe { GetSystemMetrics(SM_IMMENABLED) != 0 }
 }
 
+/// Windows refused to change whether a window may use the input method.
+///
+/// IMM does not document setting the thread's last error when it refuses, so
+/// `GetLastError` could only report an unrelated earlier failure (or none);
+/// the refused operation is all there is to tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AssociationRefused {
+    /// Whether the window was to be allowed to use the input method.
+    pub(crate) allowed: bool,
+}
+
+impl fmt::Display for AssociationRefused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.allowed {
+            f.write_str("Windows refused to associate the window with the input method")
+        } else {
+            f.write_str("Windows refused to dissociate the window from the input method")
+        }
+    }
+}
+
 /// Let `hwnd` use the input method, or not. Windows associates every window
 /// with the thread's default context; disassociating it (IACE_CHILDREN with
 /// no context) keeps the input method from composing in windows without a
 /// text input, so its keys reach them as ordinary keys.
-pub(crate) fn set_allowed(hwnd: HWND, allowed: bool) -> io::Result<()> {
+pub(crate) fn set_allowed(hwnd: HWND, allowed: bool) -> Result<(), AssociationRefused> {
     if !system_has_ime() {
         return Ok(());
     }
@@ -49,10 +70,32 @@ pub(crate) fn set_allowed(hwnd: HWND, allowed: bool) -> io::Result<()> {
     // SAFETY: Changes the association of this thread's live window; a null
     // context is valid for both flags.
     if unsafe { ImmAssociateContextEx(hwnd, ptr::null_mut(), flags) } == 0 {
-        return Err(io::Error::last_os_error());
+        return Err(AssociationRefused { allowed });
     }
 
     Ok(())
+}
+
+/// Which of the input method's windows Windows refused to move to the caret.
+/// Like the association, IMM does not document a last error for this.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unplaced {
+    /// The composition window stayed where it was.
+    Composition,
+    /// The candidate list stayed where it was.
+    Candidates,
+    /// Neither moved.
+    Both,
+}
+
+impl fmt::Display for Unplaced {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Composition => "Windows refused to move the composition window",
+            Self::Candidates => "Windows refused to move the candidate list",
+            Self::Both => "Windows refused to move the composition window and the candidate list",
+        })
+    }
 }
 
 /// The input-method context of a window, borrowed until dropped.
@@ -179,9 +222,12 @@ impl ImeContext {
     /// Place the input method's windows at the caret: the composition window
     /// below it and the candidate list outside it, so neither covers the text
     /// being typed. `area` is in logical pixels relative to the drawable area.
-    pub(crate) fn set_cursor_area(&self, area: ImeArea, scale_factor: f64) {
+    ///
+    /// A refusal is returned rather than reported: the caller sees every
+    /// caret move and decides how often a lasting refusal is worth telling.
+    pub(crate) fn set_cursor_area(&self, area: ImeArea, scale_factor: f64) -> Result<(), Unplaced> {
         if !system_has_ime() {
-            return;
+            return Ok(());
         }
 
         let (position, size) = area;
@@ -214,23 +260,24 @@ impl ImeContext {
         // A window without a context (the input method is not allowed) has
         // nothing to place.
         if self.himc.is_null() {
-            return;
+            return Ok(());
         }
 
+        // Both windows are placed independently: the candidate list is the
+        // one users see (the composition window is hidden while text inputs
+        // draw the preedit), so it must not stay behind just because the
+        // composition window could not move.
         // SAFETY: Both forms are fully initialized and alive for the calls,
         // and the context is this window's, borrowed until drop.
-        let placed = unsafe {
-            ImmSetCompositionWindow(self.himc, &composition) != 0
-                && ImmSetCandidateWindow(self.himc, &candidates) != 0
-        };
+        let composition_placed = unsafe { ImmSetCompositionWindow(self.himc, &composition) != 0 };
+        // SAFETY: As above.
+        let candidates_placed = unsafe { ImmSetCandidateWindow(self.himc, &candidates) != 0 };
 
-        // The input method keeps working, only with its windows where they
-        // were, so this is reported rather than failing the request.
-        if !placed {
-            diagnostics::report(format_args!(
-                "[ime] Cannot place the input method's windows at the caret: {}",
-                io::Error::last_os_error()
-            ));
+        match (composition_placed, candidates_placed) {
+            (true, true) => Ok(()),
+            (false, true) => Err(Unplaced::Composition),
+            (true, false) => Err(Unplaced::Candidates),
+            (false, false) => Err(Unplaced::Both),
         }
     }
 }

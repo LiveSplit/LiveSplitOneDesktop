@@ -24,16 +24,13 @@ mod context;
 mod ownership;
 
 use crate::{
-    diagnostics,
+    diagnostics::{self, FailureRun},
     input::{ElementState, Ime},
     platform::windowing::{ImeArea, ImeRequest, ImeRequestError, WindowEvent},
 };
-use context::ImeContext;
+use context::{AssociationRefused, ImeContext, Unplaced};
 use ownership::{ImeKeyState, PressedKeys};
-use std::{
-    cell::{Cell, RefCell},
-    io,
-};
+use std::cell::{Cell, RefCell};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     UI::{
@@ -65,16 +62,22 @@ pub(crate) struct ImeSession {
     area: Cell<Option<ImeArea>>,
     composition: Cell<Composition>,
     keys: RefCell<ImeKeyState>,
+    /// Placing the input method's windows runs on every caret move, so a
+    /// lasting refusal is reported once until a placement succeeds again,
+    /// instead of on every key typed.
+    placement_failures: FailureRun,
+    /// Changes whether the window may use the input method: Windows' IMM
+    /// outside tests. A seam so tests can refuse the change whether or not
+    /// the machine running them has an input method.
+    associate: Associate,
 }
+
+/// Lets a window use the input method (`true`) or not.
+type Associate = fn(HWND, bool) -> Result<(), AssociationRefused>;
 
 impl Default for ImeSession {
     fn default() -> Self {
-        Self {
-            enabled: Cell::new(false),
-            area: Cell::new(None),
-            composition: Cell::new(Composition::Inactive),
-            keys: RefCell::new(ImeKeyState::default()),
-        }
+        Self::with_association(context::set_allowed)
     }
 }
 
@@ -92,6 +95,17 @@ pub(crate) fn disallow(hwnd: HWND) {
 }
 
 impl ImeSession {
+    fn with_association(associate: Associate) -> Self {
+        Self {
+            enabled: Cell::new(false),
+            area: Cell::new(None),
+            composition: Cell::new(Composition::Inactive),
+            keys: RefCell::new(ImeKeyState::default()),
+            placement_failures: FailureRun::default(),
+            associate,
+        }
+    }
+
     /// Whether the composition shows preedit text, which makes key presses
     /// its own. Read before assembling a key: assembly can reenter the window
     /// procedure, which may end the composition.
@@ -140,7 +154,7 @@ impl ImeSession {
                 // Without the association no composition can start, so the
                 // session is not enabled after all, and the runner learns it
                 // instead of believing the input method is available.
-                if let Err(error) = context::set_allowed(hwnd, true) {
+                if let Err(error) = (self.associate)(hwnd, true) {
                     self.enabled.set(false);
                     self.area.set(None);
                     return Err(association_failed(error));
@@ -162,14 +176,14 @@ impl ImeSession {
                 // The session is over either way, but the input method may
                 // still compose in the window, so the runner must not treat
                 // it as disabled (it then keeps native text editing off).
-                return context::set_allowed(hwnd, false).map_err(association_failed);
+                return (self.associate)(hwnd, false).map_err(association_failed);
             }
         }
 
         // A reentrant request may have changed the area; place the input
         // method at the latest one.
         if let Some(area) = self.area.get() {
-            ImeContext::current(hwnd).set_cursor_area(area, scale_factor);
+            self.place(hwnd, area, scale_factor);
         }
 
         Ok(())
@@ -198,7 +212,7 @@ impl ImeSession {
                     // area; restore it before any event is delivered.
                     // https://learn.microsoft.com/windows/win32/intl/wm-ime-startcomposition
                     if let Some(area) = self.area.get() {
-                        ImeContext::current(hwnd).set_cursor_area(area, scale_factor);
+                        self.place(hwnd, area, scale_factor);
                     }
 
                     self.composition.set(Composition::Started);
@@ -294,6 +308,30 @@ impl ImeSession {
             _ => None,
         }
     }
+
+    /// Place the input method's windows at the caret `area`. The input
+    /// method keeps working with its windows where they were, so a refusal
+    /// is reported rather than failing the request.
+    fn place(&self, hwnd: HWND, area: ImeArea, scale_factor: f64) {
+        let placed = ImeContext::current(hwnd).set_cursor_area(area, scale_factor);
+
+        if let Some(unplaced) = self.placement_to_report(placed) {
+            diagnostics::report(format_args!(
+                "[ime] Cannot place the input method's windows at the caret: {unplaced}"
+            ));
+        }
+    }
+
+    /// The placement refusal to report, if `placed` starts a run of them.
+    fn placement_to_report(&self, placed: Result<(), Unplaced>) -> Option<Unplaced> {
+        match placed {
+            Ok(()) => {
+                self.placement_failures.succeeded();
+                None
+            }
+            Err(unplaced) => self.placement_failures.failed().then_some(unplaced),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -320,10 +358,8 @@ impl ImeSession {
 
 /// The refusal reported when Windows does not change whether a window may use
 /// the input method.
-fn association_failed(error: io::Error) -> ImeRequestError {
-    ImeRequestError::Other(format!(
-        "cannot change whether the window uses the input method: {error}"
-    ))
+fn association_failed(error: AssociationRefused) -> ImeRequestError {
+    ImeRequestError::Other(error.to_string())
 }
 
 #[cfg(test)]
@@ -333,31 +369,79 @@ mod tests {
     use dpi::{LogicalPosition, LogicalSize};
     use std::ptr;
 
+    const AREA: ImeArea = (LogicalPosition::new(1.0, 2.0), LogicalSize::new(3.0, 4.0));
+
+    fn enable() -> ImeRequest {
+        ImeRequest::Enable {
+            hint: ImeHint::empty(),
+            area: AREA,
+        }
+    }
+
+    fn refuse(_: HWND, allowed: bool) -> Result<(), AssociationRefused> {
+        Err(AssociationRefused { allowed })
+    }
+
+    /// Lets windows use the input method but refuses to take it away again.
+    fn refuse_dissociation(_: HWND, allowed: bool) -> Result<(), AssociationRefused> {
+        if allowed {
+            Ok(())
+        } else {
+            Err(AssociationRefused { allowed })
+        }
+    }
+
     #[test]
     fn enabling_fails_and_stays_disabled_when_windows_refuses_the_input_method() {
-        // Without input-method support nothing is associated, so nothing can
-        // fail.
-        if !context::system_has_ime() {
-            return;
-        }
+        let session = ImeSession::with_association(refuse);
 
-        let session = ImeSession::default();
-        let area = (LogicalPosition::new(1.0, 2.0), LogicalSize::new(3.0, 4.0));
+        let enabled = session.request(ptr::null_mut(), enable(), 1.0);
 
-        // No window: Windows refuses the association.
-        let enabled = session.request(
-            ptr::null_mut(),
-            ImeRequest::Enable {
-                hint: ImeHint::empty(),
-                area,
-            },
-            1.0,
-        );
         assert!(matches!(enabled, Err(ImeRequestError::Other(_))));
         assert!(!session.enabled.get());
         assert_eq!(session.area.get(), None);
 
+        // The refusal did not leave the session believing it is enabled, so
+        // the runner may ask again.
+        let retried = session.request(ptr::null_mut(), enable(), 1.0);
+        assert!(matches!(retried, Err(ImeRequestError::Other(_))));
+    }
+
+    #[test]
+    fn disabling_an_enabled_session_ends_it_even_when_windows_refuses() {
+        let session = ImeSession::with_association(refuse_dissociation);
+
+        // No window, so there is no context to place the caret area in.
+        let enabled = session.request(ptr::null_mut(), enable(), 1.0);
+        assert!(enabled.is_ok());
+        assert!(session.enabled.get());
+
         let disabled = session.request(ptr::null_mut(), ImeRequest::Disable, 1.0);
+
+        // The runner learns the input method may still compose, but the
+        // session itself is over and can be enabled again.
         assert!(matches!(disabled, Err(ImeRequestError::Other(_))));
+        assert!(!session.enabled.get());
+        assert_eq!(session.area.get(), None);
+        assert!(session.request(ptr::null_mut(), enable(), 1.0).is_ok());
+    }
+
+    #[test]
+    fn lasting_placement_refusals_are_reported_once_until_one_succeeds() {
+        let session = ImeSession::default();
+
+        assert_eq!(
+            session.placement_to_report(Err(Unplaced::Candidates)),
+            Some(Unplaced::Candidates)
+        );
+        // Every caret move places again; a refusal that lasts is told once.
+        assert_eq!(session.placement_to_report(Err(Unplaced::Candidates)), None);
+        assert_eq!(session.placement_to_report(Err(Unplaced::Both)), None);
+
+        assert_eq!(session.placement_to_report(Ok(())), None);
+        assert_eq!(
+            session.placement_to_report(Err(Unplaced::Composition)),
+            Some(Unplaced::Composition)
+        );
     }
 }
