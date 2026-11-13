@@ -114,11 +114,11 @@ fn increased_contrast_respects_theme_polarity_and_strengthens_readable_pairs() {
     }
 }
 
-#[test]
-fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
-    // Distinct roles catch accidental Light/Dark guesses and foreground reuse
-    // against a different system background, including user-customized themes.
-    let colors = ContrastColors {
+/// System colors for forced contrast. Distinct roles catch accidental
+/// Light/Dark guesses and foreground reuse against a different system
+/// background, including user-customized themes.
+fn forced_colors() -> ContrastColors {
+    ContrastColors {
         canvas: rgb(12, 13, 14),
         text: rgb(241, 242, 243),
         button: rgb(24, 25, 26),
@@ -127,7 +127,12 @@ fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
         highlight_text: rgb(10, 20, 30),
         disabled_text: rgb(180, 181, 182),
         link: rgb(30, 220, 240),
-    };
+    }
+}
+
+#[test]
+fn forced_colors_keep_role_pairs_opaque_and_preserve_geometry() {
+    let colors = forced_colors();
 
     for base in [Appearance::Dark, Appearance::Light] {
         let forced = base.with_contrast(Contrast::Forced(colors));
@@ -455,7 +460,11 @@ fn segmented_controls_pad_their_labels_like_buttons() {
     const BUTTON_PADDING_X: f32 = 8.0;
 
     for base in [Appearance::Dark, Appearance::Light] {
-        for appearance in [base, base.with_contrast(Contrast::Increased)] {
+        for appearance in [
+            base,
+            base.with_contrast(Contrast::Increased),
+            base.with_contrast(Contrast::Forced(forced_colors())),
+        ] {
             assert_eq!(appearance.button_style().padding_x, BUTTON_PADDING_X);
             assert_eq!(
                 appearance.segmented_control_style().padding_x,
