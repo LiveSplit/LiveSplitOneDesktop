@@ -339,6 +339,7 @@ impl ImeSession {
     /// Start a composition showing preedit text, as `WM_IME_STARTCOMPOSITION`
     /// and the first composition update do, with no key held, for key
     /// assembly tests without an input method.
+    #[track_caller]
     pub(crate) fn begin_composition_for_test(&self) {
         self.composition.set(Composition::Preedit);
         self.keys
@@ -348,6 +349,7 @@ impl ImeSession {
 
     /// End the composition, as `WM_IME_ENDCOMPOSITION` does, with no key
     /// held.
+    #[track_caller]
     pub(crate) fn end_composition_for_test(&self) {
         self.keys
             .borrow_mut()

@@ -564,7 +564,7 @@ mod tests {
     use windows_sys::Win32::{
         System::Threading::GetCurrentThreadId,
         UI::{
-            Input::KeyboardAndMouse::VK_A,
+            Input::KeyboardAndMouse::{SetKeyboardState, VK_A},
             WindowsAndMessaging::{PM_REMOVE, PostThreadMessageW},
         },
     };
@@ -680,11 +680,34 @@ mod tests {
         message
     }
 
-    /// Run `test` on a new thread, so peeking sees a queue of its own: empty
-    /// at the start, discarded at the end even if an assertion fails. No
-    /// window or desktop is needed.
+    /// Release every key in this thread's keyboard state, which assembly
+    /// reads for the held modifiers. A new thread's state is not guaranteed
+    /// to be empty (threads sharing input state see keys held on the real
+    /// keyboard), and Control and Shift held while the tests run would turn
+    /// a typed "a" into another key.
+    #[track_caller]
+    fn release_all_keys() {
+        let state = [0u8; 256];
+
+        // SAFETY: The state has the 256 entries SetKeyboardState reads, and
+        // it replaces only this thread's keyboard state.
+        let set = unsafe { SetKeyboardState(state.as_ptr()) };
+        assert_ne!(
+            set, 0,
+            "setting the test thread's keyboard state must succeed"
+        );
+    }
+
+    /// Run `test` on a new thread with no key held, so peeking sees a queue
+    /// of its own: empty at the start, discarded at the end even if an
+    /// assertion fails. No window or desktop is needed.
     #[track_caller]
     fn on_fresh_queue(test: impl FnOnce() + Send + 'static) {
+        let test = || {
+            release_all_keys();
+            test();
+        };
+
         if let Err(panic) = thread::spawn(test).join() {
             panic::resume_unwind(panic);
         }
