@@ -521,8 +521,34 @@ fn high_word(value: usize) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::win32::style::Frame;
+    use crate::{WindowTheme, platform::win32::style::Frame};
     use std::rc::Weak;
+
+    #[test]
+    fn setting_and_color_changes_both_read_the_system_theme_again() {
+        // The app theme preference arrives as WM_SETTINGCHANGE, high
+        // contrast ends with WM_SYSCOLORCHANGE; both must re-read the theme.
+        for message in [WM_SETTINGCHANGE, WM_SYSCOLORCHANGE] {
+            let data = WindowData::new(Weak::new(), Frame::Decorated, None);
+            let system = data.effective_theme();
+            let stale = match system {
+                WindowTheme::Light => WindowTheme::Dark,
+                WindowTheme::Dark => WindowTheme::Light,
+            };
+            data.theme.set(stale);
+
+            // No window, so applying the theme to the title bar fails
+            // harmlessly; the broadcast's parameters are not read.
+            // SAFETY: Neither message's parameters are dereferenced.
+            let handled = unsafe { handle(&data, ptr::null_mut(), message, 0, 0) };
+
+            // Default processing passes the broadcast on.
+            assert_eq!(handled, None, "{message:#x}");
+            // The expectation is the live preference: only a theme change
+            // while the test runs could fail this.
+            assert_eq!(data.theme.get(), system, "{message:#x}");
+        }
+    }
 
     #[test]
     fn a_window_that_cannot_resize_for_its_new_scale_still_takes_it() {

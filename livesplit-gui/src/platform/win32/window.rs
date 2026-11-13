@@ -152,21 +152,34 @@ impl WindowData {
     pub(crate) fn effective_theme(&self) -> WindowTheme {
         self.requested_theme
             .get()
-            .or_else(theme::system_theme)
-            .unwrap_or(WindowTheme::Light)
+            .unwrap_or_else(|| system_or_light(theme::system_theme()))
     }
 
     /// The window's new theme after a system setting changed, if the window
     /// follows the system and its theme differs from the one it shows, which
-    /// it then shows. None for windows with a theme of their own.
+    /// it then shows. None for windows with a theme of their own, for which
+    /// the system's theme is not even read.
     pub(crate) fn system_theme_changed(&self) -> Option<WindowTheme> {
         if self.requested_theme.get().is_some() {
             return None;
         }
 
-        let theme = self.effective_theme();
+        self.show_system_theme(theme::system_theme())
+    }
+
+    /// Show the theme for the system's preference `system` (None: the system
+    /// has none), returning it if it differs from the one shown before. Split
+    /// from reading the preference so tests can choose it.
+    fn show_system_theme(&self, system: Option<WindowTheme>) -> Option<WindowTheme> {
+        let theme = system_or_light(system);
         (self.theme.replace(theme) != theme).then_some(theme)
     }
+}
+
+/// The theme to show for the system's preference: light where the system has
+/// none, as before Windows had dark app themes.
+fn system_or_light(system: Option<WindowTheme>) -> WindowTheme {
+    system.unwrap_or(WindowTheme::Light)
 }
 
 #[derive(Clone)]
@@ -833,7 +846,10 @@ fn force_foreground(hwnd: HWND) {
 mod tests {
     use super::*;
     use crate::window::WindowIcon;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO};
+    use windows_sys::Win32::{
+        Graphics::Gdi::DeleteObject,
+        UI::WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO},
+    };
 
     #[test]
     fn a_windows_icon_lives_as_long_as_the_windows_reference_to_its_state() {
@@ -841,9 +857,21 @@ mod tests {
             // SAFETY: An all-zero ICONINFO is valid output storage.
             let mut info: ICONINFO = unsafe { mem::zeroed() };
 
-            // SAFETY: Queries the handle into local storage. The bitmaps it
-            // creates on success are leaked, which a test can afford.
-            unsafe { GetIconInfo(icon, &mut info) != 0 }
+            // SAFETY: Queries the handle into local storage.
+            if unsafe { GetIconInfo(icon, &mut info) } == 0 {
+                return false;
+            }
+
+            // SAFETY: On success, GetIconInfo created these bitmaps for the
+            // caller, which owns them and uses them nowhere else. A
+            // monochrome icon has no color bitmap; deleting a null handle
+            // does nothing.
+            unsafe {
+                DeleteObject(info.hbmMask);
+                DeleteObject(info.hbmColor);
+            }
+
+            true
         }
 
         let source = WindowIcon::from_rgba(vec![255; 4 * 4 * 4], 4, 4).expect("valid RGBA");
@@ -866,24 +894,27 @@ mod tests {
     #[test]
     fn system_setting_changes_retheme_only_windows_following_the_system() {
         let data = WindowData::new(Weak::new(), Frame::Decorated, None);
-        let system = data.effective_theme();
-        let other = match system {
-            WindowTheme::Light => WindowTheme::Dark,
-            WindowTheme::Dark => WindowTheme::Light,
-        };
+        data.theme.set(WindowTheme::Light);
 
-        // A window showing another theme than the system's (the system theme
-        // or high contrast changed since) takes the system's, once.
-        data.theme.set(other);
-        assert_eq!(data.system_theme_changed(), Some(system));
-        assert_eq!(data.theme.get(), system);
-        assert_eq!(data.system_theme_changed(), None);
+        // The system's theme (or high contrast) changed: a window following
+        // it takes the new theme, once.
+        assert_eq!(
+            data.show_system_theme(Some(WindowTheme::Dark)),
+            Some(WindowTheme::Dark)
+        );
+        assert_eq!(data.theme.get(), WindowTheme::Dark);
+        assert_eq!(data.show_system_theme(Some(WindowTheme::Dark)), None);
 
-        // A window with its own theme keeps it.
-        data.requested_theme.set(Some(other));
-        data.theme.set(other);
+        // Without a preference, windows are light.
+        assert_eq!(data.show_system_theme(None), Some(WindowTheme::Light));
+        assert_eq!(data.show_system_theme(Some(WindowTheme::Light)), None);
+
+        // A window with its own theme keeps it whatever the system prefers.
+        data.requested_theme.set(Some(WindowTheme::Dark));
+        data.theme.set(WindowTheme::Dark);
         assert_eq!(data.system_theme_changed(), None);
-        assert_eq!(data.theme.get(), other);
+        assert_eq!(data.theme.get(), WindowTheme::Dark);
+        assert_eq!(data.effective_theme(), WindowTheme::Dark);
     }
 
     #[test]
