@@ -4,6 +4,7 @@
 use crate::{
     graphics::Point,
     markdown::selection::Position,
+    platform::words::POLICY,
     text_input::{EditCommand, Movement},
     widgets::{Column, ScrollRequest, Update, Widget, markdown::selection::State},
 };
@@ -58,20 +59,30 @@ impl State {
                 }
 
                 let next = match movement {
-                    Movement::Left | Movement::Right | Movement::WordLeft | Movement::WordRight => {
+                    Movement::Left | Movement::Right => {
                         self.preferred_x = None;
-                        let backwards = matches!(movement, Movement::Left | Movement::WordLeft);
+                        let backwards = movement == Movement::Left;
 
                         if !extend && !selection.is_empty() {
                             let (start, end) = selection.ordered();
 
                             if backwards { start } else { end }
                         } else {
-                            self.index.step(
-                                position,
-                                backwards,
-                                matches!(movement, Movement::WordLeft | Movement::WordRight),
-                            )
+                            self.index.step(position, backwards)
+                        }
+                    }
+                    // Words move from the focus even across an existing range,
+                    // like the fields' portable engine (see `move_word_left`).
+                    Movement::WordLeft | Movement::WordRight => {
+                        self.preferred_x = None;
+                        let target =
+                            self.index
+                                .step_word(position, movement == Movement::WordLeft, POLICY);
+
+                        if extend {
+                            POLICY.extended_focus(selection.anchor, position, target)
+                        } else {
+                            target
                         }
                     }
                     Movement::DocumentStart => Position::default(),

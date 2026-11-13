@@ -99,9 +99,9 @@ fn structural_formats_survive_select_all_with_a_plain_text_fallback() {
 fn movement_uses_graphemes_and_images_are_atomic_selection_objects() {
     let document = Document::parse("a👩‍💻![alt](https://example.org/image.png)z\n\nnext");
     let index = Index::new(&document);
-    let after_a = index.step(Position::default(), false, false);
-    let after_emoji = index.step(after_a, false, false);
-    let after_image = index.step(after_emoji, false, false);
+    let after_a = index.step(Position::default(), false);
+    let after_emoji = index.step(after_a, false);
+    let after_image = index.step(after_emoji, false);
     assert_eq!(after_a.offset, 1);
     assert_eq!(&index.body(0)[after_a.offset..after_emoji.offset], "👩‍💻");
 
@@ -133,8 +133,7 @@ fn movement_uses_graphemes_and_images_are_atomic_selection_objects() {
                     block: 1,
                     offset: 0
                 },
-                true,
-                false
+                true
             )
             .block,
         0
@@ -266,4 +265,29 @@ fn selected_empty_list_items_between_text_blocks_keep_their_structure() {
 
     assert!(fragment.plain.contains("• \n• after"));
     assert_eq!(fragment.html.matches("<li>").count(), 2);
+}
+
+#[test]
+fn word_steps_follow_the_policy_and_stop_at_block_edges() {
+    let document = Document::parse("**hel**lo world\n\nnext");
+    let index = Index::new(&document);
+    let at = |block, offset| Position { block, offset };
+
+    for (skip_spaces_forward, after_hello) in [(true, 6), (false, 5)] {
+        let policy = Policy {
+            skip_spaces_forward,
+            extend_across_anchor: true,
+        };
+
+        // Formatting inside a word does not split it.
+        assert_eq!(index.step_word(at(0, 0), false, policy), at(0, after_hello));
+        assert_eq!(index.step_word(at(0, 11), false, policy), at(1, 0));
+    }
+
+    let policy = Policy {
+        skip_spaces_forward: false,
+        extend_across_anchor: true,
+    };
+    assert_eq!(index.step_word(at(0, 11), true, policy), at(0, 6));
+    assert_eq!(index.step_word(at(1, 0), true, policy), at(0, 11));
 }

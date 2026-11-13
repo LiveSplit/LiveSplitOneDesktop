@@ -6,6 +6,7 @@
 use crate::{
     FontContext,
     graphics::{Rect, surfaces, text::FontMgr},
+    platform::words::POLICY,
     text_input::{
         Deletion, Movement, SelectionAppearance, TextInputProps,
         controller::{
@@ -273,7 +274,9 @@ fn masked_character_and_endpoint_actions_work_and_revealing_restores_words() {
             },
         );
 
-        assert_eq!(field.input.anchor(), if visible { 6 } else { 10 });
+        // Windows moves on to the next word's start; elsewhere, to the end.
+        let word_end = if POLICY.skip_spaces_forward { 6 } else { 5 };
+        assert_eq!(field.input.anchor(), if visible { word_end } else { 10 });
     }
 }
 

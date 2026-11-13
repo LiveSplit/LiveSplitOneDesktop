@@ -36,6 +36,7 @@ pub(crate) mod windowing;
 pub(crate) mod windows;
 #[cfg(winit_backend)]
 pub(crate) mod winit;
+pub(crate) mod words;
 
 // The windowing backend, selected at compile time (see `windowing` and the
 // build script).

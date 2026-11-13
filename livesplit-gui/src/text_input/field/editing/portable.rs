@@ -1,12 +1,13 @@
 //! The portable engine's editing: keyboard edits, caret navigation, the
 //! composition shown in the field and the undo history of the model's edits.
 
-use crate::text_input::{
-    KillBuffer, TextInput,
-    text::{
-        clamp_to_char_boundary, next_grapheme_boundary, next_word_boundary,
-        previous_grapheme_boundary, previous_word_boundary,
+use crate::{
+    platform::words::POLICY,
+    text_input::{
+        KillBuffer, TextInput,
+        text::{clamp_to_char_boundary, next_grapheme_boundary, previous_grapheme_boundary},
     },
+    words,
 };
 use std::ops::Range;
 
@@ -22,6 +23,9 @@ pub(crate) struct Editing {
     /// Logical x of the column a run of vertical caret movements keeps, or
     /// None until a vertical movement sets it.
     preferred_x: Option<f32>,
+    /// Word analysis of the value, kept across caret movements so that
+    /// repeated word movements and drags do not segment the text again.
+    words: words::Cache,
 }
 
 impl Editing {
@@ -31,6 +35,7 @@ impl Editing {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             preferred_x: None,
+            words: words::Cache::default(),
         }
     }
 
@@ -127,15 +132,13 @@ impl TextInput {
         self.set_caret(previous, extend);
     }
 
+    /// Word movements start from the caret (the selection's focus) even when a
+    /// range is selected, unlike character movements, which collapse it to an
+    /// edge. Blink does the same: `SelectionModifier::ModifyMovingForward`
+    /// moves words from the visible focus and characters to the range's end.
     pub fn move_word_left(&mut self, extend: bool) {
-        if !extend && self.has_selection() {
-            let selection = self.selection_range();
-            self.set_caret(selection.start, false);
-            return;
-        }
-
-        let previous = self.word_boundary(true);
-        self.set_caret(previous, extend);
+        let target = self.word_destination(WordDirection::Backward);
+        self.move_by_word(target, extend);
     }
 
     pub fn move_right(&mut self, extend: bool) {
@@ -150,14 +153,17 @@ impl TextInput {
     }
 
     pub fn move_word_right(&mut self, extend: bool) {
-        if !extend && self.has_selection() {
-            let selection = self.selection_range();
-            self.set_caret(selection.end, false);
-            return;
-        }
+        let target = self.word_destination(WordDirection::Forward);
+        self.move_by_word(target, extend);
+    }
 
-        let next = self.word_boundary(false);
-        self.set_caret(next, extend);
+    fn move_by_word(&mut self, target: usize, extend: bool) {
+        let target = if extend {
+            POLICY.extended_focus(self.anchor, self.caret, target)
+        } else {
+            target
+        };
+        self.set_caret(target, extend);
     }
 
     /// Delete the selection, or the extent between the caret and a UTF-8 target.
@@ -248,7 +254,7 @@ impl TextInput {
             return;
         }
 
-        let previous = self.word_boundary(true);
+        let previous = self.word_destination(WordDirection::Backward);
         self.delete_range_with_merge(previous..self.caret, Some(HistoryMergeKind::Backspace));
     }
 
@@ -276,21 +282,30 @@ impl TextInput {
             return;
         }
 
-        let next = self.word_boundary(false);
+        let next = self.word_destination(WordDirection::Forward);
         self.delete_range_with_merge(self.caret..next, Some(HistoryMergeKind::DeleteForward));
     }
 
-    fn word_boundary(&self, to_start: bool) -> usize {
+    /// Where a word movement or word deletion from the caret ends. Deletion
+    /// shares the destinations so that Ctrl+Backspace removes exactly what
+    /// Ctrl+Shift+Left would select.
+    fn word_destination(&mut self, direction: WordDirection) -> usize {
         // Masking must hide segmentation as well as glyphs: a caret jump or a
         // word deletion would otherwise reveal spaces, punctuation and scripts
         // in the credential. Treat the entire masked value as a single word,
         // while keeping character editing and explicitly revealed text normal.
         if self.is_secret_masked() {
-            if to_start { 0 } else { self.text.len() }
-        } else if to_start {
-            previous_word_boundary(&self.text, self.caret)
-        } else {
-            next_word_boundary(&self.text, self.caret)
+            return match direction {
+                WordDirection::Backward => 0,
+                WordDirection::Forward => self.text.len(),
+            };
+        }
+
+        let words = self.editing.words.get(&self.text);
+
+        match direction {
+            WordDirection::Backward => words.previous(self.caret),
+            WordDirection::Forward => words.next(self.caret, POLICY),
         }
     }
 
@@ -521,6 +536,13 @@ enum HistoryMergeKind {
     Insert,
     Backspace,
     DeleteForward,
+}
+
+/// Logical text order, not screen direction.
+#[derive(Clone, Copy)]
+enum WordDirection {
+    Backward,
+    Forward,
 }
 
 #[cfg(test)]

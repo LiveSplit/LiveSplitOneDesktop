@@ -41,8 +41,8 @@ pub use paragraph::measure_text_input_height;
 pub use render::draw_text_input;
 pub use text::normalize_paste_text;
 pub(crate) use text::{
-    inline_completion, next_grapheme_boundary, next_word_boundary, order_suggestions,
-    previous_grapheme_boundary, previous_word_boundary, utf8_to_utf16, utf16_to_utf8,
+    inline_completion, next_grapheme_boundary, order_suggestions, previous_grapheme_boundary,
+    utf8_to_utf16, utf16_to_utf8,
 };
 
 /// Whether the platform's own text system edits every text box (see

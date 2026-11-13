@@ -5,6 +5,7 @@
 
 use crate::{
     input::{ElementState, Key, KeyEvent, KeyLocation, ModifiersState, NamedKey, PhysicalKey},
+    platform::words::POLICY,
     text_input::{
         TextInputController, TextInputField,
         controller::fixtures::{controller_without_clipboard, layout},
@@ -301,4 +302,49 @@ fn composition_release_and_text_fallback_keep_current_admission_rules() {
     assert_eq!(field.input.text(), "originalé中");
     event.text = Some("\r\n\t".into());
     assert!(!control.handle_keyboard_input(slice::from_mut(&mut field), &[], &event));
+}
+
+#[test]
+fn word_movement_starts_from_the_focus_of_a_selection() {
+    // "beta" selected in both directions. Character arrows collapse a range to
+    // its edge; word arrows continue from the focus instead, as in Blink.
+    let text = "alpha beta gamma";
+    let word_right_from_beta = if POLICY.skip_spaces_forward { 11 } else { 16 };
+
+    for (anchor, focus, named, target) in [
+        (6, 10, NamedKey::ArrowRight, word_right_from_beta),
+        (10, 6, NamedKey::ArrowLeft, 0),
+        (6, 10, NamedKey::ArrowLeft, 6),
+    ] {
+        let mut field = TextInputField::new((), text.into(), false);
+        field.input.set_selection(anchor, focus);
+        assert!(controller(ModifiersState::CONTROL).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &key(Key::Named(named))
+        ));
+        assert_eq!(field.input.selection_range(), target..target);
+    }
+}
+
+#[test]
+fn word_deletion_removes_what_word_movement_would_cross() {
+    // Windows deletes the word with its following space, like Ctrl+Shift+Right
+    // would select; other platforms stop at the word's end.
+    let remaining = if POLICY.skip_spaces_forward {
+        "beta"
+    } else {
+        " beta"
+    };
+
+    for text in ["can't beta", "32.3 beta"] {
+        let mut field = TextInputField::new((), text.into(), false);
+        field.input.set_caret(0, false);
+        assert!(controller(ModifiersState::CONTROL).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &key(Key::Named(NamedKey::Delete))
+        ));
+        assert_eq!(field.input.text(), remaining);
+    }
 }

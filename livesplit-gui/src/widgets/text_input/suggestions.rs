@@ -9,16 +9,17 @@
 use crate::{
     Window, diagnostics,
     graphics::Point,
-    platform::input::popup,
+    platform::{input::popup, words::POLICY},
     popup_runtime::SuggestionRequest,
     text_input::{
         EditCommand, Movement, TextInputSuggestion, inline_completion, native::completion_movement,
-        next_grapheme_boundary, next_word_boundary, order_suggestions,
+        next_grapheme_boundary, order_suggestions,
     },
     widgets::{
         Event, PopupMenuActionMap, PopupMenuEntry, open_popup_menu,
         text_input::{DismissedInlineSuggestion, TextInput, TextInputChrome},
     },
+    words::Words,
 };
 use std::time::Instant;
 
@@ -204,7 +205,7 @@ where
         let changed = self.model.with_field_mut(|field| {
             let end = match movement {
                 Movement::Right => next_grapheme_boundary(&suggestion.value, start),
-                Movement::WordRight => next_word_boundary(&suggestion.value, start),
+                Movement::WordRight => Words::new(&suggestion.value).next(start, POLICY),
                 _ => suggestion.value.len(),
             };
 
@@ -359,6 +360,7 @@ mod tests {
     use crate::{
         FontContext, PopupCommandQueue,
         graphics::{Rect, text::FontMgr},
+        platform::words::POLICY,
         text_input::{
             KillBuffer, SuggestionOrder, TextInput as Model, TextInputStyle,
             controller_without_clipboard, test_layout,
@@ -657,11 +659,17 @@ mod tests {
 
     #[test]
     fn forward_navigation_accepts_characters_words_and_end_as_undoable_chunks() {
+        // Words follow the platform: Windows accepts the following space too.
+        let legend = if POLICY.skip_spaces_forward {
+            "The Legend "
+        } else {
+            "The Legend"
+        };
         let (mut input, handle) = widget("The", &["The Legend of Zelda: Ocarina of Time"]);
         navigate(&mut input, Movement::Right, false);
         assert_eq!(handle.text(), "The ");
         navigate(&mut input, Movement::WordRight, false);
-        assert_eq!(handle.text(), "The Legend ");
+        assert_eq!(handle.text(), legend);
         // Undo history belongs to the portable engine's model.
         #[cfg(not(native_text))]
         handle.with_field_mut(|field| {
@@ -674,7 +682,7 @@ mod tests {
         #[cfg(not(native_text))]
         handle.with_field_mut(|field| {
             assert!(field.input.undo());
-            assert_eq!(field.input.text(), "The Legend ");
+            assert_eq!(field.input.text(), legend);
         });
     }
 
@@ -691,19 +699,26 @@ mod tests {
                 &["The Legend of Zelda"][..],
                 SuggestionOrder::Similarity,
                 "The Lege",
-                "The Legend ",
+                "The Legend",
             ),
             (
                 "no ma",
                 &["No Major Glitches"][..],
                 SuggestionOrder::Alphabetical,
                 "No Maj",
-                "No Major ",
+                "No Major",
             ),
         ] {
+            // Windows accepts the space after the word as well.
+            let word = if POLICY.skip_spaces_forward {
+                format!("{word} ")
+            } else {
+                word.to_owned()
+            };
+
             for (command, expected) in [
                 (movement(Movement::Right), character),
-                (movement(Movement::WordRight), word),
+                (movement(Movement::WordRight), &*word),
                 (movement(Movement::LineEnd), choices[0]),
                 (movement(Movement::DocumentEnd), choices[0]),
                 (movement(Movement::ParagraphEnd), choices[0]),

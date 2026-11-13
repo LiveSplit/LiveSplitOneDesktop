@@ -30,87 +30,6 @@ pub(crate) fn next_grapheme_boundary(text: &str, index: usize) -> usize {
         .unwrap_or(text.len())
 }
 
-pub(crate) fn previous_word_boundary(text: &str, index: usize) -> usize {
-    if index == 0 {
-        return 0;
-    }
-
-    let mut cursor = clamp_to_char_boundary(text, index);
-
-    while cursor > 0 {
-        let previous = previous_grapheme_boundary(text, cursor);
-        let Some(category) = grapheme_category(text, previous) else {
-            return 0;
-        };
-
-        if category.is_whitespace() {
-            cursor = previous;
-            continue;
-        }
-
-        while cursor > 0 {
-            let previous = previous_grapheme_boundary(text, cursor);
-
-            if grapheme_category(text, previous) != Some(category) {
-                break;
-            }
-
-            cursor = previous;
-        }
-
-        return cursor;
-    }
-
-    0
-}
-
-pub(crate) fn next_word_boundary(text: &str, index: usize) -> usize {
-    let mut cursor = clamp_to_char_boundary(text, index);
-
-    if cursor >= text.len() {
-        return text.len();
-    }
-
-    if let Some(category) = grapheme_category(text, cursor)
-        && !category.is_whitespace()
-    {
-        while cursor < text.len() {
-            let next = next_grapheme_boundary(text, cursor);
-
-            if next == cursor {
-                break;
-            }
-
-            if grapheme_category(text, next) != Some(category) {
-                cursor = next;
-                break;
-            }
-
-            cursor = next;
-        }
-    }
-
-    while cursor < text.len() {
-        let Some(category) = grapheme_category(text, cursor) else {
-            break;
-        };
-
-        if !category.is_whitespace() {
-            break;
-        }
-
-        let next = next_grapheme_boundary(text, cursor);
-
-        if next == cursor {
-            break;
-        }
-
-        cursor = next;
-    }
-
-    cursor
-}
-
 pub(crate) fn utf16_to_utf8(text: &str, utf16_index: usize) -> usize {
     if utf16_index == 0 {
         return 0;
@@ -184,37 +103,6 @@ pub(crate) fn adjust_single_line_scroll(
 
     let max_scroll = (content_width + caret_width + scroll_padding - viewport_width).max(0.0);
     scroll.min(max_scroll)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum GraphemeCategory {
-    Word,
-    Whitespace,
-    Other,
-}
-
-impl GraphemeCategory {
-    fn is_whitespace(self) -> bool {
-        matches!(self, Self::Whitespace)
-    }
-}
-
-fn grapheme_category(text: &str, index: usize) -> Option<GraphemeCategory> {
-    if index >= text.len() {
-        return None;
-    }
-
-    let end = next_grapheme_boundary(text, index);
-    let grapheme = &text[index..end];
-    let ch = grapheme.chars().next()?;
-
-    if ch.is_whitespace() {
-        Some(GraphemeCategory::Whitespace)
-    } else if ch.is_alphanumeric() || ch == '_' {
-        Some(GraphemeCategory::Word)
-    } else {
-        Some(GraphemeCategory::Other)
-    }
 }
 
 /// Match a normalized prefix while retaining an offset in the original choice.

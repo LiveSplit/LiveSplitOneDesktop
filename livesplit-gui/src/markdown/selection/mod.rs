@@ -10,12 +10,10 @@ mod tests;
 
 use crate::{
     markdown::{Content, Document},
-    text_input::{
-        next_grapheme_boundary, next_word_boundary, previous_grapheme_boundary,
-        previous_word_boundary,
-    },
+    text_input::{next_grapheme_boundary, previous_grapheme_boundary},
+    words::{Policy, Words},
 };
-use std::ops::Range;
+use std::{ops::Range, sync::OnceLock};
 
 pub(crate) use export::Fragment;
 
@@ -70,6 +68,10 @@ impl Selection {
 
 pub(crate) struct Index {
     blocks: Vec<String>,
+    /// Each block's word analysis, made on first use: most documents are
+    /// never navigated by words, and a native provider call per block would
+    /// slow down opening them.
+    words: Vec<OnceLock<Words>>,
     empty: bool,
 }
 
@@ -92,7 +94,12 @@ impl Index {
             })
             .collect();
         let empty = blocks.iter().all(String::is_empty);
-        Self { blocks, empty }
+        let words = blocks.iter().map(|_| OnceLock::new()).collect();
+        Self {
+            blocks,
+            words,
+            empty,
+        }
     }
 
     pub fn body(&self, block: usize) -> &str {
@@ -123,7 +130,43 @@ impl Index {
         Position { block, offset }
     }
 
-    pub fn step(&self, position: Position, backwards: bool, word: bool) -> Position {
+    /// The word analysis of one block. Formatting never splits a word: the
+    /// block's text concatenates its spans, so `hel**lo**` is one word.
+    fn words(&self, block: usize) -> &Words {
+        self.words[block].get_or_init(|| Words::new(self.body(block)))
+    }
+
+    /// Move by one grapheme, crossing to the adjacent block at an edge.
+    pub fn step(&self, position: Position, backwards: bool) -> Position {
+        self.step_with(position, backwards, |text, offset| {
+            if backwards {
+                previous_grapheme_boundary(text, offset)
+            } else {
+                next_grapheme_boundary(text, offset)
+            }
+        })
+    }
+
+    /// Move by one word under the platform's `policy`. A block edge is a stop
+    /// of its own, like a line break in a field.
+    pub fn step_word(&self, position: Position, backwards: bool, policy: Policy) -> Position {
+        let position = self.clamp(position);
+        let words = self.words(position.block);
+        self.step_with(position, backwards, |_, offset| {
+            if backwards {
+                words.previous(offset)
+            } else {
+                words.next(offset, policy)
+            }
+        })
+    }
+
+    fn step_with(
+        &self,
+        position: Position,
+        backwards: bool,
+        within_block: impl FnOnce(&str, usize) -> usize,
+    ) -> Position {
         let position = self.clamp(position);
         let text = self.body(position.block);
 
@@ -151,14 +194,10 @@ impl Index {
             };
         }
 
-        let offset = match (backwards, word) {
-            (true, true) => previous_word_boundary(text, position.offset),
-            (true, false) => previous_grapheme_boundary(text, position.offset),
-            (false, true) => next_word_boundary(text, position.offset),
-            (false, false) => next_grapheme_boundary(text, position.offset),
-        };
-
-        Position { offset, ..position }
+        Position {
+            offset: within_block(text, position.offset),
+            ..position
+        }
     }
 
     pub fn fragment(&self, document: &Document, selection: Selection) -> Fragment {
