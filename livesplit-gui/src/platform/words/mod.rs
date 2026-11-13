@@ -1,8 +1,8 @@
-//! The platform's word segmentation and word-editing policy.
+//! The platform's word-editing policy.
 //!
 //! Each backend chooses how its text controls move and select by words
-//! (`POLICY`) and which service finds the words. `crate::words` turns the
-//! reported boundaries into movements; this module holds no state.
+//! (`POLICY`); `crate::words` finds the words the same way everywhere and
+//! applies the policy. This module holds no state.
 
 cfg_select! {
     target_os = "windows" => {
@@ -17,9 +17,4 @@ cfg_select! {
         mod linux;
         pub(crate) use linux::POLICY;
     }
-}
-
-/// Push the boundaries of `text`'s word units, as UTF-8 offsets in any order.
-pub(crate) fn boundaries(text: &str, boundaries: &mut Vec<usize>) {
-    crate::words::unicode_boundaries(text, boundaries);
 }

@@ -1,8 +1,8 @@
-//! Word movement over Unicode's default segmentation, independent of the
-//! platform provider. Cases mirror Blink's `visible_units_word_test.cc` (with
-//! HTML whitespace collapsing applied by hand); `|` marks the caret.
+//! Word movement and selection over ICU4X's segmentation. Cases mirror
+//! Blink's `visible_units_word_test.cc` (with HTML whitespace collapsing
+//! applied by hand); `|` marks the caret.
 
-use crate::words::{Policy, Words, unicode_boundaries};
+use crate::words::{Policy, Words};
 
 const WINDOWS: Policy = Policy {
     skip_spaces_forward: true,
@@ -22,19 +22,6 @@ const MAC: Policy = Policy {
     extend_across_anchor: false,
 };
 
-/// Analyze with the hermetic Rust provider, whatever the platform uses.
-fn unicode(text: &str) -> Words {
-    let mut boundaries = Vec::new();
-    unicode_boundaries(text, &mut boundaries);
-    from_boundaries(text, boundaries)
-}
-
-fn from_boundaries(text: &str, mut boundaries: Vec<usize>) -> Words {
-    let mut words = Words::default();
-    words.build(text, &mut boundaries);
-    words
-}
-
 #[track_caller]
 fn caret(marked: &str) -> (String, usize) {
     let offset = marked.find('|').expect("the case marks its caret");
@@ -48,7 +35,7 @@ fn assert_moves(cases: &[(&str, &str)], movement: impl Fn(&Words, usize) -> usiz
         let (expected_text, expected) = caret(after);
         assert_eq!(text, expected_text, "the case pairs one text");
 
-        let words = unicode(&text);
+        let words = Words::new(&text);
         let actual = movement(&words, offset);
         let mut result = text.clone();
         result.insert(actual, '|');
@@ -202,42 +189,25 @@ fn crlf_is_one_line_break() {
 }
 
 #[test]
-fn every_ideograph_is_a_word_without_a_dictionary() {
-    // Unicode's default rules have no dictionary for scripts written without
-    // spaces. A native provider may group these differently.
-    assert_moves(&[("|日本語", "日|本語")], |words, offset| {
-        words.next(offset, UNIX)
-    });
-}
-
-#[test]
-fn native_units_with_trailing_spaces_and_line_breaks_are_split() {
-    // Windows' selectable word units fold following whitespace into a word,
-    // including a line break (observed on build 26300).
-    let text = "abc\n def";
-    let words = from_boundaries(text, vec![0, 5, 8]);
-    assert_eq!(words.next(0, WINDOWS), 3);
-    assert_eq!(words.next(3, WINDOWS), 5);
-    assert_eq!(words.next(3, UNIX), 4);
-    assert_eq!(words.previous(5), 3);
-
-    let text = "alpha beta";
-    let words = from_boundaries(text, vec![6, 0, 10, 6]);
-    assert_eq!(words.next(0, WINDOWS), 6);
-    assert_eq!(words.next(0, UNIX), 5);
-}
-
-#[test]
-fn boundaries_inside_characters_are_ignored() {
-    let text = "éa b";
-    let words = from_boundaries(text, vec![1, 3]);
-    assert_eq!(words.next(0, UNIX), 3);
-    assert_eq!(words.previous(3), 0);
+fn chinese_japanese_and_thai_words_come_from_dictionaries_and_models() {
+    // Without them, every ideograph and Thai letter would be a word of its
+    // own. The expectations match Chromium's (ICU4C's) segmentation.
+    assert_moves(
+        &[
+            ("|ゼルダの伝説", "ゼルダ|の伝説"),
+            ("ゼルダの|伝説", "ゼルダの伝説|"),
+            ("|超级马里奥奥德赛", "超级|马里奥奥德赛"),
+            ("|薩爾達傳說", "薩爾|達傳說"),
+            ("|ภาษาไทยง่าย", "ภาษา|ไทยง่าย"),
+        ],
+        |words, offset| words.next(offset, UNIX),
+    );
+    assert_moves(&[("ゼルダの伝説|", "ゼルダの|伝説")], Words::previous);
 }
 
 #[test]
 fn analysis_of_the_empty_text_has_no_stops() {
-    let words = unicode("");
+    let words = Words::new("");
     assert_eq!(words.next(0, WINDOWS), 0);
     assert_eq!(words.previous(0), 0);
 }
@@ -259,7 +229,7 @@ fn double_click_selects_the_unit_under_the_pointer() {
     use crate::graphics::text::Affinity::{Downstream, Upstream};
 
     let text = "alpha  beta... gamma\nnext";
-    let words = unicode(text);
+    let words = Words::new(text);
     let select = |offset, affinity, policy| {
         let range = words.selection_at(offset, affinity, policy);
         &text[range]
@@ -293,9 +263,9 @@ fn double_click_selects_the_unit_under_the_pointer() {
 fn an_empty_line_selects_nothing() {
     use crate::graphics::text::Affinity::Downstream;
 
-    let words = unicode("a\n\nb");
+    let words = Words::new("a\n\nb");
     assert_eq!(words.selection_at(2, Downstream, WINDOWS), 2..2);
-    assert_eq!(unicode("").selection_at(0, Downstream, WINDOWS), 0..0);
+    assert_eq!(Words::new("").selection_at(0, Downstream, WINDOWS), 0..0);
 }
 
 #[test]

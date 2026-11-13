@@ -1,8 +1,9 @@
 //! Word analysis of one text, and the word movements editing builds on it.
 //!
-//! A platform provider (`platform::words`) reports where its word units begin
-//! and end. This module normalizes those units into words, punctuation, spaces
-//! and line breaks and answers movement questions about them. It owns no text,
+//! ICU4X's word segmenter reports where word units begin and end. This module
+//! normalizes those units into words, punctuation, spaces and line breaks and
+//! answers movement questions about them, under the platform's policy
+//! (`platform::words`). It owns no text,
 //! focus, selection or history: callers pass offsets in and apply the results.
 //! Offsets are UTF-8 byte offsets on character boundaries of the analyzed text.
 //!
@@ -16,9 +17,15 @@
 //! movements reduce to the three rules in `previous` and `next`, and the tests
 //! mirror the expectations of Blink's `visible_units_word_test.cc`.
 //!
-//! The words themselves come from the platform. Exact equivalence with
-//! Chromium's ICU data is deliberately not a goal; native segmentation (for
-//! example a language's dictionary on Windows) may legitimately differ.
+//! The words themselves come from ICU4X, the ICU project's Rust
+//! implementation, with its dictionary for Chinese and Japanese and its LSTM
+//! models for Thai, Lao, Khmer and Burmese. Its rules and data are ICU's, so
+//! the words match Chromium's except where ICU4X ships newer dictionary data.
+//! Neither Unicode's default rules (one word per ideograph or Thai letter) nor
+//! Windows' `SelectableWordsSegmenter` (no segmenter for most UI languages,
+//! Korean split into syllables) came close on a corpus of game and category
+//! names in every UI language. Segmentation does not depend on the UI
+//! language, as in ICU, so every platform and language behaves the same.
 
 // Only the portable field engine analyzes a changing value repeatedly; native
 // fields (macOS) segment their text themselves.
@@ -30,8 +37,8 @@ mod tests;
 use crate::graphics::text::Affinity;
 #[cfg(not(native_text))]
 pub(crate) use cache::Cache;
+use icu_segmenter::{WordSegmenter, options::WordBreakInvariantOptions};
 use std::ops::Range;
-use unicode_segmentation::UnicodeSegmentation;
 
 /// How the platform's text controls move and select by words. The constants
 /// live with each backend (`platform::words::POLICY`); tests pass both.
@@ -79,8 +86,8 @@ enum Kind {
 
 impl Kind {
     /// Blink accumulates punctuation runs and never stops inside whitespace,
-    /// whereas every word and every line break is a stop of its own: CJK
-    /// ideographs that a provider reports as separate words stay separate.
+    /// whereas every word and every line break is a stop of its own: adjacent
+    /// Chinese or Japanese words without spaces between them stay separate.
     fn merges(self) -> bool {
         matches!(self, Self::Punctuation | Self::Space)
     }
@@ -97,13 +104,13 @@ struct Run {
 pub(crate) struct Words {
     runs: Vec<Run>,
     len: usize,
-    /// Scratch space for the provider's boundaries, kept so that analyzing
+    /// Scratch space for the segmenter's boundaries, kept so that analyzing
     /// another text reuses its capacity.
     boundaries: Vec<usize>,
 }
 
 impl Words {
-    /// Analyze `text` with the platform's word provider.
+    /// Analyze `text`.
     pub fn new(text: &str) -> Self {
         let mut words = Self::default();
         words.analyze(text);
@@ -114,32 +121,26 @@ impl Words {
     pub fn analyze(&mut self, text: &str) {
         let mut boundaries = std::mem::take(&mut self.boundaries);
         boundaries.clear();
-        crate::platform::words::boundaries(text, &mut boundaries);
-        self.build(text, &mut boundaries);
+        segment(text, &mut boundaries);
+        self.build(text, &boundaries);
         self.boundaries = boundaries;
     }
 
-    /// Normalize a provider's unit boundaries. Boundaries may come in any
-    /// order, repeat, or leave gaps; every piece between two of them is
-    /// classified, so the runs always cover the whole text. A boundary inside
-    /// a character would make every later offset invalid, so it is dropped.
-    fn build(&mut self, text: &str, boundaries: &mut Vec<usize>) {
+    /// Classify the segments between ICU's boundaries, which are ascending
+    /// character boundaries from 0 to the text's length, so the runs cover the
+    /// whole text.
+    fn build(&mut self, text: &str, boundaries: &[usize]) {
         self.runs.clear();
         self.len = text.len();
-
-        boundaries.retain(|&boundary| text.is_char_boundary(boundary));
-        boundaries.extend([0, text.len()]);
-        boundaries.sort_unstable();
-        boundaries.dedup();
 
         for unit in boundaries.windows(2) {
             self.push_unit(text, unit[0]..unit[1]);
         }
     }
 
-    /// Split one provider unit at whitespace and line breaks. Providers may
-    /// fold the spaces after a word into its unit (Windows reports `alpha `),
-    /// and a unit may even span a line break (`abc\n `), which must stay a stop.
+    /// Split one segment at whitespace and line breaks. ICU gives whitespace
+    /// segments of their own, but a combining mark after a space joins the
+    /// space's segment (UAX #29 rule WB4), and line breaks must stay stops.
     fn push_unit(&mut self, text: &str, unit: Range<usize>) {
         let mut content_start = None;
         let mut chars = text[unit.clone()].char_indices().peekable();
@@ -296,16 +297,18 @@ pub(crate) fn drag_by_units<T: Ord + Copy>(initial: Range<T>, unit: Range<T>) ->
     }
 }
 
-/// Unicode's default word boundaries (UAX #29), the provider wherever no
-/// native text service is used. It keeps contractions (`can't`) and decimal
-/// numbers (`32.3`) together but has no dictionary for scripts written without
-/// spaces: each CJK ideograph is a word of its own.
-pub(crate) fn unicode_boundaries(text: &str, boundaries: &mut Vec<usize>) {
-    boundaries.extend(text.split_word_bound_indices().map(|(start, _)| start));
+/// Push ICU's word boundaries of `text`, as UTF-8 offsets. Contractions
+/// (`can't`) and decimal numbers (`32.3`) stay together; scripts written
+/// without spaces are split by dictionary (Chinese, Japanese) or LSTM model
+/// (Thai, Lao, Khmer, Burmese). The segmenter borrows compiled-in data, so
+/// creating it per analysis allocates nothing.
+fn segment(text: &str, boundaries: &mut Vec<usize>) {
+    let segmenter = WordSegmenter::new_auto(WordBreakInvariantOptions::default());
+    boundaries.extend(segmenter.segment_str(text));
 }
 
 /// Line breaks are stops of their own. Fields normalize pasted line endings to
-/// LF, but Markdown and providers may still report CR, CRLF or the Unicode
+/// LF, but Markdown may still contain CR, CRLF or the Unicode
 /// line and paragraph separators.
 fn is_line_break(character: char) -> bool {
     matches!(character, '\n' | '\r' | '\u{2028}' | '\u{2029}')
