@@ -357,8 +357,8 @@ impl EventLoopOps for EventLoop {
 /// presentation is created without one.
 ///
 /// Only the presentation lifecycle test copies it, to create its second,
-/// software context from the display it was started with; production has one
-/// owner, as winit's owned display handle does.
+/// software context from the display it was started with; production code
+/// has one owner and needs no copies.
 #[cfg_attr(test, derive(Clone))]
 pub(crate) struct OwnedDisplay;
 
