@@ -77,12 +77,17 @@ impl BackgroundExecutor {
 
 /// Test support: the runtime behind an executor from
 /// [`BackgroundExecutor::idle_for_tests`]. Dropping it cancels the work.
-#[doc(hidden)]
+///
+/// Compiled for this crate's tests and for dependents that enable the
+/// `test-support` feature in their dev-dependencies, so it never reaches a
+/// release build.
+#[cfg(any(test, feature = "test-support"))]
 pub struct IdleRuntime {
     // Held only so its tasks live, unpolled, until it is dropped.
     _runtime: Runtime,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl BackgroundExecutor {
     /// Test support: an executor that accepts work but never runs it.
     ///
@@ -91,7 +96,6 @@ impl BackgroundExecutor {
     /// network. Its runtime has a single thread that nothing ever drives, so
     /// spawned futures are never polled; they are dropped with the returned
     /// runtime, which must outlive the executor's tasks.
-    #[doc(hidden)]
     pub fn idle_for_tests() -> io::Result<(Self, IdleRuntime)> {
         let runtime = Builder::new_current_thread().build()?;
         let executor = Self::new(runtime.handle().clone(), WakeHandle::from_callback(|| {}));

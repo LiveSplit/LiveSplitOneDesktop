@@ -5,7 +5,10 @@ use crate::{
     localization::SUPPORTED_LANGUAGES,
     speedrun_com::{
         Status,
-        tests::{cached_service, failed_game_integration, failed_integration, info, with_executor},
+        tests::{
+            Downloads, cached_service, downloads, failed_game_integration, failed_integration,
+            info, with_executor,
+        },
     },
     windows::splits_editor_window::{
         action::SplitsEditorAction, layout::SPLITS_EDITOR_MIN_WIDTH, metadata::GameIconMenuAction,
@@ -390,12 +393,24 @@ fn failed_downloads_retry_from_the_field_they_load_suggestions_for() {
         // called here rather than passed as function pointers: a pointer
         // drops `failed_game_integration`'s #[track_caller], which points
         // its fixture failures at this test.
-        for (integration, field, retried) in [
-            (failed_integration(), Label::Game, Status::LoadingCatalogue),
+        for (integration, field, retried, restarted) in [
+            (
+                failed_integration(),
+                Label::Game,
+                Status::LoadingCatalogue,
+                Downloads {
+                    catalogue: true,
+                    game: false,
+                },
+            ),
             (
                 failed_game_integration(),
                 Label::Category,
                 Status::LoadingGame,
+                Downloads {
+                    catalogue: false,
+                    game: true,
+                },
             ),
         ] {
             let language = LiveLanguage::new(lang);
@@ -450,8 +465,10 @@ fn failed_downloads_retry_from_the_field_they_load_suggestions_for() {
                 assert!(!field.with_field_mut(|field| field.data.retry_requested));
             }
 
-            // The window restarted the failed download.
+            // The window restarted the failed download. The status alone
+            // would also show the game list loading with no download.
             assert_eq!(editor.speedrun_com.status(), retried);
+            assert_eq!(downloads(&editor.speedrun_com), restarted);
 
             // A failure does not hide the rules.
             assert_eq!(

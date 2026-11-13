@@ -52,6 +52,11 @@ direct2d = ["livesplit-gui/direct2d"]
 # feature.
 winit-windows = ["livesplit-gui/winit-windows"]
 
+[dev-dependencies]
+# The GUI's test fixtures, such as an executor that never runs its work.
+# Declared here so they reach this crate's tests but not its release builds.
+livesplit-gui = { path = "livesplit-gui", default-features = false, features = ["test-support"] }
+
 [build-dependencies]
 image = { workspace = true, features = ["png", "ico"] }
 winres = "0.1.12"

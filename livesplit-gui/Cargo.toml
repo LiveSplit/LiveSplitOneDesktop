@@ -18,6 +18,10 @@ direct2d = ["dep:image", "dep:windows-numerics"]
 # precision touchpad scrolling. No effect on other platforms, which always use
 # winit.
 winit-windows = []
+# Test fixtures that dependent crates' tests use, such as an executor that
+# never runs its work. Enabled only through dev-dependencies, so release
+# builds do not contain them.
+test-support = []
 
 [dependencies]
 # Match the web renderer's bare-URL recognition, including punctuation and IRIs.

@@ -348,6 +348,25 @@ pub fn failed_integration() -> Integration {
     }
 }
 
+/// Which downloads an integration has started and not finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Downloads {
+    /// The game list.
+    pub catalogue: bool,
+    /// The chosen game's details.
+    pub game: bool,
+}
+
+/// The downloads `integration` has started and not finished. Its status alone
+/// does not tell: it reports the game list as loading whenever the list is
+/// absent and has not failed, even when no download was started.
+pub fn downloads(integration: &Integration) -> Downloads {
+    Downloads {
+        catalogue: matches!(integration.catalogue_task, Request::Loading(_)),
+        game: matches!(integration.game_task, Request::Loading(_)),
+    }
+}
+
 /// `integration` with `executor`, so a retry starts its work. With an
 /// executor from `BackgroundExecutor::idle_for_tests` the work never runs,
 /// and the started download stays loading.

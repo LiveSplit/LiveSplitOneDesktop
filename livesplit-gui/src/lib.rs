@@ -6,7 +6,8 @@
 pub mod accessibility;
 mod application;
 mod background;
-#[doc(hidden)]
+// Test support for dependents' tests; see the `test-support` feature.
+#[cfg(any(test, feature = "test-support"))]
 pub use background::IdleRuntime;
 pub use background::{BackgroundExecutor, BackgroundTask};
 mod click;
