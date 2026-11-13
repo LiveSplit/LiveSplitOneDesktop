@@ -20,6 +20,7 @@ use crate::{
     },
 };
 use accesskit::{Action, ActionRequest, Live, NodeId, Role, TreeId};
+use std::cell::Cell;
 
 // Logical pixels: a field wide enough for its text and its slot.
 const WIDTH: f32 = 320.0;
@@ -49,6 +50,8 @@ struct Chrome {
     work: Work,
     retries: usize,
     spin: bool,
+    /// How often the field asked for spin buttons.
+    spin_queries: Cell<usize>,
 }
 
 impl TextInputChrome for Chrome {
@@ -65,6 +68,7 @@ impl TextInputChrome for Chrome {
     }
 
     fn spin_buttons(&self, _: &TextInputModel) -> Option<TextInputSpinButtons> {
+        self.spin_queries.set(self.spin_queries.get() + 1);
         self.spin.then_some(TextInputSpinButtons {
             increment_enabled: true,
             decrement_enabled: true,
@@ -99,6 +103,7 @@ fn shaped_field(work: Work, shape: Shape) -> (TextInput<Chrome>, TextInputHandle
         work,
         retries: 0,
         spin: shape == Shape::Numeric,
+        spin_queries: Cell::new(0),
     };
     let model = TextInputHandle::new(chrome, "fixture".into(), shape == Shape::Multiline);
 
@@ -427,4 +432,16 @@ fn a_focused_field_moved_without_painting_still_takes_home_and_end() {
     assert_eq!(caret(), end..end);
     press(&mut widget, NamedKey::Home);
     assert_eq!(caret(), 0..0);
+}
+
+#[test]
+fn laying_out_without_a_status_does_not_ask_for_spin_buttons() {
+    // Numeric chromes parse the text for their spin buttons, and layout runs
+    // on every frame, also for rows scrolled out of view.
+    let (mut widget, model) = shaped_field(Work::Idle, Shape::Numeric);
+    let fonts = FontContext::new(FontMgr::new());
+    Widget::<()>::layout(&mut widget, &fonts, Rect::from_wh(WIDTH, HEIGHT))
+        .expect("the field lays out");
+
+    model.with_field_mut(|field| assert_eq!(field.data.spin_queries.get(), 0));
 }

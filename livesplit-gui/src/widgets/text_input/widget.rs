@@ -652,15 +652,22 @@ where
 /// (see `TextInputChrome::status`). Painting, accessibility, the retry button
 /// and the spinner's animation all ask this, so none of them presents a
 /// status the others do not.
+///
+/// Layout and painting ask on every frame, including for rows scrolled out
+/// of view, so the cheap status (which must not allocate) is asked first;
+/// spin buttons, which numeric chromes compute by parsing the text, only
+/// when there is a status to place.
 fn shown_status<T: TextInputChrome>(field: &TextInputField<T>) -> Option<TextInputStatus<'_>> {
-    if field.input.is_multiline()
-        || field.input.is_secret()
-        || field.data.spin_buttons(&field.input).is_some()
-    {
+    if field.input.is_multiline() || field.input.is_secret() {
         return None;
     }
 
-    field.data.status(&field.input)
+    let status = field.data.status(&field.input)?;
+    field
+        .data
+        .spin_buttons(&field.input)
+        .is_none()
+        .then_some(status)
 }
 
 impl<T: TextInputChrome> TextInput<T> {
