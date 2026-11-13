@@ -33,9 +33,10 @@ use std::{
 
 /// One revolution of the busy spinner.
 const SPINNER_PERIOD: Duration = Duration::from_millis(900);
-/// The accessibility path of a busy status, after the inline actions'
-/// (see `actions`), which a busy field does not otherwise use.
-const BUSY_STATUS_PATH: usize = 4;
+/// The accessibility path of the status announcement, after the inline
+/// actions' (see `actions`). Busy and failed work share it, so the change from
+/// one to the other is one live region changing and gets announced.
+const STATUS_PATH: usize = 4;
 
 /// The trailing button a field needs, without the button's state.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -105,16 +106,27 @@ where
 
         let status = shown_status(&field);
 
-        if let Some(TextInputStatus::Busy { description }) = status
+        // Busy work is progress; failed work is a status message. The retry
+        // button below also carries the failure, but only as its description,
+        // which nothing announces when it appears.
+        let announcement = match status {
+            Some(TextInputStatus::Busy { description }) => {
+                Some((Role::ProgressIndicator, description))
+            }
+            Some(TextInputStatus::Failed { description, .. }) => Some((Role::Status, description)),
+            None => None,
+        };
+
+        if let Some((role, description)) = announcement
             && let rect = self.status_rect()
             && is_accessible_rect(rect)
         {
-            let mut node = Node::new(Role::ProgressIndicator);
+            let mut node = Node::new(role);
             node.set_label(description);
             // Announced when it appears or changes, without interrupting.
             node.set_live(Live::Polite);
             node.set_bounds(rect_to_accesskit(rect));
-            path.push(BUSY_STATUS_PATH);
+            path.push(STATUS_PATH);
             nodes.push(builder.push_node(path, node, Vec::new()));
             path.pop();
         }

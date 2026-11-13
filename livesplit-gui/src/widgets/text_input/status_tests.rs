@@ -237,8 +237,14 @@ fn failed_work_retries_from_a_button_after_the_text() {
     assert_eq!(help(&widget), FAILED);
     assert_eq!(Widget::<()>::cursor_icon(&widget), CursorIcon::Pointer);
 
-    // The sign is a named button with the failure as its description.
+    // The failure is announced, and the sign is a named button with the
+    // failure as its description.
     let tree = accessibility(&widget);
+    assert!(tree.nodes.iter().any(|(_, node)| {
+        node.role() == Role::Status
+            && node.label() == Some(FAILED)
+            && node.live() == Some(Live::Polite)
+    }));
     assert!(tree.nodes.iter().any(|(_, node)| {
         node.role() == Role::Button
             && node.label() == Some(RETRY)
@@ -359,4 +365,30 @@ fn a_field_moved_without_painting_keeps_no_pointer_targets_where_it_was() {
     let moved = Rect::new(0.0, 10.0 * HEIGHT, WIDTH, 11.0 * HEIGHT);
     Widget::<()>::layout(&mut widget, &fonts, moved).expect("the field lays out");
     assert_eq!(point_at(&mut widget), CursorIcon::Default);
+}
+
+#[test]
+fn work_failing_while_busy_changes_one_announced_live_region() {
+    let (mut widget, model) = field(Work::Busy);
+    render(&mut widget, Point::new(0.0, 0.0));
+    let live = |widget: &TextInput<Chrome>| {
+        accessibility(widget)
+            .nodes
+            .into_iter()
+            .find(|(_, node)| node.live() == Some(Live::Polite))
+            .map(|(id, node)| (id, node.role(), node.label().map(str::to_owned)))
+    };
+
+    let (busy_id, role, label) = live(&widget).expect("busy work is announced");
+    assert_eq!(role, Role::ProgressIndicator);
+    assert_eq!(label.as_deref(), Some(BUSY));
+
+    // The same node changes, so assistive technology announces the failure
+    // as an update rather than a node it was never told about.
+    set_work(&model, Work::Failed);
+    render(&mut widget, Point::new(0.0, 0.0));
+    let (failed_id, role, label) = live(&widget).expect("failed work is announced");
+    assert_eq!(failed_id, busy_id);
+    assert_eq!(role, Role::Status);
+    assert_eq!(label.as_deref(), Some(FAILED));
 }
