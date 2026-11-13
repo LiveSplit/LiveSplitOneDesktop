@@ -356,3 +356,52 @@ fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
         }
     }
 }
+
+#[test]
+fn rows_built_from_numeric_values_line_their_digits_up() {
+    use livesplit_gui::text_input::NumberSpacing;
+
+    let fonts = FontContext::new(FontMgr::new());
+    let owner = LiveAppearance::new(Appearance::Dark);
+
+    // Each value goes through the panel's own row construction, which picks
+    // the field's kind from the value: a mismatch there would give a number
+    // proportional digits (or text tabular ones) whatever the kind's style.
+    for (name, value, expected) in [
+        ("UInt", Value::UInt(42), NumberSpacing::Tabular),
+        ("Int", Value::Int(-42), NumberSpacing::Tabular),
+        (
+            "OptionalUInt",
+            Value::OptionalUInt(Some(42)),
+            NumberSpacing::Tabular,
+        ),
+        (
+            "String",
+            Value::String("text".into()),
+            NumberSpacing::Proportional,
+        ),
+        (
+            "OptionalString",
+            Value::OptionalString(Some("text".into())),
+            NumberSpacing::Proportional,
+        ),
+    ] {
+        let description =
+            SettingsDescription::with_fields(vec![Field::new("".into(), "".into(), value)]);
+        let panel = build(&description, &owner.reader(), &fonts);
+
+        let handle = match &panel.bindings[..] {
+            [SettingBinding::Text { handle, .. }] => handle,
+            [SettingBinding::OptionalText { control, .. }] => &control.handle,
+            _ => panic!("{name} builds one text field"),
+        };
+
+        handle.with_field_mut(|field| {
+            assert_eq!(
+                field.data.style(&field.input).number_spacing,
+                expected,
+                "{name}"
+            );
+        });
+    }
+}
