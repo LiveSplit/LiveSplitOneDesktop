@@ -334,7 +334,10 @@ fn gpu_frames_wait_for_a_compositor_tick_and_then_skip_the_refresh_wait() {
         thread,
         time::{Duration, Instant},
     };
-    use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
+    use windows_sys::Win32::{
+        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+        System::Threading::WaitForSingleObject,
+    };
 
     #[track_caller]
     fn until(mut predicate: impl FnMut() -> bool) {
@@ -352,12 +355,27 @@ fn gpu_frames_wait_for_a_compositor_tick_and_then_skip_the_refresh_wait() {
     assert!(gpu_tick_ready(None, &mut tick));
     assert_eq!(gpu_sync_interval(None), 1);
 
-    // An injected clock ticks whenever the test releases the next tick.
+    // An injected clock ticks whenever the test releases the next tick. It
+    // waits on the clock's stop event meanwhile, and gives up after a bound:
+    // a failed assertion drops the clock before releasing a tick, and the
+    // drop joins the worker, which must then end instead of hanging the test.
+    const POLL_MS: u32 = 1;
+    const GIVE_UP_AFTER: Duration = Duration::from_secs(10);
     let release = Arc::new(AtomicBool::new(false));
     let worker_release = release.clone();
-    let clock = CompositorClock::start(WakeHandle::from_callback(|| {}), move |_| {
+    let clock = CompositorClock::start(WakeHandle::from_callback(|| {}), move |stop| {
+        let deadline = Instant::now() + GIVE_UP_AFTER;
+
         while !worker_release.swap(false, Ordering::SeqCst) {
-            thread::sleep(Duration::from_millis(1));
+            // SAFETY: The clock keeps its stop event alive while its worker
+            // waits.
+            if unsafe { WaitForSingleObject(stop, POLL_MS) } == WAIT_OBJECT_0 {
+                return WAIT_OBJECT_0;
+            }
+
+            if Instant::now() >= deadline {
+                return WAIT_TIMEOUT;
+            }
         }
 
         WAIT_OBJECT_0 + 1
