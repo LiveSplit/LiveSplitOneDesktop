@@ -10,9 +10,9 @@
 use crate::graphics::{
     Canvas, Color, Paint, Point, Rect, skia,
     text::{
-        Affinity, FontEdging, FontMetrics, FontStyle, LineMetrics, PlaceholderAlignment,
-        PlaceholderStyle, PositionWithAffinity, RectHeightStyle, RectWidthStyle, Slant, TextAlign,
-        TextBaseline, TextBox, TextDecoration, TextDirection,
+        Affinity, FontEdging, FontMetrics, FontStyle, LayoutLocale, LineMetrics,
+        PlaceholderAlignment, PlaceholderStyle, PositionWithAffinity, RectHeightStyle,
+        RectWidthStyle, Slant, TextAlign, TextBaseline, TextBox, TextDecoration, TextDirection,
     },
 };
 use livesplit_core::rendering::{TEXT_FONT, TIMER_FONT};
@@ -85,9 +85,13 @@ impl Typeface {
 
 /// Fonts available to paragraphs: the bundled faces first, then the system's,
 /// with fallback for characters neither covers. Cloning shares the collection
-/// and its shaping cache.
+/// and its shaping cache. Paragraphs built with it are laid out for the locale
+/// its font context had when it was obtained.
 #[derive(Clone)]
-pub struct FontCollection(sk_text::FontCollection);
+pub struct FontCollection {
+    native: sk_text::FontCollection,
+    locale: Rc<str>,
+}
 
 /// Font manager and cached paragraph resources for one UI resource domain.
 ///
@@ -99,7 +103,8 @@ pub struct FontContext(Rc<FontResources>);
 
 struct FontResources {
     manager: FontMgr,
-    collection: OnceCell<FontCollection>,
+    collection: OnceCell<sk_text::FontCollection>,
+    locale: LayoutLocale,
 }
 
 impl FontContext {
@@ -109,7 +114,25 @@ impl FontContext {
         Self(Rc::new(FontResources {
             manager,
             collection: OnceCell::new(),
+            locale: LayoutLocale::new(),
         }))
+    }
+
+    /// Lay out paragraphs built from now on for `locale`, a BCP 47 tag such as
+    /// `ja-JP` or `zh-Hant`: the application's UI language. Skia picks fallback
+    /// fonts for it, which decides the glyph forms of Han characters shared by
+    /// Chinese, Japanese and Korean. Paragraphs already built keep their
+    /// locale: the GUI's caches of shaped text compare
+    /// [`FontContext::locale_generation`] and shape again, while an application
+    /// rebuilds the paragraphs it keeps itself.
+    pub fn set_locale(&self, locale: &str) {
+        self.0.locale.set(locale);
+    }
+
+    /// Changes whenever [`FontContext::set_locale`] changes the locale, so a
+    /// cache can tell that its paragraphs were laid out for another language.
+    pub fn locale_generation(&self) -> u64 {
+        self.0.locale.generation()
     }
 
     /// Borrow the originating manager for family enumeration and typeface matching.
@@ -134,7 +157,8 @@ impl FontContext {
     /// Panics if the supplied manager cannot decode the valid bundled font assets.
     /// The runtime validates its manager before warming this resource.
     pub fn collection(&self) -> FontCollection {
-        self.0
+        let native = self
+            .0
             .collection
             .get_or_init(|| {
                 let font_manager = self.manager();
@@ -150,9 +174,13 @@ impl FontContext {
                 font_collection.set_asset_font_manager(Some(asset_font_manager.into()));
                 font_collection.set_default_font_manager(font_manager.0.clone(), None);
                 font_collection.enable_font_fallback();
-                FontCollection(font_collection)
+                font_collection
             })
-            .clone()
+            .clone();
+        FontCollection {
+            native,
+            locale: self.0.locale.tag(),
+        }
     }
 }
 
@@ -347,33 +375,45 @@ impl ParagraphStyle {
 }
 
 /// Collects styled runs and placeholders into a [`Paragraph`].
-pub struct ParagraphBuilder(sk_text::ParagraphBuilder);
+pub struct ParagraphBuilder {
+    native: sk_text::ParagraphBuilder,
+    /// The collection's locale, which every style gets, so callers never
+    /// choose a language themselves.
+    locale: Rc<str>,
+}
 
 impl ParagraphBuilder {
     pub fn new(style: &ParagraphStyle, fonts: impl Into<FontCollection>) -> Self {
-        Self(sk_text::ParagraphBuilder::new(&style.0, fonts.into().0))
+        let fonts = fonts.into();
+        let mut style = style.0.clone();
+        let text_style = with_locale(style.text_style(), &fonts.locale);
+        style.set_text_style(&text_style);
+        Self {
+            native: sk_text::ParagraphBuilder::new(&style, fonts.native),
+            locale: fonts.locale,
+        }
     }
 
     /// Use `style` for text added until the matching [`ParagraphBuilder::pop`].
     pub fn push_style(&mut self, style: &TextStyle) -> &mut Self {
-        self.0.push_style(&style.0);
+        self.native.push_style(&with_locale(&style.0, &self.locale));
         self
     }
 
     pub fn pop(&mut self) -> &mut Self {
-        self.0.pop();
+        self.native.pop();
         self
     }
 
     pub fn add_text(&mut self, text: impl AsRef<str>) -> &mut Self {
-        self.0.add_text(text);
+        self.native.add_text(text);
         self
     }
 
     /// Reserve an inline box. It occupies one object replacement character
     /// (U+FFFC) in the paragraph's text offsets.
     pub fn add_placeholder(&mut self, placeholder: &PlaceholderStyle) -> &mut Self {
-        self.0.add_placeholder(&sk_text::PlaceholderStyle::new(
+        self.native.add_placeholder(&sk_text::PlaceholderStyle::new(
             placeholder.width,
             placeholder.height,
             match placeholder.alignment {
@@ -396,8 +436,16 @@ impl ParagraphBuilder {
     /// The unshaped paragraph; call [`Paragraph::layout`] before querying or
     /// painting it.
     pub fn build(&mut self) -> Paragraph {
-        Paragraph(self.0.build())
+        Paragraph(self.native.build())
     }
+}
+
+/// `style` laid out for `locale`. Building a paragraph copies each style
+/// anyway; the copy here happens once per style push, not per frame.
+fn with_locale(style: &sk_text::TextStyle, locale: &str) -> sk_text::TextStyle {
+    let mut style = style.clone();
+    style.set_locale(locale);
+    style
 }
 
 /// Shaped, line-broken text.

@@ -10,7 +10,10 @@
 
 use crate::{
     FontContext,
-    graphics::{Color, text::Paragraph},
+    graphics::{
+        Color,
+        text::{LayoutFonts, Paragraph},
+    },
 };
 use std::{
     cell::{Ref, RefCell},
@@ -68,7 +71,7 @@ pub(crate) struct Measurements {
 
 struct Measured {
     key: Key,
-    fonts: Option<FontContext>,
+    fonts: Option<LayoutFonts>,
     metrics: RowMetrics,
 }
 
@@ -91,7 +94,7 @@ impl Measurements {
             let metrics = measure();
             *self.value.borrow_mut() = Some(Measured {
                 key,
-                fonts: fonts.cloned(),
+                fonts: fonts.map(LayoutFonts::new),
                 metrics,
             });
         }
@@ -110,7 +113,7 @@ impl Measurements {
 pub(crate) struct VisibleParagraphs {
     // Release native paragraphs before the font resources retained for them.
     rows: Vec<(usize, Color, Paragraph)>,
-    inputs: Option<(FontContext, f32)>,
+    inputs: Option<(LayoutFonts, f32)>,
 }
 
 impl VisibleParagraphs {
@@ -122,11 +125,11 @@ impl VisibleParagraphs {
         let reuse = self
             .inputs
             .as_ref()
-            .is_some_and(|(cached, width)| cached.shares_resources(fonts) && *width == text_width);
+            .is_some_and(|(cached, width)| cached.matches(fonts) && *width == text_width);
 
         if !reuse {
             self.rows.clear();
-            self.inputs = Some((fonts.clone(), text_width));
+            self.inputs = Some((LayoutFonts::new(fonts), text_width));
         }
 
         self.rows.retain(|(index, _, _)| visible.contains(index));
@@ -164,9 +167,9 @@ impl VisibleParagraphs {
     }
 }
 
-fn same_fonts(left: Option<&FontContext>, right: Option<&FontContext>) -> bool {
-    match (left, right) {
-        (Some(left), Some(right)) => left.shares_resources(right),
+fn same_fonts(cached: Option<&LayoutFonts>, fonts: Option<&FontContext>) -> bool {
+    match (cached, fonts) {
+        (Some(cached), Some(fonts)) => cached.matches(fonts),
         (None, None) => true,
         _ => false,
     }

@@ -7,7 +7,10 @@ pub use crate::style_model::{TextBlockAlign, TextBlockStyle};
 use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    graphics::{Canvas, Color, Point, Rect, text::TextAlign},
+    graphics::{
+        Canvas, Color, Point, Rect,
+        text::{LayoutFonts, TextAlign},
+    },
     text_input::graphemes,
     widgets::{
         Event, Measure, Update, Widget,
@@ -42,7 +45,7 @@ pub struct TextBlock {
     /// Text and style never change after construction, so a measurement only
     /// depends on the width and the font resources it was shaped with.
     measures: Vec<(f32, Measure)>,
-    measure_fonts: Option<FontContext>,
+    measure_fonts: Option<LayoutFonts>,
 }
 
 impl TextBlock {
@@ -109,10 +112,10 @@ impl<Message> Widget<Message> for TextBlock {
         if !self
             .measure_fonts
             .as_ref()
-            .is_some_and(|cached| cached.shares_resources(fonts))
+            .is_some_and(|cached| cached.matches(fonts))
         {
             self.measures.clear();
-            self.measure_fonts = Some(fonts.clone());
+            self.measure_fonts = Some(LayoutFonts::new(fonts));
         }
 
         if let Some(index) = self

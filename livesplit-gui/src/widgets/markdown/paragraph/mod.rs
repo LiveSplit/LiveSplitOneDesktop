@@ -5,7 +5,7 @@
 use crate::{
     AccessibilityBuilder, FontContext, FrameRequest, GuiResult, PopupCommandProducer,
     accessibility::{is_accessible_rect, rect_to_accesskit},
-    graphics::{Canvas, Paint, Point, Rect, Sampling, paint},
+    graphics::{Canvas, Paint, Point, Rect, Sampling, paint, text::LayoutFonts},
     input::CursorIcon,
     markdown::{Content, Document, Kind},
     widgets::{
@@ -27,7 +27,7 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 mod focus_tests;
 
 struct Cache {
-    fonts: FontContext,
+    fonts: LayoutFonts,
     width: f32,
     revision: u64,
     images: Arc<MarkdownImages>,
@@ -154,7 +154,7 @@ impl<T> ParagraphView<T> {
 
         if let Some(cache) = &mut self.cache
             && cache.width == width
-            && cache.fonts.shares_resources(fonts)
+            && cache.fonts.matches(fonts)
         {
             if cache.revision == revision {
                 return;
@@ -196,7 +196,7 @@ impl<T> ParagraphView<T> {
         }
 
         self.cache = Some(Cache {
-            fonts: fonts.clone(),
+            fonts: LayoutFonts::new(fonts),
             width,
             revision,
             images,
@@ -244,7 +244,7 @@ impl<T> Widget<T> for ParagraphView<T> {
                         // Passive pointer refresh runs after layout. Measure a
                         // newly discovered title here so it can arm its deadline
                         // immediately, without waiting for another mouse move.
-                        self.tooltip.measure(&cache.fonts);
+                        self.tooltip.measure(cache.fonts.fonts());
                     }
                 } else {
                     changed |= self.tooltip.set_text("");

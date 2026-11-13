@@ -20,7 +20,7 @@ mod render;
 use crate::graphics::{
     Color, Paint,
     direct2d::{self, factories},
-    text::{FontEdging, FontMetrics, FontStyle, Slant, TextAlign, TextDecoration},
+    text::{FontEdging, FontMetrics, FontStyle, LayoutLocale, Slant, TextAlign, TextDecoration},
 };
 use livesplit_core::rendering::{TEXT_FONT, TIMER_FONT};
 use std::{
@@ -45,9 +45,10 @@ pub use paragraph::{Paragraph, ParagraphBuilder};
 /// The font size of a new text style, matching Skia's paragraph default.
 const DEFAULT_FONT_SIZE: f32 = 14.0;
 
-/// The locale DirectWrite uses for shaping and line breaking. Skia's
-/// paragraph shaper is locale-independent by default.
-const LOCALE: &str = "en-us";
+/// The locale whose names identify font families in the GUI. Family names
+/// are internal identifiers, not displayed text, so this is fixed; paragraphs
+/// are laid out for their font context's locale instead.
+const FAMILY_NAME_LOCALE: &str = "en-us";
 
 /// The system's font discovery and matching. Cloning shares the manager.
 #[derive(Clone)]
@@ -283,7 +284,7 @@ fn localized_string(strings: &IDWriteLocalizedStrings) -> Option<String> {
     // SAFETY: The strings are live; the locale name is a valid C string.
     let len = unsafe {
         strings
-            .FindLocaleName(&HSTRING::from(LOCALE), &mut index, &mut exists)
+            .FindLocaleName(&HSTRING::from(FAMILY_NAME_LOCALE), &mut index, &mut exists)
             .and_then(|()| {
                 if !exists.as_bool() {
                     index = 0;
@@ -351,8 +352,13 @@ fn generic_family(name: &str) -> &str {
 
 /// Fonts available to paragraphs: the bundled faces first, then the system's,
 /// with fallback for characters neither covers. Cloning shares the collection.
+/// Paragraphs built with it are laid out for the locale its font context had
+/// when it was obtained.
 #[derive(Clone)]
-pub struct FontCollection(Rc<Collections>);
+pub struct FontCollection {
+    shared: Rc<Collections>,
+    locale: Rc<str>,
+}
 
 struct Collections {
     /// Bundled faces by the family names the GUI requests them under.
@@ -389,12 +395,13 @@ impl FontCollection {
 
         let (weight, stretch, slant) = native_style(style.font_style);
         for family in &style.families {
-            if let Some((_, typeface)) = self.0.bundled.iter().find(|(name, _)| name == family) {
+            if let Some((_, typeface)) = self.shared.bundled.iter().find(|(name, _)| name == family)
+            {
                 return resolved_typeface(typeface, style.font_style);
             }
 
             let family = generic_family(family);
-            if let Some(system) = &self.0.system
+            if let Some(system) = &self.shared.system
                 && let Some(found) = find_family(system, family)
             {
                 return self.resolved_system(system, &found, family, weight, stretch, slant);
@@ -402,7 +409,7 @@ impl FontCollection {
         }
 
         let family = message_font_family();
-        match &self.0.system {
+        match &self.shared.system {
             Some(system) => match find_family(system, &family) {
                 Some(found) => {
                     self.resolved_system(system, &found, &family, weight, stretch, slant)
@@ -440,7 +447,12 @@ impl FontCollection {
     }
 
     pub(crate) fn renderer(&self) -> &IDWriteTextRenderer {
-        &self.0.renderer
+        &self.shared.renderer
+    }
+
+    /// The layouts shared by equal paragraphs of this collection.
+    fn layouts(&self) -> &RefCell<paragraph::Layouts> {
+        &self.shared.layouts
     }
 }
 
@@ -515,7 +527,8 @@ pub struct FontContext(Rc<FontResources>);
 
 struct FontResources {
     manager: FontMgr,
-    collection: OnceCell<FontCollection>,
+    collection: OnceCell<Rc<Collections>>,
+    locale: LayoutLocale,
 }
 
 impl FontContext {
@@ -525,7 +538,25 @@ impl FontContext {
         Self(Rc::new(FontResources {
             manager,
             collection: OnceCell::new(),
+            locale: LayoutLocale::new(),
         }))
+    }
+
+    /// Lay out paragraphs built from now on for `locale`, a BCP 47 tag such as
+    /// `ja-JP` or `zh-Hant`: the application's UI language. DirectWrite picks
+    /// fallback fonts and shapes for it, which decides the glyph forms of Han
+    /// characters shared by Chinese, Japanese and Korean. Paragraphs already
+    /// built keep their locale: the GUI's caches of shaped text compare
+    /// [`FontContext::locale_generation`] and shape again, while an application
+    /// rebuilds the paragraphs it keeps itself.
+    pub fn set_locale(&self, locale: &str) {
+        self.0.locale.set(locale);
+    }
+
+    /// Changes whenever [`FontContext::set_locale`] changes the locale, so a
+    /// cache can tell that its paragraphs were laid out for another language.
+    pub fn locale_generation(&self) -> u64 {
+        self.0.locale.generation()
     }
 
     /// Borrow the originating manager for family enumeration and typeface matching.
@@ -546,7 +577,8 @@ impl FontContext {
     /// Panics if the supplied manager cannot decode the valid bundled font assets.
     /// The runtime validates its manager before warming this resource.
     pub fn collection(&self) -> FontCollection {
-        self.0
+        let shared = self
+            .0
             .collection
             .get_or_init(|| {
                 let manager = self.manager();
@@ -560,14 +592,18 @@ impl FontContext {
                         embedded_typeface(manager, TIMER_FONT, "LiveSplit Timer"),
                     ),
                 ];
-                FontCollection(Rc::new(Collections {
+                Rc::new(Collections {
                     bundled,
                     system: manager.0.clone(),
                     renderer: render::renderer(),
                     layouts: RefCell::default(),
-                }))
+                })
             })
-            .clone()
+            .clone();
+        FontCollection {
+            shared,
+            locale: self.0.locale.tag(),
+        }
     }
 }
 

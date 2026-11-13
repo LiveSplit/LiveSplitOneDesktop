@@ -14,7 +14,11 @@
 //! keep both.
 
 use crate::graphics::Rect;
-use std::ops::{BitOr, BitOrAssign};
+use std::{
+    cell::{Cell, RefCell},
+    ops::{BitOr, BitOrAssign},
+    rc::Rc,
+};
 
 pub use crate::graphics::backend::text::{
     FontCollection, FontContext, FontMgr, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle,
@@ -349,6 +353,79 @@ impl PlaceholderStyle {
 
 /// Paragraph contracts every backend must keep, checked through the shared
 /// API with the bundled fonts, so they need no installed fonts or display.
+/// The locale paragraphs are laid out for until the application sets one:
+/// the locale DirectWrite has always used here. Skia only takes it as a hint
+/// for font fallback.
+const DEFAULT_LOCALE: &str = "en-US";
+
+/// The language paragraphs are laid out for, as a BCP 47 tag, shared by the
+/// handles of one font context.
+///
+/// Font fallback and shaping depend on it: Japanese, Simplified and
+/// Traditional Chinese and Korean share Han code points whose glyphs differ,
+/// and a renderer only picks the right font and forms when it knows the
+/// language. Each change bumps a generation that paragraph caches compare
+/// (see [`LayoutFonts`]); the font context's identity stays the same.
+pub(crate) struct LayoutLocale {
+    tag: RefCell<Rc<str>>,
+    generation: Cell<u64>,
+}
+
+impl LayoutLocale {
+    pub(crate) fn new() -> Self {
+        Self {
+            tag: RefCell::new(DEFAULT_LOCALE.into()),
+            generation: Cell::new(0),
+        }
+    }
+
+    /// The current tag. Cloning it shares the allocation.
+    pub(crate) fn tag(&self) -> Rc<str> {
+        self.tag.borrow().clone()
+    }
+
+    /// Lay out new paragraphs for `tag`. An unchanged tag keeps the
+    /// generation, so caches stay valid.
+    pub(crate) fn set(&self, tag: &str) {
+        if *self.tag.borrow().as_ref() != *tag {
+            *self.tag.borrow_mut() = tag.into();
+            self.generation.set(self.generation.get() + 1);
+        }
+    }
+
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation.get()
+    }
+}
+
+/// The font inputs a cache's paragraphs were built with: the font context
+/// (resource identity) and its locale generation. A locale change keeps the
+/// context but invalidates paragraphs shaped for the previous language.
+#[derive(Clone)]
+pub(crate) struct LayoutFonts {
+    fonts: FontContext,
+    locale_generation: u64,
+}
+
+impl LayoutFonts {
+    pub(crate) fn new(fonts: &FontContext) -> Self {
+        Self {
+            fonts: fonts.clone(),
+            locale_generation: fonts.locale_generation(),
+        }
+    }
+
+    /// The font context the paragraphs were built with.
+    pub(crate) fn fonts(&self) -> &FontContext {
+        &self.fonts
+    }
+
+    /// Whether paragraphs built with these inputs are still valid for `fonts`.
+    pub(crate) fn matches(&self, fonts: &FontContext) -> bool {
+        self.fonts.shares_resources(fonts) && self.locale_generation == fonts.locale_generation()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::graphics::{
@@ -719,5 +796,54 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn locale_changes_invalidate_cached_layout_inputs() {
+        use crate::graphics::text::{DEFAULT_LOCALE, LayoutFonts};
+
+        let fonts = FontContext::new(FontMgr::new());
+        let other = FontContext::new(FontMgr::new());
+        let cached = LayoutFonts::new(&fonts);
+        assert!(cached.matches(&fonts.clone()));
+        assert!(!cached.matches(&other));
+
+        // Setting the same locale again keeps every cache valid.
+        fonts.set_locale(DEFAULT_LOCALE);
+        assert!(cached.matches(&fonts));
+
+        let before = fonts.locale_generation();
+        fonts.set_locale("ja-JP");
+        assert_ne!(fonts.locale_generation(), before);
+        assert!(!cached.matches(&fonts));
+        assert!(LayoutFonts::new(&fonts).matches(&fonts));
+    }
+
+    #[test]
+    #[ignore = "needs the system's Japanese and Simplified Chinese fonts"]
+    fn han_characters_take_the_glyph_forms_of_the_locale() {
+        // Both characters are unified in Unicode but drawn differently in
+        // Japanese and Chinese typography. Fira Sans has neither, so they come
+        // from the system's fallback for the locale.
+        const TEXT: &str = "直骨";
+
+        let render = |fonts: &FontContext| {
+            let paragraph = paragraph(fonts, "Fira Sans", 40.0, TEXT);
+            let mut surface = surfaces::raster_n32_premul((120, 60)).unwrap();
+            paragraph.paint(surface.canvas(), (5.0, 5.0));
+            surface.peek_pixels().unwrap().bytes().unwrap().to_vec()
+        };
+
+        let fonts = FontContext::new(FontMgr::new());
+        fonts.set_locale("ja-JP");
+        let japanese = render(&fonts);
+        fonts.set_locale("zh-CN");
+        let chinese = render(&fonts);
+        assert_ne!(japanese, chinese, "the locale picks the glyph forms");
+
+        // An equal paragraph shaped earlier must not be reused for another
+        // locale (Direct2D shares layouts between equal paragraphs).
+        fonts.set_locale("ja-JP");
+        assert_eq!(render(&fonts), japanese);
     }
 }

@@ -49,47 +49,62 @@ fn clones_share_paragraph_cache_and_independent_contexts_keep_their_own_cache() 
     let independent = FontContext::new(fonts.manager().clone());
     shape(&fonts);
     let mut retained_collection = fonts.collection();
-    let populated_count = retained_collection.0.paragraph_cache_mut().count();
+    let populated_count = retained_collection.native.paragraph_cache_mut().count();
     assert!(populated_count > 0);
 
     assert_eq!(
-        reader.collection().0.paragraph_cache_mut().count(),
+        reader.collection().native.paragraph_cache_mut().count(),
         populated_count
     );
 
-    assert_eq!(independent.collection().0.paragraph_cache_mut().count(), 0);
+    assert_eq!(
+        independent
+            .collection()
+            .native
+            .paragraph_cache_mut()
+            .count(),
+        0
+    );
 
     shape(&independent);
-    let independent_count = independent.collection().0.paragraph_cache_mut().count();
+    let independent_count = independent
+        .collection()
+        .native
+        .paragraph_cache_mut()
+        .count();
     assert!(independent_count > 0);
     drop(fonts);
 
     assert_eq!(
-        reader.collection().0.paragraph_cache_mut().count(),
+        reader.collection().native.paragraph_cache_mut().count(),
         populated_count
     );
 
-    reader.collection().0.paragraph_cache_mut().reset();
-    assert_eq!(retained_collection.0.paragraph_cache_mut().count(), 0);
+    reader.collection().native.paragraph_cache_mut().reset();
+    assert_eq!(retained_collection.native.paragraph_cache_mut().count(), 0);
 
     assert_eq!(
-        independent.collection().0.paragraph_cache_mut().count(),
+        independent
+            .collection()
+            .native
+            .paragraph_cache_mut()
+            .count(),
         independent_count
     );
 
     shape(&reader);
-    assert!(retained_collection.0.paragraph_cache_mut().count() > 0);
+    assert!(retained_collection.native.paragraph_cache_mut().count() > 0);
 }
 
 #[test]
 fn collection_registers_embedded_families_and_retains_supplied_fallback_policy() {
     let fonts = FontContext::new(FontMgr::new());
     let mut collection = fonts.collection();
-    assert!(collection.0.font_fallback_enabled());
+    assert!(collection.native.font_fallback_enabled());
     // One asset provider and the supplied default manager; no per-frame providers.
-    assert_eq!(collection.0.font_managers_count(), 2);
+    assert_eq!(collection.native.font_managers_count(), 2);
     let fallback = collection
-        .0
+        .native
         .fallback_manager()
         .expect("the collection retains the explicitly supplied default manager");
 
@@ -104,7 +119,7 @@ fn collection_registers_embedded_families_and_retains_supplied_fallback_policy()
             .new_from_bytes(data, None)
             .expect("bundled fixture font data is valid for the supplied decoder");
         let faces = collection
-            .0
+            .native
             .find_typefaces(&[alias], skia_safe::FontStyle::normal());
         assert_eq!(faces.len(), 1);
         assert_eq!(faces[0].family_name(), expected.family_name());

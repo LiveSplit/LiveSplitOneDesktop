@@ -8,7 +8,7 @@
 
 use crate::{
     FontContext, FrameRequest, PopupCommandProducer, Window, diagnostics,
-    graphics::{Point, Rect},
+    graphics::{Point, Rect, text::LayoutFonts},
     popup_runtime::{PopupSourceId, PopupWindow},
     widgets::{
         Event, TooltipStyle,
@@ -33,7 +33,7 @@ pub(crate) struct State {
     popups: PopupCommandProducer,
     // One bounded allocation when help is first measured or its content changes;
     // keeping the cache indirect avoids inflating every wrapper/container variant.
-    measurement: Option<Box<(FontContext, TooltipStyle)>>,
+    measurement: Option<Box<(LayoutFonts, TooltipStyle)>>,
 }
 
 impl State {
@@ -259,14 +259,14 @@ impl State {
             .measurement
             .as_deref()
             .is_some_and(|(cached_fonts, style)| {
-                cached_fonts.shares_resources(fonts) && style == &self.style
+                cached_fonts.matches(fonts) && style == &self.style
             })
         {
             return;
         }
 
         self.popup_size = geometry::measure(fonts, &self.text, &self.style);
-        self.measurement = Some(Box::new((fonts.clone(), self.style.clone())));
+        self.measurement = Some(Box::new((LayoutFonts::new(fonts), self.style.clone())));
     }
 }
 
@@ -565,7 +565,7 @@ mod tests {
                 .as_deref()
                 .unwrap()
                 .0
-                .shares_resources(&other_fonts)
+                .matches(&other_fonts)
         );
     }
 }

@@ -29,7 +29,7 @@ use crate::graphics::{
     direct2d::{
         self, factories,
         text::{
-            FontCollection, LOCALE, ParagraphStyle, ResolvedFont, TextStyle,
+            FontCollection, ParagraphStyle, ResolvedFont, TextStyle,
             layout_cache::LayoutCache,
             render::{self, BaselineShifts, DrawTarget, InlineBox},
         },
@@ -254,6 +254,8 @@ pub(crate) struct LayoutKey {
     max_lines: Option<usize>,
     ellipsis: bool,
     width: u32,
+    /// Font fallback and shaping depend on the language.
+    locale: Rc<str>,
 }
 
 struct RunKey {
@@ -493,8 +495,7 @@ impl Paragraph {
         let hash = self.layout_hash(width);
         let cached = self
             .fonts
-            .0
-            .layouts
+            .layouts()
             .borrow()
             .get(hash, |key| self.matches(key, width));
         if let Some(layout) = cached {
@@ -507,8 +508,7 @@ impl Paragraph {
                 let layout = Rc::new(layout);
                 let key = self.layout_key(width);
                 self.fonts
-                    .0
-                    .layouts
+                    .layouts()
                     .borrow_mut()
                     .insert(hash, key, layout.clone());
                 Some(layout)
@@ -543,6 +543,7 @@ impl Paragraph {
         self.style.max_lines.hash(&mut hasher);
         self.style.ellipsis.is_some().hash(&mut hasher);
         width.to_bits().hash(&mut hasher);
+        self.fonts.locale.hash(&mut hasher);
         hasher.finish()
     }
 
@@ -570,6 +571,7 @@ impl Paragraph {
             && key.max_lines == self.style.max_lines
             && key.ellipsis == self.style.ellipsis.is_some()
             && key.width == width.to_bits()
+            && *key.locale == *self.fonts.locale
     }
 
     fn layout_key(&self, width: f32) -> LayoutKey {
@@ -597,6 +599,7 @@ impl Paragraph {
             max_lines: self.style.max_lines,
             ellipsis: self.style.ellipsis.is_some(),
             width: width.to_bits(),
+            locale: self.fonts.locale.clone(),
         }
     }
 
@@ -604,7 +607,7 @@ impl Paragraph {
         let dwrite = &factories().dwrite;
         let default = &self.default_font;
         let finite = width.is_finite();
-        let format = text_format(default, self.style.text_style.font_size)?;
+        let format = text_format(default, self.style.text_style.font_size, &self.fonts.locale)?;
         let single_line = self.style.max_lines == Some(1);
         // SAFETY: The format is live; these only set options.
         unsafe {
@@ -658,7 +661,7 @@ impl Paragraph {
             // paragraph, whose ellipsis would not fit at all and would make
             // DirectWrite trim every character.
             let sign_format = match self.runs.last() {
-                Some(run) => text_format(&run.font, run.style.font_size)?,
+                Some(run) => text_format(&run.font, run.style.font_size, &self.fonts.locale)?,
                 None => format.clone(),
             };
             // SAFETY: The layout and format are live.
@@ -1189,8 +1192,10 @@ fn apply_line_spacing(native: &IDWriteTextLayout) -> Result<()> {
     }
 }
 
-/// A DirectWrite text format for `font` at `size`.
-fn text_format(font: &ResolvedFont, size: f32) -> Result<IDWriteTextFormat> {
+/// A DirectWrite text format for `font` at `size`, laid out for `locale`.
+/// The format's locale is the whole layout's: DirectWrite's font fallback
+/// and shaping choose fonts and glyph forms for it.
+fn text_format(font: &ResolvedFont, size: f32, locale: &str) -> Result<IDWriteTextFormat> {
     // SAFETY: Every argument is live for the call.
     unsafe {
         factories().dwrite.CreateTextFormat(
@@ -1200,7 +1205,7 @@ fn text_format(font: &ResolvedFont, size: f32) -> Result<IDWriteTextFormat> {
             font.style,
             font.stretch,
             size,
-            &HSTRING::from(LOCALE),
+            &HSTRING::from(locale),
         )
     }
 }
