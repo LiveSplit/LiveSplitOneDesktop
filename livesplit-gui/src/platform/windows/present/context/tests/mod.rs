@@ -52,6 +52,7 @@ fn windows_presentation_lifecycle() {
     const TEST_WINDOW: WindowKey = WindowKey::new(1);
 
     /// A hidden 64x48 test window for `context`.
+    #[track_caller]
     fn test_window(
         event_loop: &EventLoop,
         context: &RenderContext,

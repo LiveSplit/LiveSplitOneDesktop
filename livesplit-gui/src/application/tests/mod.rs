@@ -119,6 +119,7 @@ pub(crate) fn with_event_loop(test: impl FnOnce(&RunnerEventLoop) + 'static) {
 }
 
 /// Whether `window` is visible on the desktop, read from its HWND.
+#[track_caller]
 pub(crate) fn native_visible(window: &NativeWindow) -> bool {
     let hwnd = window_hwnd(window).expect("desktop windows have an HWND");
 

@@ -349,6 +349,7 @@ pub fn failed_integration() -> Integration {
 }
 
 /// Enabled, with the game list loaded but the chosen game's details failed.
+#[track_caller]
 pub fn failed_game_integration() -> Integration {
     Integration {
         enabled: true,
