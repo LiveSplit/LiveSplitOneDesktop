@@ -4,13 +4,16 @@
 //! This shares Skia's glyph/texture caches and avoids creating a D3D device for
 //! each short-lived popup. There is no GPU readback in the presentation path.
 
-use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::{
     GuiResult, diagnostics,
     graphics::{Canvas, from_skia_canvas},
-    platform::windows::{
-        self,
-        present::{frame_admission, frame_wait::FrameWaiter, styles},
+    platform::{
+        backend::NativeWindow,
+        windowing::NativeWindowOps,
+        windows::{
+            self,
+            present::{frame_admission, frame_wait::FrameWaiter, styles},
+        },
     },
     presentation::SurfaceOptions,
     render_primitives::size::validate_size,

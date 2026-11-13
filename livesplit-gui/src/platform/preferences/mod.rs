@@ -6,13 +6,12 @@
 
 mod caret;
 
-use crate::platform::backend::NativeWindow;
 pub(crate) use crate::platform::preferences_backend::{
     ClickPreferences, DEFAULT_TOOLTIP_DELAY, WindowObserver,
 };
 use crate::{
     BackgroundExecutor, ClickSettings,
-    platform::preferences_backend,
+    platform::{backend::NativeWindow, preferences_backend},
     theme::{CaretWidth, Contrast, Motion},
     wake::WakeHandle,
 };

@@ -5,8 +5,7 @@
 //! on the UI thread and
 //! keep application modal/creation/visibility sequencing outside this backend.
 
-use crate::platform::backend::NativeWindow;
-use crate::platform::window_geometry::fallback_surface_screen_position;
+use crate::platform::{backend::NativeWindow, window_geometry::fallback_surface_screen_position};
 use winit::{dpi::PhysicalPosition, window::WindowAttributes};
 
 #[cfg(test)]

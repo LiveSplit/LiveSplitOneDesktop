@@ -6,10 +6,10 @@
 //! backend does not establish that lifetime safety. Content, placement and focus
 //! policy remain with callers; this backend owns no windows or popup hierarchy.
 
-use crate::platform::backend::NativeWindow;
 use crate::{
     WindowTheme, diagnostics,
     platform::{
+        backend::NativeWindow,
         win32::{WindowHandle as PopupHandle, borrowed_window_handle},
         windows::acrylic,
     },

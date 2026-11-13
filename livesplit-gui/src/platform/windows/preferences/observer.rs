@@ -4,8 +4,11 @@
 //! WM_NCDESTROY. Callbacks only mark a shared dirty bit and wake the owning loop;
 //! they never call application code. No hidden window or global registry exists.
 
-use crate::platform::backend::NativeWindow;
-use crate::{diagnostics, platform::windows::handle::window_hwnd, wake::WakeHandle};
+use crate::{
+    diagnostics,
+    platform::{backend::NativeWindow, windows::handle::window_hwnd},
+    wake::WakeHandle,
+};
 use std::{cell::Cell, rc::Rc};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},

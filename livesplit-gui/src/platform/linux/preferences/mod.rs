@@ -7,14 +7,13 @@
 mod cache;
 mod portal;
 
-use crate::platform::backend::NativeWindow;
 pub(crate) use crate::platform::portable::preferences::{
     ClickPreferences, DEFAULT_CLICKS, DEFAULT_MOTION, DEFAULT_TOOLTIP_DELAY, WindowObserver,
     caret_blink, caret_width, clicks, tooltip_delay,
 };
 use crate::{
     BackgroundExecutor, BackgroundTask, diagnostics,
-    platform::linux::preferences::cache::Cache,
+    platform::{backend::NativeWindow, linux::preferences::cache::Cache},
     theme::{Contrast, Motion},
     wake::WakeHandle,
 };

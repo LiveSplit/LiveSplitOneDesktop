@@ -1,9 +1,9 @@
 //! Retained scrolling on platforms without a native viewport host.
 
-use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult,
     graphics::{Point, Rect},
+    platform::backend::NativeWindow,
 };
 
 pub(crate) const SUPPORTED: bool = false;

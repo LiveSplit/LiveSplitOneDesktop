@@ -6,11 +6,13 @@
 //! cannot tell a wheel from a touchpad, so every scroll is of an unknown
 //! source and the wheel policy keeps judging the delta itself.
 
-use crate::input::{
-    ElementState, Ime, ImeHint, Key, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
-    PhysicalKey, ScrollSource, TouchPhase,
+use crate::{
+    input::{
+        ElementState, Ime, ImeHint, Key, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
+        PhysicalKey, ScrollSource, TouchPhase,
+    },
+    platform::windowing::{ImeArea, ImeRequest, ImeRequestError},
 };
-use crate::platform::windowing::{ImeArea, ImeRequest, ImeRequestError};
 use dpi::{Position, Size};
 use winit::{event, keyboard, window};
 

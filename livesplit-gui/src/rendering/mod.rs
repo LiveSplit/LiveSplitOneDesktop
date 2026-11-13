@@ -6,13 +6,13 @@
 //! layout and destruction order without a wrapper, vtable or callback allocation.
 //! Callers keep operations on the window's UI thread and honor frame admission.
 
-use crate::platform::{
-    backend::{NativeWindow, OwnedDisplay},
-    windowing::SurfaceRequirements,
-};
 use crate::{
     GuiResult,
     graphics::Canvas,
+    platform::{
+        backend::{NativeWindow, OwnedDisplay},
+        windowing::SurfaceRequirements,
+    },
     presentation::{ContextBackend, PresenterBackend, SurfaceOptions},
     wake::WakeHandle,
 };

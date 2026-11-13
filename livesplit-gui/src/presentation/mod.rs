@@ -6,13 +6,13 @@
 //! platform-specific recovery policy.
 //! Keeping these contracts below both callers avoids a backend-to-facade dependency.
 
-use crate::platform::{
-    backend::{NativeWindow, OwnedDisplay},
-    windowing::SurfaceRequirements,
-};
 use crate::{
     GuiResult,
     graphics::{Canvas, text::TextAntialiasing},
+    platform::{
+        backend::{NativeWindow, OwnedDisplay},
+        windowing::SurfaceRequirements,
+    },
     wake::WakeHandle,
 };
 

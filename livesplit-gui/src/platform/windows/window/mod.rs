@@ -5,9 +5,9 @@
 //! on their UI thread and apply attributes before creation; native ownership does
 //! not retain Rust owners.
 
-use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::platform::{
-    window_geometry::fallback_surface_screen_position, windows::handle::window_hwnd,
+    backend::NativeWindow, window_geometry::fallback_surface_screen_position,
+    windowing::NativeWindowOps, windows::handle::window_hwnd,
 };
 use dpi::PhysicalPosition;
 #[cfg(winit_backend)]

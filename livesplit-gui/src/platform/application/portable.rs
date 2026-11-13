@@ -4,10 +4,12 @@
 //! retain their existing close/activation behavior; the shared runner can use
 //! the same lifecycle boundary without introducing wakes or idle work.
 
-use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult, WakeHandle, menu_bar,
-    platform::application::{Requests, editing},
+    platform::{
+        application::{Requests, editing},
+        backend::NativeWindow,
+    },
 };
 #[cfg(winit_backend)]
 use winit::event_loop::EventLoopBuilder;

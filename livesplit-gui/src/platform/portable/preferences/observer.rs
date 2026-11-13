@@ -4,10 +4,12 @@
 //! resources or worker; callers retain the same observer lifetime contract used
 //! by native backends without starting polling or opening hidden windows.
 
-use crate::platform::backend::NativeWindow;
 use crate::{
     BackgroundExecutor,
-    platform::portable::preferences::{self, WindowObserver},
+    platform::{
+        backend::NativeWindow,
+        portable::preferences::{self, WindowObserver},
+    },
     theme::{Contrast, Motion},
     wake::WakeHandle,
 };

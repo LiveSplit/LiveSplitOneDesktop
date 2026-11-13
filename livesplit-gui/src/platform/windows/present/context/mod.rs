@@ -6,14 +6,14 @@
 //! the UI thread and skip drawing minimized surfaces. Field order preserves native
 //! resources before their retained window; this does not resolve parent teardown.
 
-use crate::platform::{
-    backend::{NativeWindow, OwnedDisplay},
-    windowing::{NativeWindowOps, SurfaceRequirements},
-};
 use crate::{
     GuiResult, diagnostics,
     graphics::Canvas,
-    platform::windows::present::{compositor_clock, gpu, software},
+    platform::{
+        backend::{NativeWindow, OwnedDisplay},
+        windowing::{NativeWindowOps, SurfaceRequirements},
+        windows::present::{compositor_clock, gpu, software},
+    },
     presentation::{
         ContextBackend, PresenterBackend, SurfaceOptions, backend_replacement, gpu_recovery,
     },

@@ -5,10 +5,9 @@
 //! queries AppKit or borrows UI state. Close publication before unregistering so
 //! an in-flight callback cannot revive preferences after runtime teardown.
 
-use crate::platform::backend::NativeWindow;
 use crate::{
     BackgroundExecutor,
-    platform::macos::preferences,
+    platform::{backend::NativeWindow, macos::preferences},
     theme::{Contrast, Motion},
     wake::WakeHandle,
 };

@@ -4,8 +4,7 @@
 //! window or querying native state. Per-window SetEnable behavior stays in the
 //! existing ignored desktop fixtures; this checks enumeration and blocker laziness.
 
-use crate::platform::backend::NativeWindow;
-use crate::platform::window::sync_modal_window_states;
+use crate::platform::{backend::NativeWindow, window::sync_modal_window_states};
 use std::iter;
 
 #[test]

@@ -1,9 +1,9 @@
 //! Retained toggle tracks on platforms without a native switch host.
 
-use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult,
     graphics::Size,
+    platform::backend::NativeWindow,
     switch::{Candidate, Slot},
 };
 use std::rc::Rc;

@@ -10,13 +10,16 @@
 //! Direct3D 12 presenter there is no fence: resizing only has to release the
 //! Direct2D bitmap that targets the back buffer.
 
-use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::{
     GuiResult, diagnostics,
     graphics::{Canvas, factories, text::TextAntialiasing},
-    platform::windows::{
-        self,
-        present::{frame_admission, frame_wait::FrameWaiter, styles},
+    platform::{
+        backend::NativeWindow,
+        windowing::NativeWindowOps,
+        windows::{
+            self,
+            present::{frame_admission, frame_wait::FrameWaiter, styles},
+        },
     },
     presentation::SurfaceOptions,
     render_primitives::size::validate_size,

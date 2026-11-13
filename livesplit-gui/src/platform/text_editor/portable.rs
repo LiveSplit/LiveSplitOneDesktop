@@ -1,8 +1,8 @@
 //! Retained input on platforms that use the GUI's own text editor.
 
-use crate::platform::backend::NativeWindow;
 use crate::{
     GuiResult, WakeHandle,
+    platform::backend::NativeWindow,
     text_input::{
         editing::Token,
         native::{Candidate, Edit},

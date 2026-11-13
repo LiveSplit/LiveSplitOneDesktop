@@ -6,12 +6,10 @@
 //! the event bridge owns arbitration so one press is never executed twice.
 
 use crate::{
-    input::{ElementState, Key, KeyEvent, ModifiersState},
+    input::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
     platform::input::{DialogKeyAction, popup::Policy},
     text_input::{Boundary, Deletion, EditCommand, Movement, ScrollTarget},
 };
-
-use crate::input::NamedKey;
 
 mod interpretation;
 mod pointer;
