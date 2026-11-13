@@ -72,6 +72,7 @@ fn windows_presentation_lifecycle() {
             .unwrap()
     }
 
+    #[track_caller]
     fn draw_and_verify(canvas: &Canvas) -> GuiResult<()> {
         canvas.clear(Color::TRANSPARENT);
         let mut paint = Paint::default();
@@ -90,6 +91,7 @@ fn windows_presentation_lifecycle() {
         Ok(())
     }
 
+    #[track_caller]
     fn assert_software_styles(window: &NativeWindow, transparent: bool, layered: bool) {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, WS_BORDER, WS_CAPTION, WS_EX_LAYERED,
@@ -302,6 +304,7 @@ fn windows_presentation_lifecycle() {
 
 #[cfg(target_os = "windows")]
 impl Presenter {
+    #[track_caller]
     fn render_ready<T>(&mut self, draw: impl FnOnce(&Canvas) -> GuiResult<T>) -> GuiResult<T> {
         // Tests have no running app event loop to receive the frame-ready wake.
         // Production never sleeps here: it returns to winit until the worker's

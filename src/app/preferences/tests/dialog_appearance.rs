@@ -78,6 +78,7 @@ fn open(app: &mut LiveSplitOne, dialog: Dialog) -> WindowKey {
     WindowKey::new(app.next_dialog_key - 1)
 }
 
+#[track_caller]
 fn window(app: &mut LiveSplitOne, key: WindowKey) -> &mut dyn RoutedWindow {
     if key == ABOUT_WINDOW_KEY {
         app.about_window.as_mut().expect("About has been opened")
@@ -91,6 +92,7 @@ fn window(app: &mut LiveSplitOne, key: WindowKey) -> &mut dyn RoutedWindow {
 
 // Shared with editor-shell fixtures because their scroll/footer chrome has the
 // same contract. Compare repeated renders locally, not against platform goldens.
+#[track_caller]
 pub fn paint(
     window: &mut dyn WindowContent,
     fonts: &FontContext,

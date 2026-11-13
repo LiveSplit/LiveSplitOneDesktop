@@ -42,6 +42,7 @@ fn style(appearance: Appearance, open_bottom: bool) -> SegmentedControlStyle {
     style
 }
 
+#[track_caller]
 fn paint(widget: &mut SegmentedControl, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded segmented-control CPU surface allocates");
@@ -58,6 +59,7 @@ fn paint(widget: &mut SegmentedControl, fonts: &FontContext) -> Vec<u8> {
     pixels
 }
 
+#[track_caller]
 fn assert_same(
     actual: &mut SegmentedControl,
     reference: &mut SegmentedControl,

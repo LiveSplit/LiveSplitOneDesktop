@@ -285,6 +285,7 @@ fn custom_style(appearance: Appearance) -> DropdownStyle {
     style
 }
 
+#[track_caller]
 fn paint(widget: &mut Dropdown, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded dropdown CPU surface allocates");
@@ -308,6 +309,7 @@ fn tree(widget: &Dropdown) -> accesskit::TreeUpdate {
     builder.finish(nodes).into_parts().0
 }
 
+#[track_caller]
 fn assert_same(actual: &mut Dropdown, reference: &mut Dropdown, fonts: &FontContext) {
     assert!(
         paint(actual, fonts) == paint(reference, fonts),

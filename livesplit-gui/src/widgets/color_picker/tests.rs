@@ -70,6 +70,7 @@ fn style(appearance: Appearance) -> ColorPickerStyle {
     style
 }
 
+#[track_caller]
 fn paint(widget: &mut ColorPicker, fonts: &FontContext) -> Vec<u8> {
     let mut surface = surfaces::raster_n32_premul((WIDTH, HEIGHT))
         .expect("the bounded picker CPU surface allocates");
@@ -93,6 +94,7 @@ fn tree(widget: &ColorPicker) -> accesskit::TreeUpdate {
     builder.finish(nodes).into_parts().0
 }
 
+#[track_caller]
 fn assert_same(actual: &mut ColorPicker, reference: &mut ColorPicker, fonts: &FontContext) {
     assert!(
         paint(actual, fonts) == paint(reference, fonts),

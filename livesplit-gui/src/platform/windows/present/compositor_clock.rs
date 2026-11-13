@@ -257,6 +257,7 @@ pub(crate) mod tests {
         System::Threading::{WaitForMultipleObjects, WaitForSingleObject},
     };
 
+    #[track_caller]
     fn until(mut predicate: impl FnMut() -> bool) {
         let deadline = Instant::now() + Duration::from_secs(2);
 

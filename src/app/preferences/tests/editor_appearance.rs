@@ -150,6 +150,7 @@ fn settings_shell_samples_its_application_on_rebuild_without_changing_saved_sele
     );
 }
 
+#[track_caller]
 fn layout_editor(
     language: LanguageHandle,
     appearance: Appearance,
@@ -160,6 +161,7 @@ fn layout_editor(
     layout_editor_with_reader(language, LiveAppearance::new(appearance).reader(), fonts)
 }
 
+#[track_caller]
 fn layout_editor_with_reader(
     language: LanguageHandle,
     appearance: AppearanceHandle,

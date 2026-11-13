@@ -27,6 +27,7 @@ const CALLBACK_WATCHDOG: Duration = Duration::from_secs(5);
 // instead of waiting for a real deadline. This is not a production timer period.
 const FUTURE_DEADLINE: Duration = Duration::from_secs(60);
 
+#[track_caller]
 fn assert_scheduler_shutdown(scheduler: FrameWakeScheduler) -> GuiResult<()> {
     let shared = Arc::downgrade(&scheduler.shared);
     let worker = scheduler

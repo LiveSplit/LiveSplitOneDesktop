@@ -257,6 +257,7 @@ mod tests {
         FrameWaiter::new(latency, WakeHandle::from_callback(|| {}))
     }
 
+    #[track_caller]
     fn assert_waiter_shutdown(waiter: FrameWaiter) -> GuiResult<()> {
         let shared = Arc::downgrade(&waiter.shared);
 

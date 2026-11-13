@@ -46,6 +46,7 @@ impl WorkerExit {
     ///
     /// The duplicates never signal cancellation themselves. A zero-time thread
     /// wait after Drop detects incomplete teardown without waiting on its behalf.
+    #[track_caller]
     pub(crate) fn assert_shutdown(self, shutdown: impl FnOnce()) {
         let start = Instant::now();
         shutdown();
