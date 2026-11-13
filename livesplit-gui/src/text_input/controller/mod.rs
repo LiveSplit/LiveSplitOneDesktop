@@ -300,12 +300,13 @@ impl TextInputController {
 /// controls built on them.
 #[cfg(test)]
 pub(crate) mod fixtures {
-    use super::{Engine, TextInputController};
     use crate::{
         FontContext,
         graphics::{Rect, text::FontMgr},
         text_input::{
-            SelectionAppearance, TextInput, TextInputLayout, TextInputProps, render::prepare,
+            SelectionAppearance, TextInput, TextInputLayout, TextInputProps,
+            controller::{Engine, TextInputController},
+            render::prepare,
         },
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
     };

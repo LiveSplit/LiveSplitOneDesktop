@@ -3,14 +3,17 @@
 //!
 //! The facade chooses fallback; callers retain the UI-thread window and release
 //! borrowed pixel memory before presentation, resize or native resource teardown.
-use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
 use crate::{
     GuiResult,
     graphics::{self, Canvas},
-    platform::windows::present::{
-        bitmap::{WindowBitmap, present_layered_window},
-        compositor_clock::CompositorClock,
-        styles::SoftwareWindowStyle,
+    platform::{
+        backend::NativeWindow,
+        windowing::NativeWindowOps,
+        windows::present::{
+            bitmap::{WindowBitmap, present_layered_window},
+            compositor_clock::CompositorClock,
+            styles::SoftwareWindowStyle,
+        },
     },
 };
 use std::{io, rc::Rc};

@@ -247,8 +247,7 @@ fn measure_cache_for(caches: &mut Vec<FlexLayoutCache>, width: f32) -> &mut Flex
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::graphics::text::FontMgr;
+    use crate::{graphics::text::FontMgr, widgets::containers::row::*};
 
     /// A child whose size depends on the offered width, without text.
     struct Fixed;

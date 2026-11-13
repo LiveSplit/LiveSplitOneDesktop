@@ -3,13 +3,15 @@
 //! Tests own their inputs and font contexts; native window routing belongs to the
 //! separate desktop harness. Keep supplied clipboard effects local to each case.
 
-use super::*;
 use crate::{
     FontContext,
     graphics::{Rect, surfaces, text::FontMgr},
     text_input::{
         Deletion, Movement, SelectionAppearance, TextInputProps,
-        controller::fixtures::{controller_without_clipboard, layout},
+        controller::{
+            fixtures::{controller_without_clipboard, layout},
+            portable::*,
+        },
         draw_text_input,
     },
     theme::{Appearance, FONT_SIZE_TEXT_BOX},

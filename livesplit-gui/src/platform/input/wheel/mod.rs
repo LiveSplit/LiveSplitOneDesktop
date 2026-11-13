@@ -98,8 +98,10 @@ fn line_delta(delta: &MouseScrollDelta) -> Option<(f32, f32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{glides_with, line_delta, whole_notches};
-    use crate::input::{MouseScrollDelta, ScrollSource};
+    use crate::{
+        input::{MouseScrollDelta, ScrollSource},
+        platform::input::wheel::{glides_with, line_delta, whole_notches},
+    };
     use dpi::PhysicalPosition;
 
     #[test]

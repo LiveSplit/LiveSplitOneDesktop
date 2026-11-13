@@ -142,8 +142,7 @@ pub fn project(block: &Block) -> Interactions {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::markdown::Document;
+    use crate::{markdown::Document, widgets::markdown::hints::*};
 
     #[test]
     fn image_help_uses_titles_and_link_destination_without_promoting_alt_text() {

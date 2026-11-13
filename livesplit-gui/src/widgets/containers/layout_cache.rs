@@ -182,8 +182,7 @@ impl<Key> LayoutCache<Key> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::graphics::text::FontMgr;
+    use crate::{graphics::text::FontMgr, widgets::containers::layout_cache::*};
 
     #[track_caller]
     fn reuse_after(cached: Rect, rect: Rect) -> LayoutReuse {

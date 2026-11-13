@@ -228,8 +228,7 @@ fn character_lengths(text: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::{graphics::text::FontMgr, theme::Appearance};
+    use crate::{graphics::text::FontMgr, theme::Appearance, widgets::text_block::*};
 
     #[test]
     fn cached_measurements_match_fresh_ones_across_widths_and_fonts() {

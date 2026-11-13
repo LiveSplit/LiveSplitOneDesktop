@@ -185,8 +185,10 @@ impl ImeKeyState {
 
 #[cfg(test)]
 mod tests {
-    use super::{IME_KEY_RANGE, ImeKeyState, PressedKeys};
-    use crate::input::ElementState::{Pressed, Released};
+    use crate::{
+        input::ElementState::{Pressed, Released},
+        platform::win32::ime::ownership::{IME_KEY_RANGE, ImeKeyState, PressedKeys},
+    };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         VK_A, VK_BACK, VK_ESCAPE, VK_LEFT, VK_PROCESSKEY, VK_RETURN, VK_SPACE, VK_TAB,
     };

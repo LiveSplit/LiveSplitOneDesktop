@@ -1075,10 +1075,14 @@ fn map_rect(matrix: &Matrix, rect: &Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR, interpolation,
+    use crate::graphics::{
+        Color, Matrix, Point, Rect, Sampling,
+        direct2d::canvas::{
+            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR,
+            interpolation,
+        },
+        surfaces,
     };
-    use crate::graphics::{Color, Matrix, Point, Rect, Sampling, surfaces};
 
     #[test]
     fn mipmap_sampling_prefilters_only_reductions() {

@@ -148,8 +148,10 @@ fn translate(event: event::WindowEvent) -> Option<WindowEvent> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::input::{self as gui_input, Key, KeyLocation, NamedKey};
+    use crate::{
+        input::{self as gui_input, Key, KeyLocation, NamedKey},
+        platform::winit::handler::*,
+    };
     use winit::keyboard::{self, NativeKeyCode};
 
     fn character_event(

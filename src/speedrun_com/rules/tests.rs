@@ -1,7 +1,9 @@
 //! Rule scope, localized summaries and site-specific emote projection.
 
-use super::*;
-use crate::{localization::SUPPORTED_LANGUAGES, speedrun_com::tests::info};
+use crate::{
+    localization::SUPPORTED_LANGUAGES,
+    speedrun_com::{rules::*, tests::info},
+};
 use livesplit_core::{Run, RunEditor, Segment};
 
 #[track_caller]

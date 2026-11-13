@@ -79,8 +79,7 @@ fn decode_visual(reduce_motion: bool, increase_contrast: bool) -> (Motion, Contr
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::graphics::Point;
+    use crate::{graphics::Point, platform::macos::preferences::*};
 
     #[test]
     fn native_seconds_preserve_fractional_click_timing_and_logical_distance() {

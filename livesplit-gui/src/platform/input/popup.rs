@@ -225,16 +225,13 @@ mod tests {
     //! Keys describe intent only; widget selection and editing are tested above.
 
     use crate::{
+        input::{ElementState, Key, KeyEvent, KeyLocation, MouseButton, NamedKey, PhysicalKey},
         platform::input::{
             linux, macos,
             popup::{KeyAction, Kind, Pointer, PointerAction, opens_suggestions},
             windows,
         },
         text_input::{EditCommand, Movement},
-    };
-
-    use crate::input::{
-        ElementState, Key, KeyEvent, KeyLocation, MouseButton, NamedKey, PhysicalKey,
     };
 
     fn key(logical_key: Key) -> KeyEvent {

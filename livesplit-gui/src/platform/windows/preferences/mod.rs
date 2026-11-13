@@ -238,8 +238,7 @@ fn decode_caret_blink(interval: u32) -> Option<CaretBlink> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::graphics::Point;
+    use crate::{graphics::Point, platform::windows::preferences::*};
     use std::time::{Duration, Instant};
 
     #[test]

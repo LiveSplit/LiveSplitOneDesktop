@@ -266,14 +266,13 @@ mod tests {
     //! explicitly share kill buffers so cross-field behavior has no ambient state.
 
     use crate::{
+        input::{Key, ModifiersState, NamedKey},
         platform::input::macos::{edit_shortcut, named_edit_command, standard_edit_command},
         text_input::{
             Boundary, Deletion, EditCommand, KillBuffer, Movement, ScrollTarget, TextInput,
             TextInputController, TextInputField, controller_without_clipboard, test_layout,
         },
     };
-
-    use crate::input::{Key, ModifiersState, NamedKey};
     use std::slice;
 
     #[track_caller]

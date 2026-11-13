@@ -1,6 +1,5 @@
 //! Windowless loading/error status, stable rules tabs and localized rule content.
 
-use super::*;
 use crate::{
     localization::SUPPORTED_LANGUAGES,
     speedrun_com::{
@@ -11,8 +10,8 @@ use crate::{
         },
     },
     windows::splits_editor_window::{
-        action::SplitsEditorAction, layout::SPLITS_EDITOR_MIN_WIDTH, metadata::GameIconMenuAction,
-        speedrun_com::Command,
+        action::SplitsEditorAction, controller::tests::*, layout::SPLITS_EDITOR_MIN_WIDTH,
+        metadata::GameIconMenuAction, speedrun_com::Command,
     },
 };
 use livesplit_core::run::RunMetadata;

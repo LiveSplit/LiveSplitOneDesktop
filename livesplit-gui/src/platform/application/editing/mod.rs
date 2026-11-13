@@ -112,11 +112,10 @@ pub fn select(
 #[cfg(test)]
 mod tests {
     use crate::{
+        WindowId,
         platform::application::editing::{Publication, State, select},
         text_input::editing::{Action, Availability, Context, Focus},
     };
-
-    use crate::WindowId;
     use std::cell::RefCell;
 
     #[test]

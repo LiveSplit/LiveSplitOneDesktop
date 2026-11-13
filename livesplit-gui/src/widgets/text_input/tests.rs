@@ -8,6 +8,7 @@
 
 use crate::{
     AccessibilityBuilder, FontContext, PopupCommandQueue, PopupResult, PopupValue,
+    graphics::{surfaces, text::FontMgr},
     input::{CursorIcon, NamedKey},
     text_input::{
         EditCommand, ScrollTarget, TextInput as TextInputModel, TextInputStyle,
@@ -17,7 +18,6 @@ use crate::{
     widgets::{Event, RenderState, text_input::*},
 };
 // The kill buffer holds text only for the portable engine's kills.
-use crate::graphics::{surfaces, text::FontMgr};
 #[cfg(not(native_text))]
 use crate::text_input::KillBuffer;
 use accesskit::{Action, ActionData, ActionRequest, NodeId, Role, TreeId};
@@ -690,13 +690,11 @@ fn keyboard_focus_reaches_the_toggle_without_losing_selection() {
 #[test]
 fn secret_button_layout_retains_state_without_sampling_input_style() {
     use crate::{
+        input::{ElementState, Key, KeyEvent, KeyLocation, PhysicalKey},
         theme::{Appearance, AppearanceHandle, LiveAppearance},
         widgets::Event,
     };
-
     use std::{cell::Cell, rc::Rc};
-
-    use crate::input::{ElementState, Key, KeyEvent, KeyLocation, PhysicalKey};
 
     struct ExplicitChrome {
         appearance: AppearanceHandle,
@@ -849,17 +847,13 @@ fn secret_button_layout_retains_state_without_sampling_input_style() {
 fn secret_toggle_pointer_clicks() {
     use crate::{
         ClickSettings,
-        widgets::{Column, Event},
-    };
-
-    use std::{cell::Cell, rc::Rc};
-
-    use crate::{
         application::tests::{helper_window, with_event_loop},
         input::{ElementState, MouseButton},
         platform::windowing::SurfaceRequirements,
+        widgets::{Column, Event},
     };
     use dpi::PhysicalSize;
+    use std::{cell::Cell, rc::Rc};
 
     let completed = Rc::new(Cell::new(false));
     let completion = completed.clone();

@@ -356,8 +356,6 @@ where
 mod tests {
     //! Fuzzy ranking and semantic navigation without windows or a clipboard.
 
-    use super::*;
-
     use crate::{
         FontContext, PopupCommandQueue,
         graphics::{Rect, text::FontMgr},
@@ -366,7 +364,7 @@ mod tests {
             controller_without_clipboard, test_layout,
         },
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
-        widgets::{Event, TextInputHandle, Widget},
+        widgets::{Event, TextInputHandle, Widget, text_input::suggestions::*},
     };
 
     struct Chrome {

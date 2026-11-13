@@ -1,7 +1,8 @@
 //! Windowless paragraph shaping, hover and asset lifetime regressions.
 
-use super::*;
-use crate::{PopupCommandQueue, graphics::text::FontMgr, theme::Appearance};
+use crate::{
+    PopupCommandQueue, graphics::text::FontMgr, theme::Appearance, widgets::markdown::paragraph::*,
+};
 
 #[test]
 fn stationary_pointer_after_scroll_can_arm_only_the_current_image_title() {

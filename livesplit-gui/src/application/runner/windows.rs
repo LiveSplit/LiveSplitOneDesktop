@@ -624,8 +624,10 @@ fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::input::{ElementState, MouseButton};
+    use crate::{
+        application::runner::windows::*,
+        input::{ElementState, MouseButton},
+    };
     use dpi::PhysicalPosition;
 
     #[test]

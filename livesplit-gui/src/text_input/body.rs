@@ -186,8 +186,7 @@ fn value(input: &TextInput) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::project_value;
-    use crate::text_input::{TextInput, native::Value};
+    use crate::text_input::{TextInput, body::project_value, native::Value};
 
     #[test]
     fn committed_values_keep_the_history_but_deliberate_resets_discard_it() {

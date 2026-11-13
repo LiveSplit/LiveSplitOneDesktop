@@ -309,8 +309,7 @@ impl PopupState {
 
 #[cfg(test)]
 mod content_tests {
-    use super::Content;
-    use crate::{PopupCommandProducer, PopupCommandQueue, PopupSourceId};
+    use crate::{PopupCommandProducer, PopupCommandQueue, PopupSourceId, application::Content};
     use std::{cell::Cell, rc::Rc};
 
     /// Content that closes its popup when dropped, as widgets owning popups do.

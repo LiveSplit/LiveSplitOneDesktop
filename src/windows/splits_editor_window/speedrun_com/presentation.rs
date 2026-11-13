@@ -316,8 +316,10 @@ impl SplitsEditorWindow {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::localization::SUPPORTED_LANGUAGES;
+    use crate::{
+        localization::SUPPORTED_LANGUAGES,
+        windows::splits_editor_window::speedrun_com::presentation::*,
+    };
 
     #[test]
     fn each_field_shows_the_work_its_suggestions_come_from() {

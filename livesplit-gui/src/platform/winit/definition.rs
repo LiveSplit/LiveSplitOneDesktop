@@ -216,8 +216,7 @@ fn resource_icon(_ordinal: u16) -> Result<Option<Icon>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::WindowKey;
+    use crate::{WindowKey, platform::winit::definition::*};
     use dpi::{LogicalSize, Size};
 
     #[test]

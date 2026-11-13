@@ -10,14 +10,17 @@ mod field;
 mod font;
 mod secure;
 
-use self::{
-    clip::Clip,
-    editor::Editor,
-    font::{Face, with_tabular_numbers},
-};
 use crate::{
     GuiResult, WakeHandle,
-    platform::{backend::NativeWindow, macos::view::frame_in},
+    platform::{
+        backend::NativeWindow,
+        macos::view::frame_in,
+        text_editor::macos::{
+            clip::Clip,
+            editor::Editor,
+            font::{Face, with_tabular_numbers},
+        },
+    },
     text_input::{
         NumberSpacing,
         editing::Token,

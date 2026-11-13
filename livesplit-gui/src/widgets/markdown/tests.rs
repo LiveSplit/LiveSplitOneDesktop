@@ -1,10 +1,9 @@
 //! CPU-only layout, link activation and immutable paragraph-cache checks.
 
-use super::*;
 use crate::{
     graphics::{surfaces, text::FontMgr},
     theme::Appearance,
-    widgets::markdown::paragraph::ParagraphView,
+    widgets::markdown::{paragraph::ParagraphView, *},
 };
 use accesskit::{Action, ActionRequest, Role, TreeId};
 

@@ -366,8 +366,7 @@ fn association_failed(error: AssociationRefused) -> ImeRequestError {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::input::ImeHint;
+    use crate::{input::ImeHint, platform::win32::ime::*};
     use dpi::{LogicalPosition, LogicalSize};
     use std::ptr;
 

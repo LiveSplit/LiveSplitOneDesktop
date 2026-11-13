@@ -103,8 +103,10 @@ impl TextInputStyle {
 
 #[cfg(test)]
 mod tests {
-    use super::{TextInputCaret, TextInputStyle};
-    use crate::theme::{Appearance, FONT_SIZE_TEXT_BOX};
+    use crate::{
+        style_model::text_input::{TextInputCaret, TextInputStyle},
+        theme::{Appearance, FONT_SIZE_TEXT_BOX},
+    };
 
     #[test]
     fn an_invalid_value_draws_the_caret_in_the_text_color() {

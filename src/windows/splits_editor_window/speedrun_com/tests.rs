@@ -1,7 +1,9 @@
 //! Windowless metadata-dropdown choices, imported values and accessibility.
 
-use super::*;
-use crate::{localization::SUPPORTED_LANGUAGES, speedrun_com::tests::info};
+use crate::{
+    localization::SUPPORTED_LANGUAGES, speedrun_com::tests::info,
+    windows::splits_editor_window::speedrun_com::*,
+};
 use livesplit_core::{Run, Segment};
 use livesplit_gui::{
     AccessibilityBuilder, FontContext, PopupCommandQueue,

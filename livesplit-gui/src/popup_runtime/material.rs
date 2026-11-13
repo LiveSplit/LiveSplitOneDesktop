@@ -226,8 +226,7 @@ fn glass_edge(theme: WindowTheme) -> Color {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::theme::Contrast;
+    use crate::{popup_runtime::material::*, theme::Contrast};
 
     #[test]
     fn glass_fills_are_translucent_but_state_colors_stay_opaque() {

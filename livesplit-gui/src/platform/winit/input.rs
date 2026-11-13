@@ -164,8 +164,10 @@ pub(crate) fn ime_request_error(error: window::ImeRequestError) -> ImeRequestErr
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::input::{KeyCode, KeyLocation, NamedKey};
+    use crate::{
+        input::{KeyCode, KeyLocation, NamedKey},
+        platform::winit::input::*,
+    };
     use winit::keyboard::{NativeKey, NativeKeyCode};
 
     #[test]

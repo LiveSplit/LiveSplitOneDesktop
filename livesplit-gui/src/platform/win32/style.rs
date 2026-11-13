@@ -118,8 +118,7 @@ pub(crate) fn popup_styles(wants_focus: bool, surface: SurfaceRequirements) -> S
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::WindowKey;
+    use crate::{WindowKey, platform::win32::style::*};
 
     fn definition() -> WindowDefinition {
         WindowDefinition::new(WindowKey::new(1), "title")

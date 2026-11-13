@@ -412,8 +412,7 @@ pub(crate) fn follow(moved: HWND) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::platform::win32::style::Frame;
+    use crate::platform::win32::{placement::*, style::Frame};
     use std::rc::Weak;
 
     const WORK_AREA: Area = Area {

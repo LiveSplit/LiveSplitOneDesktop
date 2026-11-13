@@ -844,8 +844,7 @@ fn force_foreground(hwnd: HWND) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::window::WindowIcon;
+    use crate::{platform::win32::window::*, window::WindowIcon};
     use windows_sys::Win32::{
         Graphics::Gdi::DeleteObject,
         UI::WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO},

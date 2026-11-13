@@ -67,16 +67,14 @@ impl KeyInterpretation {
 #[cfg(test)]
 mod tests {
     use crate::{
+        input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
         platform::input::macos::interpretation::KeyInterpretation,
         text_input::{Deletion, EditCommand},
     };
     // The repeat case observes the portable engine's editing.
     #[cfg(not(native_text))]
     use crate::text_input::{TextInputField, controller_without_clipboard};
-
     use std::ops::ControlFlow;
-
-    use crate::input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey};
 
     #[test]
     fn preview_preserves_native_noops_and_ordered_commands_until_the_press() {

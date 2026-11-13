@@ -21,7 +21,14 @@ use livesplit_gui::{
     AccessibilityTreeState, FontContext, GuiResult, WindowDefinition, WindowKey, WindowTheme,
 };
 
-pub use crate::platform::window_icon::main_window_icon;
+pub use crate::{
+    platform::window_icon::main_window_icon,
+    window_commands::{
+        DialogButtonConfig, DialogButtonLabel, MainWindowAction, MainWindowDialogState,
+        MainWindowWorkflow, MessageDialogKind, QuestionDialogConfig, SumOfBestCleaningDecision,
+        TextPromptDialogConfig, TextPromptSubmit,
+    },
+};
 pub use about_window::AboutWindow;
 pub use layout_editor_window::LayoutEditorWindow;
 pub use main_window::{MainWindow, MainWindowLanguageInputs, finish_file_action};
@@ -38,12 +45,6 @@ pub const LAYOUT_EDITOR_WINDOW_KEY: WindowKey = WindowKey::new(3);
 pub const SETTINGS_WINDOW_KEY: WindowKey = WindowKey::new(4);
 pub const ABOUT_WINDOW_KEY: WindowKey = WindowKey::new(5);
 pub const FIRST_DIALOG_WINDOW_KEY_RAW: u64 = 10_000;
-
-pub use crate::window_commands::{
-    DialogButtonConfig, DialogButtonLabel, MainWindowAction, MainWindowDialogState,
-    MainWindowWorkflow, MessageDialogKind, QuestionDialogConfig, SumOfBestCleaningDecision,
-    TextPromptDialogConfig, TextPromptSubmit,
-};
 
 /// Application definition and fallible, windowless accessibility construction.
 /// Runtime queries and local event results use the shared GUI content contracts;

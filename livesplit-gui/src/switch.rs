@@ -178,8 +178,10 @@ impl Slot {
 
 #[cfg(test)]
 mod tests {
-    use super::{NativeSwitch, Slot, deliver_activations};
-    use crate::widgets::Event;
+    use crate::{
+        switch::{NativeSwitch, Slot, deliver_activations},
+        widgets::Event,
+    };
     use std::rc::Rc;
 
     #[test]
