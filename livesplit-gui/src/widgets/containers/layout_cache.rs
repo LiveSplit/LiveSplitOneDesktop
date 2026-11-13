@@ -30,6 +30,11 @@ struct LayoutInputs<Key> {
     rect: Rect,
     key: Key,
     children: Vec<ChildMeasurement>,
+    /// The largest horizontal and vertical coordinate magnitudes the bounds
+    /// had since the geometry was computed. Rounding from translating edges
+    /// at those magnitudes stays in the sizes after the bounds move back to
+    /// smaller coordinates.
+    magnitude: (f32, f32),
 }
 
 impl<Key> Default for LayoutCache<Key> {
@@ -62,30 +67,39 @@ impl LayoutReuse {
     }
 }
 
-/// How many units in the last place of the largest coordinate a moved
-/// rectangle's size may differ by and still count as the same size.
+/// How many units in the last place of an axis's largest coordinate its
+/// size may differ by and still count as the same size.
 ///
 /// Moving a rectangle by a fractional scroll offset changes the last bits of
-/// its computed width and height (`bottom - top` is recomputed after both
+/// its computed width or height (`bottom - top` is recomputed after both
 /// edges move, often through a few nested containers), so exact equality
 /// would miss most scrolled frames. Each translated edge rounds once per
 /// addition, and the cached and new rectangle each carry that error, so a
-/// handful of units covers it. A fixed tolerance in pixels would not do: it
-/// also accepts real resizes too small to see that still change the layout,
-/// such as two 50-pixel children that fit a wrapping row 100 pixels wide but
-/// not 99.9995. The reused geometry keeps its exact cached sizes.
+/// handful of units of the largest coordinate involved covers it. That
+/// includes coordinates the bounds had earlier ([`LayoutInputs::magnitude`]):
+/// a row scrolled far down and back keeps the rounding of the far position.
+///
+/// Each axis has its own tolerance, from its own coordinates. A row far down
+/// a long list has large vertical but small horizontal coordinates, so a real
+/// change of its width (100 to 99.998 pixels, which can change a line wrap)
+/// is not mistaken for vertical rounding. A fixed tolerance in pixels would
+/// not do: it accepts tiny resizes that change the layout at small
+/// coordinates and rejects real rounding at large ones. The reused geometry
+/// keeps its exact cached sizes.
 const MOVED_SIZE_ULPS: f32 = 8.0;
 
-/// The largest size difference between `old` and `new` that is translation
-/// rounding rather than a resize; see [`MOVED_SIZE_ULPS`].
-fn moved_size_tolerance(old: Rect, new: Rect) -> f32 {
-    let magnitude = [
-        old.left, old.top, old.right, old.bottom, new.left, new.top, new.right, new.bottom,
-    ]
-    .into_iter()
-    .fold(0.0_f32, |largest, edge| largest.max(edge.abs()));
+/// The largest horizontal and vertical coordinate magnitudes of `rect`.
+fn edge_magnitude(rect: Rect) -> (f32, f32) {
+    (
+        rect.left.abs().max(rect.right.abs()),
+        rect.top.abs().max(rect.bottom.abs()),
+    )
+}
 
-    MOVED_SIZE_ULPS * f32::EPSILON * magnitude
+/// Whether a size changed from `old` to `new` only by translation rounding
+/// at coordinates up to `magnitude`; see [`MOVED_SIZE_ULPS`].
+fn same_size(old: f32, new: f32, magnitude: f32) -> bool {
+    (old - new).abs() <= MOVED_SIZE_ULPS * f32::EPSILON * magnitude
 }
 
 impl<Key> LayoutCache<Key> {
@@ -107,11 +121,16 @@ impl<Key> LayoutCache<Key> {
             return Ok(LayoutReuse::Recompute);
         };
 
-        let tolerance = moved_size_tolerance(inputs.rect, rect);
+        let (old_x, old_y) = edge_magnitude(inputs.rect);
+        let (new_x, new_y) = edge_magnitude(rect);
+        let magnitude = (
+            inputs.magnitude.0.max(old_x).max(new_x),
+            inputs.magnitude.1.max(old_y).max(new_y),
+        );
         let reuse = if rect_matches(inputs.rect, rect) {
             LayoutReuse::Unchanged
-        } else if (inputs.rect.width() - rect.width()).abs() <= tolerance
-            && (inputs.rect.height() - rect.height()).abs() <= tolerance
+        } else if same_size(inputs.rect.width(), rect.width(), magnitude.0)
+            && same_size(inputs.rect.height(), rect.height(), magnitude.1)
         {
             LayoutReuse::Moved {
                 dx: rect.left - inputs.rect.left,
@@ -132,6 +151,7 @@ impl<Key> LayoutCache<Key> {
             // Keep the cached size so repeated moves cannot accumulate the
             // tolerated difference into a real size change.
             inputs.rect.offset((dx, dy));
+            inputs.magnitude = magnitude;
         }
 
         Ok(reuse)
@@ -147,6 +167,7 @@ impl<Key> LayoutCache<Key> {
     pub(crate) fn publish(&mut self, rect: Rect, key: Key, children: Vec<ChildMeasurement>) {
         self.inputs = Some(LayoutInputs {
             rect,
+            magnitude: edge_magnitude(rect),
             key,
             children,
         });
@@ -204,16 +225,40 @@ mod tests {
     #[test]
     fn resizes_too_small_to_see_still_lay_out_again() {
         // Two 50-pixel children fit a wrapping row 100 pixels wide, but not
-        // one a few ten-thousandths narrower, at the same origin or another.
-        let cached = Rect::new(0.0, 0.0, 100.0, 20.0);
+        // one a few thousandths narrower: at the origin, far down a long
+        // list, and far to the left of it.
+        for origin in [0.0_f32, 4096.0, -4096.0] {
+            let cached = Rect::new(0.0, origin, 100.0, origin + 20.0);
 
-        assert_eq!(
-            reuse_after(cached, Rect::new(0.0, 0.0, 99.9995, 20.0)),
-            LayoutReuse::Recompute
-        );
-        assert_eq!(
-            reuse_after(cached, Rect::new(5.0, 7.0, 104.9995, 27.0)),
-            LayoutReuse::Recompute
-        );
+            assert_eq!(
+                reuse_after(cached, Rect::new(0.0, origin, 99.998, origin + 20.0)),
+                LayoutReuse::Recompute,
+                "{origin}"
+            );
+            assert_eq!(
+                reuse_after(cached, Rect::new(5.0, origin + 7.0, 104.998, origin + 27.0)),
+                LayoutReuse::Recompute,
+                "{origin}"
+            );
+        }
+    }
+
+    #[test]
+    fn rounding_from_far_down_a_list_is_still_tolerated_back_at_the_top() {
+        // A row laid out once and then scrolled through: by a third of a
+        // pixel, by 8000 pixels more, and again by the same offset. Each
+        // rectangle is what its parent computes, edge by edge.
+        let fonts = FontContext::new(FontMgr::new());
+        let mut cache = LayoutCache::default();
+        let row = |offset: f32| Rect::new(0.0, 8190.0 - offset, 600.0, 8230.0 - offset);
+        cache.publish(row(0.0), (), Vec::new());
+        let mut children: Vec<Box<dyn Widget<()>>> = Vec::new();
+
+        for offset in [1.0 / 3.0, 8000.0 + 1.0 / 3.0, 8000.0 + 1.0 / 3.0] {
+            let reuse = cache
+                .reuse(&mut children, &fonts, row(offset), |_, _| true)
+                .expect("no child is measured");
+            assert_ne!(reuse, LayoutReuse::Recompute, "{offset}");
+        }
     }
 }
