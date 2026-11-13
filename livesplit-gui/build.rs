@@ -9,9 +9,10 @@
 //! backend, which is macOS (AppKit's NSTextView and NSSecureTextField).
 //!
 //! `winit_backend` / `win32_backend`: the windowing backend `platform::backend`
-//! names. Exactly one is set. The `win32` feature selects the native Win32
-//! backend on Windows; it has no effect elsewhere, so a workspace-wide feature
-//! selection still builds every platform. Code that only exists to feed winit
+//! names. Exactly one is set. Windows uses the GUI's own Win32 backend unless
+//! the `winit-windows` feature asks for winit; every other platform uses winit,
+//! and the feature has no effect there, so a workspace-wide feature selection
+//! still builds every platform. Code that only exists to feed winit
 //! (attribute builders, winit-driven test harnesses) is gated on
 //! `winit_backend` so the Win32 build neither compiles nor warns about it.
 
@@ -35,7 +36,7 @@ fn main() {
 
     // Cargo exposes each enabled feature to the build script as an
     // environment variable.
-    if target_os == "windows" && env::var_os("CARGO_FEATURE_WIN32").is_some() {
+    if target_os == "windows" && env::var_os("CARGO_FEATURE_WINIT_WINDOWS").is_none() {
         println!("cargo::rustc-cfg=win32_backend");
     } else {
         println!("cargo::rustc-cfg=winit_backend");

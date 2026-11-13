@@ -12,10 +12,12 @@ skia = ["dep:skia-safe"]
 # Skia and its ICU data out of the Windows executable. Experimental: it is
 # selected only when requested and has no effect on other platforms.
 direct2d = ["dep:image", "dep:windows-core", "dep:windows-numerics"]
-# Drive windows with the GUI's own Win32 backend on Windows instead of winit.
-# Experimental and incomplete: windows open, draw and resize, but pointer,
-# keyboard and IME input are not delivered yet. No effect on other platforms.
-win32 = []
+# Drive windows through winit on Windows instead of the GUI's own Win32
+# backend, which is the default there. Kept for comparing the two backends and
+# for testing; it lacks what only the native backend provides, such as
+# precision touchpad scrolling. No effect on other platforms, which always use
+# winit.
+winit-windows = []
 
 [dependencies]
 # Match the web renderer's bare-URL recognition, including punctuation and IRIs.

@@ -48,8 +48,9 @@ default = ["skia"]
 # `--no-default-features --features direct2d` leaves Skia out entirely.
 skia = ["livesplit-gui/skia"]
 direct2d = ["livesplit-gui/direct2d"]
-# The windowing backend; see livesplit-gui's `win32` feature.
-win32 = ["livesplit-gui/win32"]
+# The windowing backend on Windows; see livesplit-gui's `winit-windows`
+# feature.
+winit-windows = ["livesplit-gui/winit-windows"]
 
 [build-dependencies]
 image = { workspace = true, features = ["png", "ico"] }

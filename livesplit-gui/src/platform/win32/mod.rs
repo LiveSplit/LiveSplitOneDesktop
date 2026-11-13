@@ -7,9 +7,9 @@
 //! callers keep the window it names valid on its UI thread, and copying it
 //! keeps neither that window nor its owner alive.
 //!
-//! The remaining modules are the experimental Win32 backend, compiled only
-//! when the build script selects `win32_backend` (the `win32` feature on
-//! Windows). It implements the contract in `platform::windowing` directly on
+//! The remaining modules are the Win32 backend, the default on Windows,
+//! compiled when the build script selects `win32_backend` (unless the
+//! `winit-windows` feature asks for winit). It implements the contract in `platform::windowing` directly on
 //! the Win32 API: the message loop (`event_loop`, waiting in `wait`, cross-
 //! thread wakes in `wake`), the windows (`window`, their class in `class`,
 //! their styles in `style`, their messages in `procedure`, their icons in
