@@ -11,7 +11,7 @@ skia = ["dep:skia-safe"]
 # Draw with Direct2D and DirectWrite on Windows instead of Skia, which leaves
 # Skia and its ICU data out of the Windows executable. Experimental: it is
 # selected only when requested and has no effect on other platforms.
-direct2d = ["dep:image", "dep:windows-core", "dep:windows-numerics"]
+direct2d = ["dep:image", "dep:windows-numerics"]
 # Drive windows through winit on Windows instead of the GUI's own Win32
 # backend, which is the default there. Kept for comparing the two backends and
 # for testing; it lacks what only the native backend provides, such as
@@ -110,7 +110,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont", "CTFontDescriptor", "CTFontManager", "SFNTLayoutTypes", "objc2"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Input_Ime", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Pointer", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # Match skia-safe's windows-rs version: its D3D resource wrappers cross this API boundary.
 [target.'cfg(target_os = "windows")'.dependencies.skia-safe]
@@ -119,17 +119,18 @@ features = ["d3d"]
 optional = true
 
 # Direct2D, DirectWrite and Direct3D 11 serve the `direct2d` backend; WIC
-# provides its CPU raster surfaces.
+# provides its CPU raster surfaces. DirectManipulation gives the Win32
+# windowing backend precision touchpad scrolling.
 [target.'cfg(target_os = "windows")'.dependencies.windows]
 version = "0.62.2"
-features = ["Foundation_Numerics", "Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D12", "Win32_Graphics_DirectComposition", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_Security", "Win32_System_Com", "Win32_System_Threading"]
+features = ["Foundation_Numerics", "Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D12", "Win32_Graphics_DirectComposition", "Win32_Graphics_DirectManipulation", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_Security", "Win32_System_Com", "Win32_System_Threading"]
 
-# windows' COM implementation macros expand to windows-core paths, and
-# Direct2D takes windows-numerics matrices; both are already in the tree
-# through windows.
+# windows' COM implementation macros expand to windows-core paths: Direct2D
+# implements text renderers with them and the Win32 backend
+# DirectManipulation's viewport event handler. Direct2D also takes
+# windows-numerics matrices. Both are already in the tree through windows.
 [target.'cfg(target_os = "windows")'.dependencies.windows-core]
 version = "0.62.2"
-optional = true
 
 [target.'cfg(target_os = "windows")'.dependencies.windows-numerics]
 version = "0.3.1"
