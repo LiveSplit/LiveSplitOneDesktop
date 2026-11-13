@@ -61,7 +61,7 @@ fn suggestion_requests_keep_all_rows_and_prepare_for_the_same_owner() {
             source.clone(),
             owner,
             SuggestionRequest {
-                items: (0..40).map(|index| format!("category {index}")).collect(),
+                items: Vec::from_fn(40, |index| format!("category {index}")),
                 selected: None,
                 logical_position: Point::new(4.0, 5.0),
                 screen_position: PhysicalPosition::new(40, 50),

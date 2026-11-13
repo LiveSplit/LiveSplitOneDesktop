@@ -241,8 +241,7 @@ fn measure_cache_for(caches: &mut Vec<FlexLayoutCache>, width: f32) -> &mut Flex
         }
     };
 
-    caches.push(cache);
-    caches.last_mut().expect("the cache was just pushed")
+    caches.push_mut(cache)
 }
 
 #[cfg(test)]
