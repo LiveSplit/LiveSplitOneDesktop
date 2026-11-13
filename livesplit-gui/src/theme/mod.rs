@@ -28,11 +28,10 @@ use crate::{
     platform,
     style_model::{
         ButtonColors, ButtonStyle, CardStyle, ColorPickerColors, ColorPickerStyle, DropdownColors,
-        DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, NumberSpacing, PanelStyle,
+        DropdownStyle, Insets, LinkColors, LinkStyle, MarkdownStyle, PanelStyle,
         SegmentedControlColors, SegmentedControlStyle, SelectableListColors, SelectableListStyle,
         TableStyle, TextBlockAlign, TextBlockStyle, TextInputCaret, TextInputColors,
-        TextInputSingleLineAlign, TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay,
-        TooltipStyle,
+        TextInputContent, TextInputStyle, ToggleColors, ToggleStyle, TooltipDelay, TooltipStyle,
     },
 };
 pub use caret::CaretWidth;
@@ -831,11 +830,10 @@ impl Appearance {
             caret_width: self.caret_width.logical_pixels(),
             single_line_layout_width: 100_000.0,
             single_line_scroll_padding: 8.0,
-            single_line_text_align: TextInputSingleLineAlign::Start,
+            content: TextInputContent::Text,
             reserve_trailing_text_space: true,
             trailing_text_gap: 6.0,
             font_families: FONT_FAMILIES,
-            number_spacing: NumberSpacing::Proportional,
             invalid: false,
             caret: TextInputCaret::Platform,
             colors: TextInputColors {

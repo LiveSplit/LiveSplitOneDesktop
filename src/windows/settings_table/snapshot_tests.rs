@@ -305,7 +305,7 @@ fn empty_and_unavailable_variable_rows_capture_supplied_muted_text() {
 
 #[test]
 fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
-    use livesplit_gui::text_input::TextInputSingleLineAlign;
+    use livesplit_gui::text_input::TextInputContent;
     let unsigned_max = u64::MAX.to_string();
 
     for appearance in [Appearance::Dark, Appearance::Light] {
@@ -333,13 +333,13 @@ fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
                 // Expected logical-pixel padding and numeric end alignment.
                 assert_eq!((style.padding_x, style.padding_y), (10.0, 4.0));
 
-                assert!(
-                    style.single_line_text_align
-                        == if kind == TextSettingKind::String {
-                            TextInputSingleLineAlign::Start
-                        } else {
-                            TextInputSingleLineAlign::End
-                        }
+                assert_eq!(
+                    style.content,
+                    if kind == TextSettingKind::String {
+                        TextInputContent::Text
+                    } else {
+                        TextInputContent::Number
+                    }
                 );
 
                 assert_eq!(field.data.placeholder(), "fixture.placeholder");
@@ -359,7 +359,7 @@ fn numeric_chrome_keeps_captured_colors_alignment_and_spin_bounds() {
 
 #[test]
 fn rows_built_from_numeric_values_line_their_digits_up() {
-    use livesplit_gui::text_input::NumberSpacing;
+    use livesplit_gui::text_input::TextInputContent;
 
     let fonts = FontContext::new(FontMgr::new());
     let owner = LiveAppearance::new(Appearance::Dark);
@@ -368,22 +368,22 @@ fn rows_built_from_numeric_values_line_their_digits_up() {
     // the field's kind from the value: a mismatch there would give a number
     // proportional digits (or text tabular ones) whatever the kind's style.
     for (name, value, expected) in [
-        ("UInt", Value::UInt(42), NumberSpacing::Tabular),
-        ("Int", Value::Int(-42), NumberSpacing::Tabular),
+        ("UInt", Value::UInt(42), TextInputContent::Number),
+        ("Int", Value::Int(-42), TextInputContent::Number),
         (
             "OptionalUInt",
             Value::OptionalUInt(Some(42)),
-            NumberSpacing::Tabular,
+            TextInputContent::Number,
         ),
         (
             "String",
             Value::String("text".into()),
-            NumberSpacing::Proportional,
+            TextInputContent::Text,
         ),
         (
             "OptionalString",
             Value::OptionalString(Some("text".into())),
-            NumberSpacing::Proportional,
+            TextInputContent::Text,
         ),
     ] {
         let description =
@@ -397,11 +397,7 @@ fn rows_built_from_numeric_values_line_their_digits_up() {
         };
 
         handle.with_field_mut(|field| {
-            assert_eq!(
-                field.data.style(&field.input).number_spacing,
-                expected,
-                "{name}"
-            );
+            assert_eq!(field.data.style(&field.input).content, expected, "{name}");
         });
     }
 }

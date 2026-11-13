@@ -25,7 +25,9 @@ pub struct TextInputColors {
     pub preedit_background: Color,
 }
 
-#[derive(Clone, Copy, Default, Eq, PartialEq)]
+/// Where a single line of text sits in its field; derived from
+/// [`TextInputContent`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum TextInputSingleLineAlign {
     #[default]
     Start,
@@ -47,7 +49,49 @@ pub enum TextInputCaret {
     Text,
 }
 
-/// How wide a field's digits are.
+/// What a field holds, which decides both where its single line of text sits
+/// and how wide its digits are.
+///
+/// The two are one choice on purpose. Numbers and times line up at their
+/// trailing edge with equally wide digits, so values in a column align and a
+/// value keeps its place while it is typed; text starts at the leading edge
+/// with the font's own digit widths. Setting them separately once let a time
+/// field end up left-aligned (and another with proportional digits), so a
+/// field states what it holds and the style derives both from it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub enum TextInputContent {
+    /// Names, paths and other running text: at the leading edge, with
+    /// proportional digits.
+    #[default]
+    Text,
+    /// A number or a time: at the trailing edge, with tabular digits.
+    Number,
+    /// A number in a compact box sized for its value, such as the color
+    /// picker's channel fields: centered under the box's label, with tabular
+    /// digits. Never at the leading edge.
+    CompactNumber,
+}
+
+impl TextInputContent {
+    /// Where a single line of this content sits in the field.
+    pub fn alignment(self) -> TextInputSingleLineAlign {
+        match self {
+            Self::Text => TextInputSingleLineAlign::Start,
+            Self::Number => TextInputSingleLineAlign::End,
+            Self::CompactNumber => TextInputSingleLineAlign::Center,
+        }
+    }
+
+    /// How wide this content's digits are.
+    pub fn number_spacing(self) -> NumberSpacing {
+        match self {
+            Self::Text => NumberSpacing::Proportional,
+            Self::Number | Self::CompactNumber => NumberSpacing::Tabular,
+        }
+    }
+}
+
+/// How wide a field's digits are; derived from [`TextInputContent`].
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub enum NumberSpacing {
     /// Each digit as wide as its shape, as in running text. The UI font's
@@ -72,11 +116,11 @@ pub struct TextInputStyle {
     pub caret_width: f32,
     pub single_line_layout_width: f32,
     pub single_line_scroll_padding: f32,
-    pub single_line_text_align: TextInputSingleLineAlign,
+    /// What the field holds, which decides its alignment and digit widths.
+    pub content: TextInputContent,
     pub reserve_trailing_text_space: bool,
     pub trailing_text_gap: f32,
     pub font_families: &'static [&'static str],
-    pub number_spacing: NumberSpacing,
     pub invalid: bool,
     /// The caret color outside the error state; an invalid value always
     /// draws its caret in the error color with the text.
@@ -104,9 +148,41 @@ impl TextInputStyle {
 #[cfg(test)]
 mod tests {
     use crate::{
-        style_model::text_input::{TextInputCaret, TextInputStyle},
+        style_model::text_input::{
+            NumberSpacing, TextInputCaret, TextInputContent, TextInputSingleLineAlign,
+            TextInputStyle,
+        },
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
     };
+
+    #[test]
+    fn numbers_are_never_at_the_leading_edge_and_always_have_tabular_digits() {
+        for content in [TextInputContent::Number, TextInputContent::CompactNumber] {
+            assert_ne!(content.alignment(), TextInputSingleLineAlign::Start);
+            assert_eq!(content.number_spacing(), NumberSpacing::Tabular);
+        }
+
+        assert_eq!(
+            TextInputContent::Number.alignment(),
+            TextInputSingleLineAlign::End
+        );
+        assert_eq!(
+            TextInputContent::Text.alignment(),
+            TextInputSingleLineAlign::Start
+        );
+        assert_eq!(
+            TextInputContent::Text.number_spacing(),
+            NumberSpacing::Proportional
+        );
+
+        // Fields hold text unless their caller says otherwise.
+        assert_eq!(
+            Appearance::Dark
+                .text_input_style(FONT_SIZE_TEXT_BOX)
+                .content,
+            TextInputContent::Text
+        );
+    }
 
     #[test]
     fn an_invalid_value_draws_the_caret_in_the_text_color() {

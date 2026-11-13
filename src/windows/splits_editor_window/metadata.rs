@@ -29,7 +29,8 @@ use livesplit_gui::{
     graphics::{Canvas, Image as RasterImage, Point, Rect},
     input::CursorIcon,
     text_input::{
-        TextInput as TextInputModel, TextInputStatus, TextInputStyle, TextInputSuggestion,
+        TextInput as TextInputModel, TextInputContent, TextInputStatus, TextInputStyle,
+        TextInputSuggestion,
     },
     theme::Appearance,
     widgets::{
@@ -406,14 +407,14 @@ pub fn metadata_text_input_handle(
     label: &'static str,
     placeholder: &'static str,
     text: String,
-    align_end: bool,
+    content: TextInputContent,
     appearance: Appearance,
 ) -> TextInputHandle<MetadataFieldChrome> {
     metadata_text_input_handle_with_style(
         label,
         placeholder,
         text,
-        metadata_text_input_style(align_end, appearance),
+        metadata_text_input_style(content, appearance),
     )
 }
 

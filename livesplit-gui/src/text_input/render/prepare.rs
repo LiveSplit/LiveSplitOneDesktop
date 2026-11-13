@@ -465,7 +465,7 @@ fn position_text(
                 visible_bounds,
                 paragraph_width,
                 style.caret_width,
-                style.single_line_text_align,
+                style.content.alignment(),
             )
         } else {
             bounds.left - input.horizontal_scroll()
@@ -539,7 +539,7 @@ fn prepare_text_paint(
                 geometry.visible_bounds,
                 width,
                 0.0,
-                style.single_line_text_align,
+                style.content.alignment(),
             )
         } else {
             geometry.bounds.left

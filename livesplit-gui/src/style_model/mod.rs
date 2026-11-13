@@ -36,7 +36,8 @@ pub use selectable_list::{SelectableListColors, SelectableListStyle};
 pub use table::TableStyle;
 pub use text_block::{TextBlockAlign, TextBlockStyle};
 pub use text_input::{
-    NumberSpacing, TextInputCaret, TextInputColors, TextInputSingleLineAlign, TextInputStyle,
+    NumberSpacing, TextInputCaret, TextInputColors, TextInputContent, TextInputSingleLineAlign,
+    TextInputStyle,
 };
 pub use toggle::{ToggleColors, ToggleStyle};
 pub use tooltip::{TooltipDelay, TooltipStyle};

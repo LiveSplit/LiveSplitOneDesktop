@@ -19,7 +19,7 @@ use crate::{
 use livesplit_gui::{
     WindowKey,
     dpi::LogicalSize,
-    text_input::{TextInput as TextInputModel, TextInputStyle},
+    text_input::{TextInput as TextInputModel, TextInputContent, TextInputStyle},
     theme::{Appearance, AppearanceHandle, FONT_SIZE_TEXT_BOX},
     widgets::{
         Align, Button, ButtonData, Column, DialogScaffold, Flexible, HorizontalAlign, Spacer,
@@ -51,11 +51,14 @@ impl TextPromptDialogWindow {
         appearance: AppearanceHandle,
         popups: &livesplit_gui::PopupCommandProducer,
     ) -> Self {
+        let mut style = appearance.get().text_input_style(FONT_SIZE_TEXT_BOX);
+        style.content = content(&config.submit);
+
         let input = TextInputHandle::new(
             TextPromptFieldChrome {
                 label: config.label,
                 placeholder: config.placeholder,
-                style: appearance.get().text_input_style(FONT_SIZE_TEXT_BOX),
+                style,
                 appearance: appearance.clone(),
             },
             config.default_value,
@@ -124,6 +127,21 @@ impl DialogContent for TextPromptContent {
             TextPromptDialogAction::Confirm(_) => self.submit_command(key),
             TextPromptDialogAction::Cancel(_) => TextPromptCommand::Close(key),
         })
+    }
+}
+
+/// What the field of a prompt holds: a time for the goal of a generated
+/// comparison, which then sits at the end of the field with equally wide
+/// digits like every other time field, and a name otherwise. Exhaustive, so a
+/// new prompt has to choose.
+fn content(submit: &TextPromptSubmit) -> TextInputContent {
+    match submit {
+        TextPromptSubmit::GenerateGoal => TextInputContent::Number,
+        TextPromptSubmit::Add
+        | TextPromptSubmit::AddVariable
+        | TextPromptSubmit::Import { .. }
+        | TextPromptSubmit::Copy
+        | TextPromptSubmit::RenameComparison { .. } => TextInputContent::Text,
     }
 }
 
@@ -218,6 +236,41 @@ mod tests {
         PopupCommandQueue,
         theme::{CaretWidth, LiveAppearance},
     };
+
+    #[test]
+    fn only_the_goal_time_prompt_holds_a_number() {
+        for (submit, expected) in [
+            (TextPromptSubmit::GenerateGoal, TextInputContent::Number),
+            (TextPromptSubmit::AddVariable, TextInputContent::Text),
+            (
+                TextPromptSubmit::RenameComparison {
+                    old_name: "fixture".into(),
+                },
+                TextInputContent::Text,
+            ),
+        ] {
+            let prompt = TextPromptDialogWindow::new(
+                WindowKey::new(FIRST_DIALOG_WINDOW_KEY_RAW),
+                MAIN_WINDOW_KEY,
+                TextPromptDialogConfig {
+                    title: String::new(),
+                    description: String::new(),
+                    label: String::new(),
+                    placeholder: String::new(),
+                    default_value: "1:23:45.67".into(),
+                    confirm_label: "fixture.confirm".into(),
+                    submit,
+                },
+                LiveLanguage::new(Lang::English).reader(),
+                LiveAppearance::new(Appearance::Dark).reader(),
+                &PopupCommandQueue::new().producer(),
+            );
+
+            prompt.content().input.with_field_mut(|field| {
+                assert_eq!(field.data.style(&field.input).content, expected);
+            });
+        }
+    }
 
     #[test]
     fn live_cancel_updates_preserve_input_selection_and_undo_history() {

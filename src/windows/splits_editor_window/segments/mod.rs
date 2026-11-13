@@ -20,7 +20,7 @@ use livesplit_core::{
 };
 use livesplit_gui::{
     PopupSourceId, PopupValue,
-    text_input::{TextInput, TextInputCaret, TextInputStyle},
+    text_input::{TextInput, TextInputCaret, TextInputContent, TextInputStyle},
     theme::AppearanceHandle,
     widgets::{
         ButtonEnabledHandle, PopupMenuEntry, PopupMenuHandle, TextInputChrome, TextInputHandle,
@@ -71,6 +71,20 @@ pub enum SegmentCellKind {
     SegmentTime,
     BestSegmentTime,
     ComparisonTime(usize),
+}
+
+impl SegmentCellKind {
+    /// What a cell of this kind holds. Times line up at the end of their
+    /// column with equally wide digits; names start at the leading edge.
+    pub fn content(self) -> TextInputContent {
+        match self {
+            Self::GroupName | Self::Name => TextInputContent::Text,
+            Self::SplitTime
+            | Self::SegmentTime
+            | Self::BestSegmentTime
+            | Self::ComparisonTime(_) => TextInputContent::Number,
+        }
+    }
 }
 
 pub struct PendingSegmentCellCommit {
@@ -252,7 +266,6 @@ pub fn segment_row_input_handles_from_values(
     SegmentRowInputHandles {
         name: segment_cell_input_handle(
             segment.name.clone(),
-            false,
             SegmentCellKind::Name,
             row_index,
             selected_segment.clone(),
@@ -261,7 +274,6 @@ pub fn segment_row_input_handles_from_values(
         ),
         split_time: segment_cell_input_handle(
             segment.split_time.clone(),
-            true,
             SegmentCellKind::SplitTime,
             row_index,
             selected_segment.clone(),
@@ -270,7 +282,6 @@ pub fn segment_row_input_handles_from_values(
         ),
         segment_time: segment_cell_input_handle(
             segment.segment_time.clone(),
-            true,
             SegmentCellKind::SegmentTime,
             row_index,
             selected_segment.clone(),
@@ -279,7 +290,6 @@ pub fn segment_row_input_handles_from_values(
         ),
         best_segment_time: segment_cell_input_handle(
             segment.best_segment_time.clone(),
-            true,
             SegmentCellKind::BestSegmentTime,
             row_index,
             selected_segment.clone(),
@@ -294,7 +304,6 @@ pub fn segment_row_input_handles_from_values(
             .map(|(comparison_index, time)| {
                 segment_cell_input_handle(
                     time,
-                    true,
                     SegmentCellKind::ComparisonTime(comparison_index),
                     row_index,
                     selected_segment.clone(),
@@ -308,7 +317,6 @@ pub fn segment_row_input_handles_from_values(
 
 fn segment_cell_input_handle(
     text: String,
-    align_end: bool,
     kind: SegmentCellKind,
     row_index: usize,
     selected_segment: SelectedSegmentHandle,
@@ -320,7 +328,7 @@ fn segment_cell_input_handle(
     TextInputHandle::new(
         SegmentCellChrome {
             placeholder: String::new(),
-            style: segment_cell_input_style(align_end, appearance.get()),
+            style: segment_cell_input_style(kind.content(), appearance.get()),
             highlight_as_best_segment,
             invalid: false,
             kind,

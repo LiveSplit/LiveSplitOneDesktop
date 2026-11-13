@@ -19,8 +19,8 @@ use crate::{
         input_model::{ColorInputFields, ColorPickerMode},
     },
     text_input::{
-        SelectionAppearance, TextInputColors, TextInputController, TextInputLayout, TextInputProps,
-        TextInputSingleLineAlign, TextInputStyle,
+        SelectionAppearance, TextInputColors, TextInputContent, TextInputController,
+        TextInputLayout, TextInputProps, TextInputStyle,
         body::{self, NativeBody},
         native::{Edit as NativeTextEdit, Frame as NativeTextFrame, Keys},
     },
@@ -240,11 +240,11 @@ pub(crate) fn color_picker_text_input_style(
         caret_width: base_style.caret_width,
         single_line_layout_width: 100_000.0,
         single_line_scroll_padding: 4.0,
-        single_line_text_align: TextInputSingleLineAlign::Center,
+        // Compact boxes sized for their values, centered under their labels.
+        content: TextInputContent::CompactNumber,
         reserve_trailing_text_space: false,
         trailing_text_gap: 3.0,
         font_families: FONT_FAMILIES,
-        number_spacing: base_style.number_spacing,
         invalid,
         caret: base_style.caret,
         colors: TextInputColors {

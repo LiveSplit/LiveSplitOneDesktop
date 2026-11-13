@@ -32,26 +32,27 @@ use livesplit_gui::{
     FontContext, PopupCommandQueue, PopupSourceId, WindowPresentation,
     accesskit::{Action, ActionRequest, Rect, Role, TreeId, TreeUpdate},
     graphics::{Color, surfaces, text::FontMgr},
+    text_input::TextInputContent,
     theme::{Appearance, LiveAppearance},
     widgets::{PopupMenuEntry, PopupMenuHandle, Slot, TextInputChrome, Widget},
 };
 
 fn inputs() -> MetadataInputHandles {
-    let field = |label, align_end| {
+    let field = |label, content| {
         metadata_text_input_handle(
             label,
             "fixture.placeholder",
             "fixture.value".into(),
-            align_end,
+            content,
             Appearance::Dark,
         )
     };
 
     MetadataInputHandles {
-        game_name: field("fixture.game", false),
-        category_name: field("fixture.category", false),
-        offset: field("fixture.offset", true),
-        attempts: field("fixture.attempts", true),
+        game_name: field("fixture.game", TextInputContent::Text),
+        category_name: field("fixture.category", TextInputContent::Text),
+        offset: field("fixture.offset", TextInputContent::Number),
+        attempts: field("fixture.attempts", TextInputContent::Number),
     }
 }
 
@@ -70,15 +71,15 @@ fn assert_card_fill(pixels: &[u8], appearance: Appearance, origin: (usize, usize
 
 #[track_caller]
 fn assert_fields(editor: &SplitsEditorWindow, appearance: Appearance) {
-    for (handle, align_end) in [
-        (&editor.metadata.game_name, false),
-        (&editor.metadata.category_name, false),
-        (&editor.metadata.offset, true),
-        (&editor.metadata.attempts, true),
+    for (handle, content) in [
+        (&editor.metadata.game_name, TextInputContent::Text),
+        (&editor.metadata.category_name, TextInputContent::Text),
+        (&editor.metadata.offset, TextInputContent::Number),
+        (&editor.metadata.attempts, TextInputContent::Number),
     ] {
         let (actual, invalid) =
             handle.with_field_mut(|field| (field.data.style(&field.input), field.data.invalid));
-        let mut expected = metadata_text_input_style(align_end, appearance);
+        let mut expected = metadata_text_input_style(content, appearance);
         expected.invalid = invalid;
         assert_text_input_style(&actual, &expected);
     }

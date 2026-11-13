@@ -7,8 +7,8 @@
 use crate::{
     graphics::{surfaces, text::FontMgr},
     text_input::{
-        SelectionAppearance, TextInputSingleLineAlign, TextInputSpinButtons,
-        TextInputSpinDirection, TextInputStatusMark, render::*,
+        SelectionAppearance, TextInputContent, TextInputSpinButtons, TextInputSpinDirection,
+        TextInputStatusMark, render::*,
     },
     theme::Appearance,
 };
@@ -290,7 +290,7 @@ fn reserved_and_overlay_units_keep_the_same_end_aligned_caret_clearance() {
     let fonts = FontContext::new(FontMgr::new());
     let mut input = TextInput::new("12".to_owned(), false);
     let mut style = style();
-    style.single_line_text_align = TextInputSingleLineAlign::End;
+    style.content = TextInputContent::Number;
 
     let props = TextInputProps {
         selection: SelectionAppearance::new(true, true),

@@ -10,7 +10,7 @@ use crate::windows::settings_table::{
     Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, TextInputChrome, TextInputHandle,
     TextInputSpinButtons, TextInputSpinDirection, TextInputStyle, Value,
 };
-use livesplit_gui::text_input::{NumberSpacing, TextInput, TextInputSingleLineAlign};
+use livesplit_gui::text_input::{TextInput, TextInputContent};
 
 #[derive(Clone)]
 pub struct SettingTextChrome {
@@ -163,13 +163,9 @@ fn setting_text_input_style(kind: TextSettingKind, appearance: Appearance) -> Te
     style.padding_x = 10.0;
     style.padding_y = 4.0;
 
-    // Numbers are right-aligned with equally wide digits, so a value keeps
-    // its place while it is typed or spun.
-    (style.single_line_text_align, style.number_spacing) = match kind {
-        TextSettingKind::String => (TextInputSingleLineAlign::Start, NumberSpacing::Proportional),
-        TextSettingKind::UInt | TextSettingKind::Int => {
-            (TextInputSingleLineAlign::End, NumberSpacing::Tabular)
-        }
+    style.content = match kind {
+        TextSettingKind::String => TextInputContent::Text,
+        TextSettingKind::UInt | TextSettingKind::Int => TextInputContent::Number,
     };
 
     style
@@ -184,12 +180,11 @@ mod tests {
         for appearance in [Appearance::Dark, Appearance::Light] {
             for kind in [TextSettingKind::UInt, TextSettingKind::Int] {
                 let style = setting_text_input_style(kind, appearance);
-                assert_eq!(style.number_spacing, NumberSpacing::Tabular);
-                assert!(style.single_line_text_align == TextInputSingleLineAlign::End);
+                assert_eq!(style.content, TextInputContent::Number);
             }
 
             let text = setting_text_input_style(TextSettingKind::String, appearance);
-            assert_eq!(text.number_spacing, NumberSpacing::Proportional);
+            assert_eq!(text.content, TextInputContent::Text);
         }
     }
 }

@@ -122,7 +122,7 @@ pub(crate) fn make_text_style(font_size: f32, color: Color, style: &TextInputSty
     text_style.set_color(color);
     text_style.set_font_families(style.font_families);
 
-    if style.number_spacing == NumberSpacing::Tabular {
+    if style.content.number_spacing() == NumberSpacing::Tabular {
         text_style.add_font_feature(TABULAR_NUMBERS_FEATURE, FONT_FEATURE_ON);
     }
 
@@ -139,7 +139,7 @@ mod tests {
     use crate::{
         FontContext,
         graphics::{Color, text::FontMgr},
-        text_input::{NumberSpacing, TextInputStyle, paragraph::build_paragraph},
+        text_input::{TextInputContent, TextInputStyle, paragraph::build_paragraph},
         theme::{Appearance, FONT_SIZE_TEXT_BOX},
     };
 
@@ -165,7 +165,7 @@ mod tests {
         };
 
         assert!(width("1111", &style) < width("0000", &style));
-        style.number_spacing = NumberSpacing::Tabular;
+        style.content = TextInputContent::Number;
         assert_eq!(width("1111", &style), width("0000", &style));
     }
 }

@@ -109,7 +109,6 @@ impl SegmentsEdit<'_> {
             if self.state.group_names.len() <= group.group_index {
                 self.state.group_names.push(segment_cell_input_handle(
                     String::new(),
-                    false,
                     SegmentCellKind::GroupName,
                     group.group_index,
                     self.state.selected_segment.clone(),

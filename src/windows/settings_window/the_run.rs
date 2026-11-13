@@ -439,7 +439,7 @@ mod tests {
         assert_eq!(metrics(actual), metrics(&expected));
         assert_eq!(colors(actual), colors(&expected));
         assert_eq!(actual.font_families, expected.font_families);
-        assert!(actual.single_line_text_align == expected.single_line_text_align);
+        assert_eq!(actual.content, expected.content);
 
         assert_eq!(
             actual.reserve_trailing_text_space,

@@ -7,7 +7,7 @@
 use crate::windows::splits_editor_window::layout::SPLITS_EDITOR_SIDE_BUTTON_WIDTH;
 use livesplit_gui::{
     graphics::{Color, Point},
-    text_input::{NumberSpacing, TextInputSingleLineAlign, TextInputStyle},
+    text_input::{TextInputContent, TextInputStyle},
     theme::{Appearance, FONT_SIZE_CONTROL, FONT_SIZE_HIDDEN, FONT_SIZE_TEXT_BOX},
     widgets::{
         ButtonStyle, CardStyle, CollapsibleSectionStyle, IconStyle, Insets, PanelStyle, TableStyle,
@@ -183,7 +183,11 @@ pub fn splits_editor_side_button_style(appearance: Appearance) -> ButtonStyle {
     style
 }
 
-pub fn segment_cell_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
+/// The style of a segment table cell holding `content` (a name or a time).
+pub fn segment_cell_input_style(
+    content: TextInputContent,
+    appearance: Appearance,
+) -> TextInputStyle {
     let mut style = appearance.text_input_style(FONT_SIZE_CONTROL);
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 8.0;
@@ -198,35 +202,18 @@ pub fn segment_cell_input_style(align_end: bool, appearance: Appearance) -> Text
     // don't expose a border at all. Keep the invalid border transparent so the
     // validation state only changes the text color while editing.
     style.colors.invalid_border = Color::TRANSPARENT;
-    style.single_line_text_align = if align_end {
-        TextInputSingleLineAlign::End
-    } else {
-        TextInputSingleLineAlign::Start
-    };
-    // End-aligned cells hold times. Equally wide digits line them up down
-    // their column and keep them from shifting while they are edited.
-    style.number_spacing = if align_end {
-        NumberSpacing::Tabular
-    } else {
-        NumberSpacing::Proportional
-    };
+    style.content = content;
     style
 }
 
-pub fn metadata_text_input_style(align_end: bool, appearance: Appearance) -> TextInputStyle {
+/// The style of a metadata field holding `content` (the game and category
+/// names, or the start time and the attempt count).
+pub fn metadata_text_input_style(
+    content: TextInputContent,
+    appearance: Appearance,
+) -> TextInputStyle {
     let mut style = appearance.text_input_style(FONT_SIZE_TEXT_BOX);
-    style.single_line_text_align = if align_end {
-        TextInputSingleLineAlign::End
-    } else {
-        TextInputSingleLineAlign::Start
-    };
-    // End-aligned fields hold the start time and the attempt count, whose
-    // digits should not shift the right-aligned value while it is edited.
-    style.number_spacing = if align_end {
-        NumberSpacing::Tabular
-    } else {
-        NumberSpacing::Proportional
-    };
+    style.content = content;
     style
 }
 
@@ -235,7 +222,6 @@ pub fn variable_value_input_style(appearance: Appearance) -> TextInputStyle {
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 10.0;
     style.padding_y = 4.0;
-    style.single_line_text_align = TextInputSingleLineAlign::Start;
     style
 }
 
@@ -248,7 +234,6 @@ pub fn auto_splitter_path_input_style(appearance: Appearance) -> TextInputStyle 
     style.label_font_size = FONT_SIZE_HIDDEN;
     style.padding_x = 10.0;
     style.padding_y = 6.0;
-    style.single_line_text_align = TextInputSingleLineAlign::Start;
     style
 }
 
@@ -269,29 +254,26 @@ pub fn no_game_icon_text_style(appearance: Appearance) -> TextBlockStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use livesplit_gui::text_input::{NumberSpacing, TextInputSingleLineAlign};
 
     #[test]
-    fn end_aligned_cells_and_fields_line_their_digits_up() {
+    fn numeric_cells_and_fields_sit_at_the_end_with_tabular_digits() {
         for appearance in [Appearance::Dark, Appearance::Light] {
-            // Times and attempt counts: equally wide digits.
-            assert_eq!(
-                segment_cell_input_style(true, appearance).number_spacing,
-                NumberSpacing::Tabular
-            );
-            assert_eq!(
-                metadata_text_input_style(true, appearance).number_spacing,
-                NumberSpacing::Tabular
-            );
+            for style in [
+                segment_cell_input_style(TextInputContent::Number, appearance),
+                metadata_text_input_style(TextInputContent::Number, appearance),
+            ] {
+                assert_eq!(style.content.alignment(), TextInputSingleLineAlign::End);
+                assert_eq!(style.content.number_spacing(), NumberSpacing::Tabular);
+            }
 
-            // Names keep the font's own digit widths.
-            assert_eq!(
-                segment_cell_input_style(false, appearance).number_spacing,
-                NumberSpacing::Proportional
-            );
-            assert_eq!(
-                metadata_text_input_style(false, appearance).number_spacing,
-                NumberSpacing::Proportional
-            );
+            for style in [
+                segment_cell_input_style(TextInputContent::Text, appearance),
+                metadata_text_input_style(TextInputContent::Text, appearance),
+            ] {
+                assert_eq!(style.content.alignment(), TextInputSingleLineAlign::Start);
+                assert_eq!(style.content.number_spacing(), NumberSpacing::Proportional);
+            }
         }
     }
 }

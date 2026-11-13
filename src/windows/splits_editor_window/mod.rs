@@ -48,6 +48,7 @@ use livesplit_core::{
 use livesplit_gui::{
     PopupSourceId, RichClipboard,
     input::ModifiersState,
+    text_input::TextInputContent,
     theme::AppearanceHandle,
     widgets::{
         Column, PopupMenuEntry, PopupMenuHandle, SegmentedControlHandle, Slot, SlotHandle,
@@ -191,7 +192,7 @@ impl SplitsEditorWindow {
             resolve(Label::Game, language.get()),
             resolve(Label::GameName, language.get()),
             initial_state.game.clone(),
-            false,
+            TextInputContent::Text,
             appearance.get(),
         );
 
@@ -199,7 +200,7 @@ impl SplitsEditorWindow {
             resolve(Label::Category, language.get()),
             resolve(Label::CategoryName, language.get()),
             initial_state.category.clone(),
-            false,
+            TextInputContent::Text,
             appearance.get(),
         );
 
@@ -214,7 +215,7 @@ impl SplitsEditorWindow {
             resolve(Label::StartTimerAt, language.get()),
             "0:00",
             initial_state.offset.clone(),
-            true,
+            TextInputContent::Number,
             appearance.get(),
         );
 
@@ -222,7 +223,7 @@ impl SplitsEditorWindow {
             resolve(Label::Attempts, language.get()),
             "0",
             initial_state.attempts.to_string(),
-            true,
+            TextInputContent::Number,
             appearance.get(),
         );
 

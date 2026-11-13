@@ -216,10 +216,7 @@ fn assembled_segment_and_group_rows_observe_their_owner_without_rebuilding_input
 
 fn reference_style(kind: SegmentCellKind, captured: Appearance) -> TextInputStyle {
     // Keep the model's captured base separate from live selection/best-time paint.
-    segment_cell_input_style(
-        !matches!(kind, SegmentCellKind::Name | SegmentCellKind::GroupName),
-        captured,
-    )
+    segment_cell_input_style(kind.content(), captured)
 }
 
 #[track_caller]
