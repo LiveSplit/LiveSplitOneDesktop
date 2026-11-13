@@ -117,10 +117,25 @@ pub struct TextInput<T> {
     // together turn it. Both stay unset while no spinner is shown.
     spinner_started: Option<Instant>,
     frame_time: Option<Instant>,
+    // Where the field was when it was last painted. While it differs from
+    // `rect`, the field moved without being painted (containers skip fields
+    // scrolled out of view), and `layouts` no longer shows where it is.
+    painted_rect: Rect,
     // The visible window-space area the containers last published, so a
     // spinner scrolled out of view stops animating. None until published,
     // when the whole field counts as visible.
     viewport: Option<Rect>,
+}
+
+/// [`TextInput::pointer_layouts`] for callers that borrow the widget's other
+/// fields at the same time: `layouts` while the field is where it was
+/// painted (`painted_rect` equals `rect`), none otherwise.
+pub(crate) fn pointer_geometry(
+    layouts: &[TextInputLayout],
+    painted_rect: Rect,
+    rect: Rect,
+) -> &[TextInputLayout] {
+    if painted_rect == rect { layouts } else { &[] }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -191,6 +206,7 @@ where
             spinner_started: None,
             frame_time: None,
             viewport: None,
+            painted_rect: Rect::new_empty(),
         }
     }
 
@@ -257,11 +273,22 @@ where
         })
     }
 
+    /// The last paint's geometry for pointer input: none while the field has
+    /// moved since it was painted, so pointer input cannot reach it at the
+    /// place it was last painted (it may be scrolled out of view, where
+    /// containers skip painting it). Keyboard editing and the input method
+    /// keep using `layouts`: a moved field's text, caret and line geometry
+    /// stay valid relative to each other, and a focused field scrolled out
+    /// of view must still respond to Home, End and the arrow keys.
+    pub(crate) fn pointer_layouts(&self) -> &[TextInputLayout] {
+        pointer_geometry(&self.layouts, self.painted_rect, self.rect)
+    }
+
     /// Where the status mark is: its slot in the last paint, or before the
     /// first paint shows it, a provisional square at the trailing edge, so
     /// accessibility and Tab navigation see the status before it is drawn.
     fn status_rect(&self) -> Rect {
-        self.layouts
+        self.pointer_layouts()
             .first()
             .and_then(|layout| layout.status_rect())
             .unwrap_or_else(|| {

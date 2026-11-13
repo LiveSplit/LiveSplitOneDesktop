@@ -15,7 +15,7 @@ use crate::{
     text_input::{EditCommand, KillBuffer},
     widgets::{
         Update,
-        text_input::{TextInput, TextInputChrome},
+        text_input::{TextInput, TextInputChrome, pointer_geometry},
     },
 };
 use std::{ops::ControlFlow, slice};
@@ -95,9 +95,10 @@ impl<T: TextInputChrome> TextInput<T> {
     pub(crate) fn share_kill_buffer(&mut self, _buffer: KillBuffer) {}
 
     fn focus_with_pointer(&mut self, state: ElementState, button: MouseButton) -> bool {
+        let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);
         self.model.with_field_mut(|field| {
             self.controller
-                .focus_with_pointer(slice::from_mut(field), &self.layouts, state, button)
+                .focus_with_pointer(slice::from_mut(field), layouts, state, button)
         })
     }
 }

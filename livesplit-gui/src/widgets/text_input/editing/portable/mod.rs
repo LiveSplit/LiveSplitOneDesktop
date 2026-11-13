@@ -14,7 +14,7 @@ use crate::{
     text_input::{EditCommand, KillBuffer},
     widgets::{
         Update,
-        text_input::{TextInput, TextInputChrome},
+        text_input::{TextInput, TextInputChrome, pointer_geometry},
     },
 };
 use std::{ops::ControlFlow, slice};
@@ -36,9 +36,10 @@ impl State {
 impl<T: TextInputChrome> TextInput<T> {
     /// Continue a drag selection.
     pub(crate) fn interpret_cursor_moved(&mut self, position: Point) -> bool {
+        let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);
         self.model.with_field_mut(|field| {
             self.controller
-                .handle_cursor_moved(slice::from_mut(field), &self.layouts, position)
+                .handle_cursor_moved(slice::from_mut(field), layouts, position)
         })
     }
 
@@ -51,17 +52,18 @@ impl<T: TextInputChrome> TextInput<T> {
         window: &Window,
     ) -> ControlFlow<Update<Message>, bool> {
         if !self
-            .layouts
+            .pointer_layouts()
             .iter()
             .any(|layout| layout.contains(self.cursor_position))
         {
             return ControlFlow::Break(Update::none());
         }
 
+        let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);
         let menu_state = self.model.with_field_mut(|field| {
             self.controller.prepare_context_menu(
                 slice::from_mut(field),
-                &self.layouts,
+                layouts,
                 self.cursor_position,
             )
         });
@@ -89,10 +91,11 @@ impl<T: TextInputChrome> TextInput<T> {
         button: MouseButton,
         click_settings: ClickSettings,
     ) -> bool {
+        let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);
         self.model.with_field_mut(|field| {
             self.controller.handle_mouse_input(
                 slice::from_mut(field),
-                &self.layouts,
+                layouts,
                 state,
                 button,
                 click_settings,

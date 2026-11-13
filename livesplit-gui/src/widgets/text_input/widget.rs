@@ -360,16 +360,6 @@ where
         let bounds_changed = self.rect != rect;
         self.rect = rect;
 
-        // The last paint's geometry (text, spin and suggestion buttons, the
-        // status slot, the caret for the input method) is where the field
-        // was. A field that moved is painted again before it shows, which
-        // records the new geometry, but containers skip painting fields
-        // scrolled out of view; keeping the old geometry would let pointer
-        // input reach a hidden field at the place it was last painted.
-        if bounds_changed {
-            self.layouts.clear();
-        }
-
         let wanted = self.model.with_field_mut(|field| {
             if field.input.is_multiline() {
                 None
@@ -562,6 +552,7 @@ where
 
         self.layouts.clear();
         self.layouts.push(layout);
+        self.painted_rect = self.rect;
         self.layout_inline_help(fonts);
         Ok(())
     }
@@ -621,16 +612,16 @@ where
             return CursorIcon::Pointer;
         }
 
-        if self
-            .layouts
+        let layouts = self.pointer_layouts();
+
+        if layouts
             .iter()
             .any(|layout| layout.spin_hit_test(self.cursor_position).is_some())
         {
             return CursorIcon::Pointer;
         }
 
-        if self
-            .layouts
+        if layouts
             .iter()
             .any(|layout| layout.suggestion_button_hit_test(self.cursor_position))
         {
@@ -638,7 +629,7 @@ where
         }
 
         // A busy spinner is no text and no control.
-        if self.layouts.iter().any(|layout| {
+        if layouts.iter().any(|layout| {
             layout
                 .status_rect()
                 .is_some_and(|rect| rect.contains(self.cursor_position))
@@ -646,8 +637,7 @@ where
             return CursorIcon::Default;
         }
 
-        if self
-            .layouts
+        if layouts
             .iter()
             .any(|layout| layout.contains(self.cursor_position))
         {

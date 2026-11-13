@@ -392,3 +392,39 @@ fn work_failing_while_busy_changes_one_announced_live_region() {
     assert_eq!(role, Role::Status);
     assert_eq!(label.as_deref(), Some(FAILED));
 }
+
+// Keyboard editing here is the portable engine's; macOS edits in the native
+// text view instead.
+#[cfg(not(native_text))]
+#[test]
+fn a_focused_field_moved_without_painting_still_takes_home_and_end() {
+    let (mut widget, model) = field(Work::Idle);
+    let fonts = FontContext::new(FontMgr::new());
+    render(&mut widget, Point::new(0.0, 0.0));
+    assert!(Widget::<()>::focus_first(&mut widget));
+
+    // Scrolled out of view: laid out at its new place, but not painted.
+    let moved = Rect::new(0.0, 10.0 * HEIGHT, WIDTH, 11.0 * HEIGHT);
+    Widget::<()>::layout(&mut widget, &fonts, moved).expect("the field lays out");
+
+    let press = |widget: &mut TextInput<Chrome>, key| {
+        let event = KeyEvent {
+            physical_key: PhysicalKey::Unidentified,
+            logical_key: Key::Named(key),
+            text: None,
+            location: KeyLocation::Standard,
+            state: ElementState::Pressed,
+            repeat: false,
+            key_without_modifiers: Key::Named(key),
+            text_with_all_modifiers: None,
+        };
+        let _: Update<()> = Widget::handle_event(widget, Event::KeyboardInput(&event));
+    };
+    let caret = || model.with_field_mut(|field| field.input.selection_range());
+
+    press(&mut widget, NamedKey::End);
+    let end = "fixture".len();
+    assert_eq!(caret(), end..end);
+    press(&mut widget, NamedKey::Home);
+    assert_eq!(caret(), 0..0);
+}

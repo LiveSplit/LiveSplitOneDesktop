@@ -12,7 +12,7 @@ use crate::{
     text_input::{EditCommand, KillBuffer, Movement},
     widgets::{
         Event, ScrollRequest, Update,
-        text_input::{TextInput, TextInputChrome},
+        text_input::{TextInput, TextInputChrome, pointer_geometry},
     },
 };
 use std::{ops::ControlFlow, slice};
@@ -216,7 +216,7 @@ impl<T: TextInputChrome> TextInput<T> {
         let clicked_suggestion_button = state == ElementState::Pressed
             && button == MouseButton::Left
             && self
-                .layouts
+                .pointer_layouts()
                 .iter()
                 .any(|layout| layout.suggestion_button_hit_test(self.cursor_position));
 
@@ -231,13 +231,13 @@ impl<T: TextInputChrome> TextInput<T> {
             return ControlFlow::Break(Update::redraw_if(changed || opened));
         }
 
+        let layouts = pointer_geometry(&self.layouts, self.painted_rect, self.rect);
         let spun = self.model.with_field_mut(|field| {
             if state != ElementState::Pressed || button != MouseButton::Left {
                 return None;
             }
 
-            let direction = self
-                .layouts
+            let direction = layouts
                 .iter()
                 .find_map(|layout| layout.spin_hit_test(self.cursor_position))?;
             self.controller
