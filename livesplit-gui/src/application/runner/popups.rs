@@ -9,7 +9,7 @@ use crate::{
     PopupResult, PopupValue, Window, WindowId,
     application::{
         Application, GuiResult, PopupState, PopupUpdate, Runner, WindowState, content_dispatch,
-        runner::{popup_delivery, popup_input, popup_lifecycle::ClosingPopup},
+        runner::{popup_delivery, popup_input, popup_lifecycle::ClosingPopup, windows},
         window_lifetime::WindowLifetime,
         window_state::sanitize_ime_cursor_area,
     },
@@ -502,6 +502,12 @@ impl<A: Application> Runner<A> {
                 .map(|popup| popup.popup.handle_owner_event(&event))
                 .unwrap_or_else(PopupUpdate::none);
             self.apply_popup_update(child_popup_id, update);
+        }
+
+        // Content never sees touch and pen buttons; see `ends_at_modal_guard`.
+        if windows::ends_at_modal_guard(&event) {
+            self.sync_windows(event_loop)?;
+            return Ok(());
         }
 
         match event {

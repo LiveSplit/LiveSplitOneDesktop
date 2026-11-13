@@ -399,6 +399,11 @@ impl<A: Application> Runner<A> {
             return Ok(());
         }
 
+        if ends_at_modal_guard(&event) {
+            self.sync_windows(event_loop)?;
+            return Ok(());
+        }
+
         match event {
             WindowEvent::CloseRequested => self.request_window_close(key),
             WindowEvent::Focused(focused) => {
@@ -457,8 +462,6 @@ impl<A: Application> Runner<A> {
             } => {
                 self.window_mouse_wheel(key, delta, phase, source);
             }
-            // Only the composition and the modal guard above act on it.
-            WindowEvent::OtherPointerButton { .. } => {}
             WindowEvent::Keyboard(event) => {
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
 
@@ -591,6 +594,19 @@ impl<A: Application> Runner<A> {
     }
 }
 
+/// Whether the runner is done with `event` once the composition commit (see
+/// `Runner::window_event`) and the modal guard have seen it, without the
+/// window or popup handling that follows.
+///
+/// Touch and pen buttons are such events: content never sees them. They end
+/// as winit's non-mouse buttons did before the runner had its own events,
+/// after synchronizing the windows the composition commit may have changed,
+/// and before pending global redraw requests are applied, which a later
+/// event or frame applies instead.
+pub(crate) fn ends_at_modal_guard(event: &WindowEvent) -> bool {
+    matches!(event, WindowEvent::OtherPointerButton { .. })
+}
+
 fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
     matches!(
         event,
@@ -609,7 +625,24 @@ fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::ElementState;
+    use crate::input::{ElementState, MouseButton};
+    use dpi::PhysicalPosition;
+
+    #[test]
+    fn touch_and_pen_buttons_end_after_the_modal_guard() {
+        for state in [ElementState::Pressed, ElementState::Released] {
+            let event = WindowEvent::OtherPointerButton { state };
+            assert!(should_block_for_modal_dialog(&event));
+            assert!(ends_at_modal_guard(&event));
+        }
+
+        // Mouse buttons go on to the window or popup they press.
+        assert!(!ends_at_modal_guard(&WindowEvent::MouseInput {
+            state: ElementState::Pressed,
+            button: MouseButton::Left,
+            position: PhysicalPosition::new(1.0, 2.0),
+        }));
+    }
 
     #[test]
     fn presses_of_any_pointer_device_bring_a_blocking_dialog_forward() {
