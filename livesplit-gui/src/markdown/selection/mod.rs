@@ -9,6 +9,7 @@ mod export;
 mod tests;
 
 use crate::{
+    graphics::text::Affinity,
     markdown::{Content, Document},
     text_input::{next_grapheme_boundary, previous_grapheme_boundary},
     words::{Policy, Words},
@@ -136,6 +137,35 @@ impl Index {
         self.words[block].get_or_init(|| Words::new(self.body(block)))
     }
 
+    /// What a double-click at a hit selects (see `Words::selection_at`).
+    pub fn word_selection_at(
+        &self,
+        position: Position,
+        affinity: Affinity,
+        policy: Policy,
+    ) -> Range<Position> {
+        let position = self.clamp(position);
+        let range = self
+            .words(position.block)
+            .selection_at(position.offset, affinity, policy);
+        within(position.block, range)
+    }
+
+    /// The unit a word-granular drag adds at a hit (see `Words::unit_at`).
+    pub fn word_unit_at(&self, position: Position, affinity: Affinity) -> Range<Position> {
+        let position = self.clamp(position);
+        let range = self
+            .words(position.block)
+            .unit_at(position.offset, affinity);
+        within(position.block, range)
+    }
+
+    /// A whole block, which a triple-click selects.
+    pub fn paragraph_at(&self, position: Position) -> Range<Position> {
+        let block = self.clamp(position).block;
+        within(block, 0..self.body(block).len())
+    }
+
     /// Move by one grapheme, crossing to the adjacent block at an edge.
     pub fn step(&self, position: Position, backwards: bool) -> Position {
         self.step_with(position, backwards, |text, offset| {
@@ -209,5 +239,15 @@ impl Index {
                 focus: self.clamp(selection.focus),
             },
         )
+    }
+}
+
+fn within(block: usize, range: Range<usize>) -> Range<Position> {
+    Position {
+        block,
+        offset: range.start,
+    }..Position {
+        block,
+        offset: range.end,
     }
 }

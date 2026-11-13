@@ -24,9 +24,10 @@ use crate::{
         TextInputController, TextInputField, TextInputLayout, editing, layout::TextInputHit,
         normalize_paste_text,
     },
+    words::drag_by_units,
 };
 use arboard::{Clipboard, Error as ClipboardError};
-use std::time::Instant;
+use std::{ops::Range, time::Instant};
 
 /// The engine's state between events.
 pub(crate) struct Engine {
@@ -427,31 +428,34 @@ impl TextInputController {
         self.hit_test_in_field(fields, layouts, field_index, point)
     }
 
-    fn select_word_at_hit<T>(
-        &mut self,
-        fields: &mut [TextInputField<T>],
-        layouts: &[TextInputLayout],
-        hit: &HitTest,
-    ) {
-        let Some(layout) = layouts.get(hit.field_index) else {
-            return;
-        };
-
-        layout.select_word_at_hit(&mut fields[hit.field_index].input, hit.hit);
+    /// The range a double- or triple-click at `hit` selects first.
+    fn unit_selection_at(
+        input: &mut TextInput,
+        granularity: Granularity,
+        hit: TextInputHit,
+    ) -> Range<usize> {
+        match granularity {
+            Granularity::Word => input.word_selection_at(hit.text_index, hit.affinity),
+            Granularity::Paragraph => Self::paragraph_at(input, hit),
+        }
     }
 
-    fn select_text_line_at_hit<T>(&mut self, fields: &mut [TextInputField<T>], hit: &HitTest) {
-        let input = &mut fields[hit.field_index].input;
+    /// The range a word- or paragraph-granular drag adds at `hit`.
+    fn unit_at(input: &mut TextInput, granularity: Granularity, hit: TextInputHit) -> Range<usize> {
+        match granularity {
+            Granularity::Word => input.word_unit_at(hit.text_index, hit.affinity),
+            Granularity::Paragraph => Self::paragraph_at(input, hit),
+        }
+    }
 
+    fn paragraph_at(input: &TextInput, hit: TextInputHit) -> Range<usize> {
         // Newlines are masked too. Triple-click must not recover their real
         // positions from the original value, even in a multiline secret field.
         if input.is_secret_masked() {
-            input.select_all();
-            return;
+            0..input.text().len()
+        } else {
+            input.line_range_at(hit.text_index)
         }
-
-        let range = input.line_range_at(hit.hit.text_index);
-        input.set_selection(range.start, range.end);
     }
 
     fn begin_mouse_selection<T>(
@@ -487,20 +491,33 @@ impl TextInputController {
         };
 
         self.focus_field(fields, Some(hit.field_index));
+        let input = &mut fields[hit.field_index].input;
 
-        if click_count >= 3 {
-            self.select_text_line_at_hit(fields, &hit);
-        } else if click_count == 2 {
-            self.select_word_at_hit(fields, layouts, &hit);
+        // Every press starts a drag. After a double- or triple-click the drag
+        // extends by whole words or paragraphs, keeping the clicked one
+        // selected, as in Blink (`SelectionController`'s granularity).
+        let granularity = match click_count {
+            1 => None,
+            2 => Some(Granularity::Word),
+            _ => Some(Granularity::Paragraph),
+        };
+        let selection = if let Some(granularity) = granularity {
+            let initial = Self::unit_selection_at(input, granularity, hit.hit);
+            input.set_selection(initial.start, initial.end);
+            Selection::Units {
+                granularity,
+                initial,
+            }
         } else {
-            fields[hit.field_index]
-                .input
-                .set_caret(hit.hit.text_index, extend_existing);
-            self.engine.drag_state = Some(DragState {
-                field_index: hit.field_index,
-                anchor: fields[hit.field_index].input.anchor(),
-            });
-        }
+            input.set_caret(hit.hit.text_index, extend_existing);
+            Selection::Characters {
+                anchor: input.anchor(),
+            }
+        };
+        self.engine.drag_state = Some(DragState {
+            field_index: hit.field_index,
+            selection,
+        });
 
         self.engine.last_click = Some(ClickState {
             count: click_count,
@@ -516,7 +533,7 @@ impl TextInputController {
         layouts: &[TextInputLayout],
         point: Point,
     ) -> bool {
-        let Some(drag_state) = self.engine.drag_state else {
+        let Some(drag_state) = self.engine.drag_state.clone() else {
             return false;
         };
 
@@ -525,9 +542,15 @@ impl TextInputController {
             return false;
         };
 
-        fields[drag_state.field_index]
-            .input
-            .set_selection(drag_state.anchor, hit.hit.text_index);
+        let input = &mut fields[drag_state.field_index].input;
+        let (anchor, focus) = match drag_state.selection {
+            Selection::Characters { anchor } => (anchor, hit.hit.text_index),
+            Selection::Units {
+                granularity,
+                initial,
+            } => drag_by_units(initial, Self::unit_at(input, granularity, hit.hit)),
+        };
+        input.set_selection(anchor, focus);
         true
     }
 
@@ -589,10 +612,29 @@ impl TextInputController {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct DragState {
     field_index: usize,
-    anchor: usize,
+    selection: Selection,
+}
+
+/// How a drag extends the selection that its press made.
+#[derive(Clone)]
+enum Selection {
+    /// From a fixed anchor to the pointer, after a single click.
+    Characters { anchor: usize },
+    /// By whole units, keeping the initially selected one.
+    Units {
+        granularity: Granularity,
+        initial: Range<usize>,
+    },
+}
+
+#[derive(Clone, Copy)]
+enum Granularity {
+    Word,
+    /// A hard line of the value; soft wraps do not end it.
+    Paragraph,
 }
 
 #[derive(Clone, Copy)]

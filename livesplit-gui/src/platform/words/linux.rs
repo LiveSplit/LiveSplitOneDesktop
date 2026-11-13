@@ -6,5 +6,6 @@ use crate::words::Policy;
 /// word and let Ctrl+Shift+Arrow extend a selection across its anchor.
 pub(crate) const POLICY: Policy = Policy {
     skip_spaces_forward: false,
+    select_trailing_spaces: false,
     extend_across_anchor: true,
 };

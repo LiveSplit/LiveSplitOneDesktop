@@ -5,11 +5,13 @@
 use crate::{
     ClickSettings,
     graphics::Point,
-    markdown::selection::{Position, Selection},
+    markdown::selection::Selection,
+    platform::words::POLICY,
     widgets::{
         Column, Event, ScrollRequest, Update, Widget,
         markdown::selection::{Drag, Granularity, Press, State},
     },
+    words::drag_by_units,
 };
 use std::time::Instant;
 
@@ -24,7 +26,7 @@ impl State {
         settings: ClickSettings,
         now: Instant,
     ) -> bool {
-        let Some(position) = self.hit(point) else {
+        let Some((position, affinity)) = self.hit_with_affinity(point) else {
             return false;
         };
         let count = self
@@ -49,17 +51,14 @@ impl State {
         let extend = self.modifiers.shift_key();
 
         let (anchor, focus) = match count {
-            2 => self.word_at(position),
-            3 => (
-                Position {
-                    offset: 0,
-                    ..position
-                },
-                Position {
-                    offset: self.index.body(position.block).len(),
-                    ..position
-                },
-            ),
+            2 => {
+                let word = self.index.word_selection_at(position, affinity, POLICY);
+                (word.start, word.end)
+            }
+            3 => {
+                let paragraph = self.index.paragraph_at(position);
+                (paragraph.start, paragraph.end)
+            }
             _ => (
                 if extend {
                     self.view.selection.get().anchor
@@ -99,32 +98,19 @@ impl State {
         };
         let initial = *initial;
         let granularity = *granularity;
-        let Some(position) = self.hit(point) else {
+        let Some((position, affinity)) = self.hit_with_affinity(point) else {
             return false;
         };
+        let (start, end) = initial.ordered();
 
-        let (start, end) = match granularity {
-            Granularity::Character => (position, position),
-            Granularity::Word => self.word_at(position),
-            Granularity::Paragraph => (
-                Position {
-                    offset: 0,
-                    ..position
-                },
-                Position {
-                    offset: self.index.body(position.block).len(),
-                    ..position
-                },
-            ),
+        let (anchor, focus) = match granularity {
+            Granularity::Character => (initial.anchor, position),
+            Granularity::Word => {
+                drag_by_units(start..end, self.index.word_unit_at(position, affinity))
+            }
+            Granularity::Paragraph => drag_by_units(start..end, self.index.paragraph_at(position)),
         };
-
-        let backwards = position < initial.anchor;
-        let anchor = if backwards && !matches!(granularity, Granularity::Character) {
-            initial.focus
-        } else {
-            initial.anchor
-        };
-        self.select(anchor, if backwards { start } else { end })
+        self.select(anchor, focus)
     }
 
     pub fn drag_to<T>(&mut self, content: &mut Column<T>, point: Point) -> Option<Update<T>> {

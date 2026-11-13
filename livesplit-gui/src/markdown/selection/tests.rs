@@ -276,6 +276,7 @@ fn word_steps_follow_the_policy_and_stop_at_block_edges() {
     for (skip_spaces_forward, after_hello) in [(true, 6), (false, 5)] {
         let policy = Policy {
             skip_spaces_forward,
+            select_trailing_spaces: false,
             extend_across_anchor: true,
         };
 
@@ -286,6 +287,7 @@ fn word_steps_follow_the_policy_and_stop_at_block_edges() {
 
     let policy = Policy {
         skip_spaces_forward: false,
+        select_trailing_spaces: false,
         extend_across_anchor: true,
     };
     assert_eq!(index.step_word(at(0, 11), true, policy), at(0, 6));

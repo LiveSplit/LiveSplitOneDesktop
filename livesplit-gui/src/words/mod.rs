@@ -27,6 +27,7 @@ mod cache;
 #[cfg(test)]
 mod tests;
 
+use crate::graphics::text::Affinity;
 #[cfg(not(native_text))]
 pub(crate) use cache::Cache;
 use std::ops::Range;
@@ -40,6 +41,9 @@ pub(crate) struct Policy {
     /// after the current one (Windows), rather than on the current word's end.
     /// Blink: `EditingBehavior::ShouldSkipSpaceWhenMovingRight`.
     pub skip_spaces_forward: bool,
+    /// Double-click selects the spaces after a word, but no line break. Blink:
+    /// `AdjustSelectionWithTrailingWhitespace`.
+    pub select_trailing_spaces: bool,
     /// Extending a selection by words may move its focus across the anchor in
     /// one step. macOS first collapses back onto the anchor instead. Blink:
     /// `EditingBehavior::ShouldExtendSelectionByWordOrLineAcrossCaret`.
@@ -224,6 +228,71 @@ impl Words {
                 .map(|run| run.range.end)
         };
         stop.unwrap_or(self.len)
+    }
+
+    /// The run a pointer at `offset` points into. An upstream hit lies past
+    /// the middle of the character before `offset` (the hit tests of both
+    /// renderers report it that way), so that character is the one under the
+    /// pointer. A line break or the end of the text stands for the space
+    /// right of a line's last character and means the run before it, as for
+    /// Blink's paragraph ends (`SelectionAdjuster::ChooseWordSide`). An empty
+    /// line has no such run.
+    fn run_at(&self, offset: usize, affinity: Affinity) -> Option<usize> {
+        let character = match affinity {
+            Affinity::Upstream if offset > 0 => offset - 1,
+            _ => offset,
+        };
+        let index = self.runs.partition_point(|run| run.range.end <= character);
+
+        match self.runs.get(index) {
+            Some(run) if run.kind != Kind::LineBreak => Some(index),
+            _ => index
+                .checked_sub(1)
+                .filter(|&before| self.runs[before].kind != Kind::LineBreak),
+        }
+    }
+
+    /// The word, punctuation run or whitespace under a pointer, which a
+    /// word-granular drag extends a selection by. An empty line selects
+    /// nothing and returns the collapsed `offset`.
+    pub fn unit_at(&self, offset: usize, affinity: Affinity) -> Range<usize> {
+        self.run_at(offset, affinity)
+            .map_or(offset..offset, |index| self.runs[index].range.clone())
+    }
+
+    /// What a double-click at a pointer selects: its unit, and on Windows the
+    /// spaces after a word or punctuation run. Blink appends them only to the
+    /// initial selection, not while dragging, and never crosses a line break.
+    pub fn selection_at(&self, offset: usize, affinity: Affinity, policy: Policy) -> Range<usize> {
+        let Some(index) = self.run_at(offset, affinity) else {
+            return offset..offset;
+        };
+        let run = &self.runs[index];
+        let mut range = run.range.clone();
+
+        if policy.select_trailing_spaces
+            && matches!(run.kind, Kind::Word | Kind::Punctuation)
+            && let Some(next) = self.runs.get(index + 1)
+            && next.kind == Kind::Space
+        {
+            range.end = next.range.end;
+        }
+
+        range
+    }
+}
+
+/// The selection while dragging from a word or paragraph selected by a
+/// double- or triple-click, as `(anchor, focus)`: the initial selection
+/// stays selected, and the unit under the pointer is added on its side.
+/// Dragging before the initial selection anchors at its end, as Blink's
+/// `ExtendSelectionAsDirectional` does. Positions are generic so that
+/// documents can use their own ordered positions.
+pub(crate) fn drag_by_units<T: Ord + Copy>(initial: Range<T>, unit: Range<T>) -> (T, T) {
+    if unit.start < initial.start {
+        (initial.end, unit.start)
+    } else {
+        (initial.start, unit.end.max(initial.end))
     }
 }
 

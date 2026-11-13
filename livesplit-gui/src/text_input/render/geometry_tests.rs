@@ -384,16 +384,14 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
                 // Active clauses suppress the caret; a collapsed preedit cursor is
                 // always painted. Ordinary insertion points alone follow the blink.
                 assert_eq!(hidden_pixels == shown_pixels, composition.is_some());
-                let display = input.display_text();
 
                 for y in (10..130).step_by(10) {
                     for x in (10..110).step_by(5) {
                         let point = Point::new(x as f32, y as f32);
                         let before = hidden.hit_test(&input, point);
                         let after = shown.hit_test(&input, point);
-                        assert_eq!(before.display_index, after.display_index);
                         assert_eq!(before.text_index, after.text_index);
-                        assert!(display.is_char_boundary(after.display_index));
+                        assert_eq!(before.affinity, after.affinity);
                         assert!(input.text().is_char_boundary(after.text_index));
                     }
                 }

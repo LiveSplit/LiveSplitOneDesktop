@@ -1,19 +1,21 @@
 //! Caret navigation and hit testing on the retained paragraph, for the
 //! portable editing engine.
 //!
-//! Maps pointer positions to text indices, selects words, and moves the caret
-//! by lines, line boundaries and pages, preserving the preferred column. A
+//! Maps pointer positions to text indices and moves the caret by lines, line boundaries and pages, preserving the preferred column. A
 //! native text editor does all of this itself, so this module is compiled only
 //! with the portable engine (see `text_input::controller`).
 
 use crate::{
-    graphics::{Point, Rect, text::LineMetrics},
+    graphics::{
+        Point, Rect,
+        text::{Affinity, LineMetrics},
+    },
     platform::input,
     text_input::{
         TextInput, TextInputLayout,
         geometry::caret_rect_for_display,
         layout::FALLBACK_CARET_LINE_FRACTION,
-        text::{previous_grapheme_boundary, utf8_to_utf16, utf16_to_utf8},
+        text::{previous_grapheme_boundary, utf16_to_utf8},
     },
 };
 
@@ -30,30 +32,11 @@ impl TextInputLayout {
 
         let hit = self.paragraph.get_glyph_position_at_coordinate(local);
         let display_index = utf16_to_utf8(&display_text, hit.position as usize);
-        let text_index = input.display_to_text_index(display_index);
 
         TextInputHit {
-            display_index,
-            text_index,
+            text_index: input.display_to_text_index(display_index),
+            affinity: hit.affinity,
         }
-    }
-
-    pub fn select_word_at_hit(&self, input: &mut TextInput, hit: TextInputHit) {
-        // Match masked Ctrl+Arrow navigation. Selecting a real word would
-        // expose its boundaries; selecting a run of mask glyphs can also vary
-        // with the shaping engine's treatment of those glyphs.
-        if input.is_secret_masked() {
-            input.select_all();
-            return;
-        }
-
-        let display_text = input.display_text();
-        let range = self
-            .paragraph
-            .get_word_boundary(utf8_to_utf16(&display_text, hit.display_index) as u32);
-        let start = input.display_to_text_index(utf16_to_utf8(&display_text, range.start));
-        let end = input.display_to_text_index(utf16_to_utf8(&display_text, range.end));
-        input.set_selection(start, end);
     }
 
     pub fn move_vertical(&self, input: &mut TextInput, direction: i32, extend: bool) -> bool {
@@ -310,8 +293,10 @@ impl TextInputLayout {
 
 #[derive(Clone, Copy)]
 pub struct TextInputHit {
-    pub display_index: usize,
     pub text_index: usize,
+    /// Upstream when the pointer is past the middle of the character before
+    /// `text_index`, which word selection uses to pick the word under it.
+    pub affinity: Affinity,
 }
 
 #[cfg(test)]

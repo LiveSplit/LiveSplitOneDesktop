@@ -6,16 +6,19 @@ use crate::words::{Policy, Words, unicode_boundaries};
 
 const WINDOWS: Policy = Policy {
     skip_spaces_forward: true,
+    select_trailing_spaces: true,
     extend_across_anchor: true,
 };
 
 const UNIX: Policy = Policy {
     skip_spaces_forward: false,
+    select_trailing_spaces: false,
     extend_across_anchor: true,
 };
 
 const MAC: Policy = Policy {
     skip_spaces_forward: false,
+    select_trailing_spaces: false,
     extend_across_anchor: false,
 };
 
@@ -249,4 +252,59 @@ fn mac_extension_collapses_onto_the_anchor_before_crossing_it() {
     assert_eq!(MAC.extended_focus(5, 8, 2), 5);
     assert_eq!(MAC.extended_focus(5, 5, 8), 8);
     assert_eq!(MAC.extended_focus(5, 3, 1), 1);
+}
+
+#[test]
+fn double_click_selects_the_unit_under_the_pointer() {
+    use crate::graphics::text::Affinity::{Downstream, Upstream};
+
+    let text = "alpha  beta... gamma\nnext";
+    let words = unicode(text);
+    let select = |offset, affinity, policy| {
+        let range = words.selection_at(offset, affinity, policy);
+        &text[range]
+    };
+
+    // Inside a word, and on either half of its first and last characters.
+    for (offset, affinity) in [
+        (2, Downstream),
+        (0, Downstream),
+        (1, Upstream),
+        (5, Upstream),
+    ] {
+        assert_eq!(select(offset, affinity, UNIX), "alpha");
+        assert_eq!(select(offset, affinity, WINDOWS), "alpha  ");
+    }
+
+    // The left half of a space belongs to the spaces, not the word before.
+    assert_eq!(select(5, Downstream, WINDOWS), "  ");
+    assert_eq!(select(11, Downstream, UNIX), "...");
+    assert_eq!(select(11, Downstream, WINDOWS), "... ");
+    // Right of a line's last character: the word, without the line break.
+    assert_eq!(select(20, Downstream, WINDOWS), "gamma");
+    assert_eq!(select(text.len(), Downstream, WINDOWS), "next");
+
+    // Dragging adds units without the trailing spaces.
+    assert_eq!(&text[words.unit_at(2, Downstream)], "alpha");
+    assert_eq!(&text[words.unit_at(6, Downstream)], "  ");
+}
+
+#[test]
+fn an_empty_line_selects_nothing() {
+    use crate::graphics::text::Affinity::Downstream;
+
+    let words = unicode("a\n\nb");
+    assert_eq!(words.selection_at(2, Downstream, WINDOWS), 2..2);
+    assert_eq!(unicode("").selection_at(0, Downstream, WINDOWS), 0..0);
+}
+
+#[test]
+fn dragging_keeps_the_initial_unit_and_anchors_at_its_far_edge() {
+    use crate::words::drag_by_units;
+
+    // "alpha beta gamma" with "beta " double-clicked (Windows).
+    let initial = 6..11;
+    assert_eq!(drag_by_units(initial.clone(), 11..16), (6, 16));
+    assert_eq!(drag_by_units(initial.clone(), 6..10), (6, 11));
+    assert_eq!(drag_by_units(initial, 0..5), (11, 0));
 }

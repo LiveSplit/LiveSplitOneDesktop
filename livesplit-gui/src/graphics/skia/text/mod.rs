@@ -496,11 +496,6 @@ impl Paragraph {
         }
     }
 
-    /// The UTF-16 range of the word containing UTF-16 `offset`.
-    pub fn get_word_boundary(&self, offset: u32) -> Range<usize> {
-        self.0.get_word_boundary(offset)
-    }
-
     pub fn get_line_metrics(&self) -> Vec<LineMetrics> {
         self.0.get_line_metrics().iter().map(line_metrics).collect()
     }

@@ -7,6 +7,7 @@ use crate::{
         Document,
         selection::{Position, Selection},
     },
+    platform::words::POLICY,
     text_input::EditCommand,
     widgets::{
         Column, Widget,
@@ -132,13 +133,28 @@ fn double_and_triple_click_select_words_and_paragraphs_with_platform_timing() {
         now + Duration::from_millis(100),
     );
 
-    assert_eq!(
+    let selected = |state: &State| {
         state
             .index
             .fragment(&state.document, state.view.selection.get())
-            .plain,
-        "bold"
-    );
+            .plain
+    };
+    // Windows selects the spaces after a double-clicked word as well.
+    let trailing = if POLICY.select_trailing_spaces {
+        " "
+    } else {
+        ""
+    };
+    assert_eq!(selected(&state), format!("bold{trailing}"));
+
+    // Dragging extends by whole words and keeps the double-clicked one.
+    let over = |state: &State, offset| state.caret(Position { block: 0, offset }).unwrap().center();
+    let word = over(&state, 13);
+    state.drag_to(&mut content, word).unwrap();
+    assert_eq!(selected(&state), "bold word");
+    let first = over(&state, 2);
+    state.drag_to(&mut content, first).unwrap();
+    assert_eq!(selected(&state), format!("first bold{trailing}"));
 
     state.press_at(
         &mut content,

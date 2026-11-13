@@ -3,9 +3,9 @@
 //! published here. No geometry query allocates or mutates a selection.
 
 use crate::{
-    graphics::{Point, Rect},
+    graphics::{Point, Rect, text::Affinity},
     markdown::selection::Position,
-    text_input::{caret_rect_for_display, utf8_to_utf16, utf16_to_utf8},
+    text_input::{caret_rect_for_display, utf16_to_utf8},
     widgets::markdown::{selection::State, shape::Shape},
 };
 use accesskit::NodeId;
@@ -22,6 +22,12 @@ pub(crate) struct BlockLayout {
 
 impl State {
     pub fn hit(&self, point: Point) -> Option<Position> {
+        self.hit_with_affinity(point).map(|(position, _)| position)
+    }
+
+    /// The position under `point` and which character it belongs to (see
+    /// `Words::unit_at`).
+    pub fn hit_with_affinity(&self, point: Point) -> Option<(Position, Affinity)> {
         // Final block bottoms are ordered, including equal-height cells in a
         // table row. Locate the nearest row in logarithmic time, then inspect
         // only that row's columns while dragging long documents.
@@ -80,10 +86,13 @@ impl State {
         let hit = shape
             .paragraph
             .get_glyph_position_at_coordinate(Point::new(local.x, local.y));
-        Some(Position {
-            block,
-            offset: utf16_to_utf8(self.index.body(block), hit.position as usize),
-        })
+        Some((
+            Position {
+                block,
+                offset: utf16_to_utf8(self.index.body(block), hit.position as usize),
+            },
+            hit.affinity,
+        ))
     }
 
     pub fn caret(&self, position: Position) -> Option<Rect> {
@@ -102,27 +111,6 @@ impl State {
         let rect = caret_rect_for_display(&shape.paragraph, text, position.offset, 1.0, 1.0);
         layout.caret.set(Some((position.offset, rect)));
         Some(rect.with_offset(layout.origin))
-    }
-
-    pub fn word_at(&self, position: Position) -> (Position, Position) {
-        let layout = self.layouts[position.block].borrow();
-        let Some(shape) = &layout.shape else {
-            return (position, position);
-        };
-        let text = self.index.body(position.block);
-        let range = shape
-            .paragraph
-            .get_word_boundary(utf8_to_utf16(text, position.offset) as u32);
-        (
-            Position {
-                offset: utf16_to_utf8(text, range.start),
-                ..position
-            },
-            Position {
-                offset: utf16_to_utf8(text, range.end),
-                ..position
-            },
-        )
     }
 
     pub fn line_edge(&self, position: Position, end: bool) -> Position {

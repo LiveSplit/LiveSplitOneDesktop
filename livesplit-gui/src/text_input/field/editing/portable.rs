@@ -2,6 +2,7 @@
 //! composition shown in the field and the undo history of the model's edits.
 
 use crate::{
+    graphics::text::Affinity,
     platform::words::POLICY,
     text_input::{
         KillBuffer, TextInput,
@@ -284,6 +285,28 @@ impl TextInput {
 
         let next = self.word_destination(WordDirection::Forward);
         self.delete_range_with_merge(self.caret..next, Some(HistoryMergeKind::DeleteForward));
+    }
+
+    /// What a double-click at a pointer selects (see `Words::selection_at`).
+    pub(crate) fn word_selection_at(&mut self, index: usize, affinity: Affinity) -> Range<usize> {
+        // A masked value is one word, as for movement (see `word_destination`).
+        if self.is_secret_masked() {
+            return 0..self.text.len();
+        }
+
+        self.editing
+            .words
+            .get(&self.text)
+            .selection_at(index, affinity, POLICY)
+    }
+
+    /// The unit a word-granular drag adds at a pointer (see `Words::unit_at`).
+    pub(crate) fn word_unit_at(&mut self, index: usize, affinity: Affinity) -> Range<usize> {
+        if self.is_secret_masked() {
+            return 0..self.text.len();
+        }
+
+        self.editing.words.get(&self.text).unit_at(index, affinity)
     }
 
     /// Where a word movement or word deletion from the caret ends. Deletion

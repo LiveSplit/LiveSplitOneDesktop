@@ -10,5 +10,6 @@ use crate::words::Policy;
 /// behavior (`ShouldExtendSelectionByWordOrLineAcrossCaret`).
 pub(crate) const POLICY: Policy = Policy {
     skip_spaces_forward: false,
+    select_trailing_spaces: false,
     extend_across_anchor: false,
 };

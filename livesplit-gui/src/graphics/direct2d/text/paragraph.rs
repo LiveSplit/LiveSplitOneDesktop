@@ -45,7 +45,6 @@ use std::{
     ops::Range,
     rc::Rc,
 };
-use unicode_segmentation::UnicodeSegmentation;
 use windows::{
     Win32::{
         Foundation::ERROR_INSUFFICIENT_BUFFER,
@@ -194,7 +193,7 @@ fn placeholder_baseline(style: &PlaceholderStyle, run: &Run) -> f32 {
     }
 }
 
-/// UTF-8 ↔ UTF-16 offset translation for one text.
+/// UTF-8 to UTF-16 offset translation for one text.
 struct Offsets {
     /// The UTF-8 and UTF-16 start of every character, then the text's end.
     starts: Vec<(usize, u32)>,
@@ -216,12 +215,6 @@ impl Offsets {
     fn to_utf16(&self, index: usize) -> u32 {
         let position = self.starts.partition_point(|(utf8, _)| *utf8 <= index);
         self.starts[position.saturating_sub(1)].1
-    }
-
-    /// The UTF-8 offset of the character containing UTF-16 offset `index`.
-    fn to_utf8(&self, index: u32) -> usize {
-        let position = self.starts.partition_point(|(_, utf16)| *utf16 <= index);
-        self.starts[position.saturating_sub(1)].0
     }
 }
 
@@ -1003,21 +996,6 @@ impl Paragraph {
             // A point beyond a hard-broken line ends before its newline.
             downstream(hit.textPosition)
         }
-    }
-
-    /// The UTF-16 range of the word containing UTF-16 `offset`.
-    pub fn get_word_boundary(&self, offset: u32) -> Range<usize> {
-        let index = self.offsets.to_utf8(offset);
-        let Some((start, word)) = self
-            .text
-            .split_word_bound_indices()
-            .find(|(start, word)| index < start + word.len())
-        else {
-            let end = self.utf16.len();
-            return end..end;
-        };
-
-        self.offsets.to_utf16(start) as usize..self.offsets.to_utf16(start + word.len()) as usize
     }
 
     pub fn get_line_metrics(&self) -> Vec<LineMetrics> {
@@ -1836,7 +1814,7 @@ mod tests {
     }
 
     #[test]
-    fn offsets_translate_between_utf8_and_utf16() {
+    fn offsets_translate_utf8_to_utf16() {
         // "é" is two UTF-8 bytes and one UTF-16 unit; "𝄞" is four and two.
         let offsets = Offsets::new("aé𝄞b");
         assert_eq!(offsets.to_utf16(0), 0);
@@ -1844,8 +1822,5 @@ mod tests {
         assert_eq!(offsets.to_utf16(3), 2);
         assert_eq!(offsets.to_utf16(7), 4);
         assert_eq!(offsets.to_utf16(8), 5);
-        assert_eq!(offsets.to_utf8(2), 3);
-        assert_eq!(offsets.to_utf8(4), 7);
-        assert_eq!(offsets.to_utf8(5), 8);
     }
 }

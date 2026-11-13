@@ -5,7 +5,10 @@
 
 use crate::{
     FontContext,
-    graphics::{Rect, surfaces, text::FontMgr},
+    graphics::{
+        Rect, surfaces,
+        text::{Affinity, FontMgr},
+    },
     platform::words::POLICY,
     text_input::{
         Deletion, Movement, SelectionAppearance, TextInputProps,
@@ -115,7 +118,13 @@ fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
         assert_eq!(field.input.has_selection(), selects_word);
 
         if selects_word {
-            assert_eq!(&field.input.text()[field.input.selection_range()], "alpha");
+            // Windows selects the spaces after a double-clicked word as well.
+            let word = if POLICY.select_trailing_spaces {
+                "alpha "
+            } else {
+                "alpha"
+            };
+            assert_eq!(&field.input.text()[field.input.selection_range()], word);
 
             controller.begin_mouse_selection(
                 slice::from_mut(&mut field),
@@ -127,6 +136,71 @@ fn supplied_click_limits_control_word_and_line_selection_without_sleeping() {
 
             assert_eq!(field.input.selection_range(), 0.."alpha beta".len());
         }
+    }
+}
+
+/// A point over the character starting at `index`, found by hit testing.
+#[track_caller]
+fn point_over(layout: &TextInputLayout, input: &TextInput, index: usize) -> Point {
+    (0..100)
+        .step_by(4)
+        .flat_map(|y| (0..400).map(move |x| Point::new(x as f32, y as f32)))
+        .find(|&point| {
+            let hit = layout.hit_test(input, point);
+            hit.text_index == index && hit.affinity == Affinity::Downstream
+        })
+        .expect("the character is laid out")
+}
+
+#[test]
+fn dragging_after_multiple_clicks_extends_by_whole_units() {
+    let settings = ClickSettings::within_radius(Duration::from_millis(900), 6.0).unwrap();
+    let start = Instant::now();
+    // Windows selects "beta " with the space after it.
+    let beta_end = if POLICY.select_trailing_spaces {
+        11
+    } else {
+        10
+    };
+
+    for (clicks, over, expected) in [
+        // A double-click on "beta", then a drag over "gamma" and over "alpha".
+        (2, 13, (6, 16)),
+        (2, 1, (beta_end, 0)),
+        // Within the clicked word, the initial selection remains.
+        (2, 7, (6, beta_end)),
+        // A triple-click selects the first line, then a drag adds "next".
+        (3, 18, (0, 21)),
+    ] {
+        let mut controller = TextInputController::new();
+        controller.engine.clipboard = None;
+        let text = if clicks == 3 {
+            "alpha beta gamma
+next"
+        } else {
+            "alpha beta gamma"
+        };
+        let mut field = TextInputField::new((), text.into(), clicks == 3);
+        let layouts = [layout(&mut field.input)];
+        let press = point_over(&layouts[0], &field.input, 7);
+
+        for click in 0..clicks {
+            controller.begin_mouse_selection(
+                slice::from_mut(&mut field),
+                &layouts,
+                press,
+                settings,
+                start + Duration::from_millis(10 * click),
+            );
+        }
+
+        let target = point_over(&layouts[0], &field.input, over);
+        assert!(controller.update_mouse_selection(slice::from_mut(&mut field), &layouts, target));
+        assert_eq!(
+            (field.input.anchor(), field.input.display_caret().unwrap()),
+            expected,
+            "{clicks} clicks, then over {over}"
+        );
     }
 }
 
