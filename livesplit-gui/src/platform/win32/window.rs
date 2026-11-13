@@ -15,12 +15,12 @@
 //! `procedure`'s job.
 
 use crate::{
-    GuiResult, WindowButtons, WindowId, WindowLevel, WindowTheme,
-    diagnostics::{self, FailureRun},
+    GuiResult, WindowButtons, WindowId, WindowLevel, WindowTheme, diagnostics,
     input::{CursorIcon, ModifiersState},
     platform::{
         win32::{
             EventLoop, class, cursor,
+            failure_run::FailureRun,
             icon::Icon,
             ime::{self, ImeSession},
             keyboard::Keyboard,

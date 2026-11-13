@@ -46,6 +46,8 @@ mod dpi_change;
 #[cfg(win32_backend)]
 mod event_loop;
 #[cfg(win32_backend)]
+mod failure_run;
+#[cfg(win32_backend)]
 mod icon;
 #[cfg(win32_backend)]
 mod ime;

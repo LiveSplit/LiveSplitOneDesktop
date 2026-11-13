@@ -24,9 +24,12 @@ mod context;
 mod ownership;
 
 use crate::{
-    diagnostics::{self, FailureRun},
+    diagnostics,
     input::{ElementState, Ime},
-    platform::windowing::{ImeArea, ImeRequest, ImeRequestError, WindowEvent},
+    platform::{
+        win32::failure_run::FailureRun,
+        windowing::{ImeArea, ImeRequest, ImeRequestError, WindowEvent},
+    },
 };
 use context::{AssociationRefused, ImeContext, Unplaced};
 use ownership::{ImeKeyState, PressedKeys};
