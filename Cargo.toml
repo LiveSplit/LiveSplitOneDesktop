@@ -3,6 +3,12 @@ members = ["livesplit-gui"]
 exclude = ["vendor/winit"]
 resolver = "3"
 
+# Both crates use standard library additions up to Rust 1.100 (for example
+# cfg_select!, assert_matches! and Vec::from_fn), and livesplit-core already
+# requires 1.98. Raise this together with the code that needs a newer release.
+[workspace.package]
+rust-version = "1.100"
+
 [workspace.dependencies]
 arboard = "3.6.1"
 # Parse CommonMark rather than maintaining a partial Markdown grammar in widgets.
@@ -23,6 +29,7 @@ build = "build/main.rs"
 name = "LiveSplitOne"
 version = "0.1.0"
 edition = "2024"
+rust-version.workspace = true
 
 [dependencies]
 url = { workspace = true }
