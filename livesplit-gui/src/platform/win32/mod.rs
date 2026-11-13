@@ -3,7 +3,9 @@
 //!
 //! `handle` owns the borrowed Win32 window token that popup ownership carries.
 //! It compiles on every host because popup requests observe handles there too;
-//! only Windows code interprets them.
+//! only Windows code interprets them. The token owns no native resource:
+//! callers keep the window it names valid on its UI thread, and copying it
+//! keeps neither that window nor its owner alive.
 //!
 //! The remaining modules are the experimental Win32 backend, compiled only
 //! when the build script selects `win32_backend` (the `win32` feature on
@@ -18,9 +20,11 @@
 //! stays in `platform::windows`, which reaches these windows through their
 //! HWNDs.
 //!
-//! Keyboard translation and input methods are ported from winit's Windows
-//! backend (Apache License, Version 2.0); the ported files say so. It needs Windows 10 version 1607 or later, the first with per-window
-//! DPI functions.
+//! Keyboard translation, input methods, cursor mapping and icon loading are
+//! ported from winit's Windows backend (Apache License, Version 2.0); the
+//! ported files identify their sources. The backend needs
+//! Windows 10 version 1607 or later, the first with per-window DPI
+//! functions.
 
 mod handle;
 
