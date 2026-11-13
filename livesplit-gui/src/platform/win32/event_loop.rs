@@ -302,7 +302,11 @@ impl EventLoopOps for EventLoop {
 
 /// Windows has a single display connection that needs no handle, so
 /// presentation is created without one.
-#[derive(Clone)]
+///
+/// Only the presentation lifecycle test copies it, to create its second,
+/// software context from the display it was started with; production has one
+/// owner, as winit's owned display handle does.
+#[cfg_attr(test, derive(Clone))]
 pub(crate) struct OwnedDisplay;
 
 impl HasDisplayHandle for OwnedDisplay {
