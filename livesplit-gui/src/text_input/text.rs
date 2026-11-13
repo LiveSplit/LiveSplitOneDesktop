@@ -1,7 +1,7 @@
 use crate::{graphics::Rect, text_input::SuggestionOrder};
+use icu_segmenter::GraphemeClusterSegmenter;
 use livesplit_core::run::editor::FuzzyList;
 use std::{collections::HashMap, ops::Range};
-use unicode_segmentation::UnicodeSegmentation;
 
 pub fn normalize_paste_text(text: &str, multiline: bool) -> String {
     if multiline {
@@ -11,10 +11,28 @@ pub fn normalize_paste_text(text: &str, multiline: bool) -> String {
     }
 }
 
+/// The boundaries of `text`'s user-perceived characters (extended grapheme
+/// clusters), ascending from 0 to its length. They come from ICU4X like word
+/// boundaries (`crate::words`), so both agree on the same Unicode version.
+/// The segmenter borrows compiled-in data and allocates nothing.
+fn grapheme_boundaries(text: &str) -> impl Iterator<Item = usize> + '_ {
+    GraphemeClusterSegmenter::new().segment_str(text)
+}
+
+/// `text`'s user-perceived characters, in order.
+pub(crate) fn graphemes(text: &str) -> impl Iterator<Item = &str> + '_ {
+    let mut boundaries = grapheme_boundaries(text);
+    let mut start = boundaries.next().unwrap_or(0);
+    boundaries.map(move |end| {
+        let grapheme = &text[start..end];
+        start = end;
+        grapheme
+    })
+}
+
 pub(crate) fn previous_grapheme_boundary(text: &str, index: usize) -> usize {
-    UnicodeSegmentation::grapheme_indices(text, true)
-        .take_while(|(byte_index, _)| *byte_index < index)
-        .map(|(byte_index, _)| byte_index)
+    grapheme_boundaries(text)
+        .take_while(|&boundary| boundary < index)
         .last()
         .unwrap_or(0)
 }
@@ -24,9 +42,8 @@ pub(crate) fn next_grapheme_boundary(text: &str, index: usize) -> usize {
         return text.len();
     }
 
-    UnicodeSegmentation::grapheme_indices(text, true)
-        .map(|(byte_index, _)| byte_index)
-        .find(|byte_index| *byte_index > index)
+    grapheme_boundaries(text)
+        .find(|&boundary| boundary > index)
         .unwrap_or(text.len())
 }
 

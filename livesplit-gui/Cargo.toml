@@ -38,13 +38,14 @@ skia-safe = { version = "0.153.3", features = ["textlayout"], optional = true }
 svgtypes = "0.16.1"
 taffy = "0.14.0"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
-# Word boundaries as ICU (and so Chromium) finds them, including the Chinese
-# and Japanese dictionary and the Southeast Asian LSTM models (default
-# features). Unicode's default rules make every ideograph and every Thai letter
-# a word of their own; the dictionary data costs about 2.3 MB. The ICU4X crates
-# it builds on are already in the tree through `url`'s IDNA support.
+# Word and grapheme boundaries as ICU (and so Chromium) finds them, including
+# the Chinese and Japanese dictionary and the Southeast Asian LSTM models
+# (default features). Unicode's default rules make every ideograph and every
+# Thai letter a word of their own; the dictionary data costs about 2.3 MB. One
+# implementation serves both, so characters and words agree on the Unicode
+# version. The ICU4X crates it builds on are already in the tree through
+# `url`'s IDNA support.
 icu_segmenter = "2.4.0"
-unicode-segmentation = "1.13.3"
 # The GUI's input and geometry vocabulary. winit-core builds its keyboard,
 # cursor and coordinate types on these crates and re-exports them, so widgets
 # and applications can name them without depending on winit, and the winit

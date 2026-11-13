@@ -6,6 +6,7 @@ use crate::{
     AccessibilityBuilder,
     accessibility::rect_to_accesskit,
     markdown::selection::{Position, Selection},
+    text_input::graphemes,
     widgets::{
         Column, Update, Widget,
         markdown::selection::{BlockSelection, State},
@@ -14,10 +15,9 @@ use crate::{
 use accesskit::{
     Action, ActionData, ActionRequest, Node, NodeId, Role, TextPosition, TextSelection,
 };
-use unicode_segmentation::UnicodeSegmentation;
 
 fn units(text: &str) -> impl Iterator<Item = u8> + '_ {
-    text.graphemes(true).flat_map(|grapheme| {
+    graphemes(text).flat_map(|grapheme| {
         // AccessKit stores a unit length in one byte. An unusually long combining
         // sequence must fall back to scalar boundaries instead of truncating its
         // length or making arbitrary web text panic during accessibility export.

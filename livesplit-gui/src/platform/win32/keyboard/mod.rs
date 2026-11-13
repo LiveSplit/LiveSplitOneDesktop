@@ -35,13 +35,13 @@ pub(crate) use layout::LayoutCache;
 use crate::{
     input::{ElementState, Key, KeyEvent, KeyLocation, NamedKey, PhysicalKey},
     platform::win32::ime::ImeSession,
+    text_input::graphemes,
 };
 use layout::{KEY_TOGGLED, Layout, WindowsModifiers, scancode_of};
 use pending::PendingEvents;
 use scancode::{EXTENDED_SCANCODE, RIGHT_ALT_SCANCODE, location, physical_key};
 use smol_str::SmolStr;
 use std::{cell::RefCell, mem};
-use unicode_segmentation::UnicodeSegmentation;
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, WPARAM},
     UI::{
@@ -458,7 +458,7 @@ impl PartialKey {
             Logical::TextOr(fallback) => match &text {
                 // Several user-perceived characters: the dead key did not
                 // compose, and its character was typed before this one.
-                Some(text) if text.graphemes(true).nth(1).is_some() => fallback,
+                Some(text) if graphemes(text).nth(1).is_some() => fallback,
                 Some(text) => Key::Character(text.clone()),
                 None => Key::Unidentified,
             },

@@ -8,13 +8,13 @@ use crate::{
     AccessibilityBuilder, FontContext,
     accessibility::{is_accessible_rect, rect_to_accesskit},
     graphics::{Canvas, Color, Point, Rect, text::TextAlign},
+    text_input::graphemes,
     widgets::{
         Event, Measure, Update, Widget,
         text::{build_paragraph, build_paragraph_aligned, measure_text},
     },
 };
 use accesskit::{Live, Node, NodeId, Role};
-use unicode_segmentation::UnicodeSegmentation;
 
 impl TextBlockAlign {
     const fn to_text_align(self) -> TextAlign {
@@ -221,7 +221,7 @@ fn accessibility_role_for_style(style: &TextBlockStyle) -> (Role, Option<usize>)
 }
 
 fn character_lengths(text: &str) -> Vec<u8> {
-    text.graphemes(true)
+    graphemes(text)
         .map(|grapheme| grapheme.len().min(u8::MAX as usize) as u8)
         .collect()
 }
