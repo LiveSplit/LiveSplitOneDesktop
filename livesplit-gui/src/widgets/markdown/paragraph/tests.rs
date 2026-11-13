@@ -313,3 +313,52 @@ fn compact_list_gutter_keeps_bullets_and_two_digit_numbers_inside_the_block() {
         );
     }
 }
+
+#[test]
+fn images_shrunk_to_the_text_width_average_their_detail() {
+    use crate::graphics::canvas::tests::{
+        AVERAGE_TOLERANCE, AVERAGED_GRAY, REDUCED_SIZE, drawn_gray, stripes,
+    };
+
+    let fonts = FontContext::new(FontMgr::new());
+    let popups = PopupCommandQueue::new();
+    let document = Document::parse("![stripes](https://example.org/stripes.png)");
+    let handle = MarkdownImageHandle::default();
+    handle.replace(Arc::new(MarkdownImages::from([(
+        "https://example.org/stripes.png".into(),
+        stripes(),
+    )])));
+
+    let mut widget = ParagraphView::new(
+        Arc::new(document),
+        0,
+        handle,
+        Appearance::Dark.markdown_style(),
+        &popups.producer(),
+        &mut |_, _| (),
+    );
+
+    // Leave the text exactly the reduced surface's width, so the image is
+    // shrunk to an eighth of its size.
+    let insets = widget.insets();
+    let size = REDUCED_SIZE as f32;
+    widget
+        .layout(
+            &fonts,
+            Rect::from_wh(size + insets.left + insets.right, 4.0 * size),
+        )
+        .unwrap();
+    let picture = widget.cache.as_ref().unwrap().shape.pictures[0].rect;
+    assert_eq!(picture.width(), size);
+
+    let gray = drawn_gray(|canvas, _| {
+        // Move the picture onto the surface's origin.
+        canvas.translate((-(insets.left + picture.left), -(insets.top + picture.top)));
+        widget.draw(canvas, &fonts, false).unwrap();
+    });
+
+    assert!(
+        (gray - AVERAGED_GRAY).abs() <= AVERAGE_TOLERANCE,
+        "the image reduced to gray {gray}, not about {AVERAGED_GRAY}"
+    );
+}
