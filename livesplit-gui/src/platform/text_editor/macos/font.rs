@@ -61,3 +61,59 @@ pub(crate) fn with_tabular_numbers(font: &NSFont) -> Retained<NSFont> {
     let native: &NSFont = tabular.as_ref();
     native.into()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use objc2::runtime::AnyObject;
+    use objc2_app_kit::{NSAttributedStringNSStringDrawing, NSFontAttributeName};
+    use objc2_foundation::{NSAttributedString, NSDictionary, NSString};
+
+    /// A size the native fields use, in points.
+    const FONT_SIZE: f32 = 14.0;
+    /// How far two digit widths may differ and still count as equal, in
+    /// points: text measurement rounding, far below a visible difference.
+    const SAME_WIDTH: f64 = 1e-3;
+
+    #[track_caller]
+    fn digit_widths(font: &NSFont) -> Vec<f64> {
+        let font: &AnyObject = font.as_ref();
+        // SAFETY: The attribute key is AppKit's font attribute, read once.
+        let key = unsafe { NSFontAttributeName };
+        let attributes = NSDictionary::from_slices(&[key], &[font]);
+
+        ('0'..='9')
+            .map(|digit| {
+                let text = NSString::from_str(&digit.to_string());
+                // SAFETY: The only attribute is the font, with an NSFont.
+                let text = unsafe { NSAttributedString::new_with_attributes(&text, &attributes) };
+                text.size().width
+            })
+            .collect()
+    }
+
+    #[test]
+    fn tabular_numbers_give_every_digit_the_same_width() {
+        let face = Face::new().expect("the bundled UI font decodes");
+        let font = face.at(FONT_SIZE).expect("the size is valid");
+
+        // The bundled face's own digits differ, so the test checks the
+        // feature rather than the face.
+        let proportional = digit_widths(&font);
+        assert!(
+            proportional
+                .iter()
+                .any(|width| (width - proportional[0]).abs() > SAME_WIDTH),
+            "{proportional:?}"
+        );
+
+        let tabular = digit_widths(&with_tabular_numbers(&font));
+        assert!(tabular[0] > 0.0);
+        assert!(
+            tabular
+                .iter()
+                .all(|width| (width - tabular[0]).abs() <= SAME_WIDTH),
+            "{tabular:?}"
+        );
+    }
+}
