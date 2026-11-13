@@ -110,7 +110,8 @@ impl EventLoop {
             exit: Cell::new(false),
             deadline: Cell::new(None),
             timer: Timer::new(),
-            keyboard_layouts: RefCell::new(LayoutCache::default()),
+            // Read before any key can be typed; see `with_current_layout`.
+            keyboard_layouts: RefCell::new(LayoutCache::with_current_layout()),
             wake: wake_target,
         });
         *this.borrow_mut() = Rc::downgrade(&event_loop);

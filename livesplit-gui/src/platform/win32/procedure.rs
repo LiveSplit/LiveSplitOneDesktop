@@ -224,8 +224,10 @@ unsafe fn handle(
         WM_INPUTLANGCHANGE => {
             // Read the new layout now rather than on the next key press,
             // which layout switchers (Punto Switcher) were observed to freeze
-            // in winit otherwise. Default processing passes the message on to
-            // child windows, as Windows requires.
+            // in winit otherwise, and which could be a dead key whose pending
+            // state would compose with every key read (see
+            // `LayoutCache::with_current_layout`). Default processing passes
+            // the message on to child windows, as Windows requires.
             if let Some(event_loop) = &event_loop {
                 event_loop.keyboard_layouts().borrow_mut().current();
             }
