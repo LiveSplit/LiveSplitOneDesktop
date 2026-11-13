@@ -13,7 +13,7 @@ url = "2.5.8"
 # key labels and permission APIs cannot drift. This revision also includes the
 # macOS callback worker and bounded native tap recovery. Review pin and lockfile
 # updates together instead of following a moving upstream branch.
-livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "5e6fe3582edb3e86bd7281303c8b932799564901", features = ["rendering"] }
+livesplit-core = { git = "https://github.com/LiveSplit/livesplit-core", rev = "3780d1a6e108b6a42faf81aa9f82d59380a5132c", features = ["rendering"] }
 # Decoders shared by the app, its build script and the GUI's Direct2D backend;
 # each crate enables only the formats it reads or writes.
 image = { version = "0.25.10", default-features = false }
