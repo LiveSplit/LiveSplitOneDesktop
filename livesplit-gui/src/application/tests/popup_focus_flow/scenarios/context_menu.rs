@@ -85,7 +85,7 @@ pub(crate) fn check(runner: &mut Runner<TraceApp>, event_loop: &EventLoop) -> Gu
         .get(&OWNER_KEY)
         .ok_or_else(|| io::Error::other("context-menu owner missing"))?
         .window
-        .clone();
+        .duplicate();
     let event = Event::ContextMenu { window: &window };
 
     let style = Appearance::Dark.button_style();

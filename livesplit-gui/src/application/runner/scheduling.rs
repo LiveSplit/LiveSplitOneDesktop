@@ -77,7 +77,7 @@ impl<A: Application> Runner<A> {
                 content_dispatch::frame_request(&self.app, key)
                     .deadline
                     .filter(|deadline| *deadline <= now)
-                    .map(|_| (key, state.window.clone(), state.scroll_host.clone()))
+                    .map(|_| (key, state.window.duplicate(), state.scroll_host.clone()))
             })
             .collect::<Vec<_>>();
         let mut frame_changed = false;

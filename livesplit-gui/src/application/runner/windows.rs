@@ -473,7 +473,7 @@ impl<A: Application> Runner<A> {
                     return Ok(());
                 };
 
-                let native_window = window.window.clone();
+                let native_window = window.window.duplicate();
                 let widget_event = if input::context_menu_requested(&event, window.modifiers) {
                     Event::ContextMenu {
                         window: &native_window,

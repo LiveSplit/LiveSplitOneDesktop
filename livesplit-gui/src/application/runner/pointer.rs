@@ -20,7 +20,10 @@ impl<A: Application> Runner<A> {
             .windows
             .get(&key)
             .map_or(1.0, |window| window.scale_factor);
-        let window = self.windows.get(&key).map(|window| window.window.clone());
+        let window = self
+            .windows
+            .get(&key)
+            .map(|window| window.window.duplicate());
         let position = logical_position(position, scale_factor);
 
         if let Some(window_state) = self.windows.get_mut(&key) {
@@ -63,7 +66,10 @@ impl<A: Application> Runner<A> {
             .windows
             .get(&key)
             .map_or(1.0, |window| window.scale_factor);
-        let window = self.windows.get(&key).map(|window| window.window.clone());
+        let window = self
+            .windows
+            .get(&key)
+            .map(|window| window.window.duplicate());
         let event_position = logical_position(position, scale_factor);
 
         let button = if let Some(window_state) = self.windows.get_mut(&key) {

@@ -24,9 +24,16 @@ use std::{io, sync::Arc};
 /// A native window lent to content for one event or callback.
 ///
 /// It holds a strong reference to the backend's window but no other state;
-/// the runner's window state owns the window's lifetime, and every clone must
-/// be dropped before the runner tears the window down.
-#[derive(Clone)]
+/// the runner's window state owns the window's lifetime. Content only ever
+/// borrows it, and it is deliberately not `Clone`: a copy content kept would
+/// keep the native window open after the runner removed the window, alive but
+/// no longer managed.
+///
+/// ```compile_fail
+/// fn keep(window: &livesplit_gui::Window) -> livesplit_gui::Window {
+///     window.clone()
+/// }
+/// ```
 pub struct Window {
     native: NativeWindow,
 }
@@ -34,6 +41,15 @@ pub struct Window {
 impl Window {
     pub(crate) fn new(native: NativeWindow) -> Self {
         Self { native }
+    }
+
+    /// Another handle to the same window, for the runner, which lends one
+    /// while its own window state is borrowed. Content cannot call it (see
+    /// the type's documentation).
+    pub(crate) fn duplicate(&self) -> Self {
+        Self {
+            native: self.native.clone(),
+        }
     }
 
     /// The backend's window, for the runner and the platform layer only.
