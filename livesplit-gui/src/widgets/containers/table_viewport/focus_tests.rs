@@ -393,3 +393,25 @@ fn revealing_a_trailing_cell_keeps_it_clear_of_the_vertical_scrollbar() {
     assert!(cell.right <= track.left, "{cell:?} under {track:?}");
     assert!(cell.left >= panel.content_rect.left);
 }
+
+#[test]
+fn reveals_show_a_span_once_and_align_a_span_too_long_to_show_at_its_start() {
+    let visible = (0.0, 504.0);
+
+    // Already visible: no scrolling.
+    assert_eq!(reveal_delta((10.0, 100.0), visible), 0.0);
+    // Cut off at either end: just far enough.
+    assert_eq!(reveal_delta((-20.0, 50.0), visible), -20.0);
+    assert_eq!(reveal_delta((450.0, 520.0), visible), 16.0);
+
+    // A 510-point name field in 504 points of room beside the scrollbar:
+    // aligned at its start, and a second reveal leaves it there instead of
+    // moving it back and forth.
+    let field = (52.0, 562.0);
+    let delta = reveal_delta(field, visible);
+    assert_eq!(delta, 52.0);
+    assert_eq!(
+        reveal_delta((field.0 - delta, field.1 - delta), visible),
+        0.0
+    );
+}

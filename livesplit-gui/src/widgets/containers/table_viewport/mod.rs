@@ -174,23 +174,19 @@ impl<Message, P> TableViewport<Message, P> {
             return false;
         };
 
-        let next_scroll_offset_x = if focused_rect.left < viewport.left {
-            self.scroll_offset_x - (viewport.left - focused_rect.left)
-        } else if focused_rect.right > viewport.right {
-            self.scroll_offset_x + (focused_rect.right - viewport.right)
-        } else {
-            self.scroll_offset_x
-        }
-        .clamp(0.0, self.max_scroll_offset_x);
+        let next_scroll_offset_x = self.scroll_offset_x
+            + reveal_delta(
+                (focused_rect.left, focused_rect.right),
+                (viewport.left, viewport.right),
+            );
+        let next_scroll_offset_x = next_scroll_offset_x.clamp(0.0, self.max_scroll_offset_x);
 
-        let next_scroll_offset_y = if focused_rect.top < viewport.top {
-            self.scroll_offset_y - (viewport.top - focused_rect.top)
-        } else if focused_rect.bottom > viewport.bottom {
-            self.scroll_offset_y + (focused_rect.bottom - viewport.bottom)
-        } else {
-            self.scroll_offset_y
-        }
-        .clamp(0.0, self.max_scroll_offset_y);
+        let next_scroll_offset_y = self.scroll_offset_y
+            + reveal_delta(
+                (focused_rect.top, focused_rect.bottom),
+                (viewport.top, viewport.bottom),
+            );
+        let next_scroll_offset_y = next_scroll_offset_y.clamp(0.0, self.max_scroll_offset_y);
 
         let changed_x = (next_scroll_offset_x - self.scroll_offset_x).abs() > f32::EPSILON;
         let changed_y = (next_scroll_offset_y - self.scroll_offset_y).abs() > f32::EPSILON;
@@ -780,5 +776,25 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
         } else {
             CursorIcon::Default
         }
+    }
+}
+
+/// How far to scroll along one axis so the focused span `(start, end)` shows
+/// within the visible span `(start, end)`: not at all when it already shows,
+/// just far enough to show it otherwise. A span longer than the visible one
+/// cannot show whole; it is aligned at its leading edge. Moving it only far
+/// enough would show its trailing edge, and the next reveal, seeing its
+/// leading edge cut off, would move it back, so repeated reveals would jump
+/// between the two.
+fn reveal_delta(focused: (f32, f32), visible: (f32, f32)) -> f32 {
+    let (start, end) = focused;
+    let (visible_start, visible_end) = visible;
+
+    if end - start > visible_end - visible_start || start < visible_start {
+        start - visible_start
+    } else if end > visible_end {
+        end - visible_end
+    } else {
+        0.0
     }
 }
