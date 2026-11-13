@@ -16,14 +16,22 @@ mod portable;
 #[cfg(target_os = "windows")]
 mod windows;
 
-#[cfg(target_os = "linux")]
-use linux::load_decoded_rgba;
-#[cfg(target_os = "macos")]
-use macos::load_decoded_rgba;
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-use portable::load_decoded_rgba;
-#[cfg(target_os = "windows")]
-use windows::load_decoded_rgba;
+// One arm applies on every target (the first whose predicate holds), so
+// adding a platform cannot select two backends or none.
+cfg_select! {
+    target_os = "windows" => {
+        use windows::load_decoded_rgba;
+    }
+    target_os = "linux" => {
+        use linux::load_decoded_rgba;
+    }
+    target_os = "macos" => {
+        use macos::load_decoded_rgba;
+    }
+    _ => {
+        use portable::load_decoded_rgba;
+    }
+}
 
 /// Returns the application icon decoded as RGBA pixels.
 ///

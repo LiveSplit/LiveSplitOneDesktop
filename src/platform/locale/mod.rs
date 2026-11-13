@@ -13,11 +13,17 @@ mod portable;
 #[cfg(target_os = "windows")]
 mod windows;
 
-#[cfg(target_os = "linux")]
-pub use linux::system_locale;
-#[cfg(target_os = "macos")]
-pub use macos::system_locale;
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-pub use portable::system_locale;
-#[cfg(target_os = "windows")]
-pub use windows::system_locale;
+cfg_select! {
+    target_os = "windows" => {
+        pub use windows::system_locale;
+    }
+    target_os = "linux" => {
+        pub use linux::system_locale;
+    }
+    target_os = "macos" => {
+        pub use macos::system_locale;
+    }
+    _ => {
+        pub use portable::system_locale;
+    }
+}

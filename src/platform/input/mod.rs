@@ -23,14 +23,20 @@ mod windows;
 #[cfg(test)]
 mod tests;
 
-#[cfg(target_os = "linux")]
-pub use linux::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
-#[cfg(target_os = "macos")]
-pub use macos::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-pub use portable::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
-#[cfg(target_os = "windows")]
-pub use windows::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+cfg_select! {
+    target_os = "windows" => {
+        pub use windows::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+    }
+    target_os = "linux" => {
+        pub use linux::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+    }
+    target_os = "macos" => {
+        pub use macos::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+    }
+    _ => {
+        pub use portable::{HotkeyFocus, focused_hotkey, should_ignore_focus_event};
+    }
+}
 
 /// Backend-selected registration intent, interpreted only by the facility adapter.
 ///

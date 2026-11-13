@@ -15,11 +15,17 @@ mod windows;
 
 // Only Windows currently implements an accelerated backend. Keep the
 // stored choice intact on other platforms, but do not offer a no-op switch.
-#[cfg(target_os = "linux")]
-pub use linux::{offers_hardware_acceleration_setting, supports_drag_resize_window};
-#[cfg(target_os = "macos")]
-pub use macos::{offers_hardware_acceleration_setting, supports_drag_resize_window};
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-pub use portable::{offers_hardware_acceleration_setting, supports_drag_resize_window};
-#[cfg(target_os = "windows")]
-pub use windows::{offers_hardware_acceleration_setting, supports_drag_resize_window};
+cfg_select! {
+    target_os = "windows" => {
+        pub use windows::{offers_hardware_acceleration_setting, supports_drag_resize_window};
+    }
+    target_os = "linux" => {
+        pub use linux::{offers_hardware_acceleration_setting, supports_drag_resize_window};
+    }
+    target_os = "macos" => {
+        pub use macos::{offers_hardware_acceleration_setting, supports_drag_resize_window};
+    }
+    _ => {
+        pub use portable::{offers_hardware_acceleration_setting, supports_drag_resize_window};
+    }
+}

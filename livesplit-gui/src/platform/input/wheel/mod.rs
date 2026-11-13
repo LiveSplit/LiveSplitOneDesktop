@@ -25,19 +25,21 @@
 
 use crate::input::{MouseScrollDelta, ScrollSource};
 
-#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "windows")]
-mod windows;
-
-#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-use linux as backend;
-#[cfg(target_os = "macos")]
-use macos as backend;
-#[cfg(target_os = "windows")]
-use windows as backend;
+// Linux and every other target share the Linux policy (Chrome's).
+cfg_select! {
+    target_os = "windows" => {
+        mod windows;
+        use windows as backend;
+    }
+    target_os = "macos" => {
+        mod macos;
+        use macos as backend;
+    }
+    _ => {
+        mod linux;
+        use linux as backend;
+    }
+}
 
 pub(crate) use backend::{GLIDES, LINE_DISTANCE};
 // The GUI's own Windows backend scales wheel notches itself.

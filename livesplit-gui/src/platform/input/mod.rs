@@ -16,12 +16,17 @@ pub fn context_menu_mouse_requested(state: ElementState, button: MouseButton) ->
     button == MouseButton::Right && state == POPUP_POLICY.context_menu_mouse_state
 }
 
-#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-use linux::POPUP_POLICY;
-#[cfg(target_os = "macos")]
-use macos::POPUP_POLICY;
-#[cfg(target_os = "windows")]
-use windows::POPUP_POLICY;
+cfg_select! {
+    target_os = "windows" => {
+        use windows::POPUP_POLICY;
+    }
+    target_os = "macos" => {
+        use macos::POPUP_POLICY;
+    }
+    _ => {
+        use linux::POPUP_POLICY;
+    }
+}
 
 /// Translate a pressed key through the selected backend's existing editing
 /// policy. Read-only content and editable fields share OS word/selection keys.
@@ -86,12 +91,17 @@ pub use control::command_modifier_active;
 #[cfg(target_os = "macos")]
 pub use macos::command_modifier_active;
 
-#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-pub(crate) use linux::context_menu_requested;
-#[cfg(target_os = "macos")]
-pub(crate) use macos::context_menu_requested;
-#[cfg(target_os = "windows")]
-pub(crate) use windows::context_menu_requested;
+cfg_select! {
+    target_os = "windows" => {
+        pub(crate) use windows::context_menu_requested;
+    }
+    target_os = "macos" => {
+        pub(crate) use macos::context_menu_requested;
+    }
+    _ => {
+        pub(crate) use linux::context_menu_requested;
+    }
+}
 
 #[cfg(not(target_os = "macos"))]
 pub(crate) use editing::named as named_edit_command;

@@ -44,35 +44,39 @@ pub(crate) use self::win32 as backend;
 #[cfg(winit_backend)]
 pub(crate) use self::winit as backend;
 
-#[cfg(target_os = "linux")]
-use linux::{
-    frame_scheduler as pacing_backend, popup as popup_backend, preferences as preferences_backend,
-    window as window_backend,
-};
-#[cfg(target_os = "macos")]
-use macos::{
-    frame_scheduler as pacing_backend, popup as popup_backend, preferences as preferences_backend,
-    window as window_backend,
-};
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-use portable::{
-    frame_scheduler as pacing_backend, preferences as preferences_backend, window as window_backend,
-};
-// Keep the previous raw-protocol policy on other targets without duplicating it.
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-#[path = "linux/popup.rs"]
-mod popup_backend;
-#[cfg(target_os = "windows")]
-use windows::{
-    frame_scheduler as pacing_backend, popup as popup_backend, preferences as preferences_backend,
-    window as window_backend,
-};
-
-#[cfg(target_os = "linux")]
-pub(crate) use linux::present::{RenderContext, WindowPresenter as Presenter};
-#[cfg(target_os = "macos")]
-pub(crate) use macos::present::{RenderContext, WindowPresenter as Presenter};
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-pub(crate) use softbuffer::{RenderContext, WindowPresenter as Presenter};
-#[cfg(target_os = "windows")]
-pub(crate) use windows::present::{RenderContext, WindowPresenter as Presenter};
+// One arm applies on every target (the first whose predicate holds), so
+// adding a platform cannot select two backends or none.
+cfg_select! {
+    target_os = "windows" => {
+        use windows::{
+            frame_scheduler as pacing_backend, popup as popup_backend,
+            preferences as preferences_backend, window as window_backend,
+        };
+        pub(crate) use windows::present::{RenderContext, WindowPresenter as Presenter};
+    }
+    target_os = "linux" => {
+        use linux::{
+            frame_scheduler as pacing_backend, popup as popup_backend,
+            preferences as preferences_backend, window as window_backend,
+        };
+        pub(crate) use linux::present::{RenderContext, WindowPresenter as Presenter};
+    }
+    target_os = "macos" => {
+        use macos::{
+            frame_scheduler as pacing_backend, popup as popup_backend,
+            preferences as preferences_backend, window as window_backend,
+        };
+        pub(crate) use macos::present::{RenderContext, WindowPresenter as Presenter};
+    }
+    _ => {
+        use portable::{
+            frame_scheduler as pacing_backend, preferences as preferences_backend,
+            window as window_backend,
+        };
+        // Keep the previous raw-protocol policy on other targets without
+        // duplicating it.
+        #[path = "linux/popup.rs"]
+        mod popup_backend;
+        pub(crate) use softbuffer::{RenderContext, WindowPresenter as Presenter};
+    }
+}

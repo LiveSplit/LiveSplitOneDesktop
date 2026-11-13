@@ -13,11 +13,17 @@ mod portable;
 #[cfg(target_os = "windows")]
 mod windows;
 
-#[cfg(target_os = "linux")]
-pub use linux::main_window_icon;
-#[cfg(target_os = "macos")]
-pub use macos::main_window_icon;
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-pub use portable::main_window_icon;
-#[cfg(target_os = "windows")]
-pub use windows::main_window_icon;
+cfg_select! {
+    target_os = "windows" => {
+        pub use windows::main_window_icon;
+    }
+    target_os = "linux" => {
+        pub use linux::main_window_icon;
+    }
+    target_os = "macos" => {
+        pub use macos::main_window_icon;
+    }
+    _ => {
+        pub use portable::main_window_icon;
+    }
+}
