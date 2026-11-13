@@ -120,7 +120,9 @@ pub const fn resolve(label: Label) -> &'static str {
             "No se pudo cargar el auto splitter configurado en los splits actuales."
         }
         Label::LoadSelectedAutoSplitterFailed => "No se pudo cargar el auto splitter seleccionado.",
-        Label::UnloadAutoSplitterFailed => "No se pudo descargar el auto splitter actual.",
+        Label::UnloadAutoSplitterFailed => {
+            "No se pudo descargar de memoria el auto splitter actual."
+        }
         Label::EmptySplitsError => "Los splits no contienen ningún segmento.",
         Label::SelectOption => "Selecciona una opción",
         Label::FileTypePattern => "Archivos {type}",
