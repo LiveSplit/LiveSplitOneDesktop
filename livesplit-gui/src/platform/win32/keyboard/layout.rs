@@ -18,6 +18,7 @@
 //! The Apache 2.0 license text is in `LICENSE-APACHE`.
 
 use crate::{
+    diagnostics,
     input::{Key, KeyCode, NamedKey, PhysicalKey},
     platform::win32::keyboard::scancode::physical_key,
 };
@@ -30,7 +31,7 @@ use windows_sys::Win32::{
         VK_ADD, VK_CAPITAL, VK_CONTROL, VK_DECIMAL, VK_DIVIDE, VK_LCONTROL, VK_LMENU, VK_LSHIFT,
         VK_MENU, VK_MULTIPLY, VK_NUMPAD0, VK_NUMPAD1, VK_NUMPAD2, VK_NUMPAD3, VK_NUMPAD4,
         VK_NUMPAD5, VK_NUMPAD6, VK_NUMPAD7, VK_NUMPAD8, VK_NUMPAD9, VK_RCONTROL, VK_RMENU,
-        VK_RSHIFT, VK_SEPARATOR, VK_SHIFT, VK_SUBTRACT,
+        VK_RSHIFT, VK_SEPARATOR, VK_SHIFT, VK_SPACE, VK_SUBTRACT,
     },
 };
 
@@ -160,6 +161,11 @@ pub(crate) struct Layout {
     keys: HashMap<WindowsModifiers, HashMap<KeyCode, Key>>,
     /// Whether the right Alt key is AltGr, which types extra characters.
     pub(crate) has_alt_graph: bool,
+    /// Whether a dead key was pending on the thread while the layout was
+    /// read, so `ToUnicodeEx` composed every character key with it (E as
+    /// "ê" after `^`). Such a reading must not be kept; see
+    /// [`LayoutCache::current`].
+    composed_with_dead_key: bool,
 }
 
 impl Layout {
@@ -209,11 +215,31 @@ impl Layout {
     }
 }
 
+/// How many readings of a layout in a row may be composed with a pending dead
+/// key before one is cached anyway.
+///
+/// A pending dead key ends with the next key press, so the next reading is
+/// normally clean. But the check relies on the space bar typing a space with
+/// no dead key pending; on a layout where it never does, every key press
+/// would read the whole layout again (about 4,000 `ToUnicodeEx` calls).
+/// Three readings let a user type a couple of dead keys in a row first.
+const COMPOSED_READINGS_BEFORE_CACHING: u32 = 3;
+
 /// The layouts seen so far, by layout handle. Owned by the event loop and
 /// used only on its thread.
 #[derive(Default)]
 pub(crate) struct LayoutCache {
     layouts: HashMap<isize, Layout>,
+    /// The last reading of a layout composed with a pending dead key, kept
+    /// out of `layouts` but alive for the key press that needed it.
+    composed: Option<ComposedReading>,
+}
+
+/// A reading of a layout composed with a pending dead key.
+struct ComposedReading {
+    layout: Layout,
+    /// How many readings of the same layout in a row were composed.
+    readings: u32,
 }
 
 impl LayoutCache {
@@ -226,7 +252,8 @@ impl LayoutCache {
     /// read before any of its keys can be typed: this one when the event loop
     /// starts, and others when the window procedure learns of a layout switch
     /// (`WM_INPUTLANGCHANGE`). Only a layout first seen at a key press, if no
-    /// switch was reported for it, is read then.
+    /// switch was reported for it, is read then: see [`Self::current`] for
+    /// what happens when that key is a dead key.
     ///
     /// Reading on another thread does not avoid this: a pending dead key was
     /// observed to be shared with, and changed by, other threads' reads.
@@ -239,12 +266,49 @@ impl LayoutCache {
     /// The thread's active layout, read the first time it is used. Reading a
     /// layout takes about 4,000 `ToUnicodeEx` calls, so it happens once per
     /// layout.
+    ///
+    /// A layout can become active without `WM_INPUTLANGCHANGE` (Microsoft
+    /// documents input-method profile changes that skip it), so its first
+    /// reading may happen at the press of one of its dead keys, which is
+    /// pending by then. That reading serves the press but is not cached;
+    /// the next key press ends the dead key and reads the layout again.
     pub(crate) fn current(&mut self) -> &Layout {
         // SAFETY: Queries this thread's active layout; no pointers involved.
         let hkl = unsafe { GetKeyboardLayout(0) };
-        self.layouts
-            .entry(hkl as isize)
-            .or_insert_with(|| read_layout(hkl))
+        self.get_or_read(hkl, read_layout)
+    }
+
+    /// The layout `hkl` from the cache, or else from `read`; see
+    /// [`Self::current`].
+    fn get_or_read(&mut self, hkl: HKL, read: impl FnOnce(HKL) -> Layout) -> &Layout {
+        let id = hkl as isize;
+
+        if self.layouts.contains_key(&id) {
+            return &self.layouts[&id];
+        }
+
+        let layout = read(hkl);
+
+        if layout.composed_with_dead_key {
+            let readings = match &self.composed {
+                Some(composed) if composed.layout.hkl == hkl => composed.readings + 1,
+                _ => 1,
+            };
+
+            if readings < COMPOSED_READINGS_BEFORE_CACHING {
+                return &self
+                    .composed
+                    .insert(ComposedReading { layout, readings })
+                    .layout;
+            }
+
+            diagnostics::report(format_args!(
+                "[keyboard] Keyboard layout {id:#x} always reads as if a dead key were pending; keeping it as read"
+            ));
+        }
+
+        self.composed = None;
+        self.layouts.entry(id).or_insert(layout)
     }
 }
 
@@ -257,16 +321,24 @@ fn has_language(hkl: HKL, language: u32) -> bool {
 }
 
 fn read_layout(hkl: HKL) -> Layout {
+    // A keyboard state with no key held; modifiers are applied per state.
+    let mut key_state = [0u8; 256];
+
+    // The space bar types a space, except right after a dead key, when it
+    // types the dead key's character instead (`^`). It is a named key
+    // below, so its text shows a pending dead key nowhere else.
+    let space = scancode_of(VK_SPACE, hkl).unwrap_or(0);
+    let composed_with_dead_key =
+        key_text(&key_state, VK_SPACE, space, hkl) != KeyText::Text(SmolStr::new_static(" "));
+
     let mut layout = Layout {
         hkl,
         numlock_on_keys: HashMap::new(),
         numlock_off_keys: HashMap::new(),
         keys: HashMap::new(),
         has_alt_graph: false,
+        composed_with_dead_key,
     };
-
-    // A keyboard state with no key held; modifiers are applied per state.
-    let mut key_state = [0u8; 256];
 
     // With Num Lock off, the numpad's keys report ordinary virtual keys
     // (VK_LEFT for 4). `MapVirtualKeyExW` maps those to scancodes as if Num
@@ -715,6 +787,57 @@ mod tests {
         // SAFETY: Queries this thread's active layout.
         let hkl = unsafe { GetKeyboardLayout(0) };
         assert!(cache.layouts.contains_key(&(hkl as isize)));
+    }
+
+    /// A layout read with or without a dead key pending, with E as its only
+    /// key.
+    fn reading(hkl: HKL, composed_with_dead_key: bool) -> Layout {
+        let e = if composed_with_dead_key { "ê" } else { "e" };
+
+        Layout {
+            hkl,
+            numlock_on_keys: HashMap::new(),
+            numlock_off_keys: HashMap::new(),
+            keys: HashMap::from([(
+                WindowsModifiers::empty(),
+                HashMap::from([(KeyCode::KeyE, Key::Character(SmolStr::new(e)))]),
+            )]),
+            has_alt_graph: false,
+            composed_with_dead_key,
+        }
+    }
+
+    fn e(layout: &Layout) -> Key {
+        layout.keys[&WindowsModifiers::empty()][&KeyCode::KeyE].clone()
+    }
+
+    #[test]
+    fn a_layout_first_read_at_a_dead_key_is_read_again_at_the_next_key() {
+        let mut cache = LayoutCache::default();
+
+        // The dead key's press reads the layout composed with it.
+        let first = cache.get_or_read(ENGLISH, |hkl| reading(hkl, true));
+        assert_eq!(e(first), Key::Character("ê".into()));
+        assert!(cache.layouts.is_empty());
+
+        // The next press ends the dead key, and its reading is kept.
+        let second = cache.get_or_read(ENGLISH, |hkl| reading(hkl, false));
+        assert_eq!(e(second), Key::Character("e".into()));
+        let third = cache.get_or_read(ENGLISH, |_| unreachable!("the layout is cached"));
+        assert_eq!(e(third), Key::Character("e".into()));
+    }
+
+    #[test]
+    fn a_layout_that_always_reads_composed_is_cached_after_a_few_readings() {
+        let mut cache = LayoutCache::default();
+
+        for _ in 1..COMPOSED_READINGS_BEFORE_CACHING {
+            cache.get_or_read(ENGLISH, |hkl| reading(hkl, true));
+            assert!(cache.layouts.is_empty());
+        }
+
+        cache.get_or_read(ENGLISH, |hkl| reading(hkl, true));
+        assert!(cache.layouts.contains_key(&(ENGLISH as isize)));
     }
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_HANGUL, VK_KANA, VK_OEM_1, VK_SPACE};
 
