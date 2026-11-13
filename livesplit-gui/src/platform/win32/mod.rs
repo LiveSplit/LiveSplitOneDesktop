@@ -25,8 +25,11 @@
 //! Keyboard translation, input methods, cursor mapping, icon loading and the
 //! Windows 10 DPI correction are ported from winit's Windows backend (Apache License, Version 2.0); the
 //! ported files identify their sources. The backend needs
-//! Windows 10 version 1607 or later, the first with per-window DPI
-//! functions.
+//! Windows 10 version 1703 or later: it links
+//! `SetProcessDpiAwarenessContext` and per-monitor DPI awareness version 2,
+//! both new in that version, so the process does not start on earlier ones.
+//! (Its per-window DPI functions and `ToUnicodeEx` keeping the keyboard
+//! state arrived in version 1607.)
 
 mod handle;
 

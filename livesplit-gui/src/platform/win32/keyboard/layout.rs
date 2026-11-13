@@ -41,7 +41,8 @@ pub(crate) const KEY_DOWN: u8 = 0x80;
 pub(crate) const KEY_TOGGLED: u8 = 0x01;
 
 /// `ToUnicodeEx` flag that leaves the keyboard state (a pending dead key)
-/// untouched, available since Windows 10 version 1607, the backend's minimum.
+/// untouched, available since Windows 10 version 1607 (before the backend's
+/// minimum, see the `win32` module).
 /// Without it, reading a layout while the user is composing an accented
 /// character would swallow the dead key. It does not keep that dead key from
 /// composing with the keys read, though, so layouts are read before any of

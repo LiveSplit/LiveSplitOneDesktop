@@ -434,8 +434,11 @@ pub(crate) fn run_on_test_thread<H: EventHandler + 'static>(
 
 /// Make this process per-monitor DPI aware (version 2), so windows are not
 /// bitmap-scaled by the system and receive WM_DPICHANGED with non-client
-/// areas that scale themselves. Version 1 (Windows 8.1) is the fallback,
-/// where title bars stay at the primary monitor's scale.
+/// areas that scale themselves. Version 1, where title bars stay at the
+/// primary monitor's scale, is the fallback should Windows refuse version 2
+/// for any reason other than an awareness already set. The function and
+/// version 2 both arrived in Windows 10 version 1703, the backend's minimum,
+/// so no older API (`SetProcessDpiAwareness`) is tried.
 ///
 /// The awareness is process-wide and can be set only once, so a later call
 /// (another event loop in the same process, or a manifest that already set
