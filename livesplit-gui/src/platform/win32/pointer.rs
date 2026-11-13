@@ -42,11 +42,11 @@ use windows_sys::Win32::{
         },
         WindowsAndMessaging::{
             DefWindowProcW, GetClientRect, GetCursorPos, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT,
-            HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, MSG, PM_NOREMOVE, PM_REMOVE,
-            PeekMessageW, PostMessageW, WHEEL_DELTA, WM_CAPTURECHANGED, WM_ENTERSIZEMOVE,
-            WM_EXITSIZEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
-            WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCLBUTTONDOWN, WM_RBUTTONDOWN,
-            WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
+            HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, PostMessageW, WHEEL_DELTA,
+            WM_CAPTURECHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP,
+            WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+            WM_NCLBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1,
+            XBUTTON2,
         },
     },
 };
@@ -76,6 +76,16 @@ pub(crate) struct PointerState {
     /// caption press, which tells whether that loop consumed the mouse move
     /// queued to start it quickly.
     move_loop_entered: Cell<bool>,
+    /// Whether the mouse move queued to start a move loop quickly is still
+    /// queued because no loop ran to consume it. It is the next move the
+    /// window receives (posted messages come before the moves Windows
+    /// generates from mouse input), and is dropped there.
+    ///
+    /// Removing it from the queue right away instead (`PeekMessageW`) is not
+    /// reliable: peeking dispatches messages sent from other threads, whose
+    /// handling may run another move loop that consumes the queued move, so
+    /// the removal would take a genuine move instead.
+    escaped_quick_start: Cell<bool>,
     /// Whether Windows' modal move or resize loop runs now, between
     /// `WM_ENTERSIZEMOVE` and `WM_EXITSIZEMOVE`.
     in_move_loop: Cell<bool>,
@@ -162,6 +172,13 @@ pub(crate) fn handle(
 
     match message {
         WM_MOUSEMOVE => {
+            // The queued move is the first one after its press and carries
+            // no buttons and the drawable area's corner. Anything else means
+            // it was consumed after all, and this move is genuine.
+            if state.escaped_quick_start.replace(false) && wparam == 0 && lparam == 0 {
+                return Some(0);
+            }
+
             moved(state, hwnd, position(lparam), deliver, &deliver_input);
             Some(0)
         }
@@ -246,9 +263,9 @@ pub(crate) fn handle(
             // processed), nothing consumed the queued move, and dispatching
             // it would report a move to the drawable area's corner that the
             // pointer never made. winit has that gap.
-            if quick_start_queued && !state.move_loop_entered.get() {
-                discard_quick_start_move(hwnd);
-            }
+            state
+                .escaped_quick_start
+                .set(quick_start_queued && !state.move_loop_entered.get());
 
             // The drag is over, whether a loop ran (and WM_EXITSIZEMOVE
             // reported the release) or not: if the button was released before
@@ -427,27 +444,6 @@ fn left_release(hwnd: HWND) -> LPARAM {
     pack_point(cursor.x, cursor.y)
 }
 
-/// Remove the mouse move queued to start a move loop quickly from `hwnd`'s
-/// queue, if it is still there. Posted messages are retrieved before the
-/// moves Windows generates from mouse input, so the first queued move is
-/// that one unless the loop consumed it; a move with other contents is left
-/// alone.
-fn discard_quick_start_move(hwnd: HWND) {
-    // SAFETY: An all-zero MSG is valid; PeekMessageW only writes into it.
-    let mut message: MSG = unsafe { mem::zeroed() };
-
-    // SAFETY: Inspects, then removes, a message from this thread's queue for
-    // its own live window.
-    unsafe {
-        if PeekMessageW(&mut message, hwnd, WM_MOUSEMOVE, WM_MOUSEMOVE, PM_NOREMOVE) != 0
-            && message.wParam == 0
-            && message.lParam == 0
-        {
-            PeekMessageW(&mut message, hwnd, WM_MOUSEMOVE, WM_MOUSEMOVE, PM_REMOVE);
-        }
-    }
-}
-
 fn button_event(state: ElementState, button: MouseButton, lparam: LPARAM) -> WindowEvent {
     WindowEvent::MouseInput {
         state,
@@ -552,6 +548,7 @@ fn hit_test(direction: Option<ResizeDirection>) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ptr;
 
     #[test]
     fn positions_are_signed_client_coordinates() {
@@ -634,6 +631,118 @@ mod tests {
         // Unknown buttons are never tracked.
         assert!(!held.press(MouseButton::Other(9)));
         assert!(!held.release(MouseButton::Other(9)));
+    }
+
+    #[test]
+    fn every_button_is_tracked_on_its_own_and_repeated_presses_count_once() {
+        const BUTTONS: [MouseButton; 5] = [
+            MouseButton::Left,
+            MouseButton::Right,
+            MouseButton::Middle,
+            MouseButton::Back,
+            MouseButton::Forward,
+        ];
+        let mut held = HeldButtons::default();
+
+        for (index, button) in BUTTONS.into_iter().enumerate() {
+            assert_eq!(held.press(button), index == 0, "{button:?}");
+            // A repeated press (a missed release) adds nothing.
+            assert!(!held.press(button), "{button:?}");
+        }
+
+        for (index, button) in BUTTONS.into_iter().enumerate() {
+            assert_eq!(
+                held.release(button),
+                index == BUTTONS.len() - 1,
+                "{button:?}"
+            );
+        }
+    }
+
+    /// Translate `message` for `hwnd`, which is no window, returning what was
+    /// delivered.
+    fn handle_without_window(
+        state: &PointerState,
+        hwnd: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> Vec<WindowEvent> {
+        let modifiers = Cell::new(ModifiersState::empty());
+        let layouts = RefCell::new(LayoutCache::default());
+        let delivered = RefCell::new(Vec::new());
+
+        handle(
+            state,
+            &modifiers,
+            &layouts,
+            hwnd,
+            message,
+            wparam,
+            lparam,
+            &|event| delivered.borrow_mut().push(event),
+        );
+
+        delivered.into_inner()
+    }
+
+    fn moves(events: &[WindowEvent]) -> usize {
+        events
+            .iter()
+            .filter(|event| matches!(event, WindowEvent::PointerMoved(_)))
+            .count()
+    }
+
+    #[test]
+    fn a_move_queued_for_a_move_loop_that_never_ran_is_not_reported() {
+        let state = PointerState::default();
+        state.escaped_quick_start.set(true);
+
+        // The queued move: no buttons, at the corner.
+        let queued = handle_without_window(&state, ptr::null_mut(), WM_MOUSEMOVE, 0, 0);
+        assert_eq!(moves(&queued), 0);
+
+        // Only that one: the pointer can still really move to the corner.
+        let genuine = handle_without_window(&state, ptr::null_mut(), WM_MOUSEMOVE, 0, 0);
+        assert_eq!(moves(&genuine), 1);
+    }
+
+    #[test]
+    fn a_genuine_move_first_shows_the_queued_move_was_consumed() {
+        let state = PointerState::default();
+        state.escaped_quick_start.set(true);
+
+        let first =
+            handle_without_window(&state, ptr::null_mut(), WM_MOUSEMOVE, 0, pack_point(30, 40));
+        assert_eq!(moves(&first), 1);
+
+        // No move is dropped later on.
+        let corner = handle_without_window(&state, ptr::null_mut(), WM_MOUSEMOVE, 0, 0);
+        assert_eq!(moves(&corner), 1);
+    }
+
+    #[test]
+    fn a_release_after_a_window_drag_is_reported_even_if_it_cannot_be_queued() {
+        // Not a window handle, so posting to it fails (a null handle would
+        // post to the thread's queue instead).
+        const NO_WINDOW: HWND = 1 as HWND;
+
+        let state = PointerState::default();
+        state.dragging.set(true);
+        state.in_move_loop.set(true);
+
+        let delivered = handle_without_window(&state, NO_WINDOW, WM_EXITSIZEMOVE, 0, 0);
+
+        assert!(delivered.iter().any(|event| matches!(
+            event,
+            WindowEvent::MouseInput {
+                state: ElementState::Released,
+                button: MouseButton::Left,
+                ..
+            }
+        )));
+        assert!(!state.dragging.get());
+        assert!(!state.in_move_loop());
     }
 
     #[test]
