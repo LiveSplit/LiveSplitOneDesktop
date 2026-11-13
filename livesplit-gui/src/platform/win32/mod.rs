@@ -13,15 +13,16 @@
 //! the Win32 API: the message loop (`event_loop`, waiting in `wait`, cross-
 //! thread wakes in `wake`), the windows (`window`, their class in `class`,
 //! their styles in `style`, their messages in `procedure`, their icons in
-//! `icon`, popup placement in `placement`), input
+//! `icon`, popup placement in `placement`, their place after a DPI change in
+//! `dpi_change`), input
 //! (`pointer`, `keyboard`, `ime`, `modifiers`) and the chrome theme
 //! (`theme`). It owns native windows and their messages only; window
 //! management, routing and focus policy stay in the runner, and presentation
 //! stays in `platform::windows`, which reaches these windows through their
 //! HWNDs.
 //!
-//! Keyboard translation, input methods, cursor mapping and icon loading are
-//! ported from winit's Windows backend (Apache License, Version 2.0); the
+//! Keyboard translation, input methods, cursor mapping, icon loading and the
+//! Windows 10 DPI correction are ported from winit's Windows backend (Apache License, Version 2.0); the
 //! ported files identify their sources. The backend needs
 //! Windows 10 version 1607 or later, the first with per-window DPI
 //! functions.
@@ -36,6 +37,8 @@ mod class;
 mod cursor;
 #[cfg(win32_backend)]
 pub(crate) mod desktop_test;
+#[cfg(win32_backend)]
+mod dpi_change;
 #[cfg(win32_backend)]
 mod event_loop;
 #[cfg(win32_backend)]

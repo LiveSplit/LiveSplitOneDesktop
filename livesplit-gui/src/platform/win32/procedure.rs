@@ -16,7 +16,7 @@ use crate::{
     WindowId, diagnostics,
     platform::{
         win32::{
-            cursor,
+            cursor, dpi_change,
             keyboard::{self, LayoutCache},
             modifiers, placement, pointer,
             style::Frame,
@@ -279,20 +279,29 @@ unsafe fn handle(
             }
 
             // Windows suggests the rectangle that keeps the window's logical
-            // size and its position relative to the pointer, which applying
-            // it as is honors; the resize event follows from WM_SIZE.
+            // size and its position relative to the pointer; Windows 10's
+            // suggestion is corrected (see `dpi_change`). The resize event
+            // follows from WM_SIZE.
             // SAFETY: lparam is this message's suggested RECT.
-            let suggested = unsafe { &*(lparam as *const RECT) };
+            let suggested = unsafe { *(lparam as *const RECT) };
+            let target = dpi_change::rect_after_dpi_change(
+                hwnd,
+                data,
+                suggested,
+                previous,
+                scale,
+                low_word(wparam),
+            );
 
             // SAFETY: Moves and resizes this live window.
             let moved = unsafe {
                 SetWindowPos(
                     hwnd,
                     ptr::null_mut(),
-                    suggested.left,
-                    suggested.top,
-                    suggested.right - suggested.left,
-                    suggested.bottom - suggested.top,
+                    target.left,
+                    target.top,
+                    target.right - target.left,
+                    target.bottom - target.top,
                     SWP_NOZORDER | SWP_NOACTIVATE,
                 ) != 0
             };

@@ -76,6 +76,17 @@ pub(crate) struct PointerState {
     /// caption press, which tells whether that loop consumed the mouse move
     /// queued to start it quickly.
     move_loop_entered: Cell<bool>,
+    /// Whether Windows' modal move or resize loop runs now, between
+    /// `WM_ENTERSIZEMOVE` and `WM_EXITSIZEMOVE`.
+    in_move_loop: Cell<bool>,
+}
+
+impl PointerState {
+    /// Whether the user is moving or resizing the window with the mouse right
+    /// now, in Windows' modal loop.
+    pub(crate) fn in_move_loop(&self) -> bool {
+        self.in_move_loop.get()
+    }
 }
 
 /// A set of mouse buttons, one bit each.
@@ -250,9 +261,12 @@ pub(crate) fn handle(
         }
         WM_ENTERSIZEMOVE => {
             state.move_loop_entered.set(true);
+            state.in_move_loop.set(true);
             None
         }
         WM_EXITSIZEMOVE => {
+            state.in_move_loop.set(false);
+
             if state.dragging.replace(false) {
                 // The move loop consumed the left button's release, so the
                 // runner would still consider it held. Report it now, at the
