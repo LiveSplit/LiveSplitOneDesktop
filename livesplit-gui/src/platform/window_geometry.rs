@@ -5,8 +5,11 @@
 //! position them. Failed observations leave the window unpositioned or use the
 //! fallback position.
 
-use crate::platform::{backend::NativeWindow, windowing::NativeWindowOps};
-use dpi::PhysicalPosition;
+use crate::platform::{
+    backend::NativeWindow,
+    windowing::{MonitorBounds, NativeWindowOps},
+};
+use dpi::{PhysicalPosition, PhysicalSize};
 
 pub(crate) fn center_owned_window(window: &NativeWindow, owner: &NativeWindow) {
     let Some(owner_position) = owner.outer_position() else {
@@ -30,7 +33,7 @@ pub(crate) fn center_owned_window(window: &NativeWindow, owner: &NativeWindow) {
     let mut y = owner_center_y - i64::from(window_size.height) / 2;
 
     if let Some((monitor_position, monitor_size)) =
-        owner.monitor_bounds().or_else(|| window.monitor_bounds())
+        clamping_monitor(owner.monitor_bounds(), || window.monitor_bounds())
     {
         let min_x = i64::from(monitor_position.x);
         let min_y = i64::from(monitor_position.y);
@@ -51,6 +54,20 @@ pub(crate) fn center_owned_window(window: &NativeWindow, owner: &NativeWindow) {
     window.set_outer_position(PhysicalPosition::new(x, y));
 }
 
+/// The monitor a window centered on its owner is kept inside: the owner's,
+/// or the window's own when the owner is on no monitor. An owner on a monitor
+/// whose bounds are unknown leaves the window unconstrained, rather than kept
+/// inside a monitor it may not be centered on.
+fn clamping_monitor(
+    owner: MonitorBounds,
+    window: impl FnOnce() -> MonitorBounds,
+) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+    match owner {
+        MonitorBounds::NoMonitor => window().known(),
+        owner => owner.known(),
+    }
+}
+
 pub(crate) fn fallback_surface_screen_position(window: &NativeWindow) -> PhysicalPosition<i32> {
     let surface_position = window.surface_position();
 
@@ -61,5 +78,30 @@ pub(crate) fn fallback_surface_screen_position(window: &NativeWindow) -> Physica
         )
     } else {
         surface_position
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OWNER: MonitorBounds =
+        MonitorBounds::Known(PhysicalPosition::new(0, 0), PhysicalSize::new(1920, 1080));
+    const DIALOG: MonitorBounds = MonitorBounds::Known(
+        PhysicalPosition::new(1920, 0),
+        PhysicalSize::new(2560, 1440),
+    );
+
+    #[test]
+    fn centered_windows_stay_on_their_owners_monitor_or_fall_back_only_without_one() {
+        assert_eq!(clamping_monitor(OWNER, || DIALOG), OWNER.known());
+        assert_eq!(
+            clamping_monitor(MonitorBounds::NoMonitor, || DIALOG),
+            DIALOG.known()
+        );
+
+        // The owner's monitor exists but its bounds are unknown: the dialog's
+        // own monitor may be another one, so the dialog stays unconstrained.
+        assert_eq!(clamping_monitor(MonitorBounds::Unknown, || DIALOG), None);
     }
 }

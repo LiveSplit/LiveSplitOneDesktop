@@ -64,8 +64,8 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
     /// The outer window's size, including decorations.
     fn outer_size(&self) -> PhysicalSize<u32>;
 
-    /// The position and size of the monitor showing the window, if known.
-    fn monitor_bounds(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>;
+    /// What the backend knows about the monitor showing the window.
+    fn monitor_bounds(&self) -> MonitorBounds;
 
     /// Only Windows presenters choose window styles from this, so only
     /// Windows backends provide it.
@@ -137,6 +137,39 @@ pub(crate) enum ImeRequest {
         area: ImeArea,
     },
     Disable,
+}
+
+/// What a backend knows about the monitor showing a window.
+///
+/// A monitor whose bounds are unknown differs from no monitor at all: callers
+/// fall back to another window's monitor only when there is none, rather than
+/// constrain a window to a monitor it may not be on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MonitorBounds {
+    /// The backend cannot tell which monitor shows the window.
+    #[cfg_attr(
+        all(win32_backend, not(test)),
+        expect(
+            dead_code,
+            reason = "Windows always finds the monitor nearest to a window"
+        )
+    )]
+    NoMonitor,
+    /// A monitor shows the window, but its position or size is unknown
+    /// (Wayland, for example, reports no monitor positions).
+    Unknown,
+    /// The monitor's position and size, in physical pixels.
+    Known(PhysicalPosition<i32>, PhysicalSize<u32>),
+}
+
+impl MonitorBounds {
+    /// The bounds, if they are known.
+    pub(crate) fn known(self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+        match self {
+            Self::Known(position, size) => Some((position, size)),
+            Self::NoMonitor | Self::Unknown => None,
+        }
+    }
 }
 
 /// Why the platform refused an input-method request.

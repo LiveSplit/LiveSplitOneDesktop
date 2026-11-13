@@ -29,7 +29,9 @@ use crate::{
             style::{self, Frame, Styles},
             theme,
         },
-        windowing::{ImeRequest, ImeRequestError, NativeWindowOps, PopupSpec, WindowSpec},
+        windowing::{
+            ImeRequest, ImeRequestError, MonitorBounds, NativeWindowOps, PopupSpec, WindowSpec,
+        },
     },
     window::ResizeDirection,
 };
@@ -582,7 +584,7 @@ impl NativeWindowOps for NativeWindow {
         )
     }
 
-    fn monitor_bounds(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+    fn monitor_bounds(&self) -> MonitorBounds {
         let mut info = MONITORINFO {
             cbSize: mem::size_of::<MONITORINFO>() as u32,
             rcMonitor: RECT {
@@ -607,16 +609,20 @@ impl NativeWindowOps for NativeWindow {
             GetMonitorInfoW(monitor, &mut info)
         } != 0;
 
-        found.then(|| {
-            let bounds = info.rcMonitor;
-            (
-                PhysicalPosition::new(bounds.left, bounds.top),
-                PhysicalSize::new(
-                    (bounds.right - bounds.left).max(0) as u32,
-                    (bounds.bottom - bounds.top).max(0) as u32,
-                ),
-            )
-        })
+        // The nearest monitor always exists, so a failure leaves only its
+        // bounds unknown.
+        if !found {
+            return MonitorBounds::Unknown;
+        }
+
+        let bounds = info.rcMonitor;
+        MonitorBounds::Known(
+            PhysicalPosition::new(bounds.left, bounds.top),
+            PhysicalSize::new(
+                (bounds.right - bounds.left).max(0) as u32,
+                (bounds.bottom - bounds.top).max(0) as u32,
+            ),
+        )
     }
 
     fn is_decorated(&self) -> bool {

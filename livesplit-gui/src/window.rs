@@ -82,7 +82,7 @@ impl Window {
 
     /// The position and size of the monitor showing the window, if known.
     pub(crate) fn monitor_bounds(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
-        self.native.monitor_bounds()
+        self.native.monitor_bounds().known()
     }
 }
 

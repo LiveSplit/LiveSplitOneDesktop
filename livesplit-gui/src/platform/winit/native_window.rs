@@ -13,7 +13,7 @@ use crate::{
     GuiResult, WindowId, WindowLevel, WindowTheme,
     input::CursorIcon,
     platform::{
-        windowing::{ImeRequest, ImeRequestError, NativeWindowOps},
+        windowing::{ImeRequest, ImeRequestError, MonitorBounds, NativeWindowOps},
         winit::{definition, input, window::window_id},
     },
     window::ResizeDirection,
@@ -102,9 +102,15 @@ impl NativeWindowOps for NativeWindow {
         self.0.outer_size()
     }
 
-    fn monitor_bounds(&self) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
-        let monitor = self.0.current_monitor()?;
-        Some((monitor.position()?, monitor.current_video_mode()?.size()))
+    fn monitor_bounds(&self) -> MonitorBounds {
+        let Some(monitor) = self.0.current_monitor() else {
+            return MonitorBounds::NoMonitor;
+        };
+
+        match (monitor.position(), monitor.current_video_mode()) {
+            (Some(position), Some(mode)) => MonitorBounds::Known(position, mode.size()),
+            _ => MonitorBounds::Unknown,
+        }
     }
 
     #[cfg(target_os = "windows")]
