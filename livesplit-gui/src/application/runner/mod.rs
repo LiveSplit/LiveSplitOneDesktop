@@ -228,6 +228,8 @@ impl<A: Application + 'static> EventHandler for Runner<A> {
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 ..
+            } | WindowEvent::OtherPointerButton {
+                state: ElementState::Pressed
             } | WindowEvent::CloseRequested
         ) {
             self.finish_native_composition(window_id);

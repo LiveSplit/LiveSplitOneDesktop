@@ -457,6 +457,8 @@ impl<A: Application> Runner<A> {
             } => {
                 self.window_mouse_wheel(key, delta, phase, source);
             }
+            // Only the composition and the modal guard above act on it.
+            WindowEvent::OtherPointerButton { .. } => {}
             WindowEvent::Keyboard(event) => {
                 let popup_owner_id = self.windows.get(&key).map(WindowState::id);
 
@@ -597,8 +599,27 @@ fn should_block_for_modal_dialog(event: &WindowEvent) -> bool {
             | WindowEvent::PointerMoved(_)
             | WindowEvent::PointerLeft
             | WindowEvent::MouseInput { .. }
+            | WindowEvent::OtherPointerButton { .. }
             | WindowEvent::MouseWheel { .. }
             | WindowEvent::Keyboard(_)
             | WindowEvent::Ime(_)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::ElementState;
+
+    #[test]
+    fn presses_of_any_pointer_device_bring_a_blocking_dialog_forward() {
+        assert!(should_block_for_modal_dialog(
+            &WindowEvent::OtherPointerButton {
+                state: ElementState::Pressed,
+            }
+        ));
+        assert!(!should_block_for_modal_dialog(
+            &WindowEvent::RedrawRequested
+        ));
+    }
 }

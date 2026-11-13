@@ -114,6 +114,9 @@ fn translate(event: event::WindowEvent) -> Option<WindowEvent> {
             button: input::mouse_button(button),
             position,
         },
+        event::WindowEvent::PointerButton { state, .. } => WindowEvent::OtherPointerButton {
+            state: input::element_state(state),
+        },
         event::WindowEvent::MouseWheel { delta, phase, .. } => WindowEvent::MouseWheel {
             delta: input::scroll_delta(delta)?,
             phase: input::touch_phase(phase),
@@ -136,8 +139,9 @@ fn translate(event: event::WindowEvent) -> Option<WindowEvent> {
             WindowEvent::ModifiersChanged(input::modifiers(modifiers.state()))
         }
         event::WindowEvent::Ime(event) => WindowEvent::Ime(input::ime(event)),
-        // Touch, pen and other pointer devices are not supported; neither are
-        // the remaining events (file drops, gestures and so on).
+        // Moves of touch contacts and pens are reported as pointer moves,
+        // which the GUI treats as hover; the remaining events (file drops,
+        // gestures and so on) are not supported.
         _ => return None,
     })
 }
@@ -201,6 +205,30 @@ mod tests {
 
             assert_eq!(fields[0].input.text(), format!("query{text}{text}"));
         }
+    }
+
+    #[test]
+    fn presses_of_other_pointer_devices_arrive_without_their_details() {
+        let press = |button| event::WindowEvent::PointerButton {
+            device_id: None,
+            state: event::ElementState::Pressed,
+            position: (3.0, 4.0).into(),
+            primary: true,
+            button,
+            is_macos_activation_click: false,
+        };
+
+        // A touch or pen press still reaches the modal guard.
+        assert_eq!(
+            translate(press(ButtonSource::Unknown(0))),
+            Some(WindowEvent::OtherPointerButton {
+                state: gui_input::ElementState::Pressed,
+            })
+        );
+        assert!(matches!(
+            translate(press(ButtonSource::Mouse(event::MouseButton::Left))),
+            Some(WindowEvent::MouseInput { .. })
+        ));
     }
 
     #[test]

@@ -286,9 +286,10 @@ pub(crate) trait EventLoopOps: HasDisplayHandle {
 ///
 /// It carries only what the runner acts on. Backends drop everything else,
 /// including the synthetic key presses some platforms generate when focus
-/// moves (they reconcile key state rather than report user input), and
-/// pointer buttons from devices other than a mouse. Input payloads use the
-/// GUI's input types.
+/// moves (they reconcile key state rather than report user input). Pointer
+/// buttons from devices other than a mouse arrive without their details (see
+/// [`WindowEvent::OtherPointerButton`]). Input payloads use the GUI's input
+/// types.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum WindowEvent {
     CloseRequested,
@@ -325,6 +326,21 @@ pub(crate) enum WindowEvent {
         delta: MouseScrollDelta,
         phase: TouchPhase,
         source: ScrollSource,
+    },
+    /// A button of a pointer device the GUI takes no input from (a touch
+    /// contact or a pen) changed state. Content never sees it, but a press
+    /// still commits an input-method composition and brings a blocking dialog
+    /// forward, as any press on a blocked window does: a touch on an owner
+    /// window may arrive with no focus or move event before it.
+    #[cfg_attr(
+        all(win32_backend, not(test)),
+        expect(
+            dead_code,
+            reason = "Windows turns touch and pen into mouse input for this backend"
+        )
+    )]
+    OtherPointerButton {
+        state: ElementState,
     },
     Keyboard(KeyEvent),
     ModifiersChanged(ModifiersState),
