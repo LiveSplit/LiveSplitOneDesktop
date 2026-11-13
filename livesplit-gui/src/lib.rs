@@ -6,6 +6,8 @@
 pub mod accessibility;
 mod application;
 mod background;
+#[doc(hidden)]
+pub use background::IdleRuntime;
 pub use background::{BackgroundExecutor, BackgroundTask};
 mod click;
 mod clipboard;

@@ -348,12 +348,24 @@ pub fn failed_integration() -> Integration {
     }
 }
 
-/// Enabled, with the game list loaded but the chosen game's details failed.
+/// `integration` with `executor`, so a retry starts its work. With an
+/// executor from `BackgroundExecutor::idle_for_tests` the work never runs,
+/// and the started download stays loading.
+pub fn with_executor(mut integration: Integration, executor: BackgroundExecutor) -> Integration {
+    integration.executor = Some(executor);
+    integration
+}
+
+/// Enabled, with the game list loaded but the chosen game's details failed,
+/// so they are not cached either.
 #[track_caller]
 pub fn failed_game_integration() -> Integration {
+    let service = cached_service(info());
+    service.0.borrow_mut().games.clear();
+
     Integration {
         enabled: true,
-        service: cached_service(info()),
+        service,
         game_task: Request::Failed,
         ..Integration::default()
     }

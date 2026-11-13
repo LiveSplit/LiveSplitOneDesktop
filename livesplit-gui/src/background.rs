@@ -75,6 +75,30 @@ impl BackgroundExecutor {
     }
 }
 
+/// Test support: the runtime behind an executor from
+/// [`BackgroundExecutor::idle_for_tests`]. Dropping it cancels the work.
+#[doc(hidden)]
+pub struct IdleRuntime {
+    // Held only so its tasks live, unpolled, until it is dropped.
+    _runtime: Runtime,
+}
+
+impl BackgroundExecutor {
+    /// Test support: an executor that accepts work but never runs it.
+    ///
+    /// Tests use it to check that an action starts background work (its task
+    /// shows as loading) without performing the work, which may need the
+    /// network. Its runtime has a single thread that nothing ever drives, so
+    /// spawned futures are never polled; they are dropped with the returned
+    /// runtime, which must outlive the executor's tasks.
+    #[doc(hidden)]
+    pub fn idle_for_tests() -> io::Result<(Self, IdleRuntime)> {
+        let runtime = Builder::new_current_thread().build()?;
+        let executor = Self::new(runtime.handle().clone(), WakeHandle::from_callback(|| {}));
+        Ok((executor, IdleRuntime { _runtime: runtime }))
+    }
+}
+
 pub struct BackgroundTask<T> {
     receiver: oneshot::Receiver<Result<T, JoinError>>,
     abort: AbortHandle,
@@ -152,6 +176,20 @@ mod tests {
         wakes.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(next.take_result().unwrap().unwrap(), 7);
         assert!(wakes.try_recv().is_err());
+    }
+
+    #[test]
+    fn idle_executors_accept_work_without_running_it() {
+        let (executor, runtime) = BackgroundExecutor::idle_for_tests().unwrap();
+        let (ran, runs) = mpsc::channel();
+        let mut task = executor.spawn(async move {
+            let _ = ran.send(());
+        });
+
+        assert!(task.take_result().is_none());
+        assert!(runs.recv_timeout(Duration::from_millis(50)).is_err());
+        drop(runtime);
+        assert!(runs.try_recv().is_err());
     }
 
     #[test]

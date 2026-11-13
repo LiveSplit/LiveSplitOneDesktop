@@ -3,7 +3,10 @@
 use super::*;
 use crate::{
     localization::SUPPORTED_LANGUAGES,
-    speedrun_com::tests::{cached_service, failed_game_integration, failed_integration, info},
+    speedrun_com::{
+        Status,
+        tests::{cached_service, failed_game_integration, failed_integration, info, with_executor},
+    },
     windows::splits_editor_window::{
         action::SplitsEditorAction, layout::SPLITS_EDITOR_MIN_WIDTH, metadata::GameIconMenuAction,
         speedrun_com::Command,
@@ -11,6 +14,7 @@ use crate::{
 };
 use livesplit_core::run::RunMetadata;
 use livesplit_gui::{
+    BackgroundExecutor,
     accesskit::{
         Action, ActionRequest, Live, Node, NodeId, Rect as AccessibilityRect, Role, TreeId,
     },
@@ -376,17 +380,34 @@ fn loading_status_spins_on_the_game_name_and_rules_stay_beside_variables() {
 #[test]
 fn failed_downloads_retry_from_the_field_they_load_suggestions_for() {
     let fonts = FontContext::new(FontMgr::new());
+    // Retries start downloads that never run, so the test needs no network.
+    let (executor, _runtime) =
+        BackgroundExecutor::idle_for_tests().expect("the idle test runtime starts");
 
     for &lang in SUPPORTED_LANGUAGES {
         // The game list fails on the game name, the game's details on the
-        // category.
-        for (integration, field) in [
-            (failed_integration as fn() -> _, Label::Game),
-            (failed_game_integration, Label::Category),
+        // category; each retry starts its download again.
+        for (integration, field, retried) in [
+            (
+                failed_integration as fn() -> _,
+                Label::Game,
+                Status::LoadingCatalogue,
+            ),
+            (
+                failed_game_integration,
+                Label::Category,
+                Status::LoadingGame,
+            ),
         ] {
             let language = LiveLanguage::new(lang);
             let mut editor = window_with_language(&language);
-            editor.speedrun_com = integration();
+            // The game whose details can be downloaded again. The window
+            // takes the run's name from its field.
+            editor.editor.set_game_name("Game");
+            editor.metadata.game_name.with_field_mut(|field| {
+                field.input.set_text_and_reset_history("Game".into());
+            });
+            editor.speedrun_com = with_executor(integration(), executor.clone());
             editor.sync_speedrun_presentation();
             let state = editor.editor_state();
             editor.rebuild_content(&state);
@@ -430,6 +451,9 @@ fn failed_downloads_retry_from_the_field_they_load_suggestions_for() {
                 assert!(!field.with_field_mut(|field| field.data.retry_requested));
             }
 
+            // The window restarted the failed download.
+            assert_eq!(editor.speedrun_com.status(), retried);
+
             // A failure does not hide the rules.
             assert_eq!(
                 editor.shell.timing_tabs.items()[3],
@@ -448,51 +472,56 @@ fn failed_downloads_retry_from_the_field_they_load_suggestions_for() {
 fn rule_image_failures_report_above_the_rules_with_a_retry() {
     const IMAGE: &str = "https://example.org/rule.png";
     let fonts = FontContext::new(FontMgr::new());
-    // Without a background executor the rules' image stays queued until the
-    // test fails it, as a download or decode would.
-    let mut info = info();
-    info.categories[0].rules = Some(format!(
-        "Category rules
+
+    for &lang in SUPPORTED_LANGUAGES {
+        // Without a background executor the rules' image stays queued until
+        // the test fails it, as a download or decode would.
+        let mut info = info();
+        info.categories[0].rules = Some(format!(
+            "Category rules
 
 ![Rule]({IMAGE})"
-    ));
-    let mut editor = window().with_speedrun_com_service(cached_service(info));
-    editor.editor.set_game_name("Game");
-    editor.editor.set_category_name("Any%");
-    editor.configure_speedrun_com(true);
-    editor
-        .shell
-        .timing_tabs
-        .set_selected(SplitsEditorTab::Rules.index(true));
-    editor.apply_non_action_update(Update::none());
-    editor.speedrun_rules.reject_image(IMAGE);
-    editor.sync_speedrun_presentation();
+        ));
+        let language = LiveLanguage::new(lang);
+        let mut editor =
+            window_with_language(&language).with_speedrun_com_service(cached_service(info));
+        editor.editor.set_game_name("Game");
+        editor.editor.set_category_name("Any%");
+        editor.configure_speedrun_com(true);
+        editor
+            .shell
+            .timing_tabs
+            .set_selected(SplitsEditorTab::Rules.index(true));
+        editor.apply_non_action_update(Update::none());
+        editor.speedrun_rules.reject_image(IMAGE);
+        editor.sync_speedrun_presentation();
 
-    let (tree, _) = editor
-        .accessibility_tree("fixture", &fonts, 800.0, 700.0)
-        .unwrap()
-        .into_parts();
-    let bounds = |label| {
-        tree.nodes
-            .iter()
-            .find(|(_, node)| node.label() == Some(label))
-            .and_then(|(_, node)| node.bounds())
-            .unwrap_or_else(|| panic!("{label:?} is laid out"))
-    };
+        let (tree, _) = editor
+            .accessibility_tree("fixture", &fonts, 800.0, 700.0)
+            .unwrap()
+            .into_parts();
+        let bounds = |label| {
+            tree.nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label))
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("{label:?} is laid out"))
+        };
 
-    // The failure sits above the rules it concerns, offering a retry, and
-    // nothing reports speedrun.com work on the game name field.
-    let error = bounds(resolve(Label::RuleImagesError, Lang::English));
-    let rules = bounds("Category rules");
-    assert!(error.y1 <= rules.y0);
-    assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Link
-        && node.label() == Some(resolve(Label::RetrySpeedrunCom, Lang::English))));
-    assert!(
-        !tree
-            .nodes
-            .iter()
-            .any(|(_, node)| node.role() == Role::ProgressIndicator)
-    );
+        // The failure sits above the rules it concerns, offering a retry,
+        // and nothing reports speedrun.com work on the game name field.
+        let error = bounds(resolve(Label::RuleImagesError, lang));
+        let rules = bounds("Category rules");
+        assert!(error.y1 <= rules.y0);
+        assert!(tree.nodes.iter().any(|(_, node)| node.role() == Role::Link
+            && node.label() == Some(resolve(Label::RetrySpeedrunCom, lang))));
+        assert!(
+            !tree
+                .nodes
+                .iter()
+                .any(|(_, node)| node.role() == Role::ProgressIndicator)
+        );
+    }
 }
 
 #[test]
