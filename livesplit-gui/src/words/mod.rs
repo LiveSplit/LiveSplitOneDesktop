@@ -26,6 +26,11 @@
 //! Korean split into syllables) came close on a corpus of game and category
 //! names in every UI language. Segmentation does not depend on the UI
 //! language, as in ICU, so every platform and language behaves the same.
+//!
+//! On macOS only custom text (selectable Markdown) uses this; native fields
+//! leave words to AppKit. The intended direction is that all macOS text
+//! becomes AppKit text, after which this module is not needed there (see the
+//! TODO at the `icu_segmenter` dependency).
 
 // Only the portable field engine analyzes a changing value repeatedly; native
 // fields (macOS) segment their text themselves.

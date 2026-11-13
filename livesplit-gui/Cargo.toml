@@ -45,6 +45,11 @@ tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 # implementation serves both, so characters and words agree on the Unicode
 # version. The ICU4X crates it builds on are already in the tree through
 # `url`'s IDNA support.
+# TODO: On macOS, native fields already leave text editing to AppKit; only
+# custom text such as selectable Markdown still needs this. The goal there is
+# that all text becomes real AppKit text, which segments, selects and edits
+# itself. Then this dependency can move to the Windows and Linux targets and
+# its data leaves the macOS build.
 icu_segmenter = "2.4.0"
 # The GUI's input and geometry vocabulary. winit-core builds its keyboard,
 # cursor and coordinate types on these crates and re-exports them, so widgets
