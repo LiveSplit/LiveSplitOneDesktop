@@ -37,7 +37,7 @@ use crate::{
     },
 };
 use dpi::PhysicalPosition;
-use std::{mem, panic::Location};
+use std::{assert_matches, mem, panic::Location};
 
 // Logical popup coordinates/width; physical desktop positions are only fallback
 // request data. Win32 anchored placement obtains the real owner origin itself.
@@ -180,8 +180,9 @@ fn route(
 
 #[track_caller]
 fn keyboard(key: Key) -> WindowEvent {
-    assert!(
-        matches!(key, Key::Named(_) | Key::Character(_)),
+    assert_matches!(
+        key,
+        Key::Named(_) | Key::Character(_),
         "scenarios press only named and character keys, not {key:?}"
     );
 

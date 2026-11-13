@@ -371,7 +371,7 @@ fn association_failed(error: AssociationRefused) -> ImeRequestError {
 mod tests {
     use crate::{input::ImeHint, platform::win32::ime::*};
     use dpi::{LogicalPosition, LogicalSize};
-    use std::ptr;
+    use std::{assert_matches, ptr};
 
     const AREA: ImeArea = (LogicalPosition::new(1.0, 2.0), LogicalSize::new(3.0, 4.0));
 
@@ -401,14 +401,14 @@ mod tests {
 
         let enabled = session.request(ptr::null_mut(), enable(), 1.0);
 
-        assert!(matches!(enabled, Err(ImeRequestError::Other(_))));
+        assert_matches!(enabled, Err(ImeRequestError::Other(_)));
         assert!(!session.enabled.get());
         assert_eq!(session.area.get(), None);
 
         // The refusal did not leave the session believing it is enabled, so
         // the runner may ask again.
         let retried = session.request(ptr::null_mut(), enable(), 1.0);
-        assert!(matches!(retried, Err(ImeRequestError::Other(_))));
+        assert_matches!(retried, Err(ImeRequestError::Other(_)));
     }
 
     #[test]
@@ -424,7 +424,7 @@ mod tests {
 
         // The runner learns the input method may still compose, but the
         // session itself is over and can be enabled again.
-        assert!(matches!(disabled, Err(ImeRequestError::Other(_))));
+        assert_matches!(disabled, Err(ImeRequestError::Other(_)));
         assert!(!session.enabled.get());
         assert_eq!(session.area.get(), None);
         assert!(session.request(ptr::null_mut(), enable(), 1.0).is_ok());

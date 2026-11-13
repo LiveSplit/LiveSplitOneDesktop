@@ -185,6 +185,7 @@ fn report_failure(operation: &str, error: ImeRequestError) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
 
     fn area(x: f64) -> Area {
         (LogicalPosition::new(x, 20.0), LogicalSize::new(2.0, 18.0))
@@ -324,7 +325,7 @@ mod tests {
         assert_eq!(state.applied_area, Some(area(30.0)));
         state.sync_cursor_area(Some(area(40.0)), |_| Err(ImeRequestError::NotEnabled));
         state.sync_allowed(true, ImeHint::NONE, |request| {
-            assert!(matches!(request, ImeRequest::Enable { .. }));
+            assert_matches!(request, ImeRequest::Enable { .. });
             Ok(())
         });
         assert_eq!(state.applied_area, Some(area(40.0)));

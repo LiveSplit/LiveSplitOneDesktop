@@ -7,6 +7,7 @@
 use crate::timer_command_sink::*;
 use livesplit_core::{Run, Segment, TimerPhase};
 use std::{
+    assert_matches,
     sync::{Barrier, atomic::AtomicUsize, mpsc},
     thread,
 };
@@ -62,10 +63,7 @@ fn startup_commands_are_delivered_in_order_after_binding() {
     let (wake, observed) = observer(&queue);
     producer.push(PendingMainWindowCommand::SetComparison("first".into()));
     producer.push(PendingMainWindowCommand::SetComparison("second".into()));
-    assert!(matches!(
-        observed.try_recv(),
-        Err(mpsc::TryRecvError::Empty)
-    ));
+    assert_matches!(observed.try_recv(), Err(mpsc::TryRecvError::Empty));
 
     queue.bind_wake(wake);
     assert_eq!(observed.try_recv().unwrap(), ["first", "second"]);
@@ -77,10 +75,7 @@ fn published_commands_wake_after_releasing_the_queue_lock() {
     let queue = PendingMainWindowCommandQueue::default();
     let (wake, observed) = observer(&queue);
     queue.bind_wake(wake);
-    assert!(matches!(
-        observed.try_recv(),
-        Err(mpsc::TryRecvError::Empty)
-    ));
+    assert_matches!(observed.try_recv(), Err(mpsc::TryRecvError::Empty));
 
     queue.push(PendingMainWindowCommand::SetComparison("published".into()));
     assert_eq!(observed.try_recv().unwrap(), ["published"]);
@@ -103,17 +98,11 @@ fn late_producers_keep_their_own_runtime_target() {
     .join()
     .unwrap();
     assert_eq!(first_observed.try_recv().unwrap(), ["first"]);
-    assert!(matches!(
-        second_observed.try_recv(),
-        Err(mpsc::TryRecvError::Empty)
-    ));
+    assert_matches!(second_observed.try_recv(), Err(mpsc::TryRecvError::Empty));
 
     second.push(PendingMainWindowCommand::SetComparison("second".into()));
     assert_eq!(second_observed.try_recv().unwrap(), ["second"]);
-    assert!(matches!(
-        first_observed.try_recv(),
-        Err(mpsc::TryRecvError::Empty)
-    ));
+    assert_matches!(first_observed.try_recv(), Err(mpsc::TryRecvError::Empty));
 }
 
 #[test]
@@ -127,10 +116,10 @@ fn rebinding_cannot_redirect_existing_producers() {
 
     producer.push(PendingMainWindowCommand::SetComparison("original".into()));
     assert_eq!(original_observed.try_recv().unwrap(), ["original"]);
-    assert!(matches!(
+    assert_matches!(
         replacement_observed.try_recv(),
         Err(mpsc::TryRecvError::Disconnected)
-    ));
+    );
 }
 
 #[test]
@@ -204,7 +193,7 @@ fn immediate_changes_wake_after_unlock_and_coalesce_until_consumed() {
     drop(sink.start());
     drop(sink.set_custom_variable("fixture".into(), "changed".into()));
     assert_eq!(phases.try_recv().unwrap(), TimerPhase::Running);
-    assert!(matches!(phases.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    assert_matches!(phases.try_recv(), Err(mpsc::TryRecvError::Empty));
     assert!(queue.take_timer_changed());
     assert!(!queue.take_timer_changed());
     assert!(queue.drain().next().is_none());
@@ -214,7 +203,7 @@ fn immediate_changes_wake_after_unlock_and_coalesce_until_consumed() {
     sink.command_blocker.set_blocked(true);
     drop(sink.pause());
     assert!(!queue.take_timer_changed());
-    assert!(matches!(phases.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    assert_matches!(phases.try_recv(), Err(mpsc::TryRecvError::Empty));
 
     sink.command_blocker.set_blocked(false);
     drop(sink.pause());

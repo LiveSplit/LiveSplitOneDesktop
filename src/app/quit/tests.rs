@@ -15,6 +15,7 @@ use livesplit_gui::{
     Application, FontContext, PendingQuit, QuitDecision, QuitReason, QuitResponse,
     graphics::text::FontMgr,
 };
+use std::assert_matches;
 
 #[track_caller]
 fn pending(response: QuitResponse) -> PendingQuit {
@@ -29,15 +30,9 @@ fn pending(response: QuitResponse) -> PendingQuit {
 fn clean_quit_and_main_window_close_keep_existing_owner_cleanup() {
     for reason in [QuitReason::WindowClose, QuitReason::Application] {
         let mut app = application(Lang::English);
-        assert!(matches!(
-            app.on_quit_requested(reason),
-            QuitResponse::Allowed
-        ));
+        assert_matches!(app.on_quit_requested(reason), QuitResponse::Allowed);
         assert!(app.windows().is_empty());
-        assert!(matches!(
-            app.on_quit_requested(reason),
-            QuitResponse::Allowed
-        ));
+        assert_matches!(app.on_quit_requested(reason), QuitResponse::Allowed);
     }
 
     let mut app = application(Lang::English);

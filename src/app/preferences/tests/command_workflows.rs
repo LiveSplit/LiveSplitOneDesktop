@@ -24,6 +24,7 @@ use livesplit_gui::{
     widgets::Update,
 };
 use std::{
+    assert_matches,
     future::Future,
     pin::Pin,
     task::{Context, Poll, Waker},
@@ -80,10 +81,10 @@ fn cancelling_a_workflow_dismisses_its_question_and_completes_the_reset_request(
     assert!(completion_result(&mut completion).is_pending());
     activate(&mut app, &fonts, dialog, Label::Cancel);
     assert!(!app.has_window(dialog));
-    assert!(matches!(
+    assert_matches!(
         completion_result(&mut completion),
         Poll::Ready(Err(event::Error::RunnerDecidedAgainstReset))
-    ));
+    );
 }
 
 #[test]
@@ -153,10 +154,10 @@ fn declining_save_still_redraws_and_reaches_the_actual_reset_result() {
         assert!(app.global_redraw_requested);
         // The absent main window rejects the reset. That exact event, rather
         // than a file-save result, must reach the queued request's completion.
-        assert!(matches!(
+        assert_matches!(
             completion_result(&mut completion),
             Poll::Ready(Err(event::Error::Unsupported))
-        ));
+        );
     }
 }
 
@@ -165,10 +166,10 @@ fn queued_reset_without_confirmation_completes_without_spurious_redraw() {
     let mut app = application(Config::default());
     let mut completion = ResetRequestCompletion::default();
     app.begin_main_window_reset(Some(false), completion.clone());
-    assert!(matches!(
+    assert_matches!(
         completion_result(&mut completion),
         Poll::Ready(Err(event::Error::Unsupported))
-    ));
+    );
     assert!(app.dialogs.is_empty());
     assert!(!app.global_redraw_requested);
 }

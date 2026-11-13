@@ -6,6 +6,7 @@
 
 use crate::auto_splitter_catalog::preparation::*;
 use std::{
+    assert_matches,
     future::Future,
     pin::pin,
     sync::{
@@ -58,15 +59,12 @@ fn cloned_gates_serialize_running_preparations() {
         let gate = PreparationGate::new();
         let clone = gate.clone();
         let (first, release) = blocked_job(gate).await;
-        assert!(matches!(
-            clone.0.try_acquire(),
-            Err(TryAcquireError::NoPermits)
-        ));
+        assert_matches!(clone.0.try_acquire(), Err(TryAcquireError::NoPermits));
         let mut next = pin!(clone.run(|| "second"));
-        assert!(matches!(
+        assert_matches!(
             next.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Pending
-        ));
+        );
 
         release.send(()).unwrap();
         first.await.unwrap().unwrap();
@@ -82,15 +80,12 @@ fn cancelling_a_receiver_keeps_running_work_admitted_until_return() {
         first.abort();
         assert!(first.await.unwrap_err().is_cancelled());
         // The async owner is gone; the blocking closure must still own admission.
-        assert!(matches!(
-            gate.0.try_acquire(),
-            Err(TryAcquireError::NoPermits)
-        ));
+        assert_matches!(gate.0.try_acquire(), Err(TryAcquireError::NoPermits));
         let mut next = pin!(gate.run(|| "after cancelled receiver"));
-        assert!(matches!(
+        assert_matches!(
             next.as_mut().poll(&mut Context::from_waker(Waker::noop())),
             Poll::Pending
-        ));
+        );
 
         release.send(()).unwrap();
         assert_eq!(next.await.unwrap(), "after cancelled receiver");
@@ -106,12 +101,12 @@ fn cancelling_a_waiter_does_not_run_its_work_or_block_later_jobs() {
         let observed = ran.clone();
         {
             let mut waiting = pin!(gate.run(move || observed.store(true, Ordering::Relaxed)));
-            assert!(matches!(
+            assert_matches!(
                 waiting
                     .as_mut()
                     .poll(&mut Context::from_waker(Waker::noop())),
                 Poll::Pending
-            ));
+            );
         }
 
         assert!(!ran.load(Ordering::Relaxed));
@@ -137,10 +132,7 @@ fn independent_gates_do_not_share_a_process_global_limit() {
             "independent"
         );
 
-        assert!(matches!(
-            first_gate.0.try_acquire(),
-            Err(TryAcquireError::NoPermits)
-        ));
+        assert_matches!(first_gate.0.try_acquire(), Err(TryAcquireError::NoPermits));
         release.send(()).unwrap();
         first.await.unwrap().unwrap();
     });

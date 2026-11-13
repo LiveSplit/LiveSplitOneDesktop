@@ -75,10 +75,11 @@ pub fn with_initial_path(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn image_selection_distinguishes_cancellation_read_failure_and_bytes() {
-        assert!(matches!(read_selected_image(None), Ok(None)));
+        assert_matches!(read_selected_image(None), Ok(None));
         let directory = tempfile::tempdir().unwrap();
         let selected = directory.path().join("selected.png");
         let error = read_selected_image(Some(selected.clone())).unwrap_err();

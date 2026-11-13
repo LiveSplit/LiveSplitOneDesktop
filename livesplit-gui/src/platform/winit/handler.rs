@@ -152,6 +152,7 @@ mod tests {
         input::{self as gui_input, Key, KeyLocation, NamedKey},
         platform::winit::handler::*,
     };
+    use std::assert_matches;
     use winit::keyboard::{self, NativeKeyCode};
 
     fn character_event(
@@ -227,10 +228,10 @@ mod tests {
                 state: gui_input::ElementState::Pressed,
             })
         );
-        assert!(matches!(
+        assert_matches!(
             translate(press(ButtonSource::Mouse(event::MouseButton::Left))),
             Some(WindowEvent::MouseInput { .. })
-        ));
+        );
     }
 
     #[test]

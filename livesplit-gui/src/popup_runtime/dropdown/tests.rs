@@ -11,7 +11,7 @@ use crate::{
     widgets::DropdownStyle,
 };
 use dpi::PhysicalPosition;
-use std::io;
+use std::{assert_matches, io};
 
 fn key(logical_key: Key) -> KeyEvent {
     KeyEvent {
@@ -621,7 +621,7 @@ fn suggestion_lists_reuse_scrolling_and_return_the_captured_action_index() -> Gu
     let press = popup.handle_mouse_input(ElementState::Pressed, MouseButton::Left);
     assert!(press.result.is_none() && !press.should_close());
     let update = popup.handle_mouse_input(ElementState::Released, MouseButton::Left);
-    assert!(matches!(update.result, Some(PopupValue::Menu(index)) if index == last));
+    assert_matches!(update.result, Some(PopupValue::Menu(index)) if index == last);
     assert!(update.redraw_owner && update.close != crate::popup_runtime::PopupClose::None);
     Ok(())
 }

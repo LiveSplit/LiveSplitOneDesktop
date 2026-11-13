@@ -26,6 +26,7 @@ use livesplit_gui::{
     input::{ElementState, Key, KeyCode, KeyEvent, KeyLocation, PhysicalKey},
 };
 use std::{
+    assert_matches,
     future::Future,
     pin::pin,
     task::{Context, Poll, Waker},
@@ -221,15 +222,12 @@ fn poll_result(future: impl Future<Output = event::Result>) -> Poll<event::Resul
 
 #[track_caller]
 fn assert_busy(future: impl Future<Output = event::Result>) {
-    assert!(matches!(
-        poll_result(future),
-        Poll::Ready(Err(event::Error::Busy))
-    ));
+    assert_matches!(poll_result(future), Poll::Ready(Err(event::Error::Busy)));
 }
 
 #[track_caller]
 fn assert_ok(future: impl Future<Output = event::Result>) {
-    assert!(matches!(poll_result(future), Poll::Ready(Ok(_))));
+    assert_matches!(poll_result(future), Poll::Ready(Ok(_)));
 }
 
 #[track_caller]

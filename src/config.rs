@@ -787,6 +787,7 @@ mod tests {
     };
 
     use livesplit_core::{layout, run::saver::livesplit};
+    use std::assert_matches;
 
     #[test]
     fn speedrun_com_defaults_to_enabled_and_round_trips_an_explicit_choice() {
@@ -974,10 +975,10 @@ mod tests {
         let Err(error) = document::read_layout(path) else {
             panic!("a layout with no components must be rejected at the file boundary");
         };
-        assert!(matches!(
+        assert_matches!(
             error.downcast_ref::<layout::parser::Error>(),
             Some(layout::parser::Error::Empty)
-        ));
+        );
     }
 
     #[track_caller]
@@ -1071,10 +1072,10 @@ mod tests {
             assert!(config.open_layout(Some(&mut timer), &path).is_err());
             assert_eq!(serde_yaml::to_string(&config).unwrap(), before);
             assert!(config.can_directly_save_layout());
-            assert!(matches!(
+            assert_matches!(
                 timer.run().linked_layout(),
                 Some(LinkedLayout::Path(path)) if Path::new(path) == previous
-            ));
+            );
             assert_eq!(fs::read(path).unwrap(), original);
         }
     }

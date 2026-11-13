@@ -16,6 +16,7 @@ use livesplit_core::{
         Value as AutoSplitterSettingValue,
     },
 };
+use std::assert_matches;
 
 #[test]
 fn file_filter_descriptions_use_the_requested_language() {
@@ -86,10 +87,10 @@ fn toggle_changed_away_and_back_persists_explicit_default() {
             .expect("toggling back to the default should remain an explicit edit");
     settings_map.insert(key.into(), changed_back);
 
-    assert!(matches!(
+    assert_matches!(
         settings_map.get(key),
         Some(AutoSplitterSettingValue::Bool(false))
-    ));
+    );
 
     // Exercise the same XML boundary used by the splits saver. The explicit
     // default must survive serialization rather than disappearing as an
@@ -97,10 +98,10 @@ fn toggle_changed_away_and_back_persists_explicit_default() {
     let mut stored = StoredAutoSplitterSettings::new();
     stored.set_settings_map(settings_map);
     let reparsed = StoredAutoSplitterSettings::parse(&stored.to_xml_string()).unwrap();
-    assert!(matches!(
+    assert_matches!(
         reparsed.settings_map().get(key),
         Some(AutoSplitterSettingValue::Bool(false))
-    ));
+    );
 }
 
 #[test]

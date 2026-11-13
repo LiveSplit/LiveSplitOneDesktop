@@ -183,6 +183,7 @@ impl<Key> LayoutCache<Key> {
 #[cfg(test)]
 mod tests {
     use crate::{graphics::text::FontMgr, widgets::containers::layout_cache::*};
+    use std::assert_matches;
 
     #[track_caller]
     fn reuse_after(cached: Rect, rect: Rect) -> LayoutReuse {
@@ -214,8 +215,9 @@ mod tests {
                 shift(cached.bottom),
             );
 
-            assert!(
-                matches!(reuse_after(cached, moved), LayoutReuse::Moved { .. }),
+            assert_matches!(
+                reuse_after(cached, moved),
+                LayoutReuse::Moved { .. },
                 "{offset}"
             );
         }
