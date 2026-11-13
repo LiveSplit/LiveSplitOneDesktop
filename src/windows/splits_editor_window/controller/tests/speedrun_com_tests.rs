@@ -386,15 +386,14 @@ fn failed_downloads_retry_from_the_field_they_load_suggestions_for() {
 
     for &lang in SUPPORTED_LANGUAGES {
         // The game list fails on the game name, the game's details on the
-        // category; each retry starts its download again.
+        // category; each retry starts its download again. The fixtures are
+        // called here rather than passed as function pointers: a pointer
+        // drops `failed_game_integration`'s #[track_caller], which points
+        // its fixture failures at this test.
         for (integration, field, retried) in [
+            (failed_integration(), Label::Game, Status::LoadingCatalogue),
             (
-                failed_integration as fn() -> _,
-                Label::Game,
-                Status::LoadingCatalogue,
-            ),
-            (
-                failed_game_integration,
+                failed_game_integration(),
                 Label::Category,
                 Status::LoadingGame,
             ),
@@ -407,7 +406,7 @@ fn failed_downloads_retry_from_the_field_they_load_suggestions_for() {
             editor.metadata.game_name.with_field_mut(|field| {
                 field.input.set_text_and_reset_history("Game".into());
             });
-            editor.speedrun_com = with_executor(integration(), executor.clone());
+            editor.speedrun_com = with_executor(integration, executor.clone());
             editor.sync_speedrun_presentation();
             let state = editor.editor_state();
             editor.rebuild_content(&state);
