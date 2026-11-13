@@ -493,19 +493,13 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     // early exit still fails the native popup regression.
     let rendered = Rc::new(Cell::new(false));
     let dismissed = Rc::new(Cell::new(false));
-    let mut watchdog = None;
-    let finished = Arc::new(AtomicBool::new(false));
+    // Dropped after the loop, or while unwinding from a failed assertion or
+    // startup error, which stops and joins the watchdog either way.
+    let mut _watchdog = None;
 
     backend::run_on_test_thread(|startup| {
         let wake = startup.wake;
-        let watchdog_wake = wake.clone();
-        let watchdog_finished = finished.clone();
-        watchdog = Some(thread::spawn(move || {
-            while !watchdog_finished.load(Ordering::Acquire) {
-                thread::sleep(WATCHDOG_INTERVAL);
-                watchdog_wake.wake();
-            }
-        }));
+        _watchdog = Some(Watchdog::start(wake.clone(), WATCHDOG_INTERVAL));
 
         let context = RenderContext::new(startup.display, hardware_acceleration, wake.clone());
         let popup_commands = PopupCommandQueue::new();
@@ -540,11 +534,6 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
         })
     })
     .unwrap();
-    finished.store(true, Ordering::Release);
-    watchdog
-        .expect("the event loop started the watchdog")
-        .join()
-        .unwrap();
 
     assert!(
         rendered.get(),
@@ -557,6 +546,45 @@ fn assert_popup_shows_immediately_and_renders_on_redraw(
     );
 }
 
+/// Wakes an event loop every `interval` until dropped, so a loop
+/// waiting for events still checks its deadline. Dropping it stops and joins
+/// its thread, also while a failed test unwinds.
+struct Watchdog {
+    finished: Arc<AtomicBool>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Watchdog {
+    fn start(wake: WakeHandle, interval: Duration) -> Self {
+        let finished = Arc::new(AtomicBool::new(false));
+        let watching = finished.clone();
+        let thread = thread::spawn(move || {
+            while !watching.load(Ordering::Acquire) {
+                thread::sleep(interval);
+                wake.wake();
+            }
+        });
+
+        Self {
+            finished,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Watchdog {
+    fn drop(&mut self) {
+        self.finished.store(true, Ordering::Release);
+
+        if let Some(thread) = self.thread.take() {
+            // The thread only sleeps and wakes; it cannot panic short of the
+            // wake itself failing, which the test's own result reports. A
+            // drop during unwinding must not panic again.
+            let _ = thread.join();
+        }
+    }
+}
+
 fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
     use windows_sys::Win32::{
         Foundation::POINT,
@@ -564,7 +592,9 @@ fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
             Dwm::DwmFlush,
             Gdi::{ClientToScreen, GetDC, GetPixel, ReleaseDC},
         },
-        UI::WindowsAndMessaging::{SendMessageW, WM_NCACTIVATE, WM_NCPAINT},
+        UI::WindowsAndMessaging::{
+            GA_ROOT, GetAncestor, SendMessageW, WM_NCACTIVATE, WM_NCPAINT, WindowFromPoint,
+        },
     };
 
     /// Rows sampled below the popup's top edge, in physical pixels. Windows
@@ -589,18 +619,34 @@ fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
     let sample = || unsafe {
         let mut origin = POINT { x: 0, y: 0 };
         assert_ne!(ClientToScreen(hwnd, &mut origin), 0);
-        DwmFlush();
+        // Without the flush, an unchanged sample may only mean the message's
+        // effect was not composed yet.
+        let flushed = DwmFlush();
+        assert!(flushed >= 0, "DwmFlush failed: {flushed:#x}");
+
+        let rows = EDGE_INSET..size.height.min(EDGE_INSET + SAMPLED_ROWS);
+        let column = origin.x + (size.width / 2) as i32;
+
+        // The screen shows whatever is on top. Another window over the
+        // sampled strip (an always-on-top one, for example) would make every
+        // sample equal and let a broken frame underneath pass, so the strip
+        // must belong to the popup.
+        for y in [rows.start, rows.end - 1] {
+            let point = POINT {
+                x: column,
+                y: origin.y + y as i32,
+            };
+            assert_eq!(
+                GetAncestor(WindowFromPoint(point), GA_ROOT),
+                hwnd,
+                "another window covers the popup's sampled pixels"
+            );
+        }
 
         let screen = GetDC(std::ptr::null_mut());
         assert!(!screen.is_null());
-        let pixels = (EDGE_INSET..size.height.min(EDGE_INSET + SAMPLED_ROWS))
-            .map(|y| {
-                GetPixel(
-                    screen,
-                    origin.x + (size.width / 2) as i32,
-                    origin.y + y as i32,
-                )
-            })
+        let pixels = rows
+            .map(|y| GetPixel(screen, column, origin.y + y as i32))
             .collect::<Vec<_>>();
         ReleaseDC(std::ptr::null_mut(), screen);
 
