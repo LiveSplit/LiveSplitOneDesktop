@@ -521,6 +521,40 @@ fn high_word(value: usize) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::win32::style::Frame;
+    use std::rc::Weak;
+
+    #[test]
+    fn a_window_that_cannot_resize_for_its_new_scale_still_takes_it() {
+        const DPI_200_PERCENT: usize = 192;
+
+        let data = WindowData::new(Weak::new(), Frame::Decorated, None);
+        let suggested = RECT {
+            left: 0,
+            top: 0,
+            right: 800,
+            bottom: 600,
+        };
+
+        // No window, so the resize to the suggested rectangle fails; the
+        // failure is reported and the message still counts as handled.
+        // SAFETY: Both words of wparam carry the DPI and lparam points to a
+        // RECT alive for the call, as Windows passes them.
+        let handled = unsafe {
+            handle(
+                &data,
+                ptr::null_mut(),
+                WM_DPICHANGED,
+                DPI_200_PERCENT << 16 | DPI_200_PERCENT,
+                &suggested as *const RECT as LPARAM,
+            )
+        };
+
+        assert_eq!(handled, Some(0));
+        // The content draws at the new scale; only the size lags until the
+        // next resize.
+        assert_eq!(data.scale_factor.get(), 2.0);
+    }
 
     #[test]
     fn message_words_split_packed_sizes() {

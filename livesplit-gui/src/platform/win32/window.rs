@@ -15,7 +15,8 @@
 //! `procedure`'s job.
 
 use crate::{
-    GuiResult, WindowButtons, WindowId, WindowLevel, WindowTheme, diagnostics,
+    GuiResult, WindowButtons, WindowId, WindowLevel, WindowTheme,
+    diagnostics::{self, FailureRun},
     input::{CursorIcon, ModifiersState},
     platform::{
         win32::{
@@ -102,6 +103,9 @@ pub(crate) struct WindowData {
     /// onto a monitor with another scale sends `WM_DPICHANGED` from inside
     /// that move, for a popup the placement already sized for the new scale.
     pub(crate) placing: Cell<bool>,
+    /// Failures of `placement::replace`, which runs on every move of the
+    /// popup's anchor, so a lasting one is reported once.
+    pub(crate) placement_failures: FailureRun,
     /// Whether `WM_NCCREATE` took the window's reference to this state, so a
     /// failed creation knows whether the reference is still the creator's.
     pub(crate) attached: Cell<bool>,
@@ -137,6 +141,7 @@ impl WindowData {
             ime: ImeSession::default(),
             anchor: Cell::new(None),
             placing: Cell::new(false),
+            placement_failures: FailureRun::default(),
             attached: Cell::new(false),
             touchpad: OnceCell::new(),
             icon: OnceCell::new(),
@@ -280,7 +285,10 @@ pub(crate) fn create_popup(
         window: parent.hwnd(),
         position: spec.logical_position,
     };
-    let placement = placement::place(anchor, spec.logical_size);
+    let (placement, fallbacks) = placement::place(anchor, spec.logical_size);
+    // Opening a popup is a single placement, so its fallbacks are always
+    // worth reporting.
+    fallbacks.report();
     let data = WindowData::new(event_loop, Frame::Popup, None);
     data.anchor.set(Some(anchor));
     data.scale_factor.set(placement.scale_factor);

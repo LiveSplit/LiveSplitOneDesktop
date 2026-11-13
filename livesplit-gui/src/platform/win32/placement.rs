@@ -65,8 +65,45 @@ struct Area {
     bottom: i32,
 }
 
-/// Place a popup of `logical_size` at `anchor`.
-pub(crate) fn place(anchor: Anchor, logical_size: LogicalSize<f64>) -> Placement {
+/// What placing a popup could not learn about its monitor, so it used a
+/// fallback instead. The popup still opens either way.
+#[derive(Debug, Default)]
+pub(crate) struct MonitorFallbacks {
+    /// Why the monitor's DPI is unknown; the popup is placed at 100 %.
+    dpi: Option<io::Error>,
+    /// Why the monitor's work area is unknown; the popup is left where it is
+    /// anchored rather than constrained to an empty area.
+    work_area: Option<io::Error>,
+}
+
+impl MonitorFallbacks {
+    /// Whether every monitor query succeeded.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.dpi.is_none() && self.work_area.is_none()
+    }
+
+    /// Report each fallback with its cause.
+    pub(crate) fn report(&self) {
+        if let Some(error) = &self.dpi {
+            diagnostics::report(format_args!(
+                "[popup] Cannot read a monitor's DPI, placing the popup at 100 %: {error}"
+            ));
+        }
+
+        if let Some(error) = &self.work_area {
+            diagnostics::report(format_args!(
+                "[popup] Cannot read a monitor's work area, leaving the popup where it is anchored: {error}"
+            ));
+        }
+    }
+}
+
+/// Place a popup of `logical_size` at `anchor`, with the monitor queries that
+/// fell back, which the caller reports (see [`replace`] for why it decides).
+pub(crate) fn place(
+    anchor: Anchor,
+    logical_size: LogicalSize<f64>,
+) -> (Placement, MonitorFallbacks) {
     // The anchor point belongs to the anchor window's coordinates and scale.
     // The popup's own scale is not a reliable input: before its first
     // placement, or after its anchor window moved, it may be on another
@@ -84,15 +121,17 @@ pub(crate) fn place(anchor: Anchor, logical_size: LogicalSize<f64>) -> Placement
     // side of that pixel, as winit's positioner placed it.
     let anchor_extent = (anchor_scale.round() as i32).max(1);
 
-    let (work_area, dpi) = monitor_at(point);
+    let (work_area, dpi, fallbacks) = resolve_monitor(query_monitor(point));
     let scale_factor = scale_factor(dpi);
     let size = logical_size.to_physical::<u32>(scale_factor);
 
-    Placement {
+    let placement = Placement {
         position: constrain(point, anchor_extent, size, work_area),
         size,
         scale_factor,
-    }
+    };
+
+    (placement, fallbacks)
 }
 
 /// The popup position for `size` anchored at `point`: at the point, or
@@ -141,8 +180,16 @@ fn constrain_axis(point: i32, anchor_extent: i32, extent: i32, min: i32, max: i3
     point.clamp(min, (max - extent).max(min))
 }
 
-/// The work area and DPI of the monitor showing `point`, or the nearest one.
-fn monitor_at(point: PhysicalPosition<i32>) -> (Area, u32) {
+/// What Windows says about the monitor showing a point: its work area (which
+/// leaves out the taskbar) and its DPI, or why it could not say.
+#[derive(Debug)]
+struct MonitorQuery {
+    work_area: Result<Area, io::Error>,
+    dpi: Result<u32, io::Error>,
+}
+
+/// Ask Windows about the monitor showing `point`, or the nearest one.
+fn query_monitor(point: PhysicalPosition<i32>) -> MonitorQuery {
     let mut info = MONITORINFO {
         cbSize: mem::size_of::<MONITORINFO>() as u32,
         rcMonitor: empty_rect(),
@@ -151,63 +198,68 @@ fn monitor_at(point: PhysicalPosition<i32>) -> (Area, u32) {
     };
     let (mut dpi, mut unused) = (USER_DEFAULT_SCREEN_DPI, USER_DEFAULT_SCREEN_DPI);
 
-    // SAFETY: The nearest monitor always exists. `info` is a writable
-    // MONITORINFO with its size set; the DPI outputs are local. The monitor
-    // information is read last, so a failure's error code is still the
-    // thread's last error when it is reported.
-    let (dpi_result, found) = unsafe {
-        let monitor = MonitorFromPoint(
+    // SAFETY: Finds a monitor by value; the nearest one always exists.
+    let monitor = unsafe {
+        MonitorFromPoint(
             POINT {
                 x: point.x,
                 y: point.y,
             },
             MONITOR_DEFAULTTONEAREST,
-        );
-        (
-            GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut unused),
-            GetMonitorInfoW(monitor, &mut info) != 0,
         )
     };
 
-    // Both can fail while the display configuration changes. The popup still
-    // opens, so each failure is reported with its fallback rather than
-    // failing the placement.
-    if dpi_result < 0 {
-        diagnostics::report(format_args!(
-            "[popup] Cannot read a monitor's DPI, placing the popup at 100 %: {}",
-            io::Error::from_raw_os_error(dpi_result)
-        ));
-        dpi = USER_DEFAULT_SCREEN_DPI;
-    }
-
-    // Without monitor information, constrain to nothing rather than to an
-    // empty area: an unconstrained popup at its anchor is better than one
-    // slid to the screen's origin.
-    let work = if found {
-        info.rcWork
+    // SAFETY: `info` is a writable MONITORINFO with its size set.
+    let work_area = if unsafe { GetMonitorInfoW(monitor, &mut info) } != 0 {
+        Ok(Area {
+            left: info.rcWork.left,
+            top: info.rcWork.top,
+            right: info.rcWork.right,
+            bottom: info.rcWork.bottom,
+        })
     } else {
-        diagnostics::report(format_args!(
-            "[popup] Cannot read a monitor's work area, leaving the popup where it is anchored: {}",
-            io::Error::last_os_error()
-        ));
+        // Read before any other call can replace the thread's last error.
+        Err(io::Error::last_os_error())
+    };
 
-        RECT {
+    // SAFETY: Both DPI outputs are local and writable.
+    let result = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut unused) };
+    // The HRESULT carries its own error code.
+    let dpi = if result < 0 {
+        Err(io::Error::from_raw_os_error(result))
+    } else {
+        Ok(dpi)
+    };
+
+    MonitorQuery { work_area, dpi }
+}
+
+/// The work area and DPI to place a popup with, given what Windows said about
+/// its monitor, and the fallbacks used where it could not say.
+///
+/// Both queries can fail while the display configuration changes. The popup
+/// still opens: at 100 % without a DPI, and without a work area constrained
+/// to nothing rather than to an empty area, since an unconstrained popup at
+/// its anchor is better than one slid to the screen's origin.
+fn resolve_monitor(query: MonitorQuery) -> (Area, u32, MonitorFallbacks) {
+    let mut fallbacks = MonitorFallbacks::default();
+
+    let dpi = query.dpi.unwrap_or_else(|error| {
+        fallbacks.dpi = Some(error);
+        USER_DEFAULT_SCREEN_DPI
+    });
+
+    let area = query.work_area.unwrap_or_else(|error| {
+        fallbacks.work_area = Some(error);
+        Area {
             left: i32::MIN / 2,
             top: i32::MIN / 2,
             right: i32::MAX / 2,
             bottom: i32::MAX / 2,
         }
-    };
+    });
 
-    (
-        Area {
-            left: work.left,
-            top: work.top,
-            right: work.right,
-            bottom: work.bottom,
-        },
-        dpi,
-    )
+    (area, dpi, fallbacks)
 }
 
 fn empty_rect() -> RECT {
@@ -246,12 +298,17 @@ fn window_dpi(hwnd: HWND) -> u32 {
 /// Place `hwnd`, a popup with `data`, again from its anchor, keeping its
 /// logical size. Called when its anchor window moved or its own scale
 /// changed.
+///
+/// This runs for every `WM_MOVE` of the anchor while it is dragged, so a
+/// failure that lasts (the display configuration changing) is reported once
+/// per popup until a placement succeeds again; reporting each one would
+/// flood stderr and slow the drag down.
 pub(crate) fn replace(hwnd: HWND, data: &WindowData, logical_size: LogicalSize<f64>) {
     let Some(anchor) = data.anchor.get() else {
         return;
     };
 
-    let placement = place(anchor, logical_size);
+    let (placement, fallbacks) = place(anchor, logical_size);
 
     // The popup's scale is left alone here: when the move takes it onto a
     // monitor with another scale, Windows sends `WM_DPICHANGED` from inside
@@ -276,12 +333,24 @@ pub(crate) fn replace(hwnd: HWND, data: &WindowData, logical_size: LogicalSize<f
         )
     } != 0;
 
+    // Read before any other call can replace the thread's last error.
+    let move_error = (!moved).then(io::Error::last_os_error);
     data.placing.set(false);
 
-    if !moved {
+    if fallbacks.is_empty() && move_error.is_none() {
+        data.placement_failures.succeeded();
+        return;
+    }
+
+    if !data.placement_failures.failed() {
+        return;
+    }
+
+    fallbacks.report();
+
+    if let Some(error) = move_error {
         diagnostics::report(format_args!(
-            "[popup] Cannot move a popup with its window: {}",
-            io::Error::last_os_error()
+            "[popup] Cannot move a popup with its window: {error}"
         ));
     }
 }
@@ -387,6 +456,76 @@ mod tests {
 
         assert_eq!(data.scale_factor.get(), UNUSUAL_SCALE);
         assert!(!data.placing.get());
+    }
+
+    #[test]
+    fn a_popup_that_cannot_follow_its_anchor_reports_it_once() {
+        let data = popup_data();
+
+        // The popup has no window, so every move fails.
+        replace(ptr::null_mut(), &data, LogicalSize::new(100.0, 50.0));
+        replace(ptr::null_mut(), &data, LogicalSize::new(100.0, 50.0));
+
+        // Both moves were recorded as one run of failures, which the first
+        // one reported; the next failure would not report again.
+        assert!(!data.placement_failures.failed());
+    }
+
+    #[test]
+    fn monitors_windows_cannot_describe_fall_back_with_their_cause() {
+        const INVALID_MONITOR_HANDLE: i32 = 1461;
+        const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+
+        let (area, dpi, fallbacks) = resolve_monitor(MonitorQuery {
+            work_area: Err(io::Error::from_raw_os_error(INVALID_MONITOR_HANDLE)),
+            dpi: Err(io::Error::from_raw_os_error(E_INVALIDARG)),
+        });
+
+        assert_eq!(dpi, USER_DEFAULT_SCREEN_DPI);
+        // Unconstrained: any popup fits where it is anchored.
+        assert_eq!(
+            constrain(
+                PhysicalPosition::new(5000, -3000),
+                1,
+                PhysicalSize::new(300, 200),
+                area
+            ),
+            PhysicalPosition::new(5000, -3000)
+        );
+        // Each fallback keeps the error code of its own query.
+        assert_eq!(
+            fallbacks.work_area.and_then(|error| error.raw_os_error()),
+            Some(INVALID_MONITOR_HANDLE)
+        );
+        assert_eq!(
+            fallbacks.dpi.and_then(|error| error.raw_os_error()),
+            Some(E_INVALIDARG)
+        );
+    }
+
+    #[test]
+    fn monitors_windows_describes_need_no_fallback() {
+        let (area, dpi, fallbacks) = resolve_monitor(MonitorQuery {
+            work_area: Ok(Area {
+                left: -1920,
+                top: 0,
+                right: 0,
+                bottom: 1040,
+            }),
+            dpi: Ok(144),
+        });
+
+        assert_eq!(
+            area,
+            Area {
+                left: -1920,
+                top: 0,
+                right: 0,
+                bottom: 1040
+            }
+        );
+        assert_eq!(dpi, 144);
+        assert!(fallbacks.is_empty());
     }
 
     #[test]
