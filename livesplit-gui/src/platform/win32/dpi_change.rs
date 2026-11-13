@@ -12,29 +12,25 @@
 //!
 //! The correction is applied on a best-effort basis: the maintainer has no
 //! Windows 10 machine with differently scaled monitors to check it on. This
-//! module owns the rectangle only; popups are placed by `placement`.
+//! module owns the rectangle only; popups are placed by `placement`. It can be
+//! removed once Windows 10 is no longer supported, since Windows 11's
+//! suggestions are applied unchanged.
 
 use crate::{
     diagnostics,
-    platform::win32::{
-        style::Frame,
-        window::{WindowData, surface_size},
-    },
+    platform::win32::window::{WindowData, outer_size, surface_size},
 };
 use dpi::PhysicalSize;
 use std::{io, mem, ptr};
 use windows_sys::{
     Win32::{
-        Foundation::{ERROR_SUCCESS, FALSE, HWND, POINT, RECT},
+        Foundation::{ERROR_SUCCESS, HWND, POINT, RECT},
         Graphics::Gdi::{
             GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect,
             MonitorFromWindow,
         },
         System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW},
-        UI::{
-            HiDpi::AdjustWindowRectExForDpi,
-            WindowsAndMessaging::{GWL_EXSTYLE, GWL_STYLE, GetCursorPos, GetWindowLongW, IsZoomed},
-        },
+        UI::WindowsAndMessaging::{GetCursorPos, IsZoomed},
     },
     w,
 };
@@ -72,73 +68,45 @@ pub(crate) fn rect_after_dpi_change(
             .to_physical(scale)
     };
 
-    let mut cursor = POINT { x: 0, y: 0 };
-    // SAFETY: Writes the cursor position into a local point.
-    let dragged = data.pointer.in_move_loop() && unsafe { GetCursorPos(&mut cursor) } != 0;
+    let cursor_x = data.pointer.in_move_loop().then(cursor_x).flatten();
     let rect = conservative_rect(
         suggested,
-        frame_insets(hwnd, data.frame, dpi),
-        surface,
-        dragged.then_some(cursor.x),
+        outer_size(hwnd, data.frame, surface, dpi),
+        cursor_x,
     );
 
     onto_monitor_of(hwnd, rect)
 }
 
-/// How far a window's frame reaches beyond its drawable area on each side:
-/// left, top, right and bottom, in physical pixels at `dpi`.
-fn frame_insets(hwnd: HWND, frame: Frame, dpi: u32) -> RECT {
-    let mut rect = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
+/// The cursor's horizontal screen position, or None (after reporting why) if
+/// Windows cannot tell; the window is then placed as if it were not dragged.
+fn cursor_x() -> Option<i32> {
+    let mut cursor = POINT { x: 0, y: 0 };
 
-    // Undecorated windows claim their whole area as drawable area.
-    if frame != Frame::Decorated {
-        return rect;
-    }
-
-    // SAFETY: Reads the live window's styles and adjusts a local rectangle.
-    let adjusted = unsafe {
-        let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
-        let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
-        AdjustWindowRectExForDpi(&mut rect, style, FALSE, ex_style, dpi)
-    };
-
-    if adjusted == 0 {
+    // SAFETY: Writes the cursor position into a local point.
+    if unsafe { GetCursorPos(&mut cursor) } == 0 {
         diagnostics::report(format_args!(
-            "[window] Cannot measure the window frame for a DPI change: {}",
+            "[window] Cannot read the cursor to keep it on a dragged window's title bar: {}",
             io::Error::last_os_error()
         ));
+        return None;
     }
 
-    RECT {
-        left: -rect.left,
-        top: -rect.top,
-        right: rect.right,
-        bottom: rect.bottom,
-    }
+    Some(cursor.x)
 }
 
-/// The outer rectangle for a drawable area of `surface` whose top-left corner
-/// is where the suggested rectangle puts it, with `insets` of frame around
+/// The outer rectangle of `outer` size (the drawable area and the frame
+/// around it) whose top-left corner is where the suggested rectangle puts
 /// it. While the user drags the window (the cursor is at `cursor_x`), it
 /// keeps the cursor at the same relative position across the title bar.
-fn conservative_rect(
-    suggested: RECT,
-    insets: RECT,
-    surface: PhysicalSize<u32>,
-    cursor_x: Option<i32>,
-) -> RECT {
+fn conservative_rect(suggested: RECT, outer: PhysicalSize<u32>, cursor_x: Option<i32>) -> RECT {
     let left = suggested.left;
     let top = suggested.top;
     let mut rect = RECT {
         left,
         top,
-        right: left + insets.left + surface.width as i32 + insets.right,
-        bottom: top + insets.top + surface.height as i32 + insets.bottom,
+        right: left + outer.width as i32,
+        bottom: top + outer.height as i32,
     };
 
     if let Some(cursor_x) = cursor_x {
@@ -172,6 +140,8 @@ fn onto_monitor_of(hwnd: HWND, mut rect: RECT) -> RECT {
         return rect;
     }
 
+    // Without either monitor's bounds there is no edge to move across; the
+    // window stays where the suggestion put it.
     let (Some(wrong), Some(right)) = (monitor_rect(current), monitor_rect(target)) else {
         return rect;
     };
@@ -208,7 +178,15 @@ fn monitor_rect(monitor: HMONITOR) -> Option<RECT> {
     info.cbSize = mem::size_of::<MONITORINFO>() as u32;
 
     // SAFETY: As above.
-    (unsafe { GetMonitorInfoW(monitor, &mut info) } != 0).then_some(info.rcMonitor)
+    if unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 {
+        diagnostics::report(format_args!(
+            "[window] Cannot read a monitor's bounds to move a window onto its new monitor: {}",
+            io::Error::last_os_error()
+        ));
+        return None;
+    }
+
+    Some(info.rcMonitor)
 }
 
 /// The direction, one pixel per axis, that moves a window from the `wrong`
@@ -233,8 +211,8 @@ fn nudge(wrong: RECT, right: RECT) -> (i32, i32) {
 
 /// Whether this is Windows 10 rather than 11, from the build number the
 /// system records. Read on each DPI change, which is rare, so nothing is
-/// cached. If it cannot be read, the system is treated as Windows 11, whose
-/// suggestions need no correction.
+/// cached (and a failure is reported each time). If it cannot be read, the
+/// system is treated as Windows 11, whose suggestions need no correction.
 fn is_windows_10() -> bool {
     let mut text = [0u16; BUILD_NUMBER_CAPACITY];
     let mut size = mem::size_of_val(&text) as u32;
@@ -255,17 +233,34 @@ fn is_windows_10() -> bool {
     };
 
     if status != ERROR_SUCCESS {
+        diagnostics::report(format_args!(
+            "[window] Cannot read the Windows build number, applying DPI changes as Windows 11 suggests them: {}",
+            io::Error::from_raw_os_error(status as i32)
+        ));
         return false;
     }
 
+    let Some(build) = build_number(&text) else {
+        diagnostics::report(format_args!(
+            "[window] The Windows build number {:?} is not a number, applying DPI changes as Windows 11 suggests them",
+            String::from_utf16_lossy(&text)
+        ));
+        return false;
+    };
+
+    build < WINDOWS_11_BUILD
+}
+
+/// The build number in `text`, the registry's NUL-terminated string.
+fn build_number(text: &[u16]) -> Option<u32> {
     let length = text
         .iter()
         .position(|&unit| unit == 0)
         .unwrap_or(text.len());
+
     String::from_utf16(&text[..length])
         .ok()
-        .and_then(|build| build.trim().parse::<u32>().ok())
-        .is_some_and(|build| build < WINDOWS_11_BUILD)
+        .and_then(|build| build.trim().parse().ok())
 }
 
 #[cfg(test)]
@@ -287,27 +282,32 @@ mod tests {
 
     #[test]
     fn the_corrected_rect_keeps_the_suggested_corner_and_the_scaled_drawable_area() {
-        // A frame of 8 pixels on the sides and bottom and 31 on top.
-        let insets = rect(8, 31, 8, 8);
+        // A drawable area of 800 by 600 with a frame of 8 pixels on the
+        // sides and bottom and 31 on top.
+        let outer = PhysicalSize::new(8 + 800 + 8, 31 + 600 + 8);
         let suggested = rect(100, 50, 700, 500);
-        let surface = PhysicalSize::new(800, 600);
 
         assert_eq!(
-            tuple(conservative_rect(suggested, insets, surface, None)),
-            (100, 50, 100 + 8 + 800 + 8, 50 + 31 + 600 + 8)
+            tuple(conservative_rect(suggested, outer, None)),
+            (100, 50, 100 + 816, 50 + 639)
         );
+    }
+
+    #[test]
+    fn build_numbers_are_read_from_the_registry_string() {
+        let wide = |text: &str| text.encode_utf16().chain([0, 0, 0]).collect::<Vec<_>>();
+
+        assert_eq!(build_number(&wide("19045")), Some(19045));
+        assert_eq!(build_number(&wide(" 22631 ")), Some(22631));
+        assert_eq!(build_number(&wide("")), None);
+        assert_eq!(build_number(&wide("22631.4890")), None);
     }
 
     #[test]
     fn a_dragged_window_keeps_the_cursor_at_its_place_across_the_title_bar() {
         let suggested = rect(0, 0, 400, 300);
         // The cursor is a quarter of the way across the suggested window.
-        let dragged = conservative_rect(
-            suggested,
-            rect(0, 0, 0, 0),
-            PhysicalSize::new(800, 600),
-            Some(100),
-        );
+        let dragged = conservative_rect(suggested, PhysicalSize::new(800, 600), Some(100));
 
         assert_eq!(dragged.right - dragged.left, 800);
         assert_eq!(100 - dragged.left, 200);
