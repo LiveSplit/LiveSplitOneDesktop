@@ -447,3 +447,20 @@ fn disabled_entries_read_as_inactive_next_to_ordinary_text() {
         assert!(gap >= MIN_LIGHTNESS_GAP, "{gap} in {appearance:?}");
     }
 }
+
+#[test]
+fn segmented_controls_pad_their_labels_like_buttons() {
+    // A fixed UI value: segments keep their labels as far from their edges
+    // as buttons do, in logical pixels.
+    const BUTTON_PADDING_X: f32 = 8.0;
+
+    for base in [Appearance::Dark, Appearance::Light] {
+        for appearance in [base, base.with_contrast(Contrast::Increased)] {
+            assert_eq!(appearance.button_style().padding_x, BUTTON_PADDING_X);
+            assert_eq!(
+                appearance.segmented_control_style().padding_x,
+                BUTTON_PADDING_X
+            );
+        }
+    }
+}
