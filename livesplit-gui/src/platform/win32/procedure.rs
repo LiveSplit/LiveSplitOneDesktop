@@ -20,7 +20,7 @@ use crate::{
             keyboard::{self, LayoutCache},
             modifiers, placement, pointer,
             style::Frame,
-            theme,
+            theme, touchpad,
             window::{WindowData, outer_size, scale_factor, surface_size},
         },
         windowing::WindowEvent,
@@ -37,13 +37,14 @@ use windows_sys::{
         UI::{
             HiDpi::GetDpiForWindow,
             WindowsAndMessaging::{
-                CREATESTRUCTW, DefWindowProcW, GCLP_WNDPROC, GWLP_USERDATA, GetClassLongPtrW,
-                GetWindowLongPtrW, HTCLIENT, IsZoomed, MINMAXINFO, MNC_CLOSE, NCCALCSIZE_PARAMS,
-                SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SetCursor, SetWindowLongPtrW,
-                SetWindowPos, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND, WM_GETMINMAXINFO,
-                WM_INPUTLANGCHANGE, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE,
-                WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_SETCURSOR, WM_SETFOCUS,
-                WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE, WM_SYSKEYDOWN, WM_SYSKEYUP,
+                CREATESTRUCTW, DM_POINTERHITTEST, DefWindowProcW, GCLP_WNDPROC, GWLP_USERDATA,
+                GetClassLongPtrW, GetWindowLongPtrW, HTCLIENT, IsZoomed, MINMAXINFO, MNC_CLOSE,
+                NCCALCSIZE_PARAMS, SIZE_MINIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SetCursor,
+                SetWindowLongPtrW, SetWindowPos, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,
+                WM_ERASEBKGND, WM_GETMINMAXINFO, WM_INPUTLANGCHANGE, WM_KEYDOWN, WM_KEYUP,
+                WM_KILLFOCUS, WM_MENUCHAR, WM_MOVE, WM_NCCALCSIZE, WM_NCCREATE, WM_NCDESTROY,
+                WM_PAINT, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE,
+                WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
             },
         },
     },
@@ -188,6 +189,28 @@ unsafe fn handle(
             undecorated_client_area(&mut params.rgrc[0], maximized);
             // Zero keeps the proposed rectangle, now the whole window, as
             // the client area.
+            Some(0)
+        }
+        WM_DESTROY => {
+            // DirectManipulation needs the window while it lets go of it.
+            if let Some(touchpad) = data.touchpad.get() {
+                touchpad.destroy();
+            }
+
+            None
+        }
+        // Every precision touchpad input sequence starts with this hit test;
+        // taking the contact hands the whole gesture to DirectManipulation.
+        DM_POINTERHITTEST => data
+            .touchpad
+            .get()
+            .is_some_and(|touchpad| touchpad.pointer_hit_test(wparam, &deliver))
+            .then_some(0),
+        WM_TIMER if wparam == touchpad::UPDATE_TIMER_ID => {
+            if let Some(touchpad) = data.touchpad.get() {
+                touchpad.pump(&deliver);
+            }
+
             Some(0)
         }
         WM_CLOSE => {

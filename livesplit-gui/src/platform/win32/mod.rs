@@ -15,7 +15,8 @@
 //! their styles in `style`, their messages in `procedure`, their icons in
 //! `icon`, popup placement in `placement`, their place after a DPI change in
 //! `dpi_change`), input
-//! (`pointer`, `keyboard`, `ime`, `modifiers`) and the chrome theme
+//! (`pointer`, `keyboard`, `ime`, `modifiers`, precision touchpad scrolling
+//! through DirectManipulation in `touchpad`) and the chrome theme
 //! (`theme`). It owns native windows and their messages only; window
 //! management, routing and focus policy stay in the runner, and presentation
 //! stays in `platform::windows`, which reaches these windows through their
@@ -59,6 +60,8 @@ mod procedure;
 mod style;
 #[cfg(win32_backend)]
 mod theme;
+#[cfg(win32_backend)]
+mod touchpad;
 #[cfg(win32_backend)]
 mod wait;
 #[cfg(win32_backend)]

@@ -9,9 +9,11 @@
 //!
 //! Windows and Linux glide whole wheel notches, as Chrome does with smooth
 //! scrolling: they would otherwise jump the content by several lines at once.
-//! Fine-grained deltas (precision touchpads, high resolution wheels) already
-//! arrive as a stream of small steps, including the touchpad's inertia, and
-//! must not be smoothed a second time. macOS scrolls through AppKit.
+//! Fine-grained deltas already arrive as a stream of small steps and must not
+//! be smoothed a second time: high resolution wheels as fractional lines, and
+//! touchpads as pixel deltas including their fling (on Windows through the
+//! Win32 backend's DirectManipulation support, as browsers do). macOS scrolls
+//! through AppKit.
 //!
 //! A backend that knows the device reports it as the event's scroll source,
 //! and touchpad scrolling never glides. winit cannot tell, so its events have

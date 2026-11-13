@@ -1,9 +1,13 @@
 //! Windows wheel glide policy, from the system's wheel settings.
 //!
-//! Both Windows backends (winit and the GUI's own) report a wheel notch as the
+//! Both Windows backends (the GUI's own and winit) report a wheel notch as the
 //! system's lines (vertical) or characters (horizontal) per notch, read here.
-//! A whole number of notches glides; fractions come from precision touchpads
-//! and high resolution wheels and scroll at once. The settings are read per
+//! A whole number of notches glides; fractions come from high resolution
+//! wheels and scroll at once. With the GUI's own backend, precision touchpads
+//! do not reach this policy: it hands their gestures to DirectManipulation
+//! and reports them as touchpad pixel deltas that follow the fingers and the
+//! system's fling, which never glide. Under winit they still arrive as the
+//! system's accelerated wheel messages, judged here like any wheel. The settings are read per
 //! wheel event, as winit itself does, so a changed setting applies to the next
 //! notch without a cache to invalidate.
 

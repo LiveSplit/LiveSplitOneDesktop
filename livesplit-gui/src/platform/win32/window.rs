@@ -28,6 +28,7 @@ use crate::{
             procedure::{self, CLASS},
             style::{self, Frame, Styles},
             theme,
+            touchpad::Touchpad,
         },
         windowing::{
             ImeRequest, ImeRequestError, MonitorBounds, NativeWindowOps, PopupSpec, WindowSpec,
@@ -104,6 +105,9 @@ pub(crate) struct WindowData {
     /// Whether `WM_NCCREATE` took the window's reference to this state, so a
     /// failed creation knows whether the reference is still the creator's.
     pub(crate) attached: Cell<bool>,
+    /// Precision touchpad scrolling, where DirectManipulation is available.
+    /// Torn down in `WM_DESTROY`, while the window still exists.
+    pub(crate) touchpad: OnceCell<Touchpad>,
     /// The icon the window shows, if it has one of its own. It lives in the
     /// window's state because the window releases its reference to the state
     /// only in `WM_NCDESTROY`: the icon is destroyed after the window, and
@@ -134,6 +138,7 @@ impl WindowData {
             anchor: Cell::new(None),
             placing: Cell::new(false),
             attached: Cell::new(false),
+            touchpad: OnceCell::new(),
             icon: OnceCell::new(),
         }
     }
@@ -351,6 +356,15 @@ fn create(
     // Windows start with the thread's input method; the runner enables a
     // session when a text input takes focus.
     ime::disallow(hwnd);
+
+    if let Some(touchpad) = data
+        .event_loop
+        .upgrade()
+        .filter(|event_loop| event_loop.com_single_threaded())
+        .and_then(|_| Touchpad::new(hwnd))
+    {
+        data.touchpad.get_or_init(|| touchpad);
+    }
 
     if let Some(icon) = icon {
         data.icon.get_or_init(|| icon).show(hwnd);

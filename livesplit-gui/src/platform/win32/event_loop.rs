@@ -45,6 +45,7 @@ use std::{
     rc::{Rc, Weak},
     time::Instant,
 };
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows_sys::Win32::{
     Foundation::{ERROR_ACCESS_DENIED, GetLastError},
     UI::{
@@ -83,11 +84,54 @@ pub(crate) struct EventLoop {
     /// The message-only window wakes are posted to. Wakes still queued when
     /// the loop is dropped are discarded with that window.
     wake: WakeTarget,
+    /// This thread's COM apartment, for DirectManipulation. Declared last so
+    /// it is left after everything above, and the handler, whose windows
+    /// hold COM objects, is dropped before the loop's state (see `run`).
+    com: ComApartment,
+}
+
+/// The UI thread's membership in a single-threaded COM apartment, which
+/// DirectManipulation needs. Left again when dropped.
+///
+/// A thread that already joined the multithreaded apartment cannot join this
+/// one; touchpad scrolling then falls back to the system's wheel messages.
+struct ComApartment {
+    single_threaded: bool,
+}
+
+impl ComApartment {
+    fn enter() -> Self {
+        // SAFETY: Initializes COM for this thread; a success (including
+        // S_FALSE, already initialized as single-threaded) is balanced by
+        // `drop` on the same thread, since the loop never leaves it.
+        let result = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+
+        if let Err(error) = result.ok() {
+            diagnostics::report(format_args!(
+                "[window] The UI thread is not in a single-threaded COM apartment, so precision touchpads scroll through wheel messages: {error}"
+            ));
+        }
+
+        Self {
+            single_threaded: result.is_ok(),
+        }
+    }
+}
+
+impl Drop for ComApartment {
+    fn drop(&mut self) {
+        if self.single_threaded {
+            // SAFETY: Balances the successful initialization in `enter`, on
+            // the same thread.
+            unsafe { CoUninitialize() };
+        }
+    }
 }
 
 impl EventLoop {
     fn new() -> GuiResult<Rc<Self>> {
         class::register(CLASS, Some(window_procedure))?;
+        let com = ComApartment::enter();
 
         // `Rc::new_cyclic` cannot fail, so build the fallible wake target
         // first; its callback reaches the loop through a weak reference that
@@ -113,9 +157,16 @@ impl EventLoop {
             // Read before any key can be typed; see `with_current_layout`.
             keyboard_layouts: RefCell::new(LayoutCache::with_current_layout()),
             wake: wake_target,
+            com,
         });
         *this.borrow_mut() = Rc::downgrade(&event_loop);
         Ok(event_loop)
+    }
+
+    /// Whether this thread is in a single-threaded COM apartment, which
+    /// windows need for touchpad scrolling through DirectManipulation.
+    pub(crate) fn com_single_threaded(&self) -> bool {
+        self.com.single_threaded
     }
 
     /// The keyboard layouts the loop's windows translate keys with. Borrow
