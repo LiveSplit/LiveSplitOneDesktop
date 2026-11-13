@@ -84,47 +84,48 @@ pub(crate) struct EventLoop {
     /// The message-only window wakes are posted to. Wakes still queued when
     /// the loop is dropped are discarded with that window.
     wake: WakeTarget,
-    /// This thread's COM apartment, for DirectManipulation. Declared last so
-    /// it is left after everything above, and the handler, whose windows
-    /// hold COM objects, is dropped before the loop's state (see `run`).
-    com: ComApartment,
+    /// This thread's COM apartment, for DirectManipulation, if it is
+    /// single-threaded. Shared with every window's touchpad viewport, so the
+    /// apartment is left only after the last COM object that needs it is
+    /// released, even if a window outlives the loop.
+    com: Option<Rc<ComApartment>>,
 }
 
 /// The UI thread's membership in a single-threaded COM apartment, which
-/// DirectManipulation needs. Left again when dropped.
+/// DirectManipulation needs. Left again when the last holder drops it.
 ///
-/// A thread that already joined the multithreaded apartment cannot join this
-/// one; touchpad scrolling then falls back to the system's wheel messages.
-struct ComApartment {
-    single_threaded: bool,
-}
+/// Holders are the event loop and each window's touchpad viewport, which
+/// declares it after its COM interfaces so they are released first. All of
+/// them live on the UI thread (`Rc`), so the apartment is left on the thread
+/// that entered it.
+pub(crate) struct ComApartment(());
 
 impl ComApartment {
-    fn enter() -> Self {
+    /// Enter the apartment, or None (after reporting why) if this thread is
+    /// already in the multithreaded one; touchpad scrolling then falls back
+    /// to the system's wheel messages.
+    fn enter() -> Option<Rc<Self>> {
         // SAFETY: Initializes COM for this thread; a success (including
         // S_FALSE, already initialized as single-threaded) is balanced by
-        // `drop` on the same thread, since the loop never leaves it.
+        // `drop` on the same thread, since `Rc` cannot leave it.
         let result = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
 
         if let Err(error) = result.ok() {
             diagnostics::report(format_args!(
                 "[window] The UI thread is not in a single-threaded COM apartment, so precision touchpads scroll through wheel messages: {error}"
             ));
+            return None;
         }
 
-        Self {
-            single_threaded: result.is_ok(),
-        }
+        Some(Rc::new(Self(())))
     }
 }
 
 impl Drop for ComApartment {
     fn drop(&mut self) {
-        if self.single_threaded {
-            // SAFETY: Balances the successful initialization in `enter`, on
-            // the same thread.
-            unsafe { CoUninitialize() };
-        }
+        // SAFETY: Balances the successful initialization in `enter`, on the
+        // same thread (see the type's documentation).
+        unsafe { CoUninitialize() };
     }
 }
 
@@ -163,10 +164,10 @@ impl EventLoop {
         Ok(event_loop)
     }
 
-    /// Whether this thread is in a single-threaded COM apartment, which
-    /// windows need for touchpad scrolling through DirectManipulation.
-    pub(crate) fn com_single_threaded(&self) -> bool {
-        self.com.single_threaded
+    /// This thread's single-threaded COM apartment, which windows need for
+    /// touchpad scrolling through DirectManipulation, if it has one.
+    pub(crate) fn com_apartment(&self) -> Option<Rc<ComApartment>> {
+        self.com.clone()
     }
 
     /// The keyboard layouts the loop's windows translate keys with. Borrow

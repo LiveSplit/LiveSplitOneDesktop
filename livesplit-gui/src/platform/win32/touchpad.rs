@@ -42,7 +42,7 @@
 use crate::{
     diagnostics,
     input::{MouseScrollDelta, ScrollSource, TouchPhase},
-    platform::windowing::WindowEvent,
+    platform::{win32::event_loop::ComApartment, windowing::WindowEvent},
 };
 use dpi::PhysicalPosition;
 use std::{
@@ -60,9 +60,10 @@ use windows::{
             DIRECTMANIPULATION_CONFIGURATION_RAILS_Y,
             DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_INERTIA,
             DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_X,
-            DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_Y, DIRECTMANIPULATION_READY,
-            DIRECTMANIPULATION_STATUS, DIRECTMANIPULATION_VIEWPORT_OPTIONS_MANUALUPDATE,
-            DirectManipulationManager, IDirectManipulationContent, IDirectManipulationManager,
+            DIRECTMANIPULATION_CONFIGURATION_TRANSLATION_Y, DIRECTMANIPULATION_ENABLED,
+            DIRECTMANIPULATION_READY, DIRECTMANIPULATION_STATUS,
+            DIRECTMANIPULATION_VIEWPORT_OPTIONS_MANUALUPDATE, DirectManipulationManager,
+            IDirectManipulationContent, IDirectManipulationManager,
             IDirectManipulationUpdateManager, IDirectManipulationViewport,
             IDirectManipulationViewportEventHandler, IDirectManipulationViewportEventHandler_Impl,
         },
@@ -130,13 +131,22 @@ struct State {
     scrolls: RefCell<Vec<Scroll>>,
 }
 
+/// Whether a viewport in `status` is at rest. Ready follows a manipulation;
+/// Enabled is the status before the first one, which a contact that never
+/// becomes a manipulation may leave the viewport in. Treating only Ready as
+/// rest would keep the update pump running forever after such a contact.
+fn is_resting(status: DIRECTMANIPULATION_STATUS) -> bool {
+    status == DIRECTMANIPULATION_READY || status == DIRECTMANIPULATION_ENABLED
+}
+
 impl State {
-    /// Record a viewport status change. Ready follows both a gesture without
-    /// inertia and the end of a fling, so it ends the current gesture.
+    /// Record a viewport status change. Coming to rest follows both a gesture
+    /// without inertia and the end of a fling, so it ends the current
+    /// gesture.
     fn status_changed(&self, current: DIRECTMANIPULATION_STATUS) {
         self.status.set(current);
 
-        if current != DIRECTMANIPULATION_READY {
+        if !is_resting(current) {
             self.became_active.set(true);
             return;
         }
@@ -170,6 +180,23 @@ impl State {
             TouchPhase::Started
         };
         self.scrolls.borrow_mut().push(Scroll { delta, phase });
+    }
+
+    /// The scrolls recorded since the last call, in order. The borrow ends
+    /// before the caller delivers them: delivering may run a handler that
+    /// enters a modal loop, where the next update pump records more.
+    fn take_scrolls(&self) -> Vec<Scroll> {
+        mem::take(&mut *self.scrolls.borrow_mut())
+    }
+
+    /// Deliver the scrolls recorded since the last call, in order, without
+    /// holding a borrow of the recording across `deliver`.
+    fn deliver_scrolls(&self, deliver: &dyn Fn(WindowEvent)) {
+        let scrolls = self.take_scrolls();
+
+        for scroll in scrolls {
+            deliver(scroll.event());
+        }
     }
 
     /// Whether the content transform has to return to identity, consuming
@@ -236,15 +263,18 @@ pub(crate) struct Touchpad {
     contact_at: Cell<Option<Instant>>,
     destroyed: Cell<bool>,
     state: Rc<State>,
+    /// Keeps the thread's COM apartment while the interfaces above are
+    /// alive. Declared last, so it is dropped after them.
+    _apartment: Rc<ComApartment>,
 }
 
 impl Touchpad {
     /// Set up touchpad scrolling for `hwnd`, or None (after reporting why)
     /// where DirectManipulation is unavailable; the window then keeps the
-    /// system's wheel messages for touchpads. COM must be initialized as
-    /// single-threaded on this thread (see `event_loop::ComApartment`).
-    pub(crate) fn new(hwnd: *mut c_void) -> Option<Self> {
-        Self::create(HWND(hwnd))
+    /// system's wheel messages for touchpads. `apartment` is this thread's
+    /// single-threaded COM apartment, kept until the viewport is released.
+    pub(crate) fn new(hwnd: *mut c_void, apartment: Rc<ComApartment>) -> Option<Self> {
+        Self::create(HWND(hwnd), apartment)
             .inspect_err(|error| {
                 diagnostics::report(format_args!(
                     "[touchpad] Precision touchpad scrolling is unavailable: {error}"
@@ -253,7 +283,7 @@ impl Touchpad {
             .ok()
     }
 
-    fn create(hwnd: HWND) -> Result<Self> {
+    fn create(hwnd: HWND, apartment: Rc<ComApartment>) -> Result<Self> {
         let state = Rc::new(State::default());
         state.status.set(DIRECTMANIPULATION_READY);
         let handler: IDirectManipulationViewportEventHandler = Handler(state.clone()).into();
@@ -275,6 +305,7 @@ impl Touchpad {
                 contact_at: Cell::new(None),
                 destroyed: Cell::new(false),
                 state,
+                _apartment: apartment,
             };
 
             touchpad.viewport.ActivateConfiguration(
@@ -337,7 +368,7 @@ impl Touchpad {
         self.state.became_active.set(false);
         self.contact_at.set(Some(Instant::now()));
         self.start_pump();
-        self.deliver_scrolls(deliver);
+        self.state.deliver_scrolls(deliver);
         true
     }
 
@@ -357,10 +388,9 @@ impl Touchpad {
             ));
         }
 
-        self.deliver_scrolls(deliver);
+        self.state.deliver_scrolls(deliver);
 
-        let settled =
-            self.state.status.get() == DIRECTMANIPULATION_READY && !self.state.in_gesture.get();
+        let settled = is_resting(self.state.status.get()) && !self.state.in_gesture.get();
         let contact_pending = !self.state.became_active.get()
             && self
                 .contact_at
@@ -371,13 +401,6 @@ impl Touchpad {
             self.reset();
             self.contact_at.set(None);
             self.stop_pump();
-        }
-    }
-
-    /// Deliver the scrolls recorded since the last call, in order.
-    fn deliver_scrolls(&self, deliver: &dyn Fn(WindowEvent)) {
-        for scroll in mem::take(&mut *self.state.scrolls.borrow_mut()) {
-            deliver(scroll.event());
         }
     }
 
@@ -470,6 +493,35 @@ mod tests {
     use windows::Win32::Graphics::DirectManipulation::{
         DIRECTMANIPULATION_INERTIA, DIRECTMANIPULATION_RUNNING,
     };
+
+    #[test]
+    fn delivering_scrolls_holds_no_borrow_a_reentrant_update_needs() {
+        let state = State::default();
+        state.status_changed(DIRECTMANIPULATION_RUNNING);
+        state.content_moved((0.0, 5.0));
+        let delivered = Cell::new(0);
+
+        // A handler entering a modal loop runs the update pump again, which
+        // records further scrolls while the first ones are delivered.
+        state.deliver_scrolls(&|_| {
+            delivered.set(delivered.get() + 1);
+            state.content_moved((0.0, 9.0));
+        });
+
+        assert_eq!(delivered.get(), 1);
+        assert_eq!(scrolls(&state), [((0.0, 4.0), TouchPhase::Moved)]);
+    }
+
+    #[test]
+    fn a_contact_left_enabled_comes_to_rest() {
+        let state = State::default();
+        // A touch that never becomes a manipulation.
+        state.status_changed(DIRECTMANIPULATION_ENABLED);
+
+        assert!(is_resting(state.status.get()));
+        assert!(!state.became_active.get());
+        assert!(scrolls(&state).is_empty());
+    }
 
     fn scrolls(state: &State) -> Vec<((f32, f32), TouchPhase)> {
         state

@@ -360,8 +360,8 @@ fn create(
     if let Some(touchpad) = data
         .event_loop
         .upgrade()
-        .filter(|event_loop| event_loop.com_single_threaded())
-        .and_then(|_| Touchpad::new(hwnd))
+        .and_then(|event_loop| event_loop.com_apartment())
+        .and_then(|apartment| Touchpad::new(hwnd, apartment))
     {
         data.touchpad.get_or_init(|| touchpad);
     }
