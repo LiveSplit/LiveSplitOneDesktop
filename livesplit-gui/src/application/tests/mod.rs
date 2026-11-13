@@ -37,6 +37,7 @@ use crate::{
 use dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use std::{
     cell::Cell,
+    panic,
     rc::Rc,
     sync::{
         Arc,
@@ -555,6 +556,7 @@ struct Watchdog {
 }
 
 impl Watchdog {
+    #[track_caller]
     fn start(wake: WakeHandle, interval: Duration) -> Self {
         let finished = Arc::new(AtomicBool::new(false));
         let watching = finished.clone();
@@ -576,26 +578,99 @@ impl Drop for Watchdog {
     fn drop(&mut self) {
         self.finished.store(true, Ordering::Release);
 
-        if let Some(thread) = self.thread.take() {
-            // The thread only sleeps and wakes; it cannot panic short of the
-            // wake itself failing, which the test's own result reports. A
-            // drop during unwinding must not panic again.
-            let _ = thread.join();
+        // A panic in the thread (the wake failing) fails the test. While the
+        // test already unwinds, its own failure is reported instead: a
+        // second panic during unwinding would abort the test process.
+        if let Some(thread) = self.thread.take()
+            && let Err(panic) = thread.join()
+            && !thread::panicking()
+        {
+            panic::resume_unwind(panic);
         }
     }
 }
 
 fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
+    use std::{mem, ptr};
     use windows_sys::Win32::{
-        Foundation::POINT,
+        Foundation::{HWND, POINT, RECT},
         Graphics::{
-            Dwm::DwmFlush,
+            Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmFlush, DwmGetWindowAttribute},
             Gdi::{ClientToScreen, GetDC, GetPixel, ReleaseDC},
         },
         UI::WindowsAndMessaging::{
-            GA_ROOT, GetAncestor, SendMessageW, WM_NCACTIVATE, WM_NCPAINT, WindowFromPoint,
+            GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongW, GetWindowRect, IsWindowVisible,
+            SendMessageW, WM_NCACTIVATE, WM_NCPAINT, WS_EX_TRANSPARENT,
         },
     };
+
+    /// The first window above `popup` in z-order that shows at `point`.
+    ///
+    /// The windows above are walked rather than asking `WindowFromPoint`,
+    /// which skips disabled windows even though they still draw over the
+    /// popup. Hidden and cloaked windows (on another virtual desktop, for
+    /// example) show nothing. Click-through overlays (WS_EX_TRANSPARENT),
+    /// which `WindowFromPoint` skips too, are trusted not to draw over the
+    /// strip: such system overlays often span the whole screen while drawing
+    /// little, and counting them would fail the test on those desktops.
+    ///
+    /// # Safety
+    ///
+    /// `popup` is a live window of this thread.
+    unsafe fn covering_window(popup: HWND, point: POINT) -> Option<HWND> {
+        // SAFETY: Walking the z-order only queries window handles, which
+        // may be stale by the time they are queried; every query below
+        // fails harmlessly for a window that is gone.
+        let mut above = unsafe { GetWindow(popup, GW_HWNDPREV) };
+
+        while !above.is_null() {
+            // SAFETY: Queries a top-level window into local storage, as above.
+            let shows = unsafe {
+                let mut cloaked = 0u32;
+                let cloaked_read = DwmGetWindowAttribute(
+                    above,
+                    DWMWA_CLOAKED as u32,
+                    (&mut cloaked as *mut u32).cast(),
+                    mem::size_of::<u32>() as u32,
+                );
+
+                IsWindowVisible(above) != 0
+                    && (cloaked_read < 0 || cloaked == 0)
+                    && GetWindowLongW(above, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT == 0
+            };
+
+            if shows {
+                // SAFETY: An all-zero RECT is valid output storage.
+                let mut bounds: RECT = unsafe { mem::zeroed() };
+
+                // The visible frame, without the invisible resize borders
+                // windows have since Windows 10; the window rectangle if DWM
+                // cannot tell.
+                // SAFETY: Queries a top-level window into local storage.
+                let framed = unsafe {
+                    DwmGetWindowAttribute(
+                        above,
+                        DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+                        (&mut bounds as *mut RECT).cast(),
+                        mem::size_of::<RECT>() as u32,
+                    ) >= 0
+                        || GetWindowRect(above, &mut bounds) != 0
+                };
+
+                if framed
+                    && (bounds.left..bounds.right).contains(&point.x)
+                    && (bounds.top..bounds.bottom).contains(&point.y)
+                {
+                    return Some(above);
+                }
+            }
+
+            // SAFETY: As above.
+            above = unsafe { GetWindow(above, GW_HWNDPREV) };
+        }
+
+        None
+    }
 
     /// Rows sampled below the popup's top edge, in physical pixels. Windows
     /// 11 draws a one-pixel border over the edge of rounded popups, and it
@@ -616,6 +691,9 @@ fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
     // The screen shows the composed popup either way. DwmFlush waits for the
     // compositor to apply the message just sent, so a native frame painted
     // over the content would show up in the next sample.
+    // SAFETY: `hwnd` is the live popup of this thread, `origin` is local
+    // output storage, and the screen DC is released before the closure
+    // returns; GetPixel only reads from it.
     let sample = || unsafe {
         let mut origin = POINT { x: 0, y: 0 };
         assert_ne!(ClientToScreen(hwnd, &mut origin), 0);
@@ -636,19 +714,19 @@ fn assert_activation_preserves_popup_pixels(window: &NativeWindow) {
                 x: column,
                 y: origin.y + y as i32,
             };
-            assert_eq!(
-                GetAncestor(WindowFromPoint(point), GA_ROOT),
-                hwnd,
-                "another window covers the popup's sampled pixels"
+            let covering = covering_window(hwnd, point);
+            assert!(
+                covering.is_none(),
+                "window {covering:?} covers the popup's sampled pixels"
             );
         }
 
-        let screen = GetDC(std::ptr::null_mut());
+        let screen = GetDC(ptr::null_mut());
         assert!(!screen.is_null());
         let pixels = rows
             .map(|y| GetPixel(screen, column, origin.y + y as i32))
             .collect::<Vec<_>>();
-        ReleaseDC(std::ptr::null_mut(), screen);
+        ReleaseDC(ptr::null_mut(), screen);
 
         assert!(
             pixels.iter().all(|&pixel| pixel != u32::MAX),
