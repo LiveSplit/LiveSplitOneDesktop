@@ -346,7 +346,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::FailedToOpenImageTitle => "画像を開けませんでした",
         Label::ChooseBackgroundImageTitle => "背景画像を選択",
         Label::SplitTime => "スプリットタイム",
-        Label::BestSegment => "最速区間",
+        Label::BestSegment => "区間ベスト",
         Label::SegmentName => "区間名",
         Label::Icon => "アイコン",
         Label::IconDisplayModeHidden => "非表示",
@@ -407,7 +407,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::CleaningMenu => "クリーンアップ…",
         Label::ClearOnlyHistory => "履歴のみ削除",
         Label::ClearOnlyHistoryDescription => {
-            "スプリットには、各区間タイムを含むすべてのランの履歴が保存されています。この情報はさまざまなコンポーネントで使用されます。この操作で履歴を削除できます。自己ベスト、最速区間タイム、比較対象には影響しません。"
+            "スプリットには、各区間タイムを含むすべてのランの履歴が保存されています。この情報はさまざまなコンポーネントで使用されます。この操作で履歴を削除できます。自己ベスト、区間ベスト、比較対象には影響しません。"
         }
         Label::ClearAllTimes => "すべてのタイムを削除",
         Label::ClearAllTimesDescription => {
@@ -415,7 +415,7 @@ pub const fn resolve(label: Label) -> &'static str {
         }
         Label::CleanSumOfBest => "合計区間ベストをクリーンアップ",
         Label::CleanSumOfBestDescription => {
-            "区間の履歴にある、合計区間ベストを不正確にする問題を対話的に取り除けます。スプリットをスキップすると、次のスプリットで記録される結合された区間タイムが、個々の最速区間の合計よりも速くなることがあります。この機能はそのような箇所をすべて示し、誤っていると思われるものを個別に削除できるようにします。"
+            "区間の履歴にある、合計区間ベストを不正確にする問題を対話的に取り除けます。スプリットをスキップすると、次のスプリットで記録される結合された区間タイムが、個々の区間ベストの合計よりも速くなることがあります。この機能はそのような箇所をすべて示し、誤っていると思われるものを個別に削除できるようにします。"
         }
         Label::AddComparison => "比較対象を追加",
         Label::AddComparisonDescription => {

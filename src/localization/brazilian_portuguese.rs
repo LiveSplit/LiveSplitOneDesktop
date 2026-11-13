@@ -281,7 +281,7 @@ pub const fn resolve(label: Label) -> &'static str {
         Label::SegmentTime => "Tempo do segmento",
         Label::TotalPlaytime => "Tempo total de jogo",
         Label::CurrentPace => "Ritmo atual",
-        Label::Delta => "Diferença",
+        Label::Delta => "Delta",
         Label::PbChance => "Chance de PB",
         Label::PossibleTimeSave => "Tempo possível de economizar",
         Label::PreviousSegment => "Segmento anterior",
