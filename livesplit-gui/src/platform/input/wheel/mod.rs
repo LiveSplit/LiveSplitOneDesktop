@@ -48,11 +48,22 @@ pub(crate) use backend::{characters_per_notch, lines_per_notch};
 /// once. Callers also honor the style's resolved policy (`GLIDES` and the
 /// user's motion preference); this decides only for the event itself.
 pub(crate) fn glides(delta: &MouseScrollDelta, source: ScrollSource) -> bool {
+    glides_with(delta, source, backend::glides)
+}
+
+/// [`glides`] with the platform's policy for wheel deltas as `platform`. Split
+/// out because that policy reads the system's wheel settings, which tests
+/// must not depend on.
+fn glides_with(
+    delta: &MouseScrollDelta,
+    source: ScrollSource,
+    platform: impl FnOnce(&MouseScrollDelta) -> bool,
+) -> bool {
     match source {
         // Touchpads scroll smoothly on their own, including their inertia,
         // even when the platform reports their motion in whole lines.
         ScrollSource::Touchpad => false,
-        ScrollSource::Wheel | ScrollSource::Unknown => backend::glides(delta),
+        ScrollSource::Wheel | ScrollSource::Unknown => platform(delta),
     }
 }
 
@@ -87,7 +98,7 @@ fn line_delta(delta: &MouseScrollDelta) -> Option<(f32, f32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{backend, glides, line_delta, whole_notches};
+    use super::{glides_with, line_delta, whole_notches};
     use crate::input::{MouseScrollDelta, ScrollSource};
     use dpi::PhysicalPosition;
 
@@ -110,16 +121,23 @@ mod tests {
         // Several notches at the common lines-per-notch settings.
         let notches = MouseScrollDelta::LineDelta(0.0, -12.0);
 
-        assert!(!glides(&notches, ScrollSource::Touchpad));
+        // Whatever the platform's policy decides for the delta (it reads
+        // the system's wheel settings: on Windows, 12 lines are whole
+        // notches at 3 lines per notch but not at 5), a touchpad does not
+        // glide, while a wheel or an unknown device follows the policy.
+        for platform in [true, false] {
+            let policy = |delta: &MouseScrollDelta| {
+                assert_eq!(*delta, notches);
+                platform
+            };
 
-        // A wheel or an unknown device glides when the platform's policy
-        // says so for the delta. That policy reads the system's wheel
-        // settings (on Windows, 12 lines are whole notches at 3 lines per
-        // notch but not at 5), so the expectation comes from it rather than
-        // from whether the platform glides at all.
-        let platform = backend::glides(&notches);
-        assert_eq!(glides(&notches, ScrollSource::Wheel), platform);
-        assert_eq!(glides(&notches, ScrollSource::Unknown), platform);
+            assert!(!glides_with(&notches, ScrollSource::Touchpad, policy));
+            assert_eq!(glides_with(&notches, ScrollSource::Wheel, policy), platform);
+            assert_eq!(
+                glides_with(&notches, ScrollSource::Unknown, policy),
+                platform
+            );
+        }
     }
 
     #[test]
