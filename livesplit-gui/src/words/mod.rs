@@ -13,18 +13,22 @@
 //! (`third_party/blink/renderer/core/editing/position_units_word.cc`): it stops
 //! at a word, accumulates adjacent punctuation and symbols (`...`, `((()))`,
 //! emoji sequences) into one stop, never stops in whitespace and treats every
-//! line break as a stop of its own. Expressed over the runs built here, its
-//! movements reduce to the three rules in `previous` and `next`, and the tests
-//! mirror the expectations of Blink's `visible_units_word_test.cc`.
+//! LF or CR as a stop of its own. Expressed over the runs built here, its
+//! movements reduce to the rules in `previous` and `next`. The runs are an
+//! approximation of Blink's character-by-character scan, not a port: the
+//! tests mirror the expectations of Blink's `visible_units_word_test.cc`, and
+//! input those cases do not cover may still move differently.
 //!
 //! The words themselves come from ICU4X, the ICU project's Rust
 //! implementation, with its dictionary for Chinese and Japanese and its LSTM
-//! models for Thai, Lao, Khmer and Burmese. Its rules and data are ICU's, so
-//! the words match Chromium's except where ICU4X ships newer dictionary data.
-//! Neither Unicode's default rules (one word per ideograph or Thai letter) nor
+//! models for Thai, Lao, Khmer and Burmese. On a corpus of 45 game, category
+//! and split names in every UI language, its words matched Chromium's
+//! (ICU4C's) for 41; it differs where ICU4X ships newer dictionary data, and
+//! its LSTM models can split Southeast Asian text differently from ICU4C's
+//! dictionaries (`รถไฟฟ้า` is one word there, three here). Neither Unicode's
+//! default rules (one word per ideograph or Thai letter, 36 of 45) nor
 //! Windows' `SelectableWordsSegmenter` (no segmenter for most UI languages,
-//! Korean split into syllables) came close on a corpus of game and category
-//! names in every UI language. Segmentation does not depend on the UI
+//! Korean split into syllables, 21 to 33) came close. Segmentation does not depend on the UI
 //! language, as in ICU, so every platform and language behaves the same.
 //!
 //! On macOS only custom text (selectable Markdown) uses this; native fields
@@ -347,9 +351,11 @@ fn segment(text: &str, boundaries: &mut Vec<usize>) {
     boundaries.extend(segmenter.segment_str(text));
 }
 
-/// Line breaks are stops of their own. Fields normalize pasted line endings to
-/// LF, but Markdown may still contain CR, CRLF or the Unicode
-/// line and paragraph separators.
+/// Line breaks are stops of their own. Blink's `IsLineBreak` recognizes LF
+/// and CR only (CRLF is one grapheme, so one stop); the Unicode line and
+/// paragraph separators are whitespace there, which word movement passes
+/// over like spaces. Fields normalize pasted line endings to LF, but
+/// Markdown may still contain CR or CRLF.
 fn is_line_break(character: char) -> bool {
-    matches!(character, '\n' | '\r' | '\u{2028}' | '\u{2029}')
+    matches!(character, '\n' | '\r')
 }

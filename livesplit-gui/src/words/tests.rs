@@ -313,3 +313,15 @@ fn punctuation_after_a_non_alphanumeric_word_end_continues_the_word() {
         words.next(offset, UNIX)
     });
 }
+
+#[test]
+fn line_and_paragraph_separators_are_whitespace_as_in_blink() {
+    for separator in ['\u{2028}', '\u{2029}'] {
+        let text = format!("a{separator}b");
+        let after_separator = 1 + separator.len_utf8();
+        let words = Words::new(&text);
+        assert_eq!(words.previous(after_separator), 0, "{separator:?}");
+        assert_eq!(words.next(0, UNIX), 1);
+        assert_eq!(words.next(0, WINDOWS), after_separator);
+    }
+}
