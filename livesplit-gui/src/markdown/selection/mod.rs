@@ -133,8 +133,10 @@ impl Index {
 
     /// The word analysis of one block. Formatting never splits a word: the
     /// block's text concatenates its spans, so `hel**lo**` is one word.
-    fn words(&self, block: usize) -> &Words {
-        self.words[block].get_or_init(|| Words::new(self.body(block)))
+    /// None for a document without blocks, whose positions clamp to block 0.
+    fn words(&self, block: usize) -> Option<&Words> {
+        let words = self.words.get(block)?;
+        Some(words.get_or_init(|| Words::new(self.body(block))))
     }
 
     /// What a double-click at a hit selects (see `Words::selection_at`).
@@ -147,7 +149,9 @@ impl Index {
         let position = self.clamp(position);
         let range = self
             .words(position.block)
-            .selection_at(position.offset, affinity, policy);
+            .map_or(position.offset..position.offset, |words| {
+                words.selection_at(position.offset, affinity, policy)
+            });
         within(position.block, range)
     }
 
@@ -156,7 +160,9 @@ impl Index {
         let position = self.clamp(position);
         let range = self
             .words(position.block)
-            .unit_at(position.offset, affinity);
+            .map_or(position.offset..position.offset, |words| {
+                words.unit_at(position.offset, affinity)
+            });
         within(position.block, range)
     }
 
@@ -180,9 +186,13 @@ impl Index {
     /// Move by one word under the platform's `policy`. A block edge is a stop
     /// of its own, like a line break in a field.
     pub fn step_word(&self, position: Position, backwards: bool, policy: Policy) -> Position {
-        let position = self.clamp(position);
-        let words = self.words(position.block);
+        // The analysis is needed only inside a block. An empty document has
+        // no block at all, and its only position is both edges.
         self.step_with(position, backwards, |_, offset| {
+            let Some(words) = self.words(position.block) else {
+                return offset;
+            };
+
             if backwards {
                 words.previous(offset)
             } else {

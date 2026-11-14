@@ -293,3 +293,28 @@ fn word_steps_follow_the_policy_and_stop_at_block_edges() {
     assert_eq!(index.step_word(at(0, 11), true, policy), at(0, 6));
     assert_eq!(index.step_word(at(1, 0), true, policy), at(0, 11));
 }
+
+#[test]
+fn an_empty_document_has_no_words_to_move_or_select() {
+    use crate::graphics::text::Affinity;
+
+    let document = Document::parse("");
+    assert!(document.blocks.is_empty(), "the case needs a document without blocks");
+    let index = Index::new(&document);
+    let policy = Policy {
+        skip_spaces_forward: true,
+        select_trailing_spaces: true,
+        extend_across_anchor: true,
+    };
+    let start = Position::default();
+
+    for backwards in [false, true] {
+        assert_eq!(index.step_word(start, backwards, policy), start);
+    }
+
+    assert_eq!(
+        index.word_selection_at(start, Affinity::Downstream, policy),
+        start..start
+    );
+    assert_eq!(index.word_unit_at(start, Affinity::Upstream), start..start);
+}
