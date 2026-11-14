@@ -259,7 +259,7 @@ impl TextInput {
         }
 
         let previous = self.word_destination(WordDirection::Backward);
-        self.delete_range_with_merge(previous..self.caret, Some(HistoryMergeKind::Backspace));
+        self.delete_word_range(previous..self.caret, HistoryMergeKind::Backspace);
     }
 
     pub fn delete_forward(&mut self) {
@@ -287,7 +287,7 @@ impl TextInput {
         }
 
         let next = self.word_destination(WordDirection::Forward);
-        self.delete_range_with_merge(self.caret..next, Some(HistoryMergeKind::DeleteForward));
+        self.delete_word_range(self.caret..next, HistoryMergeKind::DeleteForward);
     }
 
     /// What a double-click at a pointer selects (see `Words::selection_at`).
@@ -477,6 +477,16 @@ impl TextInput {
         self.finish_edit(before, merge_kind);
     }
 
+    /// Every word deletion starts its own undo step, as each word command
+    /// starts a new typing command in Blink (`TypingCommand`): two
+    /// Ctrl+Backspaces undo one at a time, and a word deletion after
+    /// character deletions does not join them. Character deletions in the same
+    /// direction afterwards may still join the word's step, as in Blink.
+    fn delete_word_range(&mut self, range: Range<usize>, merge_kind: HistoryMergeKind) {
+        self.editing.break_coalescing();
+        self.delete_range_with_merge(range, Some(merge_kind));
+    }
+
     fn delete_range_with_merge(
         &mut self,
         range: Range<usize>,
@@ -576,7 +586,56 @@ mod tests {
     //! Pure whole-value edit history; input routing and layout are tested above
     //! this model. Each instance owns its value, caret, selection and history.
 
-    use crate::text_input::TextInput;
+    use crate::{platform::words::POLICY, text_input::TextInput};
+
+    #[track_caller]
+    fn assert_undo_steps(input: &mut TextInput, steps: &[&str]) {
+        for &step in steps {
+            assert!(input.undo());
+            assert_eq!(input.text(), step);
+        }
+    }
+
+    #[test]
+    fn every_word_deletion_is_its_own_undo_step() {
+        let mut input = TextInput::new("alpha beta gamma".into(), false);
+        input.backspace_word();
+        input.backspace_word();
+        assert_eq!(input.text(), "alpha ");
+        assert_undo_steps(&mut input, &["alpha beta ", "alpha beta gamma"]);
+
+        let mut input = TextInput::new("alpha beta gamma".into(), false);
+        input.set_caret(0, false);
+        input.delete_word_forward();
+        input.delete_word_forward();
+        // Windows deletes the space after a word too.
+        let after_one = if POLICY.skip_spaces_forward {
+            "beta gamma"
+        } else {
+            " beta gamma"
+        };
+        assert_undo_steps(&mut input, &[after_one, "alpha beta gamma"]);
+    }
+
+    #[test]
+    fn a_word_deletion_does_not_join_preceding_character_deletions() {
+        let mut input = TextInput::new("alpha beta gamma".into(), false);
+        input.backspace();
+        input.backspace_word();
+        assert_eq!(input.text(), "alpha beta ");
+        assert_undo_steps(&mut input, &["alpha beta gamm", "alpha beta gamma"]);
+    }
+
+    #[test]
+    fn character_deletions_join_a_preceding_word_deletion() {
+        // As in Blink, the word starts a step that later Backspaces continue.
+        let mut input = TextInput::new("alpha beta gamma".into(), false);
+        input.backspace_word();
+        input.backspace();
+        input.backspace();
+        assert_eq!(input.text(), "alpha bet");
+        assert_undo_steps(&mut input, &["alpha beta gamma"]);
+    }
 
     #[test]
     fn whole_text_replacement_restores_the_original_caret_and_selection_on_undo() {
