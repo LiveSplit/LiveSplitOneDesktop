@@ -103,7 +103,22 @@ cfg_select! {
     }
 }
 
+/// Translate a named key through the backend's editing bindings.
 #[cfg(not(target_os = "macos"))]
-pub(crate) use editing::named as named_edit_command;
+pub(crate) fn named_edit_command(
+    key: crate::input::NamedKey,
+    modifiers: ModifiersState,
+) -> Option<EditCommand> {
+    cfg_select! {
+        target_os = "windows" => {
+            let policy = windows::EDITING_POLICY;
+        }
+        _ => {
+            let policy = linux::EDITING_POLICY;
+        }
+    }
+
+    editing::named(key, modifiers, policy)
+}
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{edit_shortcut, named_edit_command, standard_edit_command};

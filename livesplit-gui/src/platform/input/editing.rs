@@ -1,13 +1,29 @@
 //! Existing shared keyboard policy, separate from editing execution.
 //!
-//! The backend supplies its primary shortcut modifier. Named movement/deletion
-//! retains Control word navigation and Shift extension, including extra modifiers;
-//! focus, preedit, clipboard and redraw admission remain with the controller.
+//! The backend supplies its primary shortcut modifier and its deletion
+//! bindings ([`Policy`]). Named movement retains Control word navigation and
+//! Shift extension, including extra modifiers. Backspace and Delete match their
+//! modifiers exactly, as in Chromium's key table (`EditingBehavior`'s
+//! `kKeyboardCodeKeyDownEntries`): a combination without a binding, such as
+//! AltGr (Control+Alt) or the Windows key with Backspace, does nothing instead
+//! of deleting. Focus, preedit, clipboard and redraw admission remain with the
+//! controller.
 
 use crate::{
     input::{Key, ModifiersState, NamedKey},
-    text_input::{Deletion, EditCommand, Movement},
+    text_input::{Boundary, Deletion, EditCommand, Movement},
 };
+
+/// The deletion bindings that differ between Windows and Linux.
+#[derive(Clone, Copy)]
+pub(crate) struct Policy {
+    /// Alt+Backspace undoes and Alt+Shift+Backspace redoes, which Windows edit
+    /// controls inherited from DOS-era editors.
+    pub alt_backspace_undoes: bool,
+    /// Ctrl+Shift+Backspace deletes to the start of the visual line into the
+    /// kill buffer, as in GTK and Chromium on Linux.
+    pub ctrl_shift_backspace_kills_line: bool,
+}
 
 pub(crate) fn shortcut(
     key: Key<&str>,
@@ -43,8 +59,20 @@ pub(crate) fn shortcut(
     })
 }
 
-pub(crate) fn named(key: NamedKey, modifiers: ModifiersState) -> Option<EditCommand> {
+pub(crate) fn named(
+    key: NamedKey,
+    modifiers: ModifiersState,
+    policy: Policy,
+) -> Option<EditCommand> {
     let by_word = modifiers.control_key();
+    // Backspace and Delete compare every modifier; Shift alone is part of
+    // some bindings, so it is matched rather than ignored.
+    let exact = (
+        modifiers.control_key(),
+        modifiers.shift_key(),
+        modifiers.alt_key(),
+        modifiers.meta_key(),
+    );
 
     let movement = match key {
         NamedKey::ArrowLeft => {
@@ -66,18 +94,33 @@ pub(crate) fn named(key: NamedKey, modifiers: ModifiersState) -> Option<EditComm
         NamedKey::Home => Movement::LineStart,
         NamedKey::End => Movement::LineEnd,
         NamedKey::Backspace => {
-            return Some(EditCommand::Delete(if by_word {
-                Deletion::WordBackward
-            } else {
-                Deletion::Backward
-            }));
+            return match exact {
+                // Shift+Backspace is ordinary Backspace, so a held Shift
+                // while correcting a capital does not stop deletion.
+                (false, _, false, false) => Some(EditCommand::Delete(Deletion::Backward)),
+                (true, false, false, false) => Some(EditCommand::Delete(Deletion::WordBackward)),
+                (true, true, false, false) if policy.ctrl_shift_backspace_kills_line => {
+                    Some(EditCommand::Kill(Boundary::LineStart))
+                }
+                (false, false, true, false) if policy.alt_backspace_undoes => {
+                    Some(EditCommand::Undo)
+                }
+                (false, true, true, false) if policy.alt_backspace_undoes => {
+                    Some(EditCommand::Redo)
+                }
+                _ => None,
+            };
         }
         NamedKey::Delete => {
-            return Some(EditCommand::Delete(if by_word {
-                Deletion::WordForward
-            } else {
-                Deletion::Forward
-            }));
+            return match exact {
+                (false, false, false, false) => Some(EditCommand::Delete(Deletion::Forward)),
+                (true, false, false, false) => Some(EditCommand::Delete(Deletion::WordForward)),
+                // Shift+Delete cuts, like Ctrl+X, in every Windows and Linux
+                // toolkit; it takes the clipboard path, so a failed clipboard
+                // write keeps the selection.
+                (false, true, false, false) => Some(EditCommand::Cut),
+                _ => None,
+            };
         }
         NamedKey::Enter => return Some(EditCommand::InsertNewline),
         NamedKey::Tab => {

@@ -377,3 +377,40 @@ fn backspace_peels_marks_while_delete_removes_whole_characters() {
         assert_eq!(field.input.text(), text);
     }
 }
+
+#[test]
+fn shift_delete_cuts_instead_of_deleting_forward() {
+    // These controllers have no clipboard, so a cut must leave the text: the
+    // shortcut never deletes what the clipboard did not take.
+    for (anchor, caret) in [(0, 5), (3, 3)] {
+        let mut field = TextInputField::new((), "alpha beta".into(), false);
+        field.input.set_selection(anchor, caret);
+        controller(ModifiersState::SHIFT).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &key(Key::Named(NamedKey::Delete)),
+        );
+        assert_eq!(field.input.text(), "alpha beta");
+        assert_eq!(field.input.selection_range(), anchor..caret);
+    }
+}
+
+#[test]
+fn ctrl_shift_backspace_follows_the_platform() {
+    let mut field = TextInputField::new((), "alpha beta".into(), false);
+    let layouts = [layout(&mut field.input)];
+    field.input.set_caret(8, false);
+    controller(ModifiersState::CONTROL | ModifiersState::SHIFT).handle_keyboard_input(
+        slice::from_mut(&mut field),
+        &layouts,
+        &key(Key::Named(NamedKey::Backspace)),
+    );
+
+    // Linux deletes to the line's start; Windows has no such binding.
+    let expected = if cfg!(target_os = "windows") {
+        "alpha beta"
+    } else {
+        "ta"
+    };
+    assert_eq!(field.input.text(), expected);
+}

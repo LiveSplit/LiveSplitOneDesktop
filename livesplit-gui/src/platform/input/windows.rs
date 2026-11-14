@@ -4,7 +4,14 @@
 
 use crate::{
     input::{ElementState, Key, KeyEvent, ModifiersState, NamedKey},
-    platform::input::{control, popup::Policy},
+    platform::input::{control, editing, popup::Policy},
+};
+
+// Windows edit controls and Chromium on Windows undo with Alt+Backspace.
+// https://chromium.googlesource.com/chromium/src/+/refs/heads/main/third_party/blink/renderer/core/editing/editing_behavior.cc
+pub(crate) const EDITING_POLICY: editing::Policy = editing::Policy {
+    alt_backspace_undoes: true,
+    ctrl_shift_backspace_kills_line: false,
 };
 
 // Chrome's Windows menus accept Return; Alt/F10 leave menu mode. Space remains

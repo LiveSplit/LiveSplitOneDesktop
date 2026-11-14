@@ -299,9 +299,94 @@ fn dialog_cancel_chords_require_exact_native_modifiers() {
 }
 
 #[test]
+fn backspace_and_delete_match_their_modifiers_exactly() {
+    use crate::text_input::{Boundary, Deletion};
+
+    const NONE: ModifiersState = ModifiersState::empty();
+    const CTRL: ModifiersState = ModifiersState::CONTROL;
+    const SHIFT: ModifiersState = ModifiersState::SHIFT;
+    const ALT: ModifiersState = ModifiersState::ALT;
+    const META: ModifiersState = ModifiersState::META;
+    let delete = |deletion| Some(EditCommand::Delete(deletion));
+
+    // (key, modifiers, Windows, Linux), after Chromium's key table.
+    for (key, modifiers, on_windows, on_linux) in [
+        (
+            NamedKey::Backspace,
+            NONE,
+            delete(Deletion::Backward),
+            delete(Deletion::Backward),
+        ),
+        (
+            NamedKey::Backspace,
+            SHIFT,
+            delete(Deletion::Backward),
+            delete(Deletion::Backward),
+        ),
+        (
+            NamedKey::Backspace,
+            CTRL,
+            delete(Deletion::WordBackward),
+            delete(Deletion::WordBackward),
+        ),
+        (
+            NamedKey::Backspace,
+            CTRL | SHIFT,
+            None,
+            Some(EditCommand::Kill(Boundary::LineStart)),
+        ),
+        (NamedKey::Backspace, ALT, Some(EditCommand::Undo), None),
+        (
+            NamedKey::Backspace,
+            ALT | SHIFT,
+            Some(EditCommand::Redo),
+            None,
+        ),
+        // AltGr arrives as Control+Alt on Windows; neither deletes.
+        (NamedKey::Backspace, CTRL | ALT, None, None),
+        (NamedKey::Backspace, META, None, None),
+        (
+            NamedKey::Delete,
+            NONE,
+            delete(Deletion::Forward),
+            delete(Deletion::Forward),
+        ),
+        (
+            NamedKey::Delete,
+            CTRL,
+            delete(Deletion::WordForward),
+            delete(Deletion::WordForward),
+        ),
+        (
+            NamedKey::Delete,
+            SHIFT,
+            Some(EditCommand::Cut),
+            Some(EditCommand::Cut),
+        ),
+        (NamedKey::Delete, CTRL | SHIFT, None, None),
+        (NamedKey::Delete, ALT, None, None),
+    ] {
+        assert_eq!(
+            editing::named(key, modifiers, windows::EDITING_POLICY),
+            on_windows,
+            "{key:?} with {modifiers:?} on Windows"
+        );
+        assert_eq!(
+            editing::named(key, modifiers, linux::EDITING_POLICY),
+            on_linux,
+            "{key:?} with {modifiers:?} on Linux"
+        );
+    }
+}
+
+#[test]
 fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {
     assert_eq!(
-        editing::named(NamedKey::ArrowLeft, ModifiersState::CONTROL),
+        editing::named(
+            NamedKey::ArrowLeft,
+            ModifiersState::CONTROL,
+            windows::EDITING_POLICY
+        ),
         Some(EditCommand::Move {
             movement: Movement::WordLeft,
             extend: false
@@ -309,7 +394,11 @@ fn shared_editing_policy_keeps_control_word_movement_and_existing_redo() {
     );
 
     assert_eq!(
-        editing::named(NamedKey::Home, ModifiersState::CONTROL),
+        editing::named(
+            NamedKey::Home,
+            ModifiersState::CONTROL,
+            windows::EDITING_POLICY
+        ),
         Some(EditCommand::Move {
             movement: Movement::LineStart,
             extend: false
@@ -512,7 +601,7 @@ fn document_bindings_extend_windows_linux_navigation_without_changing_text_field
             );
 
             assert_ne!(
-                editing::named(key, modifiers),
+                editing::named(key, modifiers, windows::EDITING_POLICY),
                 Some(EditCommand::Move { movement, extend })
             );
         }
