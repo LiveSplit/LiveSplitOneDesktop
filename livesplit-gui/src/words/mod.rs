@@ -42,7 +42,7 @@ mod tests;
 use crate::graphics::text::Affinity;
 #[cfg(not(native_text))]
 pub(crate) use cache::Cache;
-use icu_segmenter::{WordSegmenter, options::WordBreakInvariantOptions};
+use icu_segmenter::{GraphemeClusterSegmenter, WordSegmenter, options::WordBreakInvariantOptions};
 use std::ops::Range;
 
 /// How the platform's text controls move and select by words. The constants
@@ -143,40 +143,42 @@ impl Words {
         }
     }
 
-    /// Split one segment at whitespace and line breaks. ICU gives whitespace
-    /// segments of their own, but a combining mark after a space joins the
-    /// space's segment (UAX #29 rule WB4), and line breaks must stay stops.
+    /// Split one segment at whitespace and line breaks, which must stay
+    /// stops of their own. ICU gives whitespace segments of their own, but a
+    /// combining mark after a space joins the space's segment (UAX #29 rule
+    /// WB4). Splitting by user-perceived characters keeps every stop on a
+    /// character boundary: the space and its mark become one space, and CRLF
+    /// stays one line break.
     fn push_unit(&mut self, text: &str, unit: Range<usize>) {
+        let segment = &text[unit.clone()];
         let mut content_start = None;
-        let mut chars = text[unit.clone()].char_indices().peekable();
+        let mut boundaries = GraphemeClusterSegmenter::new().segment_str(segment);
+        let mut start = boundaries.next().unwrap_or(0);
 
-        while let Some((index, character)) = chars.next() {
-            let index = unit.start + index;
+        for end in boundaries {
+            let grapheme = unit.start + start..unit.start + end;
+            let first = segment[start..end].chars().next();
+            start = end;
 
-            if !character.is_whitespace() {
-                content_start.get_or_insert(index);
+            let Some(first) = first.filter(|first| first.is_whitespace()) else {
+                content_start.get_or_insert(grapheme.start);
                 continue;
+            };
+
+            if let Some(content) = content_start.take() {
+                self.push_content(text, content..grapheme.start);
             }
 
-            if let Some(start) = content_start.take() {
-                self.push_content(text, start..index);
-            }
-
-            if is_line_break(character) {
-                let mut end = index + character.len_utf8();
-
-                if character == '\r' && chars.next_if(|&(_, next)| next == '\n').is_some() {
-                    end += 1;
-                }
-
-                self.push(index..end, Kind::LineBreak);
+            let kind = if is_line_break(first) {
+                Kind::LineBreak
             } else {
-                self.push(index..index + character.len_utf8(), Kind::Space);
-            }
+                Kind::Space
+            };
+            self.push(grapheme, kind);
         }
 
-        if let Some(start) = content_start {
-            self.push_content(text, start..unit.end);
+        if let Some(content) = content_start {
+            self.push_content(text, content..unit.end);
         }
     }
 

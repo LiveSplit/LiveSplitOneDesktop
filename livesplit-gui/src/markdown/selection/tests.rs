@@ -299,7 +299,10 @@ fn an_empty_document_has_no_words_to_move_or_select() {
     use crate::graphics::text::Affinity;
 
     let document = Document::parse("");
-    assert!(document.blocks.is_empty(), "the case needs a document without blocks");
+    assert!(
+        document.blocks.is_empty(),
+        "the case needs a document without blocks"
+    );
     let index = Index::new(&document);
     let policy = Policy {
         skip_spaces_forward: true,

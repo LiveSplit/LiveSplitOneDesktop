@@ -278,3 +278,14 @@ fn dragging_keeps_the_initial_unit_and_anchors_at_its_far_edge() {
     assert_eq!(drag_by_units(initial.clone(), 6..10), (6, 11));
     assert_eq!(drag_by_units(initial, 0..5), (11, 0));
 }
+
+#[test]
+fn a_mark_on_a_space_stays_with_its_space() {
+    // A space and a combining mark are one user-perceived character: no stop
+    // may fall between them, and word deletion must take both.
+    let text = " \u{301}x";
+    let words = Words::new(text);
+    assert_eq!(words.previous(3), 0);
+    assert_eq!(words.next(0, WINDOWS), 3);
+    assert_eq!(words.next(0, UNIX), 4);
+}
