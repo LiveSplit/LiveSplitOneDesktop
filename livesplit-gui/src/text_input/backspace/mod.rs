@@ -13,7 +13,8 @@
 //! This is a port of Chromium's `BackspaceStateMachine`
 //! (`third_party/blink/renderer/core/editing/state_machines/`), the reference
 //! for how Backspace behaves in every browser text field, and the tests follow
-//! its cases. Blink works on UTF-16 and repairs unpaired surrogates; a Rust
+//! its cases. Copyright 2016 The Chromium Authors; used under Chromium's
+//! BSD-style license. Blink works on UTF-16 and repairs unpaired surrogates; a Rust
 //! string cannot contain those, so the port walks `char`s instead. Offsets are
 //! UTF-8 byte offsets on character boundaries. The module owns no text,
 //! selection or history.
@@ -303,9 +304,13 @@ fn is_keycap_base(character: char) -> bool {
     matches!(character, '0'..='9' | '#' | '*')
 }
 
-/// The tag characters of an emoji tag sequence (UTS #51 `tag_spec`).
+/// The tag characters of a valid emoji tag sequence: tag digits and
+/// lowercase tag letters, as Blink's `IsEmojiTagSequence` accepts (UTS #51
+/// valid emoji tag sequences). Other tag characters are not part of one, so
+/// a cancel tag after them goes alone.
 fn is_tag(character: char) -> bool {
-    ('\u{E0020}'..='\u{E007E}').contains(&character)
+    ('\u{E0030}'..='\u{E0039}').contains(&character)
+        || ('\u{E0061}'..='\u{E007A}').contains(&character)
 }
 
 /// Whether `character` has canonical combining class 0, so it is no mark

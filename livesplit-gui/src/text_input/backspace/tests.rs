@@ -119,6 +119,14 @@ fn tag_sequences_go_whole() {
         ("ab\u{E007F}", "ab"),
         // A tag sequence's base ends it: a ZWJ before belongs elsewhere.
         (&format!("👩\u{200D}{england}"), "👩\u{200D}"),
+        // A base with a skin tone or a presentation selector ends it too.
+        ("👩\u{200D}👍🏽\u{E0061}\u{E007F}", "👩\u{200D}"),
+        ("👩\u{200D}🏴\u{FE0F}\u{E0061}\u{E007F}", "👩\u{200D}"),
+        // Only tag digits and lowercase tag letters form a sequence; after
+        // others the cancel tag goes alone, as in Blink.
+        ("🏴\u{E0020}\u{E007F}", "🏴\u{E0020}"),
+        ("🏴\u{E0041}\u{E007F}", "🏴\u{E0041}"),
+        ("🏴\u{E0031}\u{E007F}", ""),
     ]);
 }
 
