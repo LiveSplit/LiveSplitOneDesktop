@@ -105,6 +105,25 @@ fn runtime_font_delivery_is_instance_owned_and_survives_the_supplied_handle() {
     assert!(second.fonts.is_none());
 }
 
+#[test]
+fn text_follows_the_previewed_and_restored_ui_language() {
+    let mut app = application(Config::default());
+    let fonts = livesplit_gui::FontContext::new(livesplit_gui::graphics::text::FontMgr::empty());
+    app.on_fonts_ready(&fonts);
+    assert_eq!(&*fonts.locale(), "en");
+
+    app.preview_ui_preferences(Some(Lang::Japanese), ThemePreference::Light);
+    assert_eq!(&*fonts.locale(), "ja");
+
+    // A theme change alone keeps every paragraph cache valid.
+    let generation = fonts.locale_generation();
+    app.preview_ui_preferences(Some(Lang::Japanese), ThemePreference::Dark);
+    assert_eq!(fonts.locale_generation(), generation);
+
+    app.restore_ui_preferences_from_config();
+    assert_eq!(&*fonts.locale(), "en");
+}
+
 fn native_themes(app: &LiveSplitOne) -> Vec<(WindowKey, Option<WindowTheme>)> {
     app.windows()
         .into_iter()

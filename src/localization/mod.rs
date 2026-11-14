@@ -25,7 +25,7 @@ mod spanish;
 use livesplit_core::Lang;
 use livesplit_gui::{text_input::TextInputContextMenuLabels, widgets::TextInputActionLabels};
 
-pub use automatic_language::{AutomaticLanguage, language_from_locale};
+pub use automatic_language::AutomaticLanguage;
 pub use live_language::{LanguageHandle, LiveLanguage};
 
 pub const SUPPORTED_LANGUAGES: &[Lang] = &[
@@ -694,7 +694,7 @@ mod tests {
 
     #[test]
     fn automatic_test_locale_is_english() {
-        let automatic = AutomaticLanguage::new(|| language_from_locale(Some("en")));
+        let automatic = AutomaticLanguage::from_system_locale(|| Some("en".to_owned()));
         assert_eq!(locale(automatic.resolve(None)), "en");
         assert_eq!(locale(automatic.resolve(None)), "en");
 

@@ -1,7 +1,8 @@
 //! Owns the existing application preference state methods and live UI propagation.
 //! Persistence decisions remain with command handling. UI-thread callers preserve
 //! preview/apply/restore ordering and the startup hardware-acceleration snapshot
-//! while publishing language and paint appearance before refreshing live windows.
+//! while publishing language, text locale and paint appearance before refreshing
+//! live windows.
 //! Native-window theme inputs are read directly from this application's state.
 
 use crate::{
@@ -16,11 +17,19 @@ use livesplit_gui::{
     text_input::TextInputContextMenuLabelsHandle,
     theme::{CaretWidth, Contrast, LiveAppearance, Motion},
 };
+use std::borrow::Cow;
 
 impl AppUiState {
     /// Resolve Automatic without consulting another application's live selection.
     pub fn effective_language(&self) -> Lang {
         self.language.get()
+    }
+
+    /// The locale this instance's text is laid out for: the previewed UI
+    /// language with the system locale's detail where it applies (see
+    /// `AutomaticLanguage::text_locale`).
+    pub fn text_locale(&self) -> Cow<'static, str> {
+        self.automatic_language.text_locale(self.selected_language)
     }
 
     /// Resolve event-time application text from this instance's current preview.
@@ -108,6 +117,16 @@ impl AppUiState {
 mod tests;
 
 impl LiveSplitOne {
+    /// Lay out text for the current UI language. Font fallback and the glyph
+    /// forms of Han characters, shared by Chinese, Japanese and Korean, depend
+    /// on it. Fonts arrive after startup composition, so this also runs when
+    /// they become ready.
+    pub fn sync_text_locale(&self) {
+        if let Some(fonts) = &self.fonts {
+            fonts.set_locale(&self.ui_state.text_locale());
+        }
+    }
+
     pub fn sync_caret_width(&mut self, width: CaretWidth) {
         if self.ui_state.caret_width == width {
             return;
@@ -162,6 +181,10 @@ impl LiveSplitOne {
     }
 
     fn sync_ui_appearance(&mut self) {
+        // Before the windows rebuild, so their new paragraphs are laid out for
+        // the new language. An unchanged locale keeps every layout cache valid.
+        self.sync_text_locale();
+
         if let Some(window) = self.main_window.as_mut() {
             window.theme_changed();
         }

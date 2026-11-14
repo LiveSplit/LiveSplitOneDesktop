@@ -101,6 +101,36 @@ fn a_split_column_animates_independently_of_static_scroll_outlines() {
 }
 
 #[test]
+fn a_new_text_locale_rebuilds_the_scene_s_fonts_and_labels() {
+    use livesplit_core::{Lang, Layout, Run, Segment, Timer};
+
+    let mut run = Run::new();
+    run.push_segment(Segment::new("fixture.segment"));
+    let timer = Timer::new(run).unwrap();
+    let mut images = ImageCache::new();
+    let mut layout = Layout::default_layout(Lang::English);
+    let state = layout.state(&mut images, &timer.snapshot(), Lang::English);
+
+    let fonts = FontContext::new(FontMgr::new());
+    let mut surface = surfaces::raster_n32_premul((300, 500)).unwrap();
+    let mut renderer = Renderer::new();
+    let mut render = |renderer: &mut Renderer| {
+        renderer.render(surface.canvas(), &fonts, &state, &images, [300, 500]);
+        renderer.state.as_ref().unwrap().locale_generation
+    };
+
+    let first = render(&mut renderer);
+    assert_eq!(
+        render(&mut renderer),
+        first,
+        "an unchanged locale keeps the scene"
+    );
+    fonts.set_locale("ja-JP");
+    assert_eq!(render(&mut renderer), fonts.locale_generation());
+    assert_ne!(fonts.locale_generation(), first);
+}
+
+#[test]
 fn supplied_fonts_probe_layout_resize_without_changing_live_renderer_size()
 -> livesplit_gui::GuiResult<()> {
     use livesplit_core::{Lang, Layout, Run, Segment, Timer, component::timer};

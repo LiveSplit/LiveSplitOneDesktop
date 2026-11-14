@@ -553,6 +553,11 @@ impl FontContext {
         self.0.locale.set(locale);
     }
 
+    /// The locale new paragraphs are laid out for, as last set.
+    pub fn locale(&self) -> Rc<str> {
+        self.0.locale.tag()
+    }
+
     /// Changes whenever [`FontContext::set_locale`] changes the locale, so a
     /// cache can tell that its paragraphs were laid out for another language.
     pub fn locale_generation(&self) -> u64 {

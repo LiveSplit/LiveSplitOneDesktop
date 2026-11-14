@@ -19,14 +19,14 @@ impl AppBootstrap {
         let (config, config_recovery_path) = SharedConfig::load();
         // Keep detection lazy: an explicit language must not sample the OS until
         // some consumer first needs Automatic. Every consumer shares this input.
-        let automatic_language = localization::AutomaticLanguage::new(|| {
+        let automatic_language = localization::AutomaticLanguage::from_system_locale(|| {
             #[cfg(not(test))]
             let observed = locale::system_locale();
             // Unit tests always observe English as the system locale;
             // composition never depends on the host locale during ordinary tests.
             #[cfg(test)]
             let observed = Some("en".to_owned());
-            localization::language_from_locale(observed.as_deref())
+            observed
         });
         let ui_state = config.read(|config| AppUiState::from_config(config, automatic_language));
 

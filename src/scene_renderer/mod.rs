@@ -72,6 +72,10 @@ struct Allocator {
 struct RendererState {
     allocator: Allocator,
     scene_manager: SceneManager<RendererPath, RendererImage, RendererFont, RendererLabel>,
+    /// The font locale the scene's fonts and labels were made for. The scene
+    /// manager keeps both until their layout component changes, so a new UI
+    /// language replaces the whole state (see `Renderer::render`).
+    locale_generation: u64,
 }
 
 impl RendererState {
@@ -81,6 +85,7 @@ impl RendererState {
         Self {
             allocator,
             scene_manager,
+            locale_generation: fonts.locale_generation(),
         }
     }
 }
@@ -115,12 +120,23 @@ impl Renderer {
     pub fn render(
         &mut self,
         canvas: &Canvas,
-        _fonts: &FontContext,
+        fonts: &FontContext,
         state: &LayoutState,
         image_cache: &ImageCache,
         [width, height]: [u32; 2],
     ) -> RenderOutput {
-        let stateful_renderer = self.state.get_or_insert_with(|| RendererState::new(_fonts));
+        // Fonts and labels keep the locale they were shaped for. Rebuilding the
+        // scene once per language change is cheap next to keeping glyph forms
+        // of the previous language (Han characters differ by locale).
+        if self
+            .state
+            .as_ref()
+            .is_some_and(|state| state.locale_generation != fonts.locale_generation())
+        {
+            self.state = None;
+        }
+
+        let stateful_renderer = self.state.get_or_insert_with(|| RendererState::new(fonts));
 
         let new_resolution = stateful_renderer.scene_manager.update_scene(
             &mut stateful_renderer.allocator,

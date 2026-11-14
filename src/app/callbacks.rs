@@ -71,6 +71,7 @@ impl Application for LiveSplitOne {
         }
 
         self.fonts = Some(fonts.clone());
+        self.sync_text_locale();
     }
 
     fn on_background_work(&mut self) {
