@@ -264,6 +264,7 @@ struct RunKey {
     size: u32,
     decoration: TextDecoration,
     features: Box<[([u8; 4], u32)]>,
+    locale: Option<Rc<str>>,
 }
 
 /// A resolved font's identity. It keeps the collection alive, so comparing
@@ -533,6 +534,7 @@ impl Paragraph {
             run.style.font_size.to_bits().hash(&mut hasher);
             run.style.decoration.hash(&mut hasher);
             run.style.features.hash(&mut hasher);
+            run.style.locale.hash(&mut hasher);
         }
         for placeholder in &self.placeholders {
             placeholder_key(placeholder).hash(&mut hasher);
@@ -558,6 +560,7 @@ impl Paragraph {
                     && key.size == run.style.font_size.to_bits()
                     && key.decoration == run.style.decoration
                     && *key.features == *run.style.features
+                    && key.locale == run.style.locale
             })
             && key.placeholders.len() == self.placeholders.len()
             && key
@@ -588,6 +591,7 @@ impl Paragraph {
                     size: run.style.font_size.to_bits(),
                     decoration: run.style.decoration,
                     features: run.style.features.as_slice().into(),
+                    locale: run.style.locale.clone(),
                 })
                 .collect(),
             placeholders: self.placeholders.iter().map(placeholder_key).collect(),
@@ -1254,6 +1258,11 @@ fn apply_run(native: &IDWriteTextLayout, run: &Run, effect: &IUnknown) -> Result
             range,
         )?;
         native.SetDrawingEffect(effect, range)?;
+
+        // A run with a locale of its own overrides the layout's.
+        if let Some(locale) = &style.locale {
+            native.SetLocaleName(&HSTRING::from(&**locale), range)?;
+        }
 
         if !style.features.is_empty() {
             let typography = factories().dwrite.CreateTypography()?;

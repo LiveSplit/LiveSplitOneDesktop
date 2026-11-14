@@ -632,6 +632,8 @@ pub struct TextStyle {
     edging: FontEdging,
     /// OpenType feature tags and values, applied in order.
     features: Vec<([u8; 4], u32)>,
+    /// A locale of its own, overriding the font context's for this run.
+    locale: Option<Rc<str>>,
 }
 
 impl Default for TextStyle {
@@ -653,6 +655,7 @@ impl TextStyle {
             decoration: TextDecoration::NO_DECORATION,
             edging: FontEdging::default(),
             features: Vec::new(),
+            locale: None,
         }
     }
 
@@ -677,6 +680,14 @@ impl TextStyle {
     /// Paint glyphs with `paint` (a gradient, for example) instead of the color.
     pub fn set_foreground_paint(&mut self, paint: &Paint) -> &mut Self {
         self.foreground = Some(*paint);
+        self
+    }
+
+    /// Lay out this style's text for `locale` (a BCP 47 tag) instead of the
+    /// font context's: for text whose language does not follow the UI, such
+    /// as symbols whose fallback glyph should look the same in every language.
+    pub fn set_locale(&mut self, locale: &str) -> &mut Self {
+        self.locale = Some(locale.into());
         self
     }
 

@@ -358,6 +358,13 @@ fn prepare_adornments(
     }
 }
 
+/// The locale secret masks are laid out for, whatever the UI language. The
+/// mask's circle (U+25CF) comes from a fallback font, and Chinese, Japanese
+/// and Korean fonts draw it as wide as an ideograph, which would make masks
+/// in those languages far larger than elsewhere. The English fallback keeps
+/// the size the mask was designed with.
+const MASK_LOCALE: &str = "en-US";
+
 fn shape_text(
     fonts: &FontContext,
     input: &TextInput,
@@ -372,7 +379,10 @@ fn shape_text(
         style.colors.text
     };
 
-    let base_text_style = make_text_style(style.text_font_size, text_color, style);
+    let mut base_text_style = make_text_style(style.text_font_size, text_color, style);
+    if input.is_secret_masked() {
+        base_text_style.set_locale(MASK_LOCALE);
+    }
     let inline_preview = (!input.is_multiline() && !input.is_secret())
         .then_some(props.inline_preview)
         .flatten()

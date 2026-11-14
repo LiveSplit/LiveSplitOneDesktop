@@ -846,4 +846,41 @@ mod tests {
         fonts.set_locale("ja-JP");
         assert_eq!(render(&fonts), japanese);
     }
+
+    #[test]
+    #[ignore = "needs the system's Japanese fonts"]
+    fn a_style_s_own_locale_overrides_the_context_s() {
+        // A symbol from a fallback font, which Japanese fonts draw as wide
+        // as an ideograph (see the text input's secret masks).
+        let render = |fonts: &FontContext, style_locale: Option<&str>| {
+            let mut text_style = TextStyle::new();
+            text_style
+                .set_font_families(&["Fira Sans"])
+                .set_font_size(30.0);
+            if let Some(locale) = style_locale {
+                text_style.set_locale(locale);
+            }
+            let mut paragraph_style = ParagraphStyle::new();
+            paragraph_style.set_text_style(&text_style);
+            let mut builder = ParagraphBuilder::new(&paragraph_style, fonts.collection());
+            builder.add_text("●●●");
+            let mut paragraph = builder.build();
+            paragraph.layout(1000.0);
+            let mut surface = surfaces::raster_n32_premul((200, 60)).unwrap();
+            paragraph.paint(surface.canvas(), (5.0, 5.0));
+            surface.peek_pixels().unwrap().bytes().unwrap().to_vec()
+        };
+
+        let fonts = FontContext::new(FontMgr::new());
+        fonts.set_locale("en-US");
+        let english = render(&fonts, None);
+        fonts.set_locale("ja-JP");
+        assert_ne!(
+            render(&fonts, None),
+            english,
+            "the context's locale applies"
+        );
+        // Direct2D must not reuse the layout shaped for the context's locale.
+        assert_eq!(render(&fonts, Some("en-US")), english);
+    }
 }

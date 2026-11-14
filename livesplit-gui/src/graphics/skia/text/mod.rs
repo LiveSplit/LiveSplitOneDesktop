@@ -258,6 +258,14 @@ impl TextStyle {
         self
     }
 
+    /// Lay out this style's text for `locale` (a BCP 47 tag) instead of the
+    /// font context's: for text whose language does not follow the UI, such
+    /// as symbols whose fallback glyph should look the same in every language.
+    pub fn set_locale(&mut self, locale: &str) -> &mut Self {
+        self.0.set_locale(locale);
+        self
+    }
+
     /// Families in preference order; characters none of them covers fall back
     /// to other installed fonts.
     pub fn set_font_families(&mut self, families: &[impl AsRef<str>]) -> &mut Self {
@@ -445,11 +453,14 @@ impl ParagraphBuilder {
     }
 }
 
-/// `style` laid out for `locale`. Building a paragraph copies each style
-/// anyway; the copy here happens once per style push, not per frame.
+/// `style` laid out for `locale`, unless it names its own locale
+/// ([`TextStyle::set_locale`]). Building a paragraph copies each style anyway;
+/// the copy here happens once per style push, not per frame.
 fn with_locale(style: &sk_text::TextStyle, locale: &str) -> sk_text::TextStyle {
     let mut style = style.clone();
-    style.set_locale(locale);
+    if style.locale().is_empty() {
+        style.set_locale(locale);
+    }
     style
 }
 
