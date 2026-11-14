@@ -102,6 +102,14 @@ impl Kind {
 struct Run {
     range: Range<usize>,
     kind: Kind,
+    /// A punctuation run right after a word whose last character is no
+    /// letter or digit, such as `...` in `foo_...bar`. Blink's forward scan
+    /// stops between a word and punctuation only after an alphanumeric
+    /// character (`IsAlphanumeric(text[runner - 1])`); otherwise it keeps
+    /// accumulating, so forward movement treats the word and this run as one
+    /// stop. Backward movement still stops at this run's start, as Blink's
+    /// backward scan does.
+    continues_word: bool,
 }
 
 /// The runs of one text, in order and covering it completely.
@@ -191,17 +199,34 @@ impl Words {
         } else {
             Kind::Punctuation
         };
-        self.push(range, kind);
+        let continues_word = kind == Kind::Punctuation
+            && self.runs.last().is_some_and(|last| {
+                last.kind == Kind::Word
+                    && last.range.end == range.start
+                    && text[last.range.clone()]
+                        .chars()
+                        .next_back()
+                        .is_some_and(|character| !character.is_alphanumeric())
+            });
+        self.push_run(range, kind, continues_word);
     }
 
     fn push(&mut self, range: Range<usize>, kind: Kind) {
+        self.push_run(range, kind, false);
+    }
+
+    fn push_run(&mut self, range: Range<usize>, kind: Kind, continues_word: bool) {
         if let Some(last) = self.runs.last_mut()
             && last.kind == kind
             && kind.merges()
         {
             last.range.end = range.end;
         } else {
-            self.runs.push(Run { range, kind });
+            self.runs.push(Run {
+                range,
+                kind,
+                continues_word,
+            });
         }
     }
 
@@ -226,14 +251,22 @@ impl Words {
             let after = self.runs.partition_point(|run| run.range.start <= offset);
             self.runs[after..]
                 .iter()
-                .find(|run| run.kind != Kind::Space)
+                .find(|run| run.kind != Kind::Space && !run.continues_word)
                 .map(|run| run.range.start)
         } else {
             let after = self.runs.partition_point(|run| run.range.end <= offset);
             self.runs[after..]
                 .iter()
-                .find(|run| run.kind != Kind::Space)
-                .map(|run| run.range.end)
+                .position(|run| run.kind != Kind::Space)
+                .map(|found| {
+                    // A punctuation run continuing the word moves its end.
+                    let rest = &self.runs[after + found..];
+                    let joined = 1 + rest[1..]
+                        .iter()
+                        .take_while(|run| run.continues_word)
+                        .count();
+                    rest[joined - 1].range.end
+                })
         };
         stop.unwrap_or(self.len)
     }

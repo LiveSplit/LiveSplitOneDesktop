@@ -289,3 +289,27 @@ fn a_mark_on_a_space_stays_with_its_space() {
     assert_eq!(words.next(0, WINDOWS), 3);
     assert_eq!(words.next(0, UNIX), 4);
 }
+
+#[test]
+fn punctuation_after_a_non_alphanumeric_word_end_continues_the_word() {
+    // Blink stops between a word and punctuation only after a letter or
+    // digit. After an underscore its forward scan keeps going.
+    let forward = [
+        ("|foo_...bar", "foo_...|bar"),
+        ("foo_.|..bar", "foo_...|bar"),
+    ];
+    assert_moves(&forward, |words, offset| words.next(offset, UNIX));
+    assert_moves(&forward, |words, offset| words.next(offset, WINDOWS));
+    assert_moves(
+        &[
+            ("foo_...|bar", "foo_|...bar"),
+            ("foo_|...bar", "|foo_...bar"),
+        ],
+        Words::previous,
+    );
+
+    // After a letter, the word's end is still a stop.
+    assert_moves(&[("|foo...bar", "foo|...bar")], |words, offset| {
+        words.next(offset, UNIX)
+    });
+}
