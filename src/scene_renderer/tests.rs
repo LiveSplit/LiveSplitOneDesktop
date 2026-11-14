@@ -125,8 +125,22 @@ fn a_new_text_locale_rebuilds_the_scene_s_fonts_and_labels() {
         first,
         "an unchanged locale keeps the scene"
     );
+    // The blur cache belongs to the scene: its key uses the scene's image
+    // ids, which a new scene hands out again from the start.
+    let pixel = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Premul);
+    let cached = RasterImage::from_pixels(&pixel, &[0, 0, 0, 255], 4).unwrap();
+    renderer.state.as_mut().unwrap().blurred_background_image = Some((1, cached));
     fonts.set_locale("ja-JP");
     assert_eq!(render(&mut renderer), fonts.locale_generation());
+    assert!(
+        renderer
+            .state
+            .as_ref()
+            .unwrap()
+            .blurred_background_image
+            .is_none(),
+        "a new scene starts without the old scene's blur"
+    );
     assert_ne!(fonts.locale_generation(), first);
 }
 

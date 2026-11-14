@@ -76,6 +76,11 @@ struct RendererState {
     /// manager keeps both until their layout component changes, so a new UI
     /// language replaces the whole state (see `Renderer::render`).
     locale_generation: u64,
+    /// The last blurred background, keyed partly by the scene's image ids. A
+    /// new scene numbers its images from the start again, so the cache must
+    /// not outlive the scene: a different image could get a cached image's id
+    /// and show the old blur.
+    blurred_background_image: Option<(u64, RasterImage)>,
 }
 
 impl RendererState {
@@ -86,13 +91,13 @@ impl RendererState {
             allocator,
             scene_manager,
             locale_generation: fonts.locale_generation(),
+            blurred_background_image: None,
         }
     }
 }
 
 pub struct Renderer {
     state: Option<RendererState>,
-    blurred_background_image: Option<(u64, RasterImage)>,
 }
 
 /// Scheduling and sizing information from the scene that was just rendered.
@@ -111,10 +116,7 @@ impl Default for Renderer {
 
 impl Renderer {
     pub fn new() -> Self {
-        Self {
-            state: None,
-            blurred_background_image: None,
-        }
+        Self { state: None }
     }
 
     pub fn render(
@@ -147,7 +149,11 @@ impl Renderer {
 
         let scene = stateful_renderer.scene_manager.scene();
         canvas.clear(Color4f::new(0.0, 0.0, 0.0, 0.0));
-        render_background(canvas, scene, &mut self.blurred_background_image);
+        render_background(
+            canvas,
+            scene,
+            &mut stateful_renderer.blurred_background_image,
+        );
         render_layer(canvas, scene.bottom_layer());
         render_layer(canvas, scene.top_layer());
 
