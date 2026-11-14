@@ -16,7 +16,7 @@ use crate::{
     FontContext, GuiResult, WindowDefinition, WindowId, WindowKey, WindowTheme,
     background::BackgroundRuntime,
     graphics::Point,
-    input::ImeHint,
+    input::{ImeHint, ImeSurrounding},
     menu_bar,
     platform::{
         application::Session as NativeApplication,
@@ -38,7 +38,7 @@ pub use content_dispatch::{
 };
 use frame_clock::FrameClock;
 pub use quit::{PendingQuit, QuitCompletion, QuitDecision, QuitReason, QuitResponse, defer_quit};
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 pub use window_content::{WindowContent, WindowPresentation};
 use window_state::WindowState;
 mod runner;
@@ -49,14 +49,17 @@ mod window_state;
 #[cfg(all(test, target_os = "windows"))]
 pub(crate) mod tests;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct ImeCursorArea {
     pub position: Point,
     pub size: (f32, f32),
     /// Content hints accompany the focused caret so containers preserve the
     /// input's privacy policy when forwarding or translating its cursor area.
-    /// The runtime sends only these hints and geometry, never surrounding text.
     pub hint: ImeHint,
+    /// The text around the caret the input method may read, shared by the
+    /// field and reused while it is unchanged, so forwarding it every frame
+    /// copies no text. None shares nothing, as for secret fields.
+    pub surrounding: Option<Rc<ImeSurrounding>>,
 }
 
 /// Owns application-wide services, logical lifecycle decisions and command effects.

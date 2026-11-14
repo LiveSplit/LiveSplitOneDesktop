@@ -1,16 +1,18 @@
-//! IME request acknowledgement, retry policy and desired cursor geometry.
+//! IME request acknowledgement, retry policy, desired cursor geometry and the
+//! surrounding text shared with the input method.
 //!
 //! Native windows and input content stay outside this module. Callers supply
-//! sanitized logical geometry and submit requests on the owning UI thread. No
-//! surrounding text is accepted or advertised, including for secret fields.
+//! sanitized logical geometry and the focused field's excerpt, and submit
+//! requests on the owning UI thread. Secret fields share an empty excerpt.
 
 use crate::{
     diagnostics,
-    input::ImeHint,
+    input::{ImeHint, ImeSurrounding},
     platform::windowing::{ImeArea as Area, ImeRequest, ImeRequestError},
 };
 #[cfg(test)]
 use dpi::{LogicalPosition, LogicalSize};
+use std::rc::Rc;
 
 #[derive(Default)]
 enum Session {
@@ -31,6 +33,16 @@ pub(crate) struct State {
     // never mark a rejected request as successfully applied.
     rejected_allowed: Option<(bool, ImeHint)>,
     rejected_area: Option<Area>,
+    /// The excerpt the content shares; empty until a field shares one.
+    desired_surrounding: Rc<ImeSurrounding>,
+    applied_surrounding: Option<Rc<ImeSurrounding>>,
+    rejected_surrounding: Option<Rc<ImeSurrounding>>,
+}
+
+/// Fields reuse an unchanged excerpt, so comparing pointers settles the
+/// steady state without comparing up to 4000 bytes every frame.
+fn same(left: &Rc<ImeSurrounding>, right: &Rc<ImeSurrounding>) -> bool {
+    Rc::ptr_eq(left, right) || left == right
 }
 
 impl State {
@@ -66,6 +78,8 @@ impl State {
                 ImeRequest::Disable
             };
 
+            let enables = matches!(request, ImeRequest::Enable { .. });
+
             match submit(request) {
                 Ok(()) => {
                     self.session = if allowed {
@@ -74,23 +88,34 @@ impl State {
                         Session::Disabled
                     };
                     self.applied_area = allowed.then_some(self.desired_area).flatten();
+                    // Enabling sends the excerpt; a hint update keeps the
+                    // applied one, and disabling forgets it.
+                    if enables {
+                        self.applied_surrounding = Some(self.desired_surrounding.clone());
+                    } else if !allowed {
+                        self.applied_surrounding = None;
+                    }
                     self.rejected_allowed = None;
                     self.rejected_area = None;
+                    self.rejected_surrounding = None;
                     return;
                 }
                 Err(ImeRequestError::NotEnabled) if !allowed => {
                     self.session = Session::Disabled;
                     self.applied_area = None;
+                    self.applied_surrounding = None;
                     self.rejected_allowed = None;
                     return;
                 }
                 Err(ImeRequestError::NotEnabled) if !retry => {
                     self.session = Session::Disabled;
                     self.applied_area = None;
+                    self.applied_surrounding = None;
                 }
                 Err(ImeRequestError::AlreadyEnabled) if allowed && !retry => {
                     self.session = Session::Enabled(None);
                     self.applied_area = None;
+                    self.applied_surrounding = None;
                 }
                 Err(error) => {
                     self.rejected_allowed = Some(target);
@@ -104,15 +129,20 @@ impl State {
     fn enable_or_update(&self, hint: ImeHint) -> ImeRequest {
         let area = self.desired_area.unwrap_or_default();
         // Send hints even when both fields allow IME. Updating an active session
-        // preserves composition; re-enabling it would fail. Requests cannot
-        // carry surrounding text, so no credential ever reaches the IME.
+        // preserves composition; re-enabling it would fail. The excerpt follows
+        // separately (see `sync_surrounding`); secret fields share none.
         if matches!(self.session, Session::Enabled(_)) {
             ImeRequest::Update {
                 hint: Some(hint),
                 area,
+                surrounding: None,
             }
         } else {
-            ImeRequest::Enable { hint, area }
+            ImeRequest::Enable {
+                hint,
+                area,
+                surrounding: self.desired_surrounding.clone(),
+            }
         }
     }
 
@@ -152,6 +182,7 @@ impl State {
         let request = ImeRequest::Update {
             hint: None,
             area: new_area,
+            surrounding: None,
         };
 
         match submit(request) {
@@ -164,11 +195,69 @@ impl State {
                 // than repeatedly sending geometry to a session that disappeared.
                 self.session = Session::Disabled;
                 self.applied_area = None;
+                self.applied_surrounding = None;
                 self.rejected_allowed = None;
             }
             Err(error) => {
                 self.rejected_area = area;
                 report_failure("cursor-area update", error);
+            }
+        }
+    }
+
+    /// Share the focused field's excerpt with an active session. Updates go
+    /// out only when it changed, with the acknowledged caret area, which an
+    /// update must carry; a session without one yet receives the excerpt
+    /// once its area is known.
+    pub(crate) fn sync_surrounding(
+        &mut self,
+        surrounding: Rc<ImeSurrounding>,
+        mut submit: impl FnMut(ImeRequest) -> Result<(), ImeRequestError>,
+    ) {
+        self.desired_surrounding = surrounding;
+
+        if self
+            .rejected_surrounding
+            .as_ref()
+            .is_some_and(|rejected| !same(rejected, &self.desired_surrounding))
+        {
+            self.rejected_surrounding = None;
+        }
+
+        let (Session::Enabled(_), Some(area)) = (&self.session, self.applied_area) else {
+            return;
+        };
+
+        let current = |shared: &Option<Rc<ImeSurrounding>>| {
+            shared
+                .as_ref()
+                .is_some_and(|shared| same(shared, &self.desired_surrounding))
+        };
+
+        if current(&self.applied_surrounding) || current(&self.rejected_surrounding) {
+            return;
+        }
+
+        let request = ImeRequest::Update {
+            hint: None,
+            area,
+            surrounding: Some(self.desired_surrounding.clone()),
+        };
+
+        match submit(request) {
+            Ok(()) => {
+                self.applied_surrounding = Some(self.desired_surrounding.clone());
+                self.rejected_surrounding = None;
+            }
+            Err(ImeRequestError::NotEnabled) => {
+                self.session = Session::Disabled;
+                self.applied_area = None;
+                self.applied_surrounding = None;
+                self.rejected_allowed = None;
+            }
+            Err(error) => {
+                self.rejected_surrounding = Some(self.desired_surrounding.clone());
+                report_failure("surrounding-text update", error);
             }
         }
     }
@@ -189,6 +278,49 @@ mod tests {
 
     fn area(x: f64) -> Area {
         (LogicalPosition::new(x, 20.0), LogicalSize::new(2.0, 18.0))
+    }
+
+    #[test]
+    fn excerpts_are_shared_on_enable_and_resent_only_when_they_change() {
+        let first = Rc::new(ImeSurrounding::around_selection("abc", 3, 3));
+        let mut state = State::default();
+        state.sync_cursor_area(Some(area(10.0)), |_| unreachable!());
+        state.sync_surrounding(first.clone(), |_| {
+            panic!("a disabled session only retains the excerpt")
+        });
+
+        let mut requests = Vec::new();
+        state.sync_allowed(true, ImeHint::NONE, |request| {
+            requests.push(request);
+            Ok(())
+        });
+        assert_matches!(
+            requests.as_slice(),
+            [ImeRequest::Enable { surrounding, .. }] if Rc::ptr_eq(surrounding, &first)
+        );
+
+        // The same excerpt, or an equal copy of it, sends nothing.
+        state.sync_surrounding(first.clone(), |_| panic!("unchanged"));
+        state.sync_surrounding(Rc::new((*first).clone()), |_| panic!("equal"));
+
+        let second = Rc::new(ImeSurrounding::around_selection("abcd", 4, 4));
+        state.sync_surrounding(second.clone(), |request| {
+            assert_eq!(
+                request,
+                ImeRequest::Update {
+                    hint: None,
+                    area: area(10.0),
+                    surrounding: Some(second.clone()),
+                }
+            );
+            Ok(())
+        });
+
+        // A rejected excerpt does not poll; a different one retries.
+        let third = Rc::new(ImeSurrounding::around_selection("x", 1, 1));
+        state.sync_surrounding(third.clone(), |_| Err(ImeRequestError::NotSupported));
+        state.sync_surrounding(third, |_| panic!("rejected excerpts do not poll"));
+        state.sync_surrounding(first, |_| Ok(()));
     }
 
     #[test]
@@ -223,14 +355,17 @@ mod tests {
                 ImeRequest::Enable {
                     hint: ImeHint::SENSITIVE_DATA,
                     area: area(10.0),
+                    surrounding: Rc::default(),
                 },
                 ImeRequest::Update {
                     hint: Some(ImeHint::NONE),
                     area: area(10.0),
+                    surrounding: None,
                 },
                 ImeRequest::Update {
                     hint: None,
                     area: area(30.0),
+                    surrounding: None,
                 },
                 ImeRequest::Disable,
             ]
@@ -257,6 +392,7 @@ mod tests {
                 ImeRequest::Enable {
                     hint: ImeHint::SENSITIVE_DATA,
                     area: area(40.0),
+                    surrounding: Rc::default(),
                 },
                 "focus must retry enabling with the retained bounds"
             );

@@ -17,7 +17,7 @@ mod tests;
 use crate::{
     ClickSettings, diagnostics,
     graphics::Point,
-    input::{ElementState, Ime, Key, KeyEvent, MouseButton, NamedKey},
+    input::{ElementState, Ime, ImeSurrounding, Key, KeyEvent, MouseButton, NamedKey},
     platform,
     text_input::{
         EditCommand, KillBuffer, TextInput, TextInputContextMenuAction, TextInputContextMenuState,
@@ -27,7 +27,7 @@ use crate::{
     words::drag_by_units,
 };
 use arboard::{Clipboard, Error as ClipboardError};
-use std::{ops::Range, time::Instant};
+use std::{cell::RefCell, ops::Range, rc::Rc, time::Instant};
 
 /// The engine's state between events.
 pub(crate) struct Engine {
@@ -37,6 +37,23 @@ pub(crate) struct Engine {
     // Allocated lazily for standalone controllers; application callers inject a
     // shared handle so kills can be yanked into another field or window.
     kill_buffer: Option<KillBuffer>,
+    /// The focused field's input-method excerpt, rebuilt only when it may
+    /// have changed: the runtime asks every frame.
+    surrounding: RefCell<Option<(SurroundingKey, Rc<ImeSurrounding>)>>,
+}
+
+/// What an excerpt depends on. The revision changes with the text,
+/// selection and composition; the field index, length and selection also
+/// tell apart another field, or a replaced one, whose revision happens to be
+/// equal.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct SurroundingKey {
+    field: usize,
+    revision: u64,
+    len: usize,
+    anchor: usize,
+    selection: (usize, usize),
+    secret: bool,
 }
 
 impl Engine {
@@ -60,7 +77,36 @@ impl Engine {
             drag_state: None,
             last_click: None,
             kill_buffer: None,
+            surrounding: RefCell::new(None),
         }
+    }
+
+    /// The excerpt of `input`, the focused field at index `field`, that the
+    /// input method may read (see `TextInput::ime_surrounding`).
+    pub(crate) fn ime_surrounding(
+        &self,
+        field: usize,
+        input: &TextInput,
+    ) -> Option<Rc<ImeSurrounding>> {
+        let key = SurroundingKey {
+            field,
+            revision: input.revision(),
+            len: input.text().len(),
+            anchor: input.anchor(),
+            selection: (input.selection_range().start, input.selection_range().end),
+            secret: input.is_secret(),
+        };
+        let mut cache = self.surrounding.borrow_mut();
+
+        if let Some((cached, surrounding)) = cache.as_ref()
+            && *cached == key
+        {
+            return Some(surrounding.clone());
+        }
+
+        let surrounding = Rc::new(input.ime_surrounding());
+        *cache = Some((key, surrounding.clone()));
+        Some(surrounding)
     }
 
     pub(crate) fn availability(&self, input: &TextInput) -> editing::Availability {
@@ -304,10 +350,22 @@ impl TextInputController {
                 field.clear_preedit();
                 true
             }
-            // The newer winit backend can request surrounding text deletion during IME
-            // composition. We do not have a first-class editing primitive for that yet, so we
-            // ignore it rather than attempting an incomplete emulation that could corrupt text.
-            Ime::DeleteSurrounding { .. } => false,
+            // Only Wayland sends these, relative to the excerpt the field
+            // shared. A request that cannot apply exactly is dropped whole:
+            // deleting an approximation would corrupt text.
+            Ime::DeleteSurrounding {
+                before_bytes,
+                after_bytes,
+            } => match field.delete_surrounding(before_bytes, after_bytes) {
+                Ok(changed) => changed,
+                Err(reason) => {
+                    diagnostics::report(format_args!(
+                        "[ime] Ignoring a surrounding-text deletion of {before_bytes} bytes \
+                         before and {after_bytes} after: {reason}"
+                    ));
+                    false
+                }
+            },
         }
     }
 

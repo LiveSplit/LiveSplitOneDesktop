@@ -112,7 +112,8 @@ impl TextInputLayout {
     }
 
     pub fn ime_cursor_area(&self) -> Option<ImeCursorArea> {
-        self.ime_cursor_area
+        // Layout areas carry no excerpt, so the clone copies no text.
+        self.ime_cursor_area.clone()
     }
 
     pub(crate) fn text_bounds(&self) -> Rect {

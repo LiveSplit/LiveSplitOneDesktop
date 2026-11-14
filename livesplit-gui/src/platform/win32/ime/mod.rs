@@ -379,6 +379,7 @@ mod tests {
         ImeRequest::Enable {
             hint: ImeHint::empty(),
             area: AREA,
+            surrounding: Default::default(),
         }
     }
 

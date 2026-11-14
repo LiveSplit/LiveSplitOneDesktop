@@ -553,3 +553,47 @@ fn context_menu_tracks_visibility_while_preserving_delete_and_select_all() {
         assert!(state.can_select_all);
     }
 }
+
+#[test]
+fn the_focused_field_shares_its_excerpt_and_applies_surrounding_deletions() {
+    use crate::input::Ime;
+    use std::rc::Rc;
+
+    let mut controller = controller_without_clipboard();
+    let mut field = TextInputField::new((), "alpha beta".into(), false);
+    controller.set_focused_field(slice::from_mut(&mut field), Some(0));
+    field.input.set_caret(10, false);
+    let layouts = [layout(&mut field.input)];
+    let excerpt = |controller: &TextInputController, field: &TextInputField<()>| {
+        controller
+            .ime_cursor_area(slice::from_ref(field), &layouts)
+            .expect("the focused field has a caret area")
+            .surrounding
+            .expect("an ordinary field shares an excerpt")
+    };
+
+    let first = excerpt(&controller, &field);
+    assert_eq!((first.text(), first.cursor()), ("alpha beta", 10));
+    // Unchanged fields reuse the excerpt instead of copying text per frame.
+    assert!(Rc::ptr_eq(&first, &excerpt(&controller, &field)));
+
+    assert!(controller.handle_ime_event(
+        slice::from_mut(&mut field),
+        Ime::DeleteSurrounding {
+            before_bytes: 4,
+            after_bytes: 0,
+        },
+    ));
+    assert_eq!(field.input.text(), "alpha ");
+    assert_eq!(excerpt(&controller, &field).text(), "alpha ");
+
+    // A request beyond the text is dropped whole.
+    assert!(!controller.handle_ime_event(
+        slice::from_mut(&mut field),
+        Ime::DeleteSurrounding {
+            before_bytes: 100,
+            after_bytes: 0,
+        },
+    ));
+    assert_eq!(field.input.text(), "alpha ");
+}

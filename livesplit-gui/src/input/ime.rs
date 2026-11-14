@@ -17,7 +17,9 @@ pub enum Ime {
     /// Insert finished text at the caret, replacing any composition.
     Commit(String),
     /// Delete text around the caret or selection, in UTF-8 bytes, leaving the
-    /// composition itself in place.
+    /// composition itself in place. The counts refer to the surrounding text the
+    /// field last shared ([`ImeSurrounding`]), measured from the selection's
+    /// edges; the selection goes as well.
     DeleteSurrounding {
         before_bytes: usize,
         after_bytes: usize,
@@ -28,8 +30,8 @@ pub enum Ime {
 
 bitflags::bitflags! {
     /// What the focused text input tells the input method about its content.
-    /// Backends pass these hints along with the caret area; they never send
-    /// surrounding text.
+    /// Backends pass these hints along with the caret area and the excerpt
+    /// the field shares ([`ImeSurrounding`]), which is empty for secrets.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
     pub struct ImeHint: u8 {
         /// No special handling.
@@ -37,5 +39,122 @@ bitflags::bitflags! {
         /// The content is private, such as a password or token: the input
         /// method must not learn from it, suggest it or keep it in history.
         const SENSITIVE_DATA = 1 << 0;
+    }
+}
+
+/// The excerpt of a field's value an input method may read: text around the
+/// selection, excluding the composition, with the caret and the selection's
+/// other end as UTF-8 byte offsets into the excerpt.
+///
+/// Input methods use it to continue words, offer suggestions, reconvert text
+/// and delete exactly what they mean to (`Ime::DeleteSurrounding`). Secret
+/// fields share nothing: their excerpt is empty, so no credential reaches an
+/// input method.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct ImeSurrounding {
+    text: String,
+    cursor: usize,
+    anchor: usize,
+}
+
+impl ImeSurrounding {
+    /// The longest excerpt in bytes. Wayland's text-input protocol limits a
+    /// message to 4000 bytes, and winit requires the excerpt to be shorter.
+    pub const MAX_BYTES: usize = 3999;
+
+    /// An excerpt of `text` around the selection from `anchor` to `cursor`
+    /// (byte offsets on character boundaries), at most [`Self::MAX_BYTES`]
+    /// long. A longer value is cut to a window centered on the selection, at
+    /// character boundaries, as Chromium does on Wayland; a selection longer
+    /// than the limit shares nothing, since the input method could not place
+    /// the caret. Only the portable engine's fields share text this way;
+    /// native fields (macOS) are the input method's client themselves.
+    #[cfg(any(not(native_text), test))]
+    pub(crate) fn around_selection(text: &str, anchor: usize, cursor: usize) -> Self {
+        let (start, end) = (anchor.min(cursor), anchor.max(cursor));
+
+        if end - start > Self::MAX_BYTES {
+            return Self::default();
+        }
+
+        let window = if text.len() <= Self::MAX_BYTES {
+            0..text.len()
+        } else {
+            let center = start + (end - start) / 2;
+            let half = Self::MAX_BYTES / 2;
+            let first = center
+                .saturating_sub(half)
+                .min(text.len() - Self::MAX_BYTES);
+            // Shrink inwards to character boundaries, which keeps the window
+            // within the limit and the selection inside it.
+            let mut window_start = first;
+            while !text.is_char_boundary(window_start) {
+                window_start += 1;
+            }
+            let mut window_end = first + Self::MAX_BYTES;
+            while !text.is_char_boundary(window_end) {
+                window_end -= 1;
+            }
+            window_start..window_end
+        };
+
+        Self {
+            text: text[window.clone()].to_owned(),
+            cursor: cursor - window.start,
+            anchor: anchor - window.start,
+        }
+    }
+
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    pub fn anchor(&self) -> usize {
+        self.anchor
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::input::ImeSurrounding;
+
+    #[test]
+    fn short_values_are_shared_whole_with_the_selection() {
+        let shared = ImeSurrounding::around_selection("foobar", 5, 3);
+        assert_eq!(
+            (shared.text(), shared.anchor(), shared.cursor()),
+            ("foobar", 5, 3)
+        );
+    }
+
+    #[test]
+    fn long_values_share_a_window_centered_on_the_selection() {
+        // Two-byte characters, so a centered window starts mid-character
+        // unless it is snapped to boundaries.
+        let text = "é".repeat(4000);
+        let caret = 4001;
+        let shared = ImeSurrounding::around_selection(&text, caret - 1, caret - 1);
+        assert!(shared.text().len() <= ImeSurrounding::MAX_BYTES);
+        assert!(shared.text().chars().all(|c| c == 'é'));
+        let start = caret - 1 - shared.cursor();
+        assert_eq!(&text[start..start + shared.text().len()], shared.text());
+        assert!((caret - 1).abs_diff(start + shared.text().len() / 2) <= 2);
+
+        // Near either end, the window stays inside the text.
+        let at_start = ImeSurrounding::around_selection(&text, 0, 0);
+        assert_eq!(at_start.cursor(), 0);
+        let at_end = ImeSurrounding::around_selection(&text, text.len(), text.len());
+        assert_eq!(at_end.cursor(), at_end.text().len());
+    }
+
+    #[test]
+    fn a_selection_beyond_the_limit_shares_nothing() {
+        let text = "a".repeat(5000);
+        let shared = ImeSurrounding::around_selection(&text, 0, 4500);
+        assert_eq!(shared, ImeSurrounding::default());
     }
 }

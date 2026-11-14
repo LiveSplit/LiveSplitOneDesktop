@@ -8,8 +8,8 @@
 
 use crate::{
     input::{
-        ElementState, Ime, ImeHint, Key, KeyEvent, ModifiersState, MouseButton, MouseScrollDelta,
-        PhysicalKey, ScrollSource, TouchPhase,
+        ElementState, Ime, ImeHint, ImeSurrounding, Key, KeyEvent, ModifiersState, MouseButton,
+        MouseScrollDelta, PhysicalKey, ScrollSource, TouchPhase,
     },
     platform::windowing::{ImeArea, ImeRequest, ImeRequestError},
 };
@@ -123,34 +123,64 @@ pub(crate) fn ime(event: event::Ime) -> Ime {
     }
 }
 
-/// winit's form of an input-method request. Sessions advertise only the hint
-/// and the caret area, never surrounding text, so an input method cannot read
-/// field contents, including secrets, through this protocol.
+/// winit's form of an input-method request. Sessions always advertise
+/// surrounding text, so the capability never changes while focus moves
+/// between fields; secret fields share an empty excerpt instead. Only
+/// Wayland's text-input protocol reads it; the other winit backends ignore it.
 pub(crate) fn ime_request(request: ImeRequest) -> window::ImeRequest {
-    let data = |hint: Option<ImeHint>, (position, size): ImeArea| {
-        let data = window::ImeRequestData::default()
-            .with_cursor_area(Position::Logical(position), Size::Logical(size));
+    let data =
+        |hint: Option<ImeHint>, (position, size): ImeArea, surrounding: Option<&ImeSurrounding>| {
+            let mut data = window::ImeRequestData::default()
+                .with_cursor_area(Position::Logical(position), Size::Logical(size));
 
-        match hint {
-            Some(hint) => data.with_hint_and_purpose(ime_hint(hint), window::ImePurpose::Normal),
-            None => data,
-        }
-    };
+            if let Some(hint) = hint {
+                data = data.with_hint_and_purpose(ime_hint(hint), window::ImePurpose::Normal);
+            }
+
+            if let Some(surrounding) = surrounding {
+                data = data.with_surrounding_text(surrounding_text(surrounding));
+            }
+
+            data
+        };
 
     match request {
-        ImeRequest::Enable { hint, area } => {
+        ImeRequest::Enable {
+            hint,
+            area,
+            surrounding,
+        } => {
             let capabilities = window::ImeCapabilities::new()
                 .with_hint_and_purpose()
-                .with_cursor_area();
+                .with_cursor_area()
+                .with_surrounding_text();
 
             window::ImeRequest::Enable(
-                window::ImeEnableRequest::new(capabilities, data(Some(hint), area))
-                    .expect("cursor area and hint/purpose satisfy the advertised IME capabilities"),
+                window::ImeEnableRequest::new(
+                    capabilities,
+                    data(Some(hint), area, Some(&surrounding)),
+                )
+                .expect("enabling sends every capability it advertises"),
             )
         }
-        ImeRequest::Update { hint, area } => window::ImeRequest::Update(data(hint, area)),
+        ImeRequest::Update {
+            hint,
+            area,
+            surrounding,
+        } => window::ImeRequest::Update(data(hint, area, surrounding.as_deref())),
         ImeRequest::Disable => window::ImeRequest::Disable,
     }
+}
+
+/// An excerpt is always shorter than winit's limit and ends on character
+/// boundaries (`ImeSurrounding::around_selection`), so the conversion holds.
+fn surrounding_text(surrounding: &ImeSurrounding) -> window::ImeSurroundingText {
+    window::ImeSurroundingText::new(
+        surrounding.text().to_owned(),
+        surrounding.cursor(),
+        surrounding.anchor(),
+    )
+    .expect("excerpts fit winit's surrounding-text limits")
 }
 
 pub(crate) fn ime_request_error(error: window::ImeRequestError) -> ImeRequestError {
@@ -230,31 +260,51 @@ mod tests {
     }
 
     #[test]
-    fn ime_requests_never_advertise_surrounding_text() {
+    fn ime_requests_always_advertise_surrounding_text_and_send_excerpts() {
         let area = (
             dpi::LogicalPosition::new(10.0, 20.0),
             dpi::LogicalSize::new(2.0, 18.0),
         );
 
+        // A secret field shares an empty excerpt, never its text.
         let window::ImeRequest::Enable(enable) = ime_request(ImeRequest::Enable {
             hint: ImeHint::SENSITIVE_DATA,
             area,
+            surrounding: Default::default(),
         }) else {
             panic!("an enable request stays an enable request");
         };
-        assert!(!enable.capabilities().surrounding_text());
-        assert!(enable.request_data().surrounding_text.is_none());
+        assert!(enable.capabilities().surrounding_text());
+        let shared = enable.request_data().surrounding_text.as_ref().unwrap();
+        assert_eq!(
+            (shared.text(), shared.cursor(), shared.anchor()),
+            ("", 0, 0)
+        );
         assert_eq!(
             enable.request_data().hint_and_purpose,
             Some((window::ImeHint::SENSITIVE_DATA, window::ImePurpose::Normal))
         );
 
-        for hint in [Some(ImeHint::NONE), None] {
-            let window::ImeRequest::Update(data) = ime_request(ImeRequest::Update { hint, area })
-            else {
+        let excerpt = ImeSurrounding::around_selection("foobar", 3, 6);
+        for (hint, surrounding) in [
+            (Some(ImeHint::NONE), None),
+            (None, Some(std::rc::Rc::new(excerpt))),
+        ] {
+            let window::ImeRequest::Update(data) = ime_request(ImeRequest::Update {
+                hint,
+                area,
+                surrounding: surrounding.clone(),
+            }) else {
                 panic!("an update request stays an update request");
             };
-            assert!(data.surrounding_text.is_none());
+            assert_eq!(
+                data.surrounding_text.map(|shared| (
+                    shared.text().to_owned(),
+                    shared.cursor(),
+                    shared.anchor()
+                )),
+                surrounding.map(|_| ("foobar".to_owned(), 6, 3))
+            );
             assert!(data.cursor_area.is_some());
             assert_eq!(data.hint_and_purpose.is_some(), hint.is_some());
         }

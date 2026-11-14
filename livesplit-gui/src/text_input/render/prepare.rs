@@ -89,6 +89,8 @@ impl PreparedCaret {
         ImeCursorArea {
             position: Point::new(self.rect.left, self.rect.top),
             hint: self.hint,
+            // The controller adds the model's current excerpt.
+            surrounding: None,
             size: (
                 self.rect.width().ceil().max(1.0),
                 self.rect.height().ceil().max(1.0),

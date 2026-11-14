@@ -24,6 +24,16 @@ impl Engine {
         Self
     }
 
+    /// A native editor is the input method's client itself and shares its
+    /// own text; the root view's session shares none.
+    pub(crate) fn ime_surrounding(
+        &self,
+        _field: usize,
+        _input: &crate::text_input::TextInput,
+    ) -> Option<std::rc::Rc<crate::input::ImeSurrounding>> {
+        None
+    }
+
     #[cfg(test)]
     pub(crate) fn hermetic() -> Self {
         Self

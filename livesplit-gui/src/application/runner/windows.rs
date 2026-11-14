@@ -336,9 +336,9 @@ impl<A: Application> Runner<A> {
             return;
         };
 
-        let area =
-            content_dispatch::ime_cursor_area(&self.app, key).and_then(sanitize_ime_cursor_area);
-        window.sync_ime_cursor_area(area);
+        let content = content_dispatch::ime_cursor_area(&self.app, key);
+        let surrounding = content.as_ref().and_then(|area| area.surrounding.clone());
+        window.sync_ime_cursor_area(content.and_then(sanitize_ime_cursor_area), surrounding);
     }
 
     pub(crate) fn sync_cursor_icon_for(&mut self, key: WindowKey) {

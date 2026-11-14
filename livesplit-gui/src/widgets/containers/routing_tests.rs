@@ -224,6 +224,7 @@ impl Widget<usize> for Control {
             position: Point::new(state.rect.left, state.rect.top),
             size: (state.rect.width(), state.rect.height()),
             hint: ImeHint::SENSITIVE_DATA,
+            surrounding: None,
         })
     }
 

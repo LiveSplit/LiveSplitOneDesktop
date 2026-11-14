@@ -18,8 +18,8 @@
 use crate::{
     GuiResult, WakeHandle, WindowDefinition, WindowId, WindowLevel, WindowTheme,
     input::{
-        CursorIcon, ElementState, Ime, ImeHint, KeyEvent, ModifiersState, MouseButton,
-        MouseScrollDelta, ScrollSource, TouchPhase,
+        CursorIcon, ElementState, Ime, ImeHint, ImeSurrounding, KeyEvent, ModifiersState,
+        MouseButton, MouseScrollDelta, ScrollSource, TouchPhase,
     },
     platform::{
         backend::{EventLoop, NativeWindow},
@@ -29,7 +29,7 @@ use crate::{
 };
 use dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, Size};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-use std::{fmt, time::Instant};
+use std::{fmt, rc::Rc, time::Instant};
 
 /// A native window as the runner and platform services use it.
 ///
@@ -123,18 +123,22 @@ pub(crate) trait NativeWindowOps: HasWindowHandle + Clone {
 pub(crate) type ImeArea = (LogicalPosition<f64>, LogicalSize<f64>);
 
 /// An input-method session request for one window. The hint tells the input
-/// method how to treat the content. Requests have no way to carry surrounding
-/// text, so none is ever sent, including for secret fields.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// method how to treat the content, and the surrounding text is what it may
+/// read around the caret: an empty excerpt for secret fields and for content
+/// without text. Backends whose protocol has no surrounding text ignore it.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ImeRequest {
     Enable {
         hint: ImeHint,
         area: ImeArea,
+        surrounding: Rc<ImeSurrounding>,
     },
-    /// Update the caret area, and the hint when there is one.
+    /// Update the caret area, and the hint and surrounding text when there
+    /// are new ones.
     Update {
         hint: Option<ImeHint>,
         area: ImeArea,
+        surrounding: Option<Rc<ImeSurrounding>>,
     },
     Disable,
 }

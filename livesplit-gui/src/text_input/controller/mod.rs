@@ -129,7 +129,9 @@ impl TextInputController {
         let mut area = layouts.get(index)?.ime_cursor_area()?;
         // Read current model state, not just the last rendered layout: focus or
         // secrecy can change before the next frame has rebuilt the caret area.
-        area.hint = fields.get(index)?.input.ime_hint();
+        let input = &fields.get(index)?.input;
+        area.hint = input.ime_hint();
+        area.surrounding = self.engine.ime_surrounding(index, input);
         Some(area)
     }
 

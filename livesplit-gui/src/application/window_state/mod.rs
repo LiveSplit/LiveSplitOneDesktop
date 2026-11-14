@@ -4,7 +4,8 @@
 //! event loop or popup hierarchy. All state is UI-thread confined, including its
 //! Rc window. Presentation keeps that window alive through resource teardown, and
 //! the accessibility adapter is declared before the window, so it drops first.
-//! IME synchronization sends geometry and hints without surrounding editor text.
+//! IME synchronization sends geometry, hints and the focused field's excerpt;
+//! secret fields share none of their text.
 
 use crate::{
     Window, WindowId, WindowKey, WindowLevel, WindowTheme,
@@ -13,7 +14,7 @@ use crate::{
         frame_clock::WindowFrameClock, window_registry::RegisteredWindow,
     },
     graphics::{Canvas, Color, Point, text::TextAntialiasing},
-    input::{CursorIcon, ElementState, ImeHint, ModifiersState, MouseButton},
+    input::{CursorIcon, ElementState, ImeHint, ImeSurrounding, ModifiersState, MouseButton},
     platform::{
         application::{Session as NativeApplication, WindowObserver as EditingObserver},
         backend::NativeWindow,
@@ -29,7 +30,7 @@ use crate::{
     wake::WakeHandle,
 };
 use dpi::{LogicalPosition, LogicalSize};
-use std::{cell::Cell, time::Instant};
+use std::{cell::Cell, rc::Rc, time::Instant};
 
 mod frame_admission;
 mod ime;
@@ -425,9 +426,12 @@ impl WindowState {
         }
     }
 
+    /// Steer the input method to the focused caret and share its field's
+    /// excerpt. Content without one shares an empty excerpt.
     pub(crate) fn sync_ime_cursor_area(
         &mut self,
         area: Option<(LogicalPosition<f64>, LogicalSize<f64>)>,
+        surrounding: Option<Rc<ImeSurrounding>>,
     ) {
         // The native field is the input client while it edits; the root view's
         // input method is off and must not be steered by retained geometry.
@@ -438,6 +442,10 @@ impl WindowState {
         let window = &self.window;
         self.ime
             .sync_cursor_area(area, |request| window.native().request_ime_update(request));
+        self.ime
+            .sync_surrounding(surrounding.unwrap_or_default(), |request| {
+                window.native().request_ime_update(request)
+            });
     }
 }
 
