@@ -296,8 +296,6 @@ fn word_steps_follow_the_policy_and_stop_at_block_edges() {
 
 #[test]
 fn an_empty_document_has_no_words_to_move_or_select() {
-    use crate::graphics::text::Affinity;
-
     let document = Document::parse("");
     assert!(
         document.blocks.is_empty(),
@@ -315,9 +313,6 @@ fn an_empty_document_has_no_words_to_move_or_select() {
         assert_eq!(index.step_word(start, backwards, policy), start);
     }
 
-    assert_eq!(
-        index.word_selection_at(start, Affinity::Downstream, policy),
-        start..start
-    );
-    assert_eq!(index.word_unit_at(start, Affinity::Upstream), start..start);
+    assert_eq!(index.word_selection_at(start, policy), start..start);
+    assert_eq!(index.word_unit_at(start), start..start);
 }

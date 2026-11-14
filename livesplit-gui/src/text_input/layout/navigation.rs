@@ -6,16 +6,13 @@
 //! with the portable engine (see `text_input::controller`).
 
 use crate::{
-    graphics::{
-        Point, Rect,
-        text::{Affinity, LineMetrics},
-    },
+    graphics::{Point, Rect, text::LineMetrics},
     platform::input,
     text_input::{
         TextInput, TextInputLayout,
         geometry::caret_rect_for_display,
         layout::FALLBACK_CARET_LINE_FRACTION,
-        text::{previous_grapheme_boundary, utf16_to_utf8},
+        text::{character_at_hit, previous_grapheme_boundary, utf16_to_utf8},
     },
 };
 
@@ -35,7 +32,7 @@ impl TextInputLayout {
 
         TextInputHit {
             text_index: input.display_to_text_index(display_index),
-            affinity: hit.affinity,
+            character: input.display_to_text_index(character_at_hit(&display_text, hit)),
         }
     }
 
@@ -293,10 +290,11 @@ impl TextInputLayout {
 
 #[derive(Clone, Copy)]
 pub struct TextInputHit {
+    /// Where a caret placed at the pointer goes.
     pub text_index: usize,
-    /// Upstream when the pointer is past the middle of the character before
-    /// `text_index`, which word selection uses to pick the word under it.
-    pub affinity: Affinity,
+    /// Where the character under the pointer starts, which word selection
+    /// picks the word by (see `text::character_at_hit`).
+    pub character: usize,
 }
 
 #[cfg(test)]

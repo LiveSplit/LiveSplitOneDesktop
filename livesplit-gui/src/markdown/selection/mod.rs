@@ -9,7 +9,6 @@ mod export;
 mod tests;
 
 use crate::{
-    graphics::text::Affinity,
     markdown::{Content, Document},
     text_input::{next_grapheme_boundary, previous_grapheme_boundary},
     words::{Policy, Words},
@@ -139,29 +138,26 @@ impl Index {
         Some(words.get_or_init(|| Words::new(self.body(block))))
     }
 
-    /// What a double-click at a hit selects (see `Words::selection_at`).
-    pub fn word_selection_at(
-        &self,
-        position: Position,
-        affinity: Affinity,
-        policy: Policy,
-    ) -> Range<Position> {
+    /// What a double-click selects when the character under the pointer
+    /// starts at `position` (see `Words::selection_at`).
+    pub fn word_selection_at(&self, position: Position, policy: Policy) -> Range<Position> {
         let position = self.clamp(position);
         let range = self
             .words(position.block)
             .map_or(position.offset..position.offset, |words| {
-                words.selection_at(position.offset, affinity, policy)
+                words.selection_at(position.offset, policy)
             });
         within(position.block, range)
     }
 
-    /// The unit a word-granular drag adds at a hit (see `Words::unit_at`).
-    pub fn word_unit_at(&self, position: Position, affinity: Affinity) -> Range<Position> {
+    /// The unit a word-granular drag adds when the character under the
+    /// pointer starts at `position` (see `Words::unit_at`).
+    pub fn word_unit_at(&self, position: Position) -> Range<Position> {
         let position = self.clamp(position);
         let range = self
             .words(position.block)
             .map_or(position.offset..position.offset, |words| {
-                words.unit_at(position.offset, affinity)
+                words.unit_at(position.offset)
             });
         within(position.block, range)
     }

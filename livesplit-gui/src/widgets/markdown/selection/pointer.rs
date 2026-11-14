@@ -26,7 +26,7 @@ impl State {
         settings: ClickSettings,
         now: Instant,
     ) -> bool {
-        let Some((position, affinity)) = self.hit_with_affinity(point) else {
+        let Some((position, character)) = self.hit_with_character(point) else {
             return false;
         };
         let count = self
@@ -52,7 +52,7 @@ impl State {
 
         let (anchor, focus) = match count {
             2 => {
-                let word = self.index.word_selection_at(position, affinity, POLICY);
+                let word = self.index.word_selection_at(character, POLICY);
                 (word.start, word.end)
             }
             3 => {
@@ -98,16 +98,14 @@ impl State {
         };
         let initial = *initial;
         let granularity = *granularity;
-        let Some((position, affinity)) = self.hit_with_affinity(point) else {
+        let Some((position, character)) = self.hit_with_character(point) else {
             return false;
         };
         let (start, end) = initial.ordered();
 
         let (anchor, focus) = match granularity {
             Granularity::Character => (initial.anchor, position),
-            Granularity::Word => {
-                drag_by_units(start..end, self.index.word_unit_at(position, affinity))
-            }
+            Granularity::Word => drag_by_units(start..end, self.index.word_unit_at(character)),
             Granularity::Paragraph => drag_by_units(start..end, self.index.paragraph_at(position)),
         };
         self.select(anchor, focus)

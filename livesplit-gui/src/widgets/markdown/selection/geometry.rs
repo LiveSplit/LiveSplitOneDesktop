@@ -3,9 +3,9 @@
 //! published here. No geometry query allocates or mutates a selection.
 
 use crate::{
-    graphics::{Point, Rect, text::Affinity},
+    graphics::{Point, Rect},
     markdown::selection::Position,
-    text_input::{caret_rect_for_display, utf16_to_utf8},
+    text_input::{caret_rect_for_display, character_at_hit, utf16_to_utf8},
     widgets::markdown::{selection::State, shape::Shape},
 };
 use accesskit::NodeId;
@@ -22,12 +22,12 @@ pub(crate) struct BlockLayout {
 
 impl State {
     pub fn hit(&self, point: Point) -> Option<Position> {
-        self.hit_with_affinity(point).map(|(position, _)| position)
+        self.hit_with_character(point).map(|(position, _)| position)
     }
 
-    /// The position under `point` and which character it belongs to (see
-    /// `Words::unit_at`).
-    pub fn hit_with_affinity(&self, point: Point) -> Option<(Position, Affinity)> {
+    /// The caret position under `point`, and the position where the
+    /// character under it starts (see `text_input::character_at_hit`).
+    pub fn hit_with_character(&self, point: Point) -> Option<(Position, Position)> {
         // Final block bottoms are ordered, including equal-height cells in a
         // table row. Locate the nearest row in logarithmic time, then inspect
         // only that row's columns while dragging long documents.
@@ -86,12 +86,16 @@ impl State {
         let hit = shape
             .paragraph
             .get_glyph_position_at_coordinate(Point::new(local.x, local.y));
+        let text = self.index.body(block);
         Some((
             Position {
                 block,
-                offset: utf16_to_utf8(self.index.body(block), hit.position as usize),
+                offset: utf16_to_utf8(text, hit.position as usize),
             },
-            hit.affinity,
+            Position {
+                block,
+                offset: character_at_hit(text, hit),
+            },
         ))
     }
 

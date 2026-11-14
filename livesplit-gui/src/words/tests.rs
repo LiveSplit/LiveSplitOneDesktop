@@ -226,46 +226,34 @@ fn mac_extension_collapses_onto_the_anchor_before_crossing_it() {
 
 #[test]
 fn double_click_selects_the_unit_under_the_pointer() {
-    use crate::graphics::text::Affinity::{Downstream, Upstream};
-
     let text = "alpha  beta... gamma\nnext";
     let words = Words::new(text);
-    let select = |offset, affinity, policy| {
-        let range = words.selection_at(offset, affinity, policy);
-        &text[range]
-    };
+    let select = |character, policy| &text[words.selection_at(character, policy)];
 
-    // Inside a word, and on either half of its first and last characters.
-    for (offset, affinity) in [
-        (2, Downstream),
-        (0, Downstream),
-        (1, Upstream),
-        (5, Upstream),
-    ] {
-        assert_eq!(select(offset, affinity, UNIX), "alpha");
-        assert_eq!(select(offset, affinity, WINDOWS), "alpha  ");
+    // Every character of a word selects it.
+    for character in [0, 2, 4] {
+        assert_eq!(select(character, UNIX), "alpha");
+        assert_eq!(select(character, WINDOWS), "alpha  ");
     }
 
-    // The left half of a space belongs to the spaces, not the word before.
-    assert_eq!(select(5, Downstream, WINDOWS), "  ");
-    assert_eq!(select(11, Downstream, UNIX), "...");
-    assert_eq!(select(11, Downstream, WINDOWS), "... ");
+    // A space belongs to the spaces, not the word before.
+    assert_eq!(select(5, WINDOWS), "  ");
+    assert_eq!(select(11, UNIX), "...");
+    assert_eq!(select(11, WINDOWS), "... ");
     // Right of a line's last character: the word, without the line break.
-    assert_eq!(select(20, Downstream, WINDOWS), "gamma");
-    assert_eq!(select(text.len(), Downstream, WINDOWS), "next");
+    assert_eq!(select(20, WINDOWS), "gamma");
+    assert_eq!(select(text.len(), WINDOWS), "next");
 
     // Dragging adds units without the trailing spaces.
-    assert_eq!(&text[words.unit_at(2, Downstream)], "alpha");
-    assert_eq!(&text[words.unit_at(6, Downstream)], "  ");
+    assert_eq!(&text[words.unit_at(2)], "alpha");
+    assert_eq!(&text[words.unit_at(6)], "  ");
 }
 
 #[test]
 fn an_empty_line_selects_nothing() {
-    use crate::graphics::text::Affinity::Downstream;
-
     let words = Words::new("a\n\nb");
-    assert_eq!(words.selection_at(2, Downstream, WINDOWS), 2..2);
-    assert_eq!(Words::new("").selection_at(0, Downstream, WINDOWS), 0..0);
+    assert_eq!(words.selection_at(2, WINDOWS), 2..2);
+    assert_eq!(Words::new("").selection_at(0, WINDOWS), 0..0);
 }
 
 #[test]

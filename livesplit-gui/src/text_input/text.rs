@@ -1,4 +1,10 @@
-use crate::{graphics::Rect, text_input::SuggestionOrder};
+use crate::{
+    graphics::{
+        Rect,
+        text::{Affinity, PositionWithAffinity},
+    },
+    text_input::SuggestionOrder,
+};
 use icu_segmenter::GraphemeClusterSegmenter;
 use livesplit_core::run::editor::FuzzyList;
 use std::{collections::HashMap, ops::Range};
@@ -69,6 +75,25 @@ pub(crate) fn utf16_to_utf8(text: &str, utf16_index: usize) -> usize {
     }
 
     text.len()
+}
+
+/// Where the character under a hit starts in `text`, as a UTF-8 offset, or
+/// the text's length right of its end. An upstream hit lies past the middle
+/// of the character before the reported position, so that character is the
+/// one under the pointer.
+///
+/// The side is resolved in the paragraph's own UTF-16 units before
+/// converting: a renderer may report a position inside a surrogate pair
+/// (Skia does for some right-to-left runs), which the conversion rounds down
+/// to the start of that character. Stepping back after converting would then
+/// land one character too far, on the character before it.
+pub(crate) fn character_at_hit(text: &str, hit: PositionWithAffinity) -> usize {
+    let position = usize::try_from(hit.position).unwrap_or(0);
+    let unit = match hit.affinity {
+        Affinity::Upstream => position.saturating_sub(1),
+        Affinity::Downstream => position,
+    };
+    utf16_to_utf8(text, unit)
 }
 
 pub(crate) fn utf8_to_utf16(text: &str, utf8_index: usize) -> usize {
@@ -227,4 +252,30 @@ pub(crate) fn inline_completion<T>(
     }
 
     best.map(|(item, prefix_end, _)| (item, prefix_end))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        graphics::text::{Affinity, PositionWithAffinity},
+        text_input::text::character_at_hit,
+    };
+
+    #[test]
+    fn the_hit_side_picks_the_character_before_conversion() {
+        // Two supplementary Adlam letters (two UTF-16 units each) after "x ".
+        let text = "x \u{1E900}\u{1E901}";
+        let hit = |position, affinity| {
+            character_at_hit(text, PositionWithAffinity { position, affinity })
+        };
+
+        assert_eq!(hit(2, Affinity::Downstream), 2);
+        assert_eq!(hit(4, Affinity::Upstream), 2);
+        // A position inside the first letter's surrogate pair still names it.
+        assert_eq!(hit(3, Affinity::Upstream), 2);
+        assert_eq!(hit(3, Affinity::Downstream), 2);
+        assert_eq!(hit(6, Affinity::Upstream), 6);
+        assert_eq!(hit(6, Affinity::Downstream), text.len());
+        assert_eq!(hit(0, Affinity::Upstream), 0);
+    }
 }

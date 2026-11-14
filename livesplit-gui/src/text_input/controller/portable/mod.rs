@@ -493,7 +493,7 @@ impl TextInputController {
         hit: TextInputHit,
     ) -> Range<usize> {
         match granularity {
-            Granularity::Word => input.word_selection_at(hit.text_index, hit.affinity),
+            Granularity::Word => input.word_selection_at(hit.character),
             Granularity::Paragraph => Self::paragraph_at(input, hit),
         }
     }
@@ -501,7 +501,7 @@ impl TextInputController {
     /// The range a word- or paragraph-granular drag adds at `hit`.
     fn unit_at(input: &mut TextInput, granularity: Granularity, hit: TextInputHit) -> Range<usize> {
         match granularity {
-            Granularity::Word => input.word_unit_at(hit.text_index, hit.affinity),
+            Granularity::Word => input.word_unit_at(hit.character),
             Granularity::Paragraph => Self::paragraph_at(input, hit),
         }
     }

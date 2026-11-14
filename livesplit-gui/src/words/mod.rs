@@ -43,7 +43,6 @@ mod cache;
 #[cfg(test)]
 mod tests;
 
-use crate::graphics::text::Affinity;
 #[cfg(not(native_text))]
 pub(crate) use cache::Cache;
 use icu_segmenter::{GraphemeClusterSegmenter, WordSegmenter, options::WordBreakInvariantOptions};
@@ -275,18 +274,13 @@ impl Words {
         stop.unwrap_or(self.len)
     }
 
-    /// The run a pointer at `offset` points into. An upstream hit lies past
-    /// the middle of the character before `offset` (the hit tests of both
-    /// renderers report it that way), so that character is the one under the
-    /// pointer. A line break or the end of the text stands for the space
-    /// right of a line's last character and means the run before it, as for
-    /// Blink's paragraph ends (`SelectionAdjuster::ChooseWordSide`). An empty
-    /// line has no such run.
-    fn run_at(&self, offset: usize, affinity: Affinity) -> Option<usize> {
-        let character = match affinity {
-            Affinity::Upstream if offset > 0 => offset - 1,
-            _ => offset,
-        };
+    /// The run of the character under a pointer, which starts at the byte
+    /// offset `character` (or the text's end right of it; see
+    /// `text_input::text::character_at_hit`). A line break or the end of the
+    /// text stands for the space right of a line's last character and means
+    /// the run before it, as for Blink's paragraph ends
+    /// (`SelectionAdjuster::ChooseWordSide`). An empty line has no such run.
+    fn run_at(&self, character: usize) -> Option<usize> {
         let index = self.runs.partition_point(|run| run.range.end <= character);
 
         match self.runs.get(index) {
@@ -299,18 +293,18 @@ impl Words {
 
     /// The word, punctuation run or whitespace under a pointer, which a
     /// word-granular drag extends a selection by. An empty line selects
-    /// nothing and returns the collapsed `offset`.
-    pub fn unit_at(&self, offset: usize, affinity: Affinity) -> Range<usize> {
-        self.run_at(offset, affinity)
-            .map_or(offset..offset, |index| self.runs[index].range.clone())
+    /// nothing and returns the collapsed `character`.
+    pub fn unit_at(&self, character: usize) -> Range<usize> {
+        self.run_at(character)
+            .map_or(character..character, |index| self.runs[index].range.clone())
     }
 
     /// What a double-click at a pointer selects: its unit, and on Windows the
     /// spaces after a word or punctuation run. Blink appends them only to the
     /// initial selection, not while dragging, and never crosses a line break.
-    pub fn selection_at(&self, offset: usize, affinity: Affinity, policy: Policy) -> Range<usize> {
-        let Some(index) = self.run_at(offset, affinity) else {
-            return offset..offset;
+    pub fn selection_at(&self, character: usize, policy: Policy) -> Range<usize> {
+        let Some(index) = self.run_at(character) else {
+            return character..character;
         };
         let run = &self.runs[index];
         let mut range = run.range.clone();

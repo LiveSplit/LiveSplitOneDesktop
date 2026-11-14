@@ -391,7 +391,8 @@ fn preedit_and_caret_blink_share_ime_geometry_without_changing_unicode_hit_mappi
                         let before = hidden.hit_test(&input, point);
                         let after = shown.hit_test(&input, point);
                         assert_eq!(before.text_index, after.text_index);
-                        assert_eq!(before.affinity, after.affinity);
+                        assert_eq!(before.character, after.character);
+                        assert!(input.text().is_char_boundary(after.character));
                         assert!(input.text().is_char_boundary(after.text_index));
                     }
                 }

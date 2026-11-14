@@ -5,10 +5,7 @@
 
 use crate::{
     FontContext,
-    graphics::{
-        Rect, surfaces,
-        text::{Affinity, FontMgr},
-    },
+    graphics::{Rect, surfaces, text::FontMgr},
     platform::words::POLICY,
     text_input::{
         Deletion, Movement, SelectionAppearance, TextInputProps,
@@ -147,7 +144,7 @@ fn point_over(layout: &TextInputLayout, input: &TextInput, index: usize) -> Poin
         .flat_map(|y| (0..400).map(move |x| Point::new(x as f32, y as f32)))
         .find(|&point| {
             let hit = layout.hit_test(input, point);
-            hit.text_index == index && hit.affinity == Affinity::Downstream
+            hit.text_index == index && hit.character == index
         })
         .expect("the character is laid out")
 }
