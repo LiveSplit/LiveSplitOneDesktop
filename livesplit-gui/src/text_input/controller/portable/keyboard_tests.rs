@@ -348,3 +348,32 @@ fn word_deletion_removes_what_word_movement_would_cross() {
         assert_eq!(field.input.text(), remaining);
     }
 }
+
+#[test]
+fn backspace_peels_marks_while_delete_removes_whole_characters() {
+    // "e" + U+0301 is one user-perceived character of two code points.
+    let decomposed = "xe\u{301}y";
+
+    for (named, caret, remaining) in [
+        (NamedKey::Backspace, 4, "xey"),
+        (NamedKey::Delete, 1, "xy"),
+        // Emoji sequences go whole in both directions.
+        (NamedKey::Backspace, 12, "xy"),
+    ] {
+        let text = if caret == 12 {
+            "x👩\u{200D}💻y"
+        } else {
+            decomposed
+        };
+        let mut field = TextInputField::new((), text.into(), false);
+        field.input.set_caret(caret, false);
+        assert!(controller(ModifiersState::empty()).handle_keyboard_input(
+            slice::from_mut(&mut field),
+            &[],
+            &key(Key::Named(named))
+        ));
+        assert_eq!(field.input.text(), remaining, "{named:?} at {caret}");
+        assert!(field.input.undo());
+        assert_eq!(field.input.text(), text);
+    }
+}

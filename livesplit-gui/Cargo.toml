@@ -90,6 +90,15 @@ dpi = { git = "https://github.com/CryZe/winit", rev = "10a1fdb98328fff8155827b01
 # text-input semantics cannot drift.
 winit = { git = "https://github.com/CryZe/winit", rev = "10a1fdb98328fff8155827b01bae2f03beaabade" }
 
+# The emoji and combining-class properties Backspace needs to keep emoji
+# sequences whole while removing single marks (`text_input::backspace`). Only
+# the portable editing engine deletes text itself; macOS fields leave that to
+# AppKit (the build script's `native_text`). The crate is already in the tree,
+# through `url`'s IDNA support and ICU4X's segmenter; this names it with the
+# same data.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+icu_properties = "2.4.0"
+
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 # Softbuffer 0.4.8 plus Wayland ARGB buffers, native alpha-format queries and
 # premultiplied CoreGraphics images for nonopaque AppKit windows.

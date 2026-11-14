@@ -6,6 +6,7 @@ use crate::{
     platform::words::POLICY,
     text_input::{
         KillBuffer, TextInput,
+        backspace::backspace_start,
         text::{clamp_to_char_boundary, next_grapheme_boundary, previous_grapheme_boundary},
     },
     words,
@@ -241,8 +242,10 @@ impl TextInput {
             return;
         }
 
-        let previous = previous_grapheme_boundary(&self.text, self.caret);
-        self.delete_range_with_merge(previous..self.caret, Some(HistoryMergeKind::Backspace));
+        // Backspace removes a mark rather than its whole character, unlike
+        // forward Delete (see `text_input::backspace`).
+        let start = backspace_start(&self.text, self.caret);
+        self.delete_range_with_merge(start..self.caret, Some(HistoryMergeKind::Backspace));
     }
 
     pub fn backspace_word(&mut self) {
