@@ -266,7 +266,16 @@ impl<Message, P> TableViewport<Message, P> {
         }
 
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
+        self.consume_scroll_request(&mut update);
+        update
+    }
 
+    /// Apply a child's explicit scroll request (a reveal, a page) here, at
+    /// the nearest viewport, so that no outer viewport acts on it too.
+    /// Keyboard and pointer events and accessibility actions both deliver
+    /// such requests: an assistive technology selecting text out of view
+    /// expects it revealed.
+    fn consume_scroll_request(&mut self, update: &mut Update<Message>) {
         if let Some(request) = update.scroll_request.take() {
             let next = scroll_request_offset(
                 request,
@@ -282,8 +291,6 @@ impl<Message, P> TableViewport<Message, P> {
             update.needs_redraw |= (next - self.scroll_offset_y).abs() > f32::EPSILON;
             self.scroll_offset_y = next;
         }
-
-        update
     }
 
     fn handle_body_event(
@@ -457,6 +464,7 @@ impl<Message, P: Fn() -> TableViewportColors> Widget<Message> for TableViewport<
             }
         }
 
+        self.consume_scroll_request(&mut update);
         update
     }
 

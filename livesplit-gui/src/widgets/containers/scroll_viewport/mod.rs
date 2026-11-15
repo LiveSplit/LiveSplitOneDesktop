@@ -354,8 +354,18 @@ impl<Message> ScrollViewport<Message> {
 
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
 
-        // Consume at the nearest viewport, including at either boundary. Apply
-        // after pending focus visibility so it cannot undo deliberate scrolling.
+        // Apply after pending focus visibility so it cannot undo deliberate
+        // scrolling.
+        self.consume_scroll_request(&mut update);
+        update
+    }
+
+    /// Apply a child's explicit scroll request (a reveal, a page) here, at
+    /// the nearest viewport, even where the offset cannot change, so that no
+    /// outer viewport acts on it too. Keyboard and pointer events and
+    /// accessibility actions both deliver such requests: an assistive
+    /// technology selecting text out of view expects it revealed.
+    fn consume_scroll_request(&mut self, update: &mut Update<Message>) {
         if let Some(request) = update.scroll_request.take() {
             let viewport = self
                 .layout
@@ -363,8 +373,6 @@ impl<Message> ScrollViewport<Message> {
                 .map_or_default(|layout| layout.content_rect());
             update.needs_redraw |= self.scroll.apply_request(request, viewport);
         }
-
-        update
     }
 }
 
@@ -524,6 +532,7 @@ impl<Message> Widget<Message> for ScrollViewport<Message> {
         }
 
         update.needs_redraw |= self.flush_pending_scroll_to_focus();
+        self.consume_scroll_request(&mut update);
         update
     }
 

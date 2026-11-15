@@ -14,6 +14,7 @@ use crate::{
         containers::{ScrollPanel, ScrollViewport, TableViewport, TableViewportColors},
     },
 };
+use accesskit::{Action, ActionRequest, NodeId, TreeId};
 use std::{cell::Cell, rc::Rc};
 
 // Logical pixels: several pages of content, a fixed header, and enough width to
@@ -76,6 +77,27 @@ impl Widget<()> for Editor {
         } else {
             Update::none()
         }
+    }
+
+    /// An assistive technology's text selection deep in the editor, which
+    /// the editor reveals, as selectable Markdown does.
+    fn handle_accessibility_action(&mut self, _: &[usize], request: &ActionRequest) -> Update<()> {
+        if request.action != Action::SetTextSelection {
+            return Update::none();
+        }
+
+        let placed = self.placed.get();
+        let mut update = Update::redraw();
+        update.scroll_request = Some(ScrollRequest::ByAndReveal {
+            delta: 0.0,
+            rect: Rect::from_xywh(
+                placed.left,
+                placed.bottom - SHORT_HEIGHT,
+                SHORT_HEIGHT,
+                SHORT_HEIGHT,
+            ),
+        });
+        update
     }
 
     fn has_focus(&self) -> bool {
@@ -368,4 +390,46 @@ fn nested_edit_clips_intersect_and_a_fully_clipped_field_stays_clipped() {
         panic!("the event stays an edit")
     };
     assert!(viewport.unwrap().is_empty());
+}
+
+#[test]
+fn a_reveal_from_an_accessibility_action_scrolls_the_nearest_viewport() {
+    // An assistive technology selects text at the end of tall content. The
+    // child asks to reveal it, which the viewport applies as for keyboard
+    // movement, rather than dropping the request.
+    let fonts = FontContext::new(FontMgr::new());
+    let bounds = Rect::from_wh(WIDTH, HEIGHT);
+
+    for kind in KINDS {
+        let body = Rc::new(Cell::new(Rect::new_empty()));
+        let mut widget = viewport(
+            kind,
+            Editor {
+                placed: body.clone(),
+                height: CONTENT_HEIGHT,
+                focused: true,
+            },
+        );
+        widget.layout(&fonts, bounds).unwrap();
+        let initial = body.get();
+
+        // Tables put the body second, after their header.
+        let path: &[usize] = match kind {
+            Kind::Table => &[1],
+            Kind::Viewport | Kind::Panel => &[],
+        };
+        let update = widget.handle_accessibility_action(
+            path,
+            &ActionRequest {
+                action: Action::SetTextSelection,
+                target_tree: TreeId::ROOT,
+                target_node: NodeId(0),
+                data: None,
+            },
+        );
+        assert!(update.needs_redraw, "{kind:?}");
+        assert!(update.scroll_request.is_none(), "{kind:?}");
+        widget.layout(&fonts, bounds).unwrap();
+        assert!(body.get().top < initial.top, "{kind:?}");
+    }
 }
