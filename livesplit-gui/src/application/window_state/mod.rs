@@ -442,10 +442,9 @@ impl WindowState {
         let window = &self.window;
         self.ime
             .sync_cursor_area(area, |request| window.native().request_ime_update(request));
-        self.ime
-            .sync_surrounding(surrounding.unwrap_or_default(), |request| {
-                window.native().request_ime_update(request)
-            });
+        self.ime.sync_surrounding(surrounding, |request| {
+            window.native().request_ime_update(request)
+        });
     }
 }
 

@@ -28,7 +28,6 @@ impl Engine {
     /// own text; the root view's session shares none.
     pub(crate) fn ime_surrounding(
         &self,
-        _field: usize,
         _input: &crate::text_input::TextInput,
     ) -> Option<std::rc::Rc<crate::input::ImeSurrounding>> {
         None

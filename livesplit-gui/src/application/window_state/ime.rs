@@ -35,6 +35,9 @@ pub(crate) struct State {
     rejected_area: Option<Area>,
     /// The excerpt the content shares; empty until a field shares one.
     desired_surrounding: Rc<ImeSurrounding>,
+    /// What content without text shares, allocated once so the per-frame
+    /// sync of such content allocates nothing.
+    empty_surrounding: Rc<ImeSurrounding>,
     applied_surrounding: Option<Rc<ImeSurrounding>>,
     rejected_surrounding: Option<Rc<ImeSurrounding>>,
 }
@@ -211,10 +214,10 @@ impl State {
     /// once its area is known.
     pub(crate) fn sync_surrounding(
         &mut self,
-        surrounding: Rc<ImeSurrounding>,
+        surrounding: Option<Rc<ImeSurrounding>>,
         mut submit: impl FnMut(ImeRequest) -> Result<(), ImeRequestError>,
     ) {
-        self.desired_surrounding = surrounding;
+        self.desired_surrounding = surrounding.unwrap_or_else(|| self.empty_surrounding.clone());
 
         if self
             .rejected_surrounding
@@ -285,7 +288,7 @@ mod tests {
         let first = Rc::new(ImeSurrounding::around_selection("abc", 3, 3));
         let mut state = State::default();
         state.sync_cursor_area(Some(area(10.0)), |_| unreachable!());
-        state.sync_surrounding(first.clone(), |_| {
+        state.sync_surrounding(Some(first.clone()), |_| {
             panic!("a disabled session only retains the excerpt")
         });
 
@@ -300,11 +303,11 @@ mod tests {
         );
 
         // The same excerpt, or an equal copy of it, sends nothing.
-        state.sync_surrounding(first.clone(), |_| panic!("unchanged"));
-        state.sync_surrounding(Rc::new((*first).clone()), |_| panic!("equal"));
+        state.sync_surrounding(Some(first.clone()), |_| panic!("unchanged"));
+        state.sync_surrounding(Some(Rc::new((*first).clone())), |_| panic!("equal"));
 
         let second = Rc::new(ImeSurrounding::around_selection("abcd", 4, 4));
-        state.sync_surrounding(second.clone(), |request| {
+        state.sync_surrounding(Some(second.clone()), |request| {
             assert_eq!(
                 request,
                 ImeRequest::Update {
@@ -318,9 +321,16 @@ mod tests {
 
         // A rejected excerpt does not poll; a different one retries.
         let third = Rc::new(ImeSurrounding::around_selection("x", 1, 1));
-        state.sync_surrounding(third.clone(), |_| Err(ImeRequestError::NotSupported));
-        state.sync_surrounding(third, |_| panic!("rejected excerpts do not poll"));
-        state.sync_surrounding(first, |_| Ok(()));
+        state.sync_surrounding(Some(third.clone()), |_| Err(ImeRequestError::NotSupported));
+        state.sync_surrounding(Some(third), |_| panic!("rejected excerpts do not poll"));
+        state.sync_surrounding(Some(first), |_| Ok(()));
+
+        // Content without an excerpt shares the window's one empty excerpt.
+        state.sync_surrounding(None, |_| Ok(()));
+        let empty = state.desired_surrounding.clone();
+        state.sync_surrounding(None, |_| panic!("an unchanged empty excerpt stays idle"));
+        assert!(Rc::ptr_eq(&state.desired_surrounding, &empty));
+        assert!(Rc::ptr_eq(&empty, &state.empty_surrounding));
     }
 
     #[test]

@@ -131,7 +131,7 @@ impl TextInputController {
         // secrecy can change before the next frame has rebuilt the caret area.
         let input = &fields.get(index)?.input;
         area.hint = input.ime_hint();
-        area.surrounding = self.engine.ime_surrounding(index, input);
+        area.surrounding = self.engine.ime_surrounding(input);
         Some(area)
     }
 

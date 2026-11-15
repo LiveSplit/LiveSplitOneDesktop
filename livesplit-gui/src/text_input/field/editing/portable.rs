@@ -11,7 +11,7 @@ use crate::{
     },
     words,
 };
-use std::ops::Range;
+use std::{cell::RefCell, ops::Range, rc::Rc};
 
 /// Undo steps a field keeps; the oldest is dropped beyond this.
 const MAX_HISTORY_ENTRIES: usize = 128;
@@ -28,6 +28,11 @@ pub(crate) struct Editing {
     /// Word analysis of the value, kept across caret movements so that
     /// repeated word movements and drags do not segment the text again.
     words: words::Cache,
+    /// The input-method excerpt and the revision it was built for. The
+    /// runtime asks for it every frame; any change to the text, selection,
+    /// composition or secrecy bumps the revision. It lives with this value,
+    /// so another or a replaced field never sees it.
+    surrounding: RefCell<Option<(u64, Rc<ImeSurrounding>)>>,
 }
 
 impl Editing {
@@ -38,6 +43,7 @@ impl Editing {
             redo_stack: Vec::new(),
             preferred_x: None,
             words: words::Cache::default(),
+            surrounding: RefCell::new(None),
         }
     }
 
@@ -290,14 +296,42 @@ impl TextInput {
         self.delete_word_range(self.caret..next, HistoryMergeKind::DeleteForward);
     }
 
-    /// The excerpt of the value the input method may read. Secrets share
-    /// nothing, even while revealed: an input method keeps what it learns.
-    pub(crate) fn ime_surrounding(&self) -> ImeSurrounding {
+    /// The excerpt of the value the input method may read, reused while the
+    /// value is unchanged. Secrets share nothing, even while revealed: an
+    /// input method keeps what it learns.
+    pub(crate) fn ime_surrounding(&self) -> Rc<ImeSurrounding> {
+        let mut cache = self.editing.surrounding.borrow_mut();
+
+        if let Some((revision, surrounding)) = cache.as_ref()
+            && *revision == self.revision
+        {
+            return surrounding.clone();
+        }
+
+        let surrounding = Rc::new(self.build_ime_surrounding());
+        *cache = Some((self.revision, surrounding.clone()));
+        surrounding
+    }
+
+    fn build_ime_surrounding(&self) -> ImeSurrounding {
         if self.is_secret() {
             return ImeSurrounding::default();
         }
 
-        ImeSurrounding::around_selection(&self.text, self.anchor, self.caret)
+        if self.editing.preedit.is_none() {
+            return ImeSurrounding::around_selection(&self.text, self.anchor, self.caret);
+        }
+
+        // A composition replaces the selection, and the excerpt excludes the
+        // composition (text-input-v3's surrounding text), so the selected
+        // text is not part of it either: the caret sits where the selection
+        // began. Building the composed text allocates only when the value or
+        // the composition changed.
+        let selection = self.selection_range();
+        let mut text = String::with_capacity(self.text.len() - selection.len());
+        text.push_str(&self.text[..selection.start]);
+        text.push_str(&self.text[selection.end..]);
+        ImeSurrounding::around_selection(&text, selection.start, selection.start)
     }
 
     /// Delete `before` bytes before and `after` bytes after the selection,
@@ -642,6 +676,37 @@ mod tests {
     //! this model. Each instance owns its value, caret, selection and history.
 
     use crate::{platform::words::POLICY, text_input::TextInput};
+
+    #[test]
+    fn a_composition_excludes_the_selection_it_replaces_from_the_excerpt() {
+        let mut input = TextInput::new("abcdef".into(), false);
+        input.set_selection(2, 4);
+        input.set_preedit("X".into(), None);
+        let shared = input.ime_surrounding();
+        assert_eq!(
+            (shared.text(), shared.anchor(), shared.cursor()),
+            ("abef", 2, 2)
+        );
+    }
+
+    #[test]
+    fn the_excerpt_is_reused_until_the_value_changes() {
+        use std::rc::Rc;
+
+        let mut input = TextInput::new("abc".into(), false);
+        let first = input.ime_surrounding();
+        assert!(Rc::ptr_eq(&first, &input.ime_surrounding()));
+
+        input.set_caret(1, false);
+        let moved = input.ime_surrounding();
+        assert!(!Rc::ptr_eq(&first, &moved));
+        assert_eq!(moved.cursor(), 1);
+
+        // A replacement value never sees another value's excerpt, even with
+        // an equal revision, length and selection.
+        let replacement = TextInput::new("xyz".into(), false);
+        assert_eq!(replacement.ime_surrounding().text(), "xyz");
+    }
 
     #[test]
     fn secrets_share_no_surrounding_text_even_while_revealed() {

@@ -27,7 +27,7 @@ use crate::{
     words::drag_by_units,
 };
 use arboard::{Clipboard, Error as ClipboardError};
-use std::{cell::RefCell, ops::Range, rc::Rc, time::Instant};
+use std::{ops::Range, rc::Rc, time::Instant};
 
 /// The engine's state between events.
 pub(crate) struct Engine {
@@ -37,23 +37,6 @@ pub(crate) struct Engine {
     // Allocated lazily for standalone controllers; application callers inject a
     // shared handle so kills can be yanked into another field or window.
     kill_buffer: Option<KillBuffer>,
-    /// The focused field's input-method excerpt, rebuilt only when it may
-    /// have changed: the runtime asks every frame.
-    surrounding: RefCell<Option<(SurroundingKey, Rc<ImeSurrounding>)>>,
-}
-
-/// What an excerpt depends on. The revision changes with the text,
-/// selection and composition; the field index, length and selection also
-/// tell apart another field, or a replaced one, whose revision happens to be
-/// equal.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct SurroundingKey {
-    field: usize,
-    revision: u64,
-    len: usize,
-    anchor: usize,
-    selection: (usize, usize),
-    secret: bool,
 }
 
 impl Engine {
@@ -77,36 +60,15 @@ impl Engine {
             drag_state: None,
             last_click: None,
             kill_buffer: None,
-            surrounding: RefCell::new(None),
         }
     }
 
     /// The excerpt of `input`, the focused field at index `field`, that the
     /// input method may read (see `TextInput::ime_surrounding`).
-    pub(crate) fn ime_surrounding(
-        &self,
-        field: usize,
-        input: &TextInput,
-    ) -> Option<Rc<ImeSurrounding>> {
-        let key = SurroundingKey {
-            field,
-            revision: input.revision(),
-            len: input.text().len(),
-            anchor: input.anchor(),
-            selection: (input.selection_range().start, input.selection_range().end),
-            secret: input.is_secret(),
-        };
-        let mut cache = self.surrounding.borrow_mut();
-
-        if let Some((cached, surrounding)) = cache.as_ref()
-            && *cached == key
-        {
-            return Some(surrounding.clone());
-        }
-
-        let surrounding = Rc::new(input.ime_surrounding());
-        *cache = Some((key, surrounding.clone()));
-        Some(surrounding)
+    /// The excerpt of the focused field that the input method may read
+    /// (see `TextInput::ime_surrounding`).
+    pub(crate) fn ime_surrounding(&self, input: &TextInput) -> Option<Rc<ImeSurrounding>> {
+        Some(input.ime_surrounding())
     }
 
     pub(crate) fn availability(&self, input: &TextInput) -> editing::Availability {
